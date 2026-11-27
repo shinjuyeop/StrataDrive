@@ -27,6 +27,27 @@ std::array<std::uint8_t, 8> counter_fixture(std::uint8_t counter) {
     return data;
 }
 
+TEST(E2eProfile5, MatchesBitwiseReferenceAtEveryOffset) {
+    std::array<std::uint8_t, 256> bytes{};
+    for (std::size_t i = 0; i < bytes.size(); ++i)
+        bytes[i] = static_cast<std::uint8_t>(i * 113U);
+    for (std::size_t offset = 0; offset + 3 <= bytes.size(); ++offset) {
+        const P05Config config{static_cast<std::uint16_t>(0xfe00U + offset), 2048,
+                               static_cast<std::uint16_t>(offset * 8), 10};
+        std::uint16_t crc = 0xffffU;
+        const auto add = [&](std::uint8_t byte) {
+            crc ^= static_cast<std::uint16_t>(byte << 8);
+            for (unsigned bit = 0; bit < 8; ++bit)
+                crc = static_cast<std::uint16_t>((crc << 1) ^ ((crc & 0x8000U) ? 0x1021U : 0U));
+        };
+        for (std::size_t i = 0; i < bytes.size(); ++i)
+            if (i != offset && i != offset + 1) add(bytes[i]);
+        add(static_cast<std::uint8_t>(config.data_id));
+        add(static_cast<std::uint8_t>(config.data_id >> 8));
+        ASSERT_EQ(p05_crc(config, bytes.data(), bytes.size()), crc) << offset;
+    }
+}
+
 TEST(E2eProfile5, MatchesOfficialR2511ProtocolExamples) {
     // PRS E2EProtocol 6.8.5, Table 6.27/6.28. 구현 출력으로 만든 기대값이 아니다.
     constexpr std::array<std::uint8_t, 8> expected_short{0x1C, 0xCA, 0, 0, 0, 0, 0, 0};

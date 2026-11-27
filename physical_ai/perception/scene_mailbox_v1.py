@@ -11,12 +11,13 @@ import struct
 import threading
 
 from .contract import LIFETIME_NS, uint
+from .wheel_observation_v1 import WheelObservation, WIRE as WHEEL_WIRE
 
 MAX_ACTORS = 128
 HEADER = struct.Struct('<8sIII16sQQQQQQQ32s32s')
 ACTOR = struct.Struct('<Q13d')
 ACK = struct.Struct('<8sQ')
-MAX_BYTES = HEADER.size + MAX_ACTORS * ACTOR.size
+MAX_BYTES = HEADER.size + MAX_ACTORS * ACTOR.size + WHEEL_WIRE.size
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,7 @@ class SceneSnapshot:
     acquired_begin_ns: int
     acquired_end_ns: int
     actors: tuple
+    wheels: WheelObservation = None
 
     def __post_init__(self):
         if (type(self.binding) is not SceneBinding or not all(uint(v,positive=True) for v in
@@ -74,6 +76,11 @@ class SceneSnapshot:
                 or tuple(x.actor_id for x in self.actors)!=self.binding.actor_ids):
             raise ValueError('complete immutable physical snapshot')
 
+        if self.wheels is not None and (type(self.wheels) is not WheelObservation
+                or self.wheels.actor not in self.binding.actor_ids
+                or not self.acquired_begin_ns <= self.wheels.begin_ns <= self.wheels.end_ns <= self.acquired_end_ns):
+            raise ValueError("wheel actor or acquisition bracket")
+
     def fresh(self,now):
         if not uint(now) or self.acquired_end_ns>now:raise ValueError('original wall acquisition bracket')
         return now-self.acquired_begin_ns<LIFETIME_NS
@@ -82,25 +89,28 @@ class SceneSnapshot:
 def encode(snapshot):
     if type(snapshot) is not SceneSnapshot:raise ValueError('typed physical snapshot')
     b=snapshot.binding
-    data=HEADER.pack(b'SDSCENE1',1,len(snapshot.actors),b.epoch,b.run,b.world,b.generation,b.step_ns,
+    version = 2 if snapshot.wheels is not None else 1
+    data=HEADER.pack(b'SDSCENE1',version,len(snapshot.actors),b.epoch,b.run,b.world,b.generation,b.step_ns,
                      snapshot.frame,snapshot.source_ns,snapshot.acquired_begin_ns,snapshot.acquired_end_ns,
                      b.scene_sha256,b.model_sha256)
-    return data+b''.join(ACTOR.pack(p.actor_id,*p.position_m,*p.quaternion_xyzw,*p.velocity_m_s,*p.angular_velocity_rad_s) for p in snapshot.actors)
+    data+=b''.join(ACTOR.pack(p.actor_id,*p.position_m,*p.quaternion_xyzw,*p.velocity_m_s,*p.angular_velocity_rad_s) for p in snapshot.actors)
+    return data + (snapshot.wheels.packet() if snapshot.wheels is not None else b"")
 
 
 def decode(data,binding):
     if type(binding) is not SceneBinding:raise ValueError('trusted scene binding')
     if len(data)<HEADER.size or len(data)>MAX_BYTES:raise ValueError('bounded scene packet')
     magic,version,count,epoch,run,world,generation,step,frame,source,begin,end,scene,model=HEADER.unpack_from(data)
-    if (magic!=b'SDSCENE1' or version!=1 or count!=len(binding.actor_ids)
-            or len(data)!=HEADER.size+count*ACTOR.size
+    if (magic!=b'SDSCENE1' or version not in (1,2) or count!=len(binding.actor_ids)
+            or len(data)!=HEADER.size+count*ACTOR.size+(WHEEL_WIRE.size if version==2 else 0)
             or (epoch,run,world,generation,step,scene,model)!=(binding.epoch,binding.run,binding.world,binding.generation,binding.step_ns,binding.scene_sha256,binding.model_sha256)):
         raise ValueError('scene session/configuration/length')
     actors=[]
     for i in range(count):
         actor,*v=ACTOR.unpack_from(data,HEADER.size+i*ACTOR.size)
         actors.append(ActorPose(actor,tuple(v[:3]),tuple(v[3:7]),tuple(v[7:10]),tuple(v[10:])))
-    return SceneSnapshot(binding,frame,source,begin,end,tuple(actors))
+    wheels = WheelObservation.unpack(data[-WHEEL_WIRE.size:]) if version==2 else None
+    return SceneSnapshot(binding,frame,source,begin,end,tuple(actors),wheels)
 
 
 def socket_pair():

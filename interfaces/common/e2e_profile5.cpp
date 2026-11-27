@@ -1,5 +1,7 @@
 #include "e2e_profile5.hpp"
 
+#include <array>
+
 namespace stratadrive::e2e {
 namespace {
 bool valid_config(const P05Config& config) {
@@ -8,12 +10,21 @@ bool valid_config(const P05Config& config) {
            config.offset_bits <= config.data_length_bits - 24U;
 }
 
-std::uint16_t crc_byte(std::uint16_t crc, std::uint8_t byte) {
-    std::uint32_t value = crc ^ (static_cast<std::uint32_t>(byte) << 8U);
-    for (unsigned int bit = 0; bit < 8U; ++bit) {
-        value = ((value << 1U) ^ ((value & 0x8000U) != 0U ? 0x1021U : 0U)) & 0xFFFFU;
+constexpr auto crc16_table() {
+    std::array<std::uint16_t, 256> table{};
+    for (std::uint32_t byte = 0; byte < table.size(); ++byte) {
+        auto value = byte << 8;
+        for (unsigned bit = 0; bit < 8; ++bit) {
+            value = ((value << 1U) ^ ((value & 0x8000U) ? 0x1021U : 0U)) & 0xffffU;
+        }
+        table[byte] = static_cast<std::uint16_t>(value);
     }
-    return static_cast<std::uint16_t>(value);
+    return table;
+}
+constexpr auto kCrc16Table = crc16_table();
+
+std::uint16_t crc_byte(std::uint16_t crc, std::uint8_t byte) {
+    return static_cast<std::uint16_t>((crc << 8) ^ kCrc16Table[(crc >> 8) ^ byte]);
 }
 }  // namespace
 

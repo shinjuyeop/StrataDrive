@@ -248,10 +248,28 @@ def main(a):
             scene=consumer.take(time.monotonic_ns())
             if consumer.closed:break
             if scene is None:time.sleep(.001);drain();continue
-            begin=time.monotonic_ns();adapter.apply(scene);end=time.monotonic_ns()
+            begin=time.monotonic_ns();adapter.apply(scene)
+            wall_wheels = catalog.get("wheel_observation") == "authenticated-game-thread-v1"
+            if wall_wheels != (scene.wheels is not None):
+                raise ValueError("wheel observation missing or undeclared")
+            wheel_read = None
+            if wall_wheels:
+                if scene.wheels.actor != catalog['ego_id']:
+                    raise ValueError("wheel source actor mismatch")
+                wheel_request = dict(actor=clones[scene.wheels.actor].id, key=os.environ['STRATADRIVE_M10_VISUAL_INSPECT_KEY'])
+                applied = json.loads(client.m7_nodrive(json.dumps(dict(wheel_request,
+                    op="apply_measured_wheels", wheels=scene.wheels.renderer_rows()))))
+                if applied.get("ok") is not True:raise ValueError("renderer wheel application")
+            end=time.monotonic_ns()
             start=time.monotonic_ns();next_tick=start+period
             frame=world.tick();snapshot=world.get_snapshot();finish=time.monotonic_ns()
             if snapshot.frame!=frame:raise ValueError('actual renderer tick identity')
+            if wall_wheels:
+                wheel_read = json.loads(client.m7_nodrive(json.dumps(dict(wheel_request,
+                    op="read_renderer_wheels", frame=str(frame)))))
+                if (wheel_read.get("ok") is not True or int(wheel_read["frame"]) != frame
+                        or round(wheel_read["source_seconds"]*1e9) != round(snapshot.timestamp.elapsed_seconds*1e9)):
+                    raise ValueError("renderer wheel readback frame mismatch")
             readback=adapter.verify(scene,snapshot)
             ego=next(p for p in scene.actors if p.actor_id==catalog['ego_id'])
             expected_camera=multiply(matrix(ego.position_m,ego.quaternion_xyzw),
@@ -261,6 +279,8 @@ def main(a):
             if camera_error>1e-4:raise ValueError('same-frame camera calibration readback')
             association=RenderAssociation(session,scene,frame,round(snapshot.timestamp.elapsed_seconds*1e9),begin,end,start,finish)
             history.record(association)
+            if wall_wheels:
+                report.setdefault("wheel_readbacks", []).append(wheel_read)
             report['ticks'].append(dict(renderer_frame=frame,renderer_source_ns=association.renderer_source_ns,
                 physical_frame=scene.frame,scene_sha256=association.scene_sha256,
                 apply_begin_ns=begin,apply_end_ns=end,tick_begin_ns=start,tick_end_ns=finish,clone_readback=readback,

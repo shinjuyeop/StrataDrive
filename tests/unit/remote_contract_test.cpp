@@ -49,6 +49,17 @@ remote::OwnerMessage sample(std::size_t kind) {
 }
 std::string hex(const remote::OwnerPacket& p) { std::string out;const char* digits="0123456789abcdef";for(std::size_t i=0;i<p.size;++i){out+=digits[p.bytes[i]>>4];out+=digits[p.bytes[i]&15];}return out; }
 void repair_crc(remote::OwnerPacket& p) {const auto crc=remote::owner_crc32c(p.bytes.data(),p.size-4);for(unsigned i=0;i<4;++i)p.bytes[p.size-4+i]=static_cast<std::uint8_t>(crc>>(8*i));}
+TEST(OwnerWire, Crc32cMatchesIndependentBitwiseReferenceForEveryPrefix) {
+    std::array<std::uint8_t, 512> bytes{};
+    std::uint32_t reference = 0xffffffffU;
+    for (std::size_t length = 0; length < bytes.size(); ++length) {
+        ASSERT_EQ(remote::owner_crc32c(bytes.data(), length), ~reference) << length;
+        bytes[length] = static_cast<std::uint8_t>(length * 173U);
+        reference ^= bytes[length];
+        for (unsigned bit = 0; bit < 8; ++bit)
+            reference = (reference >> 1U) ^ ((reference & 1U) ? 0x82f63b78U : 0U);
+    }
+}
 TEST(OwnerTraceIdentity, OriginalRequestAndResultTokensRemainDistinctEvenWithEqualCrc) {
     for(const auto kind:{3U,4U}) {
         auto message=sample(kind);const auto packet=remote::encode_owner_message(message);ASSERT_TRUE(packet);

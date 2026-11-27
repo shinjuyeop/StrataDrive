@@ -95,6 +95,8 @@ def freeze(
     reuse_outputs=False,
     batch=False,
     camera_build=None,
+    native_binary=None,
+    resource_profile=None,
 ):
     spec = binding(indices, fitted, reuse_outputs, batch)
     original = json.loads((BASE / "sources.json").read_text())
@@ -116,11 +118,24 @@ def freeze(
                 str((TESTS / "quality_crop.cu").relative_to(ROOT)),
             ]
         )
+    if resource_profile:
+        names.add(str(resource_profile.relative_to(ROOT)))
+    if camera_build and json.loads((camera_build / "manifest.json").read_text()).get("wall_wheel_observation"):
+        for name in ("build_visual_inspect.py", "visual_wall_wheels.hpp", "visual_wheels.hpp", "visual_inspect.hpp"):
+            names.add("tools/carla/m7_nodrive/" + name)
+    if native_binary:
+        names.update(("interfaces/common/e2e_profile5.cpp", "interfaces/remote/owner_wire.cpp",
+                      "tests/integration/carla/m7_1g/carla_wall_owner.cpp",
+                      "tests/integration/carla/m7_1g/native_wake_trace.hpp"))
     files = {
         n: dict(bytes=(ROOT / n).stat().st_size, sha256=sha(ROOT / n))
         for n in sorted(names)
     }
     external = dict(original["external"])
+    if native_binary:
+        if not native_binary.is_file() or not os.access(native_binary, os.X_OK):
+            raise ValueError("native owner executable")
+        external[str(native_binary)] = sha(native_binary)
     for asset in (
         "m10-multiview-v1/verifier.joblib",
         "m10-vehicle-class-v1/arbiter.joblib",
@@ -171,6 +186,8 @@ def launch(
     batch=False,
     camera_build=None,
     small_renderer_window=False,
+    native_binary=None,
+    resource_profile=None,
 ):
     work.mkdir(parents=True, exist_ok=False)
     spool = Path("/tmp") / ("stratadrive-" + work.name)
@@ -186,8 +203,12 @@ def launch(
     shutil.copyfile(BASE / "pre-install.json", work / "pre-install.json")
     for name in ("pre-install.json", "preparation-argv.json", "runtime_restore.py"):
         shutil.copyfile(BASE / name, metadata / name)
-    freeze(work, indices, fitted, reuse_outputs, batch, camera_build)
+    freeze(work, indices, fitted, reuse_outputs, batch, camera_build, native_binary, resource_profile)
     argv = json.loads((BASE / "normal-30s-01/case.json").read_text())["argv"]
+    if resource_profile:
+        argv[argv.index("--resource-profile") + 1] = str(resource_profile)
+    if native_binary:
+        argv[argv.index("--native") + 1] = str(native_binary)
     argv[argv.index("--freeze") + 1] = str(work / "freeze.json")
     argv[argv.index("--output") + 1] = str(spool)
     module_build = (
@@ -355,6 +376,8 @@ if __name__ == "__main__":
     p.add_argument("--batch-views", action="store_true")
     p.add_argument("--camera-phase-build", type=Path)
     p.add_argument("--small-renderer-window", action="store_true")
+    p.add_argument("--native-binary", type=Path, help="freeze and run this native owner")
+    p.add_argument("--resource-profile", type=Path, help="freeze and apply a repository Host CPU profile")
     args = p.parse_args()
     name = args.name
     if not name.startswith("m10-quality-shadow-") or Path(name).name != name:
@@ -368,4 +391,6 @@ if __name__ == "__main__":
         args.batch_views,
         args.camera_phase_build.resolve() if args.camera_phase_build else None,
         args.small_renderer_window,
+        args.native_binary.resolve() if args.native_binary else None,
+        args.resource_profile.resolve() if args.resource_profile else None,
     )

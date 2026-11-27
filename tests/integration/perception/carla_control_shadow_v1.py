@@ -146,6 +146,9 @@ def main():
             pass_fds=(capture.rx.fileno(),), stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
         capture.rx.close()
         capture.start_publisher()
+        if a.profile_state_path and a.endurance_seconds:
+            from gpu_irq_observation_v1 import sample_gpu_irq
+            report['gpu_irq_before_start'] = sample_gpu_irq()
         started=native(f'START {actor.id} {model} {session} {binding["physics"]["generation"]} {run}');report['native_initial']=started
         assert started.get('service_period_ns',1_000_000)==a.native_service_us*1000,'declared native service cadence'
         require(rpc('wall_start',initial=str(started['initial']),signal_path=str(signal),limit=str(a.ticks))['ok'],'same host wall start')
@@ -192,6 +195,8 @@ def main():
         if capture:
             try:capture.stop()
             except Exception:report['camera_cleanup_error']=traceback.format_exc()
+        if 'gpu_irq_before_start' in report:
+            report['gpu_irq_after_stop'] = sample_gpu_irq()
         if paired:
             try:paired.stop()
             except Exception:report['paired_cleanup_error']=traceback.format_exc()

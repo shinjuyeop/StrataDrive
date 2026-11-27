@@ -10,6 +10,7 @@
 #include "wall_startup_trace.hpp"
 #include "wall_drive_fault_trace.hpp"
 #include "wall_service_options.hpp"
+#include "native_wake_trace.hpp"
 #include <atomic>
 #include <fcntl.h>
 #include <poll.h>
@@ -142,6 +143,11 @@ int main(int argc,char** argv) {
         if(profile_path)path_rows.reserve(static_cast<std::size_t>(diagnostic_horizon/service_period)+1);
         struct PerceptionRow {central::PerceptionIpcView view;Time native_observed,enable,ipc_service_ns;bool armed,failed;std::array<m7_native::Packet,3> actual;};
         std::vector<PerceptionRow> perception_rows;if(perception)perception_rows.reserve(perception_capacity);
+        const bool wake_profile = profile_path && endurance;
+        NativeWakeTrace wake_trace(wake_profile);
+        std::array<int,4> page_errors{};
+        if (wake_profile) page_errors = {populate_trace(rows), populate_trace(path_rows),
+                                          populate_trace(perception_rows), wake_trace.populate()};
         std::optional<central::PerceptionIpcView> perception_latest;
         Time next_perception=0;bool perception_root_error=false;
         simulation::runtime_support::ThreadInfo owner_info,io_info;owner_info.capture();
@@ -164,12 +170,30 @@ int main(int argc,char** argv) {
         Time consumed=0;auto wake=initial+service_period;
         try {
             while(!done.load() && wake<initial+diagnostic_horizon) {
+                NativeWakeSample sleep;
+                if (wake_profile) {
+                    sleep.due = wake;
+                    if (!path_rows.empty()) {
+                        sleep.previous_publish = path_rows.back().published;
+                        sleep.previous_cpu = path_rows.back().cpu_end;
+                    }
+                    sleep.before = WatchThreadStamp::capture();
+                    sleep.before_sleep = WallExecutionWatch::now();
+                }
                 simulation::runtime_support::sleep_until(wake);auto now=WallExecutionWatch::now();
+                if (wake_profile) {
+                    sleep.after_sleep = now;
+                    sleep.after = WatchThreadStamp::capture();
+                }
                 if(__atomic_load_n(&bridge->server_trip,__ATOMIC_ACQUIRE))rig.protect("physics completed after authority expiry");
                 if(trip.load())rig.protect("trusted adapter safety request");
                 std::optional<WallReceipt> receipt;m7_native::SharedReceipt value;
                 m7_native::NativePath path;
                 if(profile_path){const auto t=m7_native::path_stamp();path.wake=wake;path.read_begin=t.wall;path.cpu_begin=t.cpu;}
+                if (wake_profile) {
+                    sleep.read_begin = path.read_begin;
+                    wake_trace.observe(sleep, service_period);
+                }
                 if(reader.read(bridge->receipt,value) && value.frame!=consumed) {
                     if(profile_path){path.frame=value.frame;path.acquired_begin=value.acquired_begin;}
                     m7_external::CarlaWork c;auto& w=c.work;
@@ -229,6 +253,7 @@ int main(int argc,char** argv) {
             for(const auto& r:path_rows)path<<r.wake<<','<<r.read_begin<<','<<r.read_end<<','<<r.frame<<','<<r.acquired_begin<<','<<r.service_begin<<','<<r.service_end<<','<<r.published<<','<<r.cpu_begin<<','<<r.cpu_end<<'\n';
             if(!path)throw std::runtime_error("state path trace write");
         }
+        if (wake_profile) wake_trace.write(argv[2], page_errors);
         std::ofstream meta(std::string(argv[2])+".json");meta<<"{\"first_fault\":\""<<failure<<"\",\"initial\":"<<initial<<",\"diagnostic_horizon_ns\":"<<diagnostic_horizon<<",\"hv_dependency_ns\":"<<hv_dependency<<",\"service_period_ns\":"<<service_period<<",\"owner\":";
         owner_info.write_json(meta);meta<<",\"io\":";io_info.write_json(meta);meta<<"}\n";
         std::ofstream drive_fault(std::string(argv[2])+"-drive-fault.json");

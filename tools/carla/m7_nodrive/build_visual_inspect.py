@@ -112,6 +112,32 @@ def main(args):
             export, '    Reading->SetArrayField(TEXT("wheel_animation"),StrataM10VisualInspect::OriginalWheels(Episode,S.ActorId));\n'
             '    Reading->SetStringField(TEXT("end_ns"),StrataM10VisualInspect::Decimal(StrataM10VisualInspect::Clock()));\n' + export).replace(
             dispatch, '  if(StrataM10VisualInspect::ApplyWheels(Episode,Input,S.Locked,Inspected)) {Tick=false;return Inspected;}\n'+dispatch))
+    if args.wall_wheel_observation:
+        for name in ('visual_wheels.hpp', 'visual_wall_wheels.hpp'):
+            shutil.copy2(own/name, out/name)
+        anchor = '#include "' + str(out/'visual_inspect.hpp') + '"'
+        dispatch = '  if (Op == TEXT("receipt")) {'
+        body = port.read_text()
+        if body.count(anchor) != 1 or body.count(dispatch) != 1:
+            raise ValueError('expected authenticated receipt reader')
+        reader = """  if (Op == TEXT("receipt_wheels")) {
+    auto R = Response(true,TEXT("query_only"));
+    if (S.Receipt.IsValid()) R->SetObjectField(TEXT("receipt"), S.Receipt);
+    if (S.Native && S.Wall && S.Work && S.Bridge && !S.Latched && !S.InFlight) {
+      auto W = StrataM10VisualInspect::WallWheelObservation(Episode,S.ActorId,S.Receipt);
+      if (W.IsValid()) R->SetObjectField(TEXT("wall_wheels"), W);
+    }
+    return Encode(R);
+  }
+"""
+        hook = '  if(StrataM10VisualInspect::Request(Episode,Input,S.Locked,Inspected))'
+        if body.count(hook) != 1 or args.wheel_replay:
+            raise ValueError('single renderer wheel dispatcher')
+        body = body.replace(hook, '  if(StrataM10VisualInspect::ApplyWheels(Episode,Input,S.Locked,Inspected) || '
+                            'StrataM10VisualInspect::ReadRendererWheels(Episode,Input,S.Locked,Inspected)) '
+                            '{Tick=false;return Inspected;}\n'+hook)
+        port.write_text(body.replace(anchor, anchor + '\n#include "' + str(out/'visual_wall_wheels.hpp') + '"')
+                        .replace(dispatch, reader + dispatch))
     if args.quality_barrier:
         helper = out/'quality_asset_barrier.hpp'
         shutil.copy2(own/helper.name, helper)
@@ -151,6 +177,8 @@ def main(args):
         inputs.add(own/'visual_completed.hpp')
     if args.wheel_replay:
         inputs.add(own/'visual_wheels.hpp')
+    if args.wall_wheel_observation:
+        inputs.update((own/'visual_wheels.hpp', own/'visual_wall_wheels.hpp'))
     if args.quality_barrier:
         inputs.add(own/'quality_asset_barrier.hpp')
     inputs.update(Path(line.split('"')[1]) for line in original_unity.splitlines()
@@ -162,6 +190,8 @@ def main(args):
         inputs={str(p):sha(p) for p in sorted(inputs)},
         generated={p.name:sha(p) for p in sorted(out.iterdir())
                    if p.is_file() and p.suffix not in ('.log','.d')})
+    if args.wall_wheel_observation:
+        result['wall_wheel_observation'] = True
     (out/'manifest.json').write_text(json.dumps(result, indent=2)+'\n')
     print(json.dumps(dict(module_sha256=result['module_sha256'], installed=False)), flush=True)
 
@@ -172,5 +202,6 @@ if __name__ == '__main__':
         p.add_argument('--'+name, type=Path, required=True)
     p.add_argument('--completed-frames', action='store_true')
     p.add_argument('--quality-barrier', action='store_true')
+    p.add_argument('--wall-wheel-observation', action='store_true')
     p.add_argument('--wheel-replay', action='store_true')
     main(p.parse_args())

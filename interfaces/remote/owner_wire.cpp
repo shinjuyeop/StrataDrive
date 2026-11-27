@@ -144,10 +144,24 @@ bool route_valid(const OwnerMessage& m) {
         else return (m.to==central && m.from!=central) || (leaf(m.from) && m.to==owner_zone(m.from));
     },m.payload);
 }
+constexpr auto crc32c_table() {
+    std::array<std::uint32_t, 256> table{};
+    for (std::uint32_t byte = 0; byte < table.size(); ++byte) {
+        auto crc = byte;
+        for (unsigned bit = 0; bit < 8; ++bit) {
+            crc = (crc >> 1) ^ ((crc & 1U) ? 0x82f63b78U : 0U);
+        }
+        table[byte] = crc;
+    }
+    return table;
+}
+constexpr auto kCrc32cTable = crc32c_table();
 } // namespace
 std::uint32_t owner_crc32c(const std::uint8_t* bytes,std::size_t size) {
     std::uint32_t crc=0xffffffffU;
-    for(std::size_t i=0;i<size;++i) { crc^=bytes[i];for(unsigned bit=0;bit<8;++bit) crc=(crc>>1)^((crc&1U)?0x82f63b78U:0U); }
+    for (std::size_t i = 0; i < size; ++i) {
+        crc = (crc >> 8) ^ kCrc32cTable[(crc ^ bytes[i]) & 0xffU];
+    }
     return crc^0xffffffffU;
 }
 std::optional<OwnerPacket> encode_owner_message(const OwnerMessage& message) {

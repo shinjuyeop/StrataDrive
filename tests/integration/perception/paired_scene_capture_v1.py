@@ -1,5 +1,5 @@
 """Opt-in paired scene observer. It never owns a physical tick or control write."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import hashlib
 import json
 import os
@@ -94,6 +94,10 @@ class PairedCapture:
             camera_relative=dict(x=1.4,y=0.,z=1.7,pitch=0.,yaw=0.,roll=0.),
             visual_state_missing=['same-frame wheel/bone animation','material/asset-content verification'],
             scope='same-frame actor roots and frozen environment; diagnostic rendering, no visual admission')
+        self.wheel_capture = os.environ.get("STRATADRIVE_M10_WALL_WHEELS") == "1"
+        if self.wheel_capture:
+            self.catalog["wheel_observation"] = "authenticated-game-thread-v1"
+            self.report["wheel_queries"] = []
         self.binding=SceneBinding(42,uuid.UUID(binding['run']).bytes,world.id,int(binding['physics']['generation']),
             5_000_000,catalog_digest(self.catalog),bytes.fromhex(binding['model_sha256']),ids)
         self.joiner=ReceiptSceneJoiner(self.binding,initial.inventory,ego.id,int(binding['session']),geometry)
@@ -161,11 +165,21 @@ class PairedCapture:
                 self.save_events()
         if now-self.last_poll<self.poll_period_ns:return
         self.last_poll=now
-        begin=time.monotonic_ns();response=rpc('receipt');end=time.monotonic_ns();receipt=response.get('receipt')
+        begin=time.monotonic_ns();response=rpc('receipt_wheels' if self.wheel_capture else 'receipt');end=time.monotonic_ns();receipt=response.get('receipt')
         self.report['query_timings'].append(dict(begin_ns=begin,end_ns=end,frame=receipt.get('frame') if receipt else None))
+        if self.wheel_capture:
+            reading = response.get('wall_wheels')
+            self.report['wheel_queries'].append(reading)
         if receipt is None:return
         with self.lock:scene=self.joiner.join(receipt,time.monotonic_ns())
         self.report['queries'].append(receipt)
+        if scene is not None and self.wheel_capture:
+            if reading is None:
+                scene = None
+            else:
+                from physical_ai.perception.wheel_observation_v1 import WheelObservation
+                wheels = WheelObservation.from_receipt_query(receipt, reading, end)
+                scene = replace(scene, wheels=wheels, acquired_end_ns=max(scene.acquired_end_ns, wheels.end_ns))
         if scene is not None:
             at=time.monotonic_ns();offered=self.publisher.offer(scene,at)
             self.report['exports'].append(dict(frame=scene.frame,source_ns=scene.source_ns,

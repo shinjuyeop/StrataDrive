@@ -82,6 +82,11 @@ def audit(root):
     receipts={int(x['receipt']['frame']):x['receipt'] for x in json_rows(root/'capture/trace.jsonl')}
     observations={o['frame']:o for o in source['observations']}
     for receipt in source['queries']:require(receipts[int(receipt['frame'])]==receipt,'cached original receipt unchanged')
+    wheel_mode = server.get("wall_wheel_observation", False)
+    require(wheel_mode == ("wheel_observation" in catalog) == ("wheel_queries" in source), "declared wheel observation")
+    if wheel_mode:
+        from audit_wall_wheels_v1 import observations, rejoin, compare
+        observed_wheels = observations(source, receipts)
     scenes={}
     for e in source['exports']:
         scene=decode(bytes.fromhex(e['packet_hex']),binding);raw=observations[scene.frame]
@@ -89,7 +94,11 @@ def audit(root):
         o['actors']=tuple(ActorPose(**{k:tuple(v) if isinstance(v,list) else v for k,v in p.items()}) for p in o['actors'])
         j=ReceiptSceneJoiner(binding,tuple(catalog['world_actor_ids']),catalog['ego_id'],int(receipts[scene.frame]['session']),catalog['geometry'])
         j.add(ActorObservation(**o))
-        require(j.join(receipts[scene.frame],e['offered_wall_ns'])==scene,'same-frame source rejoin')
+        original=j.join(receipts[scene.frame],e['offered_wall_ns'])
+        if wheel_mode:
+            require(scene.wheels is not None and scene.wheels.actor==catalog['ego_id'],'declared ego wheel observation')
+            original=rejoin(original,scene.wheels,observed_wheels)
+        require(original==scene,'same-frame source rejoin')
         require(e['acquired_begin_ns']==scene.acquired_begin_ns and e['acquired_end_ns']==scene.acquired_end_ns,'original scene age')
         scenes[scene.frame]=scene
     ticks={};clones={c['source_actor_id']:c for c in renderer['clones']}
@@ -188,7 +197,8 @@ def audit(root):
         require(sum(stop['wall_ns']<t<resume['wall_ns'] for t in starts)>10 and sum(t>exit['wall_ns'] for t in starts)>10,'physical progress through renderer faults')
         if renderer.get('error'):require(renderer['error_wall_ns']>=exit['wall_ns'] and 'RuntimeError' in renderer['error'],'RPC error only after declared exit')
         require(server['renderer_exit_observed_ns']-exit['wall_ns']<30_000_000_000,'original injected exit deadline')
-    return dict(status='PASS_DIAGNOSTIC_CASE_ONLY',condition=server['condition'],physical=physical,shadow=shadow,
+    wheel_summary = dict(wheel_observation=compare(renderer,ticks,scenes,clones,mapped,observed_wheels)) if wheel_mode else {}
+    return dict(**wheel_summary,status='PASS_DIAGNOSTIC_CASE_ONLY',condition=server['condition'],physical=physical,shadow=shadow,
         exported_scenes=len(scenes),renderer_ticks=len(ticks),raw_images=len(images),mapped_images=len(mapped),
         inference_calls=len(renderer['inference']),overlapping_calls=overlapping,
         acquisition_to_result_ms=dict(min=min(ages),median=float(np.median(ages)),p95=float(np.percentile(ages,95)),max=max(ages)),
