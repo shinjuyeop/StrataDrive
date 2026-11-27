@@ -80,7 +80,7 @@ def audit(root):
     for report in (source,renderer):
         require(report['complete_visual_scene'] is False and report['perception_publications']==0,'visual scene remains unavailable')
     receipts={int(x['receipt']['frame']):x['receipt'] for x in json_rows(root/'capture/trace.jsonl')}
-    observations={o['frame']:o for o in source['observations']}
+    actor_observations={o['frame']:o for o in source['observations']}
     for receipt in source['queries']:require(receipts[int(receipt['frame'])]==receipt,'cached original receipt unchanged')
     wheel_mode = server.get("wall_wheel_observation", False)
     require(wheel_mode == ("wheel_observation" in catalog) == ("wheel_queries" in source), "declared wheel observation")
@@ -89,7 +89,7 @@ def audit(root):
         observed_wheels = observations(source, receipts)
     scenes={}
     for e in source['exports']:
-        scene=decode(bytes.fromhex(e['packet_hex']),binding);raw=observations[scene.frame]
+        scene=decode(bytes.fromhex(e['packet_hex']),binding);raw=actor_observations[scene.frame]
         o=dict(raw);o['inventory']=tuple(o['inventory'])
         o['actors']=tuple(ActorPose(**{k:tuple(v) if isinstance(v,list) else v for k,v in p.items()}) for p in o['actors'])
         j=ReceiptSceneJoiner(binding,tuple(catalog['world_actor_ids']),catalog['ego_id'],int(receipts[scene.frame]['session']),catalog['geometry'])
@@ -197,7 +197,12 @@ def audit(root):
         require(sum(stop['wall_ns']<t<resume['wall_ns'] for t in starts)>10 and sum(t>exit['wall_ns'] for t in starts)>10,'physical progress through renderer faults')
         if renderer.get('error'):require(renderer['error_wall_ns']>=exit['wall_ns'] and 'RuntimeError' in renderer['error'],'RPC error only after declared exit')
         require(server['renderer_exit_observed_ns']-exit['wall_ns']<30_000_000_000,'original injected exit deadline')
-    wheel_summary = dict(wheel_observation=compare(renderer,ticks,scenes,clones,mapped,observed_wheels)) if wheel_mode else {}
+    wheel_summary = {}
+    if wheel_mode:
+        wheels = compare(renderer, ticks, scenes, clones, mapped, observed_wheels)
+        require(wheels["exact_renderer_ticks"] == len(ticks) and wheels["exact_mapped_images"] == len(mapped),
+                "renderer wheel offsets differ from original physical frame")
+        wheel_summary["wheel_observation"] = wheels
     return dict(**wheel_summary,status='PASS_DIAGNOSTIC_CASE_ONLY',condition=server['condition'],physical=physical,shadow=shadow,
         exported_scenes=len(scenes),renderer_ticks=len(ticks),raw_images=len(images),mapped_images=len(mapped),
         inference_calls=len(renderer['inference']),overlapping_calls=overlapping,
