@@ -88,7 +88,14 @@ def cap():
     return Path("/sys/devices/system/cpu/intel_pstate/max_perf_pct").read_text().strip()
 
 
-def freeze(work, indices=None, fitted=False, reuse_outputs=False, batch=False):
+def freeze(
+    work,
+    indices=None,
+    fitted=False,
+    reuse_outputs=False,
+    batch=False,
+    camera_build=None,
+):
     spec = binding(indices, fitted, reuse_outputs, batch)
     original = json.loads((BASE / "sources.json").read_text())
     names = set(original["files"])
@@ -129,6 +136,19 @@ def freeze(work, indices=None, fitted=False, reuse_outputs=False, batch=False):
         external[str(fitted_verifier(indices))] = spec["view_verifier_sha256"]
     if batch:
         external.update({str(path): sha(path) for path in batch_assets().values()})
+    if camera_build:
+        manifest = camera_build / "manifest.json"
+        module = json.loads(manifest.read_text())
+        path = camera_build / "libUE4Editor-Carla.so"
+        if sha(path) != module["module_sha256"]:
+            raise ValueError("camera phase module hash")
+        external.update(
+            {
+                str(manifest): sha(manifest),
+                str(path): sha(path),
+                module["module_path"]: sha(path),
+            }
+        )
     external[str(ENGINE)] = spec["engine_sha256"]
     external[str(LIBRARY)] = spec["library_sha256"]
     save(
@@ -149,6 +169,8 @@ def launch(
     renderer_max_fps=None,
     reuse_outputs=False,
     batch=False,
+    camera_build=None,
+    small_renderer_window=False,
 ):
     work.mkdir(parents=True, exist_ok=False)
     spool = Path("/tmp") / ("stratadrive-" + work.name)
@@ -164,14 +186,20 @@ def launch(
     shutil.copyfile(BASE / "pre-install.json", work / "pre-install.json")
     for name in ("pre-install.json", "preparation-argv.json", "runtime_restore.py"):
         shutil.copyfile(BASE / name, metadata / name)
-    freeze(work, indices, fitted, reuse_outputs, batch)
+    freeze(work, indices, fitted, reuse_outputs, batch, camera_build)
     argv = json.loads((BASE / "normal-30s-01/case.json").read_text())["argv"]
     argv[argv.index("--freeze") + 1] = str(work / "freeze.json")
     argv[argv.index("--output") + 1] = str(spool)
+    module_build = (
+        camera_build or ROOT / "build/m10-gc-feedback-v1/visual-tags-build-01"
+    )
+    argv[argv.index("--endurance-build") + 1] = str(module_build / "manifest.json")
     if batch:
         argv += ["--batch-views"]
     if reuse_outputs:
         argv += ["--reuse-view-outputs"]
+    if small_renderer_window:
+        argv += ["--small-renderer-window"]
     if renderer_max_fps is not None:
         argv[argv.index("--renderer-max-fps") + 1] = str(renderer_max_fps)
     argv += ["--quality-shadow"]
@@ -218,7 +246,7 @@ def launch(
                             "--source",
                             source,
                             "--output",
-                            ROOT / "build/m10-gc-feedback-v1/visual-tags-build-01",
+                            module_build,
                             "--install",
                         ],
                         work / "module.log",
@@ -254,7 +282,43 @@ def launch(
                     if cap() != "70":
                         raise RuntimeError("lease ended during trial")
                 finally:
-                    restore_runtime(ROOT, work, work, work / "runtime-restoration.json")
+                    try:
+                        if camera_build:
+                            from runtime_restoration_v1 import restore_component
+
+                            info = json.loads(
+                                (camera_build / "manifest.json").read_text()
+                            )
+
+                            def restore_camera():
+                                run_log(
+                                    [
+                                        PYTHON,
+                                        ROOT
+                                        / "tools/carla/m7_nodrive/build_endurance.py",
+                                        "--engine",
+                                        engine,
+                                        "--source",
+                                        source,
+                                        "--output",
+                                        camera_build,
+                                        "--restore",
+                                    ],
+                                    work / "camera-restore.log",
+                                )
+                                return 0
+
+                            report = restore_component(
+                                info["module_path"],
+                                info["original_sha256"],
+                                info["module_sha256"],
+                                restore_camera,
+                            )
+                            save(work / "camera-restoration.json", report)
+                    finally:
+                        restore_runtime(
+                            ROOT, work, work, work / "runtime-restoration.json"
+                        )
         finally:
             result = restore(cache)
             save(work / "asset-restoration.json", result)
@@ -289,6 +353,8 @@ if __name__ == "__main__":
     p.add_argument("--reuse-view-outputs", action="store_true")
     p.add_argument("--renderer-max-fps", type=int, choices=(60, 120))
     p.add_argument("--batch-views", action="store_true")
+    p.add_argument("--camera-phase-build", type=Path)
+    p.add_argument("--small-renderer-window", action="store_true")
     args = p.parse_args()
     name = args.name
     if not name.startswith("m10-quality-shadow-") or Path(name).name != name:
@@ -300,4 +366,6 @@ if __name__ == "__main__":
         args.renderer_max_fps,
         args.reuse_view_outputs,
         args.batch_views,
+        args.camera_phase_build.resolve() if args.camera_phase_build else None,
+        args.small_renderer_window,
     )
