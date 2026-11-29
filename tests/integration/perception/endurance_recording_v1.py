@@ -40,6 +40,48 @@ class Zstd:
         return buffer.raw
 
 
+class ShuffledLz4:
+    """One lossless Blosc block per BGRA image, with one CPU worker per call."""
+
+    def __init__(self):
+        self.lib = ctypes.CDLL('libblosc.so.1')
+        size, ptr, integer = ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int
+        self.lib.blosc_compress_ctx.argtypes = [integer, integer, size, size, ptr, ptr, size,
+                                                ctypes.c_char_p, size, integer]
+        self.lib.blosc_cbuffer_validate.argtypes = [ptr, size, ctypes.POINTER(size)]
+        self.lib.blosc_decompress_ctx.argtypes = [ptr, ptr, size, integer]
+        self.buffers = threading.local()
+
+    def compress(self, raw):
+        required = len(raw) + 16  # BLOSC_MAX_OVERHEAD
+        buf = getattr(self.buffers, 'encoded', None)
+        if buf is None or len(buf) < required:
+            buf = self.buffers.encoded = ctypes.create_string_buffer(required)
+        size = self.lib.blosc_compress_ctx(1, 1, 4, len(raw), raw, buf, len(buf), b'lz4', 0, 1)
+        if not 0 < size <= required:
+            raise ValueError('lossless BGRA compression failed')
+        return buf[:size]
+
+    def decompress(self, stored, size):
+        decoded = ctypes.c_size_t()
+        if (not 0 < size <= 2560 * 1536 * 4 or len(stored) < 16
+                or self.lib.blosc_cbuffer_validate(stored, len(stored), ctypes.byref(decoded)) != 0
+                or decoded.value != size):
+            raise ValueError('invalid lossless BGRA block')
+        buf = ctypes.create_string_buffer(size)
+        if self.lib.blosc_decompress_ctx(stored, buf, size, 1) != size:
+            raise ValueError('lossless BGRA decompression failed')
+        return buf.raw
+
+
+def compressed_codec(name):
+    if name == 'zstd1':
+        return Zstd()
+    if name == 'blosc-lz4-shuffle':
+        return ShuffledLz4()
+    raise ValueError('unknown lossless encoding')
+
+
 def digest(raw):return hashlib.sha256(raw).hexdigest()
 
 
@@ -49,10 +91,10 @@ class ShardRecorder:
         if not 1<=capacity<=16 or not 1<=max_frames<=6400 or max_bytes<=0 or shard_bytes<=0:
             raise ValueError('finite recorder budget')
         self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True)
-        if encoding not in ('zstd1','bgra'):raise ValueError('declared lossless encoding')
+        if encoding not in ('zstd1','bgra','blosc-lz4-shuffle'):raise ValueError('declared lossless encoding')
         self.encoding=encoding
         self.max_frames,self.max_bytes=max_frames,max_bytes
-        self.shard_bytes=shard_bytes;self.codec=codec or Zstd();self.queue=queue.Queue(capacity)
+        self.shard_bytes=shard_bytes;self.codec=codec or (compressed_codec(encoding) if encoding!='bgra' else None);self.queue=queue.Queue(capacity)
         self.lock=threading.Lock();self.records=[];self.errors=[];self.overflow=[];self.archives=[]
         self.offered=0;self.peak=0;self.closed=False;self.total=0;self.current=None;self.archive_bytes=0
         self.cache=None
@@ -78,11 +120,11 @@ class ShardRecorder:
 
     def write(self,row,raw):
         try:
-            begin=time.monotonic_ns();cpu_begin=time.thread_time_ns();stored=self.codec.compress(raw) if self.encoding=='zstd1' else raw
+            begin=time.monotonic_ns();cpu_begin=time.thread_time_ns();stored=self.codec.compress(raw) if self.encoding!='bgra' else raw
             compressed=time.monotonic_ns();cpu_compressed=time.thread_time_ns()
             rgb=Image.frombytes('RGB',(row['width'],row['height']),raw,'raw','BGRX').tobytes()
             raw_digest=digest(raw)
-            item=dict(row,path=f"{row['frame']}.bgra"+('.zst' if self.encoding=='zstd1' else ''),codec=self.encoding,raw_bytes=len(raw),
+            item=dict(row,path=f"{row['frame']}.bgra"+{'zstd1':'.zst','blosc-lz4-shuffle':'.blosc','bgra':''}[self.encoding],codec=self.encoding,raw_bytes=len(raw),
                 stored_bytes=len(stored),stored_sha256=raw_digest if stored is raw else digest(stored),bgra_sha256=raw_digest,rgb_sha256=digest(rgb),
                 write_begin_ns=begin)
             if os.environ.get('STRATADRIVE_M10_PROFILE')=='1':
@@ -130,7 +172,7 @@ class ShardRecorder:
 
     def report(self):
         with self.lock:
-            return dict(mode='bounded-zstd-shards' if self.encoding=='zstd1' else 'bounded-bgra-shards',offered=self.offered,records=sorted(self.records,key=lambda x:x['frame']),
+            return dict(mode={'zstd1':'bounded-zstd-shards','blosc-lz4-shuffle':'bounded-blosc-shards','bgra':'bounded-bgra-shards'}[self.encoding],offered=self.offered,records=sorted(self.records,key=lambda x:x['frame']),
                 capacity=self.queue.maxsize,workers=2,peak_queue_frames=self.peak,stored_bytes=self.total,
                 max_frames=self.max_frames,max_stored_bytes=self.max_bytes,archives=list(self.archives),
                 errors=list(self.errors),overflow=list(self.overflow),
@@ -142,13 +184,16 @@ class ShardRecorder:
 
 
 class RawReader:
-    def __init__(self,root):self.root=Path(root);self.archive=None;self.name=None;self.codec=Zstd()
+    def __init__(self,root):self.root=Path(root);self.archive=None;self.name=None;self.codecs={}
     def read(self,row):
         if self.name!=row['archive']:
             self.close();self.name=row['archive'];self.archive=tarfile.open(self.root/self.name)
         stored=self.archive.extractfile(row['path']).read()
         if len(stored)!=row['stored_bytes'] or digest(stored)!=row['stored_sha256']:raise ValueError('stored raw identity')
-        if row['codec']=='zstd1':return self.codec.decompress(stored,row['raw_bytes'])
+        if row['codec']!='bgra':
+            name=row['codec']
+            if name not in self.codecs:self.codecs[name]=compressed_codec(name)
+            return self.codecs[name].decompress(stored,row['raw_bytes'])
         if row['codec']=='bgra' and len(stored)==row['raw_bytes']:return stored
         raise ValueError('declared raw encoding/size')
     def close(self):

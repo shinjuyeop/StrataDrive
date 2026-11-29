@@ -31,7 +31,7 @@ def inspect(path,expected=None,*,destination=None,frames=None,expanded_expected=
     `frames` supplies the complete original image inventory for this shard.
     A caller copying across devices must inspect the durable destination separately.
     """
-    path=Path(path);members={};frame_map=None;codec=None
+    path=Path(path);members={};frame_map=None;codecs={}
     if frames is not None:
         frame_map={r['path']:r for r in frames}
         if len(frame_map)!=len(frames):raise ValueError('duplicate original image member')
@@ -66,11 +66,12 @@ def inspect(path,expected=None,*,destination=None,frames=None,expanded_expected=
                     if (type(width) is not int or type(height) is not int
                             or not 1<=width<=2560 or not 1<=height<=1536
                             or row['raw_bytes']!=width*height*4):raise ValueError('bounded image dimensions')
-                    if row['codec']=='zstd1':
-                        if codec is None:
-                            from endurance_recording_v1 import Zstd
-                            codec=Zstd()
-                        bgra=codec.decompress(stored,row['raw_bytes'])
+                    if row['codec'] in ('zstd1','blosc-lz4-shuffle'):
+                        codec_name=row['codec']
+                        if codec_name not in codecs:
+                            from endurance_recording_v1 import compressed_codec
+                            codecs[codec_name]=compressed_codec(codec_name)
+                        bgra=codecs[codec_name].decompress(stored,row['raw_bytes'])
                     elif row['codec']=='bgra':bgra=stored
                     else:raise ValueError('declared raw encoding')
                     if len(bgra)!=row['raw_bytes'] or hashlib.sha256(bgra).hexdigest()!=row['bgra_sha256']:

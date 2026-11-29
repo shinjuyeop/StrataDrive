@@ -183,6 +183,9 @@ def audit(root):
     if bounds['seconds']:
         encoding='bgra' if server.get('raw_recording') else 'zstd1'
         mode='bounded-bgra-shards' if encoding=='bgra' else 'bounded-zstd-shards'
+        if server.get('shuffle_recording'):
+            require(server.get('camera_20hz') and not server.get('raw_recording'),'declared shuffled BGRA recording')
+            encoding,mode='blosc-lz4-shuffle','bounded-blosc-shards'
         require(all(row['codec']==encoding for row in images.values()),'declared lossless storage encoding')
         require(renderer['recorder']['mode']==mode and renderer['recorder']['stopped']
             and renderer['recorder']['stored_bytes']<=bounds['stored_bytes'],'bounded lossless endurance recording')

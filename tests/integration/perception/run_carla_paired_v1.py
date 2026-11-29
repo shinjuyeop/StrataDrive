@@ -161,11 +161,13 @@ def main(a):
             common['STRATADRIVE_M10_QUALITY_VIEWS']=json.dumps(indices)
             report['quality_views']=indices
         fast_camera = getattr(a,'camera_20hz',False)
+        if getattr(a,'shuffle_recording',False) and not fast_camera:
+            raise ValueError('shuffle recording requires the registered 20 Hz comparison')
         if fast_camera:
             if not (box_trace and witness and getattr(a,'visual_witness',False)
                     and getattr(a,'quality_shadow',False) and a.renderer_wall_hz==20
                     and a.camera_period_ms==50 and not a.raw_recording and not a.release_recording_cache):
-                raise ValueError('20 Hz case requires the registered paired 2K camera and bounded zstd recorder')
+                raise ValueError('20 Hz case requires the registered paired 2K camera and bounded lossless recorder')
             report['camera_20hz'] = True
         if getattr(a,'quality_shadow',False):
             if a.endurance_seconds!=30 or a.condition!='normal' or not (a.raw_recording or fast_camera):
@@ -186,6 +188,7 @@ def main(a):
                            ('preprocess_cv_threads','STRATADRIVE_M10_CV_THREADS'),('resize_threads','STRATADRIVE_M10_RESIZE_THREADS'),
                            ('tensor_workspace','STRATADRIVE_M10_TENSOR_WORKSPACE'),
                            ('release_recording_cache','STRATADRIVE_M10_RELEASE_RECORDING_CACHE'),
+                           ('shuffle_recording','STRATADRIVE_M10_SHUFFLE_RECORDING'),
                            ('prefetch_inference_libraries','STRATADRIVE_M10_PREFETCH_LIBRARIES')]:
             value=getattr(a,option,0)
             if value:
@@ -467,6 +470,7 @@ if __name__=='__main__':
     p.add_argument('--fitted-views',action='store_true')
     p.add_argument('--reuse-view-outputs',action='store_true')
     p.add_argument('--skip-spectator-draw',action='store_true')
+    p.add_argument('--shuffle-recording',action='store_true')
     p.add_argument('--camera-20hz',action='store_true')
     p.add_argument('--source-loss-protection',action='store_true')
     p.add_argument('--visual-witness',action='store_true')

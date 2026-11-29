@@ -27,6 +27,11 @@ class EarlyYoloViews(BatchViews):
 
     def forward(self, rect, flip=False):
         first = not self.batch_ready
+        # A previously unseen crop can start TensorRT graph capture. ONNX
+        # Runtime uses the legacy CUDA stream for YOLO, which cannot overlap
+        # capture on the single-crop engine's blocking stream.
+        if not first and self.pending is not None and (tuple(rect), bool(flip)) not in self.outputs:
+            self.pending.result()
         result = super().forward(rect, flip)
         if first:
             self.pending = self.executor.submit(yolo_raw, self.worker_view, self.yolo, (0, 0, 2560, 1536))

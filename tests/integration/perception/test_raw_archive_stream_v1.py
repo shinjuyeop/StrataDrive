@@ -21,8 +21,8 @@ class StreamArchiveTests(unittest.TestCase):
         self.assertTrue(recorder.close());self.assertFalse(recorder.failed())
         report=recorder.report();return root/report['archives'][0],report['records']
 
-    def test_full_copy_and_both_raw_encodings_are_identical(self):
-        for codec in ('bgra','zstd1'):
+    def test_full_copy_and_lossless_encodings_are_identical(self):
+        for codec in ('bgra','zstd1','blosc-lz4-shuffle'):
             with self.subTest(codec=codec),tempfile.TemporaryDirectory() as folder:
                 root=Path(folder);path,rows=self.fixture(root,codec)
                 with (root/'copy.tar').open('xb') as output:manifest=inspect(path,destination=output,frames=rows)
