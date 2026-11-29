@@ -10,7 +10,7 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "tests/integration/perception")
 )
 from render_box_packet import binding_digest, packet
-from m10_native_read_freshness import indexed, timing
+from m10_native_read_freshness import LIFETIME, indexed, timing
 from m10_summarize_latency import distribution
 
 
@@ -75,7 +75,9 @@ def audit(run, verified):
             state = dict(states[poll], observed_wall_ns=now)
             expected = timing(state, row, mapping[f])
             if event["outcome"] != expected:
-                raise ValueError("native typed detection verdict differs from independent replay")
+                raise ValueError(
+                    "native typed detection verdict differs from independent replay"
+                )
             outcome = expected if start <= poll <= now < stop else "outside_control"
             received.append(
                 dict(
@@ -86,6 +88,8 @@ def audit(run, verified):
                     poll_ns=poll,
                     received_ns=now,
                     timing=outcome,
+                    acquisition_to_boxes_ns=row["end_ns"]
+                    - row["original_acquisition_ns"],
                     detector_to_native_ns=now - row["end_ns"],
                     acquisition_to_native_ns=now - row["original_acquisition_ns"],
                 )
@@ -111,6 +115,15 @@ def audit(run, verified):
         detailed_received=sum(v["sampled"] for v in live),
         detailed_timely=sum(v["sampled"] for v in timely),
         outcomes=dict(Counter(v["timing"] for v in received)),
+        scene_expiry_stage=dict(
+            Counter(
+                "by_box_completion"
+                if v["acquisition_to_boxes_ns"] >= LIFETIME
+                else "after_box_completion"
+                for v in live
+                if v["timing"] == "scene_wall_expired"
+            )
+        ),
         in_window_detector_to_native=distribution(
             v["detector_to_native_ns"] for v in live
         ),

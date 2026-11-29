@@ -10,7 +10,10 @@ produced19 actual2K images,12 mapped images and a server shutdown failure. It is
 a successful whole-system run. The subsequent
 [quiescent lifecycle trial](../test-plan/evidence/m10_render_shutdown_v2/README.md)
 holds its final frame during storage and exits cleanly; the earlier intermittent
-hang remains unexplained. No new result reaches the ECU perception receiver.
+hang remains unexplained. The subsequent 30s Host run delivered separate-world boxes to a diagnostic input
+on the native process. Its 20ms poll read 277 messages and judged 60 timely,
+including 59 with a pedestrian detection. The same-world ECU input admitted
+zero results. [Measured native arrivals](../test-plan/evidence/m10_native_boxes_v1/README.md)
 
 `render_provenance_v1.py` retains two independent identities: the authoritative
 `SceneBinding`/frame/source and the renderer instance UUID/world/camera/frame/source.

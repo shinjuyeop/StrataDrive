@@ -1,0 +1,177 @@
+{
+  "raw_images": 282,
+  "mapped_images": 278,
+  "pending_replaced": 0,
+  "completed_boxes": 278,
+  "callbacks_per_second": 9.4,
+  "detector_box_coordinate_size": [
+    640,
+    384
+  ],
+  "camera_size": [
+    2560,
+    1536
+  ],
+  "statistics": {
+    "acquisition_to_export": {
+      "count": 278,
+      "median_ms": 3.322345,
+      "p95_ms": 4.906704,
+      "max_ms": 6.792199,
+      "below_100ms": 278
+    },
+    "export_to_apply": {
+      "count": 278,
+      "median_ms": 0.7895725,
+      "p95_ms": 8.023332,
+      "max_ms": 17.727348,
+      "below_100ms": 278
+    },
+    "apply_to_tick": {
+      "count": 278,
+      "median_ms": 1.2274515,
+      "p95_ms": 1.491897,
+      "max_ms": 4.105224,
+      "below_100ms": 278
+    },
+    "tick_to_callback": {
+      "count": 278,
+      "median_ms": 33.676596,
+      "p95_ms": 37.213017,
+      "max_ms": 96.749128,
+      "below_100ms": 278
+    },
+    "callback_to_offer": {
+      "count": 278,
+      "median_ms": 1.3075105,
+      "p95_ms": 6.938805,
+      "max_ms": 8.061978,
+      "below_100ms": 278
+    },
+    "offer_to_worker": {
+      "count": 278,
+      "median_ms": 0.0804655,
+      "p95_ms": 0.30848,
+      "max_ms": 2.190514,
+      "below_100ms": 278
+    },
+    "acquisition_to_callback": {
+      "count": 278,
+      "median_ms": 39.203731,
+      "p95_ms": 48.340484,
+      "max_ms": 102.670694,
+      "below_100ms": 277
+    },
+    "callback_to_worker": {
+      "count": 278,
+      "median_ms": 1.3916695,
+      "p95_ms": 6.975518,
+      "max_ms": 8.103914,
+      "below_100ms": 278
+    },
+    "worker_to_boxes": {
+      "count": 278,
+      "median_ms": 60.0833155,
+      "p95_ms": 69.118621,
+      "max_ms": 110.625337,
+      "below_100ms": 277
+    },
+    "callback_to_boxes": {
+      "count": 278,
+      "median_ms": 61.9476505,
+      "p95_ms": 71.215145,
+      "max_ms": 111.82868,
+      "below_100ms": 277
+    },
+    "acquisition_to_boxes": {
+      "count": 278,
+      "median_ms": 100.7581415,
+      "p95_ms": 112.512408,
+      "max_ms": 154.718376,
+      "below_100ms": 122
+    },
+    "boxes_to_first_native_read": {
+      "count": 277,
+      "median_ms": 9.69265,
+      "p95_ms": 18.559275,
+      "max_ms": 19.72101,
+      "below_100ms": 277
+    },
+    "acquisition_to_first_native_read": {
+      "count": 277,
+      "median_ms": 109.404636,
+      "p95_ms": 129.334115,
+      "max_ms": 174.439386,
+      "below_100ms": 61
+    }
+  },
+  "detector_stages": {
+    "full_and_multiview": {
+      "count": 278,
+      "median_ms": 40.663936,
+      "p95_ms": 47.45228,
+      "max_ms": 56.222974
+    },
+    "rider_crops": {
+      "count": 278,
+      "median_ms": 0.401023,
+      "p95_ms": 0.654733,
+      "max_ms": 14.906741
+    },
+    "vehicle_conflicts": {
+      "count": 278,
+      "median_ms": 0.0055955,
+      "p95_ms": 0.008302,
+      "max_ms": 0.012068
+    },
+    "car_recovery": {
+      "count": 278,
+      "median_ms": 2.746429,
+      "p95_ms": 5.142918,
+      "max_ms": 49.263102
+    },
+    "small_car_crops": {
+      "count": 278,
+      "median_ms": 14.6779415,
+      "p95_ms": 17.685994,
+      "max_ms": 23.144118
+    },
+    "bus_recovery": {
+      "count": 278,
+      "median_ms": 0.004371,
+      "p95_ms": 0.005591,
+      "max_ms": 0.014687
+    },
+    "bgra_decode": {
+      "count": 278,
+      "median_ms": 2.059139,
+      "p95_ms": 2.633369,
+      "max_ms": 6.109229
+    }
+  },
+  "native": {
+    "schema": "m10-native-read-freshness-v1",
+    "start_wall_ns": 448884171769558,
+    "stop_wall_ns": 448914171769558,
+    "native_observations": 1500,
+    "eligible_observations": 61,
+    "eligible_sample_fraction": 0.04066666666666666,
+    "unique_eligible_results": 61,
+    "successful_inferences": 278,
+    "timing_outcomes": {
+      "native_session_unavailable": 12,
+      "before_enable": 4,
+      "scene_wall_expired": 1423,
+      "time_eligible": 61
+    },
+    "actual_reported_accepted_results": 0,
+    "scope": "Original native observations with latest completed result. Assumes immediate transport. Timing eligibility only; full scene, delivery and ECU acceptance are separate.",
+    "inputs": {
+      "capture/paired/renderer/result.json": "a92d31a702f8a7b96add969278e899c90730deb1c0c34b880fb741a59a73bc64",
+      "capture/native-perception.jsonl": "48afffd7287a8e6cce1579f390efd7cfcaabe9a815b496ca52efbf138b903792",
+      "capture/native.json": "a2b3ef0f04d002e0c548ce6baba64eda0bb67aea94ac09e07207d146c6abdd41"
+    }
+  },
+  "scope": "Native reads are measured. The join assumes zero transport time. No result was published or admitted.",
+  "percentile_method": "nearest rank"
+}

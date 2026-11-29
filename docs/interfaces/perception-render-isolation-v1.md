@@ -129,8 +129,10 @@ or moving only Python inference does not establish this boundary.
    sequential acknowledgements and original expiry checks. Preparation or replay
    success is not live physical acceptance. Camera 20Hz is not an acceptance gate;
    retain 1× wall behavior without silently slowing simulation.
-5. Complete visual state and the typed native mapping before enabling perception
-   control. Revalidate Required-mode unavailable/recovery and original100ms
+5. The 30s Host receiver checks the typed separate-world detection packet against
+   the prepared binding, records the original boxes and evaluates the exclusive
+   deadlines at the native read. Complete the decision-time visual proof before
+   enabling perception control. [Measured Host receipt](../test-plan/evidence/m10_native_boxes_v1/README.md) Revalidate Required-mode unavailable/recovery and original100ms
    checks. A diagnostic concurrency pass does not open admission.
 
 This is Host SIL work. Independent model quality, metric world modeling and each
