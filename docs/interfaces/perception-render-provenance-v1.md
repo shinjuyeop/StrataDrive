@@ -14,6 +14,11 @@ hang remains unexplained. The subsequent 30s Host run delivered separate-world b
 on the native process. Its 20ms poll read 277 messages and judged 60 timely,
 including 59 with a pedestrian detection. The same-world ECU input admitted
 zero results. [Measured native arrivals](../test-plan/evidence/m10_native_boxes_v1/README.md)
+Two further 30s runs suppressed the spectator draw in the dedicated renderer.
+The calibrated camera produced 283 native-resolution images in each run. Native
+read 188 and 122 timely pedestrian packets respectively. The runtime configuration
+and the renderer's world-setting readback were checked against each other.
+[Viewport comparison and original camera data](../test-plan/evidence/m10_sensor_viewport_v1/README.md)
 
 `render_provenance_v1.py` retains two independent identities: the authoritative
 `SceneBinding`/frame/source and the renderer instance UUID/world/camera/frame/source.
