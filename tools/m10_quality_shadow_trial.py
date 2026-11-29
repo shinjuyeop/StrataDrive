@@ -97,8 +97,9 @@ def freeze(
     camera_build=None,
     native_binary=None,
     resource_profile=None,
+    early_yolo=False,
 ):
-    spec = binding(indices, fitted, reuse_outputs, batch)
+    spec = binding(indices, fitted, reuse_outputs, batch, early_yolo)
     original = json.loads((BASE / "sources.json").read_text())
     names = set(original["files"])
     for folder in (TESTS, ROOT / "physical_ai/perception", ROOT / "tools"):
@@ -190,6 +191,7 @@ def launch(
     small_renderer_window=False,
     native_binary=None,
     resource_profile=None,
+    early_yolo=False,
 ):
     work.mkdir(parents=True, exist_ok=False)
     spool = Path("/tmp") / ("stratadrive-" + work.name)
@@ -205,7 +207,7 @@ def launch(
     shutil.copyfile(BASE / "pre-install.json", work / "pre-install.json")
     for name in ("pre-install.json", "preparation-argv.json", "runtime_restore.py"):
         shutil.copyfile(BASE / name, metadata / name)
-    freeze(work, indices, fitted, reuse_outputs, batch, camera_build, native_binary, resource_profile)
+    freeze(work, indices, fitted, reuse_outputs, batch, camera_build, native_binary, resource_profile, early_yolo)
     argv = json.loads((BASE / "normal-30s-01/case.json").read_text())["argv"]
     if resource_profile:
         argv[argv.index("--resource-profile") + 1] = str(resource_profile)
@@ -217,6 +219,8 @@ def launch(
         camera_build or ROOT / "build/m10-gc-feedback-v1/visual-tags-build-01"
     )
     argv[argv.index("--endurance-build") + 1] = str(module_build / "manifest.json")
+    if early_yolo:
+        argv += ["--early-yolo"]
     if batch:
         argv += ["--batch-views"]
     if reuse_outputs:
@@ -375,6 +379,7 @@ if __name__ == "__main__":
     p.add_argument("--fitted-views", action="store_true")
     p.add_argument("--reuse-view-outputs", action="store_true")
     p.add_argument("--renderer-max-fps", type=int, choices=(60, 120))
+    p.add_argument("--early-yolo", action="store_true")
     p.add_argument("--batch-views", action="store_true")
     p.add_argument("--camera-phase-build", type=Path)
     p.add_argument("--small-renderer-window", action="store_true")
@@ -395,4 +400,5 @@ if __name__ == "__main__":
         args.small_renderer_window,
         args.native_binary.resolve() if args.native_binary else None,
         args.resource_profile.resolve() if args.resource_profile else None,
+        args.early_yolo,
     )

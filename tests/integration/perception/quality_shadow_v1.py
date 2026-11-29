@@ -45,7 +45,13 @@ def batch_assets():
     return paths
 
 
-def binding(indices=None, fitted=False, reuse_outputs=False, batch=False):
+# Both registered view sources run the same serial branch. The new source adds
+# an opt-in input for the full-frame YOLO output. Record the executing source.
+SERIAL_VIEWS_SHA = "770bfc2839746ff31a5ba2b465c162c6004ee17c801c546a3a9eb554c67cd260"
+EARLY_VIEWS_SHA = "1a5c94b51da2244329835605d9c11c201a9b70a3fb15bc733f03a007a7d2b7e3"
+
+
+def binding(indices=None, fitted=False, reuse_outputs=False, batch=False, early_yolo=False):
     import sys
 
     sys.path.insert(0, str(ROOT / "tools"))
@@ -59,7 +65,10 @@ def binding(indices=None, fitted=False, reuse_outputs=False, batch=False):
             if name == "m10_quality_latency.py"
             else Path(__file__).parent
         )
-        if digest(folder / name) != expected:
+        actual = digest(folder / name)
+        if name == "quality_views.py" and expected == SERIAL_VIEWS_SHA and actual == EARLY_VIEWS_SHA:
+            reference["source"][name] = actual
+        elif actual != expected:
             raise ValueError(f"changed quality candidate source: {name}")
     if (
         current.nomination() != json.loads(current.MARK.read_text())
@@ -104,17 +113,21 @@ def binding(indices=None, fitted=False, reuse_outputs=False, batch=False):
         reference["batch_implementation_sha256"] = digest(
             Path(__file__).with_name("quality_batch_views.py")
         )
+    if early_yolo:
+        if not batch or reference["source"]["quality_views.py"] != EARLY_VIEWS_SHA:
+            raise ValueError("early YOLO requires the registered batch and full-frame read")
+        reference["early_yolo_sha256"] = digest(Path(__file__).with_name("quality_early_yolo.py"))
     return reference
 
 
 @contextmanager
-def detector(indices=None, fitted=False, reuse_outputs=False, batch=False):
+def detector(indices=None, fitted=False, reuse_outputs=False, batch=False, early_yolo=False):
     import cv2
     import tensorrt
     from quality_latency import Detector
     from quality_latency_cuda import CropInput, Engine
 
-    spec = binding(indices, fitted, reuse_outputs, batch)
+    spec = binding(indices, fitted, reuse_outputs, batch, early_yolo)
     if tensorrt.__version__ != spec["tensorrt"]:
         raise ValueError("TensorRT version changed")
     cv2.setNumThreads(1)
@@ -138,7 +151,16 @@ def detector(indices=None, fitted=False, reuse_outputs=False, batch=False):
                         paths["engine"], paths["library"], model.model.spec["outputs"]
                     )
                 )
-                model.views = BatchViews(model, indices, backend)
+                if early_yolo:
+                    from concurrent.futures import ThreadPoolExecutor
+                    from quality_early_yolo import EarlyYoloViews
+
+                    spare = stack.enter_context(CropInput(LIBRARY))
+                    pool = stack.enter_context(ThreadPoolExecutor(1, thread_name_prefix="m10-yolo"))
+                    model.views = EarlyYoloViews(model, indices, backend, spare, pool)
+                    stack.callback(model.views.finish_frame)
+                else:
+                    model.views = BatchViews(model, indices, backend)
             elif reuse_outputs:
                 from quality_cached_views import CachedFrameViews
 
@@ -169,8 +191,15 @@ def replay_boxes(folder, renderer, images):
             "view_verifier_sha256" in renderer["quality_binding"],
             "crop_reuse_sha256" in renderer["quality_binding"],
             "batch_registration_sha256" in renderer["quality_binding"],
+            "early_yolo_sha256" in renderer["quality_binding"],
         ) as (model, spec):
-            if renderer.get("quality_binding") != spec:
+            recorded = renderer["quality_binding"]
+            if ("early_yolo_sha256" not in recorded
+                    and recorded["source"].get("quality_views.py") == SERIAL_VIEWS_SHA
+                    and spec["source"]["quality_views.py"] == EARLY_VIEWS_SHA):
+                # Verify the historic serial capture with the same serial path.
+                spec = dict(spec, source=dict(spec["source"], **{"quality_views.py": SERIAL_VIEWS_SHA}))
+            if recorded != spec:
                 raise ValueError("renderer used another quality candidate")
             for row in renderer["inference"]:
                 bgra = reader.read(images[row["renderer_frame"]])

@@ -290,7 +290,8 @@ def vehicle_candidates(image, detector, parent):
     import bus_support as bus
     from car_support import explained
 
-    raw = yolo_raw(detector.views, detector.yolo, (0, 0, 2560, 1536))
+    early = getattr(detector.views, "full_yolo_output", None)
+    raw = early() if early is not None else yolo_raw(detector.views, detector.yolo, (0, 0, 2560, 1536))
     ratio = 1.0
     cars = []
     buses = []
