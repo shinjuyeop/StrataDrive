@@ -42,6 +42,14 @@ def sha(data):return hashlib.sha256(data).hexdigest()
 class DiagnosticInference:
     """One numerical owner, one pending latest image; result remains unavailable."""
     def __init__(self,args,world_id,report):
+        self.box_socket = None
+        if args.render_box_trace_fd is not None:
+            from render_box_packet import binding_digest, packet
+            self.box_socket = socket.socket(fileno=args.render_box_trace_fd)
+            self.box_socket.setblocking(False)
+            self.box_binding = json.loads(args.catalog.read_bytes())["binding"]
+            self.encode_boxes = packet
+            self.binding_digest = binding_digest
         self.args,self.world_id,self.report=args,world_id,report
         self.max_calls=limits(args.endurance_seconds)['camera_frames']
         self.condition=threading.Condition();self.pending=None;self.closed=False
@@ -60,6 +68,8 @@ class DiagnosticInference:
                               os.environ.get("STRATADRIVE_M10_BATCH_VIEWS")=="1",
                               os.environ.get("STRATADRIVE_M10_EARLY_YOLO")=="1") as (model,spec):
                     self.report['quality_binding']=spec
+                    if self.box_socket is not None:
+                        self.box_model = self.binding_digest(spec)
                     warm=np.empty((1536,2560,4),np.uint8)
                     warm[:,:,:3]=(np.arange(2560,dtype=np.uint16)%256)[None,:,None];warm[:,:,3]=255
                     for _ in range(3):
@@ -127,6 +137,18 @@ class DiagnosticInference:
                 row.update(predict(image))
             except Exception:row['error']=traceback.format_exc()
             row['end_ns']=time.monotonic_ns();row['thread_cpu_ns']=time.thread_time_ns()-cpu_begin;self.report['inference'].append(row)
+            if self.box_socket is not None and 'detections' in row:
+                mapping = dict(physical_source_ns=a.scene.source_ns, renderer_source_ns=a.renderer_source_ns,
+                               original_acquisition_end_ns=a.scene.acquired_end_ns)
+                payload = self.encode_boxes(self.box_binding, self.report['session'], self.box_model, mapping, row)
+                try:
+                    if self.box_socket.send(payload) != len(payload):
+                        raise RuntimeError("partial separate-world packet")
+                    row['box_transport'] = 'sent'
+                except BlockingIOError:
+                    row['box_transport'] = 'backpressure'
+                except (BrokenPipeError, ConnectionResetError):
+                    row['box_transport'] = 'closed'
             if len(self.report['inference'])>=self.max_calls:raise ValueError('bounded diagnostic inference trace')
 
     def offer(self,image):
@@ -139,6 +161,8 @@ class DiagnosticInference:
         with self.condition:self.closed=True;self.pending=None;self.condition.notify()
         self.thread.join(8)
         if self.thread.is_alive():raise TimeoutError('diagnostic inference stop')
+        if self.box_socket is not None:
+            self.box_socket.close()
         self.report['inference_pending_replaced']=self.replaced
 
 
@@ -245,7 +269,13 @@ def main(a):
         for _ in range(8):
             if period:time.sleep(max(0,(next_tick-time.monotonic_ns())/1e9))
             next_tick=time.monotonic_ns()+period;world.tick();drain()
-        (a.output/'ready.json').write_text(json.dumps(dict(ready=True,world=world.id,camera=sensor.id))+'\n')
+        ready = dict(ready=True, world=world.id, camera=sensor.id)
+        if a.render_box_trace_fd is not None:
+            ready["instance"] = report["session"]["instance"]
+            ready["calibration_sha256"] = report["session"]["calibration_sha256"]
+        ready_path = a.output / 'ready.tmp'
+        ready_path.write_text(json.dumps(ready)+'\n')
+        ready_path.replace(a.output / 'ready.json')
         deadline=time.monotonic()+bounds['renderer_seconds']
         while time.monotonic()<deadline:
             if report['errors'] or (a.endurance_seconds and recorder.failed()):raise RuntimeError('camera/inference diagnostic error')
@@ -354,6 +384,7 @@ def main(a):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--catalog',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
     p.add_argument('--socket-fd',type=int,required=True);p.add_argument('--port',type=int,choices=(2300,),required=True)
+    p.add_argument('--render-box-trace-fd', type=int)
     p.add_argument('--server-pidfd',type=int,required=True)
     p.add_argument('--endurance-seconds',type=int,choices=(0,30,300),default=0)
     p.add_argument('--condition',choices=('normal','stall-exit','stall-crash'),required=True)

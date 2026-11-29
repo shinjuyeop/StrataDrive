@@ -160,8 +160,14 @@ def main():
         if a.endurance_seconds:command+=['--endurance-seconds',str(a.endurance_seconds)]
         if a.profile_state_path:command.append('--profile-state-path')
         if a.native_service_us!=1000:command+=['--service-us',str(a.native_service_us)]
+        descriptors = [capture.rx.fileno()]
+        if paired and paired.box_receiver is not None:
+            descriptors.append(paired.box_receiver.fileno())
+            command += ['--render-box-trace-fd', f'{paired.box_receiver.fileno()}:{paired.box_identity.hex()}']
         process=subprocess.Popen(placed_command('native',command),
-            pass_fds=(capture.rx.fileno(),), stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
+            pass_fds=descriptors, stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
+        if paired and paired.box_receiver is not None:
+            paired.box_receiver.close()
         capture.rx.close()
         capture.start_publisher()
         if a.profile_state_path and a.endurance_seconds:

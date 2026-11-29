@@ -11,6 +11,7 @@
 #include "wall_drive_fault_trace.hpp"
 #include "wall_service_options.hpp"
 #include "native_wake_trace.hpp"
+#include "render_box_trace.hpp"
 #include <atomic>
 #include <fcntl.h>
 #include <poll.h>
@@ -79,6 +80,11 @@ void emit(const Report& r,bool ready,const m7_native::Output& out,const std::str
 }
 int main(int argc,char** argv) {
     try {
+        const char* render_fd = nullptr;
+        if (argc >= 3 && std::string(argv[argc-2]) == "--render-box-trace-fd") {
+            render_fd = argv[argc-1];
+            argc -= 2;
+        }
         if(argc<4 || argc==7 || argc==9)throw std::runtime_error("carla_wall_owner signal-file trace-prefix scenario [5|10] [30|50 HV dependency ms] [--perception-shadow fd:source-clock:wall-clock]");
         const Time model_step=argc>=5?std::stoull(argv[4])*ms:10*ms;
         const Time hv_dependency=argc>=6?std::stoull(argv[5])*ms:30*ms;
@@ -93,6 +99,8 @@ int main(int argc,char** argv) {
             endurance=duration=="30"?30:300;
             if((endurance!=30 && endurance!=300) || model_step!=5*ms)throw std::runtime_error("endurance profile");
         }
+        if (render_fd && endurance != 30) throw std::runtime_error("render box trace requires 30s paired Host");
+        RenderBoxTrace rendered_boxes(render_fd);
         const Time diagnostic_horizon=(endurance?endurance+5:19)*1000*ms;
         const auto service=wall_service_options(argc,argv,endurance);
         const bool profile_path=service.profile_path;
@@ -216,6 +224,7 @@ int main(int argc,char** argv) {
                     if(in.enable && !perception->observe_native_init(42,in.enable))perception_root_error=true;
                     const auto poll_begin=WallExecutionWatch::now();
                     perception_latest=perception->poll(poll_begin);
+                    rendered_boxes.observe(*perception_latest, [] { return WallExecutionWatch::now(); });
                     const auto poll_elapsed=WallExecutionWatch::now()-poll_begin;
                     if(perception_rows.size()<perception_capacity)perception_rows.push_back({*perception_latest,in.observed,in.enable,poll_elapsed,n.armed,r.failed,in.actual});
                     else throw std::runtime_error("bounded native perception trace");
@@ -253,6 +262,7 @@ int main(int argc,char** argv) {
             for(const auto& r:path_rows)path<<r.wake<<','<<r.read_begin<<','<<r.read_end<<','<<r.frame<<','<<r.acquired_begin<<','<<r.service_begin<<','<<r.service_end<<','<<r.published<<','<<r.cpu_begin<<','<<r.cpu_end<<'\n';
             if(!path)throw std::runtime_error("state path trace write");
         }
+        rendered_boxes.write(argv[2]);
         if (wake_profile) wake_trace.write(argv[2], page_errors);
         std::ofstream meta(std::string(argv[2])+".json");meta<<"{\"first_fault\":\""<<failure<<"\",\"initial\":"<<initial<<",\"diagnostic_horizon_ns\":"<<diagnostic_horizon<<",\"hv_dependency_ns\":"<<hv_dependency<<",\"service_period_ns\":"<<service_period<<",\"owner\":";
         owner_info.write_json(meta);meta<<",\"io\":";io_info.write_json(meta);meta<<"}\n";

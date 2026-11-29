@@ -1,0 +1,131 @@
+"""Match boxes actually received by the native process to exposures and native state."""
+
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[1] / "tests/integration/perception")
+)
+from render_box_packet import binding_digest, packet
+from m10_native_read_freshness import indexed, timing
+from m10_summarize_latency import distribution
+
+
+def audit(run, verified):
+    cap = run / "capture"
+    read = lambda name: json.loads((cap / name).read_bytes())
+    server = json.loads((run / "server.json").read_bytes())
+    if not server.get("render_box_trace") or server.get("endurance_seconds") != 30:
+        raise ValueError("native separate-world trace mode")
+    r = read("paired/renderer/result.json")
+    binding = read("paired/catalog.json")["binding"]
+    model = binding_digest(r["quality_binding"])
+    mapping = indexed(r["mapped"], "renderer_frame")
+    images = indexed(r["raw"], "frame")
+    eligible_samples = set()
+    for image in verified["frames"]:
+        f = image["renderer_frame"]
+        if (
+            any(image[k] != mapping[f][k] for k in ("physical_frame", "scene_sha256"))
+            or any(image[k] != images[f][k] for k in ("bgra_sha256", "rgb_sha256"))
+            or f in eligible_samples
+        ):
+            raise ValueError("different detailed exposure")
+        eligible_samples.add(f)
+    sent = {}
+    dispositions = Counter()
+    for row in r["inference"]:
+        f = row["renderer_frame"]
+        dispositions[row["box_transport"]] += 1
+        if row["box_transport"] == "sent":
+            data = bytes(packet(binding, r["session"], model, mapping[f], row))
+            if data in sent:
+                raise ValueError("duplicate emitted detection packet")
+            sent[data] = row
+        elif row["box_transport"] not in ("closed", "backpressure"):
+            raise ValueError("unknown transport disposition")
+    with (cap / "native-perception.jsonl").open() as stream:
+        states = indexed(
+            [json.loads(line)["perception"] for line in stream], "observed_wall_ns"
+        )
+    start = read("native.json")["initial"]
+    stop = start + 30_000_000_000
+    polls = [v for k, v in states.items() if start <= k < stop]
+    received = []
+    last_poll = last_frame = 0
+    with (cap / "native-render-boxes.jsonl").open() as stream:
+        for line in stream:
+            event = json.loads(line)
+            poll, now = event["poll_ns"], event["received_ns"]
+            row = sent.pop(bytes.fromhex(event["packet_hex"]), None)
+            if (
+                row is None
+                or poll not in states
+                or not last_poll < poll <= now
+                or row["renderer_frame"] <= last_frame
+                or row["end_ns"] > now
+            ):
+                raise ValueError(
+                    "native read lacks matching ordered original detector packet and poll"
+                )
+            f = row["renderer_frame"]
+            state = dict(states[poll], observed_wall_ns=now)
+            expected = timing(state, row, mapping[f])
+            if event["outcome"] != expected:
+                raise ValueError("native typed detection verdict differs from independent replay")
+            outcome = expected if start <= poll <= now < stop else "outside_control"
+            received.append(
+                dict(
+                    renderer_frame=f,
+                    physical_frame=row["physical_frame"],
+                    sampled=f in eligible_samples,
+                    detections=len(row["detections"]),
+                    poll_ns=poll,
+                    received_ns=now,
+                    timing=outcome,
+                    detector_to_native_ns=now - row["end_ns"],
+                    acquisition_to_native_ns=now - row["original_acquisition_ns"],
+                )
+            )
+            last_frame, last_poll = f, poll
+    if not received:
+        raise ValueError("no actual native packets")
+    live = [v for v in received if v["timing"] != "outside_control"]
+    timely = [v for v in live if v["timing"] == "time_eligible"]
+    return dict(
+        scope="Exact detector payload at the existing native observation poll. Separate-world trace has no control authority.",
+        completed=len(r["inference"]),
+        sender=dict(dispositions),
+        received=len(received),
+        sent_without_observed_read=sorted(
+            row["renderer_frame"] for row in sent.values()
+        ),
+        native_polls=len(polls),
+        control_window_received=len(live),
+        timely=len(timely),
+        timely_nonempty=sum(v["detections"] > 0 for v in timely),
+        detailed_exposures=len(eligible_samples),
+        detailed_received=sum(v["sampled"] for v in live),
+        detailed_timely=sum(v["sampled"] for v in timely),
+        outcomes=dict(Counter(v["timing"] for v in received)),
+        in_window_detector_to_native=distribution(
+            v["detector_to_native_ns"] for v in live
+        ),
+        in_window_acquisition_to_native=distribution(
+            v["acquisition_to_native_ns"] for v in live
+        ),
+        control_acceptances=max(v["accepted_results"] for v in polls),
+        frames=received,
+    )
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    for name in ("run", "detailed", "output"):
+        p.add_argument(name, type=Path)
+    a = p.parse_args()
+    result = audit(a.run, json.loads(a.detailed.read_bytes()))
+    a.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")

@@ -63,6 +63,7 @@ class PairedCapture:
         self.args,self.world=args,world
         self.bounds=limits(getattr(args,'endurance_seconds',0))
         self.root=args.output/'paired';self.root.mkdir()
+        self.box_receiver = None
         self.lock=threading.Lock();self.stopping=False;self.process=None;self.publisher=None;self.tick_id=None
         self.report=dict(schema='m10-paired-scene-source-v1',observations=[],exports=[],queries=[],events=[],errors=[],
                          query_timings=[],cleanup_errors=[],complete_visual_scene=False,perception_publications=0)
@@ -110,7 +111,10 @@ class PairedCapture:
 
     def start(self):
         tx,rx=socket_pair();self.publisher=ScenePublisher(tx,self.binding)
+        box_sender = None
         try:
+            if os.environ.get('STRATADRIVE_M10_RENDER_BOX_TRACE') == '1':
+                self.box_receiver, box_sender = socket_pair()
             command=[os.sys.executable,str(Path(__file__).with_name('carla_paired_renderer_v1.py')),
                 '--catalog',str(self.root/'catalog.json'),'--socket-fd',str(rx.fileno()),
                 '--server-pidfd',str(self.renderer_fd),
@@ -118,16 +122,29 @@ class PairedCapture:
                 '--condition',self.args.paired_condition,'--detector',str(self.args.detector),
                 '--endurance-seconds',str(self.bounds['seconds']),
                 '--models',str(self.args.models),'--library',str(self.args.library)]
+            descriptors = [rx.fileno(), self.renderer_fd]
+            if box_sender is not None:
+                command += ['--render-box-trace-fd', str(box_sender.fileno())]
+                descriptors.append(box_sender.fileno())
             self.log=(self.root/'renderer-client.log').open('w')
             env=dict(os.environ);env.pop('STRATADRIVE_M7_OWNER_KEY',None)
-            self.process=subprocess.Popen(placed_command('pipeline',command),pass_fds=(rx.fileno(),self.renderer_fd),stdout=self.log,stderr=subprocess.STDOUT,env=env)
-        finally:rx.close()
+            self.process=subprocess.Popen(placed_command('pipeline',command),pass_fds=descriptors,stdout=self.log,stderr=subprocess.STDOUT,env=env)
+        finally:
+            rx.close()
+            if box_sender is not None:
+                box_sender.close()
         deadline=time.monotonic()+90
         while time.monotonic()<deadline:
             if self.process.poll() is not None:raise RuntimeError('renderer preparation failed; see renderer-client.log')
             if (self.root/'renderer/ready.json').exists():break
             time.sleep(.02)
         else:raise TimeoutError('bounded paired renderer preparation')
+        if self.box_receiver is not None:
+            from render_box_packet import session_bytes
+            ready = json.loads((self.root/'renderer/ready.json').read_bytes())
+            ready['camera_id'] = ready['camera']
+            trusted = json.loads((self.root/'catalog.json').read_bytes())['binding']
+            self.box_identity = session_bytes(trusted, ready, bytes.fromhex(os.environ['STRATADRIVE_M10_RENDER_BOX_MODEL']))
         self.tick_id=self.world.on_tick(self.observed)
 
     def observed(self,snapshot):
@@ -196,6 +213,8 @@ class PairedCapture:
         path.write_text(json.dumps(self.report['events'])+'\n');path.replace(self.root/'control.json')
 
     def stop(self):
+        if self.box_receiver is not None:
+            self.box_receiver.close()
         if self.stopped_at and not self.resumed:
             try:signal.pidfd_send_signal(self.renderer_fd,signal.SIGCONT)
             except ProcessLookupError:pass

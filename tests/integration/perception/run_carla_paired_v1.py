@@ -96,6 +96,12 @@ def main(a):
         batch=getattr(a,'batch_views',False)
         if 'STRATADRIVE_M10_BATCH_VIEWS' in common or (batch and not (reuse and fitted)):
             raise ValueError('batched views require registered cached inference and clean environment')
+        box_trace = getattr(a, 'render_box_trace', False)
+        if any(key in common for key in ('STRATADRIVE_M10_RENDER_BOX_TRACE', 'STRATADRIVE_M10_RENDER_BOX_MODEL')) or (box_trace and not getattr(a, 'quality_shadow', False)):
+            raise ValueError('native box trace requires a declared paired quality trial')
+        if box_trace:
+            common['STRATADRIVE_M10_RENDER_BOX_TRACE'] = '1'
+            report['render_box_trace'] = True
         early = getattr(a, 'early_yolo', False)
         if 'STRATADRIVE_M10_EARLY_YOLO' in common or (early and not batch):
             raise ValueError('early YOLO requires the declared batch and clean environment')
@@ -107,6 +113,9 @@ def main(a):
             raise ValueError('renderer views require quality shadow')
         if getattr(a,'quality_shadow',False):
             candidate=json.loads(a.freeze.read_text())['candidate']
+            if box_trace:
+                from render_box_packet import binding_digest
+                common['STRATADRIVE_M10_RENDER_BOX_MODEL'] = binding_digest(candidate).hex()
             if ('early_yolo_sha256' in candidate) != early:
                 raise ValueError('early YOLO must match frozen candidate')
             if ('batch_registration_sha256' in candidate)!=batch:
@@ -413,6 +422,7 @@ if __name__=='__main__':
     p.add_argument('--quality-views',nargs='+',type=int)
     p.add_argument('--fitted-views',action='store_true')
     p.add_argument('--reuse-view-outputs',action='store_true')
+    p.add_argument('--render-box-trace',action='store_true')
     p.add_argument('--early-yolo',action='store_true')
     p.add_argument('--batch-views',action='store_true')
     p.add_argument('--tensor-workspace',action='store_true')
