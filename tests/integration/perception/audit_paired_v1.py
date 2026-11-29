@@ -140,6 +140,8 @@ def audit(root):
     ends=[int(r['physics_acquisition_end_ns']) for r in receipts.values()]
     overlapping=0;ages=[]
     quality=server.get('quality_shadow',False)
+    require(server.get("skip_spectator_draw", False) == renderer.get("viewport_draw_disabled", False),
+            "declared renderer viewport setting")
     require(quality==('quality_binding' in renderer),'declared renderer model identity')
     if quality:
         require(server.get('quality_views')==renderer['quality_binding'].get('view_indices'),'declared view schedule')

@@ -193,8 +193,12 @@ def main(a):
             raise ValueError('renderer map differs from authoritative source')
         if any(x.type_id.startswith(('vehicle.','walker.','sensor.')) for x in world.get_actors()):
             raise ValueError('dedicated empty renderer')
-        settings=world.get_settings();settings.synchronous_mode=True;settings.fixed_delta_seconds=.05;settings.no_rendering_mode=False
+        settings=world.get_settings();settings.synchronous_mode=True;settings.fixed_delta_seconds=.05
+        settings.no_rendering_mode = os.environ.get("STRATADRIVE_M10_SKIP_SPECTATOR_DRAW") == "1"
         world.apply_settings(settings)
+        report["viewport_draw_disabled"] = world.get_settings().no_rendering_mode
+        if report["viewport_draw_disabled"] != settings.no_rendering_mode:
+            raise ValueError("renderer viewport setting readback")
         weather=carla.WeatherParameters()
         for name,value in catalog['environment']['weather'].items():setattr(weather,name,value)
         world.set_weather(weather)

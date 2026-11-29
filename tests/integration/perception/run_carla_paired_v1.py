@@ -96,6 +96,12 @@ def main(a):
         batch=getattr(a,'batch_views',False)
         if 'STRATADRIVE_M10_BATCH_VIEWS' in common or (batch and not (reuse and fitted)):
             raise ValueError('batched views require registered cached inference and clean environment')
+        skip_spectator = getattr(a, 'skip_spectator_draw', False)
+        if 'STRATADRIVE_M10_SKIP_SPECTATOR_DRAW' in common or (skip_spectator and not getattr(a, 'render_box_trace', False)):
+            raise ValueError('spectator draw comparison requires a declared native detection run')
+        if skip_spectator:
+            common['STRATADRIVE_M10_SKIP_SPECTATOR_DRAW'] = '1'
+            report['skip_spectator_draw'] = True
         box_trace = getattr(a, 'render_box_trace', False)
         if any(key in common for key in ('STRATADRIVE_M10_RENDER_BOX_TRACE', 'STRATADRIVE_M10_RENDER_BOX_MODEL')) or (box_trace and not getattr(a, 'quality_shadow', False)):
             raise ValueError('native box trace requires a declared paired quality trial')
@@ -422,6 +428,7 @@ if __name__=='__main__':
     p.add_argument('--quality-views',nargs='+',type=int)
     p.add_argument('--fitted-views',action='store_true')
     p.add_argument('--reuse-view-outputs',action='store_true')
+    p.add_argument('--skip-spectator-draw',action='store_true')
     p.add_argument('--render-box-trace',action='store_true')
     p.add_argument('--early-yolo',action='store_true')
     p.add_argument('--batch-views',action='store_true')

@@ -194,6 +194,7 @@ def launch(
     resource_profile=None,
     early_yolo=False,
     render_box_trace=False,
+    skip_spectator_draw=False,
 ):
     work.mkdir(parents=True, exist_ok=False)
     spool = Path("/tmp") / ("stratadrive-" + work.name)
@@ -229,6 +230,8 @@ def launch(
         argv += ["--batch-views"]
     if reuse_outputs:
         argv += ["--reuse-view-outputs"]
+    if skip_spectator_draw:
+        argv += ["--skip-spectator-draw"]
     if small_renderer_window:
         argv += ["--small-renderer-window"]
     if renderer_max_fps is not None:
@@ -387,6 +390,7 @@ if __name__ == "__main__":
     p.add_argument("--early-yolo", action="store_true")
     p.add_argument("--batch-views", action="store_true")
     p.add_argument("--camera-phase-build", type=Path)
+    p.add_argument("--skip-spectator-draw", action="store_true")
     p.add_argument("--small-renderer-window", action="store_true")
     p.add_argument("--native-binary", type=Path, help="freeze and run this native owner")
     p.add_argument("--resource-profile", type=Path, help="freeze and apply a repository Host CPU profile")
@@ -407,4 +411,5 @@ if __name__ == "__main__":
         args.resource_profile.resolve() if args.resource_profile else None,
         args.early_yolo,
         args.render_box_trace,
+        args.skip_spectator_draw,
     )
