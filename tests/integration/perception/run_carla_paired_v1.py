@@ -111,6 +111,12 @@ def main(a):
         early = getattr(a, 'early_yolo', False)
         if 'STRATADRIVE_M10_EARLY_YOLO' in common or (early and not batch):
             raise ValueError('early YOLO requires the declared batch and clean environment')
+        edge = getattr(a, 'edge_consensus', False)
+        if 'STRATADRIVE_M10_EDGE_CONSENSUS' in common or (edge and not early):
+            raise ValueError('edge consensus requires the registered early YOLO candidate')
+        if edge:
+            common['STRATADRIVE_M10_EDGE_CONSENSUS'] = '1'
+            report['edge_consensus'] = True
         if fitted and indices is None:
             raise ValueError('fitted verifier requires explicit view schedule')
         if 'STRATADRIVE_M10_QUALITY_VIEWS' in common or 'STRATADRIVE_M10_FITTED_VIEWS' in common:
@@ -122,6 +128,8 @@ def main(a):
             if box_trace:
                 from render_box_packet import binding_digest
                 common['STRATADRIVE_M10_RENDER_BOX_MODEL'] = binding_digest(candidate).hex()
+            if ('quality_edge_consensus_sha256' in candidate) != edge:
+                raise ValueError('edge consensus must match frozen candidate')
             if ('early_yolo_sha256' in candidate) != early:
                 raise ValueError('early YOLO must match frozen candidate')
             if ('batch_registration_sha256' in candidate)!=batch:
@@ -430,6 +438,7 @@ if __name__=='__main__':
     p.add_argument('--reuse-view-outputs',action='store_true')
     p.add_argument('--skip-spectator-draw',action='store_true')
     p.add_argument('--render-box-trace',action='store_true')
+    p.add_argument('--edge-consensus', action='store_true')
     p.add_argument('--early-yolo',action='store_true')
     p.add_argument('--batch-views',action='store_true')
     p.add_argument('--tensor-workspace',action='store_true')

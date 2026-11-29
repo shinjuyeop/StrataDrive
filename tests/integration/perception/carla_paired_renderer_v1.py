@@ -66,7 +66,8 @@ class DiagnosticInference:
                 with detector(indices,os.environ.get("STRATADRIVE_M10_FITTED_VIEWS")=="1",
                               os.environ.get("STRATADRIVE_M10_REUSE_VIEW_OUTPUTS")=="1",
                               os.environ.get("STRATADRIVE_M10_BATCH_VIEWS")=="1",
-                              os.environ.get("STRATADRIVE_M10_EARLY_YOLO")=="1") as (model,spec):
+                              os.environ.get("STRATADRIVE_M10_EARLY_YOLO")=="1",
+                              os.environ.get("STRATADRIVE_M10_EDGE_CONSENSUS")=="1") as (model,spec):
                     self.report['quality_binding']=spec
                     if self.box_socket is not None:
                         self.box_model = self.binding_digest(spec)

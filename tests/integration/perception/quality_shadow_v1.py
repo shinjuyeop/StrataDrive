@@ -51,7 +51,7 @@ SERIAL_VIEWS_SHA = "770bfc2839746ff31a5ba2b465c162c6004ee17c801c546a3a9eb554c67c
 EARLY_VIEWS_SHA = "1a5c94b51da2244329835605d9c11c201a9b70a3fb15bc733f03a007a7d2b7e3"
 
 
-def binding(indices=None, fitted=False, reuse_outputs=False, batch=False, early_yolo=False):
+def binding(indices=None, fitted=False, reuse_outputs=False, batch=False, early_yolo=False, edge_consensus=False):
     import sys
 
     sys.path.insert(0, str(ROOT / "tools"))
@@ -117,24 +117,33 @@ def binding(indices=None, fitted=False, reuse_outputs=False, batch=False, early_
         if not batch or reference["source"]["quality_views.py"] != EARLY_VIEWS_SHA:
             raise ValueError("early YOLO requires the registered batch and full-frame read")
         reference["early_yolo_sha256"] = digest(Path(__file__).with_name("quality_early_yolo.py"))
+    if edge_consensus:
+        if not early_yolo:
+            raise ValueError("edge consensus requires the registered parallel six-view detector")
+        for name in ("quality_edge_consensus", "quality_edge_detector"):
+            reference[name + "_sha256"] = digest(Path(__file__).with_name(name + ".py"))
     return reference
 
 
 @contextmanager
-def detector(indices=None, fitted=False, reuse_outputs=False, batch=False, early_yolo=False):
+def detector(indices=None, fitted=False, reuse_outputs=False, batch=False, early_yolo=False, edge_consensus=False):
     import cv2
     import tensorrt
     from quality_latency import Detector
     from quality_latency_cuda import CropInput, Engine
 
-    spec = binding(indices, fitted, reuse_outputs, batch, early_yolo)
+    spec = binding(indices, fitted, reuse_outputs, batch, early_yolo, edge_consensus)
     if tensorrt.__version__ != spec["tensorrt"]:
         raise ValueError("TensorRT version changed")
     cv2.setNumThreads(1)
     with ExitStack() as stack:
         crops = stack.enter_context(CropInput(LIBRARY))
         engine = stack.enter_context(Engine(ENGINE))
-        model = Detector(crops, "targeted", engine)
+        if edge_consensus:
+            from quality_edge_detector import EdgeDetector, EdgeViews
+
+        model_type = EdgeDetector if edge_consensus else Detector
+        model = model_type(crops, "targeted", engine)
         if indices is not None:
             from quality_view_schedule import ScheduledViews
 
@@ -157,7 +166,8 @@ def detector(indices=None, fitted=False, reuse_outputs=False, batch=False, early
 
                     spare = stack.enter_context(CropInput(LIBRARY))
                     pool = stack.enter_context(ThreadPoolExecutor(1, thread_name_prefix="m10-yolo"))
-                    model.views = EarlyYoloViews(model, indices, backend, spare, pool)
+                    view_type = EdgeViews if edge_consensus else EarlyYoloViews
+                    model.views = view_type(model, indices, backend, spare, pool)
                     stack.callback(model.views.finish_frame)
                 else:
                     model.views = BatchViews(model, indices, backend)
@@ -192,6 +202,7 @@ def replay_boxes(folder, renderer, images):
             "crop_reuse_sha256" in renderer["quality_binding"],
             "batch_registration_sha256" in renderer["quality_binding"],
             "early_yolo_sha256" in renderer["quality_binding"],
+            "quality_edge_consensus_sha256" in renderer["quality_binding"],
         ) as (model, spec):
             recorded = renderer["quality_binding"]
             if ("early_yolo_sha256" not in recorded

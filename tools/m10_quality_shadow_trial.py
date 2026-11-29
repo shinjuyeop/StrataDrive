@@ -98,8 +98,9 @@ def freeze(
     native_binary=None,
     resource_profile=None,
     early_yolo=False,
+    edge_consensus=False,
 ):
-    spec = binding(indices, fitted, reuse_outputs, batch, early_yolo)
+    spec = binding(indices, fitted, reuse_outputs, batch, early_yolo, edge_consensus)
     original = json.loads((BASE / "sources.json").read_text())
     names = set(original["files"])
     for folder in (TESTS, ROOT / "physical_ai/perception", ROOT / "tools"):
@@ -195,6 +196,7 @@ def launch(
     early_yolo=False,
     render_box_trace=False,
     skip_spectator_draw=False,
+    edge_consensus=False,
 ):
     work.mkdir(parents=True, exist_ok=False)
     spool = Path("/tmp") / ("stratadrive-" + work.name)
@@ -210,7 +212,7 @@ def launch(
     shutil.copyfile(BASE / "pre-install.json", work / "pre-install.json")
     for name in ("pre-install.json", "preparation-argv.json", "runtime_restore.py"):
         shutil.copyfile(BASE / name, metadata / name)
-    freeze(work, indices, fitted, reuse_outputs, batch, camera_build, native_binary, resource_profile, early_yolo)
+    freeze(work, indices, fitted, reuse_outputs, batch, camera_build, native_binary, resource_profile, early_yolo, edge_consensus)
     argv = json.loads((BASE / "normal-30s-01/case.json").read_text())["argv"]
     if resource_profile:
         argv[argv.index("--resource-profile") + 1] = str(resource_profile)
@@ -222,6 +224,8 @@ def launch(
         camera_build or ROOT / "build/m10-gc-feedback-v1/visual-tags-build-01"
     )
     argv[argv.index("--endurance-build") + 1] = str(module_build / "manifest.json")
+    if edge_consensus:
+        argv += ["--edge-consensus"]
     if render_box_trace:
         argv += ["--render-box-trace"]
     if early_yolo:
@@ -387,6 +391,7 @@ if __name__ == "__main__":
     p.add_argument("--reuse-view-outputs", action="store_true")
     p.add_argument("--renderer-max-fps", type=int, choices=(60, 120))
     p.add_argument("--render-box-trace", action="store_true")
+    p.add_argument("--edge-consensus", action="store_true")
     p.add_argument("--early-yolo", action="store_true")
     p.add_argument("--batch-views", action="store_true")
     p.add_argument("--camera-phase-build", type=Path)
@@ -412,4 +417,5 @@ if __name__ == "__main__":
         args.early_yolo,
         args.render_box_trace,
         args.skip_spectator_draw,
+        args.edge_consensus,
     )
