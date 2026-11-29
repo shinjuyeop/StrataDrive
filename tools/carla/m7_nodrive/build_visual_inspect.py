@@ -138,6 +138,22 @@ def main(args):
                             '{Tick=false;return Inspected;}\n'+hook)
         port.write_text(body.replace(anchor, anchor + '\n#include "' + str(out/'visual_wall_wheels.hpp') + '"')
                         .replace(dispatch, reader + dispatch))
+    if args.wall_scene_samples:
+        if not args.wall_wheel_observation:
+            raise ValueError('wall scene samples require receipt-bound wheel capture')
+        header = out/'visual_completed.hpp'
+        shutil.copy2(own/header.name, header)
+        hook = 'if (W.IsValid()) R->SetObjectField(TEXT("wall_wheels"), W);'
+        body = port.read_text()
+        if body.count(hook) != 1:
+            raise ValueError('authenticated wheel observation dispatcher')
+        body = body.replace(hook, hook + """
+      if (W.IsValid() && FCarlaEngine::GetFrameCounter() % 400 < 24) {
+        auto Actors = StrataM10VisualInspect::CompletedActors(Episode,J,S.ActorId);
+        if (Actors.IsValid() && S.Receipt->GetStringField(TEXT("frame"))==Dec(FCarlaEngine::GetFrameCounter()))
+          R->SetObjectField(TEXT("visual_sample"),Actors);
+      }""")
+        port.write_text(body.replace(anchor, '#define STRATA_M10_VISUAL_LAMPS 1\n' + anchor + '\n#include "' + str(header) + '"'))
     if args.quality_barrier:
         helper = out/'quality_asset_barrier.hpp'
         shutil.copy2(own/helper.name, helper)
@@ -173,7 +189,7 @@ def main(args):
     inputs = {own/'build_visual_inspect.py', own/'visual_inspect.hpp', parent_path,
               response_path, prior_path, original, old_folder/port.name, old_folder/unity.name,
               Path(command[0]), *objects}
-    if args.completed_frames:
+    if args.completed_frames or args.wall_scene_samples:
         inputs.add(own/'visual_completed.hpp')
     if args.wheel_replay:
         inputs.add(own/'visual_wheels.hpp')
@@ -192,6 +208,8 @@ def main(args):
                    if p.is_file() and p.suffix not in ('.log','.d')})
     if args.wall_wheel_observation:
         result['wall_wheel_observation'] = True
+    if args.wall_scene_samples:
+        result['wall_scene_samples'] = True
     (out/'manifest.json').write_text(json.dumps(result, indent=2)+'\n')
     print(json.dumps(dict(module_sha256=result['module_sha256'], installed=False)), flush=True)
 
@@ -202,6 +220,7 @@ if __name__ == '__main__':
         p.add_argument('--'+name, type=Path, required=True)
     p.add_argument('--completed-frames', action='store_true')
     p.add_argument('--quality-barrier', action='store_true')
+    p.add_argument('--wall-scene-samples', action='store_true')
     p.add_argument('--wall-wheel-observation', action='store_true')
     p.add_argument('--wheel-replay', action='store_true')
     main(p.parse_args())

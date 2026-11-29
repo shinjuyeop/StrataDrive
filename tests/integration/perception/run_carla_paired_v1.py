@@ -157,7 +157,7 @@ def main(a):
             report['renderer_wall_hz']=a.renderer_wall_hz
         elif common.get('STRATADRIVE_RENDERER_WALL_HZ'):raise ValueError('undeclared renderer pacing')
         if common.get('LD_PRELOAD'):raise ValueError('unexpected preload')
-        if 'STRATADRIVE_M10_WALL_WHEELS' in common or 'STRATADRIVE_M10_VISUAL_INSPECT_KEY' in common:
+        if 'STRATADRIVE_M10_WALL_SCENE_SAMPLES' in common or 'STRATADRIVE_M10_WALL_WHEELS' in common or 'STRATADRIVE_M10_VISUAL_INSPECT_KEY' in common:
             raise ValueError('undeclared paired wheel environment')
         wall_wheels = bool(a.endurance_build and json.loads(a.endurance_build.read_text()).get('wall_wheel_observation'))
         if wall_wheels:
@@ -166,10 +166,17 @@ def main(a):
             common['STRATADRIVE_M10_WALL_WHEELS'] = '1'
             common['STRATADRIVE_M10_VISUAL_INSPECT_KEY'] = secrets.token_hex(32)
             report['wall_wheel_observation'] = True
+        visual_samples = wall_wheels and json.loads(a.endurance_build.read_text()).get("wall_scene_samples", False)
+        if visual_samples:
+            common["STRATADRIVE_M10_WALL_SCENE_SAMPLES"] = "1"
+            report["wall_scene_samples"] = True
         owner_env=dict(common,STRATADRIVE_M7_OWNER_KEY=secrets.token_hex(32))
         commands=dict(renderer=base+['-carla-rpc-port=2300'],owner=base+['-carla-rpc-port=2200',
             '-StrataM7NativeProbe','-StrataM7V1Substeps320','-StrataM7SolverWork','-StrataM7CompactWork',
             '-StrataM7WallNative','-StrataM7HeldSteerSleep','-StrataM7Wall5ms','-nullrhi','-norenderthread'])
+        if visual_samples:
+            for argv in commands.values():
+                argv.append("-StrataM10VisualInspect")
         if wall_wheels:commands['renderer'].append('-StrataM10ReplayWheels')
         if a.endurance_seconds:commands['owner'].append('-StrataM10EnduranceFrames='+str(bounds['frames']))
         if getattr(a, 'small_renderer_window', False):

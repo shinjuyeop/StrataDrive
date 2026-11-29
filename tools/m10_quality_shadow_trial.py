@@ -123,6 +123,8 @@ def freeze(
     if camera_build and json.loads((camera_build / "manifest.json").read_text()).get("wall_wheel_observation"):
         for name in ("build_visual_inspect.py", "visual_wall_wheels.hpp", "visual_wheels.hpp", "visual_inspect.hpp"):
             names.add("tools/carla/m7_nodrive/" + name)
+    if camera_build and json.loads((camera_build / "manifest.json").read_text()).get("wall_scene_samples"):
+        names.add("tools/carla/m7_nodrive/visual_completed.hpp")
     if native_binary:
         names.update(("interfaces/common/e2e_profile5.cpp", "interfaces/remote/owner_wire.cpp",
                       "tests/integration/carla/m7_1g/carla_wall_owner.cpp",

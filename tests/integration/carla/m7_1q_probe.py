@@ -35,6 +35,7 @@ def main():
     p.add_argument('--ticks', type=int, default=400)
     p.add_argument('--solver-work', action='store_true')
     p.add_argument('--completed-visual', action='store_true')
+    p.add_argument('--parked-low-beams', action='store_true')
     p.add_argument('--compact-work', action='store_true')
     p.add_argument('--scenario', type=Path)
     p.add_argument('--cameras', action='store_true')
@@ -51,6 +52,8 @@ def main():
     p.add_argument('--supervised-speed',help='opt-in state supervisor/governor, fixed road load minimum:maximum in N')
     p.add_argument('--supervised-recovery',action='store_true')
     a = p.parse_args()
+    if a.parked_low_beams and not a.completed_visual:
+        p.error("--parked-low-beams requires --completed-visual")
     if a.supervised_recovery and not (a.supervised_speed and a.speed_terminal=='none' and a.fault=='none' and a.ticks==6000):p.error('supervised recovery requires supervised speed, no terminal override and 6000 ticks')
     if a.supervised_speed:
         try:
@@ -180,7 +183,7 @@ def main():
             require(a.solver_work and a.fault in ('none','perception-disconnect') and a.ticks==400 and not a.cameras and not route,
                     'completed visual sampling requires the 400-step nominal physical fixture')
             from completed_scene_sample import CompletedSceneSample
-            visual=CompletedSceneSample(world,actor,carla,a.output)
+            visual=CompletedSceneSample(world,actor,carla,a.output,a.parked_low_beams)
         if route:world.tick()  # unbound initialization: obtain original actor snapshot before bind
         if capture: capture.attach(world,actor,carla)
         model_hash = hashlib.sha256(a.model.read_bytes()).hexdigest()

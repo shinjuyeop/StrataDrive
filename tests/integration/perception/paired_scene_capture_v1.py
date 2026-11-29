@@ -94,6 +94,9 @@ class PairedCapture:
             camera_relative=dict(x=1.4,y=0.,z=1.7,pitch=0.,yaw=0.,roll=0.),
             visual_state_missing=['same-frame wheel/bone animation','material/asset-content verification'],
             scope='same-frame actor roots and frozen environment; diagnostic rendering, no visual admission')
+        self.visual_reference = getattr(args, "visual_reference", None)
+        if self.visual_reference:
+            self.catalog["visual_reference"] = self.visual_reference
         self.wheel_capture = os.environ.get("STRATADRIVE_M10_WALL_WHEELS") == "1"
         if self.wheel_capture:
             self.catalog["wheel_observation"] = "authenticated-game-thread-v1"
@@ -165,7 +168,8 @@ class PairedCapture:
                 self.save_events()
         if now-self.last_poll<self.poll_period_ns:return
         self.last_poll=now
-        begin=time.monotonic_ns();response=rpc('receipt_wheels' if self.wheel_capture else 'receipt');end=time.monotonic_ns();receipt=response.get('receipt')
+        params = {"actors": list(self.binding.actor_ids)} if self.visual_reference else {}
+        begin=time.monotonic_ns();response=rpc('receipt_wheels' if self.wheel_capture else 'receipt', **params);end=time.monotonic_ns();receipt=response.get('receipt')
         self.report['query_timings'].append(dict(begin_ns=begin,end_ns=end,frame=receipt.get('frame') if receipt else None))
         if self.wheel_capture:
             reading = response.get('wall_wheels')

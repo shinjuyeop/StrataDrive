@@ -17,6 +17,12 @@
 #include "Misc/Parse.h"
 #include "HAL/PlatformMisc.h"
 #include <time.h>
+#ifdef STRATA_M10_VISUAL_LAMPS
+#include "Carla/Vehicle/CarlaWheeledVehicle.h"
+#include <compiler/disable-ue4-macros.h>
+#include <carla/rpc/VehicleLightState.h>
+#include <compiler/enable-ue4-macros.h>
+#endif
 
 namespace StrataM10VisualInspect {
 using Json=TSharedPtr<FJsonObject>;
@@ -65,6 +71,12 @@ inline Json Actor(UCarlaEpisode& Episode,uint32 Id) {
   auto* Entry=Episode.FindCarlaActor(Id);auto* A=Entry?Entry->GetActor():nullptr;
   R->SetBoolField(TEXT("present"),A!=nullptr);if(!A)return R;
   R->SetStringField(TEXT("class"),A->GetClass()->GetPathName());
+#ifdef STRATA_M10_VISUAL_LAMPS
+  if (const auto* Vehicle = Cast<ACarlaWheeledVehicle>(A)) {
+    const carla::rpc::VehicleLightState Lights(Vehicle->GetVehicleLightState());
+    R->SetNumberField(TEXT("vehicle_light_state"), Lights.GetLightStateAsValue());
+  }
+#endif
   R->SetArrayField(TEXT("world_transform_cm_xyzw_scale"),Transform(A->GetActorTransform()));
   Array Components;TInlineComponentArray<USceneComponent*> All;A->GetComponents(All);
   All.Sort([](const USceneComponent& X,const USceneComponent& Y){return X.GetName()<Y.GetName();});

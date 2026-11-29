@@ -73,6 +73,8 @@ def compare(source, renderer):
     source_wheels = defaultdict(set)
     max_omega = 0.0
     mappings = []
+    pose_replay = "walker_pose_sha256" in read(renderer.parents[1] / "result.json")
+    coverage = Counter()
     codec = Zstd()
     for image in dst["images"]:
         path = renderer / image["path"]
@@ -116,6 +118,11 @@ def compare(source, renderer):
             or observation["source_seconds"] != br["source_seconds"]
         ):
             raise ValueError("renderer observation identity")
+        if pose_replay:
+            if observation.get("environment") != src["environment"]:
+                raise ValueError("renderer exposure environment differs from completed physical sample")
+            coverage["matched_traffic_light_states"] += len(src["environment"]["traffic_lights"])
+            coverage["matched_weather_fields"] += len(src["environment"]["weather"])
         max_omega = max(
             max_omega,
             *(
@@ -132,6 +139,14 @@ def compare(source, renderer):
                 if m["actor"] == source_actor["id"]
             ]
             (b,) = [m for m in observation["actors"] if m["actor"] == target["id"]]
+            if "vehicle_lights" in original and name.startswith("vehicle."):
+                lights = original["vehicle_lights"]
+                mask = lights["states"][str(source_actor["id"])]
+                if (not int(original["visual"]["end_ns"]) <= lights["begin_ns"] <= lights["end_ns"]
+                        or observation["vehicle_light_states"][str(target["id"])] != mask):
+                    raise ValueError("completed source and exposed vehicle lamps differ")
+                coverage["matched_vehicle_light_states"] += 1
+                coverage["matched_nonzero_vehicle_light_states"] += bool(mask)
             af, _ = measured(a, packages)
             bf, _ = measured(b, packages)
             for component in af.keys() | bf.keys():
@@ -139,6 +154,19 @@ def compare(source, renderer):
                     mismatches[name + "/component_inventory"] += 1
                     continue
                 ac, bc = af[component], bf[component]
+                if pose_replay:
+                    if ac.get("materials") == bc.get("materials"):
+                        coverage["matched_material_slots"] += len(ac.get("materials", ()))
+                    for material in ac.get("materials", ()):
+                        coverage["unsupported_material_parameters"] += len(material.get("unsupported_parameters", ()))
+                    if "bones" in ac:
+                        for side in (ac, bc):
+                            bones = side.get("bones", ())
+                            if (side.get("parallel_evaluation") or side.get("bones_truncated")
+                                    or len({bone["name"] for bone in bones}) != side["declared_bones"]
+                                    or len(bones) != side["declared_bones"]):
+                                raise ValueError("incomplete skeletal observation")
+                        coverage["observed_bones"] += len(ac["bones"])
                 for k in ac.keys() | bc.keys():
                     if k not in ac or k not in bc:
                         mismatches[name + "/" + k] += 1
@@ -208,6 +236,7 @@ def compare(source, renderer):
         categorical_differences=dict(sorted(mismatches.items())),
         original_camera_images_redecoded=len(mappings),
         camera_links=mappings,
+        **({"exposure_observations": dict(coverage)} if coverage else {}),
     )
 
 

@@ -205,6 +205,25 @@ def inspect(args):
                     )
                     for pose in poses
                 ]
+                light_source = original_scene.get("vehicle_lights")
+                vehicle_clones = {str(item["id"]): clone for item, clone in zip(declared, actors)
+                                  if clone.type_id.startswith("vehicle.")}
+                if light_source is not None:
+                    states = light_source["states"]
+                    if (set(states) != set(vehicle_clones)
+                            or not all(type(mask) is int and 0 <= mask < 2**32 for mask in states.values())
+                            or not int(original_scene["visual"]["end_ns"]) <= light_source["begin_ns"] <= light_source["end_ns"]):
+                        raise ValueError("invalid completed-frame vehicle lamp read")
+                    for actor_id, clone in vehicle_clones.items():
+                        clone.set_light_state(carla.VehicleLightState(states[actor_id]))
+                if args.walker_pose:
+                    from physical_ai.perception.walker_pose import apply_pose
+
+                    walker, = (a for a in actors if a.type_id.startswith("walker."))
+                    declared_walker, = (item for item in declared if item["blueprint"] == walker.type_id)
+                    observed, = (a for a in original_scene["visual"]["actors"] if a["actor"] == declared_walker["id"])
+                    mesh, = (c for c in observed["components"] if c.get("bones"))
+                    apply_pose(carla, walker, mesh)
                 wheels = original_scene["visual"].get("wheel_animation")
                 if wheels is not None:
                     request_wheels = dict(
@@ -242,6 +261,14 @@ def inspect(args):
             frame = world.tick()
             before = world.get_snapshot()
             value = request(ids)
+            if args.walker_pose:
+                observed_environment = environment(world)
+                if observed_environment != source["environment"]:
+                    raise ValueError("exposure weather or traffic lights differ from source")
+                value["environment"] = observed_environment
+            if source and light_source is not None:
+                value["vehicle_light_states"] = {str(clone.id): int(clone.get_light_state())
+                                                 for clone in vehicle_clones.values()}
             after = world.get_snapshot()
             assert value["ok"] and not value["complete_scene_proof"]
             assert before.frame == after.frame == frame == int(value["frame"])
@@ -389,4 +416,8 @@ if __name__ == "__main__":
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--catalog", type=Path)
     p.add_argument("--source-samples", type=Path)
-    raise SystemExit(inspect(p.parse_args()))
+    p.add_argument("--walker-pose", action="store_true")
+    args = p.parse_args()
+    if args.walker_pose and not args.source_samples:
+        p.error("--walker-pose requires --source-samples")
+    raise SystemExit(inspect(args))

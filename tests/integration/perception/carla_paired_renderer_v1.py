@@ -204,6 +204,11 @@ def main(a):
         report['session']=dict(instance=session.renderer_instance.hex(),world=world.id,camera_id=sensor.id,
                                calibration=calibration,calibration_sha256=session.calibration_sha256.hex())
         report['clones']=[dict(source_actor_id=k,clone_actor_id=v.id,blueprint=v.type_id,attributes=dict(v.attributes)) for k,v in clones.items()]
+        reference = catalog.get("visual_reference")
+        if reference:
+            from wall_visual_sample import apply_reference, inspect_actors
+            apply_reference(carla, clones, reference)
+            report["visual_samples"] = []
         history=RenderAssociations(session)
         inference=DiagnosticInference(a,world.id,report)
         if not inference.ready.wait(30) or report['errors']:raise RuntimeError('diagnostic model preparation')
@@ -270,6 +275,11 @@ def main(a):
                 if (wheel_read.get("ok") is not True or int(wheel_read["frame"]) != frame
                         or round(wheel_read["source_seconds"]*1e9) != round(snapshot.timestamp.elapsed_seconds*1e9)):
                     raise ValueError("renderer wheel readback frame mismatch")
+            if reference and scene.frame % 400 < 24:
+                observed = inspect_actors(client, sorted(clone.id for clone in clones.values()), frame)
+                if round(observed["source_seconds"] * 1e9) != round(snapshot.timestamp.elapsed_seconds * 1e9):
+                    raise ValueError("renderer visual sample time differs from tick")
+                report["visual_samples"].append(observed)
             readback=adapter.verify(scene,snapshot)
             ego=next(p for p in scene.actors if p.actor_id==catalog['ego_id'])
             expected_camera=multiply(matrix(ego.position_m,ego.quaternion_xyzw),

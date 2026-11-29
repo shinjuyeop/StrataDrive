@@ -76,6 +76,7 @@ def main():
     report['requested_intervals']=a.ticks
     rows=[];events=[];waits=[];process=actor=world=original=None;bound=False;session=run=None
     paired=None;extras=[]
+    original_visual_responses = {}
     streamed_rows=0
     trace_stream=gzip.open(a.output/'trace.jsonl.gz','wt',compresslevel=1) if a.endurance_seconds else None
     capture=Capture(a)
@@ -83,10 +84,17 @@ def main():
     def rpc(op,**kw):
         request=dict(op=op,**kw,owner_key=os.environ['STRATADRIVE_M7_OWNER_KEY'])
         if op not in ('bind','describe'):request.update(session=session,run=run)
-        value=json.loads(c.m7_nodrive(json.dumps(request)))
+        begin = time.monotonic_ns()
+        wire = c.m7_nodrive(json.dumps(request))
+        value = json.loads(wire)
         if a.endurance_seconds and op in ('wall_trace','solver_trace','wall_ingress'):
             events.append(dict(op=op,wall_ns=time.monotonic_ns(),arguments=kw,ok=value.get('ok'),retained_in='trace.jsonl.gz/ingress.json'))
-        else:events.append({'op':op,'wall_ns':time.monotonic_ns(),'response':value})
+        else:
+            if op == 'receipt_wheels' and 'visual_sample' in value:
+                # Keep the original server bytes. Decode the large diagnostic graph after STOP.
+                original_visual_responses[len(events)] = wire
+                del value['visual_sample']
+            events.append({'op':op,'begin_ns':begin,'wall_ns':time.monotonic_ns(),'response':value})
         return value
     def native(line):
         require(process.poll() is None,'native exited')
@@ -119,6 +127,12 @@ def main():
                 v=state.get_velocity();warm.append({'frame':frame,'time':snapshot.timestamp.elapsed_seconds,'velocity':[v.x,v.y,v.z]})
             report['pre_init_warmup']={'ticks':a.warmup_ticks,'control_writes':0,'native_session_started':False,'observations':warm}
         if capture:capture.attach(world,actor,carla)
+        if os.environ.get("STRATADRIVE_M10_WALL_SCENE_SAMPLES") == "1":
+            from wall_visual_sample import inspect_actors
+            present = sorted([actor, *extras], key=lambda item: item.id)
+            frame = world.get_snapshot().frame
+            a.visual_reference = inspect_actors(c, [item.id for item in present], frame)
+            require(world.get_snapshot().frame == frame, "pre-bind source scene changed")
         binding=rpc('bind',actor=str(actor.id),application='42',model_sha256=hashlib.sha256(a.model.read_bytes()).hexdigest())
         require(binding['ok'],'bind');bound=True;session=binding['session'];run=binding['run'];report['binding']=binding
         if a.structured_state:
@@ -128,7 +142,7 @@ def main():
         if a.paired_renderer_port is not None:
             from paired_scene_capture_v1 import PairedCapture
             geometry=rpc('geometry');require(geometry['ok'],'body/actor rest geometry')
-            paired=PairedCapture(a,world,actor,binding,geometry['geometry']);paired.start()
+            paired=PairedCapture(a,world,actor,binding,geometry['geometry'])
             report['paired_condition']=a.paired_condition
             report['paired_export_hz']=a.paired_export_hz
         model=int(binding['logical_begin_ns'])
@@ -136,6 +150,7 @@ def main():
             require(a.endurance_seconds and paired is not None,'parked paired endurance preparation')
             from owner_code_prefetch_v1 import prefetch
             report['owner_code_prefetch']=prefetch(a.prefetch_owner_pid)
+        if paired:paired.start()
         signal=(a.output/'wall-signal').resolve()
         stderr=(a.output/'native.stderr').open('w')
         command=['chrt','-f','18',str(a.native.resolve()),str(signal),str((a.output/'native').resolve()),str(a.scenario.resolve()),str(a.step_ms),str(a.hv_dependency_ms), '--perception-shadow', f'{capture.rx.fileno()}:{world.id}:{a.wall_clock}']
@@ -159,6 +174,7 @@ def main():
             status=rpc('wall_status');count=int(status['wall_frames'])
             r=native('GET');report['last_native']=r
             events.append({'op':'native_get','wall_ns':time.monotonic_ns(),'response':r})
+            if count>=a.ticks and not status['awaiting_ev_settlement']:break
             if paired:paired.pump(status,rpc)
             if a.execution_profile=='owner5ms' and int(status.get('wall_normal_intervals','0'))>=10 and not writers_checked:
                 checks={'begin_ns':time.monotonic_ns(),'normal_before':int(status['wall_normal_intervals'])}
@@ -172,7 +188,6 @@ def main():
                 require(all(checks[k] for k in ('batch_denied','tick_denied','external_stage_denied')),'active wall single writer')
                 writers_checked=True
             if count!=last_count:last_progress=time.monotonic();last_count=count
-            if count>=a.ticks and not status['awaiting_ev_settlement']:break
             if capture.snapshot()['errors']:
                 raise RuntimeError('shadow observer/recording error; ending finite trial')
             if status['latched']:raise RuntimeError('server latch '+status.get('latched_reason',status['reason']))
@@ -244,6 +259,8 @@ def main():
         (a.output/'native-waits.json').write_text(json.dumps(waits,indent=2)+'\n')
         if trace_stream:trace_stream.close()
         else:(a.output/'trace.jsonl').write_text(''.join(json.dumps(r,separators=(',',':'))+'\n' for r in rows))
+        for index, wire in original_visual_responses.items():
+            events[index]['response'] = json.loads(wire)
         (a.output/'events.json').write_text(json.dumps(events,indent=2)+'\n')
         (a.output/'result.json').write_text(json.dumps(report,indent=2)+'\n')
     return 0 if report['status']=='EXECUTED_REQUIRES_AUDIT' else 1

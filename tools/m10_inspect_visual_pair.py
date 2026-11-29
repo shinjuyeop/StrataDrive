@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import resource
 import secrets
+import shutil
 import subprocess
 import sys
 import traceback
@@ -19,6 +20,23 @@ from renderer_shutdown_v1 import shutdown
 from runtime_restoration_v1 import sha, restore_component
 
 
+def restore_boot_cache(path, backup, before, expected):
+    current = path.lstat()
+    if (current.st_dev, current.st_ino) != (before.st_dev, before.st_ino) or sha(backup) != expected:
+        raise ValueError("boot cache identity changed")
+    if sha(path) != expected:
+        with path.open("r+b") as target, backup.open("rb") as original:
+            shutil.copyfileobj(original, target)
+            target.truncate()
+            target.flush()
+            os.fsync(target.fileno())
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    if sha(path) != expected:
+        raise ValueError("boot cache restoration failed")
+    backup.unlink()
+    return dict(status="RESTORED", sha256=expected, inode=before.st_ino)
+
+
 def inspect_pair(
     module_dir,
     output,
@@ -26,6 +44,8 @@ def inspect_pair(
     completed_source_native=None,
     renderer_source=None,
     perception_disconnect=False,
+    walker_pose=False,
+    parked_low_beams=False,
 ):
     config = json.loads((series / "preparation-argv.json").read_text())
     original = json.loads((series / "pre-install.json").read_text())["files"]
@@ -53,6 +73,8 @@ def inspect_pair(
         if completed_source_native
         else TESTS / "inspect_visual_scene_v1.py"
     )
+    if parked_low_beams and not completed_source_native:
+        raise ValueError("parked light fixture requires a completed physical source")
     if perception_disconnect and not completed_source_native:
         raise ValueError("IPC disconnection requires the native physical fixture")
     if completed_source_native and completed_source_native.name != "m7_wheel_shadow":
@@ -79,6 +101,10 @@ def inspect_pair(
             perception_disconnect=perception_disconnect,
         )
 
+    if walker_pose:
+        if not renderer_source:
+            raise ValueError("walker pose requires recorded physical frames")
+        record["walker_pose_sha256"] = sha(ROOT / "physical_ai/perception/walker_pose.py")
     if renderer_source:
         source_result = json.loads(
             (renderer_source.parents[2] / "result.json").read_text()
@@ -183,6 +209,8 @@ def inspect_pair(
                 ]
                 if renderer_source:
                     invocation += ["--source-samples", renderer_source]
+                    if walker_pose:
+                        invocation.append("--walker-pose")
                 elif role == "renderer":
                     invocation += ["--catalog", output / "owner/inspect/result.json"]
                 if completed_source_native:
@@ -202,6 +230,8 @@ def inspect_pair(
                         "--solver-work",
                         "--completed-visual",
                     ]
+                    if parked_low_beams:
+                        invocation.append("--parked-low-beams")
                     if perception_disconnect:
                         invocation.extend(["--fault", "perception-disconnect"])
                 with (directory / "client.log").open("x") as client_log:
@@ -243,6 +273,15 @@ def inspect_pair(
             raise RuntimeError(f"Inspect {role} result at {directory}")
         stage.update(frames=len(result["inspected"]), images=len(result["images"]))
 
+    boot = Path(config["owner"][1]).parent / "DerivedDataCache/Boot.ddc"
+    boot_backup = output / "original-Boot.ddc"
+    preserve_boot = boot.is_file() and not boot.is_symlink()
+    if preserve_boot:
+        boot_stat = boot.stat()
+        shutil.copyfile(boot, boot_backup)
+        boot_hash = sha(boot_backup)
+        if sha(boot) != boot_hash:
+            raise ValueError("shared boot cache changed during preparation")
     save()
     try:
         for name in ("module", "dxcompiler"):
@@ -280,6 +319,14 @@ def inspect_pair(
                 )
             except Exception:
                 record["restoration"][name] = dict(error=traceback.format_exc())
+        if preserve_boot:
+            try:
+                from m10_asset_cache import stopped
+                stopped()
+                record["boot_cache"] = restore_boot_cache(boot, boot_backup, boot_stat, boot_hash)
+            except Exception:
+                record["boot_cache"] = dict(error=traceback.format_exc())
+                record["status"] = "FAIL_RUNTIME_RESTORATION"
         ini.write_bytes(ini_backup.read_bytes())
         record["restored_hashes"] = {k: sha(v["path"]) for k, v in original.items()}
         if any(
@@ -310,6 +357,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--module-dir", type=Path, required=True)
     parser.add_argument("--perception-disconnect", action="store_true")
+    parser.add_argument("--walker-pose", action="store_true")
+    parser.add_argument("--parked-low-beams", action="store_true")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--completed-source-native", type=Path)
     modes.add_argument("--renderer-source", type=Path)
@@ -330,5 +379,7 @@ if __name__ == "__main__":
             else None,
             args.renderer_source.resolve() if args.renderer_source else None,
             args.perception_disconnect,
+            args.walker_pose,
+            args.parked_low_beams,
         )
     )

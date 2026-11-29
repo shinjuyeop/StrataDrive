@@ -3,13 +3,14 @@
 import hashlib
 import json
 from pathlib import Path
+import time
 
 from paired_scene_capture_v1 import environment, prepare_actors
 from m7_1p_bridge import aligned_snapshot
 
 
 class CompletedSceneSample:
-    def __init__(self, world, ego, carla, output):
+    def __init__(self, world, ego, carla, output, parked_low_beams=False):
         self.world, self.ego = world, ego
         self.output = Path(output) / "completed-visual"
         self.output.mkdir()
@@ -25,6 +26,11 @@ class CompletedSceneSample:
             ],
             frames=[],
         )
+        if parked_low_beams:
+            parked, = (a for a in self.extras if a.type_id.startswith("vehicle."))
+            lights = carla.VehicleLightState.Position | carla.VehicleLightState.LowBeam
+            parked.set_light_state(carla.VehicleLightState(lights))
+            self.index["parked_light_fixture"] = dict(actor=parked.id, requested=int(lights))
         self.save()
 
     def save(self):
@@ -87,6 +93,13 @@ class CompletedSceneSample:
                     matrix=pose.get_matrix(),
                 )
             )
+        light_begin = time.monotonic_ns()
+        vehicle_lights = {str(a.id): int(a.get_light_state()) for a in self.actors
+                          if a.type_id.startswith("vehicle.")}
+        light_end = time.monotonic_ns()
+        fixture = self.index.get("parked_light_fixture")
+        if fixture and vehicle_lights[str(fixture["actor"])] != fixture["requested"]:
+            raise ValueError("parked vehicle lamps differ from requested fixture")
         last = self.world.get_snapshot()
         if (
             first.id != self.world.id
@@ -117,6 +130,7 @@ class CompletedSceneSample:
                     poses=poses,
                     source_seconds=first.timestamp.elapsed_seconds,
                     snapshot_delivery=delivery,
+                    vehicle_lights=dict(states=vehicle_lights, begin_ns=light_begin, end_ns=light_end),
                     visual=visual,
                     original_receipt=receipt,
                 ),
