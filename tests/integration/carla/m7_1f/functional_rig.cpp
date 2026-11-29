@@ -105,7 +105,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     Time start,next_io,next_physical;
     Time reinit_after=0;
     std::optional<WitnessedPedestrian> pedestrian;
-    std::optional<WallStopAdmission> admitted_stop;
+    std::optional<WallStopAdmission> admitted_stop,retired_stop;
     std::array<transport::RunGate,8> gates;
     std::array<transport::ZoneLink,2> zones;
     std::array<transport::LeafLink,5> leaves;
@@ -205,6 +205,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         for(unsigned i=0;i<5;++i) {
             simulation::LeafOwnerConfig config;
             if(speed_enabled || (wall && horizon_ms>30000)) config.input_event_capacity=static_cast<std::size_t>(horizon_ms)+12000;
+            config.power_rejoin_open_command=wall && model_initial && i==4;
             if(i==2 && model_initial) {
                 config.drive_sensor_ingress=simulation::DriveSensorIngress::BeforeIo;
                 config.hv_dependency_age_ns=hv_dependency_ns;
@@ -942,11 +943,19 @@ bool WallRig::ready_for_rejoin(Time now) const {
 }
 void WallRig::reinitialize(std::uint32_t application,Time now) {
     require(application==43 && ready_for_rejoin(now),"stationary HV-off wall rejoin");
+    require(native_->external->prepare_wall_rejoin(scope_.application,application),"physical response handover");
+    native_->retired_stop=native_->admitted_stop;
+    native_->admitted_stop.reset();
     native_->begin_rejoin(application,now);
     native_->wall_failure.clear();failure_.clear();
     scope_.application=application;
 }
-std::optional<WallStopAdmission> WallRig::stop_admission() const {return native_->admitted_stop;}
+std::optional<WallStopAdmission> WallRig::stop_admission(unsigned epoch) const {
+    const auto& current=native_->admitted_stop;
+    if(current && current->input.epoch==epoch)return current;
+    const auto& old=native_->retired_stop;
+    return old && old->input.epoch==epoch ? old : std::nullopt;
+}
 WallReport WallRig::service(Time now,const std::optional<WallReceipt>& receipt,
                             std::optional<WitnessedPedestrian> pedestrian) {
     require(owner_==std::this_thread::get_id(),"wall mutation owner");

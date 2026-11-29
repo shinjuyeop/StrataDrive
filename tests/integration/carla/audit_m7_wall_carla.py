@@ -42,6 +42,11 @@ def audit(directory):
     ingress_path=directory/'ingress.json'
     ingress=read_json(ingress_path) if ingress_path.exists() or Path(str(ingress_path)+'.gz').exists() else []
     ingress_cursor=0;last_ingress=0;permission_cursor=None
+    recovery_path=directory/'native-rejoin.json'
+    handover=read_json(recovery_path) if recovery_path.exists() else {}
+    application=int(b['application'])
+    session_start=initial
+    previous_protection=0
     def actual_cursor(role,packet):
         act=frame(wire(packet,0 if role<2 else 1,7,9),role,True,False)
         prev=cursors.get(role)
@@ -59,13 +64,13 @@ def audit(directory):
         last_ingress=at
         for role,packet in enumerate(e['actual']):
             act=actual_cursor(role,packet)
-            check(act['epoch']==42 and enable<=act['source']<=at and at-act['source']<=30000000,'received original Actual age')
+            check(act['epoch']==application and enable<=act['source']<=at and at-act['source']<=30000000,'received original Actual age')
         if e['permission']:
             q=wire(e['permission'],1,4,5);epoch,token,sent,deadline,op=q.get('IQQQI')
-            check(epoch==42 and op==0 and q.get('B')==3 and q.get('IBBB')==(0x194,1,0,64),'ingress permission route')
+            check(epoch==application and op==0 and q.get('B')==3 and q.get('IBBB')==(0x194,1,0,64),'ingress permission route')
             payload=q.take(64);seq,epoch,source=struct.unpack_from('<IIQ',payload,4)
             check(binascii.crc_hqx(payload[:29]+payload[31:]+struct.pack('<H',0x1204),0xffff)==int.from_bytes(payload[29:31],'little') and
-                  epoch==42 and enable<=source<=at and at-source<=50000000,'ingress permission P05/source')
+                  epoch==application and enable<=source<=at and at-source<=50000000,'ingress permission P05/source')
             if permission_cursor:
                 ps,pt,pc,pp=permission_cursor
                 check((seq==ps and e['permission']==pp) or
@@ -84,19 +89,37 @@ def audit(directory):
               int(r['logical_end_ns'])==model+step,'original CARLA frame/model time')
         upto=int(r.get('wall_ingress_count','0'))
         check(ingress_cursor<=upto<=len(ingress),'bounded ingress reference')
+        if int(r['application'])!=application:
+            check(application==42 and int(r['application'])==43 and since and terminal and not expired,
+                  'one higher epoch after terminal perception loss')
+            check(handover and handover['actor']==int(b['actor']) and handover['generation']==int(b['physics']['generation'])
+                  and handover['retired_signal_fault']==1 and since<handover['request_ns']<=handover['barrier_ns']
+                  <=handover['committed_ns']<=int(proof['observed_ns']), 'trusted same-plant handover')
+            old=previous['receipt']
+            actual=old['original_actual']['admitted_actual']
+            check(actual['protection'] and actual['torque_nm']==0 and actual['pressure_pa']>=1000000 and
+                  old['physics']['sleeping'] and old['physics']['body_forward_velocity_m_s']==0 and
+                  all(w['solver_omega_rad_s']==0 for w in old['physics']['wheels']) and
+                  int(old['physics_acquisition_end_ns'])<=handover['barrier_ns'], 'protected stationary barrier')
+            while ingress_cursor<upto and int(ingress[ingress_cursor]['ingress']['at_ns'])<=handover['barrier_ns']:
+                consume_ingress(ingress[ingress_cursor],handover['barrier_ns']);ingress_cursor+=1
+            application=43;session_start=handover['barrier_ns']
+            previous_protection=since
+            since=0;terminal=False;releases=None;cursors.clear();permission_cursor=None
+            check(out['empty_init'],'new epoch starts without actuation')
         while ingress_cursor<upto:
             consume_ingress(ingress[ingress_cursor],ns);ingress_cursor+=1
         if step==5000000:
             check(int(r['model_step_ns'])==step and ns>=initial+(row['index']+1)*step,'original absolute plant release; no early step')
         check(r['native_clock_domain']=='host_CLOCK_MONOTONIC; separate_CARLA_model_time','explicit two coordinates')
-        check(all(r[k]==b[k] for k in ('actor','run','session','application','model_sha256','model_id')),'scope binding')
+        check(all(r[k]==b[k] for k in ('actor','run','session','model_sha256','model_id')) and int(r['physics_generation'])==int(b['physics']['generation']),'scope binding')
         check(r['inputs_cleared_after_physics'],'exclusive effort cleared')
         check(not terminal or not proof['normal'],'no normal physics after observed wall fault')
         terminal=terminal or r['wall_authority_expired_during_physics'] or r['wall_fault_after_physics']
         expired+=bool(r['wall_authority_expired_during_physics'])
         protecting=int(proof['protection_since_ns'])!=0
         if out['empty_init']:
-            check(not any(proof['actual']) and not proof['normal'] and not protecting and ns-initial<80000000,'bounded zero bootstrap')
+            check(not any(proof['actual']) and not proof['normal'] and not protecting and ns-session_start<80000000,'bounded zero bootstrap')
             values=[0,0,0];empty+=1
         else:
             check(int(proof['release_mask'])==int(proof['service_mask'])==255,'eight original owners')
@@ -111,7 +134,7 @@ def audit(directory):
             plan=None
             for role,packet in enumerate(proof['release']):
                 q=wire(packet,role,7,1);rr,phase=q.get('II');pp=q.get('IQQQQ');ack,accepted=q.get('QB')
-                check((rr,phase,accepted)==(role,2,1) and pp[0]==42 and initial<=pp[1]<initial+80000000 and
+                check((rr,phase,accepted)==(role,2,1) and pp[0]==application and session_start<=pp[1]<session_start+80000000 and
                       pp[2]==pp[1]+2000000000 and pp[3]==int(proof['enable_ns']) and pp[3]>=pp[1]+20000000 and
                       pp[4]==pp[3]+20000000 and pp[3]<=ack<=ns and ack<pp[4]<=pp[2],'original INIT/Release budgets')
                 check(plan is None or plan==pp,'same global plan');plan=pp
@@ -123,7 +146,7 @@ def audit(directory):
             values=[];sources=[];actuals=[]
             for role,packet in enumerate(proof['actual']):
                 q=wire(packet,0 if role<2 else 1,7,9);act=frame(q,role,True,not protecting)
-                check(act['epoch']==42 and int(proof['enable_ns'])<=act['source']<=ns and end-act['source']<=30000000,'Actual original 30ms whole interval')
+                check(act['epoch']==application and int(proof['enable_ns'])<=act['source']<=ns and end-act['source']<=30000000,'Actual original 30ms whole interval')
                 if upto:check(cursors[role]['packet']==packet,'applied Actual matches latest original ingress')
                 actual_cursor(role,packet)
                 sources.append(act['source']);values.append(act['value']);actuals.append(act);max_age=max(max_age,end-act['source'])
@@ -140,22 +163,22 @@ def audit(directory):
             if proof['normal']:
                 normal+=1
                 q=wire(proof['permission'],1,4,5);epoch,token,sent,deadline,op=q.get('IQQQI')
-                check(epoch==42 and op==0 and q.get('B')==3 and q.get('IBBB')==(0x194,1,0,64),'permission envelope')
+                check(epoch==application and op==0 and q.get('B')==3 and q.get('IBBB')==(0x194,1,0,64),'permission envelope')
                 payload=q.take(64)
                 check(binascii.crc_hqx(payload[:29]+payload[31:]+struct.pack('<H',0x1204),0xffff)==int.from_bytes(payload[29:31],'little'),'permission P05')
                 check(payload[:4]==b'\x01\x00\x01\x01' and payload[24] in (1,2) and payload[25]==1,'AllowNormal')
                 pe,ps,pc=struct.unpack_from('<IQI',payload,8);power_source,oldest,expiry=struct.unpack_from('<QQQ',payload,36)
                 check(q.get('B')==0 and q.get('B')==1,'permission parent')
                 epoch,seq,source,parent_expiry=q.get('IIQQ')
-                check(pe==epoch==42 and pc==seq and source<=ps<=ns and oldest<=power_source<=ps and end-ps<=50000000 and
+                check(pe==epoch==application and pc==seq and source<=ps<=ns and oldest<=power_source<=ps and end-ps<=50000000 and
                       end-source<=50000000 and end-oldest<=70000000 and end<min(expiry,parent_expiry),'original permission coverage')
                 for role,packet in enumerate(proof['commands']):
                     q=wire(packet,0 if role<2 else 1,role+2,5);epoch,token,sent,deadline,op=q.get('IQQQI');command=frame(q,role,False)
-                    check(epoch==42 and op==0 and q.get('B')==1,'command context')
+                    check(epoch==application and op==0 and q.get('B')==1,'command context')
                     parent_epoch,parent_seq,parent_source,parent_expiry,accel,curvature,braking,hold=q.get('IIQQdddB')
                     oldest,expiry=q.get('QQ');act=actuals[role]
                     check(act['state'] in (1,2) and act['origin']==1 and act['causal']==command['seq'] and command['causal']==parent_seq,'native causal path')
-                    check(parent_epoch==42 and command['epoch']==42 and oldest<=parent_source<=command['source']<=act['source'] and
+                    check(parent_epoch==application and command['epoch']==application and oldest<=parent_source<=command['source']<=act['source'] and
                           end-parent_source<=30000000 and end-command['source']<=30000000 and end-oldest<=70000000 and
                           end<expiry<=min(parent_expiry,command['source']+30000001,parent_source+30000001,oldest+70000001),'unrelaxed command coverage')
                     min_margin=min(min_margin,expiry-end)
@@ -252,7 +275,14 @@ def audit(directory):
     if writer_checks:
         check(writer_checks['normal_before']>=10 and writer_checks['begin_ns']<=writer_checks['end_ns'] and
               all(writer_checks[k] for k in ('batch_denied','tick_denied','external_stage_denied')),'active writer rejection')
-    if result['fault']=='none':accepted=requested and normal>100 and not protection and not meta['first_fault'] and not missing and not late and not expired
+    stop_path=directory/'native-pedestrian-stop.json'
+    if stop_path.exists():
+        stop=read_json(stop_path)
+        accepted=bool(requested and stop and not missing and not late and not expired and normal>0 and protection>0)
+        if handover:
+            accepted=accepted and application==43 and bool(previous_protection) and not since
+        since=previous_protection or since
+    elif result['fault']=='none':accepted=requested and normal>100 and not protection and not meta['first_fault'] and not missing and not late and not expired
     else:accepted=requested and result.get('fault_request',{}).get('kind')==result['fault'] and normal>=50 and protection>100 and bool(since) and bool(protected_pressure) and not missing and not late and not expired
     def stationary(row):
         p=row['receipt']['physics']

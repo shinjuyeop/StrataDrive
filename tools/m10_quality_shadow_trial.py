@@ -134,6 +134,9 @@ def freeze(
                       "tests/integration/carla/m7_1g/render_box_trace.hpp",
                       "tests/integration/carla/m7_1f/functional_rig.cpp",
                       "tests/integration/carla/m7_1f/wall_rig.hpp",
+                      "tests/integration/carla/m7_1h/actuator_electrical.cpp",
+                      "tests/integration/carla/m7_1h/actuator_electrical.hpp",
+                      "simulation/runtime/async_leaf_owner.cpp","simulation/runtime/async_leaf_owner.hpp",
                       "tools/carla/m7_nodrive/wall_rejoin.hpp",
                       "tools/carla/m7_nodrive/wall_rejoin_server.inl",
                       "tests/integration/carla/scenarios/m10_pedestrian_stop_v1.txt"))

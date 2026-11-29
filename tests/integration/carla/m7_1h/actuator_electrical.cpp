@@ -169,7 +169,10 @@ bool ActuatorElectrical::advance_response(State& s,Time now,const std::optional<
             if(out->epoch!=s.applied_epoch[i])return fail("M7 cached output scope");
             continue;
         }
-        if(out->epoch!=s.maximum_application)return fail("M7 output application binding");
+        const bool rejoin_open=pending_release_ && out->epoch==pending_release_ && i==4 &&
+            out->coils->discharge_bus && !out->coils->close.positive && !out->coils->close.negative &&
+            !out->coils->close.precharge && now-out->source_ns<=30*ms;
+        if(!rejoin_open && out->epoch!=s.maximum_application)return fail("M7 output application binding");
         const bool stale=now-out->source_ns>30*ms;
         s.applied[i]=out->source_ns;
         s.applied_epoch[i]=out->epoch;
@@ -260,6 +263,12 @@ bool ActuatorElectrical::step(Time now,const std::optional<Wheel>& wheel,
     state_=std::move(next);sensors_=measured;audit_=audit;
     return true;
 }
+bool ActuatorElectrical::prepare_wall_rejoin(std::uint32_t retired,std::uint32_t next) {
+    if(!carla_ || terminal_ || !ok() || !protection_latched_ || pending_release_ ||
+       state_->maximum_application!=retired || next<=retired)return false;
+    pending_release_=next;
+    return true;
+}
 bool ActuatorElectrical::advance_actuators(Time now,const std::optional<Wheel>& wheel,
     const std::array<std::optional<OwnerActuation>,5>& outputs,std::uint32_t released,bool protect) {
     if(!deferred_)return fail("M7 independent response requires deferred work mode");
@@ -281,7 +290,8 @@ bool ActuatorElectrical::advance_actuators(Time now,const std::optional<Wheel>& 
             return fail("M7 deferred wheel mutation/regression");
     }
     if(!carla_ && history_count_==history_.size())fail_electrical("M7 applied coil history overflow");
-    protection_latched_=protection_latched_ || protect;
+    const bool new_release=pending_release_ && released==pending_release_ && !protect;
+    const bool protected_response=protect || (protection_latched_ && !new_release);
     auto next=std::make_unique<State>(*state_);
     next->maximum_application=std::max(next->maximum_application,released);
     OwnerSensors measured;
@@ -289,7 +299,9 @@ bool ActuatorElectrical::advance_actuators(Time now,const std::optional<Wheel>& 
     // An electrical fault cannot authorize fresh normal output or contactor
     // changes. Existing output watchdogs remain, without stale-current dwell.
     if(!advance_response(*next,now,wheel,electrical_ok()?outputs:withheld,released,
-                         protection_latched_,measured))return false;
+                         protected_response,measured))return false;
+    protection_latched_=protected_response;
+    if(new_release)pending_release_=0;
     if(electrical_ok() && !carla_) {
         const auto index=(history_head_+history_count_)%history_.size();
         history_[index]={state_->last,now,state_->coils};++history_count_;

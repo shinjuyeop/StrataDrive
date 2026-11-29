@@ -198,6 +198,13 @@ public:
         rows_.resize(capacity + 1);
         if (visual_enabled_) releases_.reserve(1751);
     }
+    void rejoin(std::uint64_t next) {
+        std::uint64_t old;
+        std::memcpy(&old,identity_.data()+100,8);
+        if(old!=42 || next!=43)throw std::runtime_error("unregistered render rejoin");
+        std::memcpy(identity_.data()+100,&next,8);
+        sources_={};visuals_={};
+    }
     std::uint64_t source_fault_ns() const { return source_fault_ns_; }
     ~RenderBoxTrace() { if (fd_ >= 0) close(fd_); if (source_fd_ >= 0) close(source_fd_); }
 
@@ -228,7 +235,8 @@ public:
             state.observed_wall_ns>now)
             return {};
         const auto& box=rows_[used_-1];
-        if (std::strcmp(box.outcome,"time_eligible") || !box.source_received || !matched_visual(box) ||
+        if (box.size<238 || std::memcmp(box.bytes.data()+132,identity_.data()+100,40) ||
+            std::strcmp(box.outcome,"time_eligible") || !box.source_received || !matched_visual(box) ||
             box.received>now) return {};
         const auto read=[&](std::size_t offset){return field<std::uint64_t>(box,offset);};
         if (std::strcmp(timing(state,read(172),read(180),read(204),read(220),now),"time_eligible")) return {};
@@ -257,7 +265,8 @@ public:
             r.outcome=box.outcome;
             if (failed_ || source_closed_ || box_closed_) r.outcome="transport_unavailable";
             else if (std::strcmp(box.outcome,"time_eligible")==0) {
-                if (!box.visual_received) r.outcome="visual_unverified";
+                if (std::memcmp(box.bytes.data()+132,identity_.data()+100,40)) r.outcome="retired_epoch";
+                else if (!matched_visual(box)) r.outcome="visual_unverified";
                 else if (!state || state->observed_wall_ns>begin || box.received>begin || end<begin)
                     r.outcome="release_order";
                 else r.outcome=timing(*state,field<std::uint64_t>(box,172),field<std::uint64_t>(box,180),

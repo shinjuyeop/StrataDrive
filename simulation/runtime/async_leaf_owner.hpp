@@ -38,6 +38,7 @@ struct LeafOwnerConfig {
     DriveSensorIngress drive_sensor_ingress{DriveSensorIngress::ControlTick};
     std::optional<std::uint64_t> hv_dependency_age_ns;
     std::size_t input_event_capacity{12000}; // finite harness budget, allocated before launch
+    bool power_rejoin_open_command{false};
 };
 // Fixed owner-local startup observations; original times, no clock/authority changes.
 struct LeafStartupObservation {

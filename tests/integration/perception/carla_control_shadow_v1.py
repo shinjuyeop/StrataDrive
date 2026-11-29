@@ -213,7 +213,7 @@ def main():
                 report['fault_request'] = dict(kind=a.fault, wall_ns=began, shutdown_end_ns=time.monotonic_ns(),
                                                completed_frames=count, normal_before=int(status['wall_normal_intervals']))
                 fault_sent = True
-            if paired:paired.pump(status,rpc)
+            if paired:paired.pump(status,rpc,capture.rejoin if a.wall_rejoin else None)
             if a.execution_profile=='owner5ms' and int(status.get('wall_normal_intervals','0'))>=10 and not writers_checked:
                 checks={'begin_ns':time.monotonic_ns(),'normal_before':int(status['wall_normal_intervals'])}
                 blocked=c.apply_batch_sync([carla.command.ApplyVehicleControl(actor.id,carla.VehicleControl(throttle=1))],False)

@@ -162,6 +162,13 @@ class Capture:
             row["end_wall_ns"] = time.monotonic_ns()
             self.report["camera"].append(row)
 
+    def rejoin(self,epoch):
+        with self.state_lock:
+            if self.publisher.epoch>=epoch or not self.worker.start_observed_session(epoch):
+                raise ValueError('higher observed perception session')
+            self.publisher=Publisher(self.tx,epoch,self.world.id,self.args.wall_clock)
+            self.report['rejoin_epoch']=epoch
+
     def start_publisher(self):
         def consume():
             begin = scheduled = time.monotonic_ns()
@@ -170,9 +177,10 @@ class Capture:
                     remaining = scheduled - time.monotonic_ns()
                     if remaining > 0 and self.stop_event.wait(remaining / 1e9):
                         break
-                    sample, frame = self.worker.ipc_observation()
-                    sent_at = time.monotonic_ns()
-                    data, disposition = self.publisher.send(sample, frame, sent_at)
+                    with self.state_lock:
+                        sample, frame = self.worker.ipc_observation()
+                        sent_at = time.monotonic_ns()
+                        data, disposition = self.publisher.send(sample, frame, sent_at)
                     ended = time.monotonic_ns()
                     if len(self.report["ipc"]) >= self.bounds['ipc_rows']:
                         raise RuntimeError("bounded publisher recorder")

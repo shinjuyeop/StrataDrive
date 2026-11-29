@@ -45,6 +45,15 @@ bool AsyncLeafOwner::initialize(const session::Plan& plan) noexcept {
     case transport::Leaf::Count: break;
     }
     if(ok) {
+        if(config_.power_rejoin_open_command && leaf_==transport::Leaf::Power && epoch_ && plan.epoch>epoch_) {
+            // Qualified stationary/HV-off INIT above. Apply a new open/discharge
+            // command so the physical power observation can cite this session.
+            OwnerActuation safe;
+            safe.epoch=plan.epoch;
+            safe.source_ns=now_ns();
+            safe.coils=power::CoilCommand{{false,false,false},true};
+            output_.publish(safe);
+        }
         startup_={};startup_.epoch=plan.epoch;startup_.enable_ns=plan.enable_ns;startup_.initialized_ns=now_ns();startup_dependencies_ready_=false;
         epoch_=plan.epoch; enable_=last_body_=plan.enable_ns; started_=false;
         command_expiry_ns_=command_source_ns_=0; expiry_reported_=false; prepared_epoch_=0; traced_command_.reset();

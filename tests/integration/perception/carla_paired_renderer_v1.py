@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Finite concurrent actor-root rendering and diagnostic inference; no ECU output."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from collections import deque
 import argparse
 import hashlib
@@ -129,7 +129,7 @@ class DiagnosticInference:
                 if self.closed:break
                 image,offered=self.pending;self.pending=None
             a=image.association;begin=time.monotonic_ns();cpu_begin=time.thread_time_ns()
-            row=dict(renderer_frame=a.renderer_frame,physical_frame=a.scene.frame,
+            row=dict(epoch=a.scene.binding.epoch,renderer_frame=a.renderer_frame,physical_frame=a.scene.frame,
                 original_acquisition_ns=a.scene.acquired_begin_ns,callback_ns=image.received_wall_ns,
                 begin_ns=begin,scene_sha256=a.scene_sha256,accepted_for_control=False,
                 unavailable_reason='complete_visual_scene_unavailable')
@@ -141,7 +141,7 @@ class DiagnosticInference:
             if self.box_socket is not None and 'detections' in row:
                 mapping = dict(physical_source_ns=a.scene.source_ns, renderer_source_ns=a.renderer_source_ns,
                                original_acquisition_end_ns=a.scene.acquired_end_ns)
-                payload = self.encode_boxes(self.box_binding, self.report['session'], self.box_model, mapping, row)
+                payload = self.encode_boxes(dict(self.box_binding,epoch=a.scene.binding.epoch), self.report['session'], self.box_model, mapping, row)
                 try:
                     if self.box_socket.send(payload) != len(payload):
                         raise RuntimeError("partial separate-world packet")
@@ -180,7 +180,8 @@ def main(a):
     for key in ('run','scene_sha256','model_sha256'):b[key]=bytes.fromhex(b[key])
     b['actor_ids']=tuple(b['actor_ids']);binding=SceneBinding(**b)
     if catalog_digest(catalog)!=binding.scene_sha256:raise ValueError('source catalog digest')
-    sock=socket.socket(fileno=a.socket_fd);sock.setblocking(False);consumer=SceneConsumer(sock,binding)
+    sock=socket.socket(fileno=a.socket_fd);sock.setblocking(False);consumer=SceneConsumer(sock,binding,
+        next_epoch=43 if os.environ.get('STRATADRIVE_M10_WALL_REJOIN')=='1' else None)
     report=dict(schema='m10-paired-renderer-v1',status='FAIL',condition=a.condition,
         mapped=[],ticks=[],raw=[],preparation=[],inference=[],errors=[],cleanup_errors=[],
         complete_visual_scene=False,perception_publications=0,endurance_seconds=a.endurance_seconds)
@@ -299,6 +300,11 @@ def main(a):
             scene=consumer.take(time.monotonic_ns())
             if consumer.closed:break
             if scene is None:time.sleep(.001);drain();continue
+            if scene.binding!=session.physical:
+                history.close()
+                session=replace(session,physical=scene.binding)
+                history=RenderAssociations(session)
+                adapter.binding=scene.binding
             begin=time.monotonic_ns();adapter.apply(scene)
             wall_wheels = catalog.get("wheel_observation") == "authenticated-game-thread-v1"
             if wall_wheels != (scene.wheels is not None):

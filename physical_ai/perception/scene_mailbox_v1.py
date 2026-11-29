@@ -4,7 +4,7 @@ This carries immutable kinematics, not a camera result or actuation permission.
 The caller must bind a complete scene inventory/configuration before live use.
 No CARLA clock is converted to wall time. Each endpoint has one mutation owner.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import socket
 import struct
@@ -191,8 +191,11 @@ class ScenePublisher(_Endpoint):
 
 
 class SceneConsumer(_Endpoint):
-    def __init__(self,sock,binding):
+    def __init__(self,sock,binding,*,next_epoch=None):
         super().__init__(sock,binding)
+        if next_epoch is not None and next_epoch<=binding.epoch:
+            raise ValueError('scene handover requires a higher registered epoch')
+        self.next_binding=replace(binding,epoch=next_epoch) if next_epoch is not None else None
         self.active=None;self.received=self.expired=0;self._last=None;self._ack=0
 
     def take(self,now):
@@ -205,7 +208,13 @@ class SceneConsumer(_Endpoint):
             data,_,flags,_=self.sock.recvmsg(MAX_BYTES+1)
             if not data:self.close();return None
             if flags&socket.MSG_TRUNC:self._fail('truncated scene packet')
-            snapshot=decode(data,self.binding)
+            expected=self.binding
+            if self.next_binding and len(data)>=HEADER.size and HEADER.unpack_from(data)[3]==self.next_binding.epoch:
+                expected=self.next_binding
+            snapshot=decode(data,expected)
+            if expected is self.next_binding:
+                self.binding=expected
+                self.next_binding=None
             if self._last is not None:
                 frame,source,end=self._last;gap=snapshot.frame-frame
                 if (gap<=0 or snapshot.acquired_begin_ns<=end

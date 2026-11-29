@@ -108,6 +108,7 @@ def audit(run):
     stopped = result.get("native_stopped_ns", result.get("gpu_irq_after_stop", {}).get("end_ns"))
     events = original_visuals(read("events.json"), server.get("deferred_wall_samples", False), stopped)
     windows = read("paired/source.json")["query_timings"]
+    period = 100 if server.get("wall_rejoin") else 400
     samples = {}
     for (e, visual), window in zip(events, windows, strict=True):
         response = e["response"]
@@ -115,7 +116,7 @@ def audit(run):
             continue
         receipt = response["receipt"]
         frame = int(receipt["frame"])
-        if (frame % 400 >= 24 or receipt != receipts[frame] or frame != int(window["frame"])
+        if (frame % period >= 24 or receipt != receipts[frame] or frame != int(window["frame"])
                 or not window["begin_ns"] <= int(response["wall_wheels"]["begin_ns"])
                 <= int(response["wall_wheels"]["end_ns"]) <= int(visual["begin_ns"])
                 <= int(visual["end_ns"]) <= e["wall_ns"] <= window["end_ns"]):
@@ -125,7 +126,7 @@ def audit(run):
     mapped = indexed(renderer["mapped"], "renderer_frame")
     raw = indexed(renderer["raw"], "frame")
     inspected = {int(r["frame"]): r for r in renderer["visual_samples"]}
-    expected = {f for f, t in ticks.items() if t["physical_frame"] % 400 < 24}
+    expected = {f for f, t in ticks.items() if t["physical_frame"] % period < 24}
     if inspected.keys() != expected or len(inspected) != len(renderer["visual_samples"]):
         raise ValueError("renderer missed a scheduled observation")
     counts, differences = Counter(), Counter()

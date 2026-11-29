@@ -64,6 +64,9 @@ public:
     // back response state. Bad/replayed/missing-history work latches an energy
     // fault; subsequent actuator steps continue terminal protection, no rearm.
     bool settle_observed_frame(const SolverWork& work);
+    // Arm a higher application at the guarded stationary wall barrier. The
+    // actuator protection stays active until the actual new RunLease release.
+    bool prepare_wall_rejoin(std::uint32_t retired,std::uint32_t next);
     bool settle_carla_frame(const CarlaWork& frame);
     Time electrical_acquisition() const;
     Time applied_coil_source() const;
@@ -92,6 +95,7 @@ private:
     std::string electrical_error_;
     bool deferred_=false,protection_latched_=false,terminal_=false;
     bool carla_=false;
+    std::uint32_t pending_release_=0;
     Time carla_step_=10000000;
     Time acquired_=0,dependency_=0,last_applied_=0;
     std::optional<Wheel> last_wheel_;

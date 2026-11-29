@@ -100,7 +100,7 @@ int main(int argc,char** argv) {
         const Time hv_dependency=argc>=6?std::stoull(argv[5])*ms:30*ms;
         if(model_step!=5*ms && model_step!=10*ms)throw std::runtime_error("wall model step");
         if(hv_dependency!=30*ms && !(model_step==5*ms && hv_dependency==50*ms))throw std::runtime_error("wall HV policy");
-        std::unique_ptr<central::PerceptionIpcShadow> perception;
+        std::unique_ptr<central::PerceptionIpcShadow> perception,next_perception_session;
         unsigned endurance=0;
         if(argc>=10) {
             if(std::string(argv[8])!="--endurance-seconds")throw std::runtime_error("explicit endurance option");
@@ -126,6 +126,7 @@ int main(int argc,char** argv) {
                 parts[i]=std::stoull(token);begin=end+1;
             }
             if(parts[0]>static_cast<std::uint64_t>(std::numeric_limits<int>::max()))throw std::runtime_error("shadow IPC descriptor range");
+            if(rejoin)next_perception_session=std::make_unique<central::PerceptionIpcShadow>(dup(static_cast<int>(parts[0])),43,parts[1],parts[2]);
             perception=std::make_unique<central::PerceptionIpcShadow>(static_cast<int>(parts[0]),42,parts[1],parts[2]);
         }
         std::ifstream profile(argv[3]);std::vector<RequestPhase> phases;std::string line;
@@ -243,12 +244,15 @@ int main(int argc,char** argv) {
                     const auto barrier=__atomic_load_n(&handover->barrier_ns,__ATOMIC_ACQUIRE);
                     if(barrier && barrier<=now) {
                         rig.reinitialize(43,now);
+                        perception.swap(next_perception_session);
+                        perception_latest.reset();
+                        rendered_boxes.rejoin(43);
                         epoch_signal=&handover->next;
                         rejoined_ns=now;
                     } else if(!handover->request_ns)
                         __atomic_store_n(&handover->request_ns,now,__ATOMIC_RELEASE);
                 }
-                auto candidate=accept_pedestrian && !rejoined_ns && perception_latest ? rendered_boxes.pedestrian(*perception_latest,now) : std::nullopt;
+                auto candidate=accept_pedestrian && perception_latest ? rendered_boxes.pedestrian(*perception_latest,now) : std::nullopt;
                 auto r=rig.service(now,receipt,candidate);
                 if(profile_path){path.service_begin=now;path.service_end=WallExecutionWatch::now();}
                 if(r.failed){m7_native::wall_trip(epoch_signal);if(failure.empty())failure=r.reason;}
@@ -259,7 +263,7 @@ int main(int argc,char** argv) {
                     controller_releases=n.controller_releases;
                 }
                 if(perception && now>=next_perception) {
-                    if(!rejoined_ns && in.enable && !perception->observe_native_init(42,in.enable))perception_root_error=true;
+                    if(in.enable && (!rejoined_ns || in.enable>=rejoined_ns) && !perception->observe_native_init(rejoined_ns?43:42,in.enable))perception_root_error=true;
                     const auto poll_begin=WallExecutionWatch::now();
                     perception_latest=perception->poll(poll_begin);
                     rendered_boxes.observe(*perception_latest, [] { return WallExecutionWatch::now(); });
@@ -298,9 +302,9 @@ int main(int argc,char** argv) {
                <<",\"barrier_ns\":"<<handover->barrier_ns<<",\"committed_ns\":"<<rejoined_ns
                <<",\"retired_signal_fault\":"<<bridge->signal.fault<<"}\n";
         }
-        if (accept_pedestrian) {
-            std::ofstream out(std::string(argv[2])+"-pedestrian-stop.json");
-            if(const auto admission=rig.stop_admission()) {
+        if (accept_pedestrian) for(unsigned epoch=42;epoch<=(rejoin?43U:42U);++epoch) {
+            std::ofstream out(std::string(argv[2])+(epoch==42?"-pedestrian-stop.json":"-rejoined-stop.json"));
+            if(const auto admission=rig.stop_admission(epoch)) {
                 const auto& p=admission->input;
                 out<<"{\"epoch\":"<<p.epoch<<",\"physical_frame\":"<<p.physical_frame
                    <<",\"renderer_frame\":"<<p.renderer_frame<<",\"source_ns\":"<<p.source_ns

@@ -177,7 +177,7 @@ class PairedCapture:
                 self.report['observations'].append(asdict(o))
             except Exception:self.report['errors'].append(traceback.format_exc());self.stopping=True
 
-    def pump(self,status,rpc):
+    def pump(self,status,rpc,rejoin_observer=None):
         now=time.monotonic_ns();count=int(status['wall_frames'])
         if self.report['errors']:raise RuntimeError('paired scene observer failed')
         if self.args.paired_condition in ('stall-exit','stall-crash'):
@@ -213,12 +213,19 @@ class PairedCapture:
             reading = response.get('wall_wheels')
             self.report['wheel_queries'].append(reading)
         if receipt is None:return
-        # A retired capture binding cannot label exposures from a higher INIT.
-        if int(receipt['application']) != self.binding.epoch:
-            if not getattr(self.args,'wall_rejoin',False) or int(receipt['application'])!=43:
+        incoming=int(receipt['application'])
+        if incoming!=self.binding.epoch:
+            if rejoin_observer is None or self.binding.epoch!=42 or incoming!=43:
                 raise ValueError('unexpected physical application epoch')
-            self.report.setdefault('retired_at_physical_frame',int(receipt['frame']))
-            return
+            # The new original receipt came from the authoritative physical
+            # adapter. Old in-flight snapshots retain their immutable binding.
+            rejoin_observer(incoming)
+            with self.lock:
+                self.binding=replace(self.binding,epoch=incoming)
+                self.joiner.binding=self.binding
+            self.publisher.binding=self.binding
+            self.original_visuals.clear()
+            self.report['rejoin_frame']=int(receipt['frame'])
         with self.lock:scene=self.joiner.join(receipt,time.monotonic_ns())
         self.report['queries'].append(receipt)
         if scene is not None and self.wheel_capture:

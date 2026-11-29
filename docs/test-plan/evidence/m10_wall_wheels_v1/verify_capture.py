@@ -36,7 +36,7 @@ def verify(archive):
             or exclusion["count"] != len(hashes) or exclusion["new_raw_packets"] != len(raw)
             or exclusion["holdout_access"] is not False):
         raise ValueError("exclusion chain differs from the original images")
-    return dict(archive=str(archive.relative_to(ROOT)), run_members=len(meta["members"]), raw_shards=len(shards),
+    return dict(archive=str(archive.relative_to(ROOT) if archive.is_relative_to(ROOT) else archive), run_members=len(meta["members"]), raw_shards=len(shards),
                 verified_bgra_and_rgb=len(raw), excluded_unique_rgb=len(hashes),
                 expanded_tar_bytes=sum(s["expanded"]["bytes"] for s in shards),
                 run_sha256=meta["sha256"], raw_manifest_sha256=sha(archive / "raw-manifest.json"))

@@ -41,7 +41,7 @@ public:
     void execution_watch(WallExecutionWatch* watch);
     WallReport service(Time now,const std::optional<WallReceipt>& receipt={},
                        std::optional<WitnessedPedestrian> pedestrian={});
-    std::optional<WallStopAdmission> stop_admission() const;
+    std::optional<WallStopAdmission> stop_admission(unsigned epoch=42) const;
     bool ready_for_rejoin(Time now) const;
     void reinitialize(std::uint32_t application,Time now);
     std::array<simulation::LeafStartupObservation,5> startup_observations() const;

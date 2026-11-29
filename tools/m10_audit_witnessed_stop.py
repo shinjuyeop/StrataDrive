@@ -1,0 +1,104 @@
+"""Join a native stop admission, its original exposure, both clocks and CARLA Actuals."""
+import argparse
+import csv
+import gzip
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tests/integration/carla"))
+from audit_m7_wall_carla import wire, frame
+
+
+def audit(run, packets, physical):
+    cap=run/"capture"
+    def read(name):
+        return json.loads((cap/name).read_bytes())
+    def check(condition, message):
+        if not condition:
+            raise ValueError(message)
+    stop=read("native-pedestrian-stop.json")
+    server=json.loads((run/"server.json").read_bytes())
+    check(server.get("pedestrian_stop") and server["camera_period_ms"]==100 and stop, "missing 10 Hz native stop admission")
+    f=stop["renderer_frame"]
+    renderer=read("paired/renderer/result.json")
+    boxes=next(r for r in renderer["inference"] if r["renderer_frame"]==f)
+    image=next(r for r in renderer["mapped"] if r["renderer_frame"]==f)
+    packet=next(r for r in packets["frames"] if r["renderer_frame"]==f)
+    verdict=next(r for r in read("paired/source.json")["live_visual_comparisons"] if r["renderer_frame"]==f)
+    expected=read("paired/catalog.json")["binding"]
+    actual_ns=stop["accepted_ns"];expiry=stop["expires_ns"]
+    check(any(d["class_id"]==0 for d in boxes["detections"]) and packet["sampled"] and
+          packet["timing"]=="time_eligible" and packet["source_received_ns"]<=packet["received_ns"]<=actual_ns and
+          verdict["sent"] and verdict["outcome"]=="matched" and
+          expected["epoch"]==stop["epoch"]==42 and image["physical_frame"]==stop["physical_frame"]==verdict["physical_frame"] and
+          image["scene_sha256"]==verdict["scene_sha256"] and image["physical_source_ns"]==stop["source_ns"] and
+          image["original_acquisition_begin_ns"]==stop["acquired_ns"] and
+          boxes["callback_ns"]==stop["callback_ns"] and verdict["compared_ns"]<=actual_ns,
+          "stop lacks original registered pedestrian and pose witnesses")
+    with (cap/"native-render-releases.csv").open() as stream:
+        release=next(r for r in csv.DictReader(stream) if int(r["sequence"])==stop["release"])
+    check(int(release["service_begin_ns"])==actual_ns and int(release["renderer_frame"])==f and
+          actual_ns<=stop["checked_ns"]<=int(release["checked_ns"])<expiry and
+          expiry==min(stop[k] for k in ("acquired_ns","callback_ns","state_received_ns"))+100_000_000,
+          "admitted result did not survive its original control service")
+    with (cap/"native-perception.jsonl").open() as stream:
+        state=next(s for line in stream if (s:=json.loads(line)["perception"])["observed_wall_ns"]==int(release["state_poll_ns"]))
+    check(state["initialized"] and not state["state_fault"] and not state["disconnected"] and
+          state["state_received_wall_ns"]==stop["state_received_ns"] and
+          0<=state["state_source_ns"]-stop["source_ns"]<100_000_000, "release state and original source deadline")
+    with (cap/"native.csv").open() as stream:
+        jobs=list(csv.DictReader(stream))
+    selection=next(int(row["protection"]) for row in jobs if int(row["protection"]))
+    parent_expiry=min(actual_ns+60_000_000,expiry)
+    before=brake=rest=renewed=None
+    parent_actuals=[]
+    epochs={}
+    with gzip.open(cap/"trace.jsonl.gz","rt") as stream:
+        for line in stream:
+            r=json.loads(line)["receipt"]
+            epoch=int(r["application"])
+            applied=int(r["wall_applied_ns"])
+            data=r["original_actual"]
+            actual=data["admitted_actual"]
+            speed=r["physics"]["body_forward_velocity_m_s"]
+            epochs[epoch]=epochs.get(epoch,0)+1
+            if applied<actual_ns:
+                before=dict(speed_m_s=speed,torque_nm=actual["torque_nm"],pressure_pa=actual["pressure_pa"],normal=actual["normal"])
+            elif epoch==42 and actual["normal"]:
+                # The real gateway and CAN/Actual causal chain was verified by the physical audit.
+                q=wire(data["native"]["commands"][1],0,3,5)
+                q.get('IQQQI');frame(q,1,False)
+                check(q.get('B')==1,"brake command has no vehicle request")
+                root=q.get('IIQQdddB')
+                if root[3]==parent_expiry and root[2]>=actual_ns and root[4]<=0 and root[7]:
+                    parent_actuals.append(dict(applied_ns=applied,parent_seq=root[1],source_ns=root[2],
+                                               expiry_ns=root[3],pressure_pa=actual["pressure_pa"],torque_nm=actual["torque_nm"]))
+            if epoch==42 and applied>=selection and actual["protection"]:
+                if brake is None and actual["torque_nm"]==0 and actual["pressure_pa"]>=900000:
+                    brake=applied
+                if rest is None and r["physics"]["sleeping"] and speed==0:rest=applied
+            if epoch==43 and actual["normal"] and actual["torque_nm"]>0 and speed>.1 and renewed is None:
+                renewed=dict(applied_ns=applied,speed_m_s=speed,torque_nm=actual["torque_nm"])
+    handover=read("native-rejoin.json") if (cap/"native-rejoin.json").exists() else None
+    check(before and before["normal"] and before["speed_m_s"]>0 and brake and rest,"missing approach, brake or stop")
+    check(actual_ns<selection<=brake and selection<=rest,"control, protection and physical response order")
+    return dict(actor=read("result.json")["binding"]["actor"],epoch=42,renderer_frame=f,release=stop["release"],
+                scene_sha256=image["scene_sha256"],boxes=boxes["detections"],admission=stop,
+                checked_age_ms=(stop["checked_ns"]-stop["acquired_ns"])/1e6,approach=before,normal_stop_actuals=parent_actuals,
+                first_fault=read("native.json")["first_fault"],selection_ns=selection,
+                selection_minus_wall_expiry_ms=(selection-expiry)/1e6,brake_after_selection_ms=(brake-selection)/1e6,
+                rest_after_selection_ms=(rest-selection)/1e6,physical=physical["status"],intervals_by_epoch=epochs,
+                handover=handover,resumed_motion=renewed,complete=bool(server["status"]=="EXECUTED_REQUIRES_AUDIT" and
+                    physical["status"]=="PASS_CASE_ONLY" and renewed and handover and handover["committed_ns"] and
+                    rest<=handover["request_ns"]<=handover["barrier_ns"]<=handover["committed_ns"]<renewed["applied_ns"]))
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    for name in ("run","packets","physical","output"):
+        parser.add_argument(name,type=Path)
+    args=parser.parse_args()
+    result=audit(args.run,json.loads(args.packets.read_bytes()),json.loads(args.physical.read_bytes()))
+    with args.output.open("x") as stream:
+        json.dump(result,stream,indent=2,allow_nan=False);stream.write("\n")
