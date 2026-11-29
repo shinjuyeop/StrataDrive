@@ -7,7 +7,8 @@ from pathlib import Path
 
 from m10_compare_completed_scene import transform_error
 from m10_compare_visual_scene import measured
-from m10_native_read_freshness import indexed
+from m10_native_read_freshness import indexed, timing
+from m10_summarize_latency import distribution
 
 
 def compare_actors(source, renderer, clones, kinds, counts, maxima, differences):
@@ -112,8 +113,42 @@ def audit(run):
                          scene_sha256=m["scene_sha256"], bgra_sha256=r["bgra_sha256"], rgb_sha256=r["rgb_sha256"]))
     if not rows:
         raise ValueError("no independently rejoined source and renderer exposures")
+    start = read("native.json")["initial"]
+    stop = start + renderer["endurance_seconds"] * 1_000_000_000
+    frames = {row["renderer_frame"] for row in rows}
+    boxes = [row for row in renderer["inference"] if row["renderer_frame"] in frames]
+    eligible_frames = set()
+    polls = eligible_polls = accepted = 0
+    with (cap / "native-perception.jsonl").open() as stream:
+        for line in stream:
+            state = json.loads(line)["perception"]
+            now = state["observed_wall_ns"]
+            if not start <= now < stop:
+                continue
+            polls += 1
+            accepted = max(accepted, state["accepted_results"])
+            eligible = {box["renderer_frame"] for box in boxes
+                        if box["end_ns"] <= now and timing(state, box, mapped[box["renderer_frame"]]) == "time_eligible"}
+            eligible_frames.update(eligible)
+            eligible_polls += bool(eligible)
+    split = {}
+    source = read("paired/source.json")
+    exports = indexed(source["exports"], "frame")
+    for key, selected in [("sampled", boxes), ("other", [box for box in renderer["inference"]
+                                                          if box["renderer_frame"] not in frames])]:
+        if selected:
+            acquisition_to_boxes = [b["end_ns"] - b["original_acquisition_ns"] for b in selected]
+            split[key] = dict(
+                acquisition_to_export=distribution(exports[b["physical_frame"]]["offered_wall_ns"] -
+                                                   b["original_acquisition_ns"] for b in selected),
+                worker_to_boxes=distribution(b["end_ns"] - b["begin_ns"] for b in selected),
+                acquisition_to_boxes=distribution(acquisition_to_boxes),
+                fastest_acquisition_to_boxes_ms=min(acquisition_to_boxes) / 1e6)
+    sampled_timing = dict(stage_ms=split, completed_results=len(boxes), observations=polls, eligible_observations=eligible_polls,
+                          unique_eligible_frames=len(eligible_frames), actual_acceptances=accepted,
+                          assumption="Any completed sampled frame, immediate transport, original clocks and exclusive 100ms deadlines.")
     return dict(scope="Measured fields of scheduled camera exposures in one live Host run",
-                measured_images=len(rows), mapped_images=len(mapped), sampled_ticks=len(expected),
+                sampled_timing=sampled_timing, measured_images=len(rows), mapped_images=len(mapped), sampled_ticks=len(expected),
                 sampled_source_frames=len(samples), comparisons=dict(counts), unequal_fields=dict(differences),
                 maximum_errors_cm_degrees_scale=dict(maxima), frames=rows,
                 complete_scene=False, native_publications=renderer["perception_publications"])

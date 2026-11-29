@@ -1,0 +1,38 @@
+{
+  "status": "FAIL",
+  "prefetch_ns": 17232700618,
+  "renderer_error": "Traceback (most recent call last):\n  File \"/d/shin/StrataDrive/tests/integration/perception/carla_paired_renderer_v1.py\", line 299, in main\n    else:raise TimeoutError('paired renderer finite horizon')\nTimeoutError: paired renderer finite horizon\n",
+  "renderer_timeout_after_native_start_ns": 21637676743,
+  "native_fault": {
+    "fault": 5,
+    "epoch": 42,
+    "model_epoch": 7,
+    "observed_ns": 445460215538698,
+    "local_age_ns": 30000000,
+    "hv_dependency_age_ns": 50000000,
+    "local_skew_ns": 20000000,
+    "held_speed": {
+      "epoch": 7,
+      "sequence": 6291,
+      "source_ns": 445460185488088,
+      "dependency_ns": 445460185488088,
+      "rad_s": 0
+    },
+    "held_hv": {
+      "epoch": 7,
+      "sequence": 6291,
+      "source_ns": 445460185488088,
+      "dependency_ns": 445460180299904,
+      "voltage_v": 399.97874953512166,
+      "inverter_ready": true,
+      "local_fault": false
+    }
+  },
+  "observed_after_last_speed_input_ns": 30050610,
+  "actual_publications": 0,
+  "actual_acceptances": 0,
+  "power": {
+    "max_cpu_c": 68.0,
+    "cap": "70"
+  }
+}

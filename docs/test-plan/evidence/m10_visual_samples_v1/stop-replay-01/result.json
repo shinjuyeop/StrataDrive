@@ -1,0 +1,76 @@
+{
+  "status": "PASS_RENDERER_SOURCE_REPLAY",
+  "stages": {
+    "renderer": {
+      "argv": [
+        "/d/shin/stratadrive-tools/UnrealEngine_4.26/Engine/Binaries/Linux/UE4Editor",
+        "/d/shin/stratadrive-tools/m7-source/carla-0.9.16/Unreal/CarlaUE4/CarlaUE4.uproject",
+        "/Game/Carla/Maps/Town03_Opt",
+        "-game",
+        "-FixedSeed",
+        "-RenderOffScreen",
+        "-nosound",
+        "-unattended",
+        "-nosplash",
+        "-carla-server",
+        "-quality-level=Epic",
+        "-ExecCmds=r.SceneRenderTargetResizeMethod 2,r.SceneRenderTargetResizeMethodForceOverride 1,t.MaxFPS 60",
+        "-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False",
+        "-ini:Engine:[CrashReportClient]:bAgreeToCrashUpload=False,[CrashReportClient]:bImplicitSend=False",
+        "-log",
+        "-stdout",
+        "-FullStdOutLogOutput",
+        "-carla-rpc-port=2300",
+        "-StrataM10IdleWait",
+        "-StrataM10VisualInspect",
+        "-StrataM10ReplayWheels"
+      ],
+      "readiness": {
+        "world": 5448004525591538908,
+        "frame": 7,
+        "version": "294096e-dirty",
+        "map": "/Game/Carla/Maps/Town03_Opt",
+        "load_seconds": 22.230903168965597,
+        "sdk_seconds": 1.0733040270279162
+      },
+      "client_exit": 0,
+      "shutdown": {
+        "begin_wall_ns": 444886278111018,
+        "limit_seconds": 30,
+        "diagnostic_after_seconds": 10,
+        "diagnostics_enabled": false,
+        "end_wall_ns": 444888446403495,
+        "server_exit": 130
+      },
+      "frames": 32,
+      "images": 16
+    }
+  },
+  "restoration": {
+    "dxcompiler": {
+      "status": "RESTORED",
+      "command_exit": 0,
+      "sha256": "c10161c15629433d872ff70bb715a63ebb6046199a2b8405eb6186e7f07b2f46"
+    },
+    "module": {
+      "status": "RESTORED",
+      "command_exit": 0,
+      "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+    }
+  },
+  "complete_scene_proof": false,
+  "native_started": false,
+  "module_sha256": "438c4e9e9df70b37e86f3ed49cfcf2d960838e9eeb9be38d6d7ea8ff2c2f7248",
+  "probe_sha256": "c4dc0a64932c400e9d62356033ff770a93abec46eef32f9254baf6db5f09e808",
+  "walker_pose_sha256": "32f656f98ac65b300d28828b2f652eed8fa040433d9776ea1b36390b67be0df9",
+  "scope": "Separate renderer replay of retained physical frames",
+  "source_index_sha256": "bb2d7a6c10ce5f66c3d74a6ded057f3d97b5c6e92c9d741d1518e5cc5d7cfd45",
+  "restored_hashes": {
+    "executable": "dacb6a821b92768a4ce38e3f2188e11b16e2e6f41d39ab7988f0c2ea831054f8",
+    "module": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134",
+    "engine": "9362962edd68c32cc2981858e4dd0b1d5fc5a81e9c5b2b4d5b6cbc19fa22ff48",
+    "rendercore": "26f7ed9863dcc9e08a8a556a656533c955a701dc688fcca136c6b1af581f915b",
+    "dxcompiler": "c10161c15629433d872ff70bb715a63ebb6046199a2b8405eb6186e7f07b2f46",
+    "ini": "0e23feac25b539a9875eff20d6f681893a3fff02df7a1faa652c5fe266304448"
+  }
+}
