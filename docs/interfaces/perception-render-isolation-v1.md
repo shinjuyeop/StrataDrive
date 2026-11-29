@@ -103,12 +103,16 @@ or moving only Python inference does not establish this boundary.
    Three actor-root transforms and the camera calibration are joined to original
    receipts in the live paired path. The wheel-enabled 30s run also matched the
    four original ego wheel animation offsets to all 278 mapped images.
-   The subsequent sampled 30s run replayed the original walker pose and checked
-   bones, resolved material slots and vehicle lamp states on 15 exposures. The
-   earliest detector result for those exposures arrived 113.25ms after scene
-   acquisition. A result needs both current visual evidence and the original
-   freshness checks before admission through the [typed provenance boundary](perception-render-provenance-v1.md).
-   [Sampled live scene and deadlines](../test-plan/evidence/m10_visual_samples_v1/live/visual.json)
+   In the first sampled 30s run, all 15 exposures checked for bones, material
+   slots and lamp state exceeded 100ms. A second run retained the original
+   three-actor observations in the owner until after STOP. The live receipt
+   carried their frame, ticket, capture times and record index. Five of 17
+   checked exposures had final boxes within 100ms. Two were still eligible
+   at a recorded native read assuming immediate delivery. Actual publications
+   and acceptances were zero. Admission also requires verified scene evidence
+   at decision time and the [typed provenance boundary](perception-render-provenance-v1.md).
+   [Original sample](../test-plan/evidence/m10_visual_samples_v1/live/visual.json) ·
+   [Deferred sample records](../test-plan/evidence/m10_visual_samples_v1/deferred/visual.json)
    [Live wheel evidence](../test-plan/evidence/m10_wall_wheels_v1/irq-placement-v2/wheels.json)
 3. Finite normal concurrency and actual renderer stop/death have separate retained
    tests. The selected30s configuration uses a20Hz scene-query cap, a20Hz renderer

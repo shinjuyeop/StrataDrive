@@ -60,7 +60,7 @@ def compare_actors(source, renderer, clones, kinds, counts, maxima, differences)
                         counts["unsupported_material_parameters"] += sum(len(m.get("unsupported_parameters", ())) for m in value)
 
 
-def original_visuals(events, deferred):
+def original_visuals(events, deferred, stopped_ns=None):
     captures = [e for e in events if e["op"] == "receipt_wheels"]
     reads = [e for e in events if e["op"] == "wall_visual_record"]
     index = 0
@@ -70,16 +70,19 @@ def original_visuals(events, deferred):
             raise ValueError("failed original visual query")
         ref = response.get("visual_reference")
         visual = response.get("visual_sample")
-        if visual is not None and deferred or ref is not None and not deferred:
+        if (visual is not None and deferred) or (ref is not None and not deferred):
             raise ValueError("visual capture mode differs from manifest")
         if ref is not None:
             if index >= len(reads) or ref["index"] != str(index):
                 raise ValueError("missing or reordered deferred record")
+            if stopped_ns is None:
+                raise ValueError("missing native stop timestamp for deferred readback")
             read = reads[index]
             record = read["response"]["record"]
             visual = record["visual"]
             if (read["arguments"]["index"] != ref["index"] or not read["response"]["ok"]
-                    or read["begin_ns"] < captures[-1]["wall_ns"] or record["reference"] != ref
+                    or read["begin_ns"] < max(stopped_ns, captures[-1]["wall_ns"])
+                    or record["reference"] != ref
                     or any(ref[k] != response["receipt"][k] for k in ("frame", "ticket"))
                     or any(ref[k] != visual[k] for k in ("begin_ns", "end_ns"))):
                 raise ValueError("deferred record differs from live receipt reference")
@@ -101,7 +104,9 @@ def audit(run):
     kinds = {r["id"]: r["blueprint"] for r in catalog["actors"]}
     with gzip.open(cap / "trace.jsonl.gz", "rt") as stream:
         receipts = {int(r["frame"]): r for line in stream if (r := json.loads(line)["receipt"])}
-    events = original_visuals(read("events.json"), server.get("deferred_wall_samples", False))
+    result = read("result.json")
+    stopped = result.get("native_stopped_ns", result.get("gpu_irq_after_stop", {}).get("end_ns"))
+    events = original_visuals(read("events.json"), server.get("deferred_wall_samples", False), stopped)
     windows = read("paired/source.json")["query_timings"]
     samples = {}
     for (e, visual), window in zip(events, windows, strict=True):
@@ -172,6 +177,7 @@ def audit(run):
                                                    b["original_acquisition_ns"] for b in selected),
                 worker_to_boxes=distribution(b["end_ns"] - b["begin_ns"] for b in selected),
                 acquisition_to_boxes=distribution(acquisition_to_boxes),
+                completed_under_100ms=sum(ns < 100_000_000 for ns in acquisition_to_boxes),
                 fastest_acquisition_to_boxes_ms=min(acquisition_to_boxes) / 1e6)
     sampled_timing = dict(stage_ms=split, completed_results=len(boxes), observations=polls, eligible_observations=eligible_polls,
                           unique_eligible_frames=len(eligible_frames), actual_acceptances=accepted,

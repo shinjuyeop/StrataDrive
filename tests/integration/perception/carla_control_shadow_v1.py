@@ -209,6 +209,7 @@ def main():
                 process.stdin.close();report['native_exit']=process.wait(timeout=30 if a.endurance_seconds else 5)
             except Exception:
                 process.kill();process.wait();report['native_forced_stop']=True
+            report['native_stopped_ns'] = time.monotonic_ns()
             stderr.close()
         if capture:
             try:capture.stop()
@@ -221,12 +222,15 @@ def main():
         if bound:
             try:
                 final=rpc('describe');count=int(final['wall_frames']);report['completed_physics']=count
-                references = [e['response']['visual_reference'] for e in events
-                              if e['op'] == 'receipt_wheels' and 'visual_reference' in e['response']]
-                for index, ref in enumerate(references):
-                    require(ref['index'] == str(index), 'contiguous original visual references')
-                    reply = rpc('wall_visual_record', index=ref['index'])
-                    require(reply['ok'] and reply['record']['reference'] == ref, 'original visual record identity')
+                try:
+                    references = [e['response']['visual_reference'] for e in events
+                                  if e['op'] == 'receipt_wheels' and 'visual_reference' in e['response']]
+                    for index, ref in enumerate(references):
+                        require(ref['index'] == str(index), 'contiguous original visual references')
+                        reply = rpc('wall_visual_record', index=ref['index'])
+                        require(reply['ok'] and reply['record']['reference'] == ref, 'original visual record identity')
+                except Exception:
+                    report['visual_readback_error'] = traceback.format_exc()
                 if a.profile_owner_gc:
                     gc=rpc('wall_gc_trace');require(gc['ok'],'complete bounded GC history')
                     (a.output/'owner-gc.json').write_text(json.dumps(gc['gc_profile'],indent=2)+'\n')
@@ -257,7 +261,7 @@ def main():
             try:capture.destroy(ownership_released=not bound)
             except Exception:report['camera_cleanup_error']=traceback.format_exc()
             (a.output/'sensors.json').write_text(json.dumps(capture.snapshot(),indent=2)+'\n')
-        if any(report.get(k) for k in ('cleanup_error','camera_cleanup_error','paired_cleanup_error','native_forced_stop')) or capture.snapshot()['cleanup_errors']:
+        if any(report.get(k) for k in ('cleanup_error','camera_cleanup_error','paired_cleanup_error','native_forced_stop','visual_readback_error')) or capture.snapshot()['cleanup_errors']:
             report['status']='FAIL'
         if world and original and not bound:
             if actor:actor.destroy()
