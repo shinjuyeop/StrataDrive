@@ -213,6 +213,12 @@ class PairedCapture:
             reading = response.get('wall_wheels')
             self.report['wheel_queries'].append(reading)
         if receipt is None:return
+        # A retired capture binding cannot label exposures from a higher INIT.
+        if int(receipt['application']) != self.binding.epoch:
+            if not getattr(self.args,'wall_rejoin',False) or int(receipt['application'])!=43:
+                raise ValueError('unexpected physical application epoch')
+            self.report.setdefault('retired_at_physical_frame',int(receipt['frame']))
+            return
         with self.lock:scene=self.joiner.join(receipt,time.monotonic_ns())
         self.report['queries'].append(receipt)
         if scene is not None and self.wheel_capture:

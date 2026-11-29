@@ -61,6 +61,14 @@ def main():
         if not run['fault_request']['wall_ns'] <= event['source_fault_ns'] <= event['protection_service_ns']:
             raise ValueError('original source loss and resulting native service order')
         command += ['--physical-source-loss-ns', str(event['protection_service_ns'])]
+    stop_path=a.capture/'native-pedestrian-stop.json'
+    if stop_path.exists() and (stop:=json.loads(stop_path.read_bytes())):
+        fields=('accepted_ns','epoch','physical_frame','renderer_frame','source_ns','acquired_ns','callback_ns','state_received_ns')
+        rejoin=a.capture/'native-rejoin.json'
+        events=a.output/'pedestrian-stop.txt'
+        events.write_text(' '.join(str(stop[k]) for k in fields)+' '+
+                          str(json.loads(rejoin.read_bytes())['committed_ns'] if rejoin.exists() else 0)+'\n')
+        command+=['--pedestrian-stop',str(events.resolve())]
     subprocess.run(command,check=True)
     output=list(csv.DictReader((a.output/'replay.csv').open()));assert len(output)==len(jobs)
     differences=[dict(index=i,original=x,replay=y) for i,(x,y) in enumerate(zip(jobs,output)) if x!=y]

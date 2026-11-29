@@ -12,6 +12,16 @@ struct WallReceipt {
     Time clock=0;
     std::optional<m7_external::CarlaWork> carla{};
 };
+// One exposure attested by the physical observer and its renderer, in the
+// original model and monotonic domains. Only the finite Host stop trial uses it.
+struct WitnessedPedestrian {
+    Time epoch, physical_frame, renderer_frame, source_ns, acquired_ns, callback_ns, state_received_ns;
+    Time deadline() const { return std::min({acquired_ns,callback_ns,state_received_ns})+100000000; }
+};
+struct WallStopAdmission {
+    WitnessedPedestrian input;
+    Time service_ns, release, sequence, checked_ns;
+};
 struct WallReport {
     Report native;
     Time initial=0,protected_at=0;
@@ -29,7 +39,11 @@ public:
     WallRig& operator=(const WallRig&)=delete;
     void request_profile(std::vector<RequestPhase> profile);
     void execution_watch(WallExecutionWatch* watch);
-    WallReport service(Time now,const std::optional<WallReceipt>& receipt={});
+    WallReport service(Time now,const std::optional<WallReceipt>& receipt={},
+                       std::optional<WitnessedPedestrian> pedestrian={});
+    std::optional<WallStopAdmission> stop_admission() const;
+    bool ready_for_rejoin(Time now) const;
+    void reinitialize(std::uint32_t application,Time now);
     std::array<simulation::LeafStartupObservation,5> startup_observations() const;
     std::optional<vecu::DriveFaultObservation> drive_fault_observation() const;
     void protect(const char* reason);

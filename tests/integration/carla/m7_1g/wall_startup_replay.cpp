@@ -9,6 +9,15 @@ using namespace stratadrive;
 using namespace m7_functional;
 int main(int argc,char** argv) {
     try {
+        Time stop_at=0, rejoin_at=0;
+        WitnessedPedestrian pedestrian{};
+        if(argc==9 && std::string(argv[7])=="--pedestrian-stop") {
+            std::ifstream event(argv[8]);
+            if(!(event>>stop_at>>pedestrian.epoch>>pedestrian.physical_frame>>pedestrian.renderer_frame
+                 >>pedestrian.source_ns>>pedestrian.acquired_ns>>pedestrian.callback_ns>>pedestrian.state_received_ns
+                 >>rejoin_at) || !stop_at)throw std::runtime_error("original witnessed stop required");
+            argc-=2;
+        }
         Time source_loss_at=0;
         if (argc==9 && std::string(argv[7])=="--physical-source-loss-ns") {
             source_loss_at=std::stoull(argv[8]);
@@ -59,10 +68,13 @@ int main(int argc,char** argv) {
                 rig.protect("physical scene source transport lost");
                 injected=true;
             }
-            r=rig.service(now,receipt);++calls;const auto& n=r.native;
+            if(rejoin_at && now==rejoin_at)rig.reinitialize(43,now);
+            r=rig.service(now,receipt,now==stop_at ? std::optional<WitnessedPedestrian>(pedestrian) : std::nullopt);++calls;const auto& n=r.native;
             csv<<now<<','<<(n.electrical?n.electrical->end:0)<<','<<(n.sensor_wheel?n.sensor_wheel->source:0)
                <<','<<r.protected_at<<','<<n.armed<<','<<n.hv_source<<','<<n.hv_dependency<<'\n';
         }
+        if(stop_at && (!rig.stop_admission() || rig.stop_admission()->service_ns!=stop_at))
+            throw std::runtime_error("witnessed stop not accepted at original service");
         if(source_loss_at && !injected) throw std::runtime_error("unmatched original source loss service");
         if(!input.eof())throw std::runtime_error("replay parse");
         std::ofstream out(std::string(argv[3])+".json");

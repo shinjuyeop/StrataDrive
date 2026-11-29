@@ -4,6 +4,7 @@
 #include "wall_execution_watch.hpp"
 #include "native_admission.hpp"
 #include "wall_bridge.hpp"
+#include "wall_rejoin.hpp"
 #include "state_path_profile.hpp"
 #include "latest_snapshot.hpp"
 #include "perception_2k_ipc.hpp"
@@ -81,7 +82,9 @@ void emit(const Report& r,bool ready,const m7_native::Output& out,const std::str
 int main(int argc,char** argv) {
     try {
         const char* source_fd = nullptr;
-        const bool protect_source = argc >= 3 && std::string(argv[argc-2]) == "--protect-source-fd";
+        const bool rejoin = argc >= 3 && std::string(argv[argc-2]) == "--pedestrian-rejoin-fd";
+        const bool accept_pedestrian = rejoin || (argc >= 3 && std::string(argv[argc-2]) == "--pedestrian-stop-fd");
+        const bool protect_source = accept_pedestrian || (argc >= 3 && std::string(argv[argc-2]) == "--protect-source-fd");
         const bool visual_source = protect_source || (argc >= 3 && std::string(argv[argc-2]) == "--visual-source-fd");
         if (argc >= 3 && (visual_source || std::string(argv[argc-2]) == "--physical-source-fd")) {
             source_fd = argv[argc-1];
@@ -139,12 +142,17 @@ int main(int argc,char** argv) {
         std::getline(std::cin,line);
         const int fd=open(argv[1],O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
         if(fd<0)throw std::runtime_error("bridge create");
-        if(ftruncate(fd,sizeof(m7_native::WallBridge))) {close(fd);throw std::runtime_error("bridge resize");}
-        void* memory=mmap(nullptr,sizeof(m7_native::WallBridge),PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);close(fd);
+        const auto bridge_bytes=rejoin ? sizeof(m7_native::WallRejoinBridge) : sizeof(m7_native::WallBridge);
+        if(ftruncate(fd,bridge_bytes)) {close(fd);throw std::runtime_error("bridge resize");}
+        void* memory=mmap(nullptr,bridge_bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);close(fd);
         if(memory==MAP_FAILED)throw std::runtime_error("bridge map");
-        auto* bridge=new(memory) m7_native::WallBridge;
+        auto* handover=rejoin ? new(memory) m7_native::WallRejoinBridge{} : nullptr;
+        auto* bridge=handover ? &handover->original : new(memory) m7_native::WallBridge;
+        auto* epoch_signal=&bridge->signal;
+        Time rejoined_ns=0;
         const auto initial=WallExecutionWatch::now()+(endurance?1000:50)*ms;
         bridge->signal={m7_native::wall_signal_magic,initial,42,0};bridge->actor=actor;bridge->model_initial=model;
+        if(handover)handover->next={m7_native::wall_signal_magic,initial,43,0};
         bridge->model_step=model_step;
         bridge->session=session;bridge->generation=generation;std::memcpy(bridge->run,run.c_str(),37);
         WallRig rig({1,42,7},actor,initial,model,model_step,hv_dependency,endurance);rig.request_profile(std::move(phases));
@@ -169,7 +177,7 @@ int main(int argc,char** argv) {
         Time next_perception=0;bool perception_root_error=false;
         simulation::runtime_support::ThreadInfo owner_info,io_info;owner_info.capture();
         simulation::runtime_support::sleep_until(initial);
-        std::cout<<"{\"initial\":"<<initial<<",\"bridge_bytes\":"<<sizeof(*bridge)<<",\"model_step_ns\":"<<model_step<<",\"hv_dependency_ns\":"<<hv_dependency<<",\"service_period_ns\":"<<service_period<<"}"<<std::endl;
+        std::cout<<"{\"initial\":"<<initial<<",\"bridge_bytes\":"<<bridge_bytes<<",\"model_step_ns\":"<<model_step<<",\"hv_dependency_ns\":"<<hv_dependency<<",\"service_period_ns\":"<<service_period<<"}"<<std::endl;
         std::thread io([&] {
             io_info.capture();
             try {
@@ -230,9 +238,20 @@ int main(int argc,char** argv) {
                     source_protection_service=now;
                     rig.protect("physical scene source transport lost");
                 }
-                auto r=rig.service(now,receipt);
+                if(handover && !rejoined_ns && !__atomic_load_n(&bridge->server_trip,__ATOMIC_ACQUIRE) &&
+                   !trip.load() && !rendered_boxes.source_fault_ns() && rig.ready_for_rejoin(now)) {
+                    const auto barrier=__atomic_load_n(&handover->barrier_ns,__ATOMIC_ACQUIRE);
+                    if(barrier && barrier<=now) {
+                        rig.reinitialize(43,now);
+                        epoch_signal=&handover->next;
+                        rejoined_ns=now;
+                    } else if(!handover->request_ns)
+                        __atomic_store_n(&handover->request_ns,now,__ATOMIC_RELEASE);
+                }
+                auto candidate=accept_pedestrian && !rejoined_ns && perception_latest ? rendered_boxes.pedestrian(*perception_latest,now) : std::nullopt;
+                auto r=rig.service(now,receipt,candidate);
                 if(profile_path){path.service_begin=now;path.service_end=WallExecutionWatch::now();}
-                if(r.failed){m7_native::wall_trip(&bridge->signal);if(failure.empty())failure=r.reason;}
+                if(r.failed){m7_native::wall_trip(epoch_signal);if(failure.empty())failure=r.reason;}
                 const auto& n=r.native;const auto in=proof(n);
                 if (visual_source && n.controller_releases != controller_releases) {
                     rendered_boxes.release(n.controller_releases,now,WallExecutionWatch::now(),n.armed,
@@ -240,7 +259,7 @@ int main(int argc,char** argv) {
                     controller_releases=n.controller_releases;
                 }
                 if(perception && now>=next_perception) {
-                    if(in.enable && !perception->observe_native_init(42,in.enable))perception_root_error=true;
+                    if(!rejoined_ns && in.enable && !perception->observe_native_init(42,in.enable))perception_root_error=true;
                     const auto poll_begin=WallExecutionWatch::now();
                     perception_latest=perception->poll(poll_begin);
                     rendered_boxes.observe(*perception_latest, [] { return WallExecutionWatch::now(); });
@@ -260,7 +279,9 @@ int main(int argc,char** argv) {
                 if(n.electrical){shared.energy_end=n.electrical->end;shared.total_mechanical=n.electrical->total_mechanical_j;shared.balance=n.electrical->balance_j;
                     const auto& e=*n.electrical;shared.soc=e.soc;shared.chemical=e.chemical_j;shared.motor_loss=e.motor_loss_j;
                     shared.auxiliary=e.auxiliary_j;shared.ohmic=e.ohmic_j;shared.capacitor=e.capacitor_delta_j;shared.circuit=e.circuit_loss_j;}
-                writer.publish(bridge->proof,shared);latest.publish({n,perception_latest});
+                writer.publish(bridge->proof,shared);
+                if(handover && rejoined_ns==now)__atomic_store_n(&handover->committed_ns,now,__ATOMIC_RELEASE);
+                latest.publish({n,perception_latest});
                 if(profile_path) {
                     const auto t=m7_native::path_stamp();path.published=t.wall;path.cpu_end=t.cpu;
                     if(path_rows.size()==path_rows.capacity())throw std::runtime_error("bounded state path trace");
@@ -270,7 +291,27 @@ int main(int argc,char** argv) {
                 wake=next_wall_service(initial,WallExecutionWatch::now(),service_period);
             }
         }catch(const std::exception& e){failure=std::string("owner exception: ")+e.what();}
-        __atomic_store_n(&bridge->stop,1ULL,__ATOMIC_RELEASE);m7_native::wall_trip(&bridge->signal);done.store(true);io.join();
+        __atomic_store_n(&bridge->stop,1ULL,__ATOMIC_RELEASE);m7_native::wall_trip(epoch_signal);done.store(true);io.join();
+        if(handover) {
+            std::ofstream out(std::string(argv[2])+"-rejoin.json");
+            out<<"{\"actor\":"<<actor<<",\"generation\":"<<generation<<",\"request_ns\":"<<handover->request_ns
+               <<",\"barrier_ns\":"<<handover->barrier_ns<<",\"committed_ns\":"<<rejoined_ns
+               <<",\"retired_signal_fault\":"<<bridge->signal.fault<<"}\n";
+        }
+        if (accept_pedestrian) {
+            std::ofstream out(std::string(argv[2])+"-pedestrian-stop.json");
+            if(const auto admission=rig.stop_admission()) {
+                const auto& p=admission->input;
+                out<<"{\"epoch\":"<<p.epoch<<",\"physical_frame\":"<<p.physical_frame
+                   <<",\"renderer_frame\":"<<p.renderer_frame<<",\"source_ns\":"<<p.source_ns
+                   <<",\"acquired_ns\":"<<p.acquired_ns<<",\"callback_ns\":"<<p.callback_ns
+                   <<",\"state_received_ns\":"<<p.state_received_ns<<",\"expires_ns\":"<<p.deadline()
+                   <<",\"release\":"<<admission->release<<",\"accepted_ns\":"<<admission->service_ns
+                   <<",\"checked_ns\":"<<admission->checked_ns<<",\"sequence\":"<<admission->sequence<<"}\n";
+            } else out<<"null\n";
+            out.close();
+            if(!out)throw std::runtime_error("pedestrian stop trace write");
+        }
         watch.write(std::string(argv[2])+"-wall.csv");
         watch.write_profile(std::string(argv[2])+"-monitor");
         std::ofstream trace(std::string(argv[2])+".csv");trace<<"now,energy_end,wheel_source,protection,armed,hv_source,hv_dependency\n";
@@ -316,6 +357,6 @@ int main(int argc,char** argv) {
             }
             if(!trace)throw std::runtime_error("shadow trace write");
         }
-        munmap(bridge,sizeof(m7_native::WallBridge));return 0;
+        munmap(bridge,bridge_bytes);return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

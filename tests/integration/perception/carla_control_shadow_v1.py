@@ -28,6 +28,8 @@ def main():
     p.add_argument('--model',type=Path,required=True)
     p.add_argument('--scenario',type=Path,required=True)
     p.add_argument('--ticks',type=int,default=400)
+    p.add_argument('--wall-rejoin',action='store_true')
+    p.add_argument('--pedestrian-stop',action='store_true')
     p.add_argument('--fault',choices=('none','wall-gap','protection','physical-source-loss'),default='none')
     p.add_argument('--cameras',action='store_true')
     p.add_argument('--camera-absent-control',action='store_true')
@@ -64,6 +66,12 @@ def main():
     a.output.mkdir(parents=True,exist_ok=False)
     report={'status':'FAIL','scope':'dual-clock experiment; acceptance requires separate audit','fault':a.fault,'model_step_ns':a.step_ms*1000000}
     report['perception_authority']='shadow only; no torque/planner/protection writes'
+    if a.wall_rejoin and not a.pedestrian_stop:
+        raise ValueError('rejoin requires an admitted pedestrian stop')
+    if a.pedestrian_stop:
+        if a.fault != 'none' or os.environ.get('STRATADRIVE_M10_VISUAL_WITNESS') != '1':
+            raise ValueError('normal stop requires the live visual witness')
+        report['perception_authority'] = 'native normal stop until original perception expiry'
     if a.fault == 'physical-source-loss':
         if os.environ.get('STRATADRIVE_M10_VISUAL_WITNESS') != '1':
             raise ValueError('source transport fault requires the registered live visual configuration')
@@ -171,6 +179,8 @@ def main():
         if paired and paired.witness_receiver is not None:
             descriptors.append(paired.witness_receiver.fileno())
             flag = '--visual-source-fd' if paired.visual_receiver is not None else '--physical-source-fd'
+            if a.pedestrian_stop:
+                flag = '--pedestrian-rejoin-fd' if a.wall_rejoin else '--pedestrian-stop-fd'
             if a.fault == 'physical-source-loss':
                 flag = '--protect-source-fd'
             command += [flag, str(paired.witness_receiver.fileno())]

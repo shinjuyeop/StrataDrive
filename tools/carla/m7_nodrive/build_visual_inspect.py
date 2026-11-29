@@ -193,6 +193,38 @@ def main(args):
                 raise ValueError('unexpected wall sample source: ' + marker)
             body = body.replace(marker, replacement)
         port.write_text(body)
+    if args.wall_rejoin:
+        if not args.deferred_wall_samples:
+            raise ValueError('rejoin requires both independent visual witnesses')
+        changes = {
+            '#include "held_steer_sleep.hpp"': '#include "wall_rejoin.hpp"\n#include "held_steer_sleep.hpp"',
+            '  uint32 Application = 0;': '  stratadrive::m7_native::WallRejoinBridge* Rejoin=nullptr;\n  uint32 Application = 0;',
+            'munmap(const_cast<stratadrive::m7_native::WallSignal*>(Signal),Bridge?sizeof(*Bridge):sizeof(*Signal));':
+                'munmap(Bridge,Rejoin?sizeof(*Rejoin):sizeof(*Bridge));Rejoin=nullptr;',
+            '    struct stat Info{};': '    const bool Rejoining=FParse::Param(FCommandLine::Get(),TEXT("StrataM10WallRejoin"));\n'
+                '    const auto Bytes=Rejoining?sizeof(stratadrive::m7_native::WallRejoinBridge):sizeof(stratadrive::m7_native::WallBridge);\n'
+                '    struct stat Info{};',
+            'Info.st_size!=sizeof(stratadrive::m7_native::WallBridge)': 'Info.st_size!=static_cast<off_t>(Bytes)',
+            'mmap(nullptr,sizeof(stratadrive::m7_native::WallBridge),':'mmap(nullptr,Bytes,',
+            '    S.Bridge=static_cast<stratadrive::m7_native::WallBridge*>(M);':
+                '    if(Rejoining) S.Rejoin=static_cast<stratadrive::m7_native::WallRejoinBridge*>(M);\n'
+                '    S.Bridge=static_cast<stratadrive::m7_native::WallBridge*>(M);',
+            'static bool PumpWallReady(UCarlaEpisode& Episode) {':
+                '#include "wall_rejoin_server.inl"\nstatic bool PumpWallReady(UCarlaEpisode& Episode) {',
+            '  Input Native;Output Actual;std::string Why;':
+                '  if(WaitForWallRejoin(Shared)) return PumpWaiting(PumpReason::Settlement);\n'
+                '  Input Native;Output Actual;std::string Why;',
+            'FCarlaEngine::GetFrameCounter() % 400 < 24':
+                'FCarlaEngine::GetFrameCounter() % (S.Rejoin ? 100 : 400) < 24',
+        }
+        body=port.read_text()
+        for marker, replacement in changes.items():
+            if body.count(marker)!=1:
+                raise ValueError('unexpected recovery module source: '+marker)
+            body=body.replace(marker,replacement)
+        port.write_text(body)
+        for name in ('wall_rejoin.hpp','wall_rejoin_server.inl'):
+            shutil.copy2(own/name,out/name)
     if args.quality_barrier:
         helper = out/'quality_asset_barrier.hpp'
         shutil.copy2(own/helper.name, helper)
@@ -245,6 +277,8 @@ def main(args):
         inputs={str(p):sha(p) for p in sorted(inputs)},
         generated={p.name:sha(p) for p in sorted(out.iterdir())
                    if p.is_file() and p.suffix not in ('.log','.d')})
+    if args.wall_rejoin:
+        result['wall_rejoin']=True
     if args.wall_wheel_observation:
         result['wall_wheel_observation'] = True
     if args.wall_scene_samples:
@@ -260,6 +294,7 @@ if __name__ == '__main__':
     for name in ('engine', 'parent', 'output'):
         p.add_argument('--'+name, type=Path, required=True)
     p.add_argument('--completed-frames', action='store_true')
+    p.add_argument('--wall-rejoin', action='store_true')
     p.add_argument('--quality-barrier', action='store_true')
     p.add_argument('--deferred-wall-samples', action='store_true')
     p.add_argument('--wall-scene-samples', action='store_true')

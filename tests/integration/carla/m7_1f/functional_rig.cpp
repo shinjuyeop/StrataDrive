@@ -104,6 +104,8 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     simulation::m4_detail::Clock clock{false};
     Time start,next_io,next_physical;
     Time reinit_after=0;
+    std::optional<WitnessedPedestrian> pedestrian;
+    std::optional<WallStopAdmission> admitted_stop;
     std::array<transport::RunGate,8> gates;
     std::array<transport::ZoneLink,2> zones;
     std::array<transport::LeafLink,5> leaves;
@@ -423,6 +425,20 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         }
         if(protection_since)return;
         const bool controller_due=now>=next_controller;
+        if(controller_due && pedestrian && !admitted_stop && core.decision().normal_armed &&
+           !core.decision().stopping && wheel && (wheel->omega[2]+wheel->omega[3])/2 > .1) {
+            const auto& p=*pedestrian;
+            const auto source_now=external->electrical_time();
+            const auto at_release=watch ? WallExecutionWatch::now() : now;
+            if(p.epoch==scope.application && p.physical_frame<=wheel->frame &&
+               p.source_ns<=source_now && source_now-p.source_ns<100*ms &&
+               p.acquired_ns>=coordinator.plan().enable_ns && p.acquired_ns<=p.callback_ns &&
+               p.callback_ns<=now && p.state_received_ns<=now && at_release<p.deadline()) {
+                const auto expiry=std::min(now+60*ms,p.deadline());
+                if(core.receive_stop({{scope.application,stop_seq,now,expiry},0},now)==central::CoordinatorReceive::Accepted)
+                    admitted_stop=WallStopAdmission{p,now,controller_releases+1,stop_seq++,watch ? WallExecutionWatch::now() : now};
+            }
+        }
         if(controller_due && speed_origin && now-speed_origin>=(terminal_mode==SpeedTerminal::NormalStop30?35000:15000)*ms && terminal_mode!=SpeedTerminal::None) {
             if(!trigger_ns){trigger_ns=now;if(diagnostic_fault==DiagnosticFault::FrontLinkFailure)zones[0].work.close();}
             if((terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && diagnostic_fault!=DiagnosticFault::SpeedInputLoss && diagnostic_fault!=DiagnosticFault::FrontCommandLoss && diagnostic_fault!=DiagnosticFault::FrontLinkFailure)
@@ -436,7 +452,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 RequestPhase request{10000,.2,.02,0,false};
                 if(!profile.empty()) {
                     const auto it=std::find_if(profile.begin(),profile.end(),[&](const RequestPhase& phase) {
-                        return now-start<phase.end_ms*ms;
+                        return now-(wall_mode && reinit_after ? reinit_after-8*ms : start)<phase.end_ms*ms;
                     });
                     require(it!=profile.end(),"request profile exhausted");request=*it;
                 }
@@ -498,6 +514,16 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         if(wall_mode && core.decision().fault!=central::CoordinatorFault::None)select_wall_protection(now,"native control protection");
         else if(diagnostic_session && trigger_ns && core.decision().fault!=central::CoordinatorFault::None)select_diagnostic_protection(now);
         else require(core.decision().fault==central::CoordinatorFault::None,"native control protection");
+    }
+    void begin_rejoin(std::uint32_t application,Time now) {
+        scope.application=application;
+        reinit_after=now+8*ms;coordinator_started=false;running=false;
+        protection_since=0;protection_requested=false;
+        release_mask=0;release_acks={};last_lease=0;
+        diagnostic_session=false;diagnostic_selected={};
+        speed_origin=0;speed_audit.reset();available_force.reset();speed_selection.reset();
+        lifecycle_seq=0;vehicle_seq=0;stop_seq=0;trigger_ns=0;detection_ns=0;handoff_ns=0;
+        terminal_mode=SpeedTerminal::None;omit_force=false;
     }
     std::string wall_failure;
     void select_wall_protection(Time now,const char* reason) {
@@ -772,14 +798,9 @@ void FunctionalRig::reinitialize(std::uint32_t application) {
     }
     require(n.wheel && now>=n.wheel->source && now-n.wheel->source<=30*ms &&
         std::all_of(n.wheel->omega.begin(),n.wheel->omega.end(),[](double v){return std::abs(v)<=.01;}),"reinit stationary original wheel");
-    clock_.application(application);scope_.application=application;n.scope=scope_;
-    n.reinit_after=now+8*ms;n.coordinator_started=false;n.running=false;
-    n.protection_since=0;n.protection_requested=false;protect_=false;
-    n.release_mask=0;n.release_acks={};n.last_lease=0;
-    n.diagnostic_session=false;n.diagnostic_selected={};
-    n.speed_origin=0;n.speed_audit.reset();n.available_force.reset();n.speed_selection.reset();
-    n.lifecycle_seq=0;n.vehicle_seq=0;n.stop_seq=0;n.trigger_ns=0;n.detection_ns=0;n.handoff_ns=0;
-    n.terminal_mode=terminal_mode_=SpeedTerminal::None;omit_force_=false;n.omit_force=false;
+    clock_.application(application);scope_.application=application;
+    n.begin_rejoin(application,now);
+    protect_=false;terminal_mode_=SpeedTerminal::None;omit_force_=false;
 }
 void FunctionalRig::controller_phase(Time delay) {
     require(!native_ && delay<=20*ms && delay%200000==0,"controller phase must be set before INIT on existing ingress grid");
@@ -904,10 +925,40 @@ void WallRig::protect(const char* reason) {
     if(failure_.empty())failure_=reason;
     native_->protection_requested=true;
 }
-WallReport WallRig::service(Time now,const std::optional<WallReceipt>& receipt) {
+bool WallRig::ready_for_rejoin(Time now) const {
+    auto& n=*native_;
+    if(owner_!=std::this_thread::get_id() || !n.admitted_stop || scope_.application!=42 ||
+       failure_!="witnessed pedestrian input expired" || !n.protection_since || !n.external->ok() ||
+       (n.watch && n.watch->faulted()) || !n.wheel || n.wheel->source>now ||
+       now-n.wheel->source>30*ms || !last_frame_ || n.wheel->frame!=last_frame_ ||
+       !std::all_of(n.wheel->omega.begin(),n.wheel->omega.end(),[](double rate){return std::abs(rate)<=.01;}))
+        return false;
+    for(unsigned i=0;i<8;++i) {
+        const auto sample=n.sensors[i].read();
+        if(n.gates[i].allows(scope_.application) || !sample ||
+           !simulation::session_reset_safe(simulation::reset_evidence(*sample),7,now))return false;
+    }
+    return true;
+}
+void WallRig::reinitialize(std::uint32_t application,Time now) {
+    require(application==43 && ready_for_rejoin(now),"stationary HV-off wall rejoin");
+    native_->begin_rejoin(application,now);
+    native_->wall_failure.clear();failure_.clear();
+    scope_.application=application;
+}
+std::optional<WallStopAdmission> WallRig::stop_admission() const {return native_->admitted_stop;}
+WallReport WallRig::service(Time now,const std::optional<WallReceipt>& receipt,
+                            std::optional<WitnessedPedestrian> pedestrian) {
     require(owner_==std::this_thread::get_id(),"wall mutation owner");
     require(now>=initial_ && (!last_ || now>last_) && now-initial_<=horizon_ms_*ms,"wall monotonic horizon");
     auto& n=*native_;
+    n.pedestrian=pedestrian;
+    if(n.admitted_stop && n.admitted_stop->input.epoch==scope_.application && !n.protection_since) {
+        const auto& p=n.admitted_stop->input;
+        const Time source=receipt ? receipt->work.end : n.external->electrical_time();
+        if(now>=p.deadline() || (source>=p.source_ns && source-p.source_ns>=100*ms))
+            protect("witnessed pedestrian input expired");
+    }
     bool valid_receipt=false;
     if(receipt) {
         const auto& w=receipt->wheel;

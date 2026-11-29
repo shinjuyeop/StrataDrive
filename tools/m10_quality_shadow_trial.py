@@ -131,7 +131,12 @@ def freeze(
         names.update(("interfaces/common/e2e_profile5.cpp", "interfaces/remote/owner_wire.cpp",
                       "tests/integration/carla/m7_1g/carla_wall_owner.cpp",
                       "tests/integration/carla/m7_1g/native_wake_trace.hpp",
-                      "tests/integration/carla/m7_1g/render_box_trace.hpp"))
+                      "tests/integration/carla/m7_1g/render_box_trace.hpp",
+                      "tests/integration/carla/m7_1f/functional_rig.cpp",
+                      "tests/integration/carla/m7_1f/wall_rig.hpp",
+                      "tools/carla/m7_nodrive/wall_rejoin.hpp",
+                      "tools/carla/m7_nodrive/wall_rejoin_server.inl",
+                      "tests/integration/carla/scenarios/m10_pedestrian_stop_v1.txt"))
     files = {
         n: dict(bytes=(ROOT / n).stat().st_size, sha256=sha(ROOT / n))
         for n in sorted(names)
@@ -202,6 +207,8 @@ def launch(
     source_loss_protection=False,
     camera_20hz=False,
     shuffle_recording=False,
+    pedestrian_stop=False,
+    wall_rejoin=False,
 ):
     work.mkdir(parents=True, exist_ok=False)
     spool = Path("/tmp") / ("stratadrive-" + work.name)
@@ -240,6 +247,10 @@ def launch(
         argv.remove("--raw-recording")
         argv.remove("--release-recording-cache")
         argv += ["--camera-20hz"]
+    if wall_rejoin:
+        argv += ["--wall-rejoin"]
+    if pedestrian_stop:
+        argv += ["--pedestrian-stop"]
     if source_loss_protection:
         argv += ["--source-loss-protection"]
     if visual_witness:
@@ -412,6 +423,8 @@ if __name__ == "__main__":
     p.add_argument("--renderer-max-fps", type=int, choices=(60, 120))
     p.add_argument("--shuffle-recording", action="store_true")
     p.add_argument("--camera-20hz", action="store_true")
+    p.add_argument("--wall-rejoin", action="store_true")
+    p.add_argument("--pedestrian-stop", action="store_true")
     p.add_argument("--source-loss-protection", action="store_true")
     p.add_argument("--visual-witness", action="store_true")
     p.add_argument("--source-witness", action="store_true")
@@ -448,4 +461,6 @@ if __name__ == "__main__":
         args.source_loss_protection,
         args.camera_20hz,
         args.shuffle_recording,
+        args.pedestrian_stop,
+        args.wall_rejoin,
     )

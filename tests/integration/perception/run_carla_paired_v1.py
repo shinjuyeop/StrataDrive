@@ -221,6 +221,18 @@ def main(a):
                                       not json.loads(a.endurance_build.read_text()).get("deferred_wall_samples")))):
             raise ValueError("live visual witness requires receipt-bound deferred samples and source transport")
         source_loss = getattr(a, "source_loss_protection", False)
+        pedestrian_stop = getattr(a, "pedestrian_stop", False)
+        wall_rejoin=getattr(a,'wall_rejoin',False)
+        if wall_rejoin:
+            if not pedestrian_stop or not json.loads(a.endurance_build.read_text()).get("wall_rejoin"):
+                raise ValueError("wall rejoin requires the registered stop and recovery module")
+            report["wall_rejoin"]=True
+            common["STRATADRIVE_M10_WALL_REJOIN"]="1"
+        if pedestrian_stop:
+            if not (visual_witness and a.camera_period_ms == 100 and a.quality_shadow and a.edge_consensus and not source_loss):
+                raise ValueError("pedestrian stop requires the registered 10 Hz visual witness trial")
+            report["pedestrian_stop"] = True
+            report["control_authority"] = "witnessed pedestrian requests native normal stop"
         if source_loss and not visual_witness:
             raise ValueError("source-loss trial requires both live witness channels")
         if source_loss:
@@ -241,6 +253,7 @@ def main(a):
         if visual_samples:
             for argv in commands.values():
                 argv.append("-StrataM10VisualInspect")
+        if wall_rejoin:commands['owner'].append('-StrataM10WallRejoin')
         if wall_wheels:commands['renderer'].append('-StrataM10ReplayWheels')
         if a.endurance_seconds:commands['owner'].append('-StrataM10EnduranceFrames='+str(bounds['frames']))
         if getattr(a, 'small_renderer_window', False):
@@ -353,6 +366,10 @@ def main(a):
                 raise ValueError('owner code preparation requires parked endurance')
             command+=['--prefetch-owner-pid',str(processes['owner'].pid)]
             report['prefetch_owner_code']=True
+        if pedestrian_stop:
+            command += ['--pedestrian-stop']
+            if wall_rejoin:command += ['--wall-rejoin']
+            command[command.index('--scenario')+1] = str(root/'tests/integration/carla/scenarios/m10_pedestrian_stop_v1.txt')
         if source_loss:
             command += ['--fault', 'physical-source-loss']
         report['client_argv']=command
@@ -472,6 +489,8 @@ if __name__=='__main__':
     p.add_argument('--skip-spectator-draw',action='store_true')
     p.add_argument('--shuffle-recording',action='store_true')
     p.add_argument('--camera-20hz',action='store_true')
+    p.add_argument('--wall-rejoin',action='store_true')
+    p.add_argument('--pedestrian-stop',action='store_true')
     p.add_argument('--source-loss-protection',action='store_true')
     p.add_argument('--visual-witness',action='store_true')
     p.add_argument('--source-witness',action='store_true')

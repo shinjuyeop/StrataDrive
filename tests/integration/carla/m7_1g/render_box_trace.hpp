@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include "perception_2k_ipc.hpp"
+#include "wall_rig.hpp"
 #include <cerrno>
 #include <charconv>
 #include <cstdint>
@@ -15,8 +16,7 @@
 #include <unistd.h>
 #include <vector>
 
-// One nonblocking observation at the existing native perception poll. No
-// packet or field from this descriptor is an input to ECU state or control.
+// Private nonblocking receiver. Drive trials additionally require two independent witnesses.
 class RenderBoxTrace {
     // 30 s at the maximum registered 20 Hz plus preparation/stop margin.
     static constexpr std::size_t capacity = 30 * 20 + 64;
@@ -222,6 +222,28 @@ public:
             row.outcome = "physical_source_unverified";
         ++used_;
     }
+    std::optional<stratadrive::m7_functional::WitnessedPedestrian> pedestrian(
+            const stratadrive::central::PerceptionIpcView& state, std::uint64_t now) const {
+        if (!visual_enabled_ || !used_ || failed_ || source_closed_ || box_closed_ ||
+            state.observed_wall_ns>now)
+            return {};
+        const auto& box=rows_[used_-1];
+        if (std::strcmp(box.outcome,"time_eligible") || !box.source_received || !matched_visual(box) ||
+            box.received>now) return {};
+        const auto read=[&](std::size_t offset){return field<std::uint64_t>(box,offset);};
+        if (std::strcmp(timing(state,read(172),read(180),read(204),read(220),now),"time_eligible")) return {};
+        bool person=false;
+        for (unsigned i=0;i<field<std::uint16_t>(box,236);++i) {
+            const auto pos=238+41*i;
+            if (field<double>(box,pos+9)<0 || field<double>(box,pos+17)<0 ||
+                field<double>(box,pos+25)>640 || field<double>(box,pos+33)>384) return {};
+            person|=box.bytes[pos]==0;
+        }
+        if (!person) return {};
+        return stratadrive::m7_functional::WitnessedPedestrian{read(132),read(172),read(188),
+                read(180),read(204),read(220),state.state_received_wall_ns};
+    }
+
     // Called only when the existing control release counter advanced. Observe
     // the preceding IPC read and require the packet to survive the whole service.
     void release(std::uint64_t sequence, std::uint64_t begin, std::uint64_t end, bool armed,

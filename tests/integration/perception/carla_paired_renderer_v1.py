@@ -291,6 +291,7 @@ def main(a):
         ready_path.write_text(json.dumps(ready)+'\n')
         ready_path.replace(a.output / 'ready.json')
         deadline=time.monotonic()+bounds['renderer_seconds']
+        sample_period=100 if os.environ.get('STRATADRIVE_M10_WALL_REJOIN')=='1' else 400
         while time.monotonic()<deadline:
             if report['errors'] or (a.endurance_seconds and recorder.failed()):raise RuntimeError('camera/inference diagnostic error')
             if period and time.monotonic_ns()<next_tick:
@@ -321,7 +322,7 @@ def main(a):
                         or round(wheel_read["source_seconds"]*1e9) != round(snapshot.timestamp.elapsed_seconds*1e9)):
                     raise ValueError("renderer wheel readback frame mismatch")
             observed = None
-            if reference and scene.frame % 400 < 24:
+            if reference and scene.frame % sample_period < 24:
                 observed = inspect_actors(client, sorted(clone.id for clone in clones.values()), frame)
                 if round(observed["source_seconds"] * 1e9) != round(snapshot.timestamp.elapsed_seconds * 1e9):
                     raise ValueError("renderer visual sample time differs from tick")
@@ -335,7 +336,12 @@ def main(a):
             if camera_error>1e-4:raise ValueError('same-frame camera calibration readback')
             association=RenderAssociation(session,scene,frame,round(snapshot.timestamp.elapsed_seconds*1e9),begin,end,start,finish)
             if visual_socket is not None and observed is not None:
-                observed["transport"] = send_inspection(visual_socket, association, observed)
+                # A witness designates the actual exposed pose of all four wheels.
+                if (wheel_read["actor"] != clones[scene.wheels.actor].id or
+                        wheel_read["wheel_animation"] != scene.wheels.renderer_rows()):
+                    observed["transport"] = "wheel_mismatch"
+                else:
+                    observed["transport"] = send_inspection(visual_socket, association, observed)
             history.record(association)
             if wall_wheels:
                 report.setdefault("wheel_readbacks", []).append(wheel_read)
