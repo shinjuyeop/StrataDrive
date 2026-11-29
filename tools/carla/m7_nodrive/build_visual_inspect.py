@@ -154,6 +154,45 @@ def main(args):
           R->SetObjectField(TEXT("visual_sample"),Actors);
       }""")
         port.write_text(body.replace(anchor, '#define STRATA_M10_VISUAL_LAMPS 1\n' + anchor + '\n#include "' + str(header) + '"'))
+    if args.deferred_wall_samples:
+        if not args.wall_scene_samples:
+            raise ValueError('deferred samples require wall scene inspection')
+        body = port.read_text()
+        changes = {
+            '  Json Receipt, Pending;': '  Json Receipt, Pending;\n  TArray<Json> VisualRecords;',
+            '    ++S.Session;': '    S.VisualRecords.Empty();\n    ++S.Session;',
+            '    S.Actor.Reset(); S.Movement.Reset();': '    S.VisualRecords.Empty();\n    S.Actor.Reset(); S.Movement.Reset();',
+            '          R->SetObjectField(TEXT("visual_sample"),Actors);': """
+        {
+          if (S.VisualRecords.Num() >= 512)
+            return Encode(Response(false,TEXT("visual_record_capacity")));
+          auto Ref=MakeShared<FJsonObject>();
+          Ref->SetStringField(TEXT("index"),Dec(S.VisualRecords.Num()));
+          for (const TCHAR* Key : {TEXT("frame"),TEXT("ticket")})
+            Ref->SetStringField(Key,S.Receipt->GetStringField(Key));
+          for (const TCHAR* Key : {TEXT("begin_ns"),TEXT("end_ns")})
+            Ref->SetStringField(Key,Actors->GetStringField(Key));
+          auto Record=MakeShared<FJsonObject>();
+          Record->SetObjectField(TEXT("reference"),Ref);
+          Record->SetObjectField(TEXT("visual"),Actors);
+          S.VisualRecords.Add(Record);
+          R->SetObjectField(TEXT("visual_reference"),Ref);
+        }""",
+            '  if (Op == TEXT("receipt_wheels")) {': """  if (Op == TEXT("wall_visual_record")) {
+    uint64 Index=0;
+    if (!Number(J,TEXT("index"),Index) || Index>=uint64(S.VisualRecords.Num()))
+      return Encode(Response(false,TEXT("visual_record_index")));
+    auto R=Response(true,TEXT("immutable_wall_visual"));
+    R->SetObjectField(TEXT("record"),S.VisualRecords[Index]);
+    return Encode(R);
+  }
+  if (Op == TEXT("receipt_wheels")) {""",
+        }
+        for marker, replacement in changes.items():
+            if body.count(marker) != 1:
+                raise ValueError('unexpected wall sample source: ' + marker)
+            body = body.replace(marker, replacement)
+        port.write_text(body)
     if args.quality_barrier:
         helper = out/'quality_asset_barrier.hpp'
         shutil.copy2(own/helper.name, helper)
@@ -210,6 +249,8 @@ def main(args):
         result['wall_wheel_observation'] = True
     if args.wall_scene_samples:
         result['wall_scene_samples'] = True
+    if args.deferred_wall_samples:
+        result['deferred_wall_samples'] = True
     (out/'manifest.json').write_text(json.dumps(result, indent=2)+'\n')
     print(json.dumps(dict(module_sha256=result['module_sha256'], installed=False)), flush=True)
 
@@ -220,6 +261,7 @@ if __name__ == '__main__':
         p.add_argument('--'+name, type=Path, required=True)
     p.add_argument('--completed-frames', action='store_true')
     p.add_argument('--quality-barrier', action='store_true')
+    p.add_argument('--deferred-wall-samples', action='store_true')
     p.add_argument('--wall-scene-samples', action='store_true')
     p.add_argument('--wall-wheel-observation', action='store_true')
     p.add_argument('--wheel-replay', action='store_true')

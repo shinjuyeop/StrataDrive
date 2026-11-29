@@ -170,6 +170,8 @@ def main(a):
         if visual_samples:
             common["STRATADRIVE_M10_WALL_SCENE_SAMPLES"] = "1"
             report["wall_scene_samples"] = True
+            if json.loads(a.endurance_build.read_text()).get("deferred_wall_samples"):
+                report["deferred_wall_samples"] = True
         owner_env=dict(common,STRATADRIVE_M7_OWNER_KEY=secrets.token_hex(32))
         commands=dict(renderer=base+['-carla-rpc-port=2300'],owner=base+['-carla-rpc-port=2200',
             '-StrataM7NativeProbe','-StrataM7V1Substeps320','-StrataM7SolverWork','-StrataM7CompactWork',

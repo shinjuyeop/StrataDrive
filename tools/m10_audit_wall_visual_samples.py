@@ -60,10 +60,40 @@ def compare_actors(source, renderer, clones, kinds, counts, maxima, differences)
                         counts["unsupported_material_parameters"] += sum(len(m.get("unsupported_parameters", ())) for m in value)
 
 
+def original_visuals(events, deferred):
+    captures = [e for e in events if e["op"] == "receipt_wheels"]
+    reads = [e for e in events if e["op"] == "wall_visual_record"]
+    index = 0
+    for event in captures:
+        response = event["response"]
+        if not response.get("ok"):
+            raise ValueError("failed original visual query")
+        ref = response.get("visual_reference")
+        visual = response.get("visual_sample")
+        if visual is not None and deferred or ref is not None and not deferred:
+            raise ValueError("visual capture mode differs from manifest")
+        if ref is not None:
+            if index >= len(reads) or ref["index"] != str(index):
+                raise ValueError("missing or reordered deferred record")
+            read = reads[index]
+            record = read["response"]["record"]
+            visual = record["visual"]
+            if (read["arguments"]["index"] != ref["index"] or not read["response"]["ok"]
+                    or read["begin_ns"] < captures[-1]["wall_ns"] or record["reference"] != ref
+                    or any(ref[k] != response["receipt"][k] for k in ("frame", "ticket"))
+                    or any(ref[k] != visual[k] for k in ("begin_ns", "end_ns"))):
+                raise ValueError("deferred record differs from live receipt reference")
+            index += 1
+        yield event, visual
+    if index != len(reads):
+        raise ValueError("unreferenced deferred records")
+
+
 def audit(run):
     cap = run / "capture"
     read = lambda name: json.loads((cap / name).read_bytes())
-    if not json.loads((run / "server.json").read_bytes()).get("wall_scene_samples"):
+    server = json.loads((run / "server.json").read_bytes())
+    if not server.get("wall_scene_samples"):
         raise ValueError("unregistered sampling mode")
     catalog = read("paired/catalog.json")["catalog"]
     renderer = read("paired/renderer/result.json")
@@ -71,12 +101,11 @@ def audit(run):
     kinds = {r["id"]: r["blueprint"] for r in catalog["actors"]}
     with gzip.open(cap / "trace.jsonl.gz", "rt") as stream:
         receipts = {int(r["frame"]): r for line in stream if (r := json.loads(line)["receipt"])}
-    events = [e for e in read("events.json") if e["op"] == "receipt_wheels"]
+    events = original_visuals(read("events.json"), server.get("deferred_wall_samples", False))
     windows = read("paired/source.json")["query_timings"]
     samples = {}
-    for e, window in zip(events, windows, strict=True):
+    for (e, visual), window in zip(events, windows, strict=True):
         response = e["response"]
-        visual = response.get("visual_sample")
         if visual is None:
             continue
         receipt = response["receipt"]

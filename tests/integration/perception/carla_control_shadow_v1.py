@@ -94,7 +94,10 @@ def main():
                 # Keep the original server bytes. Decode the large diagnostic graph after STOP.
                 original_visual_responses[len(events)] = wire
                 del value['visual_sample']
-            events.append({'op':op,'begin_ns':begin,'wall_ns':time.monotonic_ns(),'response':value})
+            event = {'op':op,'begin_ns':begin,'wall_ns':time.monotonic_ns(),'response':value}
+            if op == 'wall_visual_record':
+                event['arguments'] = kw
+            events.append(event)
         return value
     def native(line):
         require(process.poll() is None,'native exited')
@@ -218,6 +221,12 @@ def main():
         if bound:
             try:
                 final=rpc('describe');count=int(final['wall_frames']);report['completed_physics']=count
+                references = [e['response']['visual_reference'] for e in events
+                              if e['op'] == 'receipt_wheels' and 'visual_reference' in e['response']]
+                for index, ref in enumerate(references):
+                    require(ref['index'] == str(index), 'contiguous original visual references')
+                    reply = rpc('wall_visual_record', index=ref['index'])
+                    require(reply['ok'] and reply['record']['reference'] == ref, 'original visual record identity')
                 if a.profile_owner_gc:
                     gc=rpc('wall_gc_trace');require(gc['ok'],'complete bounded GC history')
                     (a.output/'owner-gc.json').write_text(json.dumps(gc['gc_profile'],indent=2)+'\n')
