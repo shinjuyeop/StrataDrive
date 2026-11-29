@@ -1,0 +1,33 @@
+{
+  "status": "FAIL",
+  "receipts": 2,
+  "client_error": "Traceback (most recent call last):\n  File \"/d/shin/StrataDrive/tests/integration/perception/carla_control_shadow_v1.py\", line 233, in main\n    raise RuntimeError('no eligible physical tick: '+status.get('wall_wait',''))\nRuntimeError: no eligible physical tick: bootstrap_missing_actual\n",
+  "earliest_native_fault": "wall execution deadline",
+  "stop": null,
+  "handover": {
+    "actor": 86,
+    "generation": 1,
+    "request_ns": 0,
+    "barrier_ns": 0,
+    "committed_ns": 0,
+    "retired_signal_fault": 1
+  },
+  "longest_service": {
+    "wake_ns": "457180111439580",
+    "read_begin_ns": "457180111454956",
+    "read_end_ns": "457180111457179",
+    "frame": "0",
+    "acquired_begin_ns": "0",
+    "service_begin_ns": "457180111457299",
+    "service_end_ns": "457180153163139",
+    "proof_publish_ns": "457180153167810",
+    "cpu_begin_ns": "18150429",
+    "cpu_end_ns": "18284058"
+  },
+  "restoration": {
+    "cap": "100",
+    "restored": 13947,
+    "staged_mutable_reset": 1
+  },
+  "freeze_sha256": "38bc5320e2517a31a8357f1edd98d52cdda043e739dc4431920fda47c3a44b10"
+}

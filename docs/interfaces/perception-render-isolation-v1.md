@@ -4,8 +4,8 @@ One physical owner supplies authoritative state; a separate world renders camera
 images from bounded completed snapshots. The explicit500us native service trial
 passed30s and300s, including exact original replay, all raw hashes and eight frozen
 supplemental audits. It preserved sequential Front ACK→Rear delivery and original
-expiry. Complete visual-scene admission, continuous perception availability and
-native perception-control acceptance remain OPEN.
+expiry. An opt-in 2K/10Hz pedestrian trial connects a corroborated exposure to the normal stop input.
+Continuous availability and general scene admission remain open.
 
 Current settings and results are maintained in
 [project status](../project-status.md#최신-m10-판단) and the
@@ -134,9 +134,15 @@ or moving only Python inference does not establish this boundary.
    The optional visual witness compares sampled actor state from both worlds.
    The receiver checks the matching evidence and original exclusive 100ms
    deadlines again at actual 20ms controller releases. The moving source-loss
-   trial connects loss of the witness channel to native protection. Normal
-   perception drive admission and live rejoin through global INIT remain open.
+   trial connects loss of the witness channel to native protection.
    [Native releases and source-loss response](../test-plan/evidence/m10_source_witness_v1/README.md)
+
+6. `--pedestrian-stop`은 주행 중 실제 제어 주기에 같은 노출의 원본·시각 증명과
+   보행자 박스의 유효성을 확인하고 정상 정지 요청을 보낸다. 원본 물리 시각이나
+   wall 시각에서 기한이 만료되면 해당 권한을 종료한다. `--wall-rejoin`에서는
+   같은 차량의 네 바퀴 정지, 토크, 접촉기와 전원을 확인한 후 새 전역 INIT를
+   시작한다. 새 세션의 주행에는 새 운행 허가가 필요하다. 이전 세션의 보호
+   신호는 래치 상태로 보존한다. [실제 수용과 재가입 시험](../test-plan/evidence/m10_witnessed_stop_v1/README.md)
 
 This is Host SIL work. Independent model quality, metric world modeling and each
 Jetson Thor/Orin NX deployment remain separate. The transport boundary permits

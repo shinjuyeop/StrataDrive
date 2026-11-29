@@ -16,13 +16,15 @@
 | M7 | **시뮬레이션 시간 기능 통합 CLOSED / 실제 wall 실시간 수용 별도 OPEN** | [7개 실제 실행·독립 감사](test-plan/evidence/m7_carla_integrated/simulation-time/README.md) · [ADR-0065](archive/design-decisions.md#adr-0065) |
 | M8 | **제어기·고정 fixture 기능 SIL 범위 CLOSED / 전체 Reference·wall·Target 별도 OPEN** | [종료 검토](archive/milestone-reviews.md#m8) · [마감 무결성](test-plan/evidence/m8_closeout/README.md) |
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
-| M10 | **30초·5분 동시 실행 및 6개 클래스 보류 인지 품질 PASS · 실시간 수용 OPEN** | [실제 제어 시점·주행 중 단절](test-plan/evidence/m10_source_witness_v1/README.md) · [6개 영역 배치와 동시 실행](test-plan/evidence/m10_quality_pipeline_v4/README.md) |
+| M10 | **30초·5분 동시 실행 및 6개 클래스 품질 PASS · 보행자 정상 정지 요청 실수용 · 전체 OPEN** | [보행자 정지 요청과 같은 차량 재가입](test-plan/evidence/m10_witnessed_stop_v1/README.md) · [실제 제어 시점·주행 중 단절](test-plan/evidence/m10_source_witness_v1/README.md) · [6개 영역 배치와 동시 실행](test-plan/evidence/m10_quality_pipeline_v4/README.md) |
 | M11 | 상태 속도 제안·BMS 가용력·native 보호 연결; temporal learned planner·metric world model NOT RUN | [제안 계약](interfaces/supervised-speed-proposal.md) · [로드맵](roadmap.md) |
 | M12–M13 | PLANNED / NOT RUN | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
 
-2K 영상의 보행자 검출 결과를 5ms마다 읽고 원래 물리 장면과 대조했다. 30초 동안 기한 내 도착한 결과는 261건이었다. 상세 장면 대조를 추가한 별도 실행에서는 260건이 제때 도착했고, 실제 20ms 제어 주기 4회에서 원래 장면·골격·재질·등화가 일치하고 100ms 기한도 남아 있었다. 정상 주행 제어 입력으로 수용한 결과는 0건이다. 주행 중 원본 확인 채널을 끊은 실행에서는 2.16ms 후 실제 제어기가 보호를 선택하고 0.97초 후 차량이 정지했다. [실제 수신과 제어 주기](test-plan/evidence/m10_source_witness_v1/README.md) · [보호 시험](test-plan/evidence/m10_source_witness_v1/source-loss/protection.json)
+2560×1536·10Hz 목표 Host SIL에서 원본 장면과 일치한 보행자 검출을 실제 주행 제어기가 정상 정지 요청으로 수용했다. 두 번째 시험의 수용 시각은 원본 취득 후 91.844ms였다. 입력 만료 후 보호를 선택했고 0.644초 뒤 정지했다. 같은 차량의 상위 세션에서 전원 초기화가 막힌 실행도 원본 서비스 5,920회로 재현했다. [실행별 판정과 물리 반응](test-plan/evidence/m10_witnessed_stop_v1/README.md)
+
+기준 커밋 `3c960318`에서는 2K 영상의 보행자 검출 결과를 5ms마다 읽고 원래 물리 장면과 대조했다. 30초 동안 기한 내 도착한 결과는 261건이었다. 상세 장면 대조를 추가한 별도 실행에서는 260건이 제때 도착했고, 실제 20ms 제어 주기 4회에서 원래 장면·골격·재질·등화가 일치하고 100ms 기한도 남아 있었다. 정상 주행 제어 입력으로 수용한 결과는 0건이다. 주행 중 원본 확인 채널을 끊은 실행에서는 2.16ms 후 실제 제어기가 보호를 선택하고 0.97초 후 차량이 정지했다. [실제 수신과 제어 주기](test-plan/evidence/m10_source_witness_v1/README.md) · [보호 시험](test-plan/evidence/m10_source_witness_v1/source-loss/protection.json)
 
 2K 카메라 목표를 20Hz로 높인 두 후보도 비교했다. 첫 후보의 기록 대기열 포화와 CUDA 충돌을 고친 후 실제 17.40Hz로 영상을 수신했고, 검출 465회를 모두 실행했다. 30초 제어 구간에 도착한 결과 463건 중 100ms 안에 도착한 보행자 검출은 4건이고, 실제 주행 제어 시점에 유효한 결과는 0건이었다. 같은 지표에서 10Hz 목표는 실제 9.27Hz, 기한 내 수신 260건, 실제 주행 제어 시점에 유효한 결과 4회였다. 후속 실시간 제어 작업은 2K·10Hz 목표를 사용한다. [카메라·검출·전달 구간 비교](test-plan/evidence/m10_source_witness_v1/README.md#2k-카메라-20hz-비교)
 
