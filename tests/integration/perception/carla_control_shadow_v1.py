@@ -164,10 +164,15 @@ def main():
         if paired and paired.box_receiver is not None:
             descriptors.append(paired.box_receiver.fileno())
             command += ['--render-box-trace-fd', f'{paired.box_receiver.fileno()}:{paired.box_identity.hex()}']
+        if paired and paired.witness_receiver is not None:
+            descriptors.append(paired.witness_receiver.fileno())
+            command += ['--physical-source-fd', str(paired.witness_receiver.fileno())]
         process=subprocess.Popen(placed_command('native',command),
             pass_fds=descriptors, stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
         if paired and paired.box_receiver is not None:
             paired.box_receiver.close()
+        if paired and paired.witness_receiver is not None:
+            paired.witness_receiver.close()
         capture.rx.close()
         capture.start_publisher()
         if a.profile_state_path and a.endurance_seconds:

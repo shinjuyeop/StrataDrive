@@ -88,3 +88,10 @@ def packet(binding, renderer, detector_digest, mapping, row):
             raise ValueError("invalid rendered detection")
         data.extend(BOX.pack(label, score, x, y, right, bottom))
     return data
+
+
+def source_witness(scene, encoded):
+    """Owner-only channel. The digest covers the exact encoded roots, wheels and binding."""
+    return struct.pack("<4s16s4Q32s", b"PSW1", scene.binding.run, scene.frame,
+                       scene.source_ns, scene.acquired_begin_ns, scene.acquired_end_ns,
+                       hashlib.sha256(encoded).digest())

@@ -105,6 +105,13 @@ def main(a):
         box_trace = getattr(a, 'render_box_trace', False)
         if any(key in common for key in ('STRATADRIVE_M10_RENDER_BOX_TRACE', 'STRATADRIVE_M10_RENDER_BOX_MODEL')) or (box_trace and not getattr(a, 'quality_shadow', False)):
             raise ValueError('native box trace requires a declared paired quality trial')
+        witness = getattr(a, 'source_witness', False)
+        if 'STRATADRIVE_M10_SOURCE_WITNESS' in common or (witness and not box_trace):
+            raise ValueError('source witness requires declared native box transport')
+        if witness:
+            common['STRATADRIVE_M10_SOURCE_WITNESS'] = '1'
+            report['source_witness'] = True
+            report['perception_poll_period_ns'] = 5_000_000
         if box_trace:
             common['STRATADRIVE_M10_RENDER_BOX_TRACE'] = '1'
             report['render_box_trace'] = True
@@ -437,6 +444,7 @@ if __name__=='__main__':
     p.add_argument('--fitted-views',action='store_true')
     p.add_argument('--reuse-view-outputs',action='store_true')
     p.add_argument('--skip-spectator-draw',action='store_true')
+    p.add_argument('--source-witness',action='store_true')
     p.add_argument('--render-box-trace',action='store_true')
     p.add_argument('--edge-consensus', action='store_true')
     p.add_argument('--early-yolo',action='store_true')

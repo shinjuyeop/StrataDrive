@@ -197,6 +197,7 @@ def launch(
     render_box_trace=False,
     skip_spectator_draw=False,
     edge_consensus=False,
+    source_witness=False,
 ):
     work.mkdir(parents=True, exist_ok=False)
     spool = Path("/tmp") / ("stratadrive-" + work.name)
@@ -226,6 +227,8 @@ def launch(
     argv[argv.index("--endurance-build") + 1] = str(module_build / "manifest.json")
     if edge_consensus:
         argv += ["--edge-consensus"]
+    if source_witness:
+        argv += ["--source-witness"]
     if render_box_trace:
         argv += ["--render-box-trace"]
     if early_yolo:
@@ -390,6 +393,7 @@ if __name__ == "__main__":
     p.add_argument("--fitted-views", action="store_true")
     p.add_argument("--reuse-view-outputs", action="store_true")
     p.add_argument("--renderer-max-fps", type=int, choices=(60, 120))
+    p.add_argument("--source-witness", action="store_true")
     p.add_argument("--render-box-trace", action="store_true")
     p.add_argument("--edge-consensus", action="store_true")
     p.add_argument("--early-yolo", action="store_true")
@@ -418,4 +422,5 @@ if __name__ == "__main__":
         args.render_box_trace,
         args.skip_spectator_draw,
         args.edge_consensus,
+        args.source_witness,
     )

@@ -20,7 +20,7 @@
 class RenderBoxTrace {
     static constexpr std::size_t capacity = 512;
     struct Row {
-        std::uint64_t poll, received;
+        std::uint64_t poll, received, source_received;
         std::size_t size;
         const char* outcome;
         std::array<unsigned char, 4608> bytes;
@@ -31,6 +31,52 @@ class RenderBoxTrace {
     bool failed_ = false;
     std::array<unsigned char,140> identity_{};
     std::uint64_t last_frame_ = 0;
+
+    // The source endpoint is inherited by the native owner only. Retain a
+    // bounded history because the box for frame N can follow the next export.
+    struct Source {
+        std::array<unsigned char,84> bytes{};
+        std::uint64_t received = 0;
+    };
+    std::array<Source,16> sources_{};
+    std::size_t cursor_ = 0;
+    int source_fd_ = -1;
+    bool source_closed_ = false;
+    std::uint64_t last_source_frame_ = 0;
+
+    template<class Clock> void read_source(Clock now) {
+        if (source_fd_ < 0 || source_closed_) return;
+        Source source;
+        const auto n = recv(source_fd_,source.bytes.data(),source.bytes.size(),MSG_DONTWAIT | MSG_TRUNC);
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return;
+        if (n == 0) {source_closed_ = true; return;}
+        std::uint64_t frame, begin, end;
+        std::memcpy(&frame,source.bytes.data()+20,8);
+        std::memcpy(&begin,source.bytes.data()+36,8);
+        std::memcpy(&end,source.bytes.data()+44,8);
+        source.received = now();
+        if (n != static_cast<ssize_t>(source.bytes.size()) ||
+            std::memcmp(source.bytes.data(),"PSW1",4) ||
+            std::memcmp(source.bytes.data()+4,identity_.data()+4,16) ||
+            frame <= last_source_frame_ || !begin || begin > end || end > source.received) {
+            source_closed_ = true;
+            failed_ = true;
+            return;
+        }
+        last_source_frame_ = frame;
+        sources_[cursor_] = source;
+        cursor_ = (cursor_ + 1) % sources_.size();
+    }
+    std::uint64_t matched_source(const Row& row) const {
+        if (source_closed_ || row.size < 238) return 0;
+        for (const auto& source : sources_) {
+            const auto* witness = source.bytes.data();
+            if (source.received && !std::memcmp(witness+20,row.bytes.data()+172,16) &&
+                !std::memcmp(witness+36,row.bytes.data()+204,16) &&
+                !std::memcmp(witness+52,row.bytes.data()+100,32)) return source.received;
+        }
+        return 0;
+    }
 
     // RBX1 is little endian. Read unaligned packed fields via memcpy.
     template<class T> static T field(const Row& row, std::size_t offset) {
@@ -76,7 +122,8 @@ class RenderBoxTrace {
     }
 
 public:
-    explicit RenderBoxTrace(const char* descriptor) {
+    explicit RenderBoxTrace(const char* descriptor, const char* source_descriptor = nullptr) {
+        if (source_descriptor && !descriptor) throw std::runtime_error("source requires render trace");
         if (!descriptor) return;
         const std::string text(descriptor);
         const auto split=text.find(':');
@@ -94,12 +141,21 @@ public:
         if (parsed.ec != std::errc() || parsed.ptr != text.data()+split || fd_ < 0 ||
             getsockopt(fd_, SOL_SOCKET, SO_TYPE, &type, &length) || type != SOCK_SEQPACKET)
             throw std::runtime_error("render box trace descriptor");
+        if (source_descriptor) {
+            const std::string source(source_descriptor);
+            const auto parsed_source = std::from_chars(source.data(),source.data()+source.size(),source_fd_);
+            if (parsed_source.ec != std::errc() || parsed_source.ptr != source.data()+source.size() ||
+                source_fd_ < 0 || source_fd_ == fd_ ||
+                getsockopt(source_fd_,SOL_SOCKET,SO_TYPE,&type,&length) || type != SOCK_SEQPACKET)
+                throw std::runtime_error("physical source descriptor");
+        }
         rows_.resize(capacity + 1);
     }
-    ~RenderBoxTrace() { if (fd_ >= 0) close(fd_); }
+    ~RenderBoxTrace() { if (fd_ >= 0) close(fd_); if (source_fd_ >= 0) close(source_fd_); }
 
     template<class Clock> void observe(const stratadrive::central::PerceptionIpcView& state, Clock now) {
         if (fd_ < 0 || failed_) return;
+        read_source(now);
         auto& row = rows_[used_];
         const auto n = recv(fd_, row.bytes.data(), row.bytes.size(), MSG_DONTWAIT | MSG_TRUNC);
         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return;
@@ -111,7 +167,10 @@ public:
         row.received = now();
         row.poll = state.observed_wall_ns;
         row.size = static_cast<std::size_t>(n);
+        row.source_received = matched_source(row);
         row.outcome = classify(row, state);
+        if (source_fd_ >= 0 && !row.source_received && std::strcmp(row.outcome,"time_eligible")==0)
+            row.outcome = "physical_source_unverified";
         ++used_;
     }
     void write(const std::string& prefix) const {
@@ -119,8 +178,9 @@ public:
         std::ofstream out(prefix + "-render-boxes.jsonl");
         for (std::size_t i=0; i<used_; ++i) {
             const auto& row = rows_[i];
-            out << "{\"poll_ns\":" << std::dec << row.poll << ",\"received_ns\":" << row.received
-                << ",\"outcome\":\"" << row.outcome << "\""
+            out << "{\"poll_ns\":" << std::dec << row.poll << ",\"received_ns\":" << row.received;
+            if (source_fd_ >= 0) out << ",\"source_received_ns\":" << row.source_received;
+            out << ",\"outcome\":\"" << row.outcome << "\""
                 << ",\"packet_hex\":\"" << std::hex << std::setfill('0');
             for (std::size_t j=0; j<row.size; ++j) out << std::setw(2) << unsigned(row.bytes[j]);
             out << "\"}\n";

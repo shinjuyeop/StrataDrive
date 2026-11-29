@@ -64,6 +64,7 @@ class PairedCapture:
         self.bounds=limits(getattr(args,'endurance_seconds',0))
         self.root=args.output/'paired';self.root.mkdir()
         self.box_receiver = None
+        self.witness_sender = self.witness_receiver = None
         self.lock=threading.Lock();self.stopping=False;self.process=None;self.publisher=None;self.tick_id=None
         self.report=dict(schema='m10-paired-scene-source-v1',observations=[],exports=[],queries=[],events=[],errors=[],
                          query_timings=[],cleanup_errors=[],complete_visual_scene=False,perception_publications=0)
@@ -115,6 +116,8 @@ class PairedCapture:
         try:
             if os.environ.get('STRATADRIVE_M10_RENDER_BOX_TRACE') == '1':
                 self.box_receiver, box_sender = socket_pair()
+                if os.environ.get('STRATADRIVE_M10_SOURCE_WITNESS') == '1':
+                    self.witness_sender, self.witness_receiver = socket_pair()
             command=[os.sys.executable,str(Path(__file__).with_name('carla_paired_renderer_v1.py')),
                 '--catalog',str(self.root/'catalog.json'),'--socket-fd',str(rx.fileno()),
                 '--server-pidfd',str(self.renderer_fd),
@@ -203,9 +206,22 @@ class PairedCapture:
                 scene = replace(scene, wheels=wheels, acquired_end_ns=max(scene.acquired_end_ns, wheels.end_ns))
         if scene is not None:
             at=time.monotonic_ns();offered=self.publisher.offer(scene,at)
+            encoded = encode(scene)
+            disposition = {}
+            if self.witness_sender is not None and offered:
+                from render_box_packet import source_witness
+                data = source_witness(scene, encoded)
+                try:
+                    if self.witness_sender.send(data) != len(data):
+                        raise RuntimeError('partial source witness packet')
+                    disposition['witness'] = 'sent'
+                except BlockingIOError:
+                    disposition['witness'] = 'backpressure'
+                except (BrokenPipeError, ConnectionResetError):
+                    disposition['witness'] = 'closed'
             self.report['exports'].append(dict(frame=scene.frame,source_ns=scene.source_ns,
                 acquired_begin_ns=scene.acquired_begin_ns,acquired_end_ns=scene.acquired_end_ns,
-                offered_wall_ns=at,offered=offered,packet_hex=encode(scene).hex()))
+                offered_wall_ns=at,offered=offered,packet_hex=encoded.hex(),**disposition))
         else:self.publisher.pump(time.monotonic_ns())
 
     def save_events(self):
@@ -213,6 +229,9 @@ class PairedCapture:
         path.write_text(json.dumps(self.report['events'])+'\n');path.replace(self.root/'control.json')
 
     def stop(self):
+        for sock in (self.witness_sender, self.witness_receiver):
+            if sock is not None:
+                sock.close()
         if self.box_receiver is not None:
             self.box_receiver.close()
         if self.stopped_at and not self.resumed:

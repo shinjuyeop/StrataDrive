@@ -80,6 +80,11 @@ void emit(const Report& r,bool ready,const m7_native::Output& out,const std::str
 }
 int main(int argc,char** argv) {
     try {
+        const char* source_fd = nullptr;
+        if (argc >= 3 && std::string(argv[argc-2]) == "--physical-source-fd") {
+            source_fd = argv[argc-1];
+            argc -= 2;
+        }
         const char* render_fd = nullptr;
         if (argc >= 3 && std::string(argv[argc-2]) == "--render-box-trace-fd") {
             render_fd = argv[argc-1];
@@ -100,12 +105,13 @@ int main(int argc,char** argv) {
             if((endurance!=30 && endurance!=300) || model_step!=5*ms)throw std::runtime_error("endurance profile");
         }
         if (render_fd && endurance != 30) throw std::runtime_error("render box trace requires 30s paired Host");
-        RenderBoxTrace rendered_boxes(render_fd);
+        RenderBoxTrace rendered_boxes(render_fd, source_fd);
+        const Time perception_period = (source_fd ? 5 : 20) * ms;
         const Time diagnostic_horizon=(endurance?endurance+5:19)*1000*ms;
         const auto service=wall_service_options(argc,argv,endurance);
         const bool profile_path=service.profile_path;
         const Time service_period=service.period_ns;
-        const auto perception_capacity=static_cast<std::size_t>(endurance?(endurance+5)*50+1:1000);
+        const auto perception_capacity=static_cast<std::size_t>(endurance?(endurance+5)*1000*ms/perception_period+1:1000);
         if(argc>=8) {
             if(std::string(argv[6])!="--perception-shadow")throw std::runtime_error("shadow-only perception option");
             std::string value=argv[7];std::array<std::uint64_t,3> parts{};std::size_t begin=0;
@@ -228,7 +234,7 @@ int main(int argc,char** argv) {
                     const auto poll_elapsed=WallExecutionWatch::now()-poll_begin;
                     if(perception_rows.size()<perception_capacity)perception_rows.push_back({*perception_latest,in.observed,in.enable,poll_elapsed,n.armed,r.failed,in.actual});
                     else throw std::runtime_error("bounded native perception trace");
-                    next_perception=initial+((WallExecutionWatch::now()-initial)/(20*ms)+1)*(20*ms);
+                    next_perception=initial+((WallExecutionWatch::now()-initial)/perception_period+1)*perception_period;
                 }
                 m7_native::SharedProof shared;
                 shared.observed=in.observed;shared.enable=in.enable;shared.protection_since=in.protection_since;shared.normal=in.normal;

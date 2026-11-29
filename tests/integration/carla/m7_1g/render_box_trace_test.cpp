@@ -52,4 +52,58 @@ TEST(RenderBoxTrace, ReceivesOnlyBoundSessionAndPreservesExclusiveDeadline) {
     EXPECT_EQ(in.peek(),EOF);
     std::filesystem::remove_all(dir);
 }
+
+TEST(RenderBoxTrace, RequiresOriginalFrameClocksAndDigestFromIndependentSource) {
+    std::array<unsigned char,238> box{};
+    std::memcpy(box.data(),"RBX1",4);
+    std::array<unsigned char,84> source{};
+    std::memcpy(source.data(),"PSW1",4);
+    const std::array<std::uint64_t,4> physical{71,80,40,60};
+    for (std::size_t i=0; i<physical.size(); ++i) put(source,20+i*8,physical[i]);
+    std::memcpy(box.data()+172,source.data()+20,16);
+    std::memcpy(box.data()+204,source.data()+36,16);
+    put(box,196,std::uint64_t{10});
+    put(box,220,std::uint64_t{72});
+    put(box,228,std::uint64_t{90});
+    int boxes[2], witnesses[2];
+    ASSERT_EQ(socketpair(AF_UNIX,SOCK_SEQPACKET,0,boxes),0);
+    ASSERT_EQ(socketpair(AF_UNIX,SOCK_SEQPACKET,0,witnesses),0);
+    const std::string descriptor=std::to_string(boxes[0])+":52425831"+std::string(272,'0');
+    RenderBoxTrace receiver(descriptor.c_str(),std::to_string(witnesses[0]).c_str());
+    stratadrive::central::PerceptionIpcView state;
+    state.initialized=true; state.wall_enable_ns=1; state.state_received_wall_ns=100;
+    state.source_enable_ns=1; state.state_source_ns=90; state.state_frame=80;
+    std::uint64_t frame=0;
+    auto deliver=[&] {
+        put(box,188,++frame);
+        state.observed_wall_ns=100+frame;
+        ASSERT_EQ(send(boxes[1],box.data(),box.size(),0),static_cast<ssize_t>(box.size()));
+        receiver.observe(state,[&]{return state.observed_wall_ns;});
+    };
+    deliver(); // No independent source.
+    ASSERT_EQ(send(witnesses[1],source.data(),source.size(),0),static_cast<ssize_t>(source.size()));
+    deliver(); // Exact original is now available.
+    for (const auto offset : {100,172,180,204,212}) {
+        box[offset] ^= 1;
+        deliver();
+        box[offset] ^= 1;
+    }
+    close(witnesses[1]);
+    deliver(); // Even a matching old record cannot survive a source disconnect.
+    close(boxes[1]);
+    char dir[]="/tmp/stratadrive-witness-test-XXXXXX";
+    ASSERT_NE(mkdtemp(dir),nullptr);
+    const auto prefix=std::string(dir)+"/native";
+    receiver.write(prefix);
+    std::ifstream in(prefix+"-render-boxes.jsonl");
+    for (unsigned i=0;i<8;++i) {
+        std::string line;
+        ASSERT_TRUE(static_cast<bool>(std::getline(in,line)));
+        const auto expected=i==1 ? "time_eligible" : "physical_source_unverified";
+        EXPECT_NE(line.find(std::string("\"outcome\":\"")+expected+"\""),std::string::npos);
+    }
+    EXPECT_EQ(in.peek(),EOF);
+    std::filesystem::remove_all(dir);
+}
+
 }

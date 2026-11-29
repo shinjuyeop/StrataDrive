@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -54,6 +55,20 @@ def audit(run, verified):
     start = read("native.json")["initial"]
     stop = start + 30_000_000_000
     polls = [v for k, v in states.items() if start <= k < stop]
+    witness_mode = server.get("source_witness", False)
+    sources = {}
+    if witness_mode:
+        from physical_ai.perception.scene_mailbox_v1 import SceneBinding, decode
+        trusted = dict(binding, actor_ids=tuple(binding["actor_ids"]))
+        for key in ("run", "scene_sha256", "model_sha256"):
+            trusted[key] = bytes.fromhex(trusted[key])
+        trusted = SceneBinding(**trusted)
+        for export in read("paired/source.json")["exports"]:
+            data = bytes.fromhex(export["packet_hex"])
+            scene = decode(data, trusted)
+            if scene.frame in sources or export["frame"] != scene.frame:
+                raise ValueError("duplicate or mismatched physical export")
+            sources[scene.frame] = (scene, hashlib.sha256(data).hexdigest(), export)
     received = []
     last_poll = last_frame = 0
     with (cap / "native-render-boxes.jsonl").open() as stream:
@@ -74,6 +89,21 @@ def audit(run, verified):
             f = row["renderer_frame"]
             state = dict(states[poll], observed_wall_ns=now)
             expected = timing(state, row, mapping[f])
+            witness_ns = event.get("source_received_ns")
+            if witness_mode != (witness_ns is not None):
+                raise ValueError("undeclared or missing source witness field")
+            if witness_ns:
+                scene, digest, export = sources[row["physical_frame"]]
+                m = mapping[f]
+                if (export.get("witness") != "sent" or not export["offered"]
+                        or not export["offered_wall_ns"] <= witness_ns <= now
+                        or digest != row["scene_sha256"] or digest != m["scene_sha256"]
+                        or scene.source_ns != m["physical_source_ns"]
+                        or scene.acquired_begin_ns != row["original_acquisition_ns"]
+                        or scene.acquired_end_ns != m["original_acquisition_end_ns"]):
+                    raise ValueError("native witness disagrees with original physical export")
+            elif witness_mode and expected == "time_eligible":
+                expected = "physical_source_unverified"
             if event["outcome"] != expected:
                 raise ValueError(
                     "native typed detection verdict differs from independent replay"
@@ -87,6 +117,7 @@ def audit(run, verified):
                     detections=len(row["detections"]),
                     poll_ns=poll,
                     received_ns=now,
+                    **({"source_received_ns": witness_ns} if witness_mode else {}),
                     timing=outcome,
                     acquisition_to_boxes_ns=row["end_ns"]
                     - row["original_acquisition_ns"],
@@ -101,6 +132,9 @@ def audit(run, verified):
     timely = [v for v in live if v["timing"] == "time_eligible"]
     return dict(
         scope="Exact detector payload at the existing native observation poll. Separate-world trace has no control authority.",
+        **(dict(source_verified=sum(bool(v["source_received_ns"]) for v in live),
+                source_verified_timely=len(timely),
+                poll_period_ns=server["perception_poll_period_ns"]) if witness_mode else {}),
         completed=len(r["inference"]),
         sender=dict(dispositions),
         received=len(received),
