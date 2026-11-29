@@ -54,6 +54,8 @@ def audit(run, packets, physical):
     before=brake=rest=renewed=None
     parent_actuals=[]
     epochs={}
+    session_normal={}
+    first_ack=None
     with gzip.open(cap/"trace.jsonl.gz","rt") as stream:
         for line in stream:
             r=json.loads(line)["receipt"]
@@ -61,6 +63,11 @@ def audit(run, packets, physical):
             applied=int(r["wall_applied_ns"])
             data=r["original_actual"]
             actual=data["admitted_actual"]
+            if actual["normal"]:
+                session_normal[epoch]=session_normal.get(epoch,0)+1
+            if epoch==43 and first_ack is None and int(data["native"]["release_mask"])==255:
+                first_ack=dict(enable_ns=int(data["native"]["enable_ns"]),frame=int(r["frame"]),
+                               release=data["native"]["release"])
             speed=r["physics"]["body_forward_velocity_m_s"]
             epochs[epoch]=epochs.get(epoch,0)+1
             if applied<actual_ns:
@@ -68,11 +75,16 @@ def audit(run, packets, physical):
             elif epoch==42 and actual["normal"]:
                 # The real gateway and CAN/Actual causal chain was verified by the physical audit.
                 q=wire(data["native"]["commands"][1],0,3,5)
-                q.get('IQQQI');frame(q,1,False)
+                q.get('IQQQI');cmd=frame(q,1,False)
                 check(q.get('B')==1,"brake command has no vehicle request")
                 root=q.get('IIQQdddB')
                 if root[3]==parent_expiry and root[2]>=actual_ns and root[4]<=0 and root[7]:
-                    parent_actuals.append(dict(applied_ns=applied,parent_seq=root[1],source_ns=root[2],
+                    ack=frame(wire(data["native"]["actual"][1],0,7,9),1,True)
+                    interval_end=max(applied+int(r["model_step_ns"]),int(r["physics_acquisition_end_ns"]))
+                    check(applied<interval_end<root[3] and ack["causal"]==cmd["seq"] and cmd["causal"]==root[1],
+                          "normal stop Actual parent or whole-interval expiry")
+                    parent_actuals.append(dict(applied_ns=applied,interval_end_ns=interval_end,brake_target_pa=cmd["value"],
+                                               parent_seq=root[1],source_ns=root[2],
                                                expiry_ns=root[3],pressure_pa=actual["pressure_pa"],torque_nm=actual["torque_nm"]))
             if epoch==42 and applied>=selection and actual["protection"]:
                 if brake is None and actual["torque_nm"]==0 and actual["pressure_pa"]>=900000:
@@ -83,15 +95,19 @@ def audit(run, packets, physical):
     handover=read("native-rejoin.json") if (cap/"native-rejoin.json").exists() else None
     check(before and before["normal"] and before["speed_m_s"]>0 and brake and rest,"missing approach, brake or stop")
     check(actual_ns<selection<=brake and selection<=rest,"control, protection and physical response order")
+    moved_again=bool(renewed and handover and first_ack and rest<=handover["request_ns"]<=handover["barrier_ns"]
+                     <=handover["committed_ns"]<=first_ack["enable_ns"]<renewed["applied_ns"])
+    changed=any(a["pressure_pa"]>before["pressure_pa"] or a["torque_nm"]<before["torque_nm"] for a in parent_actuals)
     return dict(actor=read("result.json")["binding"]["actor"],epoch=42,renderer_frame=f,release=stop["release"],
                 scene_sha256=image["scene_sha256"],boxes=boxes["detections"],admission=stop,
                 checked_age_ms=(stop["checked_ns"]-stop["acquired_ns"])/1e6,approach=before,normal_stop_actuals=parent_actuals,
                 first_fault=read("native.json")["first_fault"],selection_ns=selection,
                 selection_minus_wall_expiry_ms=(selection-expiry)/1e6,brake_after_selection_ms=(brake-selection)/1e6,
                 rest_after_selection_ms=(rest-selection)/1e6,physical=physical["status"],intervals_by_epoch=epochs,
-                handover=handover,resumed_motion=renewed,complete=bool(server["status"]=="EXECUTED_REQUIRES_AUDIT" and
-                    physical["status"]=="PASS_CASE_ONLY" and renewed and handover and handover["committed_ns"] and
-                    rest<=handover["request_ns"]<=handover["barrier_ns"]<=handover["committed_ns"]<renewed["applied_ns"]))
+                normal_intervals_by_epoch=session_normal,rejoined_ack=first_ack,
+                handover=handover,resumed_motion=renewed,same_vehicle_motion_after_init=moved_again,
+                normal_actuation_before_expiry=changed,complete=bool(server["status"]=="EXECUTED_REQUIRES_AUDIT" and
+                    physical["status"]=="PASS_CASE_ONLY" and moved_again and changed))
 
 
 if __name__=="__main__":

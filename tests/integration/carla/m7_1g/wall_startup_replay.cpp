@@ -9,13 +9,18 @@ using namespace stratadrive;
 using namespace m7_functional;
 int main(int argc,char** argv) {
     try {
-        Time stop_at=0, rejoin_at=0;
-        WitnessedPedestrian pedestrian{};
+        Time stop_at=0, rejoin_at=0, second_at=0;
+        WitnessedPedestrian pedestrian{},second{};
         if(argc==9 && std::string(argv[7])=="--pedestrian-stop") {
             std::ifstream event(argv[8]);
             if(!(event>>stop_at>>pedestrian.epoch>>pedestrian.physical_frame>>pedestrian.renderer_frame
                  >>pedestrian.source_ns>>pedestrian.acquired_ns>>pedestrian.callback_ns>>pedestrian.state_received_ns
                  >>rejoin_at) || !stop_at)throw std::runtime_error("original witnessed stop required");
+            if(event>>second_at) {
+                if(!rejoin_at || second_at<=rejoin_at || !(event>>second.epoch>>second.physical_frame>>
+                   second.renderer_frame>>second.source_ns>>second.acquired_ns>>second.callback_ns>>
+                   second.state_received_ns) || second.epoch!=43)throw std::runtime_error("invalid recovered stop");
+            }
             argc-=2;
         }
         Time source_loss_at=0;
@@ -69,12 +74,17 @@ int main(int argc,char** argv) {
                 injected=true;
             }
             if(rejoin_at && now==rejoin_at)rig.reinitialize(43,now);
-            r=rig.service(now,receipt,now==stop_at ? std::optional<WitnessedPedestrian>(pedestrian) : std::nullopt);++calls;const auto& n=r.native;
+            std::optional<WitnessedPedestrian> input;
+            if(now==stop_at)input=pedestrian;
+            if(now==second_at)input=second;
+            r=rig.service(now,receipt,input);++calls;const auto& n=r.native;
             csv<<now<<','<<(n.electrical?n.electrical->end:0)<<','<<(n.sensor_wheel?n.sensor_wheel->source:0)
                <<','<<r.protected_at<<','<<n.armed<<','<<n.hv_source<<','<<n.hv_dependency<<'\n';
         }
         if(stop_at && (!rig.stop_admission() || rig.stop_admission()->service_ns!=stop_at))
             throw std::runtime_error("witnessed stop not accepted at original service");
+        if(second_at && (!rig.stop_admission(43) || rig.stop_admission(43)->service_ns!=second_at))
+            throw std::runtime_error("recovered stop not accepted at original service");
         if(source_loss_at && !injected) throw std::runtime_error("unmatched original source loss service");
         if(!input.eof())throw std::runtime_error("replay parse");
         std::ofstream out(std::string(argv[3])+".json");

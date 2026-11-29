@@ -226,6 +226,10 @@ def main(a):
         if wall_rejoin:
             if not pedestrian_stop or not json.loads(a.endurance_build.read_text()).get("wall_rejoin"):
                 raise ValueError("wall rejoin requires the registered stop and recovery module")
+            width=json.loads(a.endurance_build.read_text()).get("wall_rejoin_sample_width",24)
+            if width not in (24,64):raise ValueError("unregistered wall sample width")
+            common["STRATADRIVE_M10_WITNESS_WIDTH"]=str(width)
+            report["wall_rejoin_sample_width"]=width
             report["wall_rejoin"]=True
             common["STRATADRIVE_M10_WALL_REJOIN"]="1"
         if pedestrian_stop:

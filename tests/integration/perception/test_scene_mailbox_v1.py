@@ -82,6 +82,20 @@ class SceneMailboxTests(unittest.TestCase):
         bad=bytearray(data);struct.pack_into('<d',bad,HEADER.size+8,float('inf'))
         with self.assertRaises(ValueError):decode(bad,BINDING)
 
+    def test_registered_rejoin_keeps_timeline_and_rejects_retired_session(self):
+        tx,rx=socket_pair()
+        receiver=SceneConsumer(rx,BINDING,next_epoch=43)
+        self.addCleanup(tx.close);self.addCleanup(receiver.close)
+        for frame,epoch in ((1,42),(2,43)):
+            scene=replace(sample(frame),binding=replace(BINDING,epoch=epoch))
+            tx.send(encode(scene))
+            self.assertEqual(receiver.take(scene.acquired_end_ns),scene)
+            receiver.release()
+            tx.recv(ACK.size)
+        tx.send(encode(sample(3)))
+        with self.assertRaises(ValueError):receiver.take(sample(3).acquired_end_ns)
+        self.assertTrue(receiver.closed)
+
     def test_producer_rejects_future_and_regressing_original_time(self):
         for bad in (sample(1),replace(sample(2),source_ns=5_000_000),replace(sample(2),acquired_begin_ns=BASE+1001)):
             publisher,consumer=self.pair();publisher.offer(sample(1),sample(1).acquired_end_ns)

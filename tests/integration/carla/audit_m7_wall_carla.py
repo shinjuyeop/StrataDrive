@@ -47,6 +47,7 @@ def audit(directory):
     application=int(b['application'])
     session_start=initial
     previous_protection=0
+    ingress_at_session_start=0
     def actual_cursor(role,packet):
         act=frame(wire(packet,0 if role<2 else 1,7,9),role,True,False)
         prev=cursors.get(role)
@@ -103,6 +104,7 @@ def audit(directory):
                   int(old['physics_acquisition_end_ns'])<=handover['barrier_ns'], 'protected stationary barrier')
             while ingress_cursor<upto and int(ingress[ingress_cursor]['ingress']['at_ns'])<=handover['barrier_ns']:
                 consume_ingress(ingress[ingress_cursor],handover['barrier_ns']);ingress_cursor+=1
+            ingress_at_session_start=ingress_cursor
             application=43;session_start=handover['barrier_ns']
             previous_protection=since
             since=0;terminal=False;releases=None;cursors.clear();permission_cursor=None
@@ -147,7 +149,7 @@ def audit(directory):
             for role,packet in enumerate(proof['actual']):
                 q=wire(packet,0 if role<2 else 1,7,9);act=frame(q,role,True,not protecting)
                 check(act['epoch']==application and int(proof['enable_ns'])<=act['source']<=ns and end-act['source']<=30000000,'Actual original 30ms whole interval')
-                if upto:check(cursors[role]['packet']==packet,'applied Actual matches latest original ingress')
+                if upto>ingress_at_session_start:check(cursors[role]['packet']==packet,'applied Actual matches latest original ingress')
                 actual_cursor(role,packet)
                 sources.append(act['source']);values.append(act['value']);actuals.append(act);max_age=max(max_age,end-act['source'])
             check(max(sources)-min(sources)<=10000000,'original Actual skew')
@@ -280,7 +282,10 @@ def audit(directory):
         stop=read_json(stop_path)
         accepted=bool(requested and stop and not missing and not late and not expired and normal>0 and protection>0)
         if handover:
-            accepted=accepted and application==43 and bool(previous_protection) and not since
+            second_path=directory/'native-rejoined-stop.json'
+            second=read_json(second_path) if second_path.exists() else None
+            second_expiry=bool(second and second['epoch']==43 and second['accepted_ns']<since)
+            accepted=accepted and application==43 and bool(previous_protection) and (not since or second_expiry)
         since=previous_protection or since
     elif result['fault']=='none':accepted=requested and normal>100 and not protection and not meta['first_fault'] and not missing and not late and not expired
     else:accepted=requested and result.get('fault_request',{}).get('kind')==result['fault'] and normal>=50 and protection>100 and bool(since) and bool(protected_pressure) and not missing and not late and not expired

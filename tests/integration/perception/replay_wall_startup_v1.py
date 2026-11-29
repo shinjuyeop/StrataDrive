@@ -68,6 +68,10 @@ def main():
         events=a.output/'pedestrian-stop.txt'
         events.write_text(' '.join(str(stop[k]) for k in fields)+' '+
                           str(json.loads(rejoin.read_bytes())['committed_ns'] if rejoin.exists() else 0)+'\n')
+        second=a.capture/'native-rejoined-stop.json'
+        if second.exists() and (admission:=json.loads(second.read_bytes())):
+            with events.open('a') as stream:
+                stream.write(' '.join(str(admission[k]) for k in fields)+'\n')
         command+=['--pedestrian-stop',str(events.resolve())]
     subprocess.run(command,check=True)
     output=list(csv.DictReader((a.output/'replay.csv').open()));assert len(output)==len(jobs)

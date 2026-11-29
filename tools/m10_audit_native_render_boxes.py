@@ -23,6 +23,12 @@ def audit(run, verified):
         raise ValueError("native separate-world trace mode")
     r = read("paired/renderer/result.json")
     binding = read("paired/catalog.json")["binding"]
+    handover_path=cap/"native-rejoin.json"
+    handover=read("native-rejoin.json") if handover_path.exists() else {}
+    committed=handover.get("committed_ns",0)
+    physical_epochs={int(q["frame"]):int(q["application"]) for q in read("paired/source.json")["queries"]} if handover else {}
+    def epoch_for(frame):
+        return physical_epochs.get(frame,binding["epoch"])
     model = binding_digest(r["quality_binding"])
     mapping = indexed(r["mapped"], "renderer_frame")
     images = indexed(r["raw"], "frame")
@@ -42,7 +48,10 @@ def audit(run, verified):
         f = row["renderer_frame"]
         dispositions[row["box_transport"]] += 1
         if row["box_transport"] == "sent":
-            data = bytes(packet(binding, r["session"], model, mapping[f], row))
+            epoch=epoch_for(row["physical_frame"])
+            if row.get("epoch",binding["epoch"])!=epoch:
+                raise ValueError("renderer epoch differs from original vehicle")
+            data = bytes(packet(dict(binding,epoch=epoch), r["session"], model, mapping[f], row))
             if data in sent:
                 raise ValueError("duplicate emitted detection packet")
             sent[data] = row
@@ -65,7 +74,11 @@ def audit(run, verified):
         trusted = SceneBinding(**trusted)
         for export in read("paired/source.json")["exports"]:
             data = bytes.fromhex(export["packet_hex"])
-            scene = decode(data, trusted)
+            from dataclasses import replace
+            epoch=epoch_for(export["frame"])
+            if epoch!=trusted.epoch and not (epoch==43 and committed and committed<=export["acquired_begin_ns"]):
+                raise ValueError("scene export lacks trusted higher-epoch barrier")
+            scene = decode(data, replace(trusted,epoch=epoch))
             if scene.frame in sources or export["frame"] != scene.frame:
                 raise ValueError("duplicate or mismatched physical export")
             sources[scene.frame] = (scene, hashlib.sha256(data).hexdigest(), export)
@@ -121,6 +134,8 @@ def audit(run, verified):
             f = row["renderer_frame"]
             state = dict(states[poll], observed_wall_ns=now)
             expected = timing(state, row, mapping[f])
+            if epoch_for(row["physical_frame"])!=(43 if committed and poll>=committed else binding["epoch"]):
+                expected="session_or_header"
             witness_ns = event.get("source_received_ns")
             if witness_mode != (witness_ns is not None):
                 raise ValueError("undeclared or missing source witness field")
@@ -153,6 +168,7 @@ def audit(run, verified):
                 dict(
                     renderer_frame=f,
                     physical_frame=row["physical_frame"],
+                    epoch=epoch_for(row["physical_frame"]),
                     sampled=f in eligible_samples,
                     detections=len(row["detections"]),
                     poll_ns=poll,
@@ -172,7 +188,7 @@ def audit(run, verified):
     live = [v for v in received if v["timing"] != "outside_control"]
     timely = [v for v in live if v["timing"] == "time_eligible"]
     return dict(
-        scope="Exact detector payload at the existing native observation poll. Separate-world trace has no control authority.",
+        scope="Exact detector payload at the native observation poll. Controller admission is audited separately.",
         **(dict(source_verified=sum(bool(v["source_received_ns"]) for v in live),
                 source_verified_timely=len(timely),
                 poll_period_ns=server["perception_poll_period_ns"]) if witness_mode else {}),

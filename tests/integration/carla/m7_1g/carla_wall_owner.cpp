@@ -176,6 +176,18 @@ int main(int argc,char** argv) {
         std::optional<central::PerceptionIpcView> perception_latest;
         std::size_t controller_releases=0;
         Time next_perception=0;bool perception_root_error=false;
+        struct ObservedOwner {Time observed,enable;bool armed,failed;std::array<m7_native::Packet,3> actual;};
+        ObservedOwner preceding{};
+        auto poll_perception=[&](Time observed,Time enable,bool armed,bool failed,const std::array<m7_native::Packet,3>& actual) {
+            if(enable && (!rejoined_ns || enable>=rejoined_ns) && !perception->observe_native_init(rejoined_ns?43:42,enable))perception_root_error=true;
+            const auto poll_begin=WallExecutionWatch::now();
+            perception_latest=perception->poll(poll_begin);
+            rendered_boxes.observe(*perception_latest, [] { return WallExecutionWatch::now(); });
+            const auto poll_elapsed=WallExecutionWatch::now()-poll_begin;
+            if(perception_rows.size()<perception_capacity)perception_rows.push_back({*perception_latest,observed,enable,poll_elapsed,armed,failed,actual});
+            else throw std::runtime_error("bounded native perception trace");
+            next_perception=initial+((WallExecutionWatch::now()-initial)/perception_period+1)*perception_period;
+        };
         simulation::runtime_support::ThreadInfo owner_info,io_info;owner_info.capture();
         simulation::runtime_support::sleep_until(initial);
         std::cout<<"{\"initial\":"<<initial<<",\"bridge_bytes\":"<<bridge_bytes<<",\"model_step_ns\":"<<model_step<<",\"hv_dependency_ns\":"<<hv_dependency<<",\"service_period_ns\":"<<service_period<<"}"<<std::endl;
@@ -252,8 +264,14 @@ int main(int argc,char** argv) {
                     } else if(!handover->request_ns)
                         __atomic_store_n(&handover->request_ns,now,__ATOMIC_RELEASE);
                 }
-                auto candidate=accept_pedestrian && perception_latest ? rendered_boxes.pedestrian(*perception_latest,now) : std::nullopt;
-                auto r=rig.service(now,receipt,candidate);
+                const bool did_rejoin=handover && rejoined_ns==now;
+                if(accept_pedestrian && !did_rejoin && perception && now>=next_perception) {
+                    poll_perception(preceding.observed,preceding.enable,preceding.armed,preceding.failed,preceding.actual);
+                }
+                const auto service_now=accept_pedestrian && !did_rejoin?WallExecutionWatch::now():now;
+                auto candidate=accept_pedestrian && perception_latest ? rendered_boxes.pedestrian(*perception_latest,service_now) : std::nullopt;
+                auto r=rig.service(service_now,receipt,candidate);
+                now=service_now;
                 if(profile_path){path.service_begin=now;path.service_end=WallExecutionWatch::now();}
                 if(r.failed){m7_native::wall_trip(epoch_signal);if(failure.empty())failure=r.reason;}
                 const auto& n=r.native;const auto in=proof(n);
@@ -262,16 +280,9 @@ int main(int argc,char** argv) {
                                            perception_latest ? &*perception_latest : nullptr);
                     controller_releases=n.controller_releases;
                 }
-                if(perception && now>=next_perception) {
-                    if(in.enable && (!rejoined_ns || in.enable>=rejoined_ns) && !perception->observe_native_init(rejoined_ns?43:42,in.enable))perception_root_error=true;
-                    const auto poll_begin=WallExecutionWatch::now();
-                    perception_latest=perception->poll(poll_begin);
-                    rendered_boxes.observe(*perception_latest, [] { return WallExecutionWatch::now(); });
-                    const auto poll_elapsed=WallExecutionWatch::now()-poll_begin;
-                    if(perception_rows.size()<perception_capacity)perception_rows.push_back({*perception_latest,in.observed,in.enable,poll_elapsed,n.armed,r.failed,in.actual});
-                    else throw std::runtime_error("bounded native perception trace");
-                    next_perception=initial+((WallExecutionWatch::now()-initial)/perception_period+1)*perception_period;
-                }
+                if(!accept_pedestrian && perception && now>=next_perception)
+                    poll_perception(in.observed,in.enable,n.armed,r.failed,in.actual);
+                if(accept_pedestrian)preceding={in.observed,in.enable,n.armed,r.failed,in.actual};
                 m7_native::SharedProof shared;
                 shared.observed=in.observed;shared.enable=in.enable;shared.protection_since=in.protection_since;shared.normal=in.normal;
                 shared.selected=in.protection_selected_mask;shared.service=in.service_mask;shared.credit_mask=in.credit_mask;shared.release_mask=in.release_mask;
@@ -284,7 +295,7 @@ int main(int argc,char** argv) {
                     const auto& e=*n.electrical;shared.soc=e.soc;shared.chemical=e.chemical_j;shared.motor_loss=e.motor_loss_j;
                     shared.auxiliary=e.auxiliary_j;shared.ohmic=e.ohmic_j;shared.capacitor=e.capacitor_delta_j;shared.circuit=e.circuit_loss_j;}
                 writer.publish(bridge->proof,shared);
-                if(handover && rejoined_ns==now)__atomic_store_n(&handover->committed_ns,now,__ATOMIC_RELEASE);
+                if(did_rejoin)__atomic_store_n(&handover->committed_ns,now,__ATOMIC_RELEASE);
                 latest.publish({n,perception_latest});
                 if(profile_path) {
                     const auto t=m7_native::path_stamp();path.published=t.wall;path.cpu_end=t.cpu;

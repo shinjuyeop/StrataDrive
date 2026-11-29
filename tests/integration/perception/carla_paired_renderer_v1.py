@@ -293,6 +293,7 @@ def main(a):
         ready_path.replace(a.output / 'ready.json')
         deadline=time.monotonic()+bounds['renderer_seconds']
         sample_period=100 if os.environ.get('STRATADRIVE_M10_WALL_REJOIN')=='1' else 400
+        sample_width=int(os.environ.get("STRATADRIVE_M10_WITNESS_WIDTH","24")) if sample_period==100 else 24
         while time.monotonic()<deadline:
             if report['errors'] or (a.endurance_seconds and recorder.failed()):raise RuntimeError('camera/inference diagnostic error')
             if period and time.monotonic_ns()<next_tick:
@@ -328,7 +329,7 @@ def main(a):
                         or round(wheel_read["source_seconds"]*1e9) != round(snapshot.timestamp.elapsed_seconds*1e9)):
                     raise ValueError("renderer wheel readback frame mismatch")
             observed = None
-            if reference and scene.frame % sample_period < 24:
+            if reference and scene.frame % sample_period < sample_width:
                 observed = inspect_actors(client, sorted(clone.id for clone in clones.values()), frame)
                 if round(observed["source_seconds"] * 1e9) != round(snapshot.timestamp.elapsed_seconds * 1e9):
                     raise ValueError("renderer visual sample time differs from tick")

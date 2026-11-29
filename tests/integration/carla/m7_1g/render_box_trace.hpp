@@ -34,6 +34,7 @@ class RenderBoxTrace {
         std::uint64_t sequence, begin, end, state_poll, frame;
         bool armed;
         const char* outcome;
+        std::uint64_t visual_received=0;
     };
     std::vector<Release> releases_;
     std::array<unsigned char,140> identity_{};
@@ -263,10 +264,11 @@ public:
             const auto& box=rows_[used_-1];
             if (box.size >= 238) r.frame=field<std::uint64_t>(box,188);
             r.outcome=box.outcome;
+            r.visual_received=matched_visual(box);
             if (failed_ || source_closed_ || box_closed_) r.outcome="transport_unavailable";
             else if (std::strcmp(box.outcome,"time_eligible")==0) {
                 if (std::memcmp(box.bytes.data()+132,identity_.data()+100,40)) r.outcome="retired_epoch";
-                else if (!matched_visual(box)) r.outcome="visual_unverified";
+                else if (!r.visual_received) r.outcome="visual_unverified";
                 else if (!state || state->observed_wall_ns>begin || box.received>begin || end<begin)
                     r.outcome="release_order";
                 else r.outcome=timing(*state,field<std::uint64_t>(box,172),field<std::uint64_t>(box,180),
@@ -279,10 +281,10 @@ public:
         if (fd_ < 0) return;
         if (visual_enabled_) {
             std::ofstream stream(prefix + "-render-releases.csv");
-            stream << "sequence,service_begin_ns,checked_ns,state_poll_ns,renderer_frame,armed,outcome\n";
+            stream << "sequence,service_begin_ns,checked_ns,state_poll_ns,renderer_frame,armed,visual_received_ns,outcome\n";
             for (const auto& r : releases_)
                 stream << r.sequence << ',' << r.begin << ',' << r.end << ',' << r.state_poll << ','
-                       << r.frame << ',' << r.armed << ',' << r.outcome << '\n';
+                       << r.frame << ',' << r.armed << ',' << r.visual_received << ',' << r.outcome << '\n';
             stream.close();
             if (!stream) throw std::runtime_error("incomplete controller release trace");
         }

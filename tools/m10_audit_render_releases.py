@@ -19,6 +19,8 @@ def audit(run, wire):
     with (capture / "native-perception.jsonl").open() as f:
         states = indexed([json.loads(line)["perception"] for line in f], "observed_wall_ns")
     loss = read("native-source-protection.json")["source_fault_ns"] if server.get("source_loss_protection") else 0
+    handover=capture/"native-rejoin.json"
+    committed=read("native-rejoin.json")["committed_ns"] if handover.exists() else 0
     state_times = sorted(states)
     with (capture / "native-state-path.csv").open() as f:
         path = {int(r["service_begin_ns"]): int(r["proof_publish_ns"]) for r in csv.DictReader(f)}
@@ -27,6 +29,7 @@ def audit(run, wire):
     renderer = read("paired/renderer/result.json")
     mapped = indexed(renderer["mapped"], "renderer_frame")
     boxes = indexed(renderer["inference"], "renderer_frame")
+    comparisons=indexed(read("paired/source.json")["live_visual_comparisons"],"renderer_frame")
     packets = wire["frames"]
     arrivals = [p["received_ns"] for p in packets]
     if arrivals != sorted(set(arrivals)):
@@ -45,6 +48,7 @@ def audit(run, wire):
             last_begin = begin
             si = bisect_right(state_times, begin) - 1
             poll = state_times[si] if si >= 0 else 0
+            if committed and poll<committed<=begin:poll=0
             pi = bisect_right(arrivals, begin) - 1
             packet = packets[pi] if pi >= 0 else None
             frame = packet["renderer_frame"] if packet else 0
@@ -55,8 +59,15 @@ def audit(run, wire):
             expected = "no_packet"
             if packet:
                 expected = packet["timing"]
+                visual=int(row.get("visual_received_ns",packet["visual_received_ns"]))
+                if visual:
+                    comparison=comparisons[frame]
+                    if not (packet["sampled"] and comparison["sent"] and comparison["outcome"]=="matched"
+                            and comparison["compared_ns"]<=visual<=begin):
+                        raise ValueError("release lacks earlier independently matched visual receipt")
                 if expected == "time_eligible":
-                    expected = ("visual_unverified" if not packet["visual_received_ns"] else
+                    expected = ("retired_epoch" if packet.get("epoch",42)!=(43 if committed and begin>=committed else 42) else
+                                "visual_unverified" if not visual else
                                 timing(dict(states[poll], observed_wall_ns=end), boxes[frame], mapped[frame]))
             if packet and loss and loss <= begin:
                 expected = "transport_unavailable"
@@ -71,7 +82,7 @@ def audit(run, wire):
                                   detections=packet["detections"]))
     if not total:
         raise ValueError("no controller releases in live window")
-    return dict(scope="Native observation at actual controller releases. No perception control authority.",
+    return dict(scope="Witness and deadline checks at original controller releases. Native stop admissions are audited separately.",
                 releases=total, outcomes=dict(reasons), timely_releases=len(fresh),
                 armed_nonempty_releases=sum(v["armed"] and v["detections"]>0 for v in fresh),
                 unique_timely_frames=len({v["renderer_frame"] for v in fresh}), fresh=fresh)

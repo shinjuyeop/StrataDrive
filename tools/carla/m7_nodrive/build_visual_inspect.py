@@ -215,7 +215,7 @@ def main(args):
                 '  if(WaitForWallRejoin(Shared)) return PumpWaiting(PumpReason::Settlement);\n'
                 '  Input Native;Output Actual;std::string Why;',
             'FCarlaEngine::GetFrameCounter() % 400 < 24':
-                'FCarlaEngine::GetFrameCounter() % (S.Rejoin ? 100 : 400) < 24',
+                'FCarlaEngine::GetFrameCounter() % (S.Rejoin ? 100 : 400) < (S.Rejoin ? 64 : 24)',
         }
         body=port.read_text()
         for marker, replacement in changes.items():
@@ -279,6 +279,7 @@ def main(args):
                    if p.is_file() and p.suffix not in ('.log','.d')})
     if args.wall_rejoin:
         result['wall_rejoin']=True
+        result['wall_rejoin_sample_width']=64
     if args.wall_wheel_observation:
         result['wall_wheel_observation'] = True
     if args.wall_scene_samples:
