@@ -129,11 +129,14 @@ or moving only Python inference does not establish this boundary.
    sequential acknowledgements and original expiry checks. Preparation or replay
    success is not live physical acceptance. Camera 20Hz is not an acceptance gate;
    retain 1× wall behavior without silently slowing simulation.
-5. The 30s Host receiver checks the typed separate-world detection packet against
-   the prepared binding, records the original boxes and evaluates the exclusive
-   deadlines at the native read. Complete the decision-time visual proof before
-   enabling perception control. [Measured Host receipt](../test-plan/evidence/m10_native_boxes_v1/README.md) Revalidate Required-mode unavailable/recovery and original100ms
-   checks. A diagnostic concurrency pass does not open admission.
+5. With the source witness enabled, the native receiver matches each detection
+   to the physical observer's exported scene digest, frame and acquisition time.
+   The optional visual witness compares sampled actor state from both worlds.
+   The receiver checks the matching evidence and original exclusive 100ms
+   deadlines again at actual 20ms controller releases. The moving source-loss
+   trial connects loss of the witness channel to native protection. Normal
+   perception drive admission and live rejoin through global INIT remain open.
+   [Native releases and source-loss response](../test-plan/evidence/m10_source_witness_v1/README.md)
 
 This is Host SIL work. Independent model quality, metric world modeling and each
 Jetson Thor/Orin NX deployment remain separate. The transport boundary permits

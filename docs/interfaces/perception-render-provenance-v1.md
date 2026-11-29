@@ -1,8 +1,12 @@
 # Separate-world render provenance V1
 
-Status: typed association and renderer-only diagnostic implemented; **complete
-scene export and native perception admission remain OPEN**. The latest
-[500us service trial](../test-plan/evidence/m10_service_half_v1/README.md) passed
+The physical observer can now attest to the exported scene and compare sampled
+visual state before a native controller release. In a separate moving Host SIL
+trial, loss of that observer channel selected native protection. Ordinary drive
+admission from detections and complete scene coverage remain open.
+[Online corroboration and actual controller releases](../test-plan/evidence/m10_source_witness_v1/README.md)
+
+The earlier [500us service trial](../test-plan/evidence/m10_service_half_v1/README.md) passed
 finite30s/300s concurrent physics/rendering diagnostics. The historical tests below
 retain their original verdicts. The
 [corrected renderer trial](../test-plan/evidence/m10_render_replay_v2/README.md)
