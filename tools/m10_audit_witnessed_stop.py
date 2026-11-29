@@ -10,14 +10,15 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tests/integration/car
 from audit_m7_wall_carla import wire, frame
 
 
-def audit(run, packets, physical):
+def audit(run, packets, physical, epoch_to_check=42):
     cap=run/"capture"
     def read(name):
         return json.loads((cap/name).read_bytes())
     def check(condition, message):
         if not condition:
             raise ValueError(message)
-    stop=read("native-pedestrian-stop.json")
+    handover=read("native-rejoin.json") if (cap/"native-rejoin.json").exists() else None
+    stop=read("native-pedestrian-stop.json" if epoch_to_check==42 else "native-rejoined-stop.json")
     server=json.loads((run/"server.json").read_bytes())
     check(server.get("pedestrian_stop") and server["camera_period_ms"]==100 and stop, "missing 10 Hz native stop admission")
     f=stop["renderer_frame"]
@@ -31,7 +32,8 @@ def audit(run, packets, physical):
     check(any(d["class_id"]==0 for d in boxes["detections"]) and packet["sampled"] and
           packet["timing"]=="time_eligible" and packet["source_received_ns"]<=packet["received_ns"]<=actual_ns and
           verdict["sent"] and verdict["outcome"]=="matched" and
-          expected["epoch"]==stop["epoch"]==42 and image["physical_frame"]==stop["physical_frame"]==verdict["physical_frame"] and
+          expected["epoch"]==42 and stop["epoch"]==epoch_to_check==packet.get("epoch",42) and
+          (epoch_to_check==42 or handover and handover["committed_ns"]<stop["acquired_ns"]) and image["physical_frame"]==stop["physical_frame"]==verdict["physical_frame"] and
           image["scene_sha256"]==verdict["scene_sha256"] and image["physical_source_ns"]==stop["source_ns"] and
           image["original_acquisition_begin_ns"]==stop["acquired_ns"] and
           boxes["callback_ns"]==stop["callback_ns"] and verdict["compared_ns"]<=actual_ns,
@@ -49,13 +51,13 @@ def audit(run, packets, physical):
           0<=state["state_source_ns"]-stop["source_ns"]<100_000_000, "release state and original source deadline")
     with (cap/"native.csv").open() as stream:
         jobs=list(csv.DictReader(stream))
-    selection=next(int(row["protection"]) for row in jobs if int(row["protection"]))
+    selection=next(int(row["protection"]) for row in jobs if int(row["protection"])>=actual_ns)
     parent_expiry=min(actual_ns+60_000_000,expiry)
     before=brake=rest=renewed=None
     parent_actuals=[]
     epochs={}
     session_normal={}
-    first_ack=None
+    first_ack=peak_motion=None
     with gzip.open(cap/"trace.jsonl.gz","rt") as stream:
         for line in stream:
             r=json.loads(line)["receipt"]
@@ -70,9 +72,14 @@ def audit(run, packets, physical):
                                release=data["native"]["release"])
             speed=r["physics"]["body_forward_velocity_m_s"]
             epochs[epoch]=epochs.get(epoch,0)+1
-            if applied<actual_ns:
+            if epoch==43 and actual["normal"] and actual["torque_nm"]>0 and speed>0:
+                if peak_motion is None or speed>peak_motion["speed_m_s"]:
+                    peak_motion=dict(applied_ns=applied,frame=int(r["frame"]),speed_m_s=speed,torque_nm=actual["torque_nm"],
+                                     rear_wheels_rad_s=[w["solver_omega_rad_s"] for w in r["physics"]["wheels"][2:]],
+                                     position_m=r["physics"]["body_world_position_m"])
+            if epoch==epoch_to_check and applied<actual_ns:
                 before=dict(speed_m_s=speed,torque_nm=actual["torque_nm"],pressure_pa=actual["pressure_pa"],normal=actual["normal"])
-            elif epoch==42 and actual["normal"]:
+            elif epoch==epoch_to_check and applied>=actual_ns and actual["normal"]:
                 # The real gateway and CAN/Actual causal chain was verified by the physical audit.
                 q=wire(data["native"]["commands"][1],0,3,5)
                 q.get('IQQQI');cmd=frame(q,1,False)
@@ -86,28 +93,38 @@ def audit(run, packets, physical):
                     parent_actuals.append(dict(applied_ns=applied,interval_end_ns=interval_end,brake_target_pa=cmd["value"],
                                                parent_seq=root[1],source_ns=root[2],
                                                expiry_ns=root[3],pressure_pa=actual["pressure_pa"],torque_nm=actual["torque_nm"]))
-            if epoch==42 and applied>=selection and actual["protection"]:
+            if epoch==epoch_to_check and applied>=selection and actual["protection"]:
                 if brake is None and actual["torque_nm"]==0 and actual["pressure_pa"]>=900000:
                     brake=applied
                 if rest is None and r["physics"]["sleeping"] and speed==0:rest=applied
             if epoch==43 and actual["normal"] and actual["torque_nm"]>0 and speed>.1 and renewed is None:
                 renewed=dict(applied_ns=applied,speed_m_s=speed,torque_nm=actual["torque_nm"])
-    handover=read("native-rejoin.json") if (cap/"native-rejoin.json").exists() else None
     check(before and before["normal"] and before["speed_m_s"]>0 and brake and rest,"missing approach, brake or stop")
     check(actual_ns<selection<=brake and selection<=rest,"control, protection and physical response order")
     moved_again=bool(renewed and handover and first_ack and rest<=handover["request_ns"]<=handover["barrier_ns"]
                      <=handover["committed_ns"]<=first_ack["enable_ns"]<renewed["applied_ns"])
     changed=any(a["pressure_pa"]>before["pressure_pa"] or a["torque_nm"]<before["torque_nm"] for a in parent_actuals)
-    return dict(actor=read("result.json")["binding"]["actor"],epoch=42,renderer_frame=f,release=stop["release"],
+    report=dict(actor=read("result.json")["binding"]["actor"],epoch=epoch_to_check,renderer_frame=f,release=stop["release"],
                 scene_sha256=image["scene_sha256"],boxes=boxes["detections"],admission=stop,
                 checked_age_ms=(stop["checked_ns"]-stop["acquired_ns"])/1e6,approach=before,normal_stop_actuals=parent_actuals,
                 first_fault=read("native.json")["first_fault"],selection_ns=selection,
                 selection_minus_wall_expiry_ms=(selection-expiry)/1e6,brake_after_selection_ms=(brake-selection)/1e6,
                 rest_after_selection_ms=(rest-selection)/1e6,physical=physical["status"],intervals_by_epoch=epochs,
                 normal_intervals_by_epoch=session_normal,rejoined_ack=first_ack,
-                handover=handover,resumed_motion=renewed,same_vehicle_motion_after_init=moved_again,
+                handover=handover,rejoined_peak_normal_motion=peak_motion,resumed_motion_over_0_1_m_s=renewed,same_vehicle_motion_after_init=moved_again,
                 normal_actuation_before_expiry=changed,complete=bool(server["status"]=="EXECUTED_REQUIRES_AUDIT" and
                     physical["status"]=="PASS_CASE_ONLY" and moved_again and changed))
+    if epoch_to_check==42:
+        second_path=cap/"native-rejoined-stop.json"
+        if second_path.exists() and json.loads(second_path.read_bytes()):
+            second=audit(run,packets,physical,43)
+            report["rejoined_response"]={k:second[k] for k in ("epoch","renderer_frame","release","scene_sha256","boxes",
+                "admission","checked_age_ms","approach","normal_stop_actuals","normal_actuation_before_expiry",
+                "selection_ns","selection_minus_wall_expiry_ms","brake_after_selection_ms","rest_after_selection_ms")}
+        report["recovered_normal_control"]=bool(physical["status"]=="PASS_CASE_ONLY" and handover and first_ack and peak_motion
+            and rest<=handover["request_ns"]<=handover["barrier_ns"]<=handover["committed_ns"]<=first_ack["enable_ns"]<peak_motion["applied_ns"]
+            and all(rate>.1 for rate in peak_motion["rear_wheels_rad_s"]))
+    return report
 
 
 if __name__=="__main__":

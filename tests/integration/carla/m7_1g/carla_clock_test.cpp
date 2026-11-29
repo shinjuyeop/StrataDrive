@@ -79,6 +79,25 @@ TEST(M7CarlaClock, RejectsFutureReplayedAndMixedClockReceipts) {
         EXPECT_TRUE(m.advance_actuators(wall+13*ms,{},outputs,0,true));
     }
 }
+TEST(M7CarlaClock, OnlyFreshOpenAndDischargeCanCrossAQualifiedHandoverBeforeRelease) {
+    for(unsigned example=0;example<4;++example) {
+        m7_external::ActuatorElectrical plant(wall,42,m7_external::PlantExecution::CarlaObservedWork,model);
+        std::array<std::optional<simulation::OwnerActuation>,5> outputs{};
+        ASSERT_TRUE(plant.advance_actuators(wall+ms,{},outputs,42,true));
+        if(example!=1) { ASSERT_TRUE(plant.prepare_wall_rejoin(42,43)); }
+        simulation::OwnerActuation command;
+        command.epoch=example==3?44:43;
+        command.source_ns=wall+2*ms;
+        command.coils=power::CoilCommand{{example==2,false,false},true};
+        outputs[4]=command;
+        EXPECT_EQ(plant.advance_actuators(wall+2*ms,{},outputs,0),example==0);
+        if(example==0) {
+            EXPECT_EQ(plant.applied_coil_source(),command.source_ns);
+            EXPECT_FALSE(plant.applied_coils().close.positive);
+            EXPECT_TRUE(plant.applied_coils().discharge_bus);
+        }
+    }
+}
 TEST(M7CarlaClock, NoElectricalAcquisitionWithoutCompletedPhysics) {
     m7_external::ActuatorElectrical m(wall,42,m7_external::PlantExecution::CarlaObservedWork,model);
     std::array<std::optional<simulation::OwnerActuation>,5> outputs{};

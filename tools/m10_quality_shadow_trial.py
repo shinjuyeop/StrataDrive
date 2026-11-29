@@ -423,7 +423,7 @@ if __name__ == "__main__":
     p.add_argument("--quality-views", nargs="+", type=int)
     p.add_argument("--fitted-views", action="store_true")
     p.add_argument("--reuse-view-outputs", action="store_true")
-    p.add_argument("--renderer-max-fps", type=int, choices=(60, 120))
+    p.add_argument("--renderer-max-fps", type=int, choices=(60, 120, 240))
     p.add_argument("--shuffle-recording", action="store_true")
     p.add_argument("--camera-20hz", action="store_true")
     p.add_argument("--wall-rejoin", action="store_true")

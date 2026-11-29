@@ -264,6 +264,8 @@ def main(a):
             if not a.endurance_seconds or getattr(a, 'packaged_renderer', None):
                 raise ValueError('small spectator window requires an editor endurance renderer')
             commands['renderer'] += ['-windowed', '-ResX=320', '-ResY=180']
+        if getattr(a,'renderer_max_fps',0)==240 and not (wall_rejoin and a.endurance_seconds==30 and a.camera_period_ms==100):
+            raise ValueError('240 FPS comparison requires the registered 10 Hz recovery trial')
         if getattr(a,'renderer_max_fps',0):
             if not a.endurance_seconds:raise ValueError('explicit renderer preparation cap')
             commands['renderer']=[x+f',t.MaxFPS {a.renderer_max_fps}' if x.startswith('-ExecCmds=') else x for x in commands['renderer']]
@@ -510,7 +512,7 @@ if __name__=='__main__':
     p.add_argument('--owner-recovery-preview',action='store_true')
     p.add_argument('--prefetch-inference-libraries',action='store_true')
     p.add_argument('--small-renderer-window', action='store_true')
-    p.add_argument('--renderer-max-fps',type=int,choices=(0,20,60,120),default=0)
+    p.add_argument('--renderer-max-fps',type=int,choices=(0,20,60,120,240),default=0)
     p.add_argument('--preprocess-cv-threads',type=int,choices=(0,1,2,4),default=0)
     p.add_argument('--resize-threads',type=int,choices=(0,1,2,4),default=0)
     raise SystemExit(main(p.parse_args()))
