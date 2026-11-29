@@ -10,6 +10,30 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tests/integration/car
 from audit_m7_wall_carla import wire, frame
 
 
+def stop_actual(receipt, role, stop):
+    """Decode the physical brake or drive Actual back to the normal stop parent."""
+    native=receipt["original_actual"]["native"]
+    zone=0 if role==1 else 1
+    packet=wire(native["commands"][role],zone,role+2,5)
+    packet.get("IQQQI")
+    command=frame(packet,role,False)
+    if packet.get("B")!=1:
+        raise ValueError("actuator command has no vehicle request")
+    epoch,seq,source,expiry,accel,_,_,hold=packet.get("IIQQdddB")
+    # NormalStop also bounds descendants by the 50 ms upstream source rule.
+    expected_expiry=min(stop["expires_ns"],stop["accepted_ns"]+50_000_001)
+    if epoch!=stop["epoch"] or expiry!=expected_expiry or source<stop["accepted_ns"] or accel>0 or not hold:
+        return None
+    actual=frame(wire(native["actual"][role],zone,7,9),role,True)
+    applied=int(receipt["wall_applied_ns"])
+    end=max(applied+int(receipt["model_step_ns"]),int(receipt["physics_acquisition_end_ns"]))
+    if not (command["epoch"]==actual["epoch"]==epoch and actual["causal"]==command["seq"] and
+            command["causal"]==seq and applied<end<expiry):
+        raise ValueError("normal stop parent, Actual or whole-interval expiry")
+    return dict(applied_ns=applied,interval_end_ns=end,parent_seq=seq,source_ns=source,expiry_ns=expiry,
+                role="brake" if role==1 else "drive",target=command["value"],actual=actual["value"])
+
+
 def audit(run, packets, physical, epoch_to_check=42):
     cap=run/"capture"
     def read(name):
@@ -52,7 +76,9 @@ def audit(run, packets, physical, epoch_to_check=42):
     with (cap/"native.csv").open() as stream:
         jobs=list(csv.DictReader(stream))
     selection=next(int(row["protection"]) for row in jobs if int(row["protection"])>=actual_ns)
-    parent_expiry=min(actual_ns+60_000_000,expiry)
+    expired_job=next(j for j in jobs if int(j["now"])>=actual_ns and
+                     (int(j["now"])>=expiry or int(j["energy_end"])>=stop["source_ns"]+100_000_000))
+    check(selection==int(expired_job["now"]),"protection must select at the first original expired service")
     before=brake=rest=renewed=None
     parent_actuals=[]
     epochs={}
@@ -80,19 +106,9 @@ def audit(run, packets, physical, epoch_to_check=42):
             if epoch==epoch_to_check and applied<actual_ns:
                 before=dict(speed_m_s=speed,torque_nm=actual["torque_nm"],pressure_pa=actual["pressure_pa"],normal=actual["normal"])
             elif epoch==epoch_to_check and applied>=actual_ns and actual["normal"]:
-                # The real gateway and CAN/Actual causal chain was verified by the physical audit.
-                q=wire(data["native"]["commands"][1],0,3,5)
-                q.get('IQQQI');cmd=frame(q,1,False)
-                check(q.get('B')==1,"brake command has no vehicle request")
-                root=q.get('IIQQdddB')
-                if root[3]==parent_expiry and root[2]>=actual_ns and root[4]<=0 and root[7]:
-                    ack=frame(wire(data["native"]["actual"][1],0,7,9),1,True)
-                    interval_end=max(applied+int(r["model_step_ns"]),int(r["physics_acquisition_end_ns"]))
-                    check(applied<interval_end<root[3] and ack["causal"]==cmd["seq"] and cmd["causal"]==root[1],
-                          "normal stop Actual parent or whole-interval expiry")
-                    parent_actuals.append(dict(applied_ns=applied,interval_end_ns=interval_end,brake_target_pa=cmd["value"],
-                                               parent_seq=root[1],source_ns=root[2],
-                                               expiry_ns=root[3],pressure_pa=actual["pressure_pa"],torque_nm=actual["torque_nm"]))
+                for role in (1,2):
+                    linked=stop_actual(r,role,stop)
+                    if linked:parent_actuals.append(linked)
             if epoch==epoch_to_check and applied>=selection and actual["protection"]:
                 if brake is None and actual["torque_nm"]==0 and actual["pressure_pa"]>=900000:
                     brake=applied
@@ -103,7 +119,8 @@ def audit(run, packets, physical, epoch_to_check=42):
     check(actual_ns<selection<=brake and selection<=rest,"control, protection and physical response order")
     moved_again=bool(renewed and handover and first_ack and rest<=handover["request_ns"]<=handover["barrier_ns"]
                      <=handover["committed_ns"]<=first_ack["enable_ns"]<renewed["applied_ns"])
-    changed=any(a["pressure_pa"]>before["pressure_pa"] or a["torque_nm"]<before["torque_nm"] for a in parent_actuals)
+    changed=any((a["role"]=="brake" and a["actual"]>before["pressure_pa"]) or
+                (a["role"]=="drive" and a["actual"]<before["torque_nm"]) for a in parent_actuals)
     report=dict(actor=read("result.json")["binding"]["actor"],epoch=epoch_to_check,renderer_frame=f,release=stop["release"],
                 scene_sha256=image["scene_sha256"],boxes=boxes["detections"],admission=stop,
                 checked_age_ms=(stop["checked_ns"]-stop["acquired_ns"])/1e6,approach=before,normal_stop_actuals=parent_actuals,
@@ -111,9 +128,8 @@ def audit(run, packets, physical, epoch_to_check=42):
                 selection_minus_wall_expiry_ms=(selection-expiry)/1e6,brake_after_selection_ms=(brake-selection)/1e6,
                 rest_after_selection_ms=(rest-selection)/1e6,physical=physical["status"],intervals_by_epoch=epochs,
                 normal_intervals_by_epoch=session_normal,rejoined_ack=first_ack,
-                handover=handover,rejoined_peak_normal_motion=peak_motion,resumed_motion_over_0_1_m_s=renewed,same_vehicle_motion_after_init=moved_again,
-                normal_actuation_before_expiry=changed,complete=bool(server["status"]=="EXECUTED_REQUIRES_AUDIT" and
-                    physical["status"]=="PASS_CASE_ONLY" and moved_again and changed))
+                handover=handover,rejoined_peak_normal_motion=peak_motion,resumed_motion_over_0_1_m_s=renewed,reached_0_1_m_s_after_init=moved_again,
+                normal_actuation_before_expiry=changed)
     if epoch_to_check==42:
         second_path=cap/"native-rejoined-stop.json"
         if second_path.exists() and json.loads(second_path.read_bytes()):
@@ -124,6 +140,9 @@ def audit(run, packets, physical, epoch_to_check=42):
         report["recovered_normal_control"]=bool(physical["status"]=="PASS_CASE_ONLY" and handover and first_ack and peak_motion
             and rest<=handover["request_ns"]<=handover["barrier_ns"]<=handover["committed_ns"]<=first_ack["enable_ns"]<peak_motion["applied_ns"]
             and all(rate>.1 for rate in peak_motion["rear_wheels_rad_s"]))
+        any_normal_response=changed or report.get("rejoined_response",{}).get("normal_actuation_before_expiry",False)
+        report["complete"]=bool(server["status"]=="EXECUTED_REQUIRES_AUDIT" and
+                                report["recovered_normal_control"] and any_normal_response)
     return report
 
 

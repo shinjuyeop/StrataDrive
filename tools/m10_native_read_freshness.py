@@ -16,6 +16,19 @@ def indexed(rows, field):
     return indexed_rows
 
 
+def witnessed_stops(capture):
+    admissions=[]
+    for epoch,name in ((42,"native-pedestrian-stop.json"),(43,"native-rejoined-stop.json")):
+        path=capture/name
+        if path.exists():
+            stop=json.loads(path.read_bytes())
+            if stop is not None:
+                if stop["epoch"]!=epoch or not stop["accepted_ns"]<=stop["checked_ns"]<stop["expires_ns"]:
+                    raise ValueError("invalid native stop admission record")
+                admissions.append(stop)
+    return admissions
+
+
 def timing(state, result, association):
     now = state['observed_wall_ns']
     if not state['initialized'] or state['state_fault'] or state['disconnected']:

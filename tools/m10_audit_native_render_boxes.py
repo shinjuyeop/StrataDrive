@@ -11,7 +11,7 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "tests/integration/perception")
 )
 from render_box_packet import binding_digest, packet
-from m10_native_read_freshness import LIFETIME, indexed, timing
+from m10_native_read_freshness import LIFETIME, indexed, timing, witnessed_stops
 from m10_summarize_latency import distribution
 
 
@@ -25,7 +25,10 @@ def audit(run, verified):
     binding = read("paired/catalog.json")["binding"]
     handover_path=cap/"native-rejoin.json"
     handover=read("native-rejoin.json") if handover_path.exists() else {}
-    committed=handover.get("committed_ns",0)
+    # The first recovery fixture retired capture at handover. Later binaries
+    # explicitly bind a new socket receiver and record a second admission slot.
+    rebind=(cap/"native-rejoined-stop.json").exists()
+    committed=handover.get("committed_ns",0) if rebind else 0
     physical_epochs={int(q["frame"]):int(q["application"]) for q in read("paired/source.json")["queries"]} if handover else {}
     def epoch_for(frame):
         return physical_epochs.get(frame,binding["epoch"])
@@ -187,6 +190,18 @@ def audit(run, verified):
         raise ValueError("no actual native packets")
     live = [v for v in received if v["timing"] != "outside_control"]
     timely = [v for v in live if v["timing"] == "time_eligible"]
+    ipc_accepted=max(v["accepted_results"] for v in polls)
+    control=ipc_accepted
+    authority={}
+    if server.get("pedestrian_stop"):
+        stops=witnessed_stops(cap)
+        for stop_record in stops:
+            packet_row=next(v for v in timely if v["renderer_frame"]==stop_record["renderer_frame"])
+            if (not packet_row["detections"] or not packet_row["sampled"] or packet_row["epoch"]!=stop_record["epoch"]
+                    or packet_row["received_ns"]>stop_record["accepted_ns"]):
+                raise ValueError("native admission lacks matching received exposure")
+        control=len(stops)
+        authority=dict(same_world_ipc_acceptances=ipc_accepted,witnessed_stop_admissions=control)
     return dict(
         scope="Exact detector payload at the native observation poll. Controller admission is audited separately.",
         **(dict(source_verified=sum(bool(v["source_received_ns"]) for v in live),
@@ -226,7 +241,7 @@ def audit(run, verified):
         in_window_acquisition_to_native=distribution(
             v["acquisition_to_native_ns"] for v in live
         ),
-        control_acceptances=max(v["accepted_results"] for v in polls),
+        control_acceptances=control, **authority,
         frames=received,
     )
 

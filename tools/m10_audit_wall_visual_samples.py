@@ -185,6 +185,10 @@ def audit(run):
     sampled_timing = dict(stage_ms=split, completed_results=len(boxes), observations=polls, eligible_observations=eligible_polls,
                           unique_eligible_frames=len(eligible_frames), actual_acceptances=accepted,
                           assumption="Any completed sampled frame, immediate transport, original clocks and exclusive 100ms deadlines.")
+    if server.get("pedestrian_stop"):
+        from m10_native_read_freshness import witnessed_stops
+        sampled_timing["same_world_ipc_acceptances"]=accepted
+        sampled_timing["actual_acceptances"]=sum(s["renderer_frame"] in frames for s in witnessed_stops(cap))
     return dict(scope="Measured fields of scheduled camera exposures in one live Host run",
                 sampled_timing=sampled_timing, measured_images=len(rows), mapped_images=len(mapped), sampled_ticks=len(expected),
                 sampled_source_frames=len(samples), comparisons=dict(counts), unequal_fields=dict(differences),

@@ -20,7 +20,7 @@ def audit(run, wire):
         states = indexed([json.loads(line)["perception"] for line in f], "observed_wall_ns")
     loss = read("native-source-protection.json")["source_fault_ns"] if server.get("source_loss_protection") else 0
     handover=capture/"native-rejoin.json"
-    committed=read("native-rejoin.json")["committed_ns"] if handover.exists() else 0
+    committed=read("native-rejoin.json")["committed_ns"] if handover.exists() and (capture/"native-rejoined-stop.json").exists() else 0
     state_times = sorted(states)
     with (capture / "native-state-path.csv").open() as f:
         path = {int(r["service_begin_ns"]): int(r["proof_publish_ns"]) for r in csv.DictReader(f)}
