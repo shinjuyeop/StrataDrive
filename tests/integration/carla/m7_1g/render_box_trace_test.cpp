@@ -103,8 +103,10 @@ TEST(RenderBoxTrace, RequiresOriginalFrameClocksAndDigestFromIndependentSource) 
     receiver.release(3,100000039,100000040,true,&state);
     state.state_received_wall_ns=100;
     deliver();
+    EXPECT_EQ(receiver.source_fault_ns(),0U);
     close(witnesses[1]);
     deliver(); // Even a matching old record cannot survive a source disconnect.
+    EXPECT_EQ(receiver.source_fault_ns(),state.observed_wall_ns);
     close(boxes[1]);
     char dir[]="/tmp/stratadrive-witness-test-XXXXXX";
     ASSERT_NE(mkdtemp(dir),nullptr);

@@ -52,6 +52,7 @@ class RenderBoxTrace {
     std::uint64_t last_visual_frame_ = 0;
     int source_fd_ = -1;
     bool source_closed_ = false;
+    std::uint64_t source_fault_ns_ = 0;
     std::uint64_t last_source_frame_ = 0;
 
     template<class Clock> void read_source(Clock now) {
@@ -59,7 +60,7 @@ class RenderBoxTrace {
         Source source;
         const auto n = recv(source_fd_,source.bytes.data(),source.bytes.size(),MSG_DONTWAIT | MSG_TRUNC);
         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return;
-        if (n == 0) {source_closed_ = true; return;}
+        if (n == 0) {source_closed_ = true; source_fault_ns_=now(); return;}
         std::uint64_t frame, begin, end;
         std::memcpy(&frame,source.bytes.data()+20,8);
         std::memcpy(&begin,source.bytes.data()+36,8);
@@ -72,6 +73,7 @@ class RenderBoxTrace {
             if (std::memcmp(source.bytes.data()+4,identity_.data()+4,16) || !frame ||
                 renderer_frame <= last_visual_frame_ || !begin || !end || end > source.received) {
                 source_closed_ = true;
+                source_fault_ns_ = source.received;
                 failed_ = true;
                 return;
             }
@@ -85,6 +87,7 @@ class RenderBoxTrace {
             std::memcmp(source.bytes.data()+4,identity_.data()+4,16) ||
             frame <= last_source_frame_ || !begin || begin > end || end > source.received) {
             source_closed_ = true;
+            source_fault_ns_ = source.received;
             failed_ = true;
             return;
         }
@@ -194,6 +197,7 @@ public:
         rows_.resize(capacity + 1);
         if (visual_enabled_) releases_.reserve(1751);
     }
+    std::uint64_t source_fault_ns() const { return source_fault_ns_; }
     ~RenderBoxTrace() { if (fd_ >= 0) close(fd_); if (source_fd_ >= 0) close(source_fd_); }
 
     template<class Clock> void observe(const stratadrive::central::PerceptionIpcView& state, Clock now) {

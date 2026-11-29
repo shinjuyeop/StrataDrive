@@ -13,10 +13,12 @@ from m10_native_read_freshness import indexed, timing
 def audit(run, wire):
     capture = run / "capture"
     read = lambda path: json.loads((capture / path).read_bytes())
-    if not json.loads((run / "server.json").read_bytes()).get("visual_witness"):
+    server = json.loads((run / "server.json").read_bytes())
+    if not server.get("visual_witness"):
         raise ValueError("requires native controller release observation")
     with (capture / "native-perception.jsonl").open() as f:
         states = indexed([json.loads(line)["perception"] for line in f], "observed_wall_ns")
+    loss = read("native-source-protection.json")["source_fault_ns"] if server.get("source_loss_protection") else 0
     state_times = sorted(states)
     with (capture / "native-state-path.csv").open() as f:
         path = {int(r["service_begin_ns"]): int(r["proof_publish_ns"]) for r in csv.DictReader(f)}
@@ -56,6 +58,8 @@ def audit(run, wire):
                 if expected == "time_eligible":
                     expected = ("visual_unverified" if not packet["visual_received_ns"] else
                                 timing(dict(states[poll], observed_wall_ns=end), boxes[frame], mapped[frame]))
+            if packet and loss and loss <= begin:
+                expected = "transport_unavailable"
             if row["outcome"] != expected:
                 raise ValueError(f"release {index}: recorded {row['outcome']}, reconstructed {expected}")
             total += 1

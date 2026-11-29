@@ -210,6 +210,12 @@ def main(a):
                 (visual_witness and (not witness or not visual_samples or
                                       not json.loads(a.endurance_build.read_text()).get("deferred_wall_samples")))):
             raise ValueError("live visual witness requires receipt-bound deferred samples and source transport")
+        source_loss = getattr(a, "source_loss_protection", False)
+        if source_loss and not visual_witness:
+            raise ValueError("source-loss trial requires both live witness channels")
+        if source_loss:
+            report["source_loss_protection"] = True
+            report["control_authority"] = "native owner requests protection on physical witness transport failure"
         if visual_witness:
             common["STRATADRIVE_M10_VISUAL_WITNESS"] = "1"
             report["visual_witness"] = True
@@ -337,6 +343,8 @@ def main(a):
                 raise ValueError('owner code preparation requires parked endurance')
             command+=['--prefetch-owner-pid',str(processes['owner'].pid)]
             report['prefetch_owner_code']=True
+        if source_loss:
+            command += ['--fault', 'physical-source-loss']
         report['client_argv']=command
         log=(a.output/'client.log').open('w');logs.append(log)
         client=subprocess.Popen(placed_command('observer',command),env=owner_env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
@@ -452,6 +460,7 @@ if __name__=='__main__':
     p.add_argument('--fitted-views',action='store_true')
     p.add_argument('--reuse-view-outputs',action='store_true')
     p.add_argument('--skip-spectator-draw',action='store_true')
+    p.add_argument('--source-loss-protection',action='store_true')
     p.add_argument('--visual-witness',action='store_true')
     p.add_argument('--source-witness',action='store_true')
     p.add_argument('--render-box-trace',action='store_true')

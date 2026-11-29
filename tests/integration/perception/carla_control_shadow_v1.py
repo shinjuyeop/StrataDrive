@@ -28,7 +28,7 @@ def main():
     p.add_argument('--model',type=Path,required=True)
     p.add_argument('--scenario',type=Path,required=True)
     p.add_argument('--ticks',type=int,default=400)
-    p.add_argument('--fault',choices=('none','wall-gap','protection'),default='none')
+    p.add_argument('--fault',choices=('none','wall-gap','protection','physical-source-loss'),default='none')
     p.add_argument('--cameras',action='store_true')
     p.add_argument('--camera-absent-control',action='store_true')
     p.add_argument('--execution-profile',choices=PROFILES,default='shadow10ms')
@@ -64,6 +64,10 @@ def main():
     a.output.mkdir(parents=True,exist_ok=False)
     report={'status':'FAIL','scope':'dual-clock experiment; acceptance requires separate audit','fault':a.fault,'model_step_ns':a.step_ms*1000000}
     report['perception_authority']='shadow only; no torque/planner/protection writes'
+    if a.fault == 'physical-source-loss':
+        if os.environ.get('STRATADRIVE_M10_VISUAL_WITNESS') != '1':
+            raise ValueError('source transport fault requires the registered live visual configuration')
+        report['perception_authority'] = 'native protection on failed physical source transport'
     report['world_tick_owner']='existing native server wall owner; no client ticks after bind'
     report['hv_dependency_ns']=a.hv_dependency_ms*1000000
     report['wall_profile']=a.wall_profile
@@ -167,6 +171,8 @@ def main():
         if paired and paired.witness_receiver is not None:
             descriptors.append(paired.witness_receiver.fileno())
             flag = '--visual-source-fd' if paired.visual_receiver is not None else '--physical-source-fd'
+            if a.fault == 'physical-source-loss':
+                flag = '--protect-source-fd'
             command += [flag, str(paired.witness_receiver.fileno())]
         process=subprocess.Popen(placed_command('native',command),
             pass_fds=descriptors, stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
@@ -190,6 +196,13 @@ def main():
             r=native('GET');report['last_native']=r
             events.append({'op':'native_get','wall_ns':time.monotonic_ns(),'response':r})
             if count>=a.ticks and not status['awaiting_ev_settlement']:break
+            if a.fault == 'physical-source-loss' and not fault_sent and count >= 500:
+                import socket
+                began = time.monotonic_ns()
+                paired.witness_sender.shutdown(socket.SHUT_WR)
+                report['fault_request'] = dict(kind=a.fault, wall_ns=began, shutdown_end_ns=time.monotonic_ns(),
+                                               completed_frames=count, normal_before=int(status['wall_normal_intervals']))
+                fault_sent = True
             if paired:paired.pump(status,rpc)
             if a.execution_profile=='owner5ms' and int(status.get('wall_normal_intervals','0'))>=10 and not writers_checked:
                 checks={'begin_ns':time.monotonic_ns(),'normal_before':int(status['wall_normal_intervals'])}

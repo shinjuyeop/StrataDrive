@@ -5,7 +5,9 @@ WALL_PROFILES = {'wall5-hv30-v1': 30, 'wall5-hv50-v1': 50}
 
 def validate_client(args):
     policy = getattr(args, 'wall_profile', 'wall5-hv30-v1')
-    common = (args.warmup_ticks == 150 and args.fault == 'none' and
+    source_loss = (args.fault == 'physical-source-loss' and args.execution_profile == 'owner5ms'
+                   and getattr(args,'endurance_seconds',0) == 30 and policy == 'wall5-hv50-v1')
+    common = (args.warmup_ticks == 150 and (args.fault == 'none' or source_loss) and
               policy in WALL_PROFILES and args.hv_dependency_ms == WALL_PROFILES[policy])
     if policy == 'wall5-hv50-v1':
         common = common and args.execution_profile == 'owner5ms' and bool(getattr(args, 'endurance_seconds', 0))

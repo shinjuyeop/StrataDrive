@@ -56,6 +56,11 @@ def main():
         assert step==5_000_000 and meta['diagnostic_horizon_ns']==(bounds['seconds']+5)*1_000_000_000
         command.append(str(bounds['seconds']))
         if hv!=30_000_000:command.append(str(hv//1_000_000))
+    if run['fault'] == 'physical-source-loss':
+        event = json.loads((a.capture/'native-source-protection.json').read_bytes())
+        if not run['fault_request']['wall_ns'] <= event['source_fault_ns'] <= event['protection_service_ns']:
+            raise ValueError('original source loss and resulting native service order')
+        command += ['--physical-source-loss-ns', str(event['protection_service_ns'])]
     subprocess.run(command,check=True)
     output=list(csv.DictReader((a.output/'replay.csv').open()));assert len(output)==len(jobs)
     differences=[dict(index=i,original=x,replay=y) for i,(x,y) in enumerate(zip(jobs,output)) if x!=y]

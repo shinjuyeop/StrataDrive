@@ -66,6 +66,10 @@ def audit(root):
         'actual walker horizontal position matches declared placement')
     physical=physical_audit(root/'capture');shadow=shadow_audit(root)
     require(physical['status']=='PASS_CASE_ONLY' and physical['receipts']==bounds['frames'],'original native physical acceptance')
+    if server.get('source_loss_protection'):
+        require(read('capture/result.json')['fault'] == 'physical-source-loss' and
+                physical['first_fault'] == 'physical scene source transport lost' and physical['stable_last100_pose'],
+                'registered source-loss protection and physical stop')
     require(shadow['integrity']=='PASS' and shadow['accepted_results']==0 and shadow['model_calls']==0,'no diagnostic native publications')
     require(server['status']=='EXECUTED_REQUIRES_AUDIT' and server['attempts']==1,'finite original run')
     require(server['original_ini_sha256']==server['restored_ini_sha256'],'settings restoration')

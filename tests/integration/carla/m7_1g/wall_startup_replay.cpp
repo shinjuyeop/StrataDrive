@@ -9,6 +9,12 @@ using namespace stratadrive;
 using namespace m7_functional;
 int main(int argc,char** argv) {
     try {
+        Time source_loss_at=0;
+        if (argc==9 && std::string(argv[7])=="--physical-source-loss-ns") {
+            source_loss_at=std::stoull(argv[8]);
+            if (!source_loss_at) throw std::runtime_error("original source loss service required");
+            argc-=2;
+        }
         if(argc<4 || argc>7)throw std::runtime_error("input scenario output-prefix [5|10 model step ms] [30|300 endurance seconds] [30|50 HV dependency ms]");
         const Time step=argc>=5?std::stoull(argv[4])*ms:10*ms;
         unsigned endurance=0;
@@ -34,6 +40,7 @@ int main(int argc,char** argv) {
         std::ofstream csv(std::string(argv[3])+".csv");
         csv<<"now,energy_end,wheel_source,protection,armed,hv_source,hv_dependency\n";
         Time now;unsigned present;WallReport r;std::size_t calls=0;
+        bool injected=false;
         while(input>>now>>present) {
             if(present>1)throw std::runtime_error("presence");
             std::optional<WallReceipt> receipt;
@@ -48,10 +55,15 @@ int main(int argc,char** argv) {
                 w.sleeping=sleeping;w.oldest=w.begin;w.wheel.identity={7,static_cast<std::uint32_t>(w.frame-1),w.begin};w.wheel.input_time_ns=w.begin;
                 receipt=WallReceipt{{actor,w.frame,c.acquired_begin,omega},w,wall_domain,c};
             }
+            if (source_loss_at && now==source_loss_at) {
+                rig.protect("physical scene source transport lost");
+                injected=true;
+            }
             r=rig.service(now,receipt);++calls;const auto& n=r.native;
             csv<<now<<','<<(n.electrical?n.electrical->end:0)<<','<<(n.sensor_wheel?n.sensor_wheel->source:0)
                <<','<<r.protected_at<<','<<n.armed<<','<<n.hv_source<<','<<n.hv_dependency<<'\n';
         }
+        if(source_loss_at && !injected) throw std::runtime_error("unmatched original source loss service");
         if(!input.eof())throw std::runtime_error("replay parse");
         std::ofstream out(std::string(argv[3])+".json");
         out<<"{\"calls\":"<<calls<<",\"first_fault\":\""<<r.reason<<"\",\"protected_at\":"<<r.protected_at<<",\"startup\":";

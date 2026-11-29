@@ -81,7 +81,8 @@ void emit(const Report& r,bool ready,const m7_native::Output& out,const std::str
 int main(int argc,char** argv) {
     try {
         const char* source_fd = nullptr;
-        const bool visual_source = argc >= 3 && std::string(argv[argc-2]) == "--visual-source-fd";
+        const bool protect_source = argc >= 3 && std::string(argv[argc-2]) == "--protect-source-fd";
+        const bool visual_source = protect_source || (argc >= 3 && std::string(argv[argc-2]) == "--visual-source-fd");
         if (argc >= 3 && (visual_source || std::string(argv[argc-2]) == "--physical-source-fd")) {
             source_fd = argv[argc-1];
             argc -= 2;
@@ -183,6 +184,7 @@ int main(int argc,char** argv) {
             }catch(const std::exception& e){std::cerr<<"IO "<<e.what()<<'\n';trip.store(true);}
             __atomic_store_n(&bridge->stop,1ULL,__ATOMIC_RELEASE);done.store(true);
         });
+        Time source_protection_service=0;
         Time consumed=0;auto wake=initial+service_period;
         try {
             while(!done.load() && wake<initial+diagnostic_horizon) {
@@ -224,6 +226,10 @@ int main(int argc,char** argv) {
                 }
                 if(profile_path)path.read_end=WallExecutionWatch::now();
                 now=WallExecutionWatch::now();
+                if (protect_source && !source_protection_service && rendered_boxes.source_fault_ns()) {
+                    source_protection_service=now;
+                    rig.protect("physical scene source transport lost");
+                }
                 auto r=rig.service(now,receipt);
                 if(profile_path){path.service_begin=now;path.service_end=WallExecutionWatch::now();}
                 if(r.failed){m7_native::wall_trip(&bridge->signal);if(failure.empty())failure=r.reason;}
@@ -276,6 +282,13 @@ int main(int argc,char** argv) {
             if(!path)throw std::runtime_error("state path trace write");
         }
         rendered_boxes.write(argv[2]);
+        if (protect_source) {
+            std::ofstream out(std::string(argv[2])+"-source-protection.json");
+            out << "{\"source_fault_ns\":" << rendered_boxes.source_fault_ns()
+                << ",\"protection_service_ns\":" << source_protection_service << "}\n";
+            out.close();
+            if (!out) throw std::runtime_error("source loss trace write");
+        }
         if (wake_profile) wake_trace.write(argv[2], page_errors);
         std::ofstream meta(std::string(argv[2])+".json");meta<<"{\"first_fault\":\""<<failure<<"\",\"initial\":"<<initial<<",\"diagnostic_horizon_ns\":"<<diagnostic_horizon<<",\"hv_dependency_ns\":"<<hv_dependency<<",\"service_period_ns\":"<<service_period<<",\"owner\":";
         owner_info.write_json(meta);meta<<",\"io\":";io_info.write_json(meta);meta<<"}\n";
