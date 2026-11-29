@@ -20,7 +20,7 @@
 class RenderBoxTrace {
     static constexpr std::size_t capacity = 512;
     struct Row {
-        std::uint64_t poll, received, source_received;
+        std::uint64_t poll, received, source_received, visual_received;
         std::size_t size;
         const char* outcome;
         std::array<unsigned char, 4608> bytes;
@@ -28,7 +28,13 @@ class RenderBoxTrace {
     int fd_ = -1;
     std::vector<Row> rows_;
     std::size_t used_ = 0;
-    bool failed_ = false;
+    bool failed_ = false, box_closed_ = false;
+    struct Release {
+        std::uint64_t sequence, begin, end, state_poll, frame;
+        bool armed;
+        const char* outcome;
+    };
+    std::vector<Release> releases_;
     std::array<unsigned char,140> identity_{};
     std::uint64_t last_frame_ = 0;
 
@@ -40,6 +46,10 @@ class RenderBoxTrace {
     };
     std::array<Source,16> sources_{};
     std::size_t cursor_ = 0;
+    bool visual_enabled_ = false;
+    std::array<Source,8> visuals_{};
+    std::size_t visual_cursor_ = 0;
+    std::uint64_t last_visual_frame_ = 0;
     int source_fd_ = -1;
     bool source_closed_ = false;
     std::uint64_t last_source_frame_ = 0;
@@ -55,6 +65,21 @@ class RenderBoxTrace {
         std::memcpy(&begin,source.bytes.data()+36,8);
         std::memcpy(&end,source.bytes.data()+44,8);
         source.received = now();
+        if (visual_enabled_ && n == static_cast<ssize_t>(source.bytes.size()) &&
+            !std::memcmp(source.bytes.data(),"VSW1",4)) {
+            std::uint64_t renderer_frame;
+            std::memcpy(&renderer_frame,source.bytes.data()+28,8);
+            if (std::memcmp(source.bytes.data()+4,identity_.data()+4,16) || !frame ||
+                renderer_frame <= last_visual_frame_ || !begin || !end || end > source.received) {
+                source_closed_ = true;
+                failed_ = true;
+                return;
+            }
+            last_visual_frame_ = renderer_frame;
+            visuals_[visual_cursor_] = source;
+            visual_cursor_ = (visual_cursor_ + 1) % visuals_.size();
+            return;
+        }
         if (n != static_cast<ssize_t>(source.bytes.size()) ||
             std::memcmp(source.bytes.data(),"PSW1",4) ||
             std::memcmp(source.bytes.data()+4,identity_.data()+4,16) ||
@@ -78,6 +103,17 @@ class RenderBoxTrace {
         return 0;
     }
 
+    std::uint64_t matched_visual(const Row& row) const {
+        if (!row.source_received || !visual_enabled_) return 0;
+        for (const auto& visual : visuals_) {
+            const auto* witness = visual.bytes.data();
+            if (visual.received && !std::memcmp(witness+20,row.bytes.data()+172,8) &&
+                !std::memcmp(witness+28,row.bytes.data()+188,16) &&
+                !std::memcmp(witness+52,row.bytes.data()+100,32)) return visual.received;
+        }
+        return 0;
+    }
+
     // RBX1 is little endian. Read unaligned packed fields via memcpy.
     template<class T> static T field(const Row& row, std::size_t offset) {
         static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "RBX1 Host trace byte order");
@@ -87,7 +123,7 @@ class RenderBoxTrace {
     }
     const char* classify(const Row& row, const stratadrive::central::PerceptionIpcView& state) {
         constexpr std::size_t header = 238, box = 41;
-        constexpr std::uint64_t lifetime = 100000000;
+
         if (row.size < header || std::memcmp(row.bytes.data(), identity_.data(), 100) ||
             std::memcmp(row.bytes.data()+132, identity_.data()+100, 40)) return "session_or_header";
         const auto count = field<std::uint16_t>(row,236);
@@ -109,6 +145,12 @@ class RenderBoxTrace {
         if (!physical || !source || !renderer_source || !acquired || frame<=last_frame_ ||
             acquired>end || end>callback || callback>boxes || boxes>now) return "frame_or_clock";
         last_frame_=frame;
+        return timing(state,physical,source,acquired,callback,now);
+    }
+    static const char* timing(const stratadrive::central::PerceptionIpcView& state,
+            std::uint64_t physical, std::uint64_t source, std::uint64_t acquired,
+            std::uint64_t callback, std::uint64_t now) {
+        constexpr std::uint64_t lifetime = 100000000;
         if (!state.initialized || state.state_fault || state.disconnected) return "native_session_unavailable";
         if (!state.wall_enable_ns || state.wall_enable_ns>state.state_received_wall_ns ||
             state.state_received_wall_ns>now) return "state_wall_clock";
@@ -122,7 +164,7 @@ class RenderBoxTrace {
     }
 
 public:
-    explicit RenderBoxTrace(const char* descriptor, const char* source_descriptor = nullptr) {
+    explicit RenderBoxTrace(const char* descriptor, const char* source_descriptor = nullptr, bool visual = false) : visual_enabled_(visual) {
         if (source_descriptor && !descriptor) throw std::runtime_error("source requires render trace");
         if (!descriptor) return;
         const std::string text(descriptor);
@@ -150,6 +192,7 @@ public:
                 throw std::runtime_error("physical source descriptor");
         }
         rows_.resize(capacity + 1);
+        if (visual_enabled_) releases_.reserve(1751);
     }
     ~RenderBoxTrace() { if (fd_ >= 0) close(fd_); if (source_fd_ >= 0) close(source_fd_); }
 
@@ -159,7 +202,7 @@ public:
         auto& row = rows_[used_];
         const auto n = recv(fd_, row.bytes.data(), row.bytes.size(), MSG_DONTWAIT | MSG_TRUNC);
         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return;
-        if (n == 0) return;
+        if (n == 0) {box_closed_ = true; return;}
         if (n < 0 || static_cast<std::size_t>(n) > row.bytes.size() || used_ == capacity) {
             failed_ = true;
             return;
@@ -168,18 +211,51 @@ public:
         row.poll = state.observed_wall_ns;
         row.size = static_cast<std::size_t>(n);
         row.source_received = matched_source(row);
+        row.visual_received = matched_visual(row);
         row.outcome = classify(row, state);
         if (source_fd_ >= 0 && !row.source_received && std::strcmp(row.outcome,"time_eligible")==0)
             row.outcome = "physical_source_unverified";
         ++used_;
     }
+    // Called only when the existing control release counter advanced. Observe
+    // the preceding IPC read and require the packet to survive the whole service.
+    void release(std::uint64_t sequence, std::uint64_t begin, std::uint64_t end, bool armed,
+                 const stratadrive::central::PerceptionIpcView* state) {
+        if (!visual_enabled_) return;
+        if (releases_.size() == releases_.capacity()) {failed_ = true; return;}
+        Release r{sequence,begin,end,state ? state->observed_wall_ns : 0,0,armed,"no_packet"};
+        if (used_) {
+            const auto& box=rows_[used_-1];
+            if (box.size >= 238) r.frame=field<std::uint64_t>(box,188);
+            r.outcome=box.outcome;
+            if (failed_ || source_closed_ || box_closed_) r.outcome="transport_unavailable";
+            else if (std::strcmp(box.outcome,"time_eligible")==0) {
+                if (!box.visual_received) r.outcome="visual_unverified";
+                else if (!state || state->observed_wall_ns>begin || box.received>begin || end<begin)
+                    r.outcome="release_order";
+                else r.outcome=timing(*state,field<std::uint64_t>(box,172),field<std::uint64_t>(box,180),
+                                      field<std::uint64_t>(box,204),field<std::uint64_t>(box,220),end);
+            }
+        }
+        releases_.push_back(r);
+    }
     void write(const std::string& prefix) const {
         if (fd_ < 0) return;
+        if (visual_enabled_) {
+            std::ofstream stream(prefix + "-render-releases.csv");
+            stream << "sequence,service_begin_ns,checked_ns,state_poll_ns,renderer_frame,armed,outcome\n";
+            for (const auto& r : releases_)
+                stream << r.sequence << ',' << r.begin << ',' << r.end << ',' << r.state_poll << ','
+                       << r.frame << ',' << r.armed << ',' << r.outcome << '\n';
+            stream.close();
+            if (!stream) throw std::runtime_error("incomplete controller release trace");
+        }
         std::ofstream out(prefix + "-render-boxes.jsonl");
         for (std::size_t i=0; i<used_; ++i) {
             const auto& row = rows_[i];
             out << "{\"poll_ns\":" << std::dec << row.poll << ",\"received_ns\":" << row.received;
             if (source_fd_ >= 0) out << ",\"source_received_ns\":" << row.source_received;
+            if (visual_enabled_) out << ",\"visual_received_ns\":" << row.visual_received;
             out << ",\"outcome\":\"" << row.outcome << "\""
                 << ",\"packet_hex\":\"" << std::hex << std::setfill('0');
             for (std::size_t j=0; j<row.size; ++j) out << std::setw(2) << unsigned(row.bytes[j]);

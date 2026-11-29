@@ -69,6 +69,38 @@ def audit(run, verified):
             if scene.frame in sources or export["frame"] != scene.frame:
                 raise ValueError("duplicate or mismatched physical export")
             sources[scene.frame] = (scene, hashlib.sha256(data).hexdigest(), export)
+    visual_mode = server.get("visual_witness", False)
+    comparisons = {}
+    if visual_mode:
+        from visual_witness_v1 import compare
+        from m10_audit_wall_visual_samples import original_visuals
+        events = read("events.json")
+        stopped = read("result.json")["native_stopped_ns"]
+        retained = {e["arguments"]["index"]: e["response"]["record"] for e in events if e["op"]=="wall_visual_record"}
+        for e in events:
+            if e["op"] == "wall_visual_record_live" and (not e["response"]["ok"] or e["wall_ns"] > stopped
+                    or retained[e["arguments"]["index"]] != e["response"]["record"]):
+                raise ValueError("live and retained immutable visual records differ")
+        originals = {int(e["response"]["receipt"]["frame"]): sample
+                     for e, sample in original_visuals(events, True, stopped) if sample is not None}
+        source_report = read("paired/source.json")
+        comparisons = indexed(source_report["live_visual_comparisons"], "renderer_frame")
+        observed = {int(x["frame"]): x for x in r["visual_samples"]}
+        ticks = indexed(r["ticks"], "renderer_frame")
+        clones = {x["source_actor_id"]: x["clone_actor_id"] for x in r["clones"]}
+        kinds = {x["id"]: x["blueprint"] for x in read("paired/catalog.json")["catalog"]["actors"]}
+        for frame, attestation in comparisons.items():
+            tick, sample = ticks[frame], observed[frame]
+            physical = tick["physical_frame"]
+            if (attestation["physical_frame"] != physical or attestation["scene_sha256"] != tick["scene_sha256"]
+                    or attestation["renderer_source_ns"] != tick["renderer_source_ns"]
+                    or sample["transport"] != "sent" or not int(sample["acquired_end_ns"]) <= attestation["compared_ns"]):
+                raise ValueError("live comparison does not designate original held renderer frame")
+            if attestation["outcome"] != "missing_source":
+                if compare(originals[physical], sample, clones, kinds) != attestation["outcome"]:
+                    raise ValueError("live visual verdict disagrees with original independent observations")
+            if attestation["sent"] and attestation["outcome"] != "matched":
+                raise ValueError("uncorroborated live visual message")
     received = []
     last_poll = last_frame = 0
     with (cap / "native-render-boxes.jsonl").open() as stream:
@@ -104,6 +136,14 @@ def audit(run, verified):
                     raise ValueError("native witness disagrees with original physical export")
             elif witness_mode and expected == "time_eligible":
                 expected = "physical_source_unverified"
+            visual_ns = event.get("visual_received_ns")
+            if visual_mode != (visual_ns is not None):
+                raise ValueError("undeclared or missing visual witness field")
+            if visual_ns:
+                match = comparisons[f]
+                if (not witness_ns or f not in eligible_samples or not match["sent"]
+                        or not match["compared_ns"] <= visual_ns <= now):
+                    raise ValueError("native visual match lacks earlier source verification")
             if event["outcome"] != expected:
                 raise ValueError(
                     "native typed detection verdict differs from independent replay"
@@ -117,6 +157,7 @@ def audit(run, verified):
                     detections=len(row["detections"]),
                     poll_ns=poll,
                     received_ns=now,
+                    **({"visual_received_ns": visual_ns} if visual_mode else {}),
                     **({"source_received_ns": witness_ns} if witness_mode else {}),
                     timing=outcome,
                     acquisition_to_boxes_ns=row["end_ns"]
@@ -135,6 +176,11 @@ def audit(run, verified):
         **(dict(source_verified=sum(bool(v["source_received_ns"]) for v in live),
                 source_verified_timely=len(timely),
                 poll_period_ns=server["perception_poll_period_ns"]) if witness_mode else {}),
+        **(dict(live_visual_verdicts=dict(Counter(v["outcome"] for v in comparisons.values())),
+                native_visual_matches=sum(bool(v["visual_received_ns"]) for v in live),
+                native_visual_timely=sum(bool(v["visual_received_ns"]) for v in timely),
+                native_visual_timely_nonempty=sum(bool(v["visual_received_ns"]) and v["detections"] > 0 for v in timely))
+            if visual_mode else {}),
         completed=len(r["inference"]),
         sender=dict(dispositions),
         received=len(received),

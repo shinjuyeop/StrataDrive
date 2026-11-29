@@ -63,6 +63,8 @@ class PairedCapture:
         self.args,self.world=args,world
         self.bounds=limits(getattr(args,'endurance_seconds',0))
         self.root=args.output/'paired';self.root.mkdir()
+        self.visual_receiver = None
+        self.original_visuals = {}
         self.box_receiver = None
         self.witness_sender = self.witness_receiver = None
         self.lock=threading.Lock();self.stopping=False;self.process=None;self.publisher=None;self.tick_id=None
@@ -112,12 +114,16 @@ class PairedCapture:
 
     def start(self):
         tx,rx=socket_pair();self.publisher=ScenePublisher(tx,self.binding)
-        box_sender = None
+        visual_sender = box_sender = None
         try:
             if os.environ.get('STRATADRIVE_M10_RENDER_BOX_TRACE') == '1':
                 self.box_receiver, box_sender = socket_pair()
                 if os.environ.get('STRATADRIVE_M10_SOURCE_WITNESS') == '1':
                     self.witness_sender, self.witness_receiver = socket_pair()
+                    if os.environ.get('STRATADRIVE_M10_VISUAL_WITNESS') == '1':
+                        from visual_witness_v1 import channel
+                        self.visual_receiver, visual_sender = channel()
+                        self.report['live_visual_comparisons'] = []
             command=[os.sys.executable,str(Path(__file__).with_name('carla_paired_renderer_v1.py')),
                 '--catalog',str(self.root/'catalog.json'),'--socket-fd',str(rx.fileno()),
                 '--server-pidfd',str(self.renderer_fd),
@@ -129,11 +135,16 @@ class PairedCapture:
             if box_sender is not None:
                 command += ['--render-box-trace-fd', str(box_sender.fileno())]
                 descriptors.append(box_sender.fileno())
+            if visual_sender is not None:
+                command += ['--visual-observation-fd', str(visual_sender.fileno())]
+                descriptors.append(visual_sender.fileno())
             self.log=(self.root/'renderer-client.log').open('w')
             env=dict(os.environ);env.pop('STRATADRIVE_M7_OWNER_KEY',None)
             self.process=subprocess.Popen(placed_command('pipeline',command),pass_fds=descriptors,stdout=self.log,stderr=subprocess.STDOUT,env=env)
         finally:
             rx.close()
+            if visual_sender is not None:
+                visual_sender.close()
             if box_sender is not None:
                 box_sender.close()
         deadline=time.monotonic()+90
@@ -146,6 +157,11 @@ class PairedCapture:
             from render_box_packet import session_bytes
             ready = json.loads((self.root/'renderer/ready.json').read_bytes())
             ready['camera_id'] = ready['camera']
+            if self.visual_receiver is not None:
+                self.clone_ids = {int(k): v for k, v in ready['clone_ids'].items()}
+                self.kinds = {a['id']: a['blueprint'] for a in self.catalog['actors']}
+                if self.clone_ids.keys() != self.kinds.keys() or len(set(self.clone_ids.values())) != 3:
+                    raise ValueError('visual clone inventory')
             trusted = json.loads((self.root/'catalog.json').read_bytes())['binding']
             self.box_identity = session_bytes(trusted, ready, bytes.fromhex(os.environ['STRATADRIVE_M10_RENDER_BOX_MODEL']))
         self.tick_id=self.world.on_tick(self.observed)
@@ -186,6 +202,8 @@ class PairedCapture:
                 signal.pidfd_send_signal(self.renderer_fd,signal.SIGKILL if crash else signal.SIGINT);self.exited=True
                 self.report['events'].append(dict(action='SIGKILL' if crash else 'SIGINT',wall_ns=now,physical_intervals=count))
                 self.save_events()
+        if self.visual_receiver is not None:
+            self.compare_visual()
         if now-self.last_poll<self.poll_period_ns:return
         self.last_poll=now
         params = {"actors": list(self.binding.actor_ids)} if self.visual_reference else {}
@@ -222,14 +240,63 @@ class PairedCapture:
             self.report['exports'].append(dict(frame=scene.frame,source_ns=scene.source_ns,
                 acquired_begin_ns=scene.acquired_begin_ns,acquired_end_ns=scene.acquired_end_ns,
                 offered_wall_ns=at,offered=offered,packet_hex=encoded.hex(),**disposition))
+            ref = response.get('visual_reference')
+            if self.visual_receiver is not None and offered and ref is not None:
+                # Export the small scene first. The renderer can expose it while
+                # the observer reads this immutable record from the physical server.
+                read = rpc('wall_visual_record_live', index=ref['index'])
+                record = read['record']
+                visual = record['visual']
+                if (not read['ok'] or record['reference'] != ref or int(ref['frame']) != scene.frame
+                        or ref['ticket'] != receipt['ticket'] or ref['begin_ns'] != visual['begin_ns']
+                        or ref['end_ns'] != visual['end_ns']
+                        or not scene.wheels.end_ns <= int(visual['begin_ns']) <= int(visual['end_ns']) <= end):
+                    raise ValueError('physical inspection receipt bracket')
+                if len(self.original_visuals) >= 8:
+                    del self.original_visuals[next(iter(self.original_visuals))]
+                self.original_visuals[scene.frame] = (hashlib.sha256(encoded).hexdigest(), visual)
         else:self.publisher.pump(time.monotonic_ns())
+
+    def compare_visual(self):
+        from visual_witness_v1 import MAX_BYTES, VISUAL_WIRE, compare
+        try:
+            data = self.visual_receiver.recv(MAX_BYTES + 1)
+        except BlockingIOError:
+            return
+        if not data:
+            return
+        if len(data) > MAX_BYTES:
+            raise ValueError('oversize renderer inspection')
+        row = json.loads(data)
+        physical, frame = row['physical_frame'], row['renderer_frame']
+        observed = row['observed']
+        if (frame != int(observed['frame']) or frame <= 0 or not observed['ok']
+                or round(observed['source_seconds'] * 1e9) != row['renderer_source_ns']
+                or not 0 < int(observed['acquired_begin_ns']) <= int(observed['acquired_end_ns']) <= time.monotonic_ns()):
+            raise ValueError('renderer inspection identity or clock')
+        original = self.original_visuals.pop(physical, None)
+        outcome = 'missing_source'
+        if original is not None and original[0] == row['scene_sha256']:
+            outcome = compare(original[1], observed, self.clone_ids, self.kinds)
+        end = time.monotonic_ns()
+        sent = False
+        if outcome == 'matched':
+            wire = VISUAL_WIRE.pack(b'VSW1', self.binding.run, physical, frame, row['renderer_source_ns'],
+                                    end, bytes.fromhex(original[0]))
+            try:
+                sent = self.witness_sender.send(wire) == len(wire)
+            except (BlockingIOError, BrokenPipeError, ConnectionResetError):
+                pass
+        self.report['live_visual_comparisons'].append(dict(physical_frame=physical, renderer_frame=frame,
+                renderer_source_ns=row['renderer_source_ns'], scene_sha256=row['scene_sha256'],
+                compared_ns=end, outcome=outcome, sent=sent))
 
     def save_events(self):
         path=self.root/'control.tmp'
         path.write_text(json.dumps(self.report['events'])+'\n');path.replace(self.root/'control.json')
 
     def stop(self):
-        for sock in (self.witness_sender, self.witness_receiver):
+        for sock in (self.witness_sender, self.witness_receiver, self.visual_receiver):
             if sock is not None:
                 sock.close()
         if self.box_receiver is not None:

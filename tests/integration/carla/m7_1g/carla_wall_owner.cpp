@@ -81,7 +81,8 @@ void emit(const Report& r,bool ready,const m7_native::Output& out,const std::str
 int main(int argc,char** argv) {
     try {
         const char* source_fd = nullptr;
-        if (argc >= 3 && std::string(argv[argc-2]) == "--physical-source-fd") {
+        const bool visual_source = argc >= 3 && std::string(argv[argc-2]) == "--visual-source-fd";
+        if (argc >= 3 && (visual_source || std::string(argv[argc-2]) == "--physical-source-fd")) {
             source_fd = argv[argc-1];
             argc -= 2;
         }
@@ -105,7 +106,7 @@ int main(int argc,char** argv) {
             if((endurance!=30 && endurance!=300) || model_step!=5*ms)throw std::runtime_error("endurance profile");
         }
         if (render_fd && endurance != 30) throw std::runtime_error("render box trace requires 30s paired Host");
-        RenderBoxTrace rendered_boxes(render_fd, source_fd);
+        RenderBoxTrace rendered_boxes(render_fd, source_fd, visual_source);
         const Time perception_period = (source_fd ? 5 : 20) * ms;
         const Time diagnostic_horizon=(endurance?endurance+5:19)*1000*ms;
         const auto service=wall_service_options(argc,argv,endurance);
@@ -163,6 +164,7 @@ int main(int argc,char** argv) {
         if (wake_profile) page_errors = {populate_trace(rows), populate_trace(path_rows),
                                           populate_trace(perception_rows), wake_trace.populate()};
         std::optional<central::PerceptionIpcView> perception_latest;
+        std::size_t controller_releases=0;
         Time next_perception=0;bool perception_root_error=false;
         simulation::runtime_support::ThreadInfo owner_info,io_info;owner_info.capture();
         simulation::runtime_support::sleep_until(initial);
@@ -226,6 +228,11 @@ int main(int argc,char** argv) {
                 if(profile_path){path.service_begin=now;path.service_end=WallExecutionWatch::now();}
                 if(r.failed){m7_native::wall_trip(&bridge->signal);if(failure.empty())failure=r.reason;}
                 const auto& n=r.native;const auto in=proof(n);
+                if (visual_source && n.controller_releases != controller_releases) {
+                    rendered_boxes.release(n.controller_releases,now,WallExecutionWatch::now(),n.armed,
+                                           perception_latest ? &*perception_latest : nullptr);
+                    controller_releases=n.controller_releases;
+                }
                 if(perception && now>=next_perception) {
                     if(in.enable && !perception->observe_native_init(42,in.enable))perception_root_error=true;
                     const auto poll_begin=WallExecutionWatch::now();

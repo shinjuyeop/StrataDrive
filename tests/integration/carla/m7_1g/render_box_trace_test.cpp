@@ -69,7 +69,7 @@ TEST(RenderBoxTrace, RequiresOriginalFrameClocksAndDigestFromIndependentSource) 
     ASSERT_EQ(socketpair(AF_UNIX,SOCK_SEQPACKET,0,boxes),0);
     ASSERT_EQ(socketpair(AF_UNIX,SOCK_SEQPACKET,0,witnesses),0);
     const std::string descriptor=std::to_string(boxes[0])+":52425831"+std::string(272,'0');
-    RenderBoxTrace receiver(descriptor.c_str(),std::to_string(witnesses[0]).c_str());
+    RenderBoxTrace receiver(descriptor.c_str(),std::to_string(witnesses[0]).c_str(),true);
     stratadrive::central::PerceptionIpcView state;
     state.initialized=true; state.wall_enable_ns=1; state.state_received_wall_ns=100;
     state.source_enable_ns=1; state.state_source_ns=90; state.state_frame=80;
@@ -88,6 +88,21 @@ TEST(RenderBoxTrace, RequiresOriginalFrameClocksAndDigestFromIndependentSource) 
         deliver();
         box[offset] ^= 1;
     }
+    // Same source, two renderer exposures. Visual proof designates only one.
+    auto visual=source;
+    std::memcpy(visual.data(),"VSW1",4);
+    put(visual,28,frame+1);
+    put(visual,36,std::uint64_t{10});
+    put(visual,44,std::uint64_t{100});
+    ASSERT_EQ(send(witnesses[1],visual.data(),visual.size(),0),static_cast<ssize_t>(visual.size()));
+    deliver();
+    receiver.release(1,108,109,true,&state);
+    state.state_received_wall_ns=100000020;
+    state.observed_wall_ns=100000020;
+    receiver.release(2,100000038,100000039,true,&state);
+    receiver.release(3,100000039,100000040,true,&state);
+    state.state_received_wall_ns=100;
+    deliver();
     close(witnesses[1]);
     deliver(); // Even a matching old record cannot survive a source disconnect.
     close(boxes[1]);
@@ -96,10 +111,19 @@ TEST(RenderBoxTrace, RequiresOriginalFrameClocksAndDigestFromIndependentSource) 
     const auto prefix=std::string(dir)+"/native";
     receiver.write(prefix);
     std::ifstream in(prefix+"-render-boxes.jsonl");
-    for (unsigned i=0;i<8;++i) {
+    std::ifstream releases(prefix+"-render-releases.csv");
+    std::string line;
+    ASSERT_TRUE(static_cast<bool>(std::getline(releases,line))); // header
+    for (const std::string expected : {"time_eligible","time_eligible","scene_wall_expired"}) {
+        ASSERT_TRUE(static_cast<bool>(std::getline(releases,line)));
+        EXPECT_EQ(line.substr(line.rfind(',')+1),expected);
+    }
+    for (unsigned i=0;i<10;++i) {
         std::string line;
         ASSERT_TRUE(static_cast<bool>(std::getline(in,line)));
-        const auto expected=i==1 ? "time_eligible" : "physical_source_unverified";
+        const auto visual_field = i==7 ? "\"visual_received_ns\":108," : "\"visual_received_ns\":0,";
+        EXPECT_NE(line.find(visual_field),std::string::npos);
+        const auto expected=(i==1 || i==7 || i==8) ? "time_eligible" : "physical_source_unverified";
         EXPECT_NE(line.find(std::string("\"outcome\":\"")+expected+"\""),std::string::npos);
     }
     EXPECT_EQ(in.peek(),EOF);

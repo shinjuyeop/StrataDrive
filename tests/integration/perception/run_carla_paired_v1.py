@@ -205,6 +205,14 @@ def main(a):
             common['STRATADRIVE_M10_VISUAL_INSPECT_KEY'] = secrets.token_hex(32)
             report['wall_wheel_observation'] = True
         visual_samples = wall_wheels and json.loads(a.endurance_build.read_text()).get("wall_scene_samples", False)
+        visual_witness = getattr(a, "visual_witness", False)
+        if ("STRATADRIVE_M10_VISUAL_WITNESS" in common or
+                (visual_witness and (not witness or not visual_samples or
+                                      not json.loads(a.endurance_build.read_text()).get("deferred_wall_samples")))):
+            raise ValueError("live visual witness requires receipt-bound deferred samples and source transport")
+        if visual_witness:
+            common["STRATADRIVE_M10_VISUAL_WITNESS"] = "1"
+            report["visual_witness"] = True
         if visual_samples:
             common["STRATADRIVE_M10_WALL_SCENE_SAMPLES"] = "1"
             report["wall_scene_samples"] = True
@@ -444,6 +452,7 @@ if __name__=='__main__':
     p.add_argument('--fitted-views',action='store_true')
     p.add_argument('--reuse-view-outputs',action='store_true')
     p.add_argument('--skip-spectator-draw',action='store_true')
+    p.add_argument('--visual-witness',action='store_true')
     p.add_argument('--source-witness',action='store_true')
     p.add_argument('--render-box-trace',action='store_true')
     p.add_argument('--edge-consensus', action='store_true')

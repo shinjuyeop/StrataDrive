@@ -82,7 +82,7 @@ def main():
     capture=Capture(a)
     c=carla.Client('127.0.0.1',2200);c.set_timeout(10)
     def rpc(op,**kw):
-        request=dict(op=op,**kw,owner_key=os.environ['STRATADRIVE_M7_OWNER_KEY'])
+        request=dict(op='wall_visual_record' if op == 'wall_visual_record_live' else op,**kw,owner_key=os.environ['STRATADRIVE_M7_OWNER_KEY'])
         if op not in ('bind','describe'):request.update(session=session,run=run)
         begin = time.monotonic_ns()
         wire = c.m7_nodrive(json.dumps(request))
@@ -95,7 +95,7 @@ def main():
                 original_visual_responses[len(events)] = wire
                 del value['visual_sample']
             event = {'op':op,'begin_ns':begin,'wall_ns':time.monotonic_ns(),'response':value}
-            if op == 'wall_visual_record':
+            if op in ('wall_visual_record','wall_visual_record_live'):
                 event['arguments'] = kw
             events.append(event)
         return value
@@ -166,7 +166,8 @@ def main():
             command += ['--render-box-trace-fd', f'{paired.box_receiver.fileno()}:{paired.box_identity.hex()}']
         if paired and paired.witness_receiver is not None:
             descriptors.append(paired.witness_receiver.fileno())
-            command += ['--physical-source-fd', str(paired.witness_receiver.fileno())]
+            flag = '--visual-source-fd' if paired.visual_receiver is not None else '--physical-source-fd'
+            command += [flag, str(paired.witness_receiver.fileno())]
         process=subprocess.Popen(placed_command('native',command),
             pass_fds=descriptors, stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
         if paired and paired.box_receiver is not None:

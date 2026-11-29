@@ -184,6 +184,10 @@ def main(a):
     report=dict(schema='m10-paired-renderer-v1',status='FAIL',condition=a.condition,
         mapped=[],ticks=[],raw=[],preparation=[],inference=[],errors=[],cleanup_errors=[],
         complete_visual_scene=False,perception_publications=0,endurance_seconds=a.endurance_seconds)
+    visual_socket = socket.socket(fileno=a.visual_observation_fd) if a.visual_observation_fd is not None else None
+    if visual_socket is not None:
+        from visual_witness_v1 import send_inspection
+        visual_socket.setblocking(False)
     client=carla.Client('127.0.0.1',a.port);client.set_timeout(2)
     world=sensor=history=inference=None;clones={};records=deque();consumed=0
     recorder=ShardRecorder(a.output,bounds['camera_frames'],bounds['stored_bytes'],encoding='bgra' if raw_recording else 'zstd1',release_cache=os.environ.get('STRATADRIVE_M10_RELEASE_RECORDING_CACHE')=='1') if a.endurance_seconds else MemoryRecorder(a.output/'spill',96)
@@ -278,6 +282,8 @@ def main(a):
         if a.render_box_trace_fd is not None:
             ready["instance"] = report["session"]["instance"]
             ready["calibration_sha256"] = report["session"]["calibration_sha256"]
+        if visual_socket is not None:
+            ready["clone_ids"] = {actor: clone.id for actor, clone in clones.items()}
         ready_path = a.output / 'ready.tmp'
         ready_path.write_text(json.dumps(ready)+'\n')
         ready_path.replace(a.output / 'ready.json')
@@ -311,6 +317,7 @@ def main(a):
                 if (wheel_read.get("ok") is not True or int(wheel_read["frame"]) != frame
                         or round(wheel_read["source_seconds"]*1e9) != round(snapshot.timestamp.elapsed_seconds*1e9)):
                     raise ValueError("renderer wheel readback frame mismatch")
+            observed = None
             if reference and scene.frame % 400 < 24:
                 observed = inspect_actors(client, sorted(clone.id for clone in clones.values()), frame)
                 if round(observed["source_seconds"] * 1e9) != round(snapshot.timestamp.elapsed_seconds * 1e9):
@@ -324,6 +331,8 @@ def main(a):
             camera_error=max(abs(expected_camera[i][j]-camera_matrix[i][j]) for i in range(4) for j in range(4))
             if camera_error>1e-4:raise ValueError('same-frame camera calibration readback')
             association=RenderAssociation(session,scene,frame,round(snapshot.timestamp.elapsed_seconds*1e9),begin,end,start,finish)
+            if visual_socket is not None and observed is not None:
+                observed["transport"] = send_inspection(visual_socket, association, observed)
             history.record(association)
             if wall_wheels:
                 report.setdefault("wheel_readbacks", []).append(wheel_read)
@@ -341,6 +350,8 @@ def main(a):
     finally:
         report['cleanup_begin_ns']=time.monotonic_ns()
         dead=observed_process_exit(a.server_pidfd) if a.condition=='stall-crash' else None
+        if visual_socket is not None:
+            visual_socket.close()
         consumer.close()
         if inference:
             try:inference.stop()
@@ -389,6 +400,7 @@ def main(a):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--catalog',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
     p.add_argument('--socket-fd',type=int,required=True);p.add_argument('--port',type=int,choices=(2300,),required=True)
+    p.add_argument('--visual-observation-fd', type=int)
     p.add_argument('--render-box-trace-fd', type=int)
     p.add_argument('--server-pidfd',type=int,required=True)
     p.add_argument('--endurance-seconds',type=int,choices=(0,30,300),default=0)
