@@ -16,13 +16,13 @@
 | M7 | **시뮬레이션 시간 기능 통합 CLOSED / 실제 wall 실시간 수용 별도 OPEN** | [7개 실제 실행·독립 감사](test-plan/evidence/m7_carla_integrated/simulation-time/README.md) · [ADR-0065](archive/design-decisions.md#adr-0065) |
 | M8 | **제어기·고정 fixture 기능 SIL 범위 CLOSED / 전체 Reference·wall·Target 별도 OPEN** | [종료 검토](archive/milestone-reviews.md#m8) · [마감 무결성](test-plan/evidence/m8_closeout/README.md) |
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
-| M10 | **30초·5분 동시 실행 및 6개 클래스 품질 PASS · 보행자 정상 정지 요청 실수용 · 전체 OPEN** | [보행자 정지 요청과 같은 차량 재가입](test-plan/evidence/m10_witnessed_stop_v1/README.md) · [실제 제어 시점·주행 중 단절](test-plan/evidence/m10_source_witness_v1/README.md) · [6개 영역 배치와 동시 실행](test-plan/evidence/m10_quality_pipeline_v4/README.md) |
+| M10 | **30초·5분 동시 실행 및 6개 클래스 품질 PASS · 보행자 정지 요청 실수용·동일 차량 재가입 확인 · 정상 제동 출력 OPEN** | [보행자 정지 요청과 같은 차량 재가입](test-plan/evidence/m10_witnessed_stop_v1/README.md) · [실제 제어 시점·주행 중 단절](test-plan/evidence/m10_source_witness_v1/README.md) · [6개 영역 배치와 동시 실행](test-plan/evidence/m10_quality_pipeline_v4/README.md) |
 | M11 | 상태 속도 제안·BMS 가용력·native 보호 연결; temporal learned planner·metric world model NOT RUN | [제안 계약](interfaces/supervised-speed-proposal.md) · [로드맵](roadmap.md) |
 | M12–M13 | PLANNED / NOT RUN | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
 
-2560×1536·10Hz 목표 Host SIL에서 원본 장면과 일치한 보행자 검출을 실제 주행 제어기가 정상 정지 요청으로 수용했다. 두 번째 시험의 수용 시각은 원본 취득 후 91.844ms였다. 입력 만료 후 보호를 선택했고 0.644초 뒤 정지했다. 같은 차량의 상위 세션에서 전원 초기화가 막힌 실행도 원본 서비스 5,920회로 재현했다. [실행별 판정과 물리 반응](test-plan/evidence/m10_witnessed_stop_v1/README.md)
+2560×1536·10Hz 목표 Host SIL에서 같은 차량의 주행 제어기가 보행자 정지 요청을 두 세션에서 수용했다. 05 시험의 취득 후 수용 확인 시각은 91.938ms와 96.413ms였다. 첫 입력이 만료돼 정지한 뒤 같은 actor·물리 세대에서 8개 ACK로 새 전역 INIT를 마쳤고, 정상 구동 토크 135Nm와 속도 0.0508m/s를 기록한 뒤 새 보행자 결과를 수용했다. 두 정지는 보호 제동으로 확인했다. 두 세션 모두 원본 기한 안에 해당 정상 정지 명령에서 유래한 물리 Actual은 0건이었다. 30초 물리 6,000구간과 native 서비스 60,004회를 정확히 재생했다. [양쪽 세션의 수용과 반응](test-plan/evidence/m10_witnessed_stop_v1/trial-05/response.json) · [등록 조건과 실패 이력](test-plan/evidence/m10_witnessed_stop_v1/README.md)
 
 기준 커밋 `3c960318`에서는 2K 영상의 보행자 검출 결과를 5ms마다 읽고 원래 물리 장면과 대조했다. 30초 동안 기한 내 도착한 결과는 261건이었다. 상세 장면 대조를 추가한 별도 실행에서는 260건이 제때 도착했고, 실제 20ms 제어 주기 4회에서 원래 장면·골격·재질·등화가 일치하고 100ms 기한도 남아 있었다. 정상 주행 제어 입력으로 수용한 결과는 0건이다. 주행 중 원본 확인 채널을 끊은 실행에서는 2.16ms 후 실제 제어기가 보호를 선택하고 0.97초 후 차량이 정지했다. [실제 수신과 제어 주기](test-plan/evidence/m10_source_witness_v1/README.md) · [보호 시험](test-plan/evidence/m10_source_witness_v1/source-loss/protection.json)
 
@@ -90,7 +90,7 @@ D-FINE-M960 CUDA, 카메라 목표 10Hz·렌더러 조회 20Hz·MaxFPS60을 사�
 
 개발·보류 준비는 각 99장 통과했다. 개발 평가 81장에서 D-FINE-M960은 정밀도 82.69%,
 재현율 59.93%로 절대 기준 85%·80%에 미달했다. 배경 차량 세 대가 차량 누락 205건을 차지한다.
-이 초기 모델은 개발 단계에서 탈락했다. 정상 인지의 실시간 수용·만료·재가입 및 최종 안정성 검증이 남았다.
+이 초기 모델은 개발 단계에서 탈락했다. 후속 보행자 정지 입력의 수용·만료·재가입 결과는 위의 최신 M10 판단에 반영했다.
 [개발 점수와 비교 실험](test-plan/evidence/m10_fresh_quality_2k_v1/results.md) Jetson별 배포는 M12에서
 수행하며 현재 보드 최적화를 앞당기지 않는다. M10 종료로 표시하지 않는다.
 다른 도로에서 RGB·마스크 432쌍을 새로 수집했다. 기존 학습 전용 자료를 합쳐 D-FINE을 학습하고
@@ -156,7 +156,7 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 ## 다음 작업
 
 1. 원래 100ms 기한 안에 장면 검증과 검출 전달을 마치는 영상의 빈도를 높인다. 원본 장면 증명과 5ms 수신 경로를 사용하고, 실제 20ms 제어 시각에서 가용성을 측정한다. [실측·비용 가정별 가용성](test-plan/evidence/m10_source_witness_v1/README.md)
-2. 장면이 검증된 정상 입력으로 실제 제어 수용과 차량 반응을 기록하고, 입력 만료와 같은 차량의 전역 INIT 후 새 세션 재가입을 검증한다. 주행 중 장면 확인 채널 단절에 대한 보호·제동·정지는 실측했다. [물리·렌더링 분리 계약](interfaces/perception-render-isolation-v1.md)
+2. 원래 기한 안에 보행자 정상 정지 요청의 자식 명령과 제동 Actual이 물리 구간에 적용되는지 검증한다. 입력 수용, 만료 후 보호 정지, 같은 차량의 전역 INIT와 새 입력 수용은 확인했다. [물리·렌더링 분리 계약](interfaces/perception-render-isolation-v1.md)
 3. M11의 metric fusion/localization·temporal planner·risk·classical fallback을 정의하고, M12에서 각 Jetson의 동일 Reference 배포·측정 뒤 보드별 최적화를 검토한다.
 
 구체 산출물과 미결정 항목은 [로드맵](roadmap.md)을 따른다.
