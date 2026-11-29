@@ -18,7 +18,8 @@
 // One nonblocking observation at the existing native perception poll. No
 // packet or field from this descriptor is an input to ECU state or control.
 class RenderBoxTrace {
-    static constexpr std::size_t capacity = 512;
+    // 30 s at the maximum registered 20 Hz plus preparation/stop margin.
+    static constexpr std::size_t capacity = 30 * 20 + 64;
     struct Row {
         std::uint64_t poll, received, source_received, visual_received;
         std::size_t size;

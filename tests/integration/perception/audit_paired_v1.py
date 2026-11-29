@@ -147,6 +147,13 @@ def audit(root):
     require(server.get("skip_spectator_draw", False) == renderer.get("viewport_draw_disabled", False),
             "declared renderer viewport setting")
     require(quality==('quality_binding' in renderer),'declared renderer model identity')
+    if server.get('camera_20hz'):
+        require(server.get('visual_witness') and not server.get('raw_recording')
+                and renderer['renderer_wall_hz']==20 and renderer['camera_period_ms']==50
+                and renderer['target_camera_wall_hz']==20
+                and all(float(renderer['session']['calibration']['attributes'][k])==v
+                        for k,v in [('image_size_x',2560),('image_size_y',1536),('sensor_tick',.05)]),
+                '20 Hz target and actual 2K camera configuration')
     if quality:
         require(server.get('quality_views')==renderer['quality_binding'].get('view_indices'),'declared view schedule')
         require(server.get('fitted_views',False)==('view_verifier_sha256' in renderer['quality_binding']),'declared fitted verifier')

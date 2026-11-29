@@ -160,8 +160,15 @@ def main(a):
         if indices is not None:
             common['STRATADRIVE_M10_QUALITY_VIEWS']=json.dumps(indices)
             report['quality_views']=indices
+        fast_camera = getattr(a,'camera_20hz',False)
+        if fast_camera:
+            if not (box_trace and witness and getattr(a,'visual_witness',False)
+                    and getattr(a,'quality_shadow',False) and a.renderer_wall_hz==20
+                    and a.camera_period_ms==50 and not a.raw_recording and not a.release_recording_cache):
+                raise ValueError('20 Hz case requires the registered paired 2K camera and bounded zstd recorder')
+            report['camera_20hz'] = True
         if getattr(a,'quality_shadow',False):
-            if a.endurance_seconds!=30 or a.condition!='normal' or not a.raw_recording:
+            if a.endurance_seconds!=30 or a.condition!='normal' or not (a.raw_recording or fast_camera):
                 raise ValueError('quality shadow requires the recorded 30s normal case')
             common['STRATADRIVE_M10_QUALITY_SHADOW']='1'
             report['quality_shadow']=True
@@ -460,6 +467,7 @@ if __name__=='__main__':
     p.add_argument('--fitted-views',action='store_true')
     p.add_argument('--reuse-view-outputs',action='store_true')
     p.add_argument('--skip-spectator-draw',action='store_true')
+    p.add_argument('--camera-20hz',action='store_true')
     p.add_argument('--source-loss-protection',action='store_true')
     p.add_argument('--visual-witness',action='store_true')
     p.add_argument('--source-witness',action='store_true')
