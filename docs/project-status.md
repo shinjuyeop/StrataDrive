@@ -1,6 +1,6 @@
 # 프로젝트 상태
 
-정리 기준·최신 검증: **2026-11-29**.
+정리 기준·최신 검증: **2026-11-30**.
 이 문서가 현재 구현·수용 범위와 다음 작업의 기준이다. 실행 중인 미기록 변경은 완료로 세지 않는다.
 
 ## 단계별 현재 판정
@@ -16,11 +16,19 @@
 | M7 | **시뮬레이션 시간 기능 통합 CLOSED / 실제 wall 실시간 수용 별도 OPEN** | [7개 실제 실행·독립 감사](test-plan/evidence/m7_carla_integrated/simulation-time/README.md) · [ADR-0065](archive/design-decisions.md#adr-0065) |
 | M8 | **제어기·고정 fixture 기능 SIL 범위 CLOSED / 전체 Reference·wall·Target 별도 OPEN** | [종료 검토](archive/milestone-reviews.md#m8) · [마감 무결성](test-plan/evidence/m8_closeout/README.md) |
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
-| M10 | **30초·5분 동시 실행 및 6개 클래스 품질 PASS · 보행자 정지 요청 실수용·동일 차량 재가입 확인 · 정상 제동 출력 OPEN** | [보행자 정지 요청과 같은 차량 재가입](test-plan/evidence/m10_witnessed_stop_v1/README.md) · [실제 제어 시점·주행 중 단절](test-plan/evidence/m10_source_witness_v1/README.md) · [6개 영역 배치와 동시 실행](test-plan/evidence/m10_quality_pipeline_v4/README.md) |
+| M10 | **Host SIL 부분 완료 · 연속 정상 제동·물리 정차 OPEN** | [시간 계약과 마감 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) · [주행 중 단절](test-plan/evidence/m10_source_witness_v1/README.md) · [6개 클래스 품질](test-plan/evidence/m10_quality_pipeline_v4/README.md) |
 | M11 | 상태 속도 제안·BMS 가용력·native 보호 연결; temporal learned planner·metric world model NOT RUN | [제안 계약](interfaces/supervised-speed-proposal.md) · [로드맵](roadmap.md) |
 | M12–M13 | PLANNED / NOT RUN | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
+
+M10의 2K·10Hz Host SIL 전용 프로파일은 인지 처리 목표 100ms와 원본 장면의 최대 나이 200ms를 구분한다. 이전 실측의 동일한 127개 제어 주기를 재생했을 때 물리·시각 증명과 기한이 모두 유효한 주기는 100/150/200ms에서 각각 7/36/65회였다. 20ms 제어 주기의 새 정지 요청은 현재 차량 상태와 원본 장면 기한에 묶인다. 기존 NormalStop의 요청 나이 50ms·최대 수명 80ms와 별도 통신·감시·보호 계약을 적용한다. [시간 요구사항](requirements/timing-requirements.md) · [ADR-0127](archive/design-decisions.md#adr-0127--m10-host-sil-보행자-정지-의도와-원본-영상-기한)
+
+첫 200ms 실측은 같은 차량의 두 세션에서 각각 약 0.52m/s·0.29m 주행 후 보행자를 수용했다. 각각 요청을 4회 발행했고 두 번째 세션에서는 새 노출로도 갱신했다. 연결된 정상 명령에서 나온 Actual은 토크 300Nm·압력 0Pa에 머물렀다. 두 세션 모두 보호가 토크를 0Nm로 낮추고 압력을 1MPa로 올려 정차했다. 두 번째 실측은 첫 주행부터 유효 공급을 감시했으며 다음 노출의 결과가 직전 취득 후 243.84ms에 도착해 속도 기준을 채우기 전에 보호했다. [두 세션의 인과 감사](test-plan/evidence/m10_stop_closeout_v1/trial-01/response.json) · [시험별 결과와 원본](test-plan/evidence/m10_stop_closeout_v1/README.md)
+
+최신 후보에서 장면 취득 간격 중앙값은 100.04ms, p95는 149.98ms였다. 검출 처리 281건 중 279건이 100ms 안에 완료됐다. 실제 제어 105주기 중 77주기에서 두 장면 증명과 기한을 충족했다. 두 세션에서 직전 취득부터 다음 결과 수신까지 각각 228.85ms·219.36ms가 걸려 저속 진입 전에 보호로 전환했다. 정상 제동·정차·전원 차단·Complete와 동일 조건 재현이 미달이므로 **M10 Host SIL은 부분 완료**다. 기존 6개 클래스 품질 및 5분 측정은 해당 구성의 근거로 보존한다. [새 공급 공백 원본](test-plan/evidence/m10_stop_closeout_v1/trial-03/gaps.json) · [물리 판정](test-plan/evidence/m10_stop_closeout_v1/trial-03/physical.json)
+
+### 이전 100ms 구성과 품질·동시 실행 기록
 
 2560×1536·10Hz 목표 Host SIL에서 같은 차량의 주행 제어기가 보행자 정지 요청을 두 세션에서 수용했다. 05 시험의 취득 후 수용 확인 시각은 91.938ms와 96.413ms였다. 첫 입력이 만료돼 정지한 뒤 같은 actor·물리 세대에서 8개 ACK로 새 전역 INIT를 마쳤고, 정상 구동 토크 135Nm와 속도 0.0508m/s를 기록한 뒤 새 보행자 결과를 수용했다. 두 정지는 보호 제동으로 확인했다. 두 세션 모두 원본 기한 안에 해당 정상 정지 명령에서 유래한 물리 Actual은 0건이었다. 30초 물리 6,000구간과 native 서비스 60,004회를 정확히 재생했다. [양쪽 세션의 수용과 반응](test-plan/evidence/m10_witnessed_stop_v1/trial-05/response.json) · [등록 조건과 실패 이력](test-plan/evidence/m10_witnessed_stop_v1/README.md)
 
@@ -157,8 +165,8 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 
 ## 다음 작업
 
-1. 원래 100ms 기한 안에 장면 검증과 검출 전달을 마치는 영상의 빈도를 높인다. 원본 장면 증명과 5ms 수신 경로를 사용하고, 실제 20ms 제어 시각에서 가용성을 측정한다. [실측·비용 가정별 가용성](test-plan/evidence/m10_source_witness_v1/README.md)
-2. 원래 기한 안에 보행자 정상 정지 요청의 자식 명령과 제동 Actual이 물리 구간에 적용되는지 검증한다. 입력 수용, 만료 후 보호 정지, 같은 차량의 전역 INIT와 새 입력 수용은 확인했다. [물리·렌더링 분리 계약](interfaces/perception-render-isolation-v1.md)
+1. 실제 20ms 제어 시점에서 원본 장면의 200ms 기한 내 연속 공급과 현재 차량 상태·명령 권한을 맞춘다. 수신부터 장면 검증, 보호 선택까지의 원본 기록으로 중단 원인을 구분한다.
+2. 사전 저속 주행 조건에서 첫 프레임 만료를 넘긴 정상 제동 Actual·물리 정차·M8 Complete를 확인하고 동일 조건으로 재현한다. [마감 기준과 실측](test-plan/evidence/m10_stop_closeout_v1/README.md)
 3. M11의 metric fusion/localization·temporal planner·risk·classical fallback을 정의하고, M12에서 각 Jetson의 동일 Reference 배포·측정 뒤 보드별 최적화를 검토한다.
 
 구체 산출물과 미결정 항목은 [로드맵](roadmap.md)을 따른다.

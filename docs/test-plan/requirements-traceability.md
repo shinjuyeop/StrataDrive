@@ -278,3 +278,5 @@ remain explicit. All2070 new images are retained/excluded, cumulative11844.
 Live raw NVMe recording and post-run lossless archive compression have separate
 capacity/identity proofs. Shared runtime identities are restored. Jetson remains
 deployment-aware planning only, with no board optimization or Target claim.
+
+TC-PER-116 / C-M10-PER-111은 2K·10Hz Host에서 같은 영상의 중복 조회, 새로운 원본의 장면 기한, 20ms 제어 요청, 원래 CAN/Actual과 물리적 정차를 추적한다. 각 수용·미달 항목은 [M10 마감 시험](evidence/m10_stop_closeout_v1/README.md)에 기록한다.

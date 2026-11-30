@@ -148,3 +148,7 @@ This is Host SIL work. Independent model quality, metric world modeling and each
 Jetson Thor/Orin NX deployment remain separate. The transport boundary permits
 later board-specific adapters; remote clock synchronization and board optimization
 have not been validated.
+
+## 연속 정지 Host SIL 프로파일
+
+`--continuous-stop`은 30초 2K·10Hz, MaxFPS 120, 두 장면 증명과 동일 차량 재가입이 있는 구성에서 선택한다. 원본 장면과 native 상태, 실제 제어 시각을 비교한다. 각 요청에는 epoch, 물리·렌더 프레임, 원본 취득·source 시각, 별도 제어 요청 순번·발행·만료 시각이 남는다. 재초기화 시 원래 세션의 정지 의도와 장면을 폐기한다. 정상 정지 완료 판정은 정지 요청 수용, 정상 제동 Actual, 실제 정차와 HV-off를 요구한다. [시간 계약](../requirements/timing-requirements.md#m10-2k10hz-host-sil-연속-정지) · [검증 결과](../test-plan/evidence/m10_stop_closeout_v1/README.md)

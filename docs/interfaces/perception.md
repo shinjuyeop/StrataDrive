@@ -216,3 +216,5 @@ opt-in으로 남긴다. 이 수치는 물리적 최소 조건이 아니다. GPU 
 계속 비동기다.20Hz를 이번 개선의 필수 조건으로 삼지 않았고 추가 반복 없이 종료했다.
 기존 source/receipt100ms·actual snapshot·latest1·모델/해상도를 유지하며 제어/ROS/Jetson
 승격은 없다. 원본/실패와636개 사전 소스를 보존하고 외부 모듈/설정을 복원했다.
+
+2K·10Hz 연속 정지 Host 시험은 명시적인 `m10-continuous-stop-host-v1`을 사용한다. 처리 목표 100ms와 장면 수명 200ms, 20ms 제어 요청의 수명과 물리 정지 예산을 개별적으로 검사한다. [인지·제어 경계](perception-render-isolation-v1.md#연속-정지-host-sil-프로파일) · [시간 요구사항](../requirements/timing-requirements.md#m10-2k10hz-host-sil-연속-정지)

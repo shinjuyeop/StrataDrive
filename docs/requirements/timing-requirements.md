@@ -239,3 +239,22 @@ Synchronous 보호 이후의 fault 관측 시각은 검출 순간이 아니므�
 원래 command-expired/last-valid RX를 연결한다.10ms 첫 관측과 모델 crossing 구간도 분리한다.
 이는 명시한 SIL 설정/Host profile의 판정으로, command expiry/RunLease/20ms envelope/
 2ms opportunity/4ms watch를 늘리거나 다른 profile·차량 반응 시한을 일괄 변경하지 않는다.
+
+## M10 2K·10Hz Host SIL 연속 정지
+
+| 측정 구간 | 판정 |
+| --- | --- |
+| 검출 작업 제출 → 결과 완료 | 기존 처리 목표 100ms. 원본 취득 → callback, 제출 → 추론 시작, 추론 실행, 취득 → 완료, 완료 → native 수신과 20ms 판단을 따로 집계한다. |
+| 원본 취득 → 인지 결과 사용 | 이 프로파일에서 wall 및 물리 source 나이 각각 200ms 미만. 원래 epoch·clock·독립 PSW1/VSW1 증명이 필요하다. |
+| native 상태 수신 → 사용 | 100ms 미만. wheel/Actual 및 BMS는 자체의 더 짧은 기존 기한도 충족한다. |
+| 판단 → 제어 요청 | 20ms 주기. 현재 요청의 원천 나이 ≤50ms, 수명 60ms 이하, 기존 NormalStop 파서 상한 80ms. 자식 명령은 원천 기한과 기존 CAN/ECU 기한 이내에서 사용한다. |
+| 최초 정지 수용 → 원인 연결된 정상 제동 Actual의 물리 적용 | 230ms 이내에 첫 반응, 5초 제동·60ms 정지 확인·2초 shutdown. 압력·속도·권한 상태와 완료를 각각 확인한다. |
+| 영상 공급 만료·명시적 단절 | 장면 기한 또는 채널 단절을 관측한 서비스에서 보호 전환. 통신 RX 상실 검출 100ms, 기존 M6 보호 선택/응답과 native 2ms/4ms 감시는 별도로 적용한다. |
+
+[사전 고정 프로파일](../../profiles/m10-continuous-stop-host-v1.json) · [선택 근거](../archive/design-decisions.md#adr-0127--m10-host-sil-보행자-정지-의도와-원본-영상-기한) · [실측](../test-plan/evidence/m10_stop_closeout_v1/README.md)
+
+기존 100ms 사용처는 다음과 같이 적용한다.
+
+- 기본 RGB 결과와 2K same-world IPC의 송신 시각·상태 수신·추적 이력 단절은 기존 100ms다. 이 경로는 별도 월드 보행자 수용 건수에 포함하지 않는다. [RGB 결과 계약](../../interfaces/central/perception_frame.hpp) · [2K 수신기](../../central/perception/perception_2k_receiver.cpp) · [IPC 전송 나이](../../central/perception/perception_2k_ipc.cpp)
+- Python 기본 프레임과 과거 품질 후보는 원래 source 수명을 보존한다. 준비 probe에서 안정화된 호출의 100ms, 검출 제출 후 처리 목표와 10Hz 카메라의 100ms 주기는 서로 다른 측정이다. [기본 프레임](../../physical_ai/perception/contract.py) · [준비 단계](../../physical_ai/perception/preparation.py) · [ADR-0115](../archive/design-decisions.md#adr-0115-m10-rgb-객체-인지와-원천을-보존하는-host-경계)
+- BMS release dwell, 접촉기 확인 timeout, 조향·제동·구동의 수신 timeout 설정 상한, 진단 clock 복구 관측 창과 실행 감시 시작 오프셋에도 독립적인 100ms가 있다. [BMS](../../vecu/bms/bms_controller.hpp) · [전원](../../vecu/bms/power_controller.hpp) · [수신 설정 검사](../../vecu/brake/brake_actuator.cpp) · [clock 복구](../../central/diagnostics/clock_recovery.hpp) · [native 실행 감시](../../simulation/runtime/native_execution_watch.hpp)
