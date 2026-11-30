@@ -16,11 +16,15 @@ struct WallReceipt {
 // original model and monotonic domains. Only the finite Host stop trial uses it.
 struct WitnessedPedestrian {
     Time epoch, physical_frame, renderer_frame, source_ns, acquired_ns, callback_ns, state_received_ns;
-    Time deadline() const { return std::min({acquired_ns,callback_ns,state_received_ns})+100000000; }
+    bool person=true;
+    Time scene_age_ns=100000000;
+    Time deadline() const {
+        return std::min({acquired_ns+scene_age_ns,callback_ns+scene_age_ns,state_received_ns+100000000});
+    }
 };
 struct WallStopAdmission {
     WitnessedPedestrian input;
-    Time service_ns, release, sequence, checked_ns;
+    Time service_ns, release, sequence, checked_ns, request_expiry_ns=0;
 };
 struct WallReport {
     Report native;
@@ -38,6 +42,8 @@ public:
     WallRig(const WallRig&)=delete;
     WallRig& operator=(const WallRig&)=delete;
     void request_profile(std::vector<RequestPhase> profile);
+    void enable_continuous_stop();
+    const std::vector<WallStopAdmission>& stop_requests() const;
     void execution_watch(WallExecutionWatch* watch);
     WallReport service(Time now,const std::optional<WallReceipt>& receipt={},
                        std::optional<WitnessedPedestrian> pedestrian={});

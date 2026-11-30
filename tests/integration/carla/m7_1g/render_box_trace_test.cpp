@@ -133,6 +133,7 @@ TEST(RenderBoxTrace, RequiresOriginalFrameClocksAndDigestFromIndependentSource) 
 }
 
 TEST(RenderBoxTrace, StopRequiresTheSameWitnessedPersonAndOriginalExclusiveDeadline) {
+    for (bool continuous : {false,true}) {
     int boxes[2], witnesses[2];
     ASSERT_EQ(socketpair(AF_UNIX,SOCK_SEQPACKET,0,boxes),0);
     ASSERT_EQ(socketpair(AF_UNIX,SOCK_SEQPACKET,0,witnesses),0);
@@ -147,7 +148,7 @@ TEST(RenderBoxTrace, StopRequiresTheSameWitnessedPersonAndOriginalExclusiveDeadl
     std::memcpy(witness.data()+20,box.data()+172,16);
     std::memcpy(witness.data()+36,box.data()+204,16);
     const auto descriptor=std::to_string(boxes[0])+":52425831"+std::string(272,'0');
-    RenderBoxTrace receiver(descriptor.c_str(),std::to_string(witnesses[0]).c_str(),true);
+    RenderBoxTrace receiver(descriptor.c_str(),std::to_string(witnesses[0]).c_str(),true,continuous);
     stratadrive::central::PerceptionIpcView state;
     state.initialized=true;state.wall_enable_ns=1;state.state_received_wall_ns=99;
     state.source_enable_ns=1;state.state_source_ns=90;state.state_frame=80;state.observed_wall_ns=100;
@@ -164,11 +165,21 @@ TEST(RenderBoxTrace, StopRequiresTheSameWitnessedPersonAndOriginalExclusiveDeadl
     const auto input=receiver.pedestrian(state,100000039);
     ASSERT_TRUE(input);
     EXPECT_EQ(input->renderer_frame,7U);
-    EXPECT_EQ(input->deadline(),100000040U);
-    EXPECT_FALSE(receiver.pedestrian(state,100000040));
+    EXPECT_EQ(input->deadline(),continuous ? 100000099U : 100000040U);
+    state.state_received_wall_ns=100000020;
+    if(continuous) {
+        EXPECT_TRUE(receiver.pedestrian(state,200000019));
+        EXPECT_FALSE(receiver.pedestrian(state,200000020)); // native state age remains exclusive 100 ms
+        state.state_received_wall_ns=199000000;
+        EXPECT_TRUE(receiver.pedestrian(state,200000039));
+        EXPECT_FALSE(receiver.pedestrian(state,200000040));
+    }
+    state.state_received_wall_ns=99;
+    EXPECT_EQ(bool(receiver.pedestrian(state,100000040)),continuous);
     state.state_fault=true;
     EXPECT_FALSE(receiver.pedestrian(state,103));
     close(boxes[1]);close(witnesses[1]);
+    }
 }
 
 }

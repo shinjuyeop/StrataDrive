@@ -48,6 +48,7 @@ class RenderBoxTrace {
     };
     std::array<Source,16> sources_{};
     std::size_t cursor_ = 0;
+    const bool continuous_stop_;
     bool visual_enabled_ = false;
     std::array<Source,8> visuals_{};
     std::size_t visual_cursor_ = 0;
@@ -152,24 +153,24 @@ class RenderBoxTrace {
         last_frame_=frame;
         return timing(state,physical,source,acquired,callback,now);
     }
-    static const char* timing(const stratadrive::central::PerceptionIpcView& state,
+    const char* timing(const stratadrive::central::PerceptionIpcView& state,
             std::uint64_t physical, std::uint64_t source, std::uint64_t acquired,
-            std::uint64_t callback, std::uint64_t now) {
-        constexpr std::uint64_t lifetime = 100000000;
+            std::uint64_t callback, std::uint64_t now) const {
+        const std::uint64_t scene_age = continuous_stop_ ? 200000000 : 100000000;
         if (!state.initialized || state.state_fault || state.disconnected) return "native_session_unavailable";
         if (!state.wall_enable_ns || state.wall_enable_ns>state.state_received_wall_ns ||
             state.state_received_wall_ns>now) return "state_wall_clock";
-        if (now-state.state_received_wall_ns>=lifetime) return "stale_native_state";
+        if (now-state.state_received_wall_ns>=100000000) return "stale_native_state";
         if (source<state.source_enable_ns || acquired<state.wall_enable_ns) return "before_enable";
         if (source>state.state_source_ns || physical>state.state_frame) return "future_physical_state";
-        if (now-acquired>=lifetime) return "scene_wall_expired";
-        if (state.state_source_ns-source>=lifetime) return "physical_source_expired";
-        if (now-callback>=lifetime) return "callback_expired";
+        if (now-acquired>=scene_age) return "scene_wall_expired";
+        if (state.state_source_ns-source>=scene_age) return "physical_source_expired";
+        if (now-callback>=scene_age) return "callback_expired";
         return "time_eligible";
     }
 
 public:
-    explicit RenderBoxTrace(const char* descriptor, const char* source_descriptor = nullptr, bool visual = false) : visual_enabled_(visual) {
+    explicit RenderBoxTrace(const char* descriptor, const char* source_descriptor = nullptr, bool visual = false, bool continuous_stop = false) : continuous_stop_(continuous_stop), visual_enabled_(visual) {
         if (source_descriptor && !descriptor) throw std::runtime_error("source requires render trace");
         if (!descriptor) return;
         const std::string text(descriptor);
@@ -206,6 +207,7 @@ public:
         std::memcpy(identity_.data()+100,&next,8);
         sources_={};visuals_={};
     }
+    bool closed() const { return failed_ || source_closed_ || box_closed_; }
     std::uint64_t source_fault_ns() const { return source_fault_ns_; }
     ~RenderBoxTrace() { if (fd_ >= 0) close(fd_); if (source_fd_ >= 0) close(source_fd_); }
 
@@ -248,9 +250,9 @@ public:
                 field<double>(box,pos+25)>640 || field<double>(box,pos+33)>384) return {};
             person|=box.bytes[pos]==0;
         }
-        if (!person) return {};
+        if (!person && !continuous_stop_) return {};
         return stratadrive::m7_functional::WitnessedPedestrian{read(132),read(172),read(188),
-                read(180),read(204),read(220),state.state_received_wall_ns};
+                read(180),read(204),read(220),state.state_received_wall_ns, person, continuous_stop_ ? 200000000U : 100000000U};
     }
 
     // Called only when the existing control release counter advanced. Observe

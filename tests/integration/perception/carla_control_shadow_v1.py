@@ -28,6 +28,7 @@ def main():
     p.add_argument('--model',type=Path,required=True)
     p.add_argument('--scenario',type=Path,required=True)
     p.add_argument('--ticks',type=int,default=400)
+    p.add_argument('--continuous-stop',action='store_true')
     p.add_argument('--wall-rejoin',action='store_true')
     p.add_argument('--pedestrian-stop',action='store_true')
     p.add_argument('--fault',choices=('none','wall-gap','protection','physical-source-loss'),default='none')
@@ -181,6 +182,10 @@ def main():
             flag = '--visual-source-fd' if paired.visual_receiver is not None else '--physical-source-fd'
             if a.pedestrian_stop:
                 flag = '--pedestrian-rejoin-fd' if a.wall_rejoin else '--pedestrian-stop-fd'
+            if a.continuous_stop:
+                if not a.wall_rejoin or not a.pedestrian_stop:
+                    raise ValueError('continuous stop requires the registered pedestrian session')
+                flag = '--continuous-stop-fd'
             if a.fault == 'physical-source-loss':
                 flag = '--protect-source-fd'
             command += [flag, str(paired.witness_receiver.fileno())]

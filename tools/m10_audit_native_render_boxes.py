@@ -136,7 +136,7 @@ def audit(run, verified):
                 )
             f = row["renderer_frame"]
             state = dict(states[poll], observed_wall_ns=now)
-            expected = timing(state, row, mapping[f])
+            expected = timing(state, row, mapping[f], server.get("scene_age_ms", 100)*1_000_000)
             if epoch_for(row["physical_frame"])!=(43 if committed and poll>=committed else binding["epoch"]):
                 expected="session_or_header"
             witness_ns = event.get("source_received_ns")

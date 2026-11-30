@@ -29,7 +29,7 @@ def witnessed_stops(capture):
     return admissions
 
 
-def timing(state, result, association):
+def timing(state, result, association, scene_age_ns=LIFETIME):
     now = state['observed_wall_ns']
     if not state['initialized'] or state['state_fault'] or state['disconnected']:
         return 'native_session_unavailable'
@@ -44,11 +44,11 @@ def timing(state, result, association):
         return 'before_enable'
     if source > state['state_source_ns'] or association['physical_frame'] > state['state_frame']:
         return 'future_physical_state'
-    if now-result['original_acquisition_ns'] >= LIFETIME:
+    if now-result['original_acquisition_ns'] >= scene_age_ns:
         return 'scene_wall_expired'
-    if state['state_source_ns']-source >= LIFETIME:
+    if state['state_source_ns']-source >= scene_age_ns:
         return 'physical_source_expired'
-    if now-result['callback_ns'] >= LIFETIME:
+    if now-result['callback_ns'] >= scene_age_ns:
         return 'callback_expired'
     return 'time_eligible'
 

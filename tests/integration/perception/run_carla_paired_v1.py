@@ -227,11 +227,18 @@ def main(a):
             if not pedestrian_stop or not json.loads(a.endurance_build.read_text()).get("wall_rejoin"):
                 raise ValueError("wall rejoin requires the registered stop and recovery module")
             width=json.loads(a.endurance_build.read_text()).get("wall_rejoin_sample_width",24)
-            if width not in (24,64):raise ValueError("unregistered wall sample width")
+            if width not in (24,64,100):raise ValueError("unregistered wall sample width")
             common["STRATADRIVE_M10_WITNESS_WIDTH"]=str(width)
             report["wall_rejoin_sample_width"]=width
             report["wall_rejoin"]=True
             common["STRATADRIVE_M10_WALL_REJOIN"]="1"
+        if getattr(a, "continuous_stop", False):
+            contract=json.loads((root/"profiles/m10-continuous-stop-host-v1.json").read_text())
+            if not (wall_rejoin and width==100 and a.renderer_max_fps==120 and a.endurance_seconds==30
+                    and contract["scene_age_ms"]==200 and a.camera_period_ms==100):
+                raise ValueError("continuous stop Host profile")
+            report["stop_profile"]=contract["id"]
+            report["scene_age_ms"]=contract["scene_age_ms"]
         if pedestrian_stop:
             if not (visual_witness and a.camera_period_ms == 100 and a.quality_shadow and a.edge_consensus and not source_loss):
                 raise ValueError("pedestrian stop requires the registered 10 Hz visual witness trial")
@@ -376,6 +383,9 @@ def main(a):
             command += ['--pedestrian-stop']
             if wall_rejoin:command += ['--wall-rejoin']
             command[command.index('--scenario')+1] = str(root/'tests/integration/carla/scenarios/m10_pedestrian_stop_v1.txt')
+        if getattr(a, "continuous_stop", False):
+            command += ["--continuous-stop"]
+            command[command.index('--scenario')+1] = str(root/'tests/integration/carla/scenarios/m10_continuous_stop_v1.txt')
         if source_loss:
             command += ['--fault', 'physical-source-loss']
         report['client_argv']=command
@@ -495,6 +505,7 @@ if __name__=='__main__':
     p.add_argument('--skip-spectator-draw',action='store_true')
     p.add_argument('--shuffle-recording',action='store_true')
     p.add_argument('--camera-20hz',action='store_true')
+    p.add_argument('--continuous-stop',action='store_true')
     p.add_argument('--wall-rejoin',action='store_true')
     p.add_argument('--pedestrian-stop',action='store_true')
     p.add_argument('--source-loss-protection',action='store_true')

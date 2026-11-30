@@ -68,7 +68,7 @@ def audit(run, wire):
                 if expected == "time_eligible":
                     expected = ("retired_epoch" if packet.get("epoch",42)!=(43 if committed and begin>=committed else 42) else
                                 "visual_unverified" if not visual else
-                                timing(dict(states[poll], observed_wall_ns=end), boxes[frame], mapped[frame]))
+                                timing(dict(states[poll], observed_wall_ns=end), boxes[frame], mapped[frame], server.get("scene_age_ms",100)*1_000_000))
             if packet and loss and loss <= begin:
                 expected = "transport_unavailable"
             if row["outcome"] != expected:

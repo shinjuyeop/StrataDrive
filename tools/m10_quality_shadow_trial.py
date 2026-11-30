@@ -139,7 +139,9 @@ def freeze(
                       "simulation/runtime/async_leaf_owner.cpp","simulation/runtime/async_leaf_owner.hpp",
                       "tools/carla/m7_nodrive/wall_rejoin.hpp",
                       "tools/carla/m7_nodrive/wall_rejoin_server.inl",
-                      "tests/integration/carla/scenarios/m10_pedestrian_stop_v1.txt"))
+                      "tests/integration/carla/scenarios/m10_pedestrian_stop_v1.txt",
+                      "tests/integration/carla/scenarios/m10_continuous_stop_v1.txt",
+                      "profiles/m10-continuous-stop-host-v1.json"))
     files = {
         n: dict(bytes=(ROOT / n).stat().st_size, sha256=sha(ROOT / n))
         for n in sorted(names)
@@ -212,6 +214,7 @@ def launch(
     shuffle_recording=False,
     pedestrian_stop=False,
     wall_rejoin=False,
+    continuous_stop=False,
 ):
     work.mkdir(parents=True, exist_ok=False)
     spool = Path("/tmp") / ("stratadrive-" + work.name)
@@ -250,6 +253,8 @@ def launch(
         argv.remove("--raw-recording")
         argv.remove("--release-recording-cache")
         argv += ["--camera-20hz"]
+    if continuous_stop:
+        argv += ["--continuous-stop"]
     if wall_rejoin:
         argv += ["--wall-rejoin"]
     if pedestrian_stop:
@@ -426,6 +431,7 @@ if __name__ == "__main__":
     p.add_argument("--renderer-max-fps", type=int, choices=(60, 120, 240))
     p.add_argument("--shuffle-recording", action="store_true")
     p.add_argument("--camera-20hz", action="store_true")
+    p.add_argument("--continuous-stop", action="store_true")
     p.add_argument("--wall-rejoin", action="store_true")
     p.add_argument("--pedestrian-stop", action="store_true")
     p.add_argument("--source-loss-protection", action="store_true")
@@ -466,4 +472,5 @@ if __name__ == "__main__":
         args.shuffle_recording,
         args.pedestrian_stop,
         args.wall_rejoin,
+        args.continuous_stop,
     )

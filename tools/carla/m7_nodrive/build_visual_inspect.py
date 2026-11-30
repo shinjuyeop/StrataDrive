@@ -193,7 +193,10 @@ def main(args):
                 raise ValueError('unexpected wall sample source: ' + marker)
             body = body.replace(marker, replacement)
         port.write_text(body)
+    if args.continuous_witness and not args.wall_rejoin:
+        raise ValueError("continuous witness requires the recovery module")
     if args.wall_rejoin:
+        width = 100 if args.continuous_witness else 64
         if not args.deferred_wall_samples:
             raise ValueError('rejoin requires both independent visual witnesses')
         changes = {
@@ -215,9 +218,11 @@ def main(args):
                 '  if(WaitForWallRejoin(Shared)) return PumpWaiting(PumpReason::Settlement);\n'
                 '  Input Native;Output Actual;std::string Why;',
             'FCarlaEngine::GetFrameCounter() % 400 < 24':
-                'FCarlaEngine::GetFrameCounter() % (S.Rejoin ? 100 : 400) < (S.Rejoin ? 64 : 24)',
+                f'FCarlaEngine::GetFrameCounter() % (S.Rejoin ? 100 : 400) < (S.Rejoin ? {width} : 24)',
         }
         body=port.read_text()
+        if args.continuous_witness:
+            changes["S.VisualRecords.Num() >= 512"] = "S.VisualRecords.Num() >= 1024"
         for marker, replacement in changes.items():
             if body.count(marker)!=1:
                 raise ValueError('unexpected recovery module source: '+marker)
@@ -279,7 +284,7 @@ def main(args):
                    if p.is_file() and p.suffix not in ('.log','.d')})
     if args.wall_rejoin:
         result['wall_rejoin']=True
-        result['wall_rejoin_sample_width']=64
+        result['wall_rejoin_sample_width']=100 if args.continuous_witness else 64
     if args.wall_wheel_observation:
         result['wall_wheel_observation'] = True
     if args.wall_scene_samples:
@@ -295,6 +300,7 @@ if __name__ == '__main__':
     for name in ('engine', 'parent', 'output'):
         p.add_argument('--'+name, type=Path, required=True)
     p.add_argument('--completed-frames', action='store_true')
+    p.add_argument('--continuous-witness', action='store_true')
     p.add_argument('--wall-rejoin', action='store_true')
     p.add_argument('--quality-barrier', action='store_true')
     p.add_argument('--deferred-wall-samples', action='store_true')

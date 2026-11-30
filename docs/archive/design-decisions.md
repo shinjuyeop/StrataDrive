@@ -6445,3 +6445,11 @@ validation macro F1/이른 동점·epoch0 포함 선택을 실행 전에 source/
 순서/압축 감사 PASS와 모델 정확도·전체wall20Hz·차량 수용은 구분한다. 기본 S를 자동 교체하지 않는다.
 [사전 기준](../test-plan/perception-quality-v7-protocol.md), [복구 편차](../test-plan/perception-quality-v7-recovery.md)와
 [새 평가 근거](../test-plan/evidence/m10_quality_v7/README.md)를 따른다.
+
+## ADR-0127 — M10 Host SIL 보행자 정지 의도와 원본 영상 기한
+
+기존 ADR-0115의 100ms는 20Hz 인지 기준의 처리 목표 및 영상 유효기간이었다. 10Hz 원본 주기와 검출 지연 중앙값 81.64ms를 고려해 처리 목표 100ms를 보존하고, 별도 프로파일에서 영상의 wall 취득·callback과 물리 장면 source의 배타적 최대 나이를 200ms로 시험한다. 독립 원본·시각 증명과 native 상태 수신 나이 100ms를 계속 검사한다. 05의 실제 제어 127주기를 같은 장면과 수신 시각으로 재생했을 때 100/150/200ms에서 정상 권한이 있고 보행자가 유효했던 주기는 각각 5/19/34회였다. 보호 전환 이후의 가상 주행을 재생에 추가하지 않았다. [재생 수치](../test-plan/evidence/m10_stop_closeout_v1/comparison.json)
+
+물리 5ms, 조회 5ms, 제어 20ms와 기존 10ms ECU를 유지한다. 검증된 보행자로 시작한 정지 의도는 해당 세션에서 구동 재개를 허용하지 않는다. 같은 영상은 자신의 원래 기한 안에서만 20ms 제어 판단을 뒷받침한다. 진행한 원본 프레임과 두 시계, 같은 세션의 독립 증명이 모두 있는 새 장면은 공급을 갱신할 수 있다. 빈 장면도 이미 수용한 정지 절차를 유지한다. 요청은 제어 시각에서 최대 60ms, 영상의 남은 원천 권한 이내다. NormalStop 자체의 source-age 50ms, 최대 80ms, wheel/Actual, BMS, RunLease, 실행 감시를 유지한다. 원천 만료 및 단절은 보호를 선택한다. 보호 해제는 기존 같은 차량의 상위 epoch INIT/8 ACK 절차만 허용한다.
+
+30초 시험의 사전 기준은 원래 차체 속도 ≥0.5m/s와 정상 출발 후 변위 ≥0.20m, 최초 수용 뒤 230ms 이내 원인 연결된 정상 제동 응답, 마찰 제동 Actual, 물리 정차, 기존 NormalStop의 5초 제동·60ms 확인·2초 shutdown 및 Complete이다. 최초 응답 예산 230ms는 M6의 정상 출력 지연 50ms, ECU 전달·관측과 액추에이터 램프를 고려한 Host 시험 예산이다. M6의 보호 압력 1MPa 완료와 정상 제동 시작은 별도 판정한다. 상세 시각 증명은 기존 100개 중 64개 샘플링의 180ms 공백을 없애기 위해 이번 프로파일에서 모든 **내보낸 장면**에 대해 요청한다. 2K 카메라, GPU 모델, 렌더러 및 ECU 주기는 동일하다. [Host 프로파일](../../profiles/m10-continuous-stop-host-v1.json) · [M8 정지 실측](../test-plan/evidence/m8_stop/README.md)

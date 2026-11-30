@@ -106,6 +106,9 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     Time reinit_after=0;
     std::optional<WitnessedPedestrian> pedestrian;
     std::optional<WallStopAdmission> admitted_stop,retired_stop;
+    bool continuous_stop=false;
+    std::optional<WitnessedPedestrian> active_scene;
+    std::vector<WallStopAdmission> requests;
     std::array<transport::RunGate,8> gates;
     std::array<transport::ZoneLink,2> zones;
     std::array<transport::LeafLink,5> leaves;
@@ -426,18 +429,31 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         }
         if(protection_since)return;
         const bool controller_due=now>=next_controller;
-        if(controller_due && pedestrian && !admitted_stop && core.decision().normal_armed &&
-           !core.decision().stopping && wheel && (wheel->omega[2]+wheel->omega[3])/2 > .1) {
-            const auto& p=*pedestrian;
-            const auto source_now=external->electrical_time();
-            const auto at_release=watch ? WallExecutionWatch::now() : now;
-            if(p.epoch==scope.application && p.physical_frame<=wheel->frame &&
-               p.source_ns<=source_now && source_now-p.source_ns<100*ms &&
-               p.acquired_ns>=coordinator.plan().enable_ns && p.acquired_ns<=p.callback_ns &&
-               p.callback_ns<=now && p.state_received_ns<=now && at_release<p.deadline()) {
-                const auto expiry=std::min(now+60*ms,p.deadline());
-                if(core.receive_stop({{scope.application,stop_seq,now,expiry},0},now)==central::CoordinatorReceive::Accepted)
-                    admitted_stop=WallStopAdmission{p,now,controller_releases+1,stop_seq++,watch ? WallExecutionWatch::now() : now};
+        if(controller_due && wheel && (pedestrian || active_scene)) {
+            const bool renewing=continuous_stop && admitted_stop.has_value();
+            const auto& candidate=renewing ? active_scene : pedestrian;
+            const bool moving=(wheel->omega[2]+wheel->omega[3])/2 > (continuous_stop ? 1.5 : .1);
+            if(candidate && (renewing || (!admitted_stop && candidate->person && moving &&
+                core.decision().normal_armed && !core.decision().stopping))) {
+                const auto& p=*candidate;
+                const auto source_now=external->electrical_time();
+                const auto at_release=watch ? WallExecutionWatch::now() : now;
+                if(p.epoch==scope.application && p.physical_frame<=wheel->frame &&
+                   p.source_ns<=source_now && source_now-p.source_ns<p.scene_age_ns &&
+                   p.acquired_ns>=coordinator.plan().enable_ns && p.acquired_ns<=p.callback_ns &&
+                   p.callback_ns<=now && p.state_received_ns<=now && at_release<p.deadline()) {
+                    Time expiry=std::min(now+60*ms,p.deadline());
+                    if(continuous_stop) expiry=std::min(expiry,now+(p.scene_age_ns-(source_now-p.source_ns)));
+                    if(core.receive_stop({{scope.application,stop_seq,now,expiry},0},now)==central::CoordinatorReceive::Accepted) {
+                        WallStopAdmission event{p,now,controller_releases+1,stop_seq++,watch ? WallExecutionWatch::now() : now,expiry};
+                        if(!admitted_stop)admitted_stop=event;
+                        if(continuous_stop) {
+                            active_scene=p;
+                            require(requests.size()<requests.capacity(),"bounded stop request trace");
+                            requests.push_back(event);
+                        }
+                    }
+                }
             }
         }
         if(controller_due && speed_origin && now-speed_origin>=(terminal_mode==SpeedTerminal::NormalStop30?35000:15000)*ms && terminal_mode!=SpeedTerminal::None) {
@@ -946,6 +962,7 @@ void WallRig::reinitialize(std::uint32_t application,Time now) {
     require(native_->external->prepare_wall_rejoin(scope_.application,application),"physical response handover");
     native_->retired_stop=native_->admitted_stop;
     native_->admitted_stop.reset();
+    native_->active_scene.reset();
     native_->begin_rejoin(application,now);
     native_->wall_failure.clear();failure_.clear();
     scope_.application=application;
@@ -956,6 +973,12 @@ std::optional<WallStopAdmission> WallRig::stop_admission(unsigned epoch) const {
     const auto& old=native_->retired_stop;
     return old && old->input.epoch==epoch ? old : std::nullopt;
 }
+void WallRig::enable_continuous_stop() {
+    require(!last_ && model_initial_ && model_step_==5*ms && horizon_ms_==35000,"30 second Host stop profile");
+    native_->continuous_stop=true;
+    native_->requests.reserve(1751);
+}
+const std::vector<WallStopAdmission>& WallRig::stop_requests() const { return native_->requests; }
 WallReport WallRig::service(Time now,const std::optional<WallReceipt>& receipt,
                             std::optional<WitnessedPedestrian> pedestrian) {
     require(owner_==std::this_thread::get_id(),"wall mutation owner");
@@ -963,10 +986,16 @@ WallReport WallRig::service(Time now,const std::optional<WallReceipt>& receipt,
     auto& n=*native_;
     n.pedestrian=pedestrian;
     if(n.admitted_stop && n.admitted_stop->input.epoch==scope_.application && !n.protection_since) {
-        const auto& p=n.admitted_stop->input;
+        const auto& p=n.continuous_stop ? *n.active_scene : n.admitted_stop->input;
         const Time source=receipt ? receipt->work.end : n.external->electrical_time();
-        if(now>=p.deadline() || (source>=p.source_ns && source-p.source_ns>=100*ms))
+        if(now>=p.deadline() || (source>=p.source_ns && source-p.source_ns>=p.scene_age_ns))
             protect("witnessed pedestrian input expired");
+        else if(n.continuous_stop && pedestrian && pedestrian->epoch==p.epoch &&
+                pedestrian->renderer_frame>p.renderer_frame && pedestrian->physical_frame>p.physical_frame &&
+                pedestrian->source_ns>p.source_ns && pedestrian->source_ns<=source &&
+                source-pedestrian->source_ns<pedestrian->scene_age_ns &&
+                pedestrian->acquired_ns>p.acquired_ns && now<pedestrian->deadline())
+            n.active_scene=pedestrian;
     }
     bool valid_receipt=false;
     if(receipt) {

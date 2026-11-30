@@ -82,7 +82,8 @@ void emit(const Report& r,bool ready,const m7_native::Output& out,const std::str
 int main(int argc,char** argv) {
     try {
         const char* source_fd = nullptr;
-        const bool rejoin = argc >= 3 && std::string(argv[argc-2]) == "--pedestrian-rejoin-fd";
+        const bool continuous = argc >= 3 && std::string(argv[argc-2]) == "--continuous-stop-fd";
+        const bool rejoin = continuous || (argc >= 3 && std::string(argv[argc-2]) == "--pedestrian-rejoin-fd");
         const bool accept_pedestrian = rejoin || (argc >= 3 && std::string(argv[argc-2]) == "--pedestrian-stop-fd");
         const bool protect_source = accept_pedestrian || (argc >= 3 && std::string(argv[argc-2]) == "--protect-source-fd");
         const bool visual_source = protect_source || (argc >= 3 && std::string(argv[argc-2]) == "--visual-source-fd");
@@ -110,7 +111,7 @@ int main(int argc,char** argv) {
             if((endurance!=30 && endurance!=300) || model_step!=5*ms)throw std::runtime_error("endurance profile");
         }
         if (render_fd && endurance != 30) throw std::runtime_error("render box trace requires 30s paired Host");
-        RenderBoxTrace rendered_boxes(render_fd, source_fd, visual_source);
+        RenderBoxTrace rendered_boxes(render_fd, source_fd, visual_source, continuous);
         const Time perception_period = (source_fd ? 5 : 20) * ms;
         const Time diagnostic_horizon=(endurance?endurance+5:19)*1000*ms;
         const auto service=wall_service_options(argc,argv,endurance);
@@ -157,12 +158,13 @@ int main(int argc,char** argv) {
         bridge->model_step=model_step;
         bridge->session=session;bridge->generation=generation;std::memcpy(bridge->run,run.c_str(),37);
         WallRig rig({1,42,7},actor,initial,model,model_step,hv_dependency,endurance);rig.request_profile(std::move(phases));
+        if(continuous) rig.enable_continuous_stop();
         runtime::LatestSnapshot<Telemetry> latest;
         std::atomic<bool> done{false},trip{false};
         WallExecutionWatch watch(initial+ms,diagnostic_horizon,profile_path);rig.execution_watch(&watch);
         m7_native::SharedReader<m7_native::SharedReceipt> reader;
         m7_native::SharedWriter<m7_native::SharedProof> writer;
-        struct Row {Time now,energy,source,protect;bool armed;Time hv_source,hv_dependency;};
+        struct Row {Time now,energy,source,protect;bool armed;Time hv_source,hv_dependency;unsigned stop_state,stop_fault;bool power_off;};
         std::vector<Row> rows;rows.reserve(static_cast<std::size_t>(diagnostic_horizon/service_period)+1);std::string failure;
         std::vector<m7_native::NativePath> path_rows;
         if(profile_path)path_rows.reserve(static_cast<std::size_t>(diagnostic_horizon/service_period)+1);
@@ -270,6 +272,9 @@ int main(int argc,char** argv) {
                 }
                 const auto service_now=accept_pedestrian && !did_rejoin?WallExecutionWatch::now():now;
                 auto candidate=accept_pedestrian && perception_latest ? rendered_boxes.pedestrian(*perception_latest,service_now) : std::nullopt;
+                if(continuous && (rendered_boxes.closed() || (perception_latest &&
+                   (perception_latest->disconnected || perception_latest->state_fault))))
+                    rig.protect("continuous stop input transport fault");
                 auto r=rig.service(service_now,receipt,candidate);
                 now=service_now;
                 if(profile_path){path.service_begin=now;path.service_end=WallExecutionWatch::now();}
@@ -302,7 +307,7 @@ int main(int argc,char** argv) {
                     if(path_rows.size()==path_rows.capacity())throw std::runtime_error("bounded state path trace");
                     path_rows.push_back(path);
                 }
-                rows.push_back({now,shared.energy_end,n.sensor_wheel?n.sensor_wheel->source:0,r.protected_at,n.armed,n.hv_source,n.hv_dependency});
+                rows.push_back({now,shared.energy_end,n.sensor_wheel?n.sensor_wheel->source:0,r.protected_at,n.armed,n.hv_source,n.hv_dependency,unsigned(n.stop_state),unsigned(n.stop_fault),n.power_off});
                 wake=next_wall_service(initial,WallExecutionWatch::now(),service_period);
             }
         }catch(const std::exception& e){failure=std::string("owner exception: ")+e.what();}
@@ -326,6 +331,24 @@ int main(int argc,char** argv) {
             } else out<<"null\n";
             out.close();
             if(!out)throw std::runtime_error("pedestrian stop trace write");
+        }
+        if(continuous) {
+            std::ofstream out(std::string(argv[2])+"-stop-requests.csv");
+            out<<"epoch,release,sequence,service_ns,checked_ns,request_expiry_ns,physical_frame,renderer_frame,source_ns,acquired_ns,scene_deadline_ns,person\n";
+            for(const auto& event:rig.stop_requests()) {
+                const auto& p=event.input;
+                out<<p.epoch<<','<<event.release<<','<<event.sequence<<','<<event.service_ns<<','<<event.checked_ns
+                   <<','<<event.request_expiry_ns<<','<<p.physical_frame<<','<<p.renderer_frame<<','<<p.source_ns
+                   <<','<<p.acquired_ns<<','<<p.deadline()<<','<<p.person<<'\n';
+            }
+            std::ofstream states(std::string(argv[2])+"-stop-states.csv");
+            states<<"now,state,fault,power_off,protection\n";
+            for(const auto& r:rows)
+                states<<r.now<<','<<r.stop_state<<','<<r.stop_fault<<','<<r.power_off<<','<<r.protect<<'\n';
+            states.close();
+            if(!states)throw std::runtime_error("continuous stop state trace write");
+            out.close();
+            if(!out)throw std::runtime_error("continuous stop trace write");
         }
         watch.write(std::string(argv[2])+"-wall.csv");
         watch.write_profile(std::string(argv[2])+"-monitor");
