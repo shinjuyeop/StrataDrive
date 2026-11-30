@@ -230,6 +230,53 @@ def main(args):
         port.write_text(body)
         for name in ('wall_rejoin.hpp','wall_rejoin_server.inl'):
             shutil.copy2(own/name,out/name)
+    if args.continuous_witness:
+        body=port.read_text()
+        # Only the wall stop trial selects this versioned mapping and clock policy.
+        for name in ("native_admission.hpp","wall_bridge.hpp"):
+            existing, = [line for line in body.splitlines() if line.startswith('#include "') and line.endswith('/'+name+'"')]
+            shutil.copy2(own/name,out/name)
+            body=body.replace(existing,'#include "'+str(out/name)+'"')
+        changes = {
+            'WallRejoinBridge* Rejoin=nullptr;':
+                'WallRejoinBridge* Rejoin=nullptr; stratadrive::m7_native::WallStopBridge* StopBridge=nullptr;'
+                ' stratadrive::m7_native::SharedReader<stratadrive::m7_native::SharedStopProof> StopReader;',
+            'Rejoin?sizeof(*Rejoin):sizeof(*Bridge));Rejoin=nullptr;':
+                'StopBridge?sizeof(*StopBridge):Rejoin?sizeof(*Rejoin):sizeof(*Bridge));StopBridge=nullptr;Rejoin=nullptr;',
+            'const auto Bytes=Rejoining?':
+                'const bool StopMode=Rejoining && FParse::Param(FCommandLine::Get(),TEXT("StrataM10StopSelection"));'
+                ' const auto Bytes=StopMode?sizeof(stratadrive::m7_native::WallStopBridge):Rejoining?',
+            'if(Rejoining) S.Rejoin=':
+                'if(StopMode) S.StopBridge=static_cast<stratadrive::m7_native::WallStopBridge*>(M);'
+                ' if(Rejoining) S.Rejoin=',
+            'Admission(S.Application,Initial,stratadrive::m7_native::ClockPolicy::HostMonotonic,StepNs())':
+                'Admission(S.Application,Initial,S.StopBridge?stratadrive::m7_native::ClockPolicy::HostMonotonicStop:'
+                'stratadrive::m7_native::ClockPolicy::HostMonotonic,StepNs())',
+            'SharedProof Shared;if(!S.ProofReader.read(S.Bridge->proof,Shared))':
+                'SharedProof Shared;SharedStopProof Selection;'
+                ' if(S.StopBridge){if(!S.StopReader.read(S.StopBridge->proof,Selection))'
+                'return PumpWaiting(PumpReason::ProofUnreadable);Shared=Selection.motion;}'
+                'else if(!S.ProofReader.read(S.Bridge->proof,Shared))',
+            '  if(S.NativeGate->started()) {':
+                '  if(S.StopBridge)for(unsigned I=0;I<3;++I) {'
+                'if(!restore(Selection.requests[I],Native.stop_requests[I]) || !restore(Selection.results[I],Native.stop_results[I]))'
+                '{Latch(TEXT("shared_stop_selection_format"));return PumpWaiting(PumpReason::Invalid);}}'
+                '\n  if(S.NativeGate->started()) {',
+            '  Proof->SetField(TEXT("permission"),PacketJson(Native.permission));':
+                '  if(S.StopBridge && Native.stop_requests[0]) {Proof->SetArrayField(TEXT("stop_requests"),Packets(Native.stop_requests));'
+                'Proof->SetArrayField(TEXT("stop_results"),Packets(Native.stop_results));}\n'
+                '  Proof->SetField(TEXT("permission"),PacketJson(Native.permission));',
+            '  Add(Native.permission);':
+                '  if(S.StopBridge && Native.stop_requests[0]) {for(const auto& P:Native.stop_requests)Add(P);'
+                'for(const auto& P:Native.stop_results)Add(P);}\n  Add(Native.permission);',
+        }
+        for old,new in changes.items():
+            if body.count(old)!=1:raise ValueError("unexpected stationary stop module source: "+old)
+            body=body.replace(old,new)
+        port.write_text(body)
+        barrier=out/"wall_rejoin_server.inl"
+        barrier.write_text(barrier.read_text().replace("Admission(43,now,ClockPolicy::HostMonotonic,StepNs())",
+            "Admission(43,now,S.StopBridge?ClockPolicy::HostMonotonicStop:ClockPolicy::HostMonotonic,StepNs())"))
     if args.quality_barrier:
         helper = out/'quality_asset_barrier.hpp'
         shutil.copy2(own/helper.name, helper)
@@ -265,6 +312,8 @@ def main(args):
     inputs = {own/'build_visual_inspect.py', own/'visual_inspect.hpp', parent_path,
               response_path, prior_path, original, old_folder/port.name, old_folder/unity.name,
               Path(command[0]), *objects}
+    if args.continuous_witness:
+        inputs.update(own/name for name in ("native_admission.hpp","wall_bridge.hpp","wall_rejoin.hpp","wall_rejoin_server.inl"))
     if args.completed_frames or args.wall_scene_samples:
         inputs.add(own/'visual_completed.hpp')
     if args.wheel_replay:
@@ -285,6 +334,7 @@ def main(args):
     if args.wall_rejoin:
         result['wall_rejoin']=True
         result['wall_rejoin_sample_width']=100 if args.continuous_witness else 64
+        if args.continuous_witness:result['wall_stop_selection']=True
     if args.wall_wheel_observation:
         result['wall_wheel_observation'] = True
     if args.wall_scene_samples:

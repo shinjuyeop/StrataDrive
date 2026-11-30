@@ -48,7 +48,7 @@ inline bool same(const Packet& a,const Packet& b) {
 // in Output and the native owners must detect it before the next barrier.
 // This profile supplies no command authority past expiry and no sub-10ms
 // physical-response claim. The default prospective-authority gate is unchanged.
-enum class ClockPolicy { Functional, HostMonotonic, FunctionalSampledActual };
+enum class ClockPolicy { Functional, HostMonotonic, FunctionalSampledActual, HostMonotonicStop };
 class Admission {
 public:
     Admission(std::uint32_t application,Time initial,ClockPolicy clock=ClockPolicy::Functional,Time interval=step)
@@ -93,7 +93,7 @@ public:
         }
         const bool protecting=in.protection_since!=0;
         const bool holding=!protecting && !in.normal && std::any_of(in.stop_requests.begin(),in.stop_requests.end(),[](const Packet& p){return bool(p);});
-        if(holding && (wall() || protecting || !normal_))return fail("normal_stop_scope");
+        if(holding && (clock_==ClockPolicy::HostMonotonic || protecting || !normal_))return fail("normal_stop_scope");
         // Original local protection can supersede a stop lease. It cannot reopen it.
         if(holding_ && !holding && !protecting)return fail("normal_stop_terminal");
         if(protecting) {
@@ -172,6 +172,9 @@ public:
                out.pressure<kStopPressurePa || !stop_.accept(*lease,application_,now))return fail("normal_stop_stationary_lease");
             if(in.permission && !grant(in.permission,now,end,out,false))return false;
             out.exclusive_expiry=std::min({out.exclusive_expiry,lease->expires_at_ns,lease->source_time_ns+50000001});
+            if(clock_==ClockPolicy::HostMonotonicStop) {
+                out.exclusive_expiry=std::min(out.exclusive_expiry,out.oldest_actuator+age+1);
+            }
             out.oldest_dependency=std::min(out.oldest_dependency,lease->source_time_ns);holding_=true;stop_observed_=now;
         } else if(in.normal) {
             if(in.permission && !grant(in.permission,now,end,out,true))return false;
@@ -212,7 +215,7 @@ public:
         cached_=in.actual;return true;
     }
 private:
-    bool wall() const {return clock_==ClockPolicy::HostMonotonic;}
+    bool wall() const {return clock_==ClockPolicy::HostMonotonic || clock_==ClockPolicy::HostMonotonicStop;}
     bool fail(const char* why) {if(error_.empty())error_=why;return false;}
     bool covers(Time source,Time now,Time end,Time budget) const {
         return source>=enable_ && source<=now && end>=source && end-source<=budget;

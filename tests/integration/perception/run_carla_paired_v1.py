@@ -234,9 +234,12 @@ def main(a):
             common["STRATADRIVE_M10_WALL_REJOIN"]="1"
         if getattr(a, "continuous_stop", False):
             contract=json.loads((root/"profiles/m10-continuous-stop-host-v1.json").read_text())
-            if not (wall_rejoin and width==100 and a.renderer_max_fps==120 and a.endurance_seconds==30
+            if not (wall_rejoin and json.loads(a.endurance_build.read_text()).get("wall_stop_selection") and width==100 and a.renderer_max_fps==120 and a.endurance_seconds==30
                     and contract["scene_age_ms"]==200 and a.camera_period_ms==100):
                 raise ValueError("continuous stop Host profile")
+            common["STRATADRIVE_M10_STOP_GRID"]="1"
+            report["scene_release_grid"]="skip_missed_20hz"
+            report["wall_stop_selection"]=True
             report["stop_profile"]=contract["id"]
             report["scene_age_ms"]=contract["scene_age_ms"]
         if pedestrian_stop:
@@ -265,6 +268,7 @@ def main(a):
             for argv in commands.values():
                 argv.append("-StrataM10VisualInspect")
         if wall_rejoin:commands['owner'].append('-StrataM10WallRejoin')
+        if getattr(a,'continuous_stop',False):commands['owner'].append('-StrataM10StopSelection')
         if wall_wheels:commands['renderer'].append('-StrataM10ReplayWheels')
         if a.endurance_seconds:commands['owner'].append('-StrataM10EnduranceFrames='+str(bounds['frames']))
         if getattr(a, 'small_renderer_window', False):

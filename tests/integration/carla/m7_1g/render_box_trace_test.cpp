@@ -182,4 +182,23 @@ TEST(RenderBoxTrace, StopRequiresTheSameWitnessedPersonAndOriginalExclusiveDeadl
     }
 }
 
+TEST(RenderBoxTrace, OnlyNewOriginalObservationsCanReplaceStopEvidence) {
+    using stratadrive::m7_functional::WitnessedPedestrian;
+    WitnessedPedestrian previous{42,30,16,100,700,710,720,true,200000000};
+    WitnessedPedestrian current{42,32,18,150,750,760,770,false,200000000};
+    EXPECT_TRUE(current.follows(previous)); // a corroborated empty scene sustains an existing intent
+    auto duplicate=previous;
+    duplicate.state_received_ns=current.state_received_ns;
+    EXPECT_FALSE(duplicate.follows(previous));
+    EXPECT_EQ(duplicate.deadline(),previous.deadline());
+    for(auto field:{&WitnessedPedestrian::physical_frame,&WitnessedPedestrian::renderer_frame,
+                    &WitnessedPedestrian::source_ns,&WitnessedPedestrian::acquired_ns}) {
+        auto replay=current;
+        replay.*field=previous.*field;
+        EXPECT_FALSE(replay.follows(previous));
+    }
+    current.epoch=41;
+    EXPECT_FALSE(current.follows(previous));
+}
+
 }

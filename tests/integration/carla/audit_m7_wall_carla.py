@@ -44,6 +44,8 @@ def audit(directory):
     ingress_cursor=0;last_ingress=0;permission_cursor=None
     recovery_path=directory/'native-rejoin.json'
     handover=read_json(recovery_path) if recovery_path.exists() else {}
+    hold_lease=hold_causal=None
+    held=0
     application=int(b['application'])
     session_start=initial
     previous_protection=0
@@ -105,6 +107,7 @@ def audit(directory):
             while ingress_cursor<upto and int(ingress[ingress_cursor]['ingress']['at_ns'])<=handover['barrier_ns']:
                 consume_ingress(ingress[ingress_cursor],handover['barrier_ns']);ingress_cursor+=1
             ingress_at_session_start=ingress_cursor
+            hold_lease=hold_causal=None
             application=43;session_start=handover['barrier_ns']
             previous_protection=since
             since=0;terminal=False;releases=None;cursors.clear();permission_cursor=None
@@ -163,6 +166,8 @@ def audit(directory):
                 check(int(out['exclusive_expiry_ns'])==min(sources)+30000001,'unrelaxed protective Actual freshness')
                 if values[1]>=1000000:protected_pressure.append(ns)
             if proof['normal']:
+                check(hold_lease is None,'no motion authority after stationary handoff')
+                hold_causal=[a['causal'] for a in actuals]
                 normal+=1
                 q=wire(proof['permission'],1,4,5);epoch,token,sent,deadline,op=q.get('IQQQI')
                 check(epoch==application and op==0 and q.get('B')==3 and q.get('IBBB')==(0x194,1,0,64),'permission envelope')
@@ -184,6 +189,14 @@ def audit(directory):
                           end-parent_source<=30000000 and end-command['source']<=30000000 and end-oldest<=70000000 and
                           end<expiry<=min(parent_expiry,command['source']+30000001,parent_source+30000001,oldest+70000001),'unrelaxed command coverage')
                     min_margin=min(min_margin,expiry-end)
+            elif out.get('normal_stop'):
+                from m8_stop_wire import stop_selection
+                check((directory/'native-stop-requests.csv').is_file() and not protecting and hold_causal is not None,
+                      'stationary stop requires the registered normal session')
+                hold_lease=stop_selection(proof,actuals,ns,hold_lease,hold_causal,application=application,end=end,decode=wire)
+                check(end<int(out['exclusive_expiry_ns'])==min(credit[2],hold_lease[3],hold_lease[2]+50000001,
+                      min(*sources,drive['wheel_source'])+30000001), 'stationary lease and Actual cover physical interval')
+                held+=1
             elif not protecting:check(all(x['state']==0 and x['origin']==0 for x in actuals) and values[2]==0,'non-driving INIT')
         check(all(abs(out[k]-v)<1e-12 for k,v in zip(('angle_rad','pressure_pa','torque_nm'),values)),'Actual is sole effort input')
         t=math.tan(values[0]);steer=[-math.atan2(L*t,L-half*t),-math.atan2(L*t,L+half*t),0,0]
@@ -287,6 +300,10 @@ def audit(directory):
             second_expiry=bool(second and second['epoch']==43 and second['accepted_ns']<since)
             accepted=accepted and application==43 and bool(previous_protection) and (not since or second_expiry)
         since=previous_protection or since
+        if held:
+            stop_states=integer_csv_rows(directory/'native-stop-states.csv')
+            complete_off=any(s['state']==5 and s['power_off'] and not s['protection'] for s in stop_states)
+            accepted=bool(requested and stop and complete_off and normal>0 and not missing and not late and not expired)
     elif result['fault']=='none':accepted=requested and normal>100 and not protection and not meta['first_fault'] and not missing and not late and not expired
     else:accepted=requested and result.get('fault_request',{}).get('kind')==result['fault'] and normal>=50 and protection>100 and bool(since) and bool(protected_pressure) and not missing and not late and not expired
     def stationary(row):
@@ -302,7 +319,7 @@ def audit(directory):
     first_stop=next((x for x in stopped if int(x['receipt']['wall_applied_ns'])>=since),None) if since else None
     first_protection=next((x for x in rows if x['receipt']['original_actual']['admitted_actual']['protection']),None)
     return dict(status='PASS_CASE_ONLY' if accepted else 'NOT_ACCEPTED',receipts=len(rows),normal=normal,protection=protection,
-        empty=empty,missing_slots=missing,late_slots=late,eligible_slots=len(complete),expired_physics=expired,
+        stationary_stop_lease_intervals=held,empty=empty,missing_slots=missing,late_slots=late,eligible_slots=len(complete),expired_physics=expired,
         max_whole_interval_age_ns=max_age,min_command_margin_ns=min_margin if normal else None,
         max_receipt_to_ack_proof_ns=max(latencies),max_receipt_to_native_commit_ns=max(commit_latencies),
         model_step_ns=step,model_seconds=len(rows)*step/1e9,

@@ -667,7 +667,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 if((message->local_state!=can::ActuatorLocalState::Normal && message->local_state!=can::ActuatorLocalState::Degraded) || message->origin!=can::ActuatorOrigin::NormalPath)e.normal=false;
             };
             capture(0,feedback.front.steering_actual);capture(1,feedback.front.brake_actual);capture(2,feedback.rear.drive_actual);
-            if((terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && core.decision().stop.state>=central::NormalStopState::HandoffPending) {
+            if((continuous_stop || terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && core.decision().stop.state>=central::NormalStopState::HandoffPending && !protection_since) {
                 for(unsigned i=0;i<3;++i) {
                     const auto q=command_capture[i].find([](const transport::LeafRequest& q){return q.operation==transport::LeafOperation::Stop;});
                     if(!q)continue;
@@ -1002,9 +1002,7 @@ WallReport WallRig::service(Time now,const std::optional<WallReceipt>& receipt,
             protect("continuous stop state input expired");
         else if(pedestrian && pedestrian->epoch==scope_.application && pedestrian->source_ns<=source &&
                 source-pedestrian->source_ns<pedestrian->scene_age_ns && now<pedestrian->deadline() &&
-                (!previous || (pedestrian->renderer_frame>previous->renderer_frame &&
-                 pedestrian->physical_frame>previous->physical_frame && pedestrian->source_ns>previous->source_ns &&
-                 pedestrian->acquired_ns>previous->acquired_ns)))
+                (!previous || pedestrian->follows(*previous)))
             n.active_scene=pedestrian;
     } else if(!n.continuous_stop && n.admitted_stop && !n.protection_since) {
         const auto& p=n.admitted_stop->input;

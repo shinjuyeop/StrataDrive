@@ -29,7 +29,22 @@ def audit(run, wire_report):
     results = []
     with gzip.open(cap/"trace.jsonl.gz","rt") as stream:
         receipts = [json.loads(line)["receipt"] for line in stream]
+    faults = []
     for epoch in (42,43):
+        samples = [r for r in receipts if int(r["application"]) == epoch]
+        if not samples:
+            continue
+        protected = [r for r in samples if r["original_actual"]["admitted_actual"]["protection"]]
+        if protected:
+            selected = int(protected[0]["original_actual"]["native"]["protection_since_ns"])
+            full = next((int(r["wall_applied_ns"]) for r in protected
+                         if r["original_actual"]["admitted_actual"]["torque_nm"] == 0 and
+                         r["original_actual"]["admitted_actual"]["pressure_pa"] >= 1_000_000),None)
+            rest = next((int(r["physics_acquisition_end_ns"]) for r in protected
+                         if r["physics"]["sleeping"] and r["physics"]["body_forward_velocity_m_s"] == 0 and
+                         all(w["solver_omega_rad_s"] == 0 for w in r["physics"]["wheels"])),None)
+            faults.append(dict(epoch=epoch,selection_ns=selected,full_brake_ms=(full-selected)/1e6 if full else None,
+                              rest_ms=(rest-selected)/1e6 if rest else None))
         roots = [r for r in requests if r["epoch"] == epoch]
         if not roots:
             continue
@@ -55,7 +70,6 @@ def audit(run, wire_report):
                     <= r["acquired_ns"] + profile["scene_age_ms"]*1_000_000
                     and r["request_expiry_ns"] <= r["service_ns"] + 60_000_000):
                 raise ValueError(f"unverified request {epoch}/{i}")
-        samples = [r for r in receipts if int(r["application"]) == epoch]
         before = [r for r in samples if int(r["physics_acquisition_end_ns"]) < timings[0]]
         approach = before[-1]
         pos = lambda r: r["physics"]["body_world_position_m"]
@@ -89,7 +103,7 @@ def audit(run, wire_report):
         brakes = [m for m in matches if m["role"]==1 and m["value"] > actual(approach)["pressure_pa"]]
         drives = [m for m in matches if m["role"]==2 and m["value"] < actual(approach)["torque_nm"]]
         protected = [r for r in samples if actual(r)["protection"] and int(r["wall_applied_ns"]) >= timings[0]]
-        protection_ns = next((r["protection"] for r in states if timings[0] <= r["protection"]),None)
+        protection_ns = next((f["selection_ns"] for f in faults if f["epoch"]==epoch),None)
         next_epoch = next((int(r["wall_applied_ns"]) for r in receipts if int(r["application"])>epoch),2**63)
         phases = {}
         for s in states:
@@ -114,7 +128,7 @@ def audit(run, wire_report):
             phases_from_request_ms={k:ms(v) for k,v in phases.items()},protection_ns=protection_ns,
             protection_to_full_brake_ms=(protection_brake-protection_ns)/1e6 if protection_brake and protection_ns else None,
             protection_to_rest_ms=(protection_rest-protection_ns)/1e6 if protection_rest and protection_ns else None))
-    return dict(receipts=len(receipts),first_fault=read("native.json")["first_fault"],sessions=results)
+    return dict(receipts=len(receipts),first_fault=read("native.json")["first_fault"],sessions=results,protective_responses=faults)
 
 
 if __name__=="__main__":

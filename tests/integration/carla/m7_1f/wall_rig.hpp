@@ -19,6 +19,11 @@ struct WitnessedPedestrian {
     bool person=true;
     Time scene_age_ns=100000000;
     Time received_ns=0, source_witness_ns=0, visual_witness_ns=0;
+    bool follows(const WitnessedPedestrian& previous) const {
+        return epoch==previous.epoch && physical_frame>previous.physical_frame &&
+               renderer_frame>previous.renderer_frame && source_ns>previous.source_ns &&
+               acquired_ns>previous.acquired_ns;
+    }
     Time deadline() const {
         if(scene_age_ns==200000000) return acquired_ns+scene_age_ns;
         return std::min({acquired_ns+scene_age_ns,callback_ns+scene_age_ns,state_received_ns+100000000});

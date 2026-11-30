@@ -1,9 +1,27 @@
-#include "functional_rig.hpp"
+#include "wall_rig.hpp"
 #include "native_admission.hpp"
 #include <gtest/gtest.h>
 namespace {
 using namespace stratadrive;
 using namespace m7_functional;
+// Unit fixture only. Exercise the Host wire decoder with the same semantic
+// messages on a declared test clock. No vehicle observation is counted here.
+void host_test_clock(m7_native::Packet& packet) {
+    if(!packet)return;
+    auto message=remote::decode_owner_message(packet->bytes.data(),packet->size);
+    ASSERT_TRUE(message);
+    message->clock_domain=wall_domain;
+    packet=remote::encode_owner_message(*message);
+    ASSERT_TRUE(packet);
+}
+m7_native::Input host_test_input(m7_native::Input in) {
+    for(auto* group:{&in.actual,&in.commands,&in.stop_requests,&in.stop_results})
+        for(auto& packet:*group)host_test_clock(packet);
+    for(auto& packet:in.release)host_test_clock(packet);
+    for(auto& packet:in.credit)host_test_clock(packet);
+    host_test_clock(in.permission);
+    return in;
+}
 TEST(M8CarlaStop, SameOwnersSelectTerminalHoldOrProtectionWithOriginalProof) {
     struct Case {SpeedTerminal mode;DiagnosticFault fault;bool sampled=false;};
     for(const auto& [mode,fault,sampled]:{Case{SpeedTerminal::NormalStop,DiagnosticFault::Disabled},Case{SpeedTerminal::SpeedInputLoss,DiagnosticFault::Disabled},Case{SpeedTerminal::StopProtection,DiagnosticFault::Disabled},Case{SpeedTerminal::NormalStop30,DiagnosticFault::Disabled},Case{SpeedTerminal::NormalStop30,DiagnosticFault::None},Case{SpeedTerminal::NormalStop30,DiagnosticFault::SpeedInputLoss},Case{SpeedTerminal::NormalStop30,DiagnosticFault::StopAckLoss},Case{SpeedTerminal::NormalStop30,DiagnosticFault::FrontLinkFailure},Case{SpeedTerminal::NormalStop30,DiagnosticFault::FrontCommandLoss},Case{SpeedTerminal::NormalStop30,DiagnosticFault::FrontCommandLoss,true}}) {
@@ -18,7 +36,7 @@ TEST(M8CarlaStop, SameOwnersSelectTerminalHoldOrProtectionWithOriginalProof) {
         diagnostics::Ledger ledger;
         EXPECT_THROW(rig.speed_profile(SpeedTerminal::None),std::runtime_error);
         EXPECT_THROW(rig.speed_profile(static_cast<SpeedTerminal>(99)),std::runtime_error);
-        std::unique_ptr<m7_native::Admission> admission;
+        std::unique_ptr<m7_native::Admission> admission,host;
         m7_native::Output prior;m7_native::Input held_input;Time previous=0;bool held=false,protected_actual=false,complete=false,corrupted=false,interval_refused=false,expiry_checked=false;
         for(unsigned i=0;i<=(high?4300U:2300U);++i) {
             const double seconds=3.997146773152053+i*.009999999776482582;
@@ -102,6 +120,22 @@ TEST(M8CarlaStop, SameOwnersSelectTerminalHoldOrProtectionWithOriginalProof) {
                 EXPECT_EQ(admission->error(),"native_command_interval_or_causal");interval_refused=true;break;
             }
             ASSERT_TRUE(accepted)<<admission->error()<<" frame="<<i<<" stop="<<static_cast<int>(r.stop_state);
+            if(mode==SpeedTerminal::NormalStop) {
+                if(!host)host=std::make_unique<m7_native::Admission>(42,now,m7_native::ClockPolicy::HostMonotonicStop,5*ms);
+                auto wire_input=host_test_input(in);
+                m7_native::Output physical;
+                if(prior.normal_stop && !held) {
+                    auto bad=wire_input;
+                    bad.stop_results[2].reset();
+                    EXPECT_FALSE(host->eligible(bad,now,physical));
+                    bad=wire_input;
+                    bad.stop_requests[2]=in.stop_requests[2];
+                    EXPECT_FALSE(host->eligible(bad,now,physical));
+                }
+                ASSERT_TRUE(host->accept(wire_input,now,physical))<<host->error()<<" frame="<<i;
+                EXPECT_EQ(physical.normal_stop,prior.normal_stop);
+                if(physical.normal_stop) {EXPECT_GT(physical.exclusive_expiry,now+5*ms);}
+            }
             if(prior.normal_stop)held_input=in;
             held|=prior.normal_stop;protected_actual|=prior.protection;
             complete|=r.stop_state==central::NormalStopState::Complete && r.power_off;

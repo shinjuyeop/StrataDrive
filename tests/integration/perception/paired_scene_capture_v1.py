@@ -14,7 +14,7 @@ import uuid
 from physical_ai.perception.scene_capture_v1 import ReceiptSceneJoiner, observe, catalog_digest
 from physical_ai.perception.scene_mailbox_v1 import SceneBinding, ScenePublisher, encode, socket_pair
 from paired_fault_v1 import STOP_INTERVAL,CRASH_INTERVAL,STALL_NS
-from endurance_profile_v1 import limits
+from endurance_profile_v1 import limits, next_scene_release
 from endurance_host_v1 import command as placed_command
 
 WEATHER_FIELDS=('cloudiness','precipitation','precipitation_deposits','wind_intensity',
@@ -73,7 +73,7 @@ class PairedCapture:
         self.poll_period_ns=1_000_000_000//args.paired_export_hz
         self.report['export_period_ns']=self.poll_period_ns
         self.report['endurance_seconds']=self.bounds['seconds']
-        self.last_poll=0;self.stopped_at=None;self.resumed=False;self.exited=False
+        self.next_export_ns=0;self.last_poll=0;self.stopped_at=None;self.resumed=False;self.exited=False
         # Keep a pidfd for the runner-owned renderer; PID reuse cannot retarget a fault.
         cmdline=Path(f'/proc/{args.paired_renderer_pid}/cmdline').read_bytes().split(b'\0')
         executable=getattr(args,'paired_renderer_executable',None)
@@ -204,8 +204,12 @@ class PairedCapture:
                 self.save_events()
         if self.visual_receiver is not None:
             self.compare_visual()
-        if now-self.last_poll<self.poll_period_ns:return
-        self.last_poll=now
+        if getattr(self.args, "continuous_stop", False):
+            if now < self.next_export_ns:return
+            self.next_export_ns=next_scene_release(self.next_export_ns,now,self.poll_period_ns)
+        else:
+            if now-self.last_poll<self.poll_period_ns:return
+            self.last_poll=now
         params = {"actors": list(self.binding.actor_ids)} if self.visual_reference else {}
         begin=time.monotonic_ns();response=rpc('receipt_wheels' if self.wheel_capture else 'receipt', **params);end=time.monotonic_ns();receipt=response.get('receipt')
         self.report['query_timings'].append(dict(begin_ns=begin,end_ns=end,frame=receipt.get('frame') if receipt else None))

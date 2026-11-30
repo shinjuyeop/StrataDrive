@@ -18,3 +18,12 @@ def limits(seconds):
         execution_seconds=seconds+4 if seconds else 18,
         renderer_seconds=seconds+10 if seconds else 15,
         stored_bytes=(seconds*20+64)*9*1024**2 if seconds else 2*1024**3)
+
+
+def next_scene_release(previous_due, now, period):
+    """Advance the registered wall grid past now. Never enqueue a missed scene."""
+    if period <= 0 or now < previous_due:
+        raise ValueError("scene release outside monotonic grid")
+    if not previous_due:
+        return now + period
+    return previous_due + ((now - previous_due)//period + 1)*period

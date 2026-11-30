@@ -31,7 +31,7 @@ from paired_scene_capture_v1 import environment
 from renderer_lifecycle_v1 import hold,verify_hold
 from native_memory_recorder_v1 import MemoryRecorder
 from paired_fault_v1 import observed_process_exit
-from endurance_profile_v1 import limits,camera_pacing
+from endurance_profile_v1 import limits,camera_pacing,next_scene_release
 from endurance_recording_v1 import ShardRecorder
 from endurance_host_v1 import mark_thread,configure_pipeline_threads,pipeline_backend,prefetch_pipeline_libraries
 
@@ -294,6 +294,7 @@ def main(a):
         deadline=time.monotonic()+bounds['renderer_seconds']
         sample_period=100 if os.environ.get('STRATADRIVE_M10_WALL_REJOIN')=='1' else 400
         sample_width=int(os.environ.get("STRATADRIVE_M10_WITNESS_WIDTH","24")) if sample_period==100 else 24
+        continuous_grid=os.environ.get("STRATADRIVE_M10_STOP_GRID")=="1"
         while time.monotonic()<deadline:
             if report['errors'] or (a.endurance_seconds and recorder.failed()):raise RuntimeError('camera/inference diagnostic error')
             if period and time.monotonic_ns()<next_tick:
@@ -319,7 +320,8 @@ def main(a):
                     op="apply_measured_wheels", wheels=scene.wheels.renderer_rows()))))
                 if applied.get("ok") is not True:raise ValueError("renderer wheel application")
             end=time.monotonic_ns()
-            start=time.monotonic_ns();next_tick=start+period
+            start=time.monotonic_ns()
+            next_tick=next_scene_release(next_tick,start,period) if continuous_grid else start+period
             frame=world.tick();snapshot=world.get_snapshot();finish=time.monotonic_ns()
             if snapshot.frame!=frame:raise ValueError('actual renderer tick identity')
             if wall_wheels:

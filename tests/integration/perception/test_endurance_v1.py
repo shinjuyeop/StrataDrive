@@ -7,12 +7,19 @@ import time
 import unittest
 
 from endurance_recording_v1 import ShardRecorder,RawReader,Zstd
-from endurance_profile_v1 import limits,camera_pacing
+from endurance_profile_v1 import limits,camera_pacing,next_scene_release
 from owner_split_profile_v1 import validate_client
 import test_owner_split_profile_v1 as owner_tests
 
 
 class EnduranceTests(unittest.TestCase):
+    def test_scene_grid_skips_missed_releases_without_shifting_original_phase(self):
+        self.assertEqual(next_scene_release(0,101,50),151)
+        self.assertEqual(next_scene_release(151,155,50),201)
+        self.assertEqual(next_scene_release(201,351,50),401)
+        with self.assertRaises(ValueError):
+            next_scene_release(401,400,50)
+
     def test_readback_pump_can_be_faster_than_camera_without_unbounding_raw_rate(self):
         self.assertEqual(camera_pacing(10,50,True),10)
         self.assertEqual(camera_pacing(20,100,True),10)

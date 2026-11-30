@@ -55,6 +55,7 @@ m7_native::Input proof(const Report& r) {
     if(r.native_export) {
         const auto& e=*r.native_export;in.observed=e.observed;in.enable=e.enable;in.normal=e.normal;
         in.protection_since=e.protection_since;in.protection_selected_mask=e.protection_selected_mask;
+        in.stop_requests=e.stop_requests;in.stop_results=e.stop_results;
         in.actual=e.actual;in.commands=e.commands;in.release=e.release;in.credit=e.credit;in.permission=e.permission;
     }
     in.service_mask=r.service_mask;in.credit_mask=r.credit_mask;in.release_mask=r.release_mask;return in;
@@ -144,11 +145,12 @@ int main(int argc,char** argv) {
         std::getline(std::cin,line);
         const int fd=open(argv[1],O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
         if(fd<0)throw std::runtime_error("bridge create");
-        const auto bridge_bytes=rejoin ? sizeof(m7_native::WallRejoinBridge) : sizeof(m7_native::WallBridge);
+        const auto bridge_bytes=continuous ? sizeof(m7_native::WallStopBridge) : rejoin ? sizeof(m7_native::WallRejoinBridge) : sizeof(m7_native::WallBridge);
         if(ftruncate(fd,bridge_bytes)) {close(fd);throw std::runtime_error("bridge resize");}
         void* memory=mmap(nullptr,bridge_bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);close(fd);
         if(memory==MAP_FAILED)throw std::runtime_error("bridge map");
-        auto* handover=rejoin ? new(memory) m7_native::WallRejoinBridge{} : nullptr;
+        auto* stop_bridge=continuous ? new(memory) m7_native::WallStopBridge{} : nullptr;
+        auto* handover=stop_bridge ? &stop_bridge->recovery : rejoin ? new(memory) m7_native::WallRejoinBridge{} : nullptr;
         auto* bridge=handover ? &handover->original : new(memory) m7_native::WallBridge;
         auto* epoch_signal=&bridge->signal;
         Time rejoined_ns=0;
@@ -164,6 +166,7 @@ int main(int argc,char** argv) {
         WallExecutionWatch watch(initial+ms,diagnostic_horizon,profile_path);rig.execution_watch(&watch);
         m7_native::SharedReader<m7_native::SharedReceipt> reader;
         m7_native::SharedWriter<m7_native::SharedProof> writer;
+        m7_native::SharedWriter<m7_native::SharedStopProof> stop_writer;
         struct Row {Time now,energy,source,protect;bool armed;Time hv_source,hv_dependency;unsigned stop_state,stop_fault;bool power_off;};
         std::vector<Row> rows;rows.reserve(static_cast<std::size_t>(diagnostic_horizon/service_period)+1);std::string failure;
         std::vector<m7_native::NativePath> path_rows;
@@ -302,7 +305,15 @@ int main(int argc,char** argv) {
                 if(n.electrical){shared.energy_end=n.electrical->end;shared.total_mechanical=n.electrical->total_mechanical_j;shared.balance=n.electrical->balance_j;
                     const auto& e=*n.electrical;shared.soc=e.soc;shared.chemical=e.chemical_j;shared.motor_loss=e.motor_loss_j;
                     shared.auxiliary=e.auxiliary_j;shared.ohmic=e.ohmic_j;shared.capacitor=e.capacitor_delta_j;shared.circuit=e.circuit_loss_j;}
-                writer.publish(bridge->proof,shared);
+                if(stop_bridge) {
+                    m7_native::SharedStopProof selection{};
+                    selection.motion=shared;
+                    for(unsigned i=0;i<3;++i) {
+                        selection.requests[i]=m7_native::shared_packet(in.stop_requests[i]);
+                        selection.results[i]=m7_native::shared_packet(in.stop_results[i]);
+                    }
+                    stop_writer.publish(stop_bridge->proof,selection);
+                } else writer.publish(bridge->proof,shared);
                 if(did_rejoin)__atomic_store_n(&handover->committed_ns,now,__ATOMIC_RELEASE);
                 latest.publish({n,perception_latest});
                 if(profile_path) {
