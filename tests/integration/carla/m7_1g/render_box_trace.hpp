@@ -252,7 +252,8 @@ public:
         }
         if (!person && !continuous_stop_) return {};
         return stratadrive::m7_functional::WitnessedPedestrian{read(132),read(172),read(188),
-                read(180),read(204),read(220),state.state_received_wall_ns, person, continuous_stop_ ? 200000000U : 100000000U};
+                read(180),read(204),read(220),state.state_received_wall_ns, person, continuous_stop_ ? 200000000U : 100000000U,
+                box.received,box.source_received,matched_visual(box)};
     }
 
     // Called only when the existing control release counter advanced. Observe

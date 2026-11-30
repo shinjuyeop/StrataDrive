@@ -275,7 +275,10 @@ int main(int argc,char** argv) {
                 if(continuous && (rendered_boxes.closed() || (perception_latest &&
                    (perception_latest->disconnected || perception_latest->state_fault))))
                     rig.protect("continuous stop input transport fault");
-                auto r=rig.service(service_now,receipt,candidate);
+                const auto current_state=perception_latest && perception_latest->initialized &&
+                    !perception_latest->state_fault && !perception_latest->disconnected
+                    ? perception_latest->state_received_wall_ns : 0;
+                auto r=rig.service(service_now,receipt,candidate,current_state);
                 now=service_now;
                 if(profile_path){path.service_begin=now;path.service_end=WallExecutionWatch::now();}
                 if(r.failed){m7_native::wall_trip(epoch_signal);if(failure.empty())failure=r.reason;}
@@ -334,12 +337,13 @@ int main(int argc,char** argv) {
         }
         if(continuous) {
             std::ofstream out(std::string(argv[2])+"-stop-requests.csv");
-            out<<"epoch,release,sequence,service_ns,checked_ns,request_expiry_ns,physical_frame,renderer_frame,source_ns,acquired_ns,scene_deadline_ns,person\n";
+            out<<"epoch,release,sequence,service_ns,checked_ns,request_expiry_ns,physical_frame,renderer_frame,source_ns,acquired_ns,scene_deadline_ns,person,received_ns,source_witness_ns,visual_witness_ns,current_state_ns\n";
             for(const auto& event:rig.stop_requests()) {
                 const auto& p=event.input;
                 out<<p.epoch<<','<<event.release<<','<<event.sequence<<','<<event.service_ns<<','<<event.checked_ns
                    <<','<<event.request_expiry_ns<<','<<p.physical_frame<<','<<p.renderer_frame<<','<<p.source_ns
-                   <<','<<p.acquired_ns<<','<<p.deadline()<<','<<p.person<<'\n';
+                   <<','<<p.acquired_ns<<','<<p.deadline()<<','<<p.person<<','<<p.received_ns<<','<<p.source_witness_ns<<','
+                   <<p.visual_witness_ns<<','<<event.current_state_ns<<'\n';
             }
             std::ofstream states(std::string(argv[2])+"-stop-states.csv");
             states<<"now,state,fault,power_off,protection\n";

@@ -110,7 +110,7 @@ def audit(run):
     windows = read("paired/source.json")["query_timings"]
     period = 100 if server.get("wall_rejoin") else 400
     width=server.get("wall_rejoin_sample_width",24)
-    if width not in (24,64):raise ValueError("unregistered scene inspection width")
+    if width not in (24,64,100):raise ValueError("unregistered scene inspection width")
     samples = {}
     for (e, visual), window in zip(events, windows, strict=True):
         response = e["response"]

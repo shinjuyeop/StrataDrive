@@ -18,13 +18,15 @@ struct WitnessedPedestrian {
     Time epoch, physical_frame, renderer_frame, source_ns, acquired_ns, callback_ns, state_received_ns;
     bool person=true;
     Time scene_age_ns=100000000;
+    Time received_ns=0, source_witness_ns=0, visual_witness_ns=0;
     Time deadline() const {
+        if(scene_age_ns==200000000) return acquired_ns+scene_age_ns;
         return std::min({acquired_ns+scene_age_ns,callback_ns+scene_age_ns,state_received_ns+100000000});
     }
 };
 struct WallStopAdmission {
     WitnessedPedestrian input;
-    Time service_ns, release, sequence, checked_ns, request_expiry_ns=0;
+    Time service_ns, release, sequence, checked_ns, request_expiry_ns=0, current_state_ns=0;
 };
 struct WallReport {
     Report native;
@@ -46,7 +48,7 @@ public:
     const std::vector<WallStopAdmission>& stop_requests() const;
     void execution_watch(WallExecutionWatch* watch);
     WallReport service(Time now,const std::optional<WallReceipt>& receipt={},
-                       std::optional<WitnessedPedestrian> pedestrian={});
+                       std::optional<WitnessedPedestrian> pedestrian={}, Time state_received_ns=0);
     std::optional<WallStopAdmission> stop_admission(unsigned epoch=42) const;
     bool ready_for_rejoin(Time now) const;
     void reinitialize(std::uint32_t application,Time now);

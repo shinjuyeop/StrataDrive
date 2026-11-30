@@ -107,6 +107,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::optional<WitnessedPedestrian> pedestrian;
     std::optional<WallStopAdmission> admitted_stop,retired_stop;
     bool continuous_stop=false;
+    Time first_armed_ns=0,current_state_ns=0;
     std::optional<WitnessedPedestrian> active_scene;
     std::vector<WallStopAdmission> requests;
     std::array<transport::RunGate,8> gates;
@@ -443,9 +444,10 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                    p.acquired_ns>=coordinator.plan().enable_ns && p.acquired_ns<=p.callback_ns &&
                    p.callback_ns<=now && p.state_received_ns<=now && at_release<p.deadline()) {
                     Time expiry=std::min(now+60*ms,p.deadline());
-                    if(continuous_stop) expiry=std::min(expiry,now+(p.scene_age_ns-(source_now-p.source_ns)));
+                    if(continuous_stop) expiry=std::min({expiry,current_state_ns+100*ms,
+                            now+(p.scene_age_ns-(source_now-p.source_ns))});
                     if(core.receive_stop({{scope.application,stop_seq,now,expiry},0},now)==central::CoordinatorReceive::Accepted) {
-                        WallStopAdmission event{p,now,controller_releases+1,stop_seq++,watch ? WallExecutionWatch::now() : now,expiry};
+                        WallStopAdmission event{p,now,controller_releases+1,stop_seq++,watch ? WallExecutionWatch::now() : now,expiry,current_state_ns};
                         if(!admitted_stop)admitted_stop=event;
                         if(continuous_stop) {
                             active_scene=p;
@@ -944,7 +946,7 @@ void WallRig::protect(const char* reason) {
 }
 bool WallRig::ready_for_rejoin(Time now) const {
     auto& n=*native_;
-    if(owner_!=std::this_thread::get_id() || !n.admitted_stop || scope_.application!=42 ||
+    if(owner_!=std::this_thread::get_id() || (!n.admitted_stop && !n.continuous_stop) || scope_.application!=42 ||
        failure_!="witnessed pedestrian input expired" || !n.protection_since || !n.external->ok() ||
        (n.watch && n.watch->faulted()) || !n.wheel || n.wheel->source>now ||
        now-n.wheel->source>30*ms || !last_frame_ || n.wheel->frame!=last_frame_ ||
@@ -963,6 +965,7 @@ void WallRig::reinitialize(std::uint32_t application,Time now) {
     native_->retired_stop=native_->admitted_stop;
     native_->admitted_stop.reset();
     native_->active_scene.reset();
+    native_->first_armed_ns=0;
     native_->begin_rejoin(application,now);
     native_->wall_failure.clear();failure_.clear();
     scope_.application=application;
@@ -980,23 +983,36 @@ void WallRig::enable_continuous_stop() {
 }
 const std::vector<WallStopAdmission>& WallRig::stop_requests() const { return native_->requests; }
 WallReport WallRig::service(Time now,const std::optional<WallReceipt>& receipt,
-                            std::optional<WitnessedPedestrian> pedestrian) {
+                            std::optional<WitnessedPedestrian> pedestrian, Time state_received_ns) {
     require(owner_==std::this_thread::get_id(),"wall mutation owner");
     require(now>=initial_ && (!last_ || now>last_) && now-initial_<=horizon_ms_*ms,"wall monotonic horizon");
     auto& n=*native_;
     n.pedestrian=pedestrian;
-    if(n.admitted_stop && n.admitted_stop->input.epoch==scope_.application && !n.protection_since) {
-        const auto& p=n.continuous_stop ? *n.active_scene : n.admitted_stop->input;
-        const Time source=receipt ? receipt->work.end : n.external->electrical_time();
+    const Time source=receipt ? receipt->work.end : n.external->electrical_time();
+    if(n.continuous_stop && !n.protection_since) {
+        n.current_state_ns=state_received_ns;
+        if(n.core.decision().normal_armed && !n.first_armed_ns)n.first_armed_ns=now;
+        const bool supervising=n.first_armed_ns!=0;
+        const auto& previous=n.active_scene;
+        const bool expired=previous && (now>=previous->deadline() ||
+            (source>=previous->source_ns && source-previous->source_ns>=previous->scene_age_ns));
+        const bool missing=!previous && supervising && now-n.first_armed_ns>=200*ms;
+        if(supervising && (expired || missing))protect("witnessed pedestrian input expired");
+        else if(supervising && (!state_received_ns || state_received_ns>now || now-state_received_ns>=100*ms))
+            protect("continuous stop state input expired");
+        else if(pedestrian && pedestrian->epoch==scope_.application && pedestrian->source_ns<=source &&
+                source-pedestrian->source_ns<pedestrian->scene_age_ns && now<pedestrian->deadline() &&
+                (!previous || (pedestrian->renderer_frame>previous->renderer_frame &&
+                 pedestrian->physical_frame>previous->physical_frame && pedestrian->source_ns>previous->source_ns &&
+                 pedestrian->acquired_ns>previous->acquired_ns)))
+            n.active_scene=pedestrian;
+    } else if(!n.continuous_stop && n.admitted_stop && !n.protection_since) {
+        const auto& p=n.admitted_stop->input;
         if(now>=p.deadline() || (source>=p.source_ns && source-p.source_ns>=p.scene_age_ns))
             protect("witnessed pedestrian input expired");
-        else if(n.continuous_stop && pedestrian && pedestrian->epoch==p.epoch &&
-                pedestrian->renderer_frame>p.renderer_frame && pedestrian->physical_frame>p.physical_frame &&
-                pedestrian->source_ns>p.source_ns && pedestrian->source_ns<=source &&
-                source-pedestrian->source_ns<pedestrian->scene_age_ns &&
-                pedestrian->acquired_ns>p.acquired_ns && now<pedestrian->deadline())
-            n.active_scene=pedestrian;
     }
+    if(n.continuous_stop && !failure_.empty() && !n.protection_since)
+        n.select_wall_protection(now,failure_.c_str());
     bool valid_receipt=false;
     if(receipt) {
         const auto& w=receipt->wheel;

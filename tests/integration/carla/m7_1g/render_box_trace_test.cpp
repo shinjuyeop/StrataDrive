@@ -134,51 +134,51 @@ TEST(RenderBoxTrace, RequiresOriginalFrameClocksAndDigestFromIndependentSource) 
 
 TEST(RenderBoxTrace, StopRequiresTheSameWitnessedPersonAndOriginalExclusiveDeadline) {
     for (bool continuous : {false,true}) {
-    int boxes[2], witnesses[2];
-    ASSERT_EQ(socketpair(AF_UNIX,SOCK_SEQPACKET,0,boxes),0);
-    ASSERT_EQ(socketpair(AF_UNIX,SOCK_SEQPACKET,0,witnesses),0);
-    std::array<unsigned char,279> box{};
-    std::memcpy(box.data(),"RBX1",4);
-    const std::array<std::uint64_t,8> fields{71,80,7,10,40,60,72,90};
-    for (std::size_t i=0;i<fields.size();++i) put(box,172+8*i,fields[i]);
-    put(box,236,std::uint16_t{1});
-    put(box,239,.9);put(box,263,3.0);put(box,271,10.0);
-    std::array<unsigned char,84> witness{};
-    std::memcpy(witness.data(),"PSW1",4);
-    std::memcpy(witness.data()+20,box.data()+172,16);
-    std::memcpy(witness.data()+36,box.data()+204,16);
-    const auto descriptor=std::to_string(boxes[0])+":52425831"+std::string(272,'0');
-    RenderBoxTrace receiver(descriptor.c_str(),std::to_string(witnesses[0]).c_str(),true,continuous);
-    stratadrive::central::PerceptionIpcView state;
-    state.initialized=true;state.wall_enable_ns=1;state.state_received_wall_ns=99;
-    state.source_enable_ns=1;state.state_source_ns=90;state.state_frame=80;state.observed_wall_ns=100;
-    ASSERT_EQ(send(witnesses[1],witness.data(),84,0),84);
-    ASSERT_EQ(send(boxes[1],box.data(),box.size(),0),279);
-    receiver.observe(state,[]{return 100;});
-    EXPECT_FALSE(receiver.pedestrian(state,101));
-    std::memcpy(witness.data(),"VSW1",4);put(witness,28,std::uint64_t{7});
-    put(witness,36,std::uint64_t{10});put(witness,44,std::uint64_t{101});
-    ASSERT_EQ(send(witnesses[1],witness.data(),84,0),84);
-    state.observed_wall_ns=102;
-    receiver.observe(state,[]{return 102;});
-    state.transport_fault=stratadrive::central::PerceptionIpcFault::TransportAge; // historical counter
-    const auto input=receiver.pedestrian(state,100000039);
-    ASSERT_TRUE(input);
-    EXPECT_EQ(input->renderer_frame,7U);
-    EXPECT_EQ(input->deadline(),continuous ? 100000099U : 100000040U);
-    state.state_received_wall_ns=100000020;
-    if(continuous) {
-        EXPECT_TRUE(receiver.pedestrian(state,200000019));
-        EXPECT_FALSE(receiver.pedestrian(state,200000020)); // native state age remains exclusive 100 ms
-        state.state_received_wall_ns=199000000;
-        EXPECT_TRUE(receiver.pedestrian(state,200000039));
-        EXPECT_FALSE(receiver.pedestrian(state,200000040));
-    }
-    state.state_received_wall_ns=99;
-    EXPECT_EQ(bool(receiver.pedestrian(state,100000040)),continuous);
-    state.state_fault=true;
-    EXPECT_FALSE(receiver.pedestrian(state,103));
-    close(boxes[1]);close(witnesses[1]);
+        int boxes[2], witnesses[2];
+        ASSERT_EQ(socketpair(AF_UNIX,SOCK_SEQPACKET,0,boxes),0);
+        ASSERT_EQ(socketpair(AF_UNIX,SOCK_SEQPACKET,0,witnesses),0);
+        std::array<unsigned char,279> box{};
+        std::memcpy(box.data(),"RBX1",4);
+        const std::array<std::uint64_t,8> fields{71,80,7,10,40,60,72,90};
+        for (std::size_t i=0;i<fields.size();++i) put(box,172+8*i,fields[i]);
+        put(box,236,std::uint16_t{1});
+        put(box,239,.9);put(box,263,3.0);put(box,271,10.0);
+        std::array<unsigned char,84> witness{};
+        std::memcpy(witness.data(),"PSW1",4);
+        std::memcpy(witness.data()+20,box.data()+172,16);
+        std::memcpy(witness.data()+36,box.data()+204,16);
+        const auto descriptor=std::to_string(boxes[0])+":52425831"+std::string(272,'0');
+        RenderBoxTrace receiver(descriptor.c_str(),std::to_string(witnesses[0]).c_str(),true,continuous);
+        stratadrive::central::PerceptionIpcView state;
+        state.initialized=true;state.wall_enable_ns=1;state.state_received_wall_ns=99;
+        state.source_enable_ns=1;state.state_source_ns=90;state.state_frame=80;state.observed_wall_ns=100;
+        ASSERT_EQ(send(witnesses[1],witness.data(),84,0),84);
+        ASSERT_EQ(send(boxes[1],box.data(),box.size(),0),279);
+        receiver.observe(state,[]{return 100;});
+        EXPECT_FALSE(receiver.pedestrian(state,101));
+        std::memcpy(witness.data(),"VSW1",4);put(witness,28,std::uint64_t{7});
+        put(witness,36,std::uint64_t{10});put(witness,44,std::uint64_t{101});
+        ASSERT_EQ(send(witnesses[1],witness.data(),84,0),84);
+        state.observed_wall_ns=102;
+        receiver.observe(state,[]{return 102;});
+        state.transport_fault=stratadrive::central::PerceptionIpcFault::TransportAge; // historical counter
+        const auto input=receiver.pedestrian(state,100000039);
+        ASSERT_TRUE(input);
+        EXPECT_EQ(input->renderer_frame,7U);
+        EXPECT_EQ(input->deadline(),continuous ? 200000040U : 100000040U);
+        state.state_received_wall_ns=100000020;
+        if(continuous) {
+            EXPECT_TRUE(receiver.pedestrian(state,200000019));
+            EXPECT_FALSE(receiver.pedestrian(state,200000020)); // native state age remains exclusive 100 ms
+            state.state_received_wall_ns=199000000;
+            EXPECT_TRUE(receiver.pedestrian(state,200000039));
+            EXPECT_FALSE(receiver.pedestrian(state,200000040));
+        }
+        state.state_received_wall_ns=99;
+        EXPECT_EQ(bool(receiver.pedestrian(state,100000040)),continuous);
+        state.state_fault=true;
+        EXPECT_FALSE(receiver.pedestrian(state,103));
+        close(boxes[1]);close(witnesses[1]);
     }
 }
 
