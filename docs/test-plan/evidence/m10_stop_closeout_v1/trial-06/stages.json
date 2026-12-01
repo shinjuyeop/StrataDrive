@@ -6,6 +6,20 @@
     "max_ms": 87.594944,
     "under_100ms": 294
   },
+  "callback_to_submit": {
+    "count": 294,
+    "median_ms": 1.13198,
+    "p95_ms": 6.956294,
+    "max_ms": 9.709002,
+    "under_100ms": 294
+  },
+  "submit_to_worker": {
+    "count": 294,
+    "median_ms": 0.0456,
+    "p95_ms": 0.058826,
+    "max_ms": 5.288976,
+    "under_100ms": 294
+  },
   "submit_to_completion": {
     "count": 294,
     "median_ms": 41.0480775,
@@ -35,5 +49,56 @@
     "under_100ms": 144
   },
   "age_only_uninterrupted_upper_bound_ms": 4300.55524,
-  "availability_intervals": 25
+  "availability_intervals": 25,
+  "detection_stages": {
+    "full_and_multiview": {
+      "count": 294,
+      "median_ms": 32.69285900751129,
+      "p95_ms": 37.474661017768085,
+      "max_ms": 46.91746202297509,
+      "under_100ms": 294
+    },
+    "rider_crops": {
+      "count": 294,
+      "median_ms": 0.27003599097952247,
+      "p95_ms": 9.213936980813742,
+      "max_ms": 30.278989928774536,
+      "under_100ms": 294
+    },
+    "vehicle_conflicts": {
+      "count": 294,
+      "median_ms": 0.005636538844555616,
+      "p95_ms": 0.00807794276624918,
+      "max_ms": 0.010532909072935581,
+      "under_100ms": 294
+    },
+    "car_recovery": {
+      "count": 294,
+      "median_ms": 3.1328549957834184,
+      "p95_ms": 8.158445009030402,
+      "max_ms": 9.493030025623739,
+      "under_100ms": 294
+    },
+    "small_car_crops": {
+      "count": 294,
+      "median_ms": 0.02820597728714347,
+      "p95_ms": 0.04186795558780432,
+      "max_ms": 0.04883192013949156,
+      "under_100ms": 294
+    },
+    "bus_recovery": {
+      "count": 294,
+      "median_ms": 0.0024085165932774544,
+      "p95_ms": 0.004263012669980526,
+      "max_ms": 0.006121932528913021,
+      "under_100ms": 294
+    },
+    "edge_consensus": {
+      "count": 294,
+      "median_ms": 0.0070785172283649445,
+      "p95_ms": 0.011156080290675163,
+      "max_ms": 0.1772580435499549,
+      "under_100ms": 294
+    }
+  }
 }

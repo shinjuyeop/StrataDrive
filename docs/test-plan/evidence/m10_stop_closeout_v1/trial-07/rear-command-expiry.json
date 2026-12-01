@@ -1,0 +1,122 @@
+{
+  "first_gateway_fault": {
+    "time_ns": 624086292797646,
+    "stage": "gateway-protection",
+    "owner": 1,
+    "peer": 1,
+    "epoch": 42,
+    "token": 0,
+    "operation": 0,
+    "original_source_ns": 0,
+    "inner_deadline_ns": 0,
+    "sent_ns": 0,
+    "deadline_ns": 0,
+    "result_source_ns": 0,
+    "payload_source_ns": 0,
+    "outcome": 2
+  },
+  "last_command_enqueued": {
+    "time_ns": 624086285828116,
+    "stage": "zone-leaf-enqueued",
+    "owner": 1,
+    "peer": 4,
+    "epoch": 42,
+    "token": 586,
+    "operation": 0,
+    "original_source_ns": 624086284287351,
+    "inner_deadline_ns": 624086292603343,
+    "sent_ns": 624086285303260,
+    "deadline_ns": 624086292603343,
+    "result_source_ns": 0,
+    "payload_source_ns": 624086284797844,
+    "outcome": 1
+  },
+  "latest_grant": {
+    "time_ns": 624086284287351,
+    "stage": "permission-issued",
+    "owner": 7,
+    "peer": 178,
+    "epoch": 42,
+    "token": 0,
+    "operation": -1,
+    "original_source_ns": 624086284287351,
+    "inner_deadline_ns": 624086309804190,
+    "sent_ns": 0,
+    "deadline_ns": 624086292603343,
+    "result_source_ns": 624086279804189,
+    "payload_source_ns": 624086257653296,
+    "outcome": 0
+  },
+  "allocation_after_last_command": [
+    {
+      "time_ns": 624086289803203,
+      "stage": "allocation-readiness",
+      "owner": 7,
+      "peer": 178,
+      "epoch": 42,
+      "token": 0,
+      "operation": -1,
+      "original_source_ns": 624086284287351,
+      "inner_deadline_ns": 624086309804190,
+      "sent_ns": 624086289801602,
+      "deadline_ns": 624086292603343,
+      "result_source_ns": 624086289801602,
+      "payload_source_ns": 624086284797844,
+      "outcome": 2
+    }
+  ],
+  "drive_fault": {
+    "fault": 14,
+    "epoch": 42,
+    "model_epoch": 7,
+    "observed_ns": 624086292797646,
+    "local_age_ns": 30000000,
+    "hv_dependency_age_ns": 50000000,
+    "local_skew_ns": 20000000,
+    "held_speed": {
+      "epoch": 7,
+      "sequence": 788,
+      "source_ns": 624086286813135,
+      "dependency_ns": 624086286813135,
+      "rad_s": 1.0105049014091492
+    },
+    "held_hv": {
+      "epoch": 7,
+      "sequence": 788,
+      "source_ns": 624086286813135,
+      "dependency_ns": 624086262603342,
+      "voltage_v": 399.76349195845125,
+      "inverter_ready": true,
+      "local_fault": false
+    }
+  },
+  "latest_witnessed_scene": {
+    "renderer_frame": 63,
+    "original_acquisition_ns": 624086161852195,
+    "received_ns": 624086245823210,
+    "source_received_ns": 624086170814592,
+    "visual_received_ns": 624086200821691,
+    "age_at_fault_ms": 130.945451
+  },
+  "last_normal_applied_frame": 788,
+  "last_normal_command": {
+    "command": {
+      "seq": 103,
+      "epoch": 42,
+      "source": 624086274288135,
+      "causal": 51,
+      "value": 300.0,
+      "state": 1,
+      "origin": 1,
+      "counter": 103
+    },
+    "parent_seq": 51,
+    "parent_source_ns": 624086264301154,
+    "parent_expiry_ns": 624086324301154,
+    "oldest_input_ns": 624086257653296,
+    "expiry_ns": 624086292603343,
+    "target_acceleration_mps2": 1.0,
+    "original_packet": "5344525601000000010000000400000031304f4e4f4d374d052a0000004402000000000000a1cab7689a370200cfa1c7699a370200000000000282010000010020b80b0201670000002a000000072ab0689a3702003300000001010000003be2670000000000000000000000000000000000000000000000000000000000000000012a0000003300000062c617689a370200624dab6b9a370200000000000000f03f00000000000000000000000000000000003056b2679a370200cfa1c7699a370200000048b162b4"
+  },
+  "elapsed_ms": 1832.015144
+}
