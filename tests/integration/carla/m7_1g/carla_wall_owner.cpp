@@ -138,7 +138,7 @@ int main(int argc,char** argv) {
         RenderBoxTrace rendered_boxes(render_fd, source_fd, visual_source, continuous);
         const Time perception_period = (source_fd ? 5 : 20) * ms;
         const Time diagnostic_horizon=(endurance?endurance+5:19)*1000*ms;
-        const auto service=wall_service_options(argc,argv,endurance);
+        const auto service=wall_service_options(argc,argv,endurance,continuous);
         const bool profile_path=service.profile_path;
         const Time service_period=service.period_ns;
         const auto perception_capacity=static_cast<std::size_t>(endurance?(endurance+5)*1000*ms/perception_period+1:1000);

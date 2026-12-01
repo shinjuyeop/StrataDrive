@@ -235,6 +235,8 @@ def launch(
     freeze(work, indices, fitted, reuse_outputs, batch, camera_build, native_binary, resource_profile, early_yolo, edge_consensus,
            batch_cuda_graph=stop_profile.get("batch_cuda_graph", False))
     argv = json.loads((BASE / "normal-30s-01/case.json").read_text())["argv"]
+    if "native_service_us" in stop_profile:
+        argv[argv.index("--native-service-us") + 1] = str(stop_profile["native_service_us"])
     if resource_profile:
         argv[argv.index("--resource-profile") + 1] = str(resource_profile)
     if native_binary:

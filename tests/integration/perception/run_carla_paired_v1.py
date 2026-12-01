@@ -34,6 +34,8 @@ def main(a):
         raise ValueError('closed raw endurance shards only')
     if getattr(a,'native_service_us',1000)!=1000 and not (a.endurance_seconds and a.profile_state_path):
         raise ValueError('profiled endurance native service cadence')
+    if getattr(a,'native_service_us',1000)==250 and not (a.endurance_seconds==30 and getattr(a,'continuous_stop',False)):
+        raise ValueError('250us service requires the 30s continuous stop profile')
     if getattr(a,'cuda_resize_library',None) and not (a.endurance_seconds and a.tensor_workspace and a.resize_threads==0):
         raise ValueError('explicit endurance CUDA resize with tensor workspace and zero CPU resize threads')
     root=Path(__file__).resolve().parents[3];a.output.mkdir(parents=True,exist_ok=False)
@@ -247,6 +249,8 @@ def main(a):
                     and contract["scene_age_ms"]==200 and a.camera_period_ms==100):
                 raise ValueError("continuous stop Host profile")
             common["STRATADRIVE_M10_STOP_GRID"]="1"
+            if "native_service_us" in contract and a.native_service_us!=contract["native_service_us"]:
+                raise ValueError("continuous stop native service cadence")
             for field,key,period in (
                 ("renderer_phase_after_export_ms","STRATADRIVE_M10_STOP_RENDER_PHASE_MS",50),
                 ("controller_phase_on_shared_grid_ms","STRATADRIVE_M10_STOP_CONTROLLER_PHASE_MS",20),
@@ -550,7 +554,7 @@ if __name__=='__main__':
     p.add_argument('--release-recording-cache',action='store_true')
     p.add_argument('--wall-profile',choices=tuple(WALL_PROFILES),default='wall5-hv30-v1')
     p.add_argument('--packaged-target-map',action='store_true')
-    p.add_argument('--native-service-us',type=int,choices=(500,1000),default=1000)
+    p.add_argument('--native-service-us',type=int,choices=(250,500,1000),default=1000)
     p.add_argument('--cuda-resize-library',type=Path)
     p.add_argument('--quality-shadow',action='store_true')
     p.add_argument('--quality-views',nargs='+',type=int)
