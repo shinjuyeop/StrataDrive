@@ -14,7 +14,7 @@ import uuid
 from physical_ai.perception.scene_capture_v1 import ReceiptSceneJoiner, observe, catalog_digest
 from physical_ai.perception.scene_mailbox_v1 import SceneBinding, ScenePublisher, encode, socket_pair
 from paired_fault_v1 import STOP_INTERVAL,CRASH_INTERVAL,STALL_NS
-from endurance_profile_v1 import limits, next_scene_release
+from endurance_profile_v1 import aligned_scene_release, limits, next_scene_release
 from endurance_host_v1 import command as placed_command
 
 WEATHER_FIELDS=('cloudiness','precipitation','precipitation_deposits','wind_intensity',
@@ -205,6 +205,8 @@ class PairedCapture:
                 self.report['events'].append(dict(action='SIGKILL' if crash else 'SIGINT',wall_ns=now,physical_intervals=count))
                 self.save_events()
         if getattr(self.args, "continuous_stop", False):
+            if not self.next_export_ns:
+                self.next_export_ns=aligned_scene_release(now,self.poll_period_ns)
             if now < self.next_export_ns:
                 if self.visual_receiver is not None:
                     self.compare_visual()
@@ -215,7 +217,7 @@ class PairedCapture:
                 compare_after=False
             else:
                 compare_after=True
-            scheduled = self.next_export_ns or now
+            scheduled = self.next_export_ns
             self.next_export_ns=next_scene_release(scheduled,now,self.poll_period_ns)
             self.export_scene(rpc,rejoin_observer,scheduled,now)
             if compare_after and self.visual_receiver is not None:

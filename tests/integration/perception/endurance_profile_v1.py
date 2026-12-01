@@ -62,3 +62,10 @@ def next_scene_release(previous_due, now, period):
     if not previous_due:
         return now + period
     return previous_due + ((now - previous_due)//period + 1)*period
+
+
+def aligned_scene_release(now, period, phase=0):
+    """First slot at or after now on a Host monotonic grid shared by both processes."""
+    if now < 0 or period <= 0 or not 0 <= phase < period:
+        raise ValueError("invalid scene release phase")
+    return ((now-phase+period-1)//period)*period+phase

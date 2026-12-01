@@ -31,7 +31,7 @@ from paired_scene_capture_v1 import environment
 from renderer_lifecycle_v1 import hold,verify_hold
 from native_memory_recorder_v1 import MemoryRecorder
 from paired_fault_v1 import observed_process_exit
-from endurance_profile_v1 import HostStopGCWindow,limits,camera_pacing,next_scene_release
+from endurance_profile_v1 import HostStopGCWindow,aligned_scene_release,limits,camera_pacing,next_scene_release
 from endurance_recording_v1 import ShardRecorder
 from endurance_host_v1 import mark_thread,configure_pipeline_threads,pipeline_backend,prefetch_pipeline_libraries
 
@@ -268,8 +268,8 @@ def main(a):
                 if verified_only and row['frame']>associated_frame:
                     break
                 records.popleft()
-                image=history.consume(renderer_instance=session.renderer_instance,renderer_world=session.renderer_world,
-                    camera_id=session.camera_id,bgra=raw,**row)
+                image=history.consume(renderer_instance=session.renderer_instance,renderer_world=world.id,
+                    camera_id=sensor.id,bgra=raw,**row)
                 if image is not None:
                     x=image.association
                     report['mapped'].append(dict(renderer_frame=x.renderer_frame,renderer_source_ns=x.renderer_source_ns,
@@ -319,6 +319,9 @@ def main(a):
             ready["clone_ids"] = {actor: clone.id for actor, clone in clones.items()}
         ready_path = a.output / 'ready.tmp'
         ready_path.write_text(json.dumps(ready)+'\n')
+        if continuous_grid:
+            phase_ns=int(os.environ["STRATADRIVE_M10_STOP_RENDER_PHASE_MS"])*1_000_000
+            next_tick=aligned_scene_release(max(next_tick,time.monotonic_ns()),period,phase_ns)
         gc_window.start()
         with lock:dispatch_live=continuous_grid
         ready_path.replace(a.output / 'ready.json')

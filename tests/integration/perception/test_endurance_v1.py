@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from endurance_recording_v1 import ShardRecorder,RawReader,Zstd
-from endurance_profile_v1 import HostStopGCWindow,limits,camera_pacing,next_scene_release
+from endurance_profile_v1 import HostStopGCWindow,aligned_scene_release,limits,camera_pacing,next_scene_release
 from owner_split_profile_v1 import validate_client
 from paired_scene_capture_v1 import PairedCapture
 import test_owner_split_profile_v1 as owner_tests
@@ -44,6 +44,12 @@ class EnduranceTests(unittest.TestCase):
         self.assertEqual(next_scene_release(201,351,50),401)
         with self.assertRaises(ValueError):
             next_scene_release(401,400,50)
+
+    def test_source_and_renderer_share_grid_even_with_different_start_times(self):
+        self.assertEqual(aligned_scene_release(87,50),100)
+        self.assertEqual(aligned_scene_release(105,50,8),108)
+        self.assertEqual(aligned_scene_release(108,50,8),108)
+        self.assertEqual(next_scene_release(108,161,50),208)
 
     def test_live_scene_query_precedes_visual_compare_when_due(self):
         for clock, expected in (([105], ["export", "visual"]), ([95, 105], ["visual", "export"])):
