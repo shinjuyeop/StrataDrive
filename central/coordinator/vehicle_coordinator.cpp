@@ -11,16 +11,25 @@ AllocationConfig allocation_config(CoordinatorExecution e,AllocationConfig c) { 
 NormalStopConfig stop_config(CoordinatorExecution e,NormalStopConfig c) { if(e.external_releases) c.minimum_tick_interval_ns=1000000; return c; }
 }
 VehicleCoordinator::VehicleCoordinator(CoordinatorPort& port,CoordinatorExecution e,const AllocationConfig& allocation,NormalStopConfig stop):port_(port),execution_(e),management_(management_config(e)),allocation_(allocation_config(e,allocation)),stop_(stop_config(e,stop)) {}
+bool VehicleCoordinator::align_allocation_releases(std::uint64_t phase_ns) noexcept {
+    if(epoch_ || !execution_.external_releases || phase_ns>=allocation_period(execution_.renewal))return false;
+    allocation_phase_ns_=phase_ns;
+    return true;
+}
 bool VehicleCoordinator::start_session(CoordinatorSession session) {
     if(session.epoch==0 || session.epoch<=epoch_ || (epoch_!=0 && session.enable_ns<observed_ns_)) return false;
     if(!port_.session_ready(session)) return false;
     const auto now=port_.now_ns();
     if(now<session.enable_ns || (epoch_!=0 && now<observed_ns_) || now==std::numeric_limits<std::uint64_t>::max()) return false;
+    const auto period=allocation_period(execution_.renewal);
+    const auto offset=allocation_phase_ns_?(*allocation_phase_ns_+period-session.enable_ns%period)%period:0;
+    if(offset>std::numeric_limits<std::uint64_t>::max()-session.enable_ns)return false;
     // These owners are private and always initialized together. The preflight
     // above cannot reset a remote participant or clear an existing fault.
     if(!management_.start_session(session.epoch,session.enable_ns) || !allocation_.start_session(session.epoch,session.enable_ns) ||
         !stop_.start_session(session.epoch,session.enable_ns)) return false;
     epoch_=session.epoch; enable_ns_=session.enable_ns; observed_ns_=now;
+    allocation_grid_origin_ns_=enable_ns_+offset;
     tick_ns_.reset(); allocation_ns_.reset(); lifecycle_.reset(); vehicle_.reset(); vehicle_input_.reset(); last_power_.reset(); pending_handoff_.reset(); fault_=CoordinatorFault::None;
     normal_armed_=stopping_=protection_selected_=protection_attempted_=in_cycle_=false;
     fault_observation_.reset(); protections_={}; return true;
@@ -115,7 +124,7 @@ void VehicleCoordinator::request_protection(std::uint64_t now) {
     if(epoch_!=0) { advance(now); fail(CoordinatorFault::LocalProtection); }
 }
 std::uint64_t VehicleCoordinator::next_allocation_ns() const {
-    const auto previous=allocation_ns_.value_or(enable_ns_);
+    const auto previous=allocation_ns_.value_or(allocation_grid_origin_ns_);
     const auto period=allocation_period(execution_.renewal);
     return previous>std::numeric_limits<std::uint64_t>::max()-period?std::numeric_limits<std::uint64_t>::max():previous+period;
 }
@@ -127,7 +136,7 @@ bool VehicleCoordinator::allocate(const NormalDriveReadinessInputs& in) {
     const auto current_release=[&] {
         if(!execution_.external_releases)return next_allocation_ns();
         const auto period=allocation_period(execution_.renewal);
-        return std::max(next_allocation_ns(),enable_ns_+((observed_ns_-enable_ns_)/period)*period);
+        return std::max(next_allocation_ns(),allocation_grid_origin_ns_+((observed_ns_-allocation_grid_origin_ns_)/period)*period);
     };
     const auto release=current_release();
     if(!last_power_ || !port_.allocation_ready(*last_power_,release,due_release)) {
@@ -152,7 +161,8 @@ bool VehicleCoordinator::allocate(const NormalDriveReadinessInputs& in) {
 }
 void VehicleCoordinator::record_allocation_release() {
     const auto period=allocation_period(execution_.renewal);
-    allocation_ns_=execution_.external_releases?enable_ns_+((observed_ns_-enable_ns_)/period)*period:observed_ns_;
+    allocation_ns_=execution_.external_releases?
+        allocation_grid_origin_ns_+((observed_ns_-allocation_grid_origin_ns_)/period)*period:observed_ns_;
 }
 OperationStatus VehicleCoordinator::progress_handoff() {
     if(!pending_handoff_ || !port_.commands_settled()) return OperationStatus::Pending;

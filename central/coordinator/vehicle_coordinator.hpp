@@ -89,6 +89,7 @@ struct ProtectionObservation {
 class VehicleCoordinator {
 public:
     explicit VehicleCoordinator(CoordinatorPort& port,CoordinatorExecution execution = {}, const AllocationConfig& allocation = {}, NormalStopConfig stop = {});
+    bool align_allocation_releases(std::uint64_t phase_ns) noexcept;
     bool start_session(CoordinatorSession session);
     CoordinatorReceive receive_lifecycle(const LifecycleRequest& root, std::uint64_t now_ns);
     CoordinatorReceive receive_vehicle(const VehicleRequest& root, std::uint64_t now_ns,
@@ -121,6 +122,8 @@ private:
     NormalStop stop_;
     std::uint32_t epoch_{0};
     std::uint64_t enable_ns_{0}, observed_ns_{0}, cycle_start_ns_{0};
+    std::uint64_t allocation_grid_origin_ns_{0};
+    std::optional<std::uint64_t> allocation_phase_ns_;
     std::optional<std::uint64_t> tick_ns_, allocation_ns_;
     std::optional<LifecycleRequest> lifecycle_;
     std::optional<VehicleRequest> vehicle_;

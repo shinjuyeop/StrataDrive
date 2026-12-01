@@ -189,6 +189,55 @@ TEST(Coordinator, DeferredAllocationPassesOriginalDueAndCurrentReleaseWithoutReu
     port.now=ns(40);core.tick(feedback(40,true),port.now,false);
     EXPECT_EQ(port.checked_due,ns(40));EXPECT_EQ(port.commands.size(),1U);
 }
+TEST(Coordinator, HostAllocationOnManagementGridAcceptsTheCurrentGrantDespiteEnablePhase) {
+    struct PhasedPort final:Port {
+        bool withheld{false};std::uint64_t checked_due{0};
+        bool allocation_ready(const central::VehicleManagementOutput& out,std::uint64_t release,std::uint64_t due) noexcept override {
+            checked_due=due;
+            return !withheld && out.drive_permission.source_time_ns>=due &&
+                std::get<can::BmsDriveGrant>(out.drive_permission.content).expires_at_ns>release+18*kMs;
+        }
+    } port;
+    central::VehicleCoordinator core(port,{true,central::CommandRenewal::Host10ms});
+    ASSERT_TRUE(core.align_allocation_releases(4*kMs));
+    const auto enable=kStart+451751;
+    port.now=enable;
+    ASSERT_TRUE(core.start_session({3,enable}));
+    EXPECT_FALSE(core.align_allocation_releases(6*kMs));
+    EXPECT_EQ(core.next_allocation_ns(),ns(14));
+    const auto input=[&](unsigned t) {
+        auto in=feedback(t,t>=24);
+        in.session_enable_ns=enable;
+        if(port.sent_power) {
+            in.rear.power_status->message.causal_sequence=port.sent_power->power_request.sequence;
+            std::get<can::BmsPowerStatus>(in.rear.power_status->message.content).accepted_request_source_time_ns=
+                port.sent_power->power_request.source_time_ns;
+        }
+        return in;
+    };
+    for(unsigned t:{14U,24U}) {
+        port.withheld=t==24;
+        port.now=ns(t)+211964;
+        ASSERT_EQ(core.receive_lifecycle({{3,(t-14)/10,port.now,port.now+60*kMs},can::BmsPowerAction::Enable},port.now),
+                  central::CoordinatorReceive::Accepted);
+        core.tick(input(t),port.now);
+    }
+    ASSERT_TRUE(core.decision().normal_armed);
+    ASSERT_EQ(core.receive_vehicle({3,0,port.now,port.now+60*kMs,.2,0,0,false},port.now),central::CoordinatorReceive::Accepted);
+    port.withheld=false;
+    port.now=ns(24)+453458;
+    core.tick(input(24),port.now,false);
+    ASSERT_EQ(port.commands.size(),1U);
+    EXPECT_EQ(core.next_allocation_ns(),ns(34));
+    // This actual grant precedes the old enable-relative 34.451751ms slot.
+    // It was issued on the current management slot and retains its own expiry.
+    port.now=ns(34)+211964;
+    core.tick(input(34),port.now);
+    ASSERT_EQ(port.commands.size(),2U);
+    EXPECT_EQ(port.checked_due,ns(34));
+    EXPECT_EQ(core.next_allocation_ns(),ns(44));
+    EXPECT_EQ(core.decision().fault,central::CoordinatorFault::None);
+}
 TEST(Coordinator, PermissionCallbackCrossingAReleaseCannotMoveAnAlreadyCheckedJobToThatSlot) {
     struct DelayedPort final:Port {
         std::uint64_t delay{0};
