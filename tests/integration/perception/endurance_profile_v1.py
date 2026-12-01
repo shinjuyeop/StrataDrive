@@ -69,3 +69,15 @@ def aligned_scene_release(now, period, phase=0):
     if now < 0 or period <= 0 or not 0 <= phase < period:
         raise ValueError("invalid scene release phase")
     return ((now-phase+period-1)//period)*period+phase
+
+
+def first_render_phase(render_period, capture_phase, last_tick_frame, observed_exposures):
+    """Place the next renderer tick so a two-tick camera exposes on capture_phase."""
+    if (render_period <= 0 or not 0 <= capture_phase < render_period
+            or len(observed_exposures) != 2):
+        raise ValueError("camera grid needs two warmup exposures")
+    earlier, later = observed_exposures
+    if earlier < 1 or not 0 < later-earlier or (later-earlier)%2 or later > last_tick_frame:
+        raise ValueError("warmup camera frame cadence differs from two renderer ticks")
+    ticks_until_camera = (last_tick_frame+1-later)%2
+    return capture_phase+ticks_until_camera*render_period

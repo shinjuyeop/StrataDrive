@@ -31,7 +31,7 @@ from paired_scene_capture_v1 import environment
 from renderer_lifecycle_v1 import hold,verify_hold
 from native_memory_recorder_v1 import MemoryRecorder
 from paired_fault_v1 import observed_process_exit
-from endurance_profile_v1 import HostStopGCWindow,aligned_scene_release,limits,camera_pacing,next_scene_release
+from endurance_profile_v1 import HostStopGCWindow,aligned_scene_release,limits,camera_pacing,next_scene_release,first_render_phase
 from endurance_recording_v1 import ShardRecorder
 from endurance_host_v1 import mark_thread,configure_pipeline_threads,pipeline_backend,prefetch_pipeline_libraries
 
@@ -213,6 +213,7 @@ def main(a):
     lock=threading.Lock();accepting=True;held=None
     dispatch_live=False
     associated_frame=0
+    warmup_exposures=deque(maxlen=2)
     try:
         world=client.get_world();road=world.get_map()
         if road.name!=catalog['map'] or sha(road.to_opendrive().encode())!=catalog['xodr_sha256']:
@@ -303,6 +304,8 @@ def main(a):
                     received_wall_ns=begin,width=image.width,height=image.height)
                 raw=RetainedCameraBuffer(image) if retain_camera_buffer else bytes(image.raw_data)
                 saved=recorder.offer(dict(row, buffer_ready_ns=time.monotonic_ns()),raw)
+                if continuous_grid and not dispatch_live:
+                    warmup_exposures.append(image.frame)
                 if len(records)>=8:
                     report['errors'].append('bounded callback association queue full; raw retained')
                 elif saved:
@@ -318,7 +321,9 @@ def main(a):
         report['target_camera_wall_hz']=target_camera_hz;report['camera_period_ms']=camera_period
         for _ in range(8):
             if period:time.sleep(max(0,(next_tick-time.monotonic_ns())/1e9))
-            next_tick=time.monotonic_ns()+period;world.tick();drain()
+            next_tick=time.monotonic_ns()+period
+            last_warmup_frame=world.tick()
+            drain()
         ready = dict(ready=True, world=world.id, camera=sensor.id)
         if a.render_box_trace_fd is not None:
             ready["instance"] = report["session"]["instance"]
@@ -329,7 +334,12 @@ def main(a):
         ready_path.write_text(json.dumps(ready)+'\n')
         if continuous_grid:
             phase_ns=int(os.environ["STRATADRIVE_M10_STOP_RENDER_PHASE_MS"])*1_000_000
-            next_tick=aligned_scene_release(max(next_tick,time.monotonic_ns()),period,phase_ns)
+            with lock:
+                exposures=tuple(warmup_exposures)
+            startup_phase=first_render_phase(period,phase_ns,last_warmup_frame,exposures)
+            next_tick=aligned_scene_release(max(next_tick,time.monotonic_ns()),2*period,startup_phase)
+            report['camera_grid_start']=dict(last_warmup_frame=last_warmup_frame, warmup_exposures=exposures,
+                capture_phase_ns=phase_ns, first_renderer_phase_ns=startup_phase, first_scheduled_ns=next_tick)
         gc_window.start()
         with lock:dispatch_live=continuous_grid
         ready_path.replace(a.output / 'ready.json')
@@ -341,6 +351,11 @@ def main(a):
         while time.monotonic()<deadline:
             if report['errors'] or (a.endurance_seconds and recorder.failed()):raise RuntimeError('camera/inference diagnostic error')
             take_started = time.monotonic_ns()
+            if continuous_grid and not previous_tick_complete and take_started>=next_tick+period:
+                # The physics peer can take several startup slots to publish.
+                # Keep the first unexecuted tick in the same half of the grid.
+                next_tick=aligned_scene_release(take_started,2*period,startup_phase)
+                grid_wake_ns = first_scene_probe_ns = scene_probes = 0
             if period and take_started<next_tick:
                 if continuous_grid:
                     time.sleep((next_tick-take_started)/1e9)

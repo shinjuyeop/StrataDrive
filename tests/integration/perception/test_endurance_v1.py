@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from endurance_recording_v1 import ShardRecorder,RawReader,Zstd
-from endurance_profile_v1 import HostStopGCWindow,aligned_scene_release,limits,camera_pacing,next_scene_release
+from endurance_profile_v1 import HostStopGCWindow,aligned_scene_release,limits,camera_pacing,next_scene_release,first_render_phase
 from owner_split_profile_v1 import validate_client
 from paired_scene_capture_v1 import PairedCapture
 from physical_ai.perception.render_provenance_v1 import HEIGHT, WIDTH, RetainedCameraBuffer
@@ -51,6 +51,14 @@ class EnduranceTests(unittest.TestCase):
         self.assertEqual(aligned_scene_release(105,50,8),108)
         self.assertEqual(aligned_scene_release(108,50,8),108)
         self.assertEqual(next_scene_release(108,161,50),208)
+
+    def test_warmup_exposures_place_the_first_camera_on_the_selected_wall_phase(self):
+        self.assertEqual(first_render_phase(50,4,29,(26,28)),4)
+        self.assertEqual(first_render_phase(50,4,30,(26,28)),54)
+        self.assertEqual(first_render_phase(50,4,30,(25,29)),4)
+        for exposures in ((28,), (25,28), (28,26), (28,32)):
+            with self.subTest(exposures=exposures), self.assertRaises(ValueError):
+                first_render_phase(50,4,30,exposures)
 
     def test_live_scene_query_precedes_visual_compare_when_due(self):
         for clock, expected in (([105], ["export", "visual"]), ([95, 105], ["visual", "export"])):
