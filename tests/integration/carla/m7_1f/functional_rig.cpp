@@ -108,6 +108,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::optional<WitnessedPedestrian> pedestrian;
     std::optional<WallStopAdmission> admitted_stop,retired_stop;
     bool continuous_stop=false;
+    std::optional<WallStopReleasePhases> stop_release_phases;
     Time first_armed_ns=0,current_state_ns=0;
     std::optional<WitnessedPedestrian> active_scene;
     std::vector<WallStopAdmission> requests;
@@ -414,7 +415,22 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         // safety selection. No root requests, normal credits or re-arm here.
         if(protection_since || (reinit_after && !coordinator_started))return;
         if(!coordinator.run_enabled())return;
-        if(!running){running=true;next_management=coordinator.plan().enable_ns+controller_phase;next_controller=next_management;}
+        if(!running) {
+            running=true;
+            const auto enable=coordinator.plan().enable_ns;
+            next_management=enable+controller_phase;
+            next_controller=next_management;
+            if(stop_release_phases) {
+                // Keep the existing periods. Only Host stop selects the
+                // Controller phase from the scene export's monotonic clock.
+                constexpr Time period=20*ms;
+                const auto phase=stop_release_phases->controller;
+                const auto earliest=std::max(now,next_controller);
+                const auto offset=(earliest-phase)%period;
+                next_controller=earliest+(period-offset)%period;
+                next_management=enable+10*ms+stop_release_phases->management;
+            }
+        }
         if(!stop_credit && (!last_lease || now-last_lease>=10*ms)) {
             const auto lease=issuer.issue(now);require(bool(lease),"lease issuer");
             for(unsigned i=0;i<8;++i) {
@@ -449,7 +465,9 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                     if(continuous_stop) expiry=std::min({expiry,current_state_ns+100*ms,
                             now+(p.scene_age_ns-(source_now-p.source_ns))});
                     if(core.receive_stop({{scope.application,stop_seq,now,expiry},0},now)==central::CoordinatorReceive::Accepted) {
-                        WallStopAdmission event{p,now,controller_releases+1,stop_seq++,watch ? WallExecutionWatch::now() : now,expiry,current_state_ns};
+                        const auto scheduled=wall_mode ? now-(now-next_controller)%(20*ms) : next_controller;
+                        WallStopAdmission event{p,now,controller_releases+1,stop_seq++,
+                            watch ? WallExecutionWatch::now() : now,expiry,current_state_ns,scheduled};
                         if(!admitted_stop)admitted_stop=event;
                         if(continuous_stop) {
                             active_scene=p;
@@ -978,8 +996,10 @@ std::optional<WallStopAdmission> WallRig::stop_admission(unsigned epoch) const {
     const auto& old=native_->retired_stop;
     return old && old->input.epoch==epoch ? old : std::nullopt;
 }
-void WallRig::enable_continuous_stop() {
+void WallRig::enable_continuous_stop(std::optional<WallStopReleasePhases> phases) {
     require(!last_ && model_initial_ && model_step_==5*ms && horizon_ms_==35000,"30 second Host stop profile");
+    require(!phases || (phases->controller<20*ms && phases->management<10*ms),"Host stop release phases");
+    native_->stop_release_phases=phases;
     native_->continuous_stop=true;
     native_->requests.reserve(1751);
     constexpr std::array<std::size_t,3> owners{7,1,4}; // Central, Rear Zone, Drive

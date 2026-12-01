@@ -14,6 +14,8 @@
 #include "native_wake_trace.hpp"
 #include "render_box_trace.hpp"
 #include <atomic>
+#include <charconv>
+#include <cstdlib>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/mman.h>
@@ -22,11 +24,28 @@
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <string_view>
 #include <thread>
 #include <limits>
 using namespace stratadrive;
 using namespace m7_functional;
 namespace {
+std::optional<WallStopReleasePhases> stop_release_phases() {
+    const auto* controller=std::getenv("STRATADRIVE_M10_STOP_CONTROLLER_PHASE_MS");
+    const auto* management=std::getenv("STRATADRIVE_M10_STOP_MANAGEMENT_PHASE_MS");
+    if(!controller && !management)return std::nullopt;
+    const auto parse=[](const char* value,Time period) {
+        if(!value)throw std::runtime_error("Host stop phase missing");
+        const std::string_view input(value);
+        Time phase=0;
+        const auto last=input.data()+input.size();
+        const auto result=std::from_chars(input.data(),last,phase);
+        if(result.ec!=std::errc{} || result.ptr!=last || phase>=period)
+            throw std::runtime_error("Host stop phase out of range");
+        return phase*ms;
+    };
+    return WallStopReleasePhases{parse(controller,20),parse(management,10)};
+}
 void perception_view(std::ostream& out,const central::PerceptionIpcView& v) {
     out<<"{\"initialized\":"<<v.initialized<<",\"available\":"<<v.available
        <<",\"disconnected\":"<<v.disconnected<<",\"state_fault\":"<<v.state_fault
@@ -160,7 +179,7 @@ int main(int argc,char** argv) {
         bridge->model_step=model_step;
         bridge->session=session;bridge->generation=generation;std::memcpy(bridge->run,run.c_str(),37);
         WallRig rig({1,42,7},actor,initial,model,model_step,hv_dependency,endurance);rig.request_profile(std::move(phases));
-        if(continuous) rig.enable_continuous_stop();
+        if(continuous) rig.enable_continuous_stop(stop_release_phases());
         runtime::LatestSnapshot<Telemetry> latest;
         std::atomic<bool> done{false},trip{false};
         WallExecutionWatch watch(initial+ms,diagnostic_horizon,profile_path);rig.execution_watch(&watch);
@@ -348,13 +367,13 @@ int main(int argc,char** argv) {
         }
         if(continuous) {
             std::ofstream out(std::string(argv[2])+"-stop-requests.csv");
-            out<<"epoch,release,sequence,service_ns,checked_ns,request_expiry_ns,physical_frame,renderer_frame,source_ns,acquired_ns,scene_deadline_ns,person,received_ns,source_witness_ns,visual_witness_ns,current_state_ns\n";
+            out<<"epoch,release,sequence,service_ns,checked_ns,request_expiry_ns,physical_frame,renderer_frame,source_ns,acquired_ns,scene_deadline_ns,person,received_ns,source_witness_ns,visual_witness_ns,current_state_ns,scheduled_ns\n";
             for(const auto& event:rig.stop_requests()) {
                 const auto& p=event.input;
                 out<<p.epoch<<','<<event.release<<','<<event.sequence<<','<<event.service_ns<<','<<event.checked_ns
                    <<','<<event.request_expiry_ns<<','<<p.physical_frame<<','<<p.renderer_frame<<','<<p.source_ns
                    <<','<<p.acquired_ns<<','<<p.deadline()<<','<<p.person<<','<<p.received_ns<<','<<p.source_witness_ns<<','
-                   <<p.visual_witness_ns<<','<<event.current_state_ns<<'\n';
+                   <<p.visual_witness_ns<<','<<event.current_state_ns<<','<<event.scheduled_ns<<'\n';
             }
             std::ofstream states(std::string(argv[2])+"-stop-states.csv");
             states<<"now,state,fault,power_off,protection\n";

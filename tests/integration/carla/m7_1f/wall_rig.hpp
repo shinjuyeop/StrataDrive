@@ -32,7 +32,10 @@ struct WitnessedPedestrian {
 };
 struct WallStopAdmission {
     WitnessedPedestrian input;
-    Time service_ns, release, sequence, checked_ns, request_expiry_ns=0, current_state_ns=0;
+    Time service_ns, release, sequence, checked_ns, request_expiry_ns=0, current_state_ns=0, scheduled_ns=0;
+};
+struct WallStopReleasePhases {
+    Time controller, management;
 };
 struct WallReport {
     Report native;
@@ -50,7 +53,7 @@ public:
     WallRig(const WallRig&)=delete;
     WallRig& operator=(const WallRig&)=delete;
     void request_profile(std::vector<RequestPhase> profile);
-    void enable_continuous_stop();
+    void enable_continuous_stop(std::optional<WallStopReleasePhases> phases={});
     const std::vector<WallStopAdmission>& stop_requests() const;
     unsigned write_stop_transport(std::ostream&) const;
     void execution_watch(WallExecutionWatch* watch);

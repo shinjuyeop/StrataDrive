@@ -82,6 +82,8 @@ def main(a):
         common.pop("STRATADRIVE_M10_STOP_GC_DEFER",None)
         common.pop("STRATADRIVE_M10_STOP_RGB_HASH_DEFER",None)
         common.pop("STRATADRIVE_M10_STOP_RENDER_PHASE_MS",None)
+        common.pop("STRATADRIVE_M10_STOP_CONTROLLER_PHASE_MS",None)
+        common.pop("STRATADRIVE_M10_STOP_MANAGEMENT_PHASE_MS",None)
         cuda_library=getattr(a,'cuda_resize_library',None)
         if cuda_library:
             path=cuda_library.resolve();digest=sha(path)
@@ -241,11 +243,16 @@ def main(a):
                     and contract["scene_age_ms"]==200 and a.camera_period_ms==100):
                 raise ValueError("continuous stop Host profile")
             common["STRATADRIVE_M10_STOP_GRID"]="1"
-            phase_ms=contract["renderer_phase_after_export_ms"]
-            if type(phase_ms) is not int or not 0 <= phase_ms < 50:
-                raise ValueError("continuous stop renderer phase")
-            common["STRATADRIVE_M10_STOP_RENDER_PHASE_MS"]=str(phase_ms)
-            report["renderer_phase_after_export_ms"]=phase_ms
+            for field,key,period in (
+                ("renderer_phase_after_export_ms","STRATADRIVE_M10_STOP_RENDER_PHASE_MS",50),
+                ("controller_phase_on_shared_grid_ms","STRATADRIVE_M10_STOP_CONTROLLER_PHASE_MS",20),
+                ("management_phase_after_allocation_ms","STRATADRIVE_M10_STOP_MANAGEMENT_PHASE_MS",10),
+            ):
+                phase_ms=contract[field]
+                if type(phase_ms) is not int or not 0 <= phase_ms < period:
+                    raise ValueError(f"continuous stop phase {field}")
+                common[key]=str(phase_ms)
+                report[field]=phase_ms
             if contract["defer_python_cyclic_gc"]:
                 common["STRATADRIVE_M10_STOP_GC_DEFER"]="1"
             report["defer_python_cyclic_gc"]=contract["defer_python_cyclic_gc"]
