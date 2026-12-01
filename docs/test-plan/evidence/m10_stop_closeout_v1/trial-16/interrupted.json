@@ -1,0 +1,517 @@
+{
+  "completed_physical_intervals": 8,
+  "first_client_failure": "Traceback (most recent call last):\n  File \"/d/shin/StrataDrive/tests/integration/perception/carla_control_shadow_v1.py\", line 240, in main\n    if status['latched']:raise RuntimeError('server latch '+status.get('latched_reason',status['reason']))\nRuntimeError: server latch native_owner_packet_missing\n",
+  "service_wall_ms": 13.600309,
+  "profiled_loop_cpu_ms": 0.099632,
+  "original_service_row": {
+    "wake_ns": 631624378484647,
+    "read_begin_ns": 631624378487846,
+    "read_end_ns": 631624378488248,
+    "frame": 0,
+    "acquired_begin_ns": 0,
+    "service_begin_ns": 631624378488265,
+    "service_end_ns": 631624392088574,
+    "proof_publish_ns": 631624392094480,
+    "cpu_begin_ns": 21443648,
+    "cpu_end_ns": 21543280
+  },
+  "native_wake": {
+    "calls": 272,
+    "delayed_or_error": 0,
+    "recorded": 0,
+    "populate_errno": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "missed_owner_slots": [
+    {
+      "owner": 0,
+      "slot": 20,
+      "release_ns": 631624379984647,
+      "deadline_ns": 631624383984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624383993091
+    },
+    {
+      "owner": 0,
+      "slot": 21,
+      "release_ns": 631624381984647,
+      "deadline_ns": 631624385984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624385993034
+    },
+    {
+      "owner": 0,
+      "slot": 22,
+      "release_ns": 631624383984647,
+      "deadline_ns": 631624387984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624387988205
+    },
+    {
+      "owner": 0,
+      "slot": 23,
+      "release_ns": 631624385984647,
+      "deadline_ns": 631624389984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624390016393
+    },
+    {
+      "owner": 0,
+      "slot": 24,
+      "release_ns": 631624387984647,
+      "deadline_ns": 631624391984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624392039036
+    },
+    {
+      "owner": 0,
+      "slot": 25,
+      "release_ns": 631624389984647,
+      "deadline_ns": 631624393984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624393988916
+    },
+    {
+      "owner": 1,
+      "slot": 20,
+      "release_ns": 631624379984647,
+      "deadline_ns": 631624383984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624383993091
+    },
+    {
+      "owner": 1,
+      "slot": 21,
+      "release_ns": 631624381984647,
+      "deadline_ns": 631624385984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624385993034
+    },
+    {
+      "owner": 1,
+      "slot": 22,
+      "release_ns": 631624383984647,
+      "deadline_ns": 631624387984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624387988205
+    },
+    {
+      "owner": 1,
+      "slot": 23,
+      "release_ns": 631624385984647,
+      "deadline_ns": 631624389984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624390016393
+    },
+    {
+      "owner": 1,
+      "slot": 24,
+      "release_ns": 631624387984647,
+      "deadline_ns": 631624391984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624392039036
+    },
+    {
+      "owner": 1,
+      "slot": 25,
+      "release_ns": 631624389984647,
+      "deadline_ns": 631624393984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624393988916
+    },
+    {
+      "owner": 2,
+      "slot": 20,
+      "release_ns": 631624379984647,
+      "deadline_ns": 631624383984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624383993091
+    },
+    {
+      "owner": 2,
+      "slot": 21,
+      "release_ns": 631624381984647,
+      "deadline_ns": 631624385984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624385993034
+    },
+    {
+      "owner": 2,
+      "slot": 22,
+      "release_ns": 631624383984647,
+      "deadline_ns": 631624387984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624387988205
+    },
+    {
+      "owner": 2,
+      "slot": 23,
+      "release_ns": 631624385984647,
+      "deadline_ns": 631624389984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624390016393
+    },
+    {
+      "owner": 2,
+      "slot": 24,
+      "release_ns": 631624387984647,
+      "deadline_ns": 631624391984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624392039036
+    },
+    {
+      "owner": 2,
+      "slot": 25,
+      "release_ns": 631624389984647,
+      "deadline_ns": 631624393984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624393988916
+    },
+    {
+      "owner": 3,
+      "slot": 20,
+      "release_ns": 631624379984647,
+      "deadline_ns": 631624383984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624383993091
+    },
+    {
+      "owner": 3,
+      "slot": 21,
+      "release_ns": 631624381984647,
+      "deadline_ns": 631624385984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624385993034
+    },
+    {
+      "owner": 3,
+      "slot": 22,
+      "release_ns": 631624383984647,
+      "deadline_ns": 631624387984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624387988205
+    },
+    {
+      "owner": 3,
+      "slot": 23,
+      "release_ns": 631624385984647,
+      "deadline_ns": 631624389984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624390016393
+    },
+    {
+      "owner": 3,
+      "slot": 24,
+      "release_ns": 631624387984647,
+      "deadline_ns": 631624391984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624392039036
+    },
+    {
+      "owner": 3,
+      "slot": 25,
+      "release_ns": 631624389984647,
+      "deadline_ns": 631624393984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624393988916
+    },
+    {
+      "owner": 4,
+      "slot": 20,
+      "release_ns": 631624379984647,
+      "deadline_ns": 631624383984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624383993091
+    },
+    {
+      "owner": 4,
+      "slot": 21,
+      "release_ns": 631624381984647,
+      "deadline_ns": 631624385984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624385993034
+    },
+    {
+      "owner": 4,
+      "slot": 22,
+      "release_ns": 631624383984647,
+      "deadline_ns": 631624387984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624387988205
+    },
+    {
+      "owner": 4,
+      "slot": 23,
+      "release_ns": 631624385984647,
+      "deadline_ns": 631624389984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624390016393
+    },
+    {
+      "owner": 4,
+      "slot": 24,
+      "release_ns": 631624387984647,
+      "deadline_ns": 631624391984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624392039036
+    },
+    {
+      "owner": 4,
+      "slot": 25,
+      "release_ns": 631624389984647,
+      "deadline_ns": 631624393984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624393988916
+    },
+    {
+      "owner": 5,
+      "slot": 20,
+      "release_ns": 631624379984647,
+      "deadline_ns": 631624383984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624383993091
+    },
+    {
+      "owner": 5,
+      "slot": 21,
+      "release_ns": 631624381984647,
+      "deadline_ns": 631624385984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624385993034
+    },
+    {
+      "owner": 5,
+      "slot": 22,
+      "release_ns": 631624383984647,
+      "deadline_ns": 631624387984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624387988205
+    },
+    {
+      "owner": 5,
+      "slot": 23,
+      "release_ns": 631624385984647,
+      "deadline_ns": 631624389984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624390016393
+    },
+    {
+      "owner": 5,
+      "slot": 24,
+      "release_ns": 631624387984647,
+      "deadline_ns": 631624391984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624392039036
+    },
+    {
+      "owner": 5,
+      "slot": 25,
+      "release_ns": 631624389984647,
+      "deadline_ns": 631624393984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624393988916
+    },
+    {
+      "owner": 6,
+      "slot": 20,
+      "release_ns": 631624379984647,
+      "deadline_ns": 631624383984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624383993091
+    },
+    {
+      "owner": 6,
+      "slot": 21,
+      "release_ns": 631624381984647,
+      "deadline_ns": 631624385984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624385993034
+    },
+    {
+      "owner": 6,
+      "slot": 22,
+      "release_ns": 631624383984647,
+      "deadline_ns": 631624387984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624387988205
+    },
+    {
+      "owner": 6,
+      "slot": 23,
+      "release_ns": 631624385984647,
+      "deadline_ns": 631624389984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624390016393
+    },
+    {
+      "owner": 6,
+      "slot": 24,
+      "release_ns": 631624387984647,
+      "deadline_ns": 631624391984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624392039036
+    },
+    {
+      "owner": 6,
+      "slot": 25,
+      "release_ns": 631624389984647,
+      "deadline_ns": 631624393984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624393988916
+    },
+    {
+      "owner": 7,
+      "slot": 20,
+      "release_ns": 631624379984647,
+      "deadline_ns": 631624383984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624383993091
+    },
+    {
+      "owner": 7,
+      "slot": 21,
+      "release_ns": 631624381984647,
+      "deadline_ns": 631624385984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624385993034
+    },
+    {
+      "owner": 7,
+      "slot": 22,
+      "release_ns": 631624383984647,
+      "deadline_ns": 631624387984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624387988205
+    },
+    {
+      "owner": 7,
+      "slot": 23,
+      "release_ns": 631624385984647,
+      "deadline_ns": 631624389984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624390016393
+    },
+    {
+      "owner": 7,
+      "slot": 24,
+      "release_ns": 631624387984647,
+      "deadline_ns": 631624391984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624392039036
+    },
+    {
+      "owner": 7,
+      "slot": 25,
+      "release_ns": 631624389984647,
+      "deadline_ns": 631624393984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624393988916
+    },
+    {
+      "owner": 8,
+      "slot": 20,
+      "release_ns": 631624379984647,
+      "deadline_ns": 631624383984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624383993091
+    },
+    {
+      "owner": 8,
+      "slot": 21,
+      "release_ns": 631624381984647,
+      "deadline_ns": 631624385984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624385993034
+    },
+    {
+      "owner": 8,
+      "slot": 22,
+      "release_ns": 631624383984647,
+      "deadline_ns": 631624387984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624387988205
+    },
+    {
+      "owner": 8,
+      "slot": 23,
+      "release_ns": 631624385984647,
+      "deadline_ns": 631624389984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624390016393
+    },
+    {
+      "owner": 8,
+      "slot": 24,
+      "release_ns": 631624387984647,
+      "deadline_ns": 631624391984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624392039036
+    },
+    {
+      "owner": 8,
+      "slot": 25,
+      "release_ns": 631624389984647,
+      "deadline_ns": 631624393984647,
+      "start_ns": 0,
+      "end_ns": 0,
+      "detected_ns": 631624393988916
+    }
+  ]
+}

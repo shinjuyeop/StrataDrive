@@ -1,0 +1,106 @@
+{
+  "scope": "Measured fields of scheduled camera exposures in one live Host run",
+  "sampled_timing": {
+    "stage_ms": {
+      "sampled": {
+        "acquisition_to_export": {
+          "count": 299,
+          "median_ms": 7.011009,
+          "p95_ms": 7.1763,
+          "max_ms": 20.391739
+        },
+        "worker_to_boxes": {
+          "count": 299,
+          "median_ms": 35.813323,
+          "p95_ms": 41.621352,
+          "max_ms": 80.273491
+        },
+        "acquisition_to_boxes": {
+          "count": 299,
+          "median_ms": 79.416063,
+          "p95_ms": 92.718527,
+          "max_ms": 123.950733
+        },
+        "completed_under_100ms": 289,
+        "fastest_acquisition_to_boxes_ms": 74.029425
+      }
+    },
+    "completed_results": 299,
+    "observations": 6000,
+    "eligible_observations": 1065,
+    "unique_eligible_frames": 285,
+    "actual_acceptances": 0,
+    "assumption": "Any completed sampled frame, immediate transport, original clocks and exclusive 100ms deadlines.",
+    "same_world_ipc_acceptances": 0
+  },
+  "measured_images": 299,
+  "mapped_images": 299,
+  "sampled_ticks": 598,
+  "sampled_source_frames": 598,
+  "comparisons": {
+    "vehicle_light_states": 598,
+    "material_slots": 17641,
+    "unsupported_material_parameters": 0,
+    "bones": 23920
+  },
+  "unequal_fields": {},
+  "maximum_errors_cm_degrees_scale": {
+    "vehicle.lincoln.mkz_2020/relative_transform_cm_xyzw_scale": [
+      0.006246923552945597,
+      1.3872179782028061e-05,
+      0.0
+    ],
+    "vehicle.lincoln.mkz_2020/world_transform_cm_xyzw_scale": [
+      0.007841295580203177,
+      6.280896531587437e-05,
+      0.0
+    ],
+    "vehicle.lincoln.mkz_2020/bone": [
+      0.00014088581323714743,
+      6.280896531587437e-05,
+      0.0
+    ],
+    "vehicle.lincoln.mkz_2020/wheel": [
+      0.00018785205463020524,
+      6.551287306347348e-05,
+      0.0
+    ],
+    "vehicle.tesla.model3/relative_transform_cm_xyzw_scale": [
+      0.0007655047502977864,
+      2.4148365394514667e-06,
+      0.0
+    ],
+    "vehicle.tesla.model3/world_transform_cm_xyzw_scale": [
+      0.000732421875,
+      1.7075472925031877e-06,
+      0.0
+    ],
+    "vehicle.tesla.model3/bone": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "vehicle.tesla.model3/wheel": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "walker.pedestrian.0001/relative_transform_cm_xyzw_scale": [
+      7.62939453125e-06,
+      1.7075472925031877e-06,
+      0.0
+    ],
+    "walker.pedestrian.0001/world_transform_cm_xyzw_scale": [
+      7.62939453125e-06,
+      1.7075472925031877e-06,
+      0.0
+    ],
+    "walker.pedestrian.0001/bone": [
+      3.1705413260029335e-05,
+      3.167028430738245e-05,
+      1.0132789611816406e-06
+    ]
+  },
+  "complete_scene": false,
+  "native_publications": 0
+}

@@ -1,0 +1,303 @@
+Test project /d/shin/StrataDrive/build/m10-ack-followup/native-quarter
+        Start  28: VehicleManagementConfig.RejectsPermissiveOrInvalidTiming
+        Start  29: VehicleManagementSession.NoOutputBeforeInitAndOnlyNewerTrustedEpochRecovers
+        Start  30: VehicleManagementTest.WaitsForInitialInputsAndEmitsNonDrivingKeepOff
+        Start  31: VehicleManagementTest.InitialKnownZeroBmsAndOffActualAreHealthyWithoutNormalPermission
+        Start  32: VehicleManagementTest.EnableCanStartPrechargeButNormalRequiresAcknowledgedActualHv
+        Start  33: VehicleManagementTest.EnergizedStartupNeverTrustsHvReadyAsAnInitShortcut
+        Start  34: VehicleManagementTest.OpenContactsWithResidualBusWaitForActualDischargeBeforeEnable
+        Start  35: VehicleManagementTest.ChargingConnectionAndUnknownActualCannotAuthorizeEnable
+  1/147 Test  #28: VehicleManagementConfig.RejectsPermissiveOrInvalidTiming .............................................   Passed    0.00 sec
+  2/147 Test  #29: VehicleManagementSession.NoOutputBeforeInitAndOnlyNewerTrustedEpochRecovers ..........................   Passed    0.00 sec
+  3/147 Test  #30: VehicleManagementTest.WaitsForInitialInputsAndEmitsNonDrivingKeepOff .................................   Passed    0.00 sec
+  4/147 Test  #31: VehicleManagementTest.InitialKnownZeroBmsAndOffActualAreHealthyWithoutNormalPermission ...............   Passed    0.00 sec
+  5/147 Test  #32: VehicleManagementTest.EnableCanStartPrechargeButNormalRequiresAcknowledgedActualHv ...................   Passed    0.00 sec
+  6/147 Test  #33: VehicleManagementTest.EnergizedStartupNeverTrustsHvReadyAsAnInitShortcut .............................   Passed    0.00 sec
+        Start  36: VehicleManagementTest.ImmutableRootCannotBeReplayedChangedOrExtended
+        Start  37: VehicleManagementTest.RejectsWrongEpochFutureOldExpiredAndOverlongRoots
+        Start  38: VehicleManagementTest.RootSourceAgeIsCheckedSeparatelyFromItsDeadline
+        Start  39: VehicleManagementTest.PermissionIsBoundedByRootAcknowledgementAndEachOriginalSource
+        Start  40: VehicleManagementTest.LateNewRootCannotHideAnExpiredActiveRequest
+        Start  41: VehicleManagementTest.LateFreshFeedbackCannotHideExpiredGrantSupport
+  7/147 Test  #34: VehicleManagementTest.OpenContactsWithResidualBusWaitForActualDischargeBeforeEnable ..................   Passed    0.00 sec
+  8/147 Test  #35: VehicleManagementTest.ChargingConnectionAndUnknownActualCannotAuthorizeEnable ........................   Passed    0.00 sec
+  9/147 Test  #36: VehicleManagementTest.ImmutableRootCannotBeReplayedChangedOrExtended .................................   Passed    0.00 sec
+ 10/147 Test  #37: VehicleManagementTest.RejectsWrongEpochFutureOldExpiredAndOverlongRoots ..............................   Passed    0.00 sec
+ 11/147 Test  #38: VehicleManagementTest.RootSourceAgeIsCheckedSeparatelyFromItsDeadline ................................   Passed    0.00 sec
+ 12/147 Test  #39: VehicleManagementTest.PermissionIsBoundedByRootAcknowledgementAndEachOriginalSource ..................   Passed    0.00 sec
+        Start  42: VehicleManagementTest.CachedRootSourceAgeExpiresEvenWithALongerOriginalDeadline
+        Start  43: VehicleManagementTest.MismatchedPowerResponseCannotStartNormal
+        Start  44: VehicleManagementTest.MissingPowerAcknowledgementsTimeoutDespiteFreshStatusAndRenewals
+        Start  45: VehicleManagementTest.NormalPowerAcknowledgementLossImmediatelyLatches
+        Start  46: VehicleManagementTest.LostLeafAndThenFreshDataCannotAutomaticallyRecover
+        Start  47: VehicleManagementTest.FailedPowerOrActualReadyRegressionInNormalStopsNewGrants
+ 13/147 Test  #40: VehicleManagementTest.LateNewRootCannotHideAnExpiredActiveRequest ....................................   Passed    0.00 sec
+ 14/147 Test  #41: VehicleManagementTest.LateFreshFeedbackCannotHideExpiredGrantSupport .................................   Passed    0.00 sec
+ 15/147 Test  #42: VehicleManagementTest.CachedRootSourceAgeExpiresEvenWithALongerOriginalDeadline ......................   Passed    0.00 sec
+ 16/147 Test  #43: VehicleManagementTest.MismatchedPowerResponseCannotStartNormal .......................................   Passed    0.00 sec
+ 17/147 Test  #44: VehicleManagementTest.MissingPowerAcknowledgementsTimeoutDespiteFreshStatusAndRenewals ...............   Passed    0.00 sec
+ 18/147 Test  #45: VehicleManagementTest.NormalPowerAcknowledgementLossImmediatelyLatches ...............................   Passed    0.00 sec
+        Start  48: VehicleManagementTest.ConfirmedActualOffSurvivesPeerFaultWithoutClearingTheVehicleLatch
+        Start  49: VehicleManagementTest.SourceProtectionAndWrongSessionContextLatchWithoutAdoptingEpoch
+        Start  50: VehicleManagementTest.StopWaitsForShutdownAckActualOpenContactsAndLowBus
+        Start  51: VehicleManagementTest.ShutdownRenewalsKeepOriginalStopPhaseAndCannotRestoreEnable
+        Start  52: VehicleManagementTest.KeepOffDuringOperationRequestsControlledShutdownAndCannotBeCancelledByEnable
+        Start  53: VehicleManagementTest.ExpiredStopRootContinuesOnlyLocalRestrictiveShutdown
+ 19/147 Test  #46: VehicleManagementTest.LostLeafAndThenFreshDataCannotAutomaticallyRecover .............................   Passed    0.00 sec
+ 20/147 Test  #47: VehicleManagementTest.FailedPowerOrActualReadyRegressionInNormalStopsNewGrants .......................   Passed    0.00 sec
+ 21/147 Test  #48: VehicleManagementTest.ConfirmedActualOffSurvivesPeerFaultWithoutClearingTheVehicleLatch ..............   Passed    0.00 sec
+ 22/147 Test  #49: VehicleManagementTest.SourceProtectionAndWrongSessionContextLatchWithoutAdoptingEpoch ................   Passed    0.00 sec
+ 23/147 Test  #50: VehicleManagementTest.StopWaitsForShutdownAckActualOpenContactsAndLowBus .............................   Passed    0.00 sec
+ 24/147 Test  #51: VehicleManagementTest.ShutdownRenewalsKeepOriginalStopPhaseAndCannotRestoreEnable ....................   Passed    0.00 sec
+        Start  54: VehicleManagementTest.ClockRollbackAndOwnerDeadlineCannotBeConcealedByNewRequests
+        Start  55: VehicleManagementTest.DuplicateEarlyTicksHaveNoNewDecisionAndContinuityLossLatches
+        Start  56: VehicleManagementLoss.EachCriticalSourceLatchesWithoutTheOtherZoneMaskingIt
+        Start  57: VehicleManagementClock.TimestampRangeExhaustionCannotEmitAnExpiredWireMessage
+        Start  58: VehicleManagementTimeouts.StartupAndShutdownDoNotWaitIndefinitelyForActuals
+        Start  59: VehicleManagementPowerCircuit.RealPrechargeAndDischargeViaExistingCanReceivers
+ 25/147 Test  #52: VehicleManagementTest.KeepOffDuringOperationRequestsControlledShutdownAndCannotBeCancelledByEnable ...   Passed    0.00 sec
+ 26/147 Test  #53: VehicleManagementTest.ExpiredStopRootContinuesOnlyLocalRestrictiveShutdown ...........................   Passed    0.00 sec
+ 27/147 Test  #54: VehicleManagementTest.ClockRollbackAndOwnerDeadlineCannotBeConcealedByNewRequests ....................   Passed    0.00 sec
+ 28/147 Test  #55: VehicleManagementTest.DuplicateEarlyTicksHaveNoNewDecisionAndContinuityLossLatches ...................   Passed    0.00 sec
+ 29/147 Test  #56: VehicleManagementLoss.EachCriticalSourceLatchesWithoutTheOtherZoneMaskingIt ..........................   Passed    0.00 sec
+ 30/147 Test  #57: VehicleManagementClock.TimestampRangeExhaustionCannotEmitAnExpiredWireMessage ........................   Passed    0.00 sec
+        Start  60: NormalStopTest.BrakingKeepsEnableAndUsesBoundedChildrenFromContinuedIssuers
+        Start  61: NormalStopTest.DeadlinePollingDoesNotReplaceManagementExecutionOrRenewAuthority
+        Start  62: NormalStopTest.FreshStoppedEvidenceAndTrustedExactAckPrecedeShutdownAndPhysicalOffPrecedesComplete
+        Start  63: NormalStopTest.CachedActualReadsCannotAdvanceConfirmationDwell
+        Start  64: NormalStopTest.SpeedTorqueAndPressureEachPreventHandoffWhilePacketsStayFresh
+        Start  65: NormalStopTest.FallingBrakePressureCannotStartTerminalHoldBeforeSettledDwell
+ 31/147 Test  #58: VehicleManagementTimeouts.StartupAndShutdownDoNotWaitIndefinitelyForActuals ..........................   Passed    0.00 sec
+ 32/147 Test  #59: VehicleManagementPowerCircuit.RealPrechargeAndDischargeViaExistingCanReceivers .......................   Passed    0.00 sec
+ 33/147 Test  #60: NormalStopTest.BrakingKeepsEnableAndUsesBoundedChildrenFromContinuedIssuers ..........................   Passed    0.00 sec
+ 34/147 Test  #61: NormalStopTest.DeadlinePollingDoesNotReplaceManagementExecutionOrRenewAuthority ......................   Passed    0.00 sec
+ 35/147 Test  #62: NormalStopTest.FreshStoppedEvidenceAndTrustedExactAckPrecedeShutdownAndPhysicalOffPrecedesComplete ...   Passed    0.00 sec
+ 36/147 Test  #63: NormalStopTest.CachedActualReadsCannotAdvanceConfirmationDwell .......................................   Passed    0.00 sec
+        Start  66: NormalStopTest.StableOldBrakingTargetIsNotSettledStandingHold
+        Start  67: NormalStopTest.PriorAuthorityExpiryCannotBeRevivedByAFreshRequest
+        Start  68: NormalStopTest.RequestMutationAndWrongEpochAreRejectedWithoutExtendingLifetime
+        Start  69: NormalStopTest.LossAfterConfirmedStopNeverFallsBackToDrivingOrShutdownSuccess
+        Start  70: NormalStopTest.MissingActualAndLocalProtectionFailClosed
+        Start  71: NormalStopTest.ClockRegressionAndFreshRequestCannotHealTheLatch
+ 37/147 Test  #64: NormalStopTest.SpeedTorqueAndPressureEachPreventHandoffWhilePacketsStayFresh .........................   Passed    0.00 sec
+ 38/147 Test  #65: NormalStopTest.FallingBrakePressureCannotStartTerminalHoldBeforeSettledDwell .........................   Passed    0.00 sec
+ 39/147 Test  #66: NormalStopTest.StableOldBrakingTargetIsNotSettledStandingHold ........................................   Passed    0.00 sec
+ 40/147 Test  #67: NormalStopTest.PriorAuthorityExpiryCannotBeRevivedByAFreshRequest ....................................   Passed    0.00 sec
+ 41/147 Test  #68: NormalStopTest.RequestMutationAndWrongEpochAreRejectedWithoutExtendingLifetime .......................   Passed    0.00 sec
+ 42/147 Test  #69: NormalStopTest.LossAfterConfirmedStopNeverFallsBackToDrivingOrShutdownSuccess ........................   Passed    0.00 sec
+        Start  72: NormalStopTest.PendingHandoffCannotBeExtendedByUnrelatedFreshStopRequests
+        Start  73: NormalStopTest.ChildIssuersNeverWrapOrRestartAfterExhaustion
+        Start  74: NormalStopTest.MovingAndPowerDownStagesHaveIndependentFiniteBudgets
+        Start  75: NormalStopTest.DefaultBudgetAcceptsIdealTenKmhButTimesOutIdealThirtyKmh
+        Start  76: NormalStopTest.ExplicitTenSecondBudgetAllowsIdealThirtyKmhHandoffWithoutChangingDefaults
+        Start  77: NormalStopTest.DiagnosticsRecordsNativeBrakingAndShutdownBudgetsAtTheirOwnOrigins
+ 43/147 Test  #70: NormalStopTest.MissingActualAndLocalProtectionFailClosed .............................................   Passed    0.00 sec
+ 44/147 Test  #71: NormalStopTest.ClockRegressionAndFreshRequestCannotHealTheLatch ......................................   Passed    0.00 sec
+ 45/147 Test  #72: NormalStopTest.PendingHandoffCannotBeExtendedByUnrelatedFreshStopRequests ............................   Passed    0.00 sec
+ 46/147 Test  #73: NormalStopTest.ChildIssuersNeverWrapOrRestartAfterExhaustion .........................................   Passed    0.00 sec
+ 47/147 Test  #74: NormalStopTest.MovingAndPowerDownStagesHaveIndependentFiniteBudgets ..................................   Passed    0.00 sec
+        Start  78: NormalStopTest.DiagnosticsSeparatesMissingFeedbackLostHoldRequestAndHandoffExpiry
+        Start  79: NormalStopTest.DiagnosticsPreservesFirstFaultAndSeparateUntrustedClockFailure
+        Start  80: NormalStopTest.DiagnosticsNeverTurnsRejectedRequestOrUpstreamProtectionIntoSpecificRoot
+        Start  84: NormalStopConfig.InvalidDecelerationOrConfirmationCannotOpenAStopPath
+        Start  89: Coordinator.BeforeTrustedInitNoPortsOrOutputsAreUsed
+ 48/147 Test  #75: NormalStopTest.DefaultBudgetAcceptsIdealTenKmhButTimesOutIdealThirtyKmh ..............................   Passed    0.00 sec
+ 49/147 Test  #76: NormalStopTest.ExplicitTenSecondBudgetAllowsIdealThirtyKmhHandoffWithoutChangingDefaults .............   Passed    0.00 sec
+ 50/147 Test  #77: NormalStopTest.DiagnosticsRecordsNativeBrakingAndShutdownBudgetsAtTheirOwnOrigins ....................   Passed    0.00 sec
+ 51/147 Test  #78: NormalStopTest.DiagnosticsSeparatesMissingFeedbackLostHoldRequestAndHandoffExpiry ....................   Passed    0.00 sec
+ 52/147 Test  #79: NormalStopTest.DiagnosticsPreservesFirstFaultAndSeparateUntrustedClockFailure ........................   Passed    0.00 sec
+ 53/147 Test  #80: NormalStopTest.DiagnosticsNeverTurnsRejectedRequestOrUpstreamProtectionIntoSpecificRoot ..............   Passed    0.00 sec
+        Start  90: Coordinator.DeferredExternalAllocationCannotAdmitAStaleReleaseAndThenSkipTheCurrentSlot
+        Start  91: Coordinator.DeferredAllocationPassesOriginalDueAndCurrentReleaseWithoutReusingACompletedJob
+        Start  92: Coordinator.PermissionCallbackCrossingAReleaseCannotMoveAnAlreadyCheckedJobToThatSlot
+        Start  93: Coordinator.ExplicitMassRadiusAndDerivedProvenanceReachAllocation
+        Start  94: CoordinatorTest.StopAgeBetweenManagementReleasesKeepsOriginalRootAndImmediateDiagnosticCause
+        Start  95: CoordinatorTest.StartupPermissionArmAndTwentyMillisecondAllocationFollowOneOwnerOrder
+ 54/147 Test  #84: NormalStopConfig.InvalidDecelerationOrConfirmationCannotOpenAStopPath ................................   Passed    0.00 sec
+ 55/147 Test  #89: Coordinator.BeforeTrustedInitNoPortsOrOutputsAreUsed .................................................   Passed    0.00 sec
+ 56/147 Test  #90: Coordinator.DeferredExternalAllocationCannotAdmitAStaleReleaseAndThenSkipTheCurrentSlot ..............   Passed    0.00 sec
+ 57/147 Test  #91: Coordinator.DeferredAllocationPassesOriginalDueAndCurrentReleaseWithoutReusingACompletedJob ..........   Passed    0.00 sec
+ 58/147 Test  #92: Coordinator.PermissionCallbackCrossingAReleaseCannotMoveAnAlreadyCheckedJobToThatSlot ................   Passed    0.00 sec
+ 59/147 Test  #93: Coordinator.ExplicitMassRadiusAndDerivedProvenanceReachAllocation ....................................   Passed    0.00 sec
+        Start  96: CoordinatorTest.VehicleCannotArmBeforeReadinessAndActiveShutdownRequiresControlledStop
+        Start  97: CoordinatorTest.DuplicatesAndRejectedMutationDoNotReauthorizeOrRenewRoots
+        Start  98: CoordinatorTest.MissingStartupFeedbackUsesBoundedWaitAndCannotBeHealedByFreshInputs
+        Start  99: CoordinatorTest.SourceLossAndWrongSessionCloseTheNormalPathBeforeAnyNewDelivery
+        Start 100: CoordinatorTest.WrongFeedbackEpochProtectsBeforePowerOutput
+        Start 101: CoordinatorTest.RootDeliveryFailureLatchesAndCannotBeRetriedByPacketFlood
+ 60/147 Test  #94: CoordinatorTest.StopAgeBetweenManagementReleasesKeepsOriginalRootAndImmediateDiagnosticCause .........   Passed    0.00 sec
+ 61/147 Test  #95: CoordinatorTest.StartupPermissionArmAndTwentyMillisecondAllocationFollowOneOwnerOrder ................   Passed    0.00 sec
+ 62/147 Test  #96: CoordinatorTest.VehicleCannotArmBeforeReadinessAndActiveShutdownRequiresControlledStop ...............   Passed    0.00 sec
+ 63/147 Test  #97: CoordinatorTest.DuplicatesAndRejectedMutationDoNotReauthorizeOrRenewRoots ............................   Passed    0.00 sec
+ 64/147 Test  #98: CoordinatorTest.MissingStartupFeedbackUsesBoundedWaitAndCannotBeHealedByFreshInputs ..................   Passed    0.00 sec
+ 65/147 Test  #99: CoordinatorTest.SourceLossAndWrongSessionCloseTheNormalPathBeforeAnyNewDelivery ......................   Passed    0.00 sec
+        Start 102: CoordinatorTest.PartialArmFailureSelectsProtectionAndSendsNoAllowNormal
+        Start 103: CoordinatorTest.PowerAndCommandFailuresDoNotRetryNormalOutput
+        Start 104: CoordinatorTest.PowerDeliveryFailureSkipsAllocationAndSelectsProtection
+        Start 105: CoordinatorTest.CallbackOverrunAndClockRollbackNeverDispatchLaterNormalCommands
+        Start 106: CoordinatorTest.QuietRequestRenewalCannotReplaceAnOverdueRunnable
+        Start 107: CoordinatorTest.RestartRequiresNewerEpochAndParticipantPreflightWithoutClearingFaultOnFailure
+ 66/147 Test #100: CoordinatorTest.WrongFeedbackEpochProtectsBeforePowerOutput ..........................................   Passed    0.00 sec
+ 67/147 Test #101: CoordinatorTest.RootDeliveryFailureLatchesAndCannotBeRetriedByPacketFlood ............................   Passed    0.00 sec
+ 68/147 Test #102: CoordinatorTest.PartialArmFailureSelectsProtectionAndSendsNoAllowNormal ..............................   Passed    0.00 sec
+ 69/147 Test #103: CoordinatorTest.PowerAndCommandFailuresDoNotRetryNormalOutput ........................................   Passed    0.00 sec
+ 70/147 Test #104: CoordinatorTest.PowerDeliveryFailureSkipsAllocationAndSelectsProtection ..............................   Passed    0.00 sec
+ 71/147 Test #105: CoordinatorTest.CallbackOverrunAndClockRollbackNeverDispatchLaterNormalCommands ......................   Passed    0.00 sec
+        Start 108: CoordinatorTest.StopOwnsIssuerContinuationAndBlocksNormalIngressBeforeHandoff
+        Start 109: CoordinatorTest.StopBesideNewNormalRootsWaitsForStrictlyNewSourceAndSuppressesPropulsion
+        Start 110: CoordinatorTest.HandoffFailureNeverAcknowledgesShutdownAndProtectsAllParticipants
+        Start 111: CoordinatorTest.DiagnosticsLinksActualHandoffRejectionAfterProtectionWithoutDuplicatingDtc
+        Start 112: CoordinatorTest.DiagnosticsQueueOverflowCannotDelayExistingProtectionSelection
+        Start 113: CoordinatorTest.DiagnosticsNeverClaimsSelectionWhenProtectionPortRejects
+ 72/147 Test #106: CoordinatorTest.QuietRequestRenewalCannotReplaceAnOverdueRunnable ....................................   Passed    0.00 sec
+ 73/147 Test #107: CoordinatorTest.RestartRequiresNewerEpochAndParticipantPreflightWithoutClearingFaultOnFailure ........   Passed    0.00 sec
+ 74/147 Test #108: CoordinatorTest.StopOwnsIssuerContinuationAndBlocksNormalIngressBeforeHandoff ........................   Passed    0.00 sec
+ 75/147 Test #109: CoordinatorTest.StopBesideNewNormalRootsWaitsForStrictlyNewSourceAndSuppressesPropulsion .............   Passed    0.00 sec
+ 76/147 Test #110: CoordinatorTest.HandoffFailureNeverAcknowledgesShutdownAndProtectsAllParticipants ....................   Passed    0.00 sec
+ 77/147 Test #111: CoordinatorTest.DiagnosticsLinksActualHandoffRejectionAfterProtectionWithoutDuplicatingDtc ...........   Passed    0.00 sec
+        Start 114: CoordinatorTest.LostStopIntentCannotBeRenewedAfterItsPreviousAuthorityExpired
+        Start 115: CoordinatorTest.CallbackJitterCanSkipAnEarlyManagementTickWithoutRestampingOrStarvingAllocation
+        Start 116: CoordinatorTest.ExpiredAllocationSupportIsPropagatedImmediatelyWhenANewRootArrives
+        Start 117: CoordinatorTest.TransportFirstStopAckTimeoutKeepsOriginalCauseAndTimestamp
+        Start 118: CoordinatorTest.SpeedControlRecoveryRequiresAcceptedNativeRequestAfterNewSession
+        Start 119: CoordinatorDiagnosticsRecovery.NativeStopFailuresRequireNewEpochCompleteAndIdenticalConfiguration
+ 78/147 Test #112: CoordinatorTest.DiagnosticsQueueOverflowCannotDelayExistingProtectionSelection .......................   Passed    0.00 sec
+ 79/147 Test #113: CoordinatorTest.DiagnosticsNeverClaimsSelectionWhenProtectionPortRejects .............................   Passed    0.00 sec
+ 80/147 Test #114: CoordinatorTest.LostStopIntentCannotBeRenewedAfterItsPreviousAuthorityExpired ........................   Passed    0.00 sec
+ 81/147 Test #115: CoordinatorTest.CallbackJitterCanSkipAnEarlyManagementTickWithoutRestampingOrStarvingAllocation ......   Passed    0.00 sec
+ 82/147 Test #116: CoordinatorTest.ExpiredAllocationSupportIsPropagatedImmediatelyWhenANewRootArrives ...................   Passed    0.00 sec
+ 83/147 Test #117: CoordinatorTest.TransportFirstStopAckTimeoutKeepsOriginalCauseAndTimestamp ...........................   Passed    0.00 sec
+        Start 132: AsyncOwnerTest.EvCapabilityDependencyKeepsItsOriginalSeventyMillisecondBudget
+        Start 133: AsyncOwnerTest.SessionAndGlobalGatePrecedeAllNormalIngress
+        Start 134: AsyncOwnerTest.FeedbackServicesThisIterationBeforeTakingTheManagementSnapshot
+        Start 135: AsyncOwnerTest.FeedbackServiceStillRejectsAResultAtItsOriginalDeadline
+        Start 136: AsyncOwnerTest.ArmNeedsTwoCorrelatedAcksAndDoesNotResendWhilePending
+        Start 137: AsyncOwnerTest.NegativePartialArmClosesGateAndSignalsBothZones
+ 84/147 Test #118: CoordinatorTest.SpeedControlRecoveryRequiresAcceptedNativeRequestAfterNewSession .....................   Passed    0.00 sec
+ 85/147 Test #119: CoordinatorDiagnosticsRecovery.NativeStopFailuresRequireNewEpochCompleteAndIdenticalConfiguration ....   Passed    0.00 sec
+ 86/147 Test #132: AsyncOwnerTest.EvCapabilityDependencyKeepsItsOriginalSeventyMillisecondBudget ........................   Passed    0.00 sec
+ 87/147 Test #133: AsyncOwnerTest.SessionAndGlobalGatePrecedeAllNormalIngress ...........................................   Passed    0.00 sec
+ 88/147 Test #134: AsyncOwnerTest.FeedbackServicesThisIterationBeforeTakingTheManagementSnapshot ........................   Passed    0.00 sec
+ 89/147 Test #135: AsyncOwnerTest.FeedbackServiceStillRejectsAResultAtItsOriginalDeadline ...............................   Passed    0.00 sec
+        Start 138: AsyncOwnerTest.MissingOrLateTxResultCannotRenewTheOriginalDeadline
+        Start 139: AsyncOwnerTest.StopAckTimeoutPreservesOriginalTransportDetectorAcrossLateAckAndClockFailure
+        Start 140: AsyncOwnerTest.WrongZoneOrOperationResultLatchesProtection
+        Start 141: AsyncOwnerTest.FrontTxMustSucceedBeforeRearCommandIsEvenQueued
+        Start 142: AsyncOwnerTest.CommandResultsHaveExactFrameCountsAndRearFollowsFront
+        Start 143: AsyncOwnerTest.PendingAllocationDoesNotRenewResultOrConsumeAnotherBatch
+ 90/147 Test #136: AsyncOwnerTest.ArmNeedsTwoCorrelatedAcksAndDoesNotResendWhilePending .................................   Passed    0.00 sec
+ 91/147 Test #137: AsyncOwnerTest.NegativePartialArmClosesGateAndSignalsBothZones .......................................   Passed    0.00 sec
+ 92/147 Test #138: AsyncOwnerTest.MissingOrLateTxResultCannotRenewTheOriginalDeadline ...................................   Passed    0.00 sec
+ 93/147 Test #139: AsyncOwnerTest.StopAckTimeoutPreservesOriginalTransportDetectorAcrossLateAckAndClockFailure ..........   Passed    0.00 sec
+ 94/147 Test #140: AsyncOwnerTest.WrongZoneOrOperationResultLatchesProtection ...........................................   Passed    0.00 sec
+ 95/147 Test #141: AsyncOwnerTest.FrontTxMustSucceedBeforeRearCommandIsEvenQueued .......................................   Passed    0.00 sec
+        Start 144: AsyncOwnerTest.NewVehicleAuthorityCannotOvertakeRearOfAnInFlightBatch
+        Start 145: AsyncOwnerTest.DeferredAuthorityExpiresWithoutRenewalOrLateResurrection
+        Start 146: AsyncOwnerTest.DeferredAuthorityQueueIsBoundedAndNeverOverwritesAnEarlierRoot
+        Start 147: AsyncOwnerTest.NewEpochDiscardsOldResultWithoutReopeningGate
+        Start 148: AsyncOwnerTest.AllocationWaitsForReceivedGrantAndUsesItsOriginalIssuedParent
+        Start 149: AsyncOwnerTest.ReadinessRequiresCurrentUsableGrantWithoutRestamping
+ 96/147 Test #142: AsyncOwnerTest.CommandResultsHaveExactFrameCountsAndRearFollowsFront .................................   Passed    0.00 sec
+ 97/147 Test #143: AsyncOwnerTest.PendingAllocationDoesNotRenewResultOrConsumeAnotherBatch ..............................   Passed    0.00 sec
+ 98/147 Test #144: AsyncOwnerTest.NewVehicleAuthorityCannotOvertakeRearOfAnInFlightBatch ................................   Passed    0.00 sec
+ 99/147 Test #145: AsyncOwnerTest.DeferredAuthorityExpiresWithoutRenewalOrLateResurrection ..............................   Passed    0.00 sec
+100/147 Test #146: AsyncOwnerTest.DeferredAuthorityQueueIsBoundedAndNeverOverwritesAnEarlierRoot ........................   Passed    0.00 sec
+101/147 Test #147: AsyncOwnerTest.NewEpochDiscardsOldResultWithoutReopeningGate .........................................   Passed    0.00 sec
+        Start 150: AsyncOwnerTest.LateUnusedGrantKeepsDueFreshnessAndCurrentSlotSupportSeparate
+        Start 151: AsyncOwnerTest.RecordedInsufficientGrantCannotCoverNextTwentyMillisecondRelease
+        Start 152: AsyncOwnerTest.BrokenMailboxCannotBeRepairedByEpochAndProtectionBypassesIt
+        Start 153: AsyncOwnerTest.ClockRollbackClosesBothZonesWithoutNormalRetry
+        Start 176: DriveControllerConfig.RejectsInvalidCalibrationWithoutAPermissiveBypass
+        Start 177: DriveControllerConfig.ExplicitApplicationAndPhysicalEpochMappingIsRequired
+102/147 Test #148: AsyncOwnerTest.AllocationWaitsForReceivedGrantAndUsesItsOriginalIssuedParent .........................   Passed    0.00 sec
+103/147 Test #149: AsyncOwnerTest.ReadinessRequiresCurrentUsableGrantWithoutRestamping ..................................   Passed    0.00 sec
+104/147 Test #150: AsyncOwnerTest.LateUnusedGrantKeepsDueFreshnessAndCurrentSlotSupportSeparate .........................   Passed    0.00 sec
+105/147 Test #151: AsyncOwnerTest.RecordedInsufficientGrantCannotCoverNextTwentyMillisecondRelease ......................   Passed    0.00 sec
+106/147 Test #152: AsyncOwnerTest.BrokenMailboxCannotBeRepairedByEpochAndProtectionBypassesIt ...........................   Passed    0.00 sec
+107/147 Test #153: AsyncOwnerTest.ClockRollbackClosesBothZonesWithoutNormalRetry ........................................   Passed    0.00 sec
+        Start 178: DriveControllerConfig.UnsetHvBudgetPreservesCustomizedLocalAge
+        Start 179: DriveControllerTest.InitReportsKnownModelTorqueButUnknownCapabilityUntilInputsArrive
+        Start 180: DriveControllerTest.FreshInhibitAndKnownPhysicalOffCanRemainNonDrivingInit
+        Start 181: DriveControllerTest.PositiveAndNegativeCommandsStillPassThroughPhysicalDelayAndRate
+        Start 182: DriveControllerTest.PropulsionHonorsElectricalDrawIncludingIdleAndTorqueSquaredLoss
+        Start 183: DriveControllerTest.StandstillUsesFiniteCopperLossLimitAndNeverDividesByZero
+108/147 Test #176: DriveControllerConfig.RejectsInvalidCalibrationWithoutAPermissiveBypass ..............................   Passed    0.00 sec
+109/147 Test #177: DriveControllerConfig.ExplicitApplicationAndPhysicalEpochMappingIsRequired ...........................   Passed    0.00 sec
+110/147 Test #178: DriveControllerConfig.UnsetHvBudgetPreservesCustomizedLocalAge .......................................   Passed    0.00 sec
+111/147 Test #179: DriveControllerTest.InitReportsKnownModelTorqueButUnknownCapabilityUntilInputsArrive .................   Passed    0.00 sec
+112/147 Test #180: DriveControllerTest.FreshInhibitAndKnownPhysicalOffCanRemainNonDrivingInit ...........................   Passed    0.00 sec
+        Start 184: DriveControllerTest.ValidZeroDischargeBlocksLaunchAndPositiveTorqueButChargeStaysIndependent
+        Start 185: DriveControllerTest.ChargeAcceptanceBoundsRegenWithUnitEfficiencyAsConservativeUpperReturn
+        Start 186: DriveControllerTest.LowSpeedTaperAndMotorConstantPowerEnvelopeLimitCapability
+        Start 187: DriveControllerTest.CapabilityRoundingNeverExceedsPowerAcceptance
+        Start 188: DriveControllerTest.ValidZeroChargeCancelsQueuedRegenAndRampsResidualWithoutTeleport
+113/147 Test #181: DriveControllerTest.PositiveAndNegativeCommandsStillPassThroughPhysicalDelayAndRate ..................   Passed    0.00 sec
+114/147 Test #182: DriveControllerTest.PropulsionHonorsElectricalDrawIncludingIdleAndTorqueSquaredLoss ..................   Passed    0.00 sec
+115/147 Test #183: DriveControllerTest.StandstillUsesFiniteCopperLossLimitAndNeverDividesByZero .........................   Passed    0.00 sec
+116/147 Test #184: DriveControllerTest.ValidZeroDischargeBlocksLaunchAndPositiveTorqueButChargeStaysIndependent .........   Passed    0.00 sec
+117/147 Test #185: DriveControllerTest.ChargeAcceptanceBoundsRegenWithUnitEfficiencyAsConservativeUpperReturn ...........   Passed    0.00 sec
+118/147 Test #186: DriveControllerTest.LowSpeedTaperAndMotorConstantPowerEnvelopeLimitCapability ........................   Passed    0.00 sec
+        Start 189: DriveControllerTest.PositivePowerContractionUsesProtectionRateAndCanResumeOnFreshSoftLimits
+        Start 190: DriveControllerTest.PermissionInhibitAfterActivationLatchesAndZerosBothSigns
+        Start 191: DriveControllerTest.ClaimedReadyInPermissionCannotReplaceActualLocalHv
+        Start 192: DriveControllerTest.InverterHealthIsRequiredEvenWith400VoltBus
+        Start 193: DriveControllerTest.HardwareFaultRevokesAnAlreadyActiveGate
+        Start 194: DriveControllerTest.BmsProtectionIsNotTreatedAsAnOrdinarySoftPowerLimit
+119/147 Test #187: DriveControllerTest.CapabilityRoundingNeverExceedsPowerAcceptance ....................................   Passed    0.00 sec
+120/147 Test #188: DriveControllerTest.ValidZeroChargeCancelsQueuedRegenAndRampsResidualWithoutTeleport .................   Passed    0.00 sec
+121/147 Test #189: DriveControllerTest.PositivePowerContractionUsesProtectionRateAndCanResumeOnFreshSoftLimits ..........   Passed    0.00 sec
+122/147 Test #190: DriveControllerTest.PermissionInhibitAfterActivationLatchesAndZerosBothSigns .........................   Passed    0.00 sec
+123/147 Test #191: DriveControllerTest.ClaimedReadyInPermissionCannotReplaceActualLocalHv ...............................   Passed    0.00 sec
+124/147 Test #192: DriveControllerTest.InverterHealthIsRequiredEvenWith400VoltBus .......................................   Passed    0.00 sec
+        Start 195: DriveControllerTest.MissingSpeedIsUnknownCapabilityWithStillValidResidualTorque
+        Start 196: DriveControllerTest.MissingHvNeverFallsBackToPermissionOrOldSensorValue
+        Start 197: DriveControllerTest.HeldPhysicalAcquisitionExpiresDespiteFreshCommandAndPermission
+        Start 198: DriveControllerTest.FirstFaultRetainsExpiredDependencyBeforeFreshReplacement
+        Start 199: DriveControllerTest.CachedPhysicalValuesCannotBeChangedOrReidentified
+        Start 200: DriveControllerTest.PhysicalEpochFutureDependencyAndUnsupportedReverseAreRejected
+125/147 Test #193: DriveControllerTest.HardwareFaultRevokesAnAlreadyActiveGate ..........................................   Passed    0.00 sec
+126/147 Test #194: DriveControllerTest.BmsProtectionIsNotTreatedAsAnOrdinarySoftPowerLimit ..............................   Passed    0.00 sec
+127/147 Test #195: DriveControllerTest.MissingSpeedIsUnknownCapabilityWithStillValidResidualTorque ......................   Passed    0.00 sec
+128/147 Test #196: DriveControllerTest.MissingHvNeverFallsBackToPermissionOrOldSensorValue ..............................   Passed    0.00 sec
+129/147 Test #197: DriveControllerTest.HeldPhysicalAcquisitionExpiresDespiteFreshCommandAndPermission ...................   Passed    0.00 sec
+130/147 Test #198: DriveControllerTest.FirstFaultRetainsExpiredDependencyBeforeFreshReplacement .........................   Passed    0.00 sec
+        Start 201: DriveControllerTest.AcquisitionSkewCannotBeHiddenByIndividuallyFreshValues
+        Start 202: DriveControllerTest.OverspeedOutsideTheCalibratedEnvelopeInhibits
+        Start 203: DriveControllerTest.StaleLimitsCannotBeRefreshedByOtherStreams
+        Start 204: DriveControllerTest.PartialLimitsStayUnknownRatherThanBecomingZeroOrCopiedFromOtherDirection
+        Start 205: DriveControllerTest.OriginalBmsFrameIsNotAcceptedAsTheRoutedDriveLimitsFrame
+        Start 206: DriveControllerTest.MissingTrustedParentRevokesVerifiedGrantAndCannotAutoLearnItFromCan
+131/147 Test #199: DriveControllerTest.CachedPhysicalValuesCannotBeChangedOrReidentified ................................   Passed    0.00 sec
+132/147 Test #200: DriveControllerTest.PhysicalEpochFutureDependencyAndUnsupportedReverseAreRejected ....................   Passed    0.00 sec
+133/147 Test #201: DriveControllerTest.AcquisitionSkewCannotBeHiddenByIndividuallyFreshValues ...........................   Passed    0.00 sec
+134/147 Test #202: DriveControllerTest.OverspeedOutsideTheCalibratedEnvelopeInhibits ....................................   Passed    0.00 sec
+135/147 Test #203: DriveControllerTest.StaleLimitsCannotBeRefreshedByOtherStreams .......................................   Passed    0.00 sec
+136/147 Test #204: DriveControllerTest.PartialLimitsStayUnknownRatherThanBecomingZeroOrCopiedFromOtherDirection .........   Passed    0.00 sec
+        Start 207: DriveControllerTest.ExpiredGrantCannotBeConcealedByALateFreshRenewalBetweenTicks
+        Start 208: DriveControllerTest.CommandLossUsesZeroRampAndLateCommandCannotRestartIt
+        Start 209: DriveControllerTest.CapabilityPreservesOldestDependencyWhileItsCalculationSourceAdvances
+        Start 210: DriveControllerTest.DependencyRollbackIsNotNormalizedIntoAFreshCapability
+        Start 211: DriveControllerTest.DeadlineHoldsTheMissedIntervalThenRampsToZero
+        Start 212: DriveControllerTest.ContinuityLossStartsAtItsDetectionTimeAndCancelsPendingGoals
+137/147 Test #205: DriveControllerTest.OriginalBmsFrameIsNotAcceptedAsTheRoutedDriveLimitsFrame .........................   Passed    0.00 sec
+138/147 Test #206: DriveControllerTest.MissingTrustedParentRevokesVerifiedGrantAndCannotAutoLearnItFromCan ..............   Passed    0.00 sec
+139/147 Test #207: DriveControllerTest.ExpiredGrantCannotBeConcealedByALateFreshRenewalBetweenTicks .....................   Passed    0.00 sec
+140/147 Test #208: DriveControllerTest.CommandLossUsesZeroRampAndLateCommandCannotRestartIt .............................   Passed    0.00 sec
+141/147 Test #209: DriveControllerTest.CapabilityPreservesOldestDependencyWhileItsCalculationSourceAdvances .............   Passed    0.00 sec
+142/147 Test #210: DriveControllerTest.DependencyRollbackIsNotNormalizedIntoAFreshCapability ............................   Passed    0.00 sec
+        Start 213: DriveControllerTest.ClockRegressionSuppressesAllOutputWithoutAdvancingPhysics
+        Start 214: DriveControllerTest.NewApplicationEpochPreservesPhysicalTorqueAndRequiresFreshInputs
+        Start 215: DriveControllerTest.HigherNonDrivingInitDoesNotAttributeOldCommand
+143/147 Test #211: DriveControllerTest.DeadlineHoldsTheMissedIntervalThenRampsToZero ....................................   Passed    0.00 sec
+144/147 Test #212: DriveControllerTest.ContinuityLossStartsAtItsDetectionTimeAndCancelsPendingGoals .....................   Passed    0.00 sec
+145/147 Test #213: DriveControllerTest.ClockRegressionSuppressesAllOutputWithoutAdvancingPhysics ........................   Passed    0.00 sec
+146/147 Test #214: DriveControllerTest.NewApplicationEpochPreservesPhysicalTorqueAndRequiresFreshInputs .................   Passed    0.00 sec
+147/147 Test #215: DriveControllerTest.HigherNonDrivingInitDoesNotAttributeOldCommand ...................................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 147
+
+Label Time Summary:
+integration.logical    =   0.06 sec*proc (22 tests)
+unit                   =   0.34 sec*proc (125 tests)
+
+Total Test time (real) =   0.15 sec
