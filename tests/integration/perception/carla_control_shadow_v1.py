@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "carla"))
 from m7_1p_bridge import require
 from control_shadow_capture_v1 import Capture
 from owner_split_profile_v1 import PROFILES, validate_client
-from endurance_profile_v1 import limits
+from endurance_profile_v1 import HostStopGCWindow,limits
 from endurance_host_v1 import command as placed_command
 
 
@@ -87,6 +87,7 @@ def main():
     report['native_service_us']=a.native_service_us
     report['structured_state']=a.structured_state
     report['requested_intervals']=a.ticks
+    gc_window=HostStopGCWindow(report)
     rows=[];events=[];waits=[];process=actor=world=original=None;bound=False;session=run=None
     paired=None;extras=[]
     original_visual_responses = {}
@@ -200,6 +201,7 @@ def main():
         if a.profile_state_path and a.endurance_seconds:
             from gpu_irq_observation_v1 import sample_gpu_irq
             report['gpu_irq_before_start'] = sample_gpu_irq()
+        gc_window.start()
         started=native(f'START {actor.id} {model} {session} {binding["physics"]["generation"]} {run}');report['native_initial']=started
         assert started.get('service_period_ns',1_000_000)==a.native_service_us*1000,'declared native service cadence'
         require(rpc('wall_start',initial=str(started['initial']),signal_path=str(signal),limit=str(a.ticks))['ok'],'same host wall start')
@@ -242,6 +244,7 @@ def main():
             protected=int(status['wall_protected_intervals']),settlements=count,final_server=status)
     except Exception:report['error']=traceback.format_exc()
     finally:
+        gc_window.finish()
         if process:
             try:
                 if process.poll() is None:

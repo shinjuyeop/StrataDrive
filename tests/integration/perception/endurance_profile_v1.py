@@ -1,4 +1,39 @@
 """Prospective diagnostic horizon/storage bounds; never controller deadlines."""
+import gc
+import os
+import time
+
+
+class HostStopGCWindow:
+    """Defer automatic cyclic collection during the registered finite Host run."""
+
+    def __init__(self, report):
+        self.report = report
+        self.previous = None
+
+    def start(self):
+        if os.environ.get("STRATADRIVE_M10_STOP_GC_DEFER") != "1":
+            return
+        self.previous = gc.isenabled()
+        gc.disable()
+        self.report["python_cyclic_gc"] = {
+            "begin_ns": time.monotonic_ns(),
+            "previously_enabled": self.previous,
+            "collections_before": [s["collections"] for s in gc.get_stats()],
+        }
+
+    def finish(self):
+        if self.previous is None:
+            return
+        self.report["python_cyclic_gc"].update(
+            end_ns=time.monotonic_ns(),
+            collections_after=[s["collections"] for s in gc.get_stats()],
+        )
+        if self.previous:
+            gc.enable()
+        self.previous = None
+
+
 def camera_pacing(renderer_hz,camera_period_ms,raw_recording=False):
     if renderer_hz not in (0,10,20) or camera_period_ms not in (50,100):
         raise ValueError('declared renderer/camera pacing')

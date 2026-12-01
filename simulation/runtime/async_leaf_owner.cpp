@@ -142,7 +142,7 @@ void AsyncLeafOwner::handle(const transport::LeafRequest& r) {
     if(ok && r.command) {
         command_expiry_ns_=r.command->expires_at_ns; command_source_ns_=fault_message(r).source; expiry_reported_=false;
         accepted_command_=r;
-        if(trace_) traced_command_=r;
+        if(trace_ && trace_outputs_) traced_command_=r;
     }
     if(r.operation==transport::LeafOperation::Frame && input_events_.size()<input_events_.capacity()) {
         const auto m=fault_message(r);

@@ -410,6 +410,13 @@ int main(int argc,char** argv) {
             }
             if(!trace)throw std::runtime_error("shadow trace write");
         }
+        if(continuous) {
+            std::ofstream transport(std::string(argv[2])+"-stop-transport.csv");
+            const auto overflow_mask=rig.write_stop_transport(transport);
+            transport.close();
+            std::ofstream status(std::string(argv[2])+"-stop-transport-status.json");
+            status<<"{\"overflow_mask\":"<<overflow_mask<<",\"write_ok\":"<<(transport?"true":"false")<<"}\n";
+        }
         munmap(bridge,bridge_bytes);return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

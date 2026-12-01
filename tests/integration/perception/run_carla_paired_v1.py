@@ -79,6 +79,7 @@ def main(a):
             '-ini:Engine:[CrashReportClient]:bAgreeToCrashUpload=False,[CrashReportClient]:bImplicitSend=False',
             '-log','-stdout','-FullStdOutLogOutput']
         common=dict(os.environ,OMP_WAIT_POLICY='PASSIVE');common.pop('STRATADRIVE_M7_OWNER_KEY',None)
+        common.pop("STRATADRIVE_M10_STOP_GC_DEFER",None)
         cuda_library=getattr(a,'cuda_resize_library',None)
         if cuda_library:
             path=cuda_library.resolve();digest=sha(path)
@@ -238,6 +239,9 @@ def main(a):
                     and contract["scene_age_ms"]==200 and a.camera_period_ms==100):
                 raise ValueError("continuous stop Host profile")
             common["STRATADRIVE_M10_STOP_GRID"]="1"
+            if contract["defer_python_cyclic_gc"]:
+                common["STRATADRIVE_M10_STOP_GC_DEFER"]="1"
+            report["defer_python_cyclic_gc"]=contract["defer_python_cyclic_gc"]
             report["scene_release_grid"]="skip_missed_20hz"
             report["wall_stop_selection"]=True
             report["stop_profile"]=contract["id"]

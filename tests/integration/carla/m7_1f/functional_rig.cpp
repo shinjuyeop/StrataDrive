@@ -10,6 +10,7 @@
 #include "diagnostic_response.hpp"
 #include <deque>
 #include <functional>
+#include <ostream>
 
 namespace stratadrive::m7_functional {
 namespace {
@@ -110,6 +111,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     Time first_armed_ns=0,current_state_ns=0;
     std::optional<WitnessedPedestrian> active_scene;
     std::vector<WallStopAdmission> requests;
+    std::array<simulation::m4_detail::TransportTraceLog,3> stop_transport;
     std::array<transport::RunGate,8> gates;
     std::array<transport::ZoneLink,2> zones;
     std::array<transport::LeafLink,5> leaves;
@@ -980,8 +982,30 @@ void WallRig::enable_continuous_stop() {
     require(!last_ && model_initial_ && model_step_==5*ms && horizon_ms_==35000,"30 second Host stop profile");
     native_->continuous_stop=true;
     native_->requests.reserve(1751);
+    constexpr std::array<std::size_t,3> owners{7,1,4}; // Central, Rear Zone, Drive
+    for(std::size_t i=0;i<owners.size();++i) {
+        native_->stop_transport[i].owner=owners[i];
+        native_->stop_transport[i].rows.reserve(65536);
+    }
+    native_->port.transport_trace(&native_->stop_transport[0]);
+    native_->zone[1]->transport_trace(&native_->stop_transport[1]);
+    native_->leaf[2]->transport_trace(&native_->stop_transport[2],false);
 }
 const std::vector<WallStopAdmission>& WallRig::stop_requests() const { return native_->requests; }
+unsigned WallRig::write_stop_transport(std::ostream& out) const {
+    require(owner_==std::this_thread::get_id(),"wall stop trace owner");
+    out<<"time_ns,stage,owner,peer,epoch,token,operation,original_source_ns,inner_deadline_ns,"
+         "sent_ns,deadline_ns,result_source_ns,payload_source_ns,outcome\n";
+    unsigned overflow_mask=0;
+    for(const auto& log:native_->stop_transport) {
+        if(log.overflow)overflow_mask|=1U<<log.owner;
+        for(const auto& r:log.rows)
+            out<<r.time_ns<<','<<r.stage<<','<<r.owner<<','<<r.peer<<','<<r.epoch<<','<<r.token<<','
+               <<r.operation<<','<<r.original_source_ns<<','<<r.inner_deadline_ns<<','<<r.sent_ns<<','
+               <<r.deadline_ns<<','<<r.result_source_ns<<','<<r.payload_source_ns<<','<<r.outcome<<'\n';
+    }
+    return overflow_mask;
+}
 WallReport WallRig::service(Time now,const std::optional<WallReceipt>& receipt,
                             std::optional<WitnessedPedestrian> pedestrian, Time state_received_ns) {
     require(owner_==std::this_thread::get_id(),"wall mutation owner");

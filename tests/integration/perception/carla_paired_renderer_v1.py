@@ -31,7 +31,7 @@ from paired_scene_capture_v1 import environment
 from renderer_lifecycle_v1 import hold,verify_hold
 from native_memory_recorder_v1 import MemoryRecorder
 from paired_fault_v1 import observed_process_exit
-from endurance_profile_v1 import limits,camera_pacing,next_scene_release
+from endurance_profile_v1 import HostStopGCWindow,limits,camera_pacing,next_scene_release
 from endurance_recording_v1 import ShardRecorder
 from endurance_host_v1 import mark_thread,configure_pipeline_threads,pipeline_backend,prefetch_pipeline_libraries
 
@@ -185,6 +185,7 @@ def main(a):
     report=dict(schema='m10-paired-renderer-v1',status='FAIL',condition=a.condition,
         mapped=[],ticks=[],raw=[],preparation=[],inference=[],errors=[],cleanup_errors=[],
         complete_visual_scene=False,perception_publications=0,endurance_seconds=a.endurance_seconds)
+    gc_window=HostStopGCWindow(report)
     visual_socket = socket.socket(fileno=a.visual_observation_fd) if a.visual_observation_fd is not None else None
     if visual_socket is not None:
         from visual_witness_v1 import send_inspection
@@ -290,16 +291,19 @@ def main(a):
             ready["clone_ids"] = {actor: clone.id for actor, clone in clones.items()}
         ready_path = a.output / 'ready.tmp'
         ready_path.write_text(json.dumps(ready)+'\n')
+        gc_window.start()
         ready_path.replace(a.output / 'ready.json')
         deadline=time.monotonic()+bounds['renderer_seconds']
         sample_period=100 if os.environ.get('STRATADRIVE_M10_WALL_REJOIN')=='1' else 400
         sample_width=int(os.environ.get("STRATADRIVE_M10_WITNESS_WIDTH","24")) if sample_period==100 else 24
         continuous_grid=os.environ.get("STRATADRIVE_M10_STOP_GRID")=="1"
+        previous_tick_complete = 0
         while time.monotonic()<deadline:
             if report['errors'] or (a.endurance_seconds and recorder.failed()):raise RuntimeError('camera/inference diagnostic error')
             if period and time.monotonic_ns()<next_tick:
                 time.sleep(.001);drain();continue
-            scene=consumer.take(time.monotonic_ns())
+            take_started = time.monotonic_ns()
+            scene=consumer.take(take_started)
             if consumer.closed:break
             if scene is None:time.sleep(.001);drain();continue
             if scene.binding!=session.physical:
@@ -321,6 +325,7 @@ def main(a):
                 if applied.get("ok") is not True:raise ValueError("renderer wheel application")
             end=time.monotonic_ns()
             start=time.monotonic_ns()
+            scheduled = next_tick
             next_tick=next_scene_release(next_tick,start,period) if continuous_grid else start+period
             frame=world.tick();snapshot=world.get_snapshot();finish=time.monotonic_ns()
             if snapshot.frame!=frame:raise ValueError('actual renderer tick identity')
@@ -358,7 +363,11 @@ def main(a):
                 physical_frame=scene.frame,scene_sha256=association.scene_sha256,
                 apply_begin_ns=begin,apply_end_ns=end,tick_begin_ns=start,tick_end_ns=finish,clone_readback=readback,
                 camera_world_matrix=camera_matrix,camera_max_error=camera_error))
+            if continuous_grid:
+                report['ticks'][-1].update(scheduled_tick_ns=scheduled, scene_take_ns=take_started,
+                                           previous_tick_complete_ns=previous_tick_complete)
             consumer.release();drain()
+            if continuous_grid:previous_tick_complete=time.monotonic_ns()
         else:raise TimeoutError('paired renderer finite horizon')
         drain();report['status']='EXECUTED_REQUIRES_AUDIT'
     except Exception:
@@ -367,6 +376,7 @@ def main(a):
         # occurred after its declared renderer-exit injection.
     finally:
         report['cleanup_begin_ns']=time.monotonic_ns()
+        gc_window.finish()
         dead=observed_process_exit(a.server_pidfd) if a.condition=='stall-crash' else None
         if visual_socket is not None:
             visual_socket.close()

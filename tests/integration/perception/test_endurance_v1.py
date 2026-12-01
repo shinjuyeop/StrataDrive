@@ -1,18 +1,41 @@
 import copy
+import gc
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from endurance_recording_v1 import ShardRecorder,RawReader,Zstd
-from endurance_profile_v1 import limits,camera_pacing,next_scene_release
+from endurance_profile_v1 import HostStopGCWindow,limits,camera_pacing,next_scene_release
 from owner_split_profile_v1 import validate_client
 import test_owner_split_profile_v1 as owner_tests
 
 
 class EnduranceTests(unittest.TestCase):
+    def test_host_stop_gc_window_restores_registered_process_state(self):
+        with patch.dict(os.environ, {"STRATADRIVE_M10_STOP_GC_DEFER": "1"}):
+            originally_enabled = gc.isenabled()
+            try:
+                for enabled in (False, True):
+                    (gc.enable if enabled else gc.disable)()
+                    report = {}
+                    window = HostStopGCWindow(report)
+                    window.start()
+                    try:
+                        self.assertFalse(gc.isenabled())
+                    finally:
+                        window.finish()
+                    self.assertEqual(gc.isenabled(), enabled)
+                    trace = report["python_cyclic_gc"]
+                    self.assertEqual(trace["previously_enabled"], enabled)
+                    self.assertLessEqual(trace["begin_ns"], trace["end_ns"])
+            finally:
+                (gc.enable if originally_enabled else gc.disable)()
+
     def test_scene_grid_skips_missed_releases_without_shifting_original_phase(self):
         self.assertEqual(next_scene_release(0,101,50),151)
         self.assertEqual(next_scene_release(151,155,50),201)

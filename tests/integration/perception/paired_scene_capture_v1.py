@@ -70,6 +70,8 @@ class PairedCapture:
         self.lock=threading.Lock();self.stopping=False;self.process=None;self.publisher=None;self.tick_id=None
         self.report=dict(schema='m10-paired-scene-source-v1',observations=[],exports=[],queries=[],events=[],errors=[],
                          query_timings=[],cleanup_errors=[],complete_visual_scene=False,perception_publications=0)
+        if getattr(args, 'continuous_stop', False):
+            self.report['scheduled_queries'] = []
         self.poll_period_ns=1_000_000_000//args.paired_export_hz
         self.report['export_period_ns']=self.poll_period_ns
         self.report['endurance_seconds']=self.bounds['seconds']
@@ -206,13 +208,16 @@ class PairedCapture:
             self.compare_visual()
         if getattr(self.args, "continuous_stop", False):
             if now < self.next_export_ns:return
-            self.next_export_ns=next_scene_release(self.next_export_ns,now,self.poll_period_ns)
+            scheduled = self.next_export_ns or now
+            self.next_export_ns=next_scene_release(scheduled,now,self.poll_period_ns)
         else:
             if now-self.last_poll<self.poll_period_ns:return
             self.last_poll=now
         params = {"actors": list(self.binding.actor_ids)} if self.visual_reference else {}
         begin=time.monotonic_ns();response=rpc('receipt_wheels' if self.wheel_capture else 'receipt', **params);end=time.monotonic_ns();receipt=response.get('receipt')
         self.report['query_timings'].append(dict(begin_ns=begin,end_ns=end,frame=receipt.get('frame') if receipt else None))
+        if 'scheduled_queries' in self.report:
+            self.report['scheduled_queries'].append(dict(scheduled_ns=scheduled, pump_ns=now, query_begin_ns=begin))
         if self.wheel_capture:
             reading = response.get('wall_wheels')
             self.report['wheel_queries'].append(reading)

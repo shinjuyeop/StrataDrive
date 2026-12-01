@@ -50,7 +50,9 @@ struct LeafStartupObservation {
 };
 class AsyncLeafOwner final : public session::ParticipantPort {
 public:
-    void transport_trace(transport::TransportTrace* sink) { trace_=sink; } // before launch only
+    void transport_trace(transport::TransportTrace* sink,bool outputs=true) {
+        trace_=sink; trace_outputs_=outputs;
+    } // before launch only
     AsyncLeafOwner(transport::Leaf leaf,transport::Clock& clock,transport::RunGate& gate,transport::LeafLink& link,
         runtime::LatestSnapshot<OwnerSensors>& sensors,runtime::LatestSnapshot<OwnerActuation>& output,BmsGateChannel& bms_gate,
         LeafOwnerConfig config={});
@@ -83,6 +85,7 @@ public:
     void execution_deadline(bool enabled) { execution_deadline_=enabled; } // startup only
 private:
     transport::TransportTrace* trace_{nullptr};
+    bool trace_outputs_{true};
     std::optional<transport::LeafRequest> traced_command_; // owner-local, diagnostic only
     std::optional<transport::LeafRequest> accepted_command_;
     std::optional<transport::LeafAuthorityObservation> expiry_observation_,command_success_;

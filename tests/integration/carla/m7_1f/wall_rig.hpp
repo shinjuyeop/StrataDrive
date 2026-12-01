@@ -1,5 +1,6 @@
 #pragma once
 #include "functional_rig.hpp"
+#include <iosfwd>
 
 namespace stratadrive::m7_functional {
 inline constexpr Time wall_domain=0x4d374d4f4e4f3031ULL;
@@ -51,6 +52,7 @@ public:
     void request_profile(std::vector<RequestPhase> profile);
     void enable_continuous_stop();
     const std::vector<WallStopAdmission>& stop_requests() const;
+    unsigned write_stop_transport(std::ostream&) const;
     void execution_watch(WallExecutionWatch* watch);
     WallReport service(Time now,const std::optional<WallReceipt>& receipt={},
                        std::optional<WitnessedPedestrian> pedestrian={}, Time state_received_ns=0);
