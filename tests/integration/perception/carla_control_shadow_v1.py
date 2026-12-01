@@ -238,7 +238,11 @@ def main():
             if status['latched']:raise RuntimeError('server latch '+status.get('latched_reason',status['reason']))
             if time.monotonic()-last_progress>.7:
                 raise RuntimeError('no eligible physical tick: '+status.get('wall_wait',''))
-            time.sleep(.005)
+            wait_ns=5_000_000
+            if paired and a.continuous_stop:
+                wait_ns=min(wait_ns,max(0,paired.next_export_ns-time.monotonic_ns()))
+            if wait_ns:
+                time.sleep(wait_ns/1e9)
         else:raise RuntimeError('finite diagnostic execution horizon exhausted')
         report.update(status='EXECUTED_REQUIRES_AUDIT',normal=int(status['wall_normal_intervals']),
             protected=int(status['wall_protected_intervals']),settlements=count,final_server=status)

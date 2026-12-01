@@ -42,8 +42,10 @@ def measure(renderer, packets):
     def stage(start, finish):
         return distribution(row[finish] - row[start] for row in rows)
 
-    return {
+    report = {
         "acquisition_to_callback": stage("original_acquisition_ns", "callback_ns"),
+        "callback_to_submit": stage("callback_ns", "worker_offer_ns"),
+        "submit_to_worker": stage("worker_offer_ns", "begin_ns"),
         "submit_to_completion": stage("worker_offer_ns", "end_ns"),
         "worker_to_boxes": stage("begin_ns", "end_ns"),
         "acquisition_to_boxes": stage("original_acquisition_ns", "end_ns"),
@@ -52,6 +54,18 @@ def measure(renderer, packets):
             if spans else 0,
         "availability_intervals": len(spans),
     }
+    sent = [row["box_send_begin_ns"] - row["end_ns"] for row in rows
+            if row.get("box_transport") == "sent" and "box_send_begin_ns" in row]
+    if sent:
+        report["box_completion_to_send"] = distribution(sent)
+    detection_stages = {}
+    for row in rows:
+        for name, value in row.get("stages_ms", {}).items():
+            detection_stages.setdefault(name, []).append(value * NS_PER_MS)
+    report["detection_stages"] = {
+        name: distribution(values) for name, values in detection_stages.items()
+    }
+    return report
 
 
 if __name__ == "__main__":

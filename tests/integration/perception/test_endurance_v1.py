@@ -6,12 +6,14 @@ from pathlib import Path
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from endurance_recording_v1 import ShardRecorder,RawReader,Zstd
 from endurance_profile_v1 import HostStopGCWindow,limits,camera_pacing,next_scene_release
 from owner_split_profile_v1 import validate_client
+from paired_scene_capture_v1 import PairedCapture
 import test_owner_split_profile_v1 as owner_tests
 
 
@@ -42,6 +44,23 @@ class EnduranceTests(unittest.TestCase):
         self.assertEqual(next_scene_release(201,351,50),401)
         with self.assertRaises(ValueError):
             next_scene_release(401,400,50)
+
+    def test_live_scene_query_precedes_visual_compare_when_due(self):
+        for clock, expected in (([105], ["export", "visual"]), ([95, 105], ["visual", "export"])):
+            with self.subTest(clock=clock):
+                calls = []
+                capture = object.__new__(PairedCapture)
+                capture.args = SimpleNamespace(continuous_stop=True, paired_condition="normal")
+                capture.report = {"errors": []}
+                capture.visual_receiver = object()
+                capture.next_export_ns = 100
+                capture.poll_period_ns = 50
+                capture.export_scene = lambda rpc, rejoin, due, now: calls.append("export")
+                capture.compare_visual = lambda: calls.append("visual")
+                with patch("paired_scene_capture_v1.time.monotonic_ns", side_effect=clock):
+                    capture.pump({"wall_frames": "1"}, None)
+                self.assertEqual(calls, expected)
+                self.assertEqual(capture.next_export_ns, 150)
 
     def test_readback_pump_can_be_faster_than_camera_without_unbounding_raw_rate(self):
         self.assertEqual(camera_pacing(10,50,True),10)

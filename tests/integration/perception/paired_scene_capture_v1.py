@@ -204,19 +204,34 @@ class PairedCapture:
                 signal.pidfd_send_signal(self.renderer_fd,signal.SIGKILL if crash else signal.SIGINT);self.exited=True
                 self.report['events'].append(dict(action='SIGKILL' if crash else 'SIGINT',wall_ns=now,physical_intervals=count))
                 self.save_events()
-        if self.visual_receiver is not None:
-            self.compare_visual()
         if getattr(self.args, "continuous_stop", False):
-            if now < self.next_export_ns:return
+            if now < self.next_export_ns:
+                if self.visual_receiver is not None:
+                    self.compare_visual()
+                now=time.monotonic_ns()
+                if now < self.next_export_ns:
+                    self.publisher.pump(now)
+                    return
+                compare_after=False
+            else:
+                compare_after=True
             scheduled = self.next_export_ns or now
             self.next_export_ns=next_scene_release(scheduled,now,self.poll_period_ns)
+            self.export_scene(rpc,rejoin_observer,scheduled,now)
+            if compare_after and self.visual_receiver is not None:
+                self.compare_visual()
         else:
+            if self.visual_receiver is not None:
+                self.compare_visual()
             if now-self.last_poll<self.poll_period_ns:return
             self.last_poll=now
+            self.export_scene(rpc,rejoin_observer,None,now)
+
+    def export_scene(self,rpc,rejoin_observer,scheduled,now):
         params = {"actors": list(self.binding.actor_ids)} if self.visual_reference else {}
         begin=time.monotonic_ns();response=rpc('receipt_wheels' if self.wheel_capture else 'receipt', **params);end=time.monotonic_ns();receipt=response.get('receipt')
         self.report['query_timings'].append(dict(begin_ns=begin,end_ns=end,frame=receipt.get('frame') if receipt else None))
-        if 'scheduled_queries' in self.report:
+        if scheduled is not None:
             self.report['scheduled_queries'].append(dict(scheduled_ns=scheduled, pump_ns=now, query_begin_ns=begin))
         if self.wheel_capture:
             reading = response.get('wall_wheels')

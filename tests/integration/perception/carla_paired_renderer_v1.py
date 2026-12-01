@@ -143,6 +143,7 @@ class DiagnosticInference:
                                original_acquisition_end_ns=a.scene.acquired_end_ns)
                 payload = self.encode_boxes(dict(self.box_binding,epoch=a.scene.binding.epoch), self.report['session'], self.box_model, mapping, row)
                 try:
+                    row['box_send_begin_ns'] = time.monotonic_ns()
                     if self.box_socket.send(payload) != len(payload):
                         raise RuntimeError("partial separate-world packet")
                     row['box_transport'] = 'sent'
@@ -172,6 +173,7 @@ def main(a):
     wall_hz=int(os.environ.get('STRATADRIVE_RENDERER_WALL_HZ','0'))
     camera_period=int(os.environ.get('STRATADRIVE_M10_CAMERA_PERIOD_MS','50'))
     raw_recording=os.environ.get('STRATADRIVE_M10_RAW_RECORDING')=='1'
+    continuous_grid=os.environ.get("STRATADRIVE_M10_STOP_GRID")=="1"
     target_camera_hz=camera_pacing(wall_hz,camera_period,raw_recording)
     if (wall_hz or camera_period!=50 or raw_recording) and not a.endurance_seconds:raise ValueError('declared renderer wall pacing')
     period=1_000_000_000//wall_hz if wall_hz else 0;next_tick=0
@@ -191,7 +193,7 @@ def main(a):
         from visual_witness_v1 import send_inspection
         visual_socket.setblocking(False)
     client=carla.Client('127.0.0.1',a.port);client.set_timeout(2)
-    world=sensor=history=inference=None;clones={};records=deque();consumed=0
+    world=sensor=history=inference=None;clones={};records=deque()
     recording_format='bgra' if raw_recording else 'zstd1'
     if os.environ.get('STRATADRIVE_M10_SHUFFLE_RECORDING')=='1':
         recording_format='blosc-lz4-shuffle'
@@ -201,6 +203,8 @@ def main(a):
         defer_rgb_hash=os.environ.get('STRATADRIVE_M10_STOP_RGB_HASH_DEFER')=='1',
     ) if a.endurance_seconds else MemoryRecorder(a.output/'spill',96)
     lock=threading.Lock();accepting=True;held=None
+    dispatch_live=False
+    associated_frame=0
     try:
         world=client.get_world();road=world.get_map()
         if road.name!=catalog['map'] or sha(road.to_opendrive().encode())!=catalog['xodr_sha256']:
@@ -255,6 +259,34 @@ def main(a):
         history=RenderAssociations(session)
         inference=DiagnosticInference(a,world.id,report)
         if not inference.ready.wait(30) or report['errors']:raise RuntimeError('diagnostic model preparation')
+
+        # Callback delivery and renderer registration share the lock. A frame
+        # that arrives before its verified tick stays queued for that tick.
+        def dispatch_pending(verified_only):
+            while records:
+                row,raw=records[0]
+                if verified_only and row['frame']>associated_frame:
+                    break
+                records.popleft()
+                image=history.consume(renderer_instance=session.renderer_instance,renderer_world=session.renderer_world,
+                    camera_id=session.camera_id,bgra=raw,**row)
+                if image is not None:
+                    x=image.association
+                    report['mapped'].append(dict(renderer_frame=x.renderer_frame,renderer_source_ns=x.renderer_source_ns,
+                        physical_frame=x.scene.frame,physical_source_ns=x.scene.source_ns,
+                        original_acquisition_begin_ns=x.scene.acquired_begin_ns,
+                        original_acquisition_end_ns=x.scene.acquired_end_ns,scene_sha256=x.scene_sha256,
+                        callback_received_ns=image.received_wall_ns,accepted_for_control=False))
+                    inference.offer(image)
+
+        def register(association):
+            nonlocal associated_frame
+            with lock:
+                history.record(association)
+                associated_frame=association.renderer_frame
+                if dispatch_live:
+                    dispatch_pending(verified_only=True)
+
         def callback(image):
             begin=time.monotonic_ns()
             with lock:
@@ -265,23 +297,15 @@ def main(a):
                 saved=recorder.offer(row,raw)
                 if len(records)>=8:
                     report['errors'].append('bounded callback association queue full; raw retained')
-                elif saved:records.append((row,raw))
+                elif saved:
+                    records.append((row,raw))
+                    if dispatch_live:
+                        try:dispatch_pending(verified_only=True)
+                        except ValueError:report['errors'].append(traceback.format_exc())
                 else:report['errors'].append('camera capacity exceeded; overflow retained')
         sensor.listen(callback)
         def drain():
-            nonlocal consumed
-            with lock:pending=list(records);records.clear();consumed+=len(pending)
-            for row,raw in pending:
-                image=history.consume(renderer_instance=session.renderer_instance,renderer_world=world.id,
-                    camera_id=sensor.id,bgra=raw,**row)
-                if image is not None:
-                    x=image.association
-                    report['mapped'].append(dict(renderer_frame=x.renderer_frame,renderer_source_ns=x.renderer_source_ns,
-                        physical_frame=x.scene.frame,physical_source_ns=x.scene.source_ns,
-                        original_acquisition_begin_ns=x.scene.acquired_begin_ns,
-                        original_acquisition_end_ns=x.scene.acquired_end_ns,scene_sha256=x.scene_sha256,
-                        callback_received_ns=image.received_wall_ns,accepted_for_control=False))
-                    inference.offer(image)
+            with lock:dispatch_pending(verified_only=dispatch_live)
         report['renderer_wall_hz']=wall_hz
         report['target_camera_wall_hz']=target_camera_hz;report['camera_period_ms']=camera_period
         for _ in range(8):
@@ -296,11 +320,11 @@ def main(a):
         ready_path = a.output / 'ready.tmp'
         ready_path.write_text(json.dumps(ready)+'\n')
         gc_window.start()
+        with lock:dispatch_live=continuous_grid
         ready_path.replace(a.output / 'ready.json')
         deadline=time.monotonic()+bounds['renderer_seconds']
         sample_period=100 if os.environ.get('STRATADRIVE_M10_WALL_REJOIN')=='1' else 400
         sample_width=int(os.environ.get("STRATADRIVE_M10_WITNESS_WIDTH","24")) if sample_period==100 else 24
-        continuous_grid=os.environ.get("STRATADRIVE_M10_STOP_GRID")=="1"
         previous_tick_complete = 0
         while time.monotonic()<deadline:
             if report['errors'] or (a.endurance_seconds and recorder.failed()):raise RuntimeError('camera/inference diagnostic error')
@@ -311,9 +335,10 @@ def main(a):
             if consumer.closed:break
             if scene is None:time.sleep(.001);drain();continue
             if scene.binding!=session.physical:
-                history.close()
-                session=replace(session,physical=scene.binding)
-                history=RenderAssociations(session)
+                with lock:
+                    history.close()
+                    session=replace(session,physical=scene.binding)
+                    history=RenderAssociations(session)
                 adapter.binding=scene.binding
             begin=time.monotonic_ns();adapter.apply(scene)
             wall_wheels = catalog.get("wheel_observation") == "authenticated-game-thread-v1"
@@ -339,12 +364,6 @@ def main(a):
                 if (wheel_read.get("ok") is not True or int(wheel_read["frame"]) != frame
                         or round(wheel_read["source_seconds"]*1e9) != round(snapshot.timestamp.elapsed_seconds*1e9)):
                     raise ValueError("renderer wheel readback frame mismatch")
-            observed = None
-            if reference and scene.frame % sample_period < sample_width:
-                observed = inspect_actors(client, sorted(clone.id for clone in clones.values()), frame)
-                if round(observed["source_seconds"] * 1e9) != round(snapshot.timestamp.elapsed_seconds * 1e9):
-                    raise ValueError("renderer visual sample time differs from tick")
-                report["visual_samples"].append(observed)
             readback=adapter.verify(scene,snapshot)
             ego=next(p for p in scene.actors if p.actor_id==catalog['ego_id'])
             expected_camera=multiply(matrix(ego.position_m,ego.quaternion_xyzw),
@@ -353,6 +372,15 @@ def main(a):
             camera_error=max(abs(expected_camera[i][j]-camera_matrix[i][j]) for i in range(4) for j in range(4))
             if camera_error>1e-4:raise ValueError('same-frame camera calibration readback')
             association=RenderAssociation(session,scene,frame,round(snapshot.timestamp.elapsed_seconds*1e9),begin,end,start,finish)
+            association_ready_ns=time.monotonic_ns()
+            if continuous_grid:
+                register(association)
+            observed = None
+            if reference and scene.frame % sample_period < sample_width:
+                observed = inspect_actors(client, sorted(clone.id for clone in clones.values()), frame)
+                if round(observed["source_seconds"] * 1e9) != round(snapshot.timestamp.elapsed_seconds * 1e9):
+                    raise ValueError("renderer visual sample time differs from tick")
+                report["visual_samples"].append(observed)
             if visual_socket is not None and observed is not None:
                 # A witness designates the actual exposed pose of all four wheels.
                 if (wheel_read["actor"] != clones[scene.wheels.actor].id or
@@ -360,7 +388,8 @@ def main(a):
                     observed["transport"] = "wheel_mismatch"
                 else:
                     observed["transport"] = send_inspection(visual_socket, association, observed)
-            history.record(association)
+            if not continuous_grid:
+                register(association)
             if wall_wheels:
                 report.setdefault("wheel_readbacks", []).append(wheel_read)
             report['ticks'].append(dict(renderer_frame=frame,renderer_source_ns=association.renderer_source_ns,
@@ -369,7 +398,8 @@ def main(a):
                 camera_world_matrix=camera_matrix,camera_max_error=camera_error))
             if continuous_grid:
                 report['ticks'][-1].update(scheduled_tick_ns=scheduled, scene_take_ns=take_started,
-                                           previous_tick_complete_ns=previous_tick_complete)
+                                           previous_tick_complete_ns=previous_tick_complete,
+                                           association_ready_ns=association_ready_ns)
             consumer.release();drain()
             if continuous_grid:previous_tick_complete=time.monotonic_ns()
         else:raise TimeoutError('paired renderer finite horizon')
@@ -380,6 +410,7 @@ def main(a):
         # occurred after its declared renderer-exit injection.
     finally:
         report['cleanup_begin_ns']=time.monotonic_ns()
+        with lock:dispatch_live=False
         gc_window.finish()
         dead=observed_process_exit(a.server_pidfd) if a.condition=='stall-crash' else None
         if visual_socket is not None:
