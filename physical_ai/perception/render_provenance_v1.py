@@ -4,7 +4,7 @@ An association proves which immutable kinematic snapshot a renderer was asked to
 apply. It does not prove complete dynamic-scene fidelity. That separate admission
 is deliberately unavailable until an authoritative scene exporter exists.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 from collections import OrderedDict
 
@@ -13,6 +13,21 @@ from .scene_mailbox_v1 import SceneBinding, SceneSnapshot, encode
 
 WIDTH, HEIGHT = 2560, 1536
 MAX_TICK_ASSOCIATIONS = 8
+
+
+@dataclass(frozen=True)
+class RetainedCameraBuffer:
+    """Keep the CARLA Image alive while workers read its borrowed BGRA view."""
+
+    owner: object
+    view: memoryview = field(init=False)
+
+    def __post_init__(self):
+        view = self.owner.raw_data
+        if (type(view) is not memoryview or not view.readonly or not view.c_contiguous
+                or view.format != 'B' or view.ndim != 1 or view.nbytes != WIDTH * HEIGHT * 4):
+            raise ValueError('read-only native 2K CARLA buffer')
+        object.__setattr__(self, 'view', view)
 
 
 @dataclass(frozen=True)
@@ -67,7 +82,7 @@ class RenderedImage:
     received_wall_ns: int
     width: int
     height: int
-    bgra: bytes
+    bgra: bytes | RetainedCameraBuffer
 
     def __post_init__(self):
         if (type(self.association) is not RenderAssociation
@@ -76,8 +91,13 @@ class RenderedImage:
                 or self.received_wall_ns < self.association.tick_begin_ns
                 or type(self.width) is not int or type(self.height) is not int
                 or (self.width, self.height) != (WIDTH, HEIGHT)
-                or type(self.bgra) is not bytes or len(self.bgra) != WIDTH * HEIGHT * 4):
+                or (type(self.bgra) is not RetainedCameraBuffer
+                    and (type(self.bgra) is not bytes or len(self.bgra) != WIDTH * HEIGHT * 4))):
             raise ValueError('original renderer callback and native2K bytes')
+
+    @property
+    def pixels(self):
+        return self.bgra.view if type(self.bgra) is RetainedCameraBuffer else self.bgra
 
     def unavailable_reason(self, physical_source_now_ns, state_received_wall_ns, now_ns):
         if (not all(uint(v, positive=True) for v in

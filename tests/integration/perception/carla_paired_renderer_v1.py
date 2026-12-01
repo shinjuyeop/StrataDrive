@@ -23,7 +23,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[3]))
 from physical_ai.perception.scene_capture_v1 import catalog_digest, matrix, multiply, quaternion
 from physical_ai.perception.scene_mailbox_v1 import SceneBinding, ActorPose, SceneConsumer
 from physical_ai.perception.carla_render_adapter_v1 import KinematicRenderer, spawn_clone
-from physical_ai.perception.render_provenance_v1 import RenderSession, RenderAssociations, RenderAssociation
+from physical_ai.perception.render_provenance_v1 import RenderSession, RenderAssociations, RenderAssociation, RetainedCameraBuffer
 from physical_ai.perception.async_native_2k_v1 import BgraPacket
 from physical_ai.perception.contract import FrameIdentity
 from physical_ai.perception.staged_kernel_2k_v1 import StagedKernelBackend
@@ -77,7 +77,7 @@ class DiagnosticInference:
                         begin=time.monotonic_ns();predict(model,warm)
                         self.report['preparation'].append(dict(begin_ns=begin,end_ns=time.monotonic_ns()))
                     self.ready.set()
-                    self.consume(lambda image:predict(model,image.bgra))
+                    self.consume(lambda image:predict(model,image.pixels))
                 return
             import cv2
             cv_threads=int(os.environ.get('STRATADRIVE_M10_CV_THREADS','0'))
@@ -173,6 +173,12 @@ def main(a):
     wall_hz=int(os.environ.get('STRATADRIVE_RENDERER_WALL_HZ','0'))
     camera_period=int(os.environ.get('STRATADRIVE_M10_CAMERA_PERIOD_MS','50'))
     raw_recording=os.environ.get('STRATADRIVE_M10_RAW_RECORDING')=='1'
+    retain_camera_buffer=os.environ.get('STRATADRIVE_M10_STOP_RETAIN_CAMERA_BUFFER')=='1'
+    defer_rgb_hash=os.environ.get('STRATADRIVE_M10_STOP_RGB_HASH_DEFER')=='1'
+    if retain_camera_buffer and not (a.endurance_seconds and raw_recording and defer_rgb_hash
+            and os.environ.get('STRATADRIVE_M10_QUALITY_SHADOW')=='1'
+            and os.environ.get('STRATADRIVE_M10_SHUFFLE_RECORDING')!='1'):
+        raise ValueError('retained camera buffer requires the raw 2K quality stop recording')
     continuous_grid=os.environ.get("STRATADRIVE_M10_STOP_GRID")=="1"
     target_camera_hz=camera_pacing(wall_hz,camera_period,raw_recording)
     if (wall_hz or camera_period!=50 or raw_recording) and not a.endurance_seconds:raise ValueError('declared renderer wall pacing')
@@ -200,8 +206,9 @@ def main(a):
     recorder=ShardRecorder(
         a.output,bounds['camera_frames'],bounds['stored_bytes'],encoding=recording_format,
         release_cache=os.environ.get('STRATADRIVE_M10_RELEASE_RECORDING_CACHE')=='1',
-        defer_rgb_hash=os.environ.get('STRATADRIVE_M10_STOP_RGB_HASH_DEFER')=='1',
+        defer_rgb_hash=defer_rgb_hash,
     ) if a.endurance_seconds else MemoryRecorder(a.output/'spill',96)
+    report['retained_camera_buffer']=retain_camera_buffer
     lock=threading.Lock();accepting=True;held=None
     dispatch_live=False
     associated_frame=0
@@ -293,8 +300,8 @@ def main(a):
                 if not accepting:return
                 row=dict(frame=image.frame,source_ns=round(image.timestamp*1e9),
                     received_wall_ns=begin,width=image.width,height=image.height)
-                raw=bytes(image.raw_data)
-                saved=recorder.offer(row,raw)
+                raw=RetainedCameraBuffer(image) if retain_camera_buffer else bytes(image.raw_data)
+                saved=recorder.offer(dict(row, buffer_ready_ns=time.monotonic_ns()),raw)
                 if len(records)>=8:
                     report['errors'].append('bounded callback association queue full; raw retained')
                 elif saved:

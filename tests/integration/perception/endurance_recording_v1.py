@@ -12,6 +12,8 @@ import time
 
 from PIL import Image
 
+from physical_ai.perception.render_provenance_v1 import RetainedCameraBuffer
+
 
 class Zstd:
     def __init__(self):
@@ -112,7 +114,8 @@ class ShardRecorder:
         for thread in self.threads:thread.start()
 
     def offer(self,row,raw):
-        if self.closed or type(raw) is not bytes or type(row.get('frame')) is not int or row['frame']<=0:
+        retained = type(raw) is RetainedCameraBuffer and self.defer_rgb_hash
+        if self.closed or (type(raw) is not bytes and not retained) or type(row.get('frame')) is not int or row['frame']<=0:
             raise ValueError('open recorder with immutable frame')
         self.offered+=1
         if self.offered>self.max_frames:
@@ -126,14 +129,15 @@ class ShardRecorder:
 
     def write(self,row,raw):
         try:
-            begin=time.monotonic_ns();cpu_begin=time.thread_time_ns();stored=self.codec.compress(raw) if self.encoding!='bgra' else raw
+            pixels=raw.view if type(raw) is RetainedCameraBuffer else raw
+            begin=time.monotonic_ns();cpu_begin=time.thread_time_ns();stored=self.codec.compress(pixels) if self.encoding!='bgra' else pixels
             compressed=time.monotonic_ns();cpu_compressed=time.thread_time_ns()
-            raw_digest=digest(raw)
-            item=dict(row,path=f"{row['frame']}.bgra"+{'zstd1':'.zst','blosc-lz4-shuffle':'.blosc','bgra':''}[self.encoding],codec=self.encoding,raw_bytes=len(raw),
-                stored_bytes=len(stored),stored_sha256=raw_digest if stored is raw else digest(stored),bgra_sha256=raw_digest,
+            raw_digest=digest(pixels)
+            item=dict(row,path=f"{row['frame']}.bgra"+{'zstd1':'.zst','blosc-lz4-shuffle':'.blosc','bgra':''}[self.encoding],codec=self.encoding,raw_bytes=len(pixels),
+                stored_bytes=len(stored),stored_sha256=raw_digest if stored is pixels else digest(stored),bgra_sha256=raw_digest,
                 write_begin_ns=begin)
             if not self.defer_rgb_hash:
-                item['rgb_sha256']=rgb_digest(raw,row)
+                item['rgb_sha256']=rgb_digest(pixels,row)
             if os.environ.get('STRATADRIVE_M10_PROFILE')=='1':
                 item['profile']=dict(thread_id=threading.get_native_id(),compression_ns=compressed-begin,
                     compression_cpu_ns=cpu_compressed-cpu_begin,hash_conversion_ns=time.monotonic_ns()-compressed,

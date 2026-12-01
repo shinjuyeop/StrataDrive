@@ -14,6 +14,7 @@ from endurance_recording_v1 import ShardRecorder,RawReader,Zstd
 from endurance_profile_v1 import HostStopGCWindow,aligned_scene_release,limits,camera_pacing,next_scene_release
 from owner_split_profile_v1 import validate_client
 from paired_scene_capture_v1 import PairedCapture
+from physical_ai.perception.render_provenance_v1 import HEIGHT, WIDTH, RetainedCameraBuffer
 import test_owner_split_profile_v1 as owner_tests
 
 
@@ -102,6 +103,35 @@ class EnduranceTests(unittest.TestCase):
             expected,actual=(r.report()['records'][0] for r in (reference,deferred))
             for key in ('stored_sha256','bgra_sha256','rgb_sha256'):
                 self.assertEqual(actual[key],expected[key])
+
+    def test_retained_carla_buffer_keeps_owner_until_recorded(self):
+        import weakref
+
+        class CameraImage:
+            def __init__(self, pixels):
+                self.raw_data = memoryview(pixels)
+
+        original = bytes((1, 2, 3, 4)) * (WIDTH * HEIGHT)
+        owner = CameraImage(original)
+        reference = weakref.ref(owner)
+        borrowed = RetainedCameraBuffer(owner)
+        del owner
+        self.assertIsNotNone(reference())
+        with self.assertRaises(ValueError):
+            RetainedCameraBuffer(CameraImage(bytearray(original)))
+        with tempfile.TemporaryDirectory() as folder:
+            recorder = ShardRecorder(folder, 1, len(original), encoding='bgra', defer_rgb_hash=True)
+            try:
+                self.assertTrue(recorder.offer(dict(frame=1, width=WIDTH, height=HEIGHT), borrowed))
+                del borrowed
+            finally:
+                self.assertTrue(recorder.close())
+            reader = RawReader(folder)
+            try:
+                self.assertEqual(reader.read(recorder.report()['records'][0]), original)
+            finally:
+                reader.close()
+        self.assertIsNone(reference())
 
     def test_only_declared_long_normal_profile_keeps_original_guards(self):
         factory=owner_tests.OwnerSplitProfileTests().owner

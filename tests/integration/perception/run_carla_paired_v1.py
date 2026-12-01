@@ -81,6 +81,7 @@ def main(a):
         common=dict(os.environ,OMP_WAIT_POLICY='PASSIVE');common.pop('STRATADRIVE_M7_OWNER_KEY',None)
         common.pop("STRATADRIVE_M10_STOP_GC_DEFER",None)
         common.pop("STRATADRIVE_M10_STOP_RGB_HASH_DEFER",None)
+        common.pop("STRATADRIVE_M10_STOP_RETAIN_CAMERA_BUFFER",None)
         common.pop("STRATADRIVE_M10_STOP_RENDER_PHASE_MS",None)
         common.pop("STRATADRIVE_M10_STOP_CONTROLLER_PHASE_MS",None)
         common.pop("STRATADRIVE_M10_STOP_MANAGEMENT_PHASE_MS",None)
@@ -259,6 +260,12 @@ def main(a):
             if contract["defer_recorded_rgb_hash"]:
                 common["STRATADRIVE_M10_STOP_RGB_HASH_DEFER"]="1"
             report["defer_recorded_rgb_hash"]=contract["defer_recorded_rgb_hash"]
+            retain_camera_buffer=contract.get("retain_camera_buffer",False)
+            if type(retain_camera_buffer) is not bool or (retain_camera_buffer and not contract["defer_recorded_rgb_hash"]):
+                raise ValueError("continuous stop retained camera buffer")
+            if retain_camera_buffer:
+                common["STRATADRIVE_M10_STOP_RETAIN_CAMERA_BUFFER"]="1"
+            report["retained_camera_buffer"]=retain_camera_buffer
             report["scene_release_grid"]="shared_monotonic_20hz"
             report["wall_stop_selection"]=True
             report["stop_profile"]=contract["id"]
