@@ -35,7 +35,7 @@ struct WallStopAdmission {
     Time service_ns, release, sequence, checked_ns, request_expiry_ns=0, current_state_ns=0, scheduled_ns=0;
 };
 struct WallStopReleasePhases {
-    Time controller, management;
+    Time controller, management_after_controller;
 };
 struct WallReport {
     Report native;

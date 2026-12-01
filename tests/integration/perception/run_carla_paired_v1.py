@@ -246,7 +246,7 @@ def main(a):
             for field,key,period in (
                 ("renderer_phase_after_export_ms","STRATADRIVE_M10_STOP_RENDER_PHASE_MS",50),
                 ("controller_phase_on_shared_grid_ms","STRATADRIVE_M10_STOP_CONTROLLER_PHASE_MS",20),
-                ("management_phase_after_allocation_ms","STRATADRIVE_M10_STOP_MANAGEMENT_PHASE_MS",10),
+                ("management_phase_after_controller_ms","STRATADRIVE_M10_STOP_MANAGEMENT_PHASE_MS",10),
             ):
                 phase_ms=contract[field]
                 if type(phase_ms) is not int or not 0 <= phase_ms < period:

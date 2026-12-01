@@ -421,14 +421,16 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
             next_management=enable+controller_phase;
             next_controller=next_management;
             if(stop_release_phases) {
-                // Keep the existing periods. Only Host stop selects the
-                // Controller phase from the scene export's monotonic clock.
-                constexpr Time period=20*ms;
-                const auto phase=stop_release_phases->controller;
-                const auto earliest=std::max(now,next_controller);
-                const auto offset=(earliest-phase)%period;
-                next_controller=earliest+(period-offset)%period;
-                next_management=enable+10*ms+stop_release_phases->management;
+                // Use the same absolute grid for both releases. The first
+                // management slot after a Controller decision can use its
+                // original request while the prior Drive authority is live.
+                const auto aligned=[](Time earliest,Time period,Time phase) {
+                    return earliest+(phase+period-earliest%period)%period;
+                };
+                const auto& phases=*stop_release_phases;
+                next_controller=aligned(std::max(now,next_controller),20*ms,phases.controller);
+                next_management=aligned(std::max(now,enable+10*ms),10*ms,
+                    (phases.controller+phases.management_after_controller)%(10*ms));
             }
         }
         if(!stop_credit && (!last_lease || now-last_lease>=10*ms)) {
@@ -998,7 +1000,7 @@ std::optional<WallStopAdmission> WallRig::stop_admission(unsigned epoch) const {
 }
 void WallRig::enable_continuous_stop(std::optional<WallStopReleasePhases> phases) {
     require(!last_ && model_initial_ && model_step_==5*ms && horizon_ms_==35000,"30 second Host stop profile");
-    require(!phases || (phases->controller<20*ms && phases->management<10*ms),"Host stop release phases");
+    require(!phases || (phases->controller<20*ms && phases->management_after_controller<10*ms),"Host stop release phases");
     native_->stop_release_phases=phases;
     native_->continuous_stop=true;
     native_->requests.reserve(1751);
