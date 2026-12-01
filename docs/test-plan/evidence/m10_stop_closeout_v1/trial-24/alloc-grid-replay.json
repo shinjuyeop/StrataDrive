@@ -1,0 +1,81 @@
+{
+  "ready": {
+    "time_ns": 644146014453458,
+    "stage": "allocation-readiness",
+    "owner": 7,
+    "peer": 77,
+    "epoch": 42,
+    "token": 0,
+    "operation": -1,
+    "original_source_ns": 644146014211964,
+    "inner_deadline_ns": 644146034452696,
+    "sent_ns": 644146014451751,
+    "deadline_ns": 644146021480710,
+    "result_source_ns": 644146014451751,
+    "payload_source_ns": 644146004452695,
+    "outcome": 2
+  },
+  "grant": {
+    "time_ns": 644146014211964,
+    "stage": "permission-issued",
+    "owner": 7,
+    "peer": 77,
+    "epoch": 42,
+    "token": 0,
+    "operation": -1,
+    "original_source_ns": 644146014211964,
+    "inner_deadline_ns": 644146034452696,
+    "sent_ns": 0,
+    "deadline_ns": 644146021480710,
+    "result_source_ns": 644146007199871,
+    "payload_source_ns": 644145991480709,
+    "outcome": 0
+  },
+  "previous_rear_command": {
+    "time_ns": 644146004701358,
+    "stage": "central-enqueued",
+    "owner": 7,
+    "peer": 1,
+    "epoch": 42,
+    "token": 121,
+    "operation": 3,
+    "original_source_ns": 644146004204272,
+    "inner_deadline_ns": 644146021480710,
+    "sent_ns": 644146004701358,
+    "deadline_ns": 644146021480710,
+    "result_source_ns": 0,
+    "payload_source_ns": 644146004452695,
+    "outcome": 1
+  },
+  "drive_fault": {
+    "fault": 14,
+    "epoch": 42,
+    "model_epoch": 7,
+    "observed_ns": 644146021700221,
+    "local_age_ns": 30000000,
+    "hv_dependency_age_ns": 50000000,
+    "local_skew_ns": 20000000,
+    "held_speed": {
+      "epoch": 7,
+      "sequence": 462,
+      "source_ns": 644146016412674,
+      "dependency_ns": 644146016412674,
+      "rad_s": 0
+    },
+    "held_hv": {
+      "epoch": 7,
+      "sequence": 462,
+      "source_ns": 644146016412674,
+      "dependency_ns": 644146007199871,
+      "voltage_v": 399.97874953512166,
+      "inverter_ready": true,
+      "local_fault": false
+    }
+  },
+  "obsolete_due_ns": 644146014451751,
+  "grant_before_existing_due_us": 239.787,
+  "candidate_aligned_due_ns": 644146014000000,
+  "grant_after_aligned_due_us": 211.964,
+  "grant_support_from_aligned_due_ms": 20.452696,
+  "protection_after_command_expiry_us": 219.511
+}

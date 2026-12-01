@@ -259,7 +259,9 @@ Host 정지 위상 후보는 5ms 인지 조회를 공통 단조 시계의 차량
 
 같은 후보는 Steering·Brake·Drive의 기존 10ms 실행 시점을 사용한다. 양쪽 Zone이 직전 명령 처리를 확인했고 해당 명령에 2ms 넘게 남아 있을 때, 현재 바퀴 관측으로 기존 권한보다 오래 유효한 명령을 만들 수 없으면 해당 배분을 잠시 보류한다. 최신 Drive Actual이 수신되거나 남은 시간이 2ms에 도달하면 현재 입력과 권한을 다시 검사한다. 배분 주기, 관측·명령의 신선도 및 보호 선택에는 기존 기한을 적용한다.
 
-이 30초 Host 정지 후보의 native 서비스는 250µs 간격으로 내부 메시지를 운반한다. 물리 5ms, 인지 조회 5ms, 차량 제어 20ms, ECU 주기 및 2ms/4ms 감시에는 기존 조건을 적용한다. Drive 명령은 배분에 사용한 바퀴 관측의 30ms 신선도 기한을 적용한다. [500µs·250µs 실측과 명령 만료](../test-plan/evidence/m10_stop_closeout_v1/README.md#18의-바퀴-관측과-drive-명령-만료)
+Host 연속 정지 시험의 카메라 노출은 준비 구간의 실제 프레임 번호로 공통 100ms 시각표에 배치한다. 20Hz 렌더링 슬롯 전에도 원본 장면을 수신해 최신 한 장을 보관하고 적용 시 기존 100ms 메일박스 기한을 검사한다. 배분의 10ms 슬롯은 Vehicle Management의 절대 위상과 같다. 배분은 해당 슬롯과 수신한 허가에 기존 시각 및 지원 구간 조건을 적용한다.
+
+30초 Host 정지 후보의 native 메시지 서비스에는 125µs를 등록했다. 물리 5ms, 인지 조회 5ms, 차량 제어 20ms, ECU 주기 및 2ms/4ms 감시에는 기존 조건을 적용한다. Drive 명령은 배분에 사용한 바퀴 관측의 30ms 신선도 기한을 적용한다. [250µs·125µs 실측과 명령 만료](../test-plan/evidence/m10_stop_closeout_v1/README.md#27의-125µs-메시지-전달과-남은-공급-기한)
 
 [사전 고정 프로파일](../../profiles/m10-continuous-stop-host-v1.json) · [선택 근거](../archive/design-decisions.md#adr-0127--m10-host-sil-보행자-정지-의도와-원본-영상-기한) · [실측](../test-plan/evidence/m10_stop_closeout_v1/README.md)
 

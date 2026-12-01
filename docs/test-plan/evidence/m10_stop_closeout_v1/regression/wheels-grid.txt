@@ -1,0 +1,129 @@
+Running main() from ./googletest/src/gtest_main.cc
+[==========] Running 48 tests from 9 test suites.
+[----------] Global test environment set-up.
+[----------] 8 tests from M7Wheel
+[ RUN      ] M7Wheel.RealNativePathPreservesAcquisitionDespiteFasterFixturePublication
+[       OK ] M7Wheel.RealNativePathPreservesAcquisitionDespiteFasterFixturePublication (19 ms)
+[ RUN      ] M7Wheel.NoFutureObservationUsedByEarlierNativeJobs
+[       OK ] M7Wheel.NoFutureObservationUsedByEarlierNativeJobs (15 ms)
+[ RUN      ] M7Wheel.FractionalCarlaClockCannotOverwriteAnUnconsumedSample
+[       OK ] M7Wheel.FractionalCarlaClockCannotOverwriteAnUnconsumedSample (18 ms)
+[ RUN      ] M7Wheel.MissingWheelCannotFallBackToStationaryFixtureOrHeal
+[       OK ] M7Wheel.MissingWheelCannotFallBackToStationaryFixtureOrHeal (0 ms)
+[ RUN      ] M7Wheel.WrongActorFrameOldSourceAndFutureSourceRejected
+[       OK ] M7Wheel.WrongActorFrameOldSourceAndFutureSourceRejected (0 ms)
+[ RUN      ] M7Wheel.NonfiniteRangeAndReverseNotClampedOrMadePositive
+[       OK ] M7Wheel.NonfiniteRangeAndReverseNotClampedOrMadePositive (0 ms)
+[ RUN      ] M7Wheel.OriginalNonDrivingResetDoesNotInitializeFromMovingWheel
+[       OK ] M7Wheel.OriginalNonDrivingResetDoesNotInitializeFromMovingWheel (9 ms)
+[ RUN      ] M7Wheel.OldScopeDuplicateAndSkippedFrameStillFailClosed
+[       OK ] M7Wheel.OldScopeDuplicateAndSkippedFrameStillFailClosed (0 ms)
+[----------] 8 tests from M7Wheel (62 ms total)
+
+[----------] 3 tests from M7WallWatch
+[ RUN      ] M7WallWatch.TerminalSelectionAtCompletedBarrierDoesNotReplayOrRearm
+[       OK ] M7WallWatch.TerminalSelectionAtCompletedBarrierDoesNotReplayOrRearm (20 ms)
+[ RUN      ] M7WallWatch.RealOwnerCallsCompleteSlotsButIdlePollingCannot
+[       OK ] M7WallWatch.RealOwnerCallsCompleteSlotsButIdlePollingCannot (73 ms)
+[ RUN      ] M7WallWatch.LateCompletionCannotHealIndependentDeadlineFault
+[       OK ] M7WallWatch.LateCompletionCannotHealIndependentDeadlineFault (52 ms)
+[----------] 3 tests from M7WallWatch (146 ms total)
+
+[----------] 3 tests from M7TerminalResponse
+[ RUN      ] M7TerminalResponse.SameEightOwnersKeepActualFeedbackWithoutWheelOrWork
+[       OK ] M7TerminalResponse.SameEightOwnersKeepActualFeedbackWithoutWheelOrWork (65 ms)
+[ RUN      ] M7TerminalResponse.NoReplayPollsAfterLateServiceAndNoBackwardClock
+[       OK ] M7TerminalResponse.NoReplayPollsAfterLateServiceAndNoBackwardClock (28 ms)
+[ RUN      ] M7TerminalResponse.HandoffRequiresSettledNormalObservedWork
+[       OK ] M7TerminalResponse.HandoffRequiresSettledNormalObservedWork (20 ms)
+[----------] 3 tests from M7TerminalResponse (113 ms total)
+
+[----------] 8 tests from M7WallOwner
+[ RUN      ] M7WallOwner.NewInitRunsAtOriginalRatesWithoutLogicalReplay
+[       OK ] M7WallOwner.NewInitRunsAtOriginalRatesWithoutLogicalReplay (22 ms)
+[ RUN      ] M7WallOwner.MissingReceiptKeepsServiceAndProtectiveResponseRunning
+[       OK ] M7WallOwner.MissingReceiptKeepsServiceAndProtectiveResponseRunning (25 ms)
+[ RUN      ] M7WallOwner.SimulationTimestampAndDuplicateReceiptCannotBecomeWallSensors
+[       OK ] M7WallOwner.SimulationTimestampAndDuplicateReceiptCannotBecomeWallSensors (0 ms)
+[ RUN      ] M7WallOwner.NoCatchupControllerReleasesAndSingleMutationOwner
+[       OK ] M7WallOwner.NoCatchupControllerReleasesAndSingleMutationOwner (15 ms)
+[ RUN      ] M7WallOwner.FaultDoesNotDiscardCompletedWorkOrReopenNormalAuthority
+[       OK ] M7WallOwner.FaultDoesNotDiscardCompletedWorkOrReopenNormalAuthority (16 ms)
+[ RUN      ] M7WallOwner.CompletedWorkIsVisibleBeforeOwnerServiceWithTimerJitter
+[       OK ] M7WallOwner.CompletedWorkIsVisibleBeforeOwnerServiceWithTimerJitter (198 ms)
+[ RUN      ] M7WallOwner.InitPhaseStartsAfterSettledWorkWithoutChangingReceiptTimes
+[       OK ] M7WallOwner.InitPhaseStartsAfterSettledWorkWithoutChangingReceiptTimes (23 ms)
+[ RUN      ] M7WallOwner.MissingSafeInitEvidenceNeverExtendsDeadlineOrCreatesAck
+[       OK ] M7WallOwner.MissingSafeInitEvidenceNeverExtendsDeadlineOrCreatesAck (0 ms)
+[----------] 8 tests from M7WallOwner (302 ms total)
+
+[----------] 2 tests from M7WallMailbox
+[ RUN      ] M7WallMailbox.OverflowLatchesWithoutOverwritingUnsettledReceipts
+[       OK ] M7WallMailbox.OverflowLatchesWithoutOverwritingUnsettledReceipts (0 ms)
+[ RUN      ] M7WallMailbox.ConcurrentDeliveryPreservesReceiptContentsAndOrder
+[       OK ] M7WallMailbox.ConcurrentDeliveryPreservesReceiptContentsAndOrder (0 ms)
+[----------] 2 tests from M7WallMailbox (0 ms total)
+
+[----------] 12 tests from M7CarlaClock
+[ RUN      ] M7CarlaClock.EnduranceRequiresFiveMsAndSupportedDependencyPolicy
+[       OK ] M7CarlaClock.EnduranceRequiresFiveMsAndSupportedDependencyPolicy (0 ms)
+[ RUN      ] M7CarlaClock.EnduranceHorizonRetainsMissingInputProtection
+[       OK ] M7CarlaClock.EnduranceHorizonRetainsMissingInputProtection (237 ms)
+[ RUN      ] M7CarlaClock.ModelDtAndWallAcquisitionRemainDistinctAndCached
+[       OK ] M7CarlaClock.ModelDtAndWallAcquisitionRemainDistinctAndCached (0 ms)
+[ RUN      ] M7CarlaClock.RejectsFutureReplayedAndMixedClockReceipts
+[       OK ] M7CarlaClock.RejectsFutureReplayedAndMixedClockReceipts (0 ms)
+[ RUN      ] M7CarlaClock.OnlyFreshOpenAndDischargeCanCrossAQualifiedHandoverBeforeRelease
+[       OK ] M7CarlaClock.OnlyFreshOpenAndDischargeCanCrossAQualifiedHandoverBeforeRelease (0 ms)
+[ RUN      ] M7CarlaClock.NoElectricalAcquisitionWithoutCompletedPhysics
+[       OK ] M7CarlaClock.NoElectricalAcquisitionWithoutCompletedPhysics (0 ms)
+[ RUN      ] M7CarlaClock.NativeUsesOriginalAcquisitionInsteadOfModelTimestamp
+[       OK ] M7CarlaClock.NativeUsesOriginalAcquisitionInsteadOfModelTimestamp (1 ms)
+[ RUN      ] M7CarlaClock.StartupDependencyWaitDoesNotSuppressOriginalEcuReleases
+[       OK ] M7CarlaClock.StartupDependencyWaitDoesNotSuppressOriginalEcuReleases (0 ms)
+[ RUN      ] M7CarlaClock.HostStopPhasesShiftOnlyThePowerBodyGrid
+[       OK ] M7CarlaClock.HostStopPhasesShiftOnlyThePowerBodyGrid (0 ms)
+[ RUN      ] M7CarlaClock.StartupMissingEnergyRetainsOriginalThirtyMsProtection
+[       OK ] M7CarlaClock.StartupMissingEnergyRetainsOriginalThirtyMsProtection (0 ms)
+[ RUN      ] M7CarlaClock.SensorIngressHandlesDriftingPhysicsPhaseWithoutExtraControlJobs
+[       OK ] M7CarlaClock.SensorIngressHandlesDriftingPhysicsPhaseWithoutExtraControlJobs (22 ms)
+[ RUN      ] M7CarlaClock.FiveMsWorkRequiresMatchingExplicitCarlaProfile
+[       OK ] M7CarlaClock.FiveMsWorkRequiresMatchingExplicitCarlaProfile (0 ms)
+[----------] 12 tests from M7CarlaClock (263 ms total)
+
+[----------] 2 tests from M7WallService
+[ RUN      ] M7WallService.FasterServiceRequiresItsDeclaredEnduranceProfile
+[       OK ] M7WallService.FasterServiceRequiresItsDeclaredEnduranceProfile (0 ms)
+[ RUN      ] M7WallService.AbsoluteCadenceSkipsMissedSlotsInsteadOfReplayingOldJobs
+[       OK ] M7WallService.AbsoluteCadenceSkipsMissedSlotsInsteadOfReplayingOldJobs (0 ms)
+[----------] 2 tests from M7WallService (0 ms total)
+
+[----------] 6 tests from M7WallHv
+[ RUN      ] M7WallHv.DependencyBudgetIsExplicitAndBoundaryInclusive
+[       OK ] M7WallHv.DependencyBudgetIsExplicitAndBoundaryInclusive (0 ms)
+[ RUN      ] M7WallHv.SourceAndWheelStayAtThirtyMs
+[       OK ] M7WallHv.SourceAndWheelStayAtThirtyMs (0 ms)
+[ RUN      ] M7WallHv.CachedIdentityCannotAcquireNewTimes
+[       OK ] M7WallHv.CachedIdentityCannotAcquireNewTimes (0 ms)
+[ RUN      ] M7WallHv.FreshReplacementCannotHidePreviousExpiry
+[       OK ] M7WallHv.FreshReplacementCannotHidePreviousExpiry (0 ms)
+[ RUN      ] M7WallHv.InvalidOrUnscopedBudgetIsRejected
+[       OK ] M7WallHv.InvalidOrUnscopedBudgetIsRejected (0 ms)
+[ RUN      ] M7WallHv.OwnerOptionsCannotChangeAnotherLeafOrUseUnknownIngress
+[       OK ] M7WallHv.OwnerOptionsCannotChangeAnotherLeafOrUseUnknownIngress (0 ms)
+[----------] 6 tests from M7WallHv (0 ms total)
+
+[----------] 4 tests from RenderBoxTrace
+[ RUN      ] RenderBoxTrace.ReceivesOnlyBoundSessionAndPreservesExclusiveDeadline
+[       OK ] RenderBoxTrace.ReceivesOnlyBoundSessionAndPreservesExclusiveDeadline (1 ms)
+[ RUN      ] RenderBoxTrace.RequiresOriginalFrameClocksAndDigestFromIndependentSource
+[       OK ] RenderBoxTrace.RequiresOriginalFrameClocksAndDigestFromIndependentSource (0 ms)
+[ RUN      ] RenderBoxTrace.StopRequiresTheSameWitnessedPersonAndOriginalExclusiveDeadline
+[       OK ] RenderBoxTrace.StopRequiresTheSameWitnessedPersonAndOriginalExclusiveDeadline (0 ms)
+[ RUN      ] RenderBoxTrace.OnlyNewOriginalObservationsCanReplaceStopEvidence
+[       OK ] RenderBoxTrace.OnlyNewOriginalObservationsCanReplaceStopEvidence (0 ms)
+[----------] 4 tests from RenderBoxTrace (1 ms total)
+
+[----------] Global test environment tear-down
+[==========] 48 tests from 9 test suites ran. (891 ms total)
+[  PASSED  ] 48 tests.

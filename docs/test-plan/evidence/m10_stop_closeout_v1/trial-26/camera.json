@@ -1,0 +1,145 @@
+{
+  "mirrored_log_lines": 302,
+  "raw_images": 302,
+  "mapped_images": 298,
+  "server_traces": 302,
+  "unmapped_received_frames": [
+    22,
+    25,
+    27,
+    29
+  ],
+  "server_only_frames": [],
+  "callback_before_reply": 0,
+  "reply_to_callback": {
+    "count": 298,
+    "median_ms": 32.079277,
+    "p95_ms": 36.636995,
+    "max_ms": 110.147758
+  },
+  "post_reply_components": {
+    "before_capture": {
+      "count": 298,
+      "median_ms": 0.0,
+      "p95_ms": 0.0,
+      "max_ms": 0.0
+    },
+    "capture_to_readback": {
+      "count": 298,
+      "median_ms": 14.000752,
+      "p95_ms": 16.423843,
+      "max_ms": 84.934857
+    },
+    "enqueue_copy": {
+      "count": 298,
+      "median_ms": 0.695181,
+      "p95_ms": 0.791269,
+      "max_ms": 0.909242
+    },
+    "flush_rhi": {
+      "count": 298,
+      "median_ms": 3.0076445,
+      "p95_ms": 8.425603,
+      "max_ms": 9.897164
+    },
+    "query_wait": {
+      "count": 298,
+      "median_ms": 6.564816,
+      "p95_ms": 6.674215,
+      "max_ms": 6.807491
+    },
+    "worker_dispatch": {
+      "count": 298,
+      "median_ms": 0.014935,
+      "p95_ms": 0.025739,
+      "max_ms": 0.068632
+    },
+    "fence_wait": {
+      "count": 298,
+      "median_ms": 0.0008035,
+      "p95_ms": 0.001253,
+      "max_ms": 0.008647
+    },
+    "lock_buffer": {
+      "count": 298,
+      "median_ms": 0.003236,
+      "p95_ms": 0.004008,
+      "max_ms": 0.011051
+    },
+    "prepare_stream": {
+      "count": 298,
+      "median_ms": 1.1906665,
+      "p95_ms": 1.349944,
+      "max_ms": 1.460171
+    },
+    "stream_to_callback": {
+      "count": 298,
+      "median_ms": 6.4122625,
+      "p95_ms": 6.851624,
+      "max_ms": 12.429867
+    }
+  },
+  "full_intervals": {
+    "capture_to_render": {
+      "count": 298,
+      "median_ms": 14.069052,
+      "p95_ms": 16.480079,
+      "max_ms": 84.986106
+    },
+    "render_to_copy": {
+      "count": 298,
+      "median_ms": 0.695181,
+      "p95_ms": 0.791269,
+      "max_ms": 0.909242
+    },
+    "copy_to_flush": {
+      "count": 298,
+      "median_ms": 3.0076445,
+      "p95_ms": 8.425603,
+      "max_ms": 9.897164
+    },
+    "flush_to_query": {
+      "count": 298,
+      "median_ms": 6.564816,
+      "p95_ms": 6.674215,
+      "max_ms": 6.807491
+    },
+    "query_to_worker": {
+      "count": 298,
+      "median_ms": 0.014935,
+      "p95_ms": 0.025739,
+      "max_ms": 0.068632
+    },
+    "worker_to_ready": {
+      "count": 298,
+      "median_ms": 0.0008035,
+      "p95_ms": 0.001253,
+      "max_ms": 0.008647
+    },
+    "ready_to_locked": {
+      "count": 298,
+      "median_ms": 0.003236,
+      "p95_ms": 0.004008,
+      "max_ms": 0.011051
+    },
+    "locked_to_send": {
+      "count": 298,
+      "median_ms": 1.1906665,
+      "p95_ms": 1.349944,
+      "max_ms": 1.460171
+    },
+    "send_to_send_return": {
+      "count": 298,
+      "median_ms": 0.0509215,
+      "p95_ms": 0.065402,
+      "max_ms": 1.010417
+    }
+  },
+  "send_to_callback": {
+    "count": 298,
+    "median_ms": 6.4122625,
+    "p95_ms": 6.851624,
+    "max_ms": 12.429867
+  },
+  "clock": "CLOCK_MONOTONIC on the same Linux host"
+}

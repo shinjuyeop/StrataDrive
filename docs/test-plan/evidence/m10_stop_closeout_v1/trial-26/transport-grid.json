@@ -1,0 +1,89 @@
+{
+  "scope": "Unchanged nominal management release and original command expiry. Assumes one service call for each observed transport hop; does not model wall jitter or new input readiness.",
+  "physical_initial_ns": 645600817465828,
+  "original_grant": {
+    "time_ns": 645603094226941,
+    "stage": "permission-issued",
+    "owner": 7,
+    "peer": 223,
+    "epoch": 42,
+    "token": 0,
+    "operation": -1,
+    "original_source_ns": 645603094226941,
+    "inner_deadline_ns": 645603116470725,
+    "sent_ns": 0,
+    "deadline_ns": 645603094703982,
+    "result_source_ns": 645603087219240,
+    "payload_source_ns": 645603073692347,
+    "outcome": 0
+  },
+  "allocation": {
+    "time_ns": 645603094470986,
+    "stage": "allocation-readiness",
+    "owner": 7,
+    "peer": 223,
+    "epoch": 42,
+    "token": 0,
+    "operation": -1,
+    "original_source_ns": 645603094226941,
+    "inner_deadline_ns": 645603116470725,
+    "sent_ns": 645603094000000,
+    "deadline_ns": 645603094703982,
+    "result_source_ns": 645603084000000,
+    "payload_source_ns": 645603074471890,
+    "outcome": 0
+  },
+  "front_enqueue": {
+    "time_ns": 645603094470986,
+    "stage": "central-enqueued",
+    "owner": 7,
+    "peer": 0,
+    "epoch": 42,
+    "token": 793,
+    "operation": 3,
+    "original_source_ns": 645603094226941,
+    "inner_deadline_ns": 645603113784768,
+    "sent_ns": 645603094470986,
+    "deadline_ns": 645603113784768,
+    "result_source_ns": 0,
+    "payload_source_ns": 645603094470986,
+    "outcome": 1
+  },
+  "front_rejection": {
+    "time_ns": 645603094720037,
+    "stage": "central-result-rejected",
+    "owner": 7,
+    "peer": 0,
+    "epoch": 42,
+    "token": 793,
+    "operation": 3,
+    "original_source_ns": 645603094226941,
+    "inner_deadline_ns": 645603113784768,
+    "sent_ns": 645603094470986,
+    "deadline_ns": 645603113784768,
+    "result_source_ns": 645603094720037,
+    "payload_source_ns": 645603094470986,
+    "outcome": -1
+  },
+  "original_command_expiry_ns": 645603094703982,
+  "front_enqueue_before_old_command_expiry_us": 232.996,
+  "front_rejection_after_old_command_expiry_us": 16.055,
+  "phase_replay": [
+    {
+      "period_ns": 250000,
+      "management_ns": 645603094215828,
+      "candidate_front_enqueue_ns": 645603094465828,
+      "candidate_front_service_ns": 645603094715828,
+      "candidate_rear_service_ns": 645603094965828,
+      "margin_before_old_command_at_rear_us": -261.846
+    },
+    {
+      "period_ns": 125000,
+      "management_ns": 645603094090828,
+      "candidate_front_enqueue_ns": 645603094215828,
+      "candidate_front_service_ns": 645603094340828,
+      "candidate_rear_service_ns": 645603094465828,
+      "margin_before_old_command_at_rear_us": 238.154
+    }
+  ]
+}

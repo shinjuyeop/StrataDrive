@@ -1,0 +1,136 @@
+{
+  "power_status_receipts": 233,
+  "matched_power_request_count": 223,
+  "power_request_to_first_status_ms": {
+    "median": 3.242195,
+    "p95": 3.246854,
+    "maximum": 3.248651
+  },
+  "startup": [
+    {
+      "leaf": 3,
+      "epoch": 42,
+      "enable_ns": 645600846470201,
+      "first_body_ns": 645600866470765
+    },
+    {
+      "leaf": 4,
+      "epoch": 42,
+      "enable_ns": 645600846470201,
+      "first_body_ns": 645600857219641
+    }
+  ],
+  "renewals": [
+    {
+      "epoch": 42,
+      "old_frame": 71,
+      "new_frame": 73,
+      "original_expiry_ns": 645603098695540,
+      "new_request_ns": 645603084226577,
+      "remaining_ms": 14.468963,
+      "before_old_expiry": [
+        {
+          "grant": {
+            "time_ns": 645603084226577,
+            "stage": "permission-issued",
+            "owner": 7,
+            "peer": 222,
+            "epoch": 42,
+            "token": 0,
+            "operation": -1,
+            "original_source_ns": 645603084226577,
+            "inner_deadline_ns": 645603098695540,
+            "sent_ns": 0,
+            "deadline_ns": 645603094703982,
+            "result_source_ns": 645603077219868,
+            "payload_source_ns": 645603054714419,
+            "outcome": 0
+          },
+          "limit": {
+            "time_ns": 645603084226577,
+            "stage": "permission-limit",
+            "owner": 7,
+            "peer": 222,
+            "epoch": 42,
+            "token": 0,
+            "operation": -1,
+            "original_source_ns": 645603074231284,
+            "inner_deadline_ns": 645603098695540,
+            "sent_ns": 0,
+            "deadline_ns": 0,
+            "result_source_ns": 0,
+            "payload_source_ns": 645603084226577,
+            "outcome": 3
+          },
+          "power_status": {
+            "time_ns": 645603077469191,
+            "stage": "power-status-received",
+            "owner": 7,
+            "peer": 222,
+            "epoch": 42,
+            "token": 221,
+            "operation": 0,
+            "original_source_ns": 645603077219868,
+            "inner_deadline_ns": 0,
+            "sent_ns": 0,
+            "deadline_ns": 0,
+            "result_source_ns": 645603064703981,
+            "payload_source_ns": 645603074231284,
+            "outcome": 1
+          }
+        },
+        {
+          "grant": {
+            "time_ns": 645603094226941,
+            "stage": "permission-issued",
+            "owner": 7,
+            "peer": 223,
+            "epoch": 42,
+            "token": 0,
+            "operation": -1,
+            "original_source_ns": 645603094226941,
+            "inner_deadline_ns": 645603116470725,
+            "sent_ns": 0,
+            "deadline_ns": 645603094703982,
+            "result_source_ns": 645603087219240,
+            "payload_source_ns": 645603073692347,
+            "outcome": 0
+          },
+          "limit": {
+            "time_ns": 645603094226941,
+            "stage": "permission-limit",
+            "owner": 7,
+            "peer": 223,
+            "epoch": 42,
+            "token": 0,
+            "operation": -1,
+            "original_source_ns": 645603086470724,
+            "inner_deadline_ns": 645603116470725,
+            "sent_ns": 0,
+            "deadline_ns": 0,
+            "result_source_ns": 0,
+            "payload_source_ns": 645603094226941,
+            "outcome": 6
+          },
+          "power_status": {
+            "time_ns": 645603087469771,
+            "stage": "power-status-received",
+            "owner": 7,
+            "peer": 223,
+            "epoch": 42,
+            "token": 222,
+            "operation": 0,
+            "original_source_ns": 645603087219240,
+            "inner_deadline_ns": 0,
+            "sent_ns": 0,
+            "deadline_ns": 0,
+            "result_source_ns": 645603073692347,
+            "payload_source_ns": 645603084226577,
+            "outcome": 1
+          }
+        }
+      ],
+      "first_grant_beyond_old_expiry_ns": 645603094226941
+    }
+  ]
+}
