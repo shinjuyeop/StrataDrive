@@ -50,15 +50,15 @@ def main():
     p.add_argument('--paired-export-hz',type=int,choices=(20,50),default=20)
     p.add_argument('--endurance-seconds',type=int,choices=(0,30,300),default=0)
     p.add_argument('--profile-state-path',action='store_true')
-    p.add_argument('--native-service-us',type=int,choices=(250,500,1000),default=1000)
+    p.add_argument('--native-service-us',type=int,choices=(125,250,500,1000),default=1000)
     p.add_argument('--profile-owner-gc',action='store_true')
     p.add_argument('--structured-state',action='store_true')
     a=p.parse_args()
     bounds=limits(a.endurance_seconds)
     if a.profile_state_path and not a.endurance_seconds:p.error('state path profiling requires endurance')
     if a.native_service_us!=1000 and not (a.profile_state_path and a.endurance_seconds):p.error('explicit profiled endurance service cadence')
-    if a.native_service_us==250 and not (a.endurance_seconds==30 and getattr(a,'continuous_stop',False)):
-        p.error('250us service requires the 30s continuous stop profile')
+    if a.native_service_us<500 and not (a.endurance_seconds==30 and getattr(a,'continuous_stop',False)):
+        p.error('sub-500us service requires the 30s continuous stop profile')
     if a.profile_owner_gc and not a.profile_state_path:p.error('GC profiling requires state path')
     if a.structured_state and not a.endurance_seconds:p.error('structured state requires endurance')
     try:validate_client(a)

@@ -2,6 +2,7 @@
 #include "wall_rig.hpp"
 #include "wall_service_options.hpp"
 #include <gtest/gtest.h>
+#include <utility>
 using namespace stratadrive;
 namespace {
 TEST(M7WallService, FasterServiceRequiresItsDeclaredEnduranceProfile) {
@@ -18,15 +19,17 @@ TEST(M7WallService, FasterServiceRequiresItsDeclaredEnduranceProfile) {
     EXPECT_THROW(parse({"--profile-state-path","--service-us","500"},0),std::runtime_error);
     EXPECT_THROW(parse({"--profile-state-path","--profile-state-path"},300),std::runtime_error);
     EXPECT_THROW(parse({"--profile-state-path","--service-us","500","--service-us","500"},300),std::runtime_error);
-    EXPECT_THROW(parse({"--profile-state-path","--service-us","250"},300),std::runtime_error);
-    EXPECT_THROW(parse({"--profile-state-path","--service-us","250"},30),std::runtime_error);
-    EXPECT_THROW(parse({"--profile-state-path","--service-us","250"},300,true),std::runtime_error);
-    EXPECT_EQ(parse({"--profile-state-path","--service-us","250"},30,true).period_ns,250000U);
+    for(const auto& [argument,period]:{std::pair{"125",125000U},std::pair{"250",250000U}}) {
+        EXPECT_THROW(parse({"--profile-state-path","--service-us",argument},300),std::runtime_error);
+        EXPECT_THROW(parse({"--profile-state-path","--service-us",argument},30),std::runtime_error);
+        EXPECT_THROW(parse({"--profile-state-path","--service-us",argument},300,true),std::runtime_error);
+        EXPECT_EQ(parse({"--profile-state-path","--service-us",argument},30,true).period_ns,period);
+    }
     EXPECT_THROW(parse({"--profile-state-path","--service-us"},300),std::runtime_error);
 }
 TEST(M7WallService, AbsoluteCadenceSkipsMissedSlotsInsteadOfReplayingOldJobs) {
     constexpr std::uint64_t begin=1000000000;
-    for(const std::uint64_t period:{250000,500000,1000000}) {
+    for(const std::uint64_t period:{125000,250000,500000,1000000}) {
         EXPECT_EQ(m7_functional::next_wall_service(begin,begin,period),begin+period);
         EXPECT_EQ(m7_functional::next_wall_service(begin,begin+period-1,period),begin+period);
         EXPECT_EQ(m7_functional::next_wall_service(begin,begin+period,period),begin+2*period);

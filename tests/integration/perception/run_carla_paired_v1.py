@@ -34,8 +34,8 @@ def main(a):
         raise ValueError('closed raw endurance shards only')
     if getattr(a,'native_service_us',1000)!=1000 and not (a.endurance_seconds and a.profile_state_path):
         raise ValueError('profiled endurance native service cadence')
-    if getattr(a,'native_service_us',1000)==250 and not (a.endurance_seconds==30 and getattr(a,'continuous_stop',False)):
-        raise ValueError('250us service requires the 30s continuous stop profile')
+    if getattr(a,'native_service_us',1000)<500 and not (a.endurance_seconds==30 and getattr(a,'continuous_stop',False)):
+        raise ValueError('sub-500us service requires the 30s continuous stop profile')
     if getattr(a,'cuda_resize_library',None) and not (a.endurance_seconds and a.tensor_workspace and a.resize_threads==0):
         raise ValueError('explicit endurance CUDA resize with tensor workspace and zero CPU resize threads')
     root=Path(__file__).resolve().parents[3];a.output.mkdir(parents=True,exist_ok=False)
@@ -560,7 +560,7 @@ if __name__=='__main__':
     p.add_argument('--release-recording-cache',action='store_true')
     p.add_argument('--wall-profile',choices=tuple(WALL_PROFILES),default='wall5-hv30-v1')
     p.add_argument('--packaged-target-map',action='store_true')
-    p.add_argument('--native-service-us',type=int,choices=(250,500,1000),default=1000)
+    p.add_argument('--native-service-us',type=int,choices=(125,250,500,1000),default=1000)
     p.add_argument('--cuda-resize-library',type=Path)
     p.add_argument('--quality-shadow',action='store_true')
     p.add_argument('--quality-views',nargs='+',type=int)
