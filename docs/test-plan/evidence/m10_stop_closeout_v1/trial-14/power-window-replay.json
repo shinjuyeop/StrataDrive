@@ -1,0 +1,108 @@
+{
+  "scope": "Optimistic phase sweep over original observed exposures after the first request. Only inference receipt is shifted by the specified interval. It preserves witness availability, original acquisition times and the nominal Power owner phase. It does not simulate ECU or vehicle state.",
+  "assumptions": {
+    "scene_age_ms": 200,
+    "controller_period_ms": 20,
+    "management_period_ms": 10,
+    "management_phase_after_controller_ms": 1,
+    "power_period_ms": 10,
+    "dispatch_to_power_ms": 0.6,
+    "power_to_management_ms": 0.6,
+    "grant_to_commands_ms": 1.5
+  },
+  "chosen_controller_phase_ms": 5,
+  "phase_5_by_trial": {
+    "12": {
+      "0": {
+        "phase": 5,
+        "first_margin_ms": -18.36798,
+        "success": 2,
+        "median_margin_ms": -17.035373,
+        "cases": 14
+      },
+      "3": {
+        "phase": 5,
+        "first_margin_ms": -18.36798,
+        "success": 3,
+        "median_margin_ms": -0.9418995,
+        "cases": 14
+      },
+      "6": {
+        "phase": 5,
+        "first_margin_ms": 1.63202,
+        "success": 4,
+        "median_margin_ms": -0.9023505,
+        "cases": 14
+      },
+      "9": {
+        "phase": 5,
+        "first_margin_ms": 1.63202,
+        "success": 4,
+        "median_margin_ms": -0.9023505,
+        "cases": 14
+      },
+      "12": {
+        "phase": 5,
+        "first_margin_ms": 1.63202,
+        "success": 6,
+        "median_margin_ms": -0.78259,
+        "cases": 14
+      },
+      "15": {
+        "phase": 5,
+        "first_margin_ms": 1.63202,
+        "success": 6,
+        "median_margin_ms": -0.78259,
+        "cases": 14
+      }
+    },
+    "13": {
+      "0": {
+        "phase": 5,
+        "first_margin_ms": -15.686971,
+        "success": 1,
+        "median_margin_ms": -11.214266,
+        "cases": 14
+      },
+      "3": {
+        "phase": 5,
+        "first_margin_ms": -15.686971,
+        "success": 1,
+        "median_margin_ms": -11.032090499999999,
+        "cases": 14
+      },
+      "6": {
+        "phase": 5,
+        "first_margin_ms": 4.313029,
+        "success": 6,
+        "median_margin_ms": -5.771765,
+        "cases": 14
+      },
+      "9": {
+        "phase": 5,
+        "first_margin_ms": 4.313029,
+        "success": 6,
+        "median_margin_ms": -5.771765,
+        "cases": 14
+      },
+      "12": {
+        "phase": 5,
+        "first_margin_ms": 4.313029,
+        "success": 8,
+        "median_margin_ms": 4.2749135,
+        "cases": 14
+      },
+      "15": {
+        "phase": 5,
+        "first_margin_ms": 4.313029,
+        "success": 8,
+        "median_margin_ms": 4.2749135,
+        "cases": 14
+      }
+    }
+  },
+  "best_first_margin_without_shift": {
+    "12": -4.36798,
+    "13": -1.686971
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "receipts": 6000,
+  "first_fault": "native credit/gate closed leaf=0 code=9 leaf=1 code=9 leaf=2 code=3 leaf=3 code=2 leaf=4 code=14",
+  "sessions": [
+    {
+      "epoch": 42,
+      "requests": 6,
+      "unique_exposures": 1,
+      "renewed_after_first_scene_expiry": false,
+      "approach_m_s": 0.5265908813476563,
+      "displacement_m": 0.28961938249526886,
+      "acquisition_to_inference_ms": 77.752393,
+      "acquisition_to_receive_ms": 79.033648,
+      "acquisition_to_admission_ms": 85.562967,
+      "linked_actuals": 44,
+      "first_brake": {
+        "role": 1,
+        "applied_ns": 629804049297896,
+        "root": 3,
+        "vehicle_seq": 75,
+        "command_seq": 144,
+        "actual_seq": 220,
+        "value": 48000,
+        "target": 300000
+      },
+      "first_drive": {
+        "role": 2,
+        "applied_ns": 629804049297896,
+        "root": 3,
+        "vehicle_seq": 75,
+        "command_seq": 144,
+        "actual_seq": 220,
+        "value": 290.5,
+        "target": 0.0
+      },
+      "first_brake_ms": 63.874993,
+      "first_normal_rest_ms": null,
+      "phases_from_request_ms": {
+        "2": 0.0
+      },
+      "protection_ns": 629804099927004,
+      "protection_to_full_brake_ms": 148.813543,
+      "protection_to_rest_ms": 884.187736
+    }
+  ],
+  "protective_responses": [
+    {
+      "epoch": 42,
+      "selection_ns": 629804099927004,
+      "full_brake_ms": 148.813543,
+      "rest_ms": 885.093476
+    }
+  ]
+}
