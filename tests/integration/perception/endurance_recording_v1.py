@@ -84,15 +84,21 @@ def compressed_codec(name):
 
 def digest(raw):return hashlib.sha256(raw).hexdigest()
 
+def rgb_digest(raw,row):
+    rgb=Image.frombytes('RGB',(row['width'],row['height']),raw,'raw','BGRX').tobytes()
+    return digest(rgb)
+
 
 class ShardRecorder:
     """Two workers, queue8, no discarded real frames, finite bytes/frame budget."""
-    def __init__(self,root,max_frames,max_bytes,*,capacity=8,shard_bytes=256*1024**2,codec=None,encoding='zstd1',release_cache=False):
+    def __init__(self,root,max_frames,max_bytes,*,capacity=8,shard_bytes=256*1024**2,codec=None,encoding='zstd1',release_cache=False,defer_rgb_hash=False):
         if not 1<=capacity<=16 or not 1<=max_frames<=6400 or max_bytes<=0 or shard_bytes<=0:
             raise ValueError('finite recorder budget')
         self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True)
         if encoding not in ('zstd1','bgra','blosc-lz4-shuffle'):raise ValueError('declared lossless encoding')
+        if defer_rgb_hash and encoding!='bgra':raise ValueError('deferred RGB audit requires original BGRA shards')
         self.encoding=encoding
+        self.defer_rgb_hash=defer_rgb_hash
         self.max_frames,self.max_bytes=max_frames,max_bytes
         self.shard_bytes=shard_bytes;self.codec=codec or (compressed_codec(encoding) if encoding!='bgra' else None);self.queue=queue.Queue(capacity)
         self.lock=threading.Lock();self.records=[];self.errors=[];self.overflow=[];self.archives=[]
@@ -122,11 +128,12 @@ class ShardRecorder:
         try:
             begin=time.monotonic_ns();cpu_begin=time.thread_time_ns();stored=self.codec.compress(raw) if self.encoding!='bgra' else raw
             compressed=time.monotonic_ns();cpu_compressed=time.thread_time_ns()
-            rgb=Image.frombytes('RGB',(row['width'],row['height']),raw,'raw','BGRX').tobytes()
             raw_digest=digest(raw)
             item=dict(row,path=f"{row['frame']}.bgra"+{'zstd1':'.zst','blosc-lz4-shuffle':'.blosc','bgra':''}[self.encoding],codec=self.encoding,raw_bytes=len(raw),
-                stored_bytes=len(stored),stored_sha256=raw_digest if stored is raw else digest(stored),bgra_sha256=raw_digest,rgb_sha256=digest(rgb),
+                stored_bytes=len(stored),stored_sha256=raw_digest if stored is raw else digest(stored),bgra_sha256=raw_digest,
                 write_begin_ns=begin)
+            if not self.defer_rgb_hash:
+                item['rgb_sha256']=rgb_digest(raw,row)
             if os.environ.get('STRATADRIVE_M10_PROFILE')=='1':
                 item['profile']=dict(thread_id=threading.get_native_id(),compression_ns=compressed-begin,
                     compression_cpu_ns=cpu_compressed-cpu_begin,hash_conversion_ns=time.monotonic_ns()-compressed,
@@ -168,6 +175,17 @@ class ShardRecorder:
         if stopped:
             self.close_shard()
             if self.cache:stopped=self.cache.close(until)
+        if stopped and self.defer_rgb_hash:
+            reader=RawReader(self.root)
+            try:
+                for row in self.records:
+                    raw=reader.read(row)  # checks the original BGRA digest and byte count
+                    row['rgb_sha256']=rgb_digest(raw,row)
+            except Exception as error:
+                self.errors.append(f'{type(error).__name__}: {error}')
+                return False
+            finally:
+                reader.close()
         return stopped
 
     def report(self):
@@ -176,6 +194,7 @@ class ShardRecorder:
                 capacity=self.queue.maxsize,workers=2,peak_queue_frames=self.peak,stored_bytes=self.total,
                 max_frames=self.max_frames,max_stored_bytes=self.max_bytes,archives=list(self.archives),
                 errors=list(self.errors),overflow=list(self.overflow),
+                deferred_rgb_hash=self.defer_rgb_hash,
                 cache_release=self.cache.report() if self.cache else dict(enabled=False),
                 stopped=not any(t.is_alive() for t in self.threads) and (not self.cache or not self.cache.thread.is_alive()))
 

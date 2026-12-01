@@ -63,6 +63,21 @@ class EnduranceTests(unittest.TestCase):
                     with self.assertRaises(ValueError):reader.read(dict(row,**fields))
             finally:reader.close()
 
+    def test_deferred_rgb_hash_matches_live_hash_from_the_same_original_bytes(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            raw=bytes(range(64))
+            reference=ShardRecorder(root/'live',2,1_000_000,encoding='bgra')
+            deferred=ShardRecorder(root/'deferred',2,1_000_000,encoding='bgra',defer_rgb_hash=True)
+            for recorder in (reference,deferred):
+                try:
+                    self.assertTrue(recorder.offer(dict(frame=1,width=4,height=4),raw))
+                finally:
+                    self.assertTrue(recorder.close())
+            expected,actual=(r.report()['records'][0] for r in (reference,deferred))
+            for key in ('stored_sha256','bgra_sha256','rgb_sha256'):
+                self.assertEqual(actual[key],expected[key])
+
     def test_only_declared_long_normal_profile_keeps_original_guards(self):
         factory=owner_tests.OwnerSplitProfileTests().owner
         for duration in (30,300):

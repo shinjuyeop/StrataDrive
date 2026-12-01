@@ -195,7 +195,11 @@ def main(a):
     recording_format='bgra' if raw_recording else 'zstd1'
     if os.environ.get('STRATADRIVE_M10_SHUFFLE_RECORDING')=='1':
         recording_format='blosc-lz4-shuffle'
-    recorder=ShardRecorder(a.output,bounds['camera_frames'],bounds['stored_bytes'],encoding=recording_format,release_cache=os.environ.get('STRATADRIVE_M10_RELEASE_RECORDING_CACHE')=='1') if a.endurance_seconds else MemoryRecorder(a.output/'spill',96)
+    recorder=ShardRecorder(
+        a.output,bounds['camera_frames'],bounds['stored_bytes'],encoding=recording_format,
+        release_cache=os.environ.get('STRATADRIVE_M10_RELEASE_RECORDING_CACHE')=='1',
+        defer_rgb_hash=os.environ.get('STRATADRIVE_M10_STOP_RGB_HASH_DEFER')=='1',
+    ) if a.endurance_seconds else MemoryRecorder(a.output/'spill',96)
     lock=threading.Lock();accepting=True;held=None
     try:
         world=client.get_world();road=world.get_map()
