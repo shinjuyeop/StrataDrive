@@ -16,11 +16,19 @@
 | M7 | **시뮬레이션 시간 기능 통합 CLOSED / 실제 wall 실시간 수용 별도 OPEN** | [7개 실제 실행·독립 감사](test-plan/evidence/m7_carla_integrated/simulation-time/README.md) · [ADR-0065](archive/design-decisions.md#adr-0065) |
 | M8 | **제어기·고정 fixture 기능 SIL 범위 CLOSED / 전체 Reference·wall·Target 별도 OPEN** | [종료 검토](archive/milestone-reviews.md#m8) · [마감 무결성](test-plan/evidence/m8_closeout/README.md) |
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
-| M10 | **Host SIL 부분 완료 · 연속 정상 제동·물리 정차 OPEN** | [시간 계약과 마감 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) · [주행 중 단절](test-plan/evidence/m10_source_witness_v1/README.md) · [6개 클래스 품질](test-plan/evidence/m10_quality_pipeline_v4/README.md) |
+| M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
 | M11 | 상태 속도 제안·BMS 가용력·native 보호 연결; temporal learned planner·metric world model NOT RUN | [제안 계약](interfaces/supervised-speed-proposal.md) · [로드맵](roadmap.md) |
 | M12–M13 | PLANNED / NOT RUN | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
+
+**M10 CLOSED — Simulation-time Functional Integration.** 같은 조건의 실제 CARLA 두 실행에서 각각 2K·10Hz 영상 90장과 900개 물리 구간 및 EV 정산을 감사했다. 두 실행 모두 0.535m/s에서 보행자 정지 요청을 받아들였고 최초 영상 만료 약 10ms 후 새 영상으로 정상 제동을 확인했다. 최초 요청 뒤 약 0.728초에 물리 정차했고 60ms 확인, 원래 StopLease/ACK 인계, HV-off와 Complete를 재현했다. [독립 감사와 원본 보관](test-plan/evidence/m10_simulation_stop_v1/README.md)
+
+프로젝트 책임자는 Trial 27을 기록한 `67f31f59`에서 추가 wall-clock 최적화를 종료하고 기능 통합을 독립 판정하기로 했다. M7의 simulation-time 실행과 M8의 NormalStop을 재사용한다. [ADR-0128](archive/design-decisions.md#adr-0128) · [기능 시험](test-plan/evidence/m10_simulation_stop_v1/README.md)
+
+**M10 Wall-clock Real-time Integration — Partial / OPEN, deferred to M12.** 기존 200ms wall-clock 장면 수명과 100ms 처리 목표를 보존한다. 실제 영상 수용과 제동 응답, Trial 21의 최초 원본 만료 뒤 새 장면의 정상 제동, 입력 상실 보호 정차, 같은 차량의 8 ACK 전역 INIT와 새 세션 입력 수용, 6개 클래스 품질, 30초·5분 및 회귀 기록을 유지한다. 같은 조건의 정상 물리 정차·인계·HV-off·Complete 재현 미달은 M12의 플랫폼 배포 및 실시간 통합에서 검증한다. [기존 실시간 시험](test-plan/evidence/m10_stop_closeout_v1/README.md) · [보호와 재가입](test-plan/evidence/m10_source_witness_v1/README.md)
+
+### 기존 wall-clock 실측 이력
 
 M10의 2K·10Hz Host SIL 전용 프로파일은 인지 처리 목표 100ms와 원본 장면의 최대 나이 200ms를 구분한다. 이전 실측의 동일한 127개 제어 주기를 재생했을 때 물리·시각 증명과 기한이 모두 유효한 주기는 100/150/200ms에서 각각 7/36/65회였다. 20ms 제어 주기의 새 정지 요청은 현재 차량 상태와 원본 장면 기한에 묶인다. 기존 NormalStop의 요청 나이 50ms·최대 수명 80ms와 별도 통신·감시·보호 계약을 적용한다. [시간 요구사항](requirements/timing-requirements.md) · [ADR-0127](archive/design-decisions.md#adr-0127--m10-host-sil-보행자-정지-의도와-원본-영상-기한)
 
@@ -72,7 +80,7 @@ NVIDIA 인터럽트가 처리되는 CPU 9와 제어 CPU 6·14를 분리한 배�
 
 기존 평가 장소 11곳의 891장에서 6개 영역 배치 후보는 정검출 1,879건, 오검출 117건, 미검출 77건이었다. 정밀도 94.14%, 재현율 96.06%로 모든 장소의 기준을 통과했다. Town06 도로 13의 버스는 15/15였다. 단일 입력 6개 영역 후보와 비교해 정검출 수는 같고 오검출은 3건 적었다. [배치 후보 품질](test-plan/evidence/m10_quality_pipeline_v4/batch-quality.json) · [기존 6개 영역 평가](test-plan/evidence/m10_quality_views_v3/README.md) · [최초 보류 평가](test-plan/evidence/m10_bus_support_v1/README.md)
 
-**M10은 아직 OPEN이다.** [0.5ms 통신 처리 후보](test-plan/evidence/m10_service_half_v1/README.md)가
+[0.5ms 통신 처리 후보](test-plan/evidence/m10_service_half_v1/README.md)가
 30초·5분의 실제 동시 실행, 원본 전체 검증, 추가 감사기 8개 재현을 통과했다.
 5분의 물리 기록 60000개와 native 호출 599963개가 정확히 재생됐고, 보호 진입·물리 중 만료가
 없었다. 독립 watch 1500000 슬롯의 누락·지연은 0이다. 모델 시간 300초에 실제 시간
@@ -124,7 +132,7 @@ D-FINE-M960 CUDA, 카메라 목표 10Hz·렌더러 조회 20Hz·MaxFPS60을 사�
 재현율 59.93%로 절대 기준 85%·80%에 미달했다. 배경 차량 세 대가 차량 누락 205건을 차지한다.
 이 초기 모델은 개발 단계에서 탈락했다. 후속 보행자 정지 입력의 수용·만료·재가입 결과는 위의 최신 M10 판단에 반영했다.
 [개발 점수와 비교 실험](test-plan/evidence/m10_fresh_quality_2k_v1/results.md) Jetson별 배포는 M12에서
-수행하며 현재 보드 최적화를 앞당기지 않는다. M10 종료로 표시하지 않는다.
+수행한다. 이 초기 모델 검증의 FAIL을 유지한다.
 다른 도로에서 RGB·마스크 432쌍을 새로 수집했다. 기존 학습 전용 자료를 합쳐 D-FINE을 학습하고
 독립 검증 자료 315장으로 후보를 선택했다. 개발 영상에서 디코더 학습은 정밀도 98.83%·재현율 63.11%,
 승용차 분류층 추가 학습은 83.26%·72.66%였다. 검증 자료로 신뢰도·중복 억제를 선택한 후보는
@@ -187,9 +195,8 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 
 ## 다음 작업
 
-1. 정차 확인에 이를 때까지 후속 영상이 각 원본 기한 안에 공급되도록 27의 긴 전체·영역 검출과 실제 Power·Drive 갱신 시각을 함께 검증한다.
-2. 사전 저속 주행 조건에서 정상 물리 정차·60ms 정차 확인·M8 인계·HV-off·Complete를 동일 조건으로 두 번 재현한다. [마감 기준과 실측](test-plan/evidence/m10_stop_closeout_v1/README.md)
-3. M11의 metric fusion/localization·temporal planner·risk·classical fallback을 정의하고, M12에서 각 Jetson의 동일 Reference 배포·측정 뒤 보드별 최적화를 검토한다.
+1. M11의 metric fusion/localization, temporal planner와 risk, 유효 classical fallback을 정의한다.
+2. M12에서 각 Jetson에 동일 Reference를 배포·측정하고, 2K·10Hz 인지에 연결된 wall-clock 정상 물리 정차·인계·HV-off·Complete와 반복 검증을 수행한다. [200ms Host 프로파일과 실측](test-plan/evidence/m10_stop_closeout_v1/README.md)
 
 구체 산출물과 미결정 항목은 [로드맵](roadmap.md)을 따른다.
 

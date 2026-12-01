@@ -36,6 +36,43 @@ TEST_F(Native2kTest, PausedSimulationStillExpiresAtOriginalReceipt) {
     EXPECT_EQ(receiver.reason(),Native2kReason::ReceiptExpired);
     EXPECT_EQ(receiver.tracks().count,0U);
 }
+TEST(Native2kFunctionalSimulation, SourceDeadlineAndReceiptChronologyStayIndependent) {
+    Native2kReceiver r(Native2kTiming::FunctionalSimulation);
+    ASSERT_TRUE(r.start_session({1,7,8,0,wall}));
+    auto first=frame();
+    first.expires_ns=first.source_ns+kFunctionalSceneLifetimeNs;
+    ASSERT_TRUE(r.receive(first,time_at(130,900)));
+    ASSERT_NE(r.snapshot(time_at(249,1800)),nullptr);
+    EXPECT_EQ(r.snapshot(time_at(250,1800)),nullptr);
+    EXPECT_EQ(r.reason(),Native2kReason::SourceExpired);
+    EXPECT_FALSE(r.receive(first,time_at(250,1801)));
+
+    auto second=frame(2,200,1805);
+    second.expires_ns=second.source_ns+kFunctionalSceneLifetimeNs;
+    EXPECT_FALSE(r.receive(second,time_at(250,1803)));
+    EXPECT_EQ(r.reason(),Native2kReason::ReceiptExpired);
+    EXPECT_FALSE(r.receive(second,time_at(250,1802)));
+    EXPECT_EQ(r.reason(),Native2kReason::Clock);
+}
+TEST(Native2kFunctionalSimulation, OriginalIdentityAndDeadlineStillRequired) {
+    Native2kReceiver r(Native2kTiming::FunctionalSimulation);
+    ASSERT_TRUE(r.start_session({1,7,8,0,wall}));
+    auto f=frame();
+    EXPECT_FALSE(r.receive(f,time_at(60,60)));
+    EXPECT_EQ(r.reason(),Native2kReason::SourceExpired);
+    f.expires_ns=f.source_ns+kFunctionalSceneLifetimeNs;
+    ++f.wall_expires_ns;
+    EXPECT_FALSE(r.receive(f,time_at(61,61)));
+    EXPECT_EQ(r.reason(),Native2kReason::ReceiptExpired);
+    --f.wall_expires_ns;
+    ++f.camera_id;
+    EXPECT_FALSE(r.receive(f,time_at(62,62)));
+    EXPECT_EQ(r.reason(),Native2kReason::Identity);
+    --f.camera_id;
+    ASSERT_TRUE(r.receive(f,time_at(63,63)));
+    EXPECT_FALSE(r.receive(f,time_at(64,64)));
+    EXPECT_EQ(r.reason(),Native2kReason::Replay);
+}
 TEST_F(Native2kTest, RepeatedPollDoesNotRenewEitherClockOrTrackHistory) {
     ASSERT_TRUE(receiver.receive(frame(),time_at(50,60)));
     for(unsigned i=60;i<150;++i) {

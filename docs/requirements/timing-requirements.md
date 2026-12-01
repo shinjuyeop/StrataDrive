@@ -240,7 +240,7 @@ Synchronous 보호 이후의 fault 관측 시각은 검출 순간이 아니므�
 이는 명시한 SIL 설정/Host profile의 판정으로, command expiry/RunLease/20ms envelope/
 2ms opportunity/4ms watch를 늘리거나 다른 profile·차량 반응 시한을 일괄 변경하지 않는다.
 
-## M10 2K·10Hz Host SIL 연속 정지
+## M10 2K·10Hz Host SIL 연속 정지 (wall-clock)
 
 | 측정 구간 | 판정 |
 | --- | --- |
@@ -270,3 +270,15 @@ Host 연속 정지 시험의 카메라 노출은 준비 구간의 실제 프레�
 - 기본 RGB 결과와 2K same-world IPC의 송신 시각·상태 수신·추적 이력 단절은 기존 100ms다. 이 경로는 별도 월드 보행자 수용 건수에 포함하지 않는다. [RGB 결과 계약](../../interfaces/central/perception_frame.hpp) · [2K 수신기](../../central/perception/perception_2k_receiver.cpp) · [IPC 전송 나이](../../central/perception/perception_2k_ipc.cpp)
 - Python 기본 프레임과 과거 품질 후보는 원래 source 수명을 보존한다. 준비 probe에서 안정화된 호출의 100ms, 검출 제출 후 처리 목표와 10Hz 카메라의 100ms 주기는 서로 다른 측정이다. [기본 프레임](../../physical_ai/perception/contract.py) · [준비 단계](../../physical_ai/perception/preparation.py) · [ADR-0115](../archive/design-decisions.md#adr-0115-m10-rgb-객체-인지와-원천을-보존하는-host-경계)
 - BMS release dwell, 접촉기 확인 timeout, 조향·제동·구동의 수신 timeout 설정 상한, 진단 clock 복구 관측 창과 실행 감시 시작 오프셋에도 독립적인 100ms가 있다. [BMS](../../vecu/bms/bms_controller.hpp) · [전원](../../vecu/bms/power_controller.hpp) · [수신 설정 검사](../../vecu/brake/brake_actuator.cpp) · [clock 복구](../../central/diagnostics/clock_recovery.hpp) · [native 실행 감시](../../simulation/runtime/native_execution_watch.hpp)
+
+
+## M10 2K·10Hz simulation-time 기능 통합
+
+| 측정 구간 | 판정 |
+| --- | --- |
+| 영상과 물리 | 동기 CARLA와 10ms 물리. 같은 episode의 원본 영상 frame 및 acquisition timestamp를 실제 ActorSnapshot에 대조한다. 10 physics frame 간격의 실제 2560×1536 노출을 사용한다. |
+| 결과 → Controller | 등록 모델의 실제 추론 후 원본 노출 시각부터 simulation time 200ms 이내의 검출만 사용한다. 20ms마다 기존 NormalStop에 요청하며, 요청의 기한은 원본 만료와 60ms 수명 중 이른 시각이다. |
+| 정지와 전원 | 기존 50ms 요청 나이·80ms 최대 수명·CAN/Actual·8-role 권한을 적용한다. 정상 물리 정차, 60ms 확인, StopLease 인계, 원본 HV-off 및 Complete를 같은 조건의 두 실제 실행에서 독립 감사한다. |
+| 시간 분리 | 카메라 수신과 추론 완료의 실제 wall-clock 시각은 따로 기록한다. 동기 배리어에서 추론에 사용한 wall time은 simulation time 기한에 합산하지 않는다. 200ms wall-clock 장면 계약 및 미달 항목은 M12에 이관한다. |
+
+[기능 프로파일](../../profiles/m10-functional-stop-sim-v1.json) · [ADR-0128](../archive/design-decisions.md#adr-0128) · [기능 검증](../test-plan/evidence/m10_simulation_stop_v1/README.md)

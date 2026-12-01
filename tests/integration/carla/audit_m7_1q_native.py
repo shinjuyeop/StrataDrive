@@ -208,7 +208,10 @@ def audit(directory, model, corrupt=None, work_mode=False, corrupt_index=150):
                     check(int(out['exclusive_expiry_ns'])==min(*sources,drive['wheel_source'])+30000001,'protection original freshness limit')
                 elif out.get('normal_stop',False):
                     from m8_stop_wire import stop_selection
-                    check(report.get('speed_terminal') in ('normal-stop','stop-protection','normal-stop30') and normal>0 and not protecting,'explicit stop profile')
+                    known_stop = report.get('speed_terminal') in ('normal-stop','stop-protection','normal-stop30')
+                    simulation_stop = (report.get('speed_terminal')=='pedestrian-simulation' and
+                                       report.get('execution_profile')=='m10-functional-stop-sim-v1')
+                    check((known_stop or simulation_stop) and normal>0 and not protecting,'explicit stop profile')
                     stop_lease=stop_selection(proof,actuals,ns,stop_lease,stop_causal);stop_count+=1;last_hold_ns=ns
                     check(ns+10000000<int(out['exclusive_expiry_ns'])<=min(credit[2],stop_lease[3],stop_lease[2]+50000001),'stop exclusive authority')
                 else:check(stop_lease is None and all(x['state']==0 and x['origin']==0 for x in actuals) and values[2]==0,'bootstrap actual state')

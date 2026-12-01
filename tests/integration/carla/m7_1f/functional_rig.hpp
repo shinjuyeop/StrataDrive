@@ -5,6 +5,7 @@
 #include "pure_pursuit.hpp"
 #include "route_speed_profile.hpp"
 #include "normal_stop.hpp"
+#include "perception_2k_receiver.hpp"
 #include "diagnostics.hpp"
 #include "available_force_estimator.hpp"
 #include "speed_supervisor.hpp"
@@ -41,8 +42,12 @@ struct SupervisedSpeedAudit {
     std::optional<central::FeasibleReference> reference;
     std::optional<central::SupervisedSpeedFault> fault;
 };
-enum class SpeedTerminal { None, NormalStop, SpeedInputLoss, StopProtection, NormalStop30 };
+enum class SpeedTerminal { None, NormalStop, SpeedInputLoss, StopProtection, NormalStop30, PedestrianSimulation };
 enum class DiagnosticFault { Disabled, None, SpeedInputLoss, StopAckLoss, FrontCommandLoss, BrakingTimeout, FrontLinkFailure };
+struct SimulationStopRequest {
+    Time frame, source_ns, scene_expiry_ns, request_ns, expiry_ns;
+    std::uint32_t sequence;
+};
 struct Report {
     DiagnosticFault diagnostic_fault=DiagnosticFault::Disabled;
     std::uint64_t fault_omissions=0;
@@ -52,6 +57,8 @@ struct Report {
     Time trigger_ns=0,detection_ns=0,handoff_ns=0;
     central::NormalStopState stop_state=central::NormalStopState::NotInitialized;
     bool power_off=false;
+    std::optional<SimulationStopRequest> simulation_stop_request;
+    Time simulation_confirmation_ns=0;
     central::NormalStopConfig stop_configuration{};
     int stop_fault=0,speed_fault=0;
     std::optional<remote::OwnerPacket> power_status;
@@ -99,6 +106,10 @@ public:
     void request_profile(std::vector<RequestPhase> phases);
     // M8 fixed V1 0->10->0 km/h profile, simulation time only.
     void speed_profile(SpeedTerminal terminal=SpeedTerminal::None);
+    // Dedicated simulation-time camera fixture. Input can be staged only at
+    // a completed CARLA barrier by the authenticated tick owner.
+    void pedestrian_profile(Time wall_enable_ns);
+    void pedestrian_frame(central::Native2kFrame frame,Time barrier_frame,Time state_wall_ns);
     void route_profile(std::vector<central::RoutePoint> points,RouteProfile profile=RouteProfile::Curve30,bool antiwindup=false);
     // Opt-in runtime composition; fixed SIL road-load envelope must be supplied
     // explicitly. Uses live receiver BMS limits and original wheel acquisition.
@@ -139,6 +150,7 @@ private:
     bool export_actual_;
     const Time horizon_ms_;
     std::optional<m7_external::SolverWork> work_;
+    Time perception_wall_enable_=0;
     std::vector<RequestPhase> profile_;
     Time controller_phase_=14*ms;
     int omitted_=-1;bool stop_credit_=false,drop_actual_=false;

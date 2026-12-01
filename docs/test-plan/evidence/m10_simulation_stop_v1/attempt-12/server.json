@@ -1,0 +1,118 @@
+{
+  "status": "COMPLETE_ISOLATED_RUN",
+  "argv": [
+    "/d/shin/stratadrive-tools/UnrealEngine_4.26/Engine/Binaries/Linux/UE4Editor",
+    "/d/shin/stratadrive-tools/m7-source/carla-0.9.16/Unreal/CarlaUE4/CarlaUE4.uproject",
+    "/Game/Carla/Maps/Town03_Opt",
+    "-game",
+    "-FixedSeed",
+    "-RenderOffScreen",
+    "-nosound",
+    "-unattended",
+    "-nosplash",
+    "-carla-server",
+    "-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False",
+    "-ini:Engine:[CrashReportClient]:bAgreeToCrashUpload=False,[CrashReportClient]:bImplicitSend=False",
+    "-carla-rpc-port=2200",
+    "-quality-level=Low",
+    "-carla-settings=/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/CarlaSettings.ini",
+    "-StrataM7NativeProbe",
+    "-StrataM7V1Substeps320",
+    "-StrataM7SensorFrame5",
+    "-StrataM7SolverWork",
+    "-StrataM7HeldSteerSleep",
+    "-log",
+    "-stdout",
+    "-FullStdOutLogOutput"
+  ],
+  "started_utc": "2026-12-01T14:49:15.932485+00:00",
+  "startup_budget_seconds": 600,
+  "normal_driving_enabled": false,
+  "owner_key": "ephemeral child environment; value never recorded",
+  "executed_artifact_sha256": {
+    "/d/shin/StrataDrive/tests/integration/carla/m7_1o_run.py": "bbec6267dd789cfa13a8af118ce7a8d7bd945f5c04103c7233f34b533699d806",
+    "/d/shin/StrataDrive/tests/integration/carla/m7_1m_effort.py": "5e9d4db3eb16c94fbe923f216148fd81f729c846c304c0fe3ece27ac7143fe0a",
+    "/d/shin/stratadrive-tools/m7-source/m7-1m-fixture": "2ad36fdfab9c9230a70f1ec8b288faf0774dbcaa2f578f445c127ffb9db673f3",
+    "/d/shin/stratadrive-tools/UnrealEngine_4.26/Engine/Plugins/Runtime/PhysXVehicles/Binaries/Linux/libUE4Editor-PhysXVehicles.so": "f036d6c03ac51347d076e64dc827787f693685da5451cd552cde536227a6b3ce",
+    "/d/shin/stratadrive-tools/m7-source/carla-0.9.16/Unreal/CarlaUE4/Plugins/Carla/Binaries/Linux/libUE4Editor-Carla.so": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134",
+    "/d/shin/stratadrive-tools/m7-source/carla-0.9.16/Unreal/CarlaUE4/Plugins/Carla/Binaries/Linux/libUE4Editor-M7Native.so": "700d4ad024291d79e62c33de79b4cdc2f238c2a98dd18c644a12c9fb1959ba65",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_wheel_shadow": "260b1bfd96e121aa51ac8a4e9d3b6856c990b4f1d76c9ee1e8a5387cc04f5987",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_1q_probe.py": "d477f9be10ca35345d28f06d194ba0d903934e6fef3c00221d98aba70cfdfdc1",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_wall_carla_probe.py": "d91cd9ba7997d7cf991c437611ec151020018d7c6ef7c68b3e29960e7f21808f",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/audit_m7_1r_work.py": "a66c32f157218019e4856aecef1983e19eea2e2b3abf9a1d61d3f2e197949a81",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/audit_m7_1q_native.py": "3c4874427fa46f3a7560c97c556543a899d540fdd735b1419ea48771b4ec7d7b",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_1p_bridge.py": "b7ea563b44d0554b6cd5dae62c422b3852bb690d423ec498d339122e3d873e1d",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_1k_server_probe.py": "6bd28bf1002d84498f861aa0d33b8c2af1a07fce0ba97d395cd34dc60f8336d1",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_sensor_capture.py": "4ee7e29bc5beb210bca191b5e54e3ae4ddb91f3b5c3404cc87ded90831107383",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m8_route_contract.py": "edea95c45467224016b5524ea484cfde6613cbdddb431e04dd58a165e266a2c1",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m8_reference_feasibility.py": "7fef1233eda21ebc985a8357db5a6c7a1a294aa9a05209bfd4bb2b375fa2942e",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m8_stop_wire.py": "4cb9b6f1bee3e20e65e731f0ce49fcbe3da3b9a0ebd7f5cb3637e794a25681be",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m10-functional-stop-sim-v1.json": "224238006a25ac1aa3fbef974be3b9f63db9eb139ff7942f4ff923bd8dddf537",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m10_simulation_camera.py": "59370a31a8e6d97e5519cf7b261ed1bd7d19291f352637a498586d761deabadc"
+  },
+  "native_source_snapshots": {
+    "/d/shin/StrataDrive/build/m7-functional/tests/integration/carla/m7_1g/m7_wheel_shadow": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_wheel_shadow",
+    "/d/shin/StrataDrive/tests/integration/carla/m7_1q_probe.py": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_1q_probe.py",
+    "/d/shin/StrataDrive/tests/integration/carla/m7_wall_carla_probe.py": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_wall_carla_probe.py",
+    "/d/shin/StrataDrive/tests/integration/carla/audit_m7_1r_work.py": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/audit_m7_1r_work.py",
+    "/d/shin/StrataDrive/tests/integration/carla/audit_m7_1q_native.py": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/audit_m7_1q_native.py",
+    "/d/shin/StrataDrive/tests/integration/carla/m7_1p_bridge.py": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_1p_bridge.py",
+    "/d/shin/StrataDrive/tests/integration/carla/m7_1k_server_probe.py": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_1k_server_probe.py",
+    "/d/shin/StrataDrive/tests/integration/carla/m7_sensor_capture.py": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_sensor_capture.py",
+    "/d/shin/StrataDrive/tests/integration/carla/m8_route_contract.py": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m8_route_contract.py",
+    "/d/shin/StrataDrive/tests/integration/carla/m8_reference_feasibility.py": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m8_reference_feasibility.py",
+    "/d/shin/StrataDrive/tests/integration/carla/m8_stop_wire.py": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m8_stop_wire.py"
+  },
+  "pid": 2434908,
+  "world_readiness": {
+    "status": "READY_READ_ONLY",
+    "attempts": [
+      "time-out of 2000ms while waiting for the simulator, make sure the simulator is ready and connected to 127.0.0.1:2200"
+    ],
+    "episode": 135530755447505829,
+    "frame": 7,
+    "elapsed_seconds": 0.25344697665423155
+  },
+  "probe_argv": [
+    "/d/shin/StrataDrive/build/m10-perception/cuda-venv/bin/python",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_1q_probe.py",
+    "--native",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m7_wheel_shadow",
+    "--model",
+    "/d/shin/StrataDrive/tools/carla/m7_nodrive/virtual_ev_v1.json",
+    "--output",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/attempt-12",
+    "--fault",
+    "none",
+    "--ticks",
+    "900",
+    "--cameras",
+    "--solver-work",
+    "--m10-functional-camera",
+    "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/probe/m10-functional-stop-sim-v1.json",
+    "/d/shin/StrataDrive/build/m10-resolution-v2/models/dfine-960.onnx",
+    "/d/shin/StrataDrive/build/m10-resolution-v2/models.json",
+    "--simulation-continuous",
+    "--speed-loop"
+  ],
+  "probe_exit": 0,
+  "stop_requested": "SIGINT to owned process group after probe",
+  "stop_requested_monotonic_ns": 648282398513481,
+  "exit_observed_monotonic_ns": 648284466875780,
+  "server_exit": 130,
+  "elapsed_wall_seconds": 74.62200907594524,
+  "logs": {
+    "server.log": {
+      "path": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/server.log",
+      "sha256": "3bf1464bf1e72eb4852caa0b5b7e89e7c5133716aa683db3c1fc7cedb266908a"
+    },
+    "client.log": {
+      "path": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/client.log",
+      "sha256": "e199fab4148b374b76abc27b066839d6898b9c0cbccaf5da01099417de440530"
+    },
+    "readiness.log": {
+      "path": "/d/shin/StrataDrive/build/m10-functional-closeout/runtime-12/readiness.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

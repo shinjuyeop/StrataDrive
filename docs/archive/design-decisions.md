@@ -6465,3 +6465,14 @@ validation macro F1/이른 동점·epoch0 포함 선택을 실행 전에 source/
 20의 실제 수신 시각에서는 새 Power 확인이 첫 원본 만료 전에 도착했고, 새 확인을 반영할 관리 슬롯은 0.643ms 늦었다. 21은 공통 제어 위상 4ms, 같은 슬롯의 Vehicle Management, 그 3ms 뒤의 Power를 사용한다. 양쪽 Zone이 처리한 기존 명령에 2ms 넘게 남았고 현재 바퀴 관측으로 권한을 연장할 수 없을 때는 배분을 보류하며, 다음 서비스에서 원래 기한으로 재검사한다. 21에서 새 원본의 정상 제동을 첫 원본 만료 후 물리에 적용했다. 같은 설정의 22에서는 렌더러가 예정 슬롯에서 후속 장면을 쓰지 못해 다시 보호 정차했다. 정상 정차 완주와 반복 재현은 OPEN이다. [20 Power 확인](../test-plan/evidence/m10_stop_closeout_v1/trial-20/power-phase-replay.json) · [21 물리 인과](../test-plan/evidence/m10_stop_closeout_v1/trial-21/response.json) · [22 장면 시각](../test-plan/evidence/m10_stop_closeout_v1/trial-22/scene-gap.json)
 
 24~26은 준비 영상으로 첫 노출 슬롯을 고정하고, Vehicle Management와 배분의 10ms 슬롯을 맞추고, 렌더러 대기 중에 최신 원본을 미리 수신하는 순서로 시험했다. 적용 시 기존 메일박스 기한을 대조한다. 26의 새 Drive 허가 이후 Front 처리에 걸린 시간을 근거로 27에서 125µs 메시지 서비스 후보를 실측했다. 기존 ECU 주기와 기한으로 판정했다. 27은 후속 검출이 늦어 보호 정차했고 정상 정차 완주와 재현은 미달이다. [23~27 시간 계약과 실측](../test-plan/evidence/m10_stop_closeout_v1/README.md#렌더러-시작-위상과-10ms-배분-시각표)
+
+<a id="adr-0128"></a>
+
+### ADR-0128 — M10 기능 수용과 wall-clock 실시간 통합 분리
+
+- **결정** 2026-12-01, 프로젝트 책임자. Trial 27을 기록한 `67f31f59`를 기준으로 M10의 추가 wall-clock 최적화를 종료한다. M7(ADR-0065)과 같이 검증된 기능 범위를 독립 수용한다.
+- **기능** `m10-functional-stop-sim-v1`은 같은 CARLA 월드의 NoDrive 물리와 센서 영상을 원본 frame·timestamp로 결합한다. 2K·10Hz 영상의 실제 검출을 기존 typed 수신기와 20ms Controller에 입력한다. 200ms 장면 수명은 실제 simulation time에서 계산하며 원래 벽시계 수신·추론 시각도 기록한다. M8 NormalStop, RunLease, CAN/P05/Actual, 60ms 확인, StopLease/ACK, 전원 차단 조건을 적용한다. 같은 조건의 독립 실행 두 건과 원본 독립 감사가 수용 근거다.
+- **실시간** 기존 200ms wall-clock 프로파일, 100ms 검출 목표, Trial 01–27의 결과와 제한을 보존한다. 전체 정상 정차 및 반복 검증의 실시간 미달은 **Partial / OPEN**으로 M12 플랫폼 배포·실시간 통합에 이관한다. M10에서 GC·렌더러·복사·실행 위상·서비스 주기·모델 추가 변경이나 동일 시험 반복을 수행하지 않는다.
+- **전환** 6개 클래스 품질, 30초·5분 결과, Trial 21의 첫 원본 만료 이후 정상 제동, 입력 상실 시 보호 정차 및 같은 차량의 전역 INIT·재가입은 각각 기존 증거 범위에서 인정한다. M11의 metric fusion, localization, temporal planner와 fallback 작업은 M10의 실시간 종료를 선행 조건으로 두지 않는다.
+
+[기능 시험](../test-plan/evidence/m10_simulation_stop_v1/README.md) · [기존 실시간 시험](../test-plan/evidence/m10_stop_closeout_v1/README.md) · [로드맵](../roadmap.md)

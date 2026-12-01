@@ -8,8 +8,8 @@
 namespace stratadrive::central {
 namespace {
 constexpr auto max_ns=std::numeric_limits<std::uint64_t>::max();
-bool deadline(std::uint64_t source,std::uint64_t expiry) noexcept {
-    return source<=max_ns-kPerceptionLifetimeNs && expiry==source+kPerceptionLifetimeNs;
+bool deadline(std::uint64_t source,std::uint64_t expiry,std::uint64_t lifetime) noexcept {
+    return source<=max_ns-lifetime && expiry==source+lifetime;
 }
 bool valid_detection(const ImageDetection& d) noexcept {
     double threshold=2;
@@ -43,6 +43,9 @@ bool Native2kReceiver::reject(Native2kReason reason) noexcept {
     current_.reset(); tracks_={}; reason_=reason;
     return false;
 }
+bool Native2kReceiver::receipt_expired(Native2kNow now,const Native2kFrame& frame) const noexcept {
+    return timing_==Native2kTiming::Live && now.wall_ns>=frame.wall_expires_ns;
+}
 bool Native2kReceiver::observe(Native2kNow now) noexcept {
     if(!session_.epoch) return reject(Native2kReason::Session);
     if(clock_fault_ || now.source_ns<last_.source_ns || now.wall_ns<last_.wall_ns ||
@@ -52,7 +55,7 @@ bool Native2kReceiver::observe(Native2kNow now) noexcept {
         return reject(Native2kReason::Clock);
     }
     last_=now;
-    if(now.wall_ns-now.state_received_wall_ns>=kPerceptionLifetimeNs)
+    if(timing_==Native2kTiming::Live && now.wall_ns-now.state_received_wall_ns>=kPerceptionLifetimeNs)
         return reject(Native2kReason::StateStale);
     return true;
 }
@@ -65,18 +68,19 @@ bool Native2kReceiver::receive(const Native2kFrame& f,Native2kNow now) noexcept 
        f.height!=kNative2kHeight || f.count>kMaxDetections) return reject(Native2kReason::Invalid);
     for(std::size_t i=0;i<f.count;++i)
         if(!valid_detection(f.detections[i])) return reject(Native2kReason::Invalid);
+    const auto lifetime=timing_==Native2kTiming::Live ? kPerceptionLifetimeNs : kFunctionalSceneLifetimeNs;
     if(f.source_ns<session_.source_enable_ns || f.source_ns>now.source_ns ||
-       !deadline(f.source_ns,f.expires_ns) || now.source_ns>=f.expires_ns)
+       !deadline(f.source_ns,f.expires_ns,lifetime) || now.source_ns>=f.expires_ns)
         return reject(Native2kReason::SourceExpired);
     if(f.received_wall_ns<session_.wall_enable_ns || f.received_wall_ns>now.wall_ns ||
-       !deadline(f.received_wall_ns,f.wall_expires_ns) || now.wall_ns>=f.wall_expires_ns)
+       !deadline(f.received_wall_ns,f.wall_expires_ns,kPerceptionLifetimeNs) || receipt_expired(now,f))
         return reject(Native2kReason::ReceiptExpired);
     if(f.frame<=last_frame_ || (last_frame_ && (f.source_ns<=last_source_ || f.received_wall_ns<last_receipt_)))
         return reject(Native2kReason::Replay);
     // Even when the caller did not poll during a gap, expired histories cannot coast.
-    if(current_ && (now.source_ns>=current_->expires_ns || now.wall_ns>=current_->wall_expires_ns)) tracks_={};
-    if(last_frame_ && (f.source_ns-last_source_>kPerceptionLifetimeNs ||
-                      f.received_wall_ns-last_receipt_>kPerceptionLifetimeNs)) tracks_={};
+    if(current_ && (now.source_ns>=current_->expires_ns || receipt_expired(now,*current_))) tracks_={};
+    if(last_frame_ && (f.source_ns-last_source_>lifetime ||
+                      (timing_==Native2kTiming::Live && f.received_wall_ns-last_receipt_>kPerceptionLifetimeNs))) tracks_={};
     // Never wrap track identities in the same session.
     if(next_track_>max_ns-kMaxDetections) return reject(Native2kReason::Invalid);
     update_tracks(f);
@@ -90,7 +94,7 @@ void Native2kReceiver::unavailable(Native2kNow now) noexcept {
 const Native2kFrame* Native2kReceiver::snapshot(Native2kNow now) noexcept {
     if(!observe(now)) return nullptr;
     if(current_ && now.source_ns>=current_->expires_ns) reject(Native2kReason::SourceExpired);
-    if(current_ && now.wall_ns>=current_->wall_expires_ns) reject(Native2kReason::ReceiptExpired);
+    if(current_ && receipt_expired(now,*current_)) reject(Native2kReason::ReceiptExpired);
     return current_ ? &*current_ : nullptr;
 }
 void Native2kReceiver::update_tracks(const Native2kFrame& f) noexcept {

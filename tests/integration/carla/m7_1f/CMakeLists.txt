@@ -1,6 +1,6 @@
 add_library(m7_functional_fixture STATIC functional_rig.cpp)
 target_include_directories(m7_functional_fixture PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(m7_functional_fixture PUBLIC m4_async_runtime run_lease_issuer pure_pursuit available_force_estimator speed_supervisor)
+target_link_libraries(m7_functional_fixture PUBLIC m4_async_runtime run_lease_issuer pure_pursuit available_force_estimator speed_supervisor perception_2k_receiver)
 stratadrive_quality(m7_functional_fixture)
 add_executable(m7_functional_shadow shadow_main.cpp)
 target_link_libraries(m7_functional_shadow PRIVATE m7_functional_fixture)

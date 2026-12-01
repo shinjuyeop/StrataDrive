@@ -12,7 +12,9 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 통신 손실·오래된 입력·실행 지연에 대한 반응을 확인하는 데 초점을 둔다.
 요구사항부터 인터페이스, 시험, 실행 증거까지 연결해 검증 조건과 한계를 기록한다.
 
-**M10 Host SIL은 부분 완료다.** 2K·10Hz에서 첫 원본 장면 만료 14.255ms 뒤 새 장면에 연결된 정상 브레이크 압력 49kPa를 물리에 적용했다. 입력 만료 후 보호 정차와 같은 차량의 새 세션 재가입도 실측했다. 초기 영상 7장의 장면 제공→렌더러 사용 중앙값은 49.479ms에서 0.426ms로 줄었다. 인지 처리 목표는 100ms, 원본 장면 수명은 200ms다. 후속 검출이 늦어지는 경우가 남아 있어 정상 물리 정차·정차 확인·인계·HV-off·Complete까지 동일 조건으로 두 번 완주하는 기준은 OPEN이다. [마감 시험 보고서](docs/test-plan/evidence/m10_stop_closeout_v1/README.md#현재-판정) · [프로젝트 상태](docs/project-status.md)
+**M10 CLOSED — Simulation-time Functional Integration.** 같은 CARLA 월드의 실제 2K·10Hz 영상으로 보행자 정지 요청을 수용하고, 최초 영상 만료 이후 새 영상으로 정상 제동을 이어 갔다. 물리 정차·60ms 확인·정차 인계·HV-off·Complete를 같은 조건의 독립 실행 두 번에서 검증했다. [기능 시험](docs/test-plan/evidence/m10_simulation_stop_v1/README.md)
+
+**M10 Wall-clock Real-time Integration — Partial / OPEN, deferred to M12.** 200ms wall-clock 장면 프로파일과 기존 실측을 보존한다. 실시간 정상 정차 완주 및 반복 검증은 M12에서 수행한다. [기존 실시간 시험](docs/test-plan/evidence/m10_stop_closeout_v1/README.md#현재-판정) · [프로젝트 상태](docs/project-status.md)
 
 ## 아키텍처
 

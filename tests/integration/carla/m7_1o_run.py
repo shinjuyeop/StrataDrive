@@ -51,6 +51,7 @@ def main():
     p.add_argument("--propulsion-aware", action="store_true")
     p.add_argument("--route-startup-seconds","--startup-seconds",dest="route_startup_seconds",type=int,choices=(180,600),default=180)
     p.add_argument("--cameras", action="store_true")
+    p.add_argument("--m10-functional-camera", nargs=3, type=Path, metavar=("PROFILE", "MODEL", "MANIFEST"))
     p.add_argument("--record-video", action="store_true", help="save960x540 chase RGB frames for the fixed STOP30 nominal camera profile")
     p.add_argument("--live-view", action="store_true", help="show STOP30 chase camera in a local Tk window; requires DISPLAY and SDK tkinter")
     p.add_argument("--terminal-response", action="store_true")
@@ -101,11 +102,16 @@ def main():
         p.error("route requires its frozen tick count and simulation profile")
     if a.route_startup_seconds!=180 and not (a.route_profile or a.speed_loop):p.error("extended startup requires a route or speed simulation profile")
     if a.native_fault=="pose-stale" and not a.route_profile:p.error("pose fault requires route")
-    if a.speed_loop and not (a.simulation_continuous and not a.scenario and a.ticks==(6000 if a.supervised_recovery else 4000) and a.native_fault in ("none","snapshot","work-missing")):
+    if a.speed_loop and not (a.simulation_continuous and not a.scenario and a.ticks==(900 if a.m10_functional_camera else 6000 if a.supervised_recovery else 4000) and a.native_fault in ("none","snapshot","work-missing")):
         p.error("speed loop requires 4000-tick functional simulation profile without fixed requests")
     if a.simulation_continuous and not (a.native_actual and a.solver_work and (a.scenario or a.speed_loop or a.route_profile) and
                                        not a.wall_native and not a.compact_work and (a.native_fault=="none" or a.speed_loop or a.route_profile) and 150<=a.ticks<=(route_definition["ticks"] if route_definition else 6000)):
         p.error("continuous simulation requires explicit functional native/work/scenario; bounded frozen horizon")
+    if a.m10_functional_camera and not (
+        a.cameras and a.simulation_continuous and a.solver_work and a.speed_loop and
+        a.speed_terminal=="none" and a.native_fault=="none" and not a.supervised_speed and a.ticks==900
+    ):
+        p.error("M10 functional camera requires the bounded nominal native speed profile")
     if a.wall_native and not (a.native_actual and a.solver_work and a.compact_work and a.scenario):
         p.error("wall native requires explicit native/work/compact/scenario")
     if a.wall_native and a.native_fault not in ('none','wall-gap','protection'):
@@ -215,6 +221,14 @@ def main():
             shutil.copy2(path, dest)
             report["executed_artifact_sha256"][str(dest)] = sha(dest)
             report["native_source_snapshots"][str(path)] = str(dest)
+        if a.m10_functional_camera:
+            profile, model, manifest = (path.resolve(strict=True) for path in a.m10_functional_camera)
+            camera_source = Path(__file__).with_name("m10_simulation_camera.py")
+            for path in (profile, camera_source):
+                dest = snapshot / path.name
+                shutil.copy2(path, dest)
+                report["executed_artifact_sha256"][str(dest)] = sha(dest)
+            a.m10_functional_camera = (snapshot / profile.name, model, manifest)
         a.native_actual = snapshot/a.native_actual.name
         if a.route_profile:
             dest=snapshot/a.route_profile.name
@@ -359,6 +373,7 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
                 cmd += ["--solver-work"]
             if a.compact_work:
                 cmd += ["--compact-work"]
+        if a.m10_functional_camera:cmd += ["--m10-functional-camera", *map(str, a.m10_functional_camera)]
         if a.simulation_continuous:cmd += ["--simulation-continuous"]
         if a.speed_loop:cmd += ["--speed-loop"]
         if a.supervised_speed:cmd += ["--supervised-speed",a.supervised_speed]

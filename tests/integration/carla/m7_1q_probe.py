@@ -39,6 +39,7 @@ def main():
     p.add_argument('--compact-work', action='store_true')
     p.add_argument('--scenario', type=Path)
     p.add_argument('--cameras', action='store_true')
+    p.add_argument('--m10-functional-camera', nargs=3, type=Path)
     p.add_argument('--record-video', action='store_true')
     p.add_argument('--live-view', action='store_true')
     p.add_argument('--terminal-response', action='store_true')
@@ -81,7 +82,7 @@ def main():
     require(not route or (a.simulation_continuous and not a.speed_loop and not a.scenario and a.ticks==route["ticks"] and a.fault in ("none","snapshot","work-missing","pose-stale")), "route scope")
     require(a.fault!="pose-stale" or route is not None,"pose fault scope")
     require(150 <= a.ticks <= ((route["ticks"] if route else 6000) if a.simulation_continuous else 950), 'bounded functional horizon')
-    require(not a.speed_loop or (a.simulation_continuous and not a.scenario and a.ticks==(6000 if a.supervised_recovery else 4000) and a.fault in ('none','snapshot','work-missing')), 'speed loop scope')
+    require(not a.speed_loop or (a.simulation_continuous and not a.scenario and a.ticks==(900 if a.m10_functional_camera else 6000 if a.supervised_recovery else 4000) and a.fault in ('none','snapshot','work-missing')), 'speed loop scope')
     require(not a.simulation_continuous or (a.solver_work and (a.scenario or a.speed_loop or route) and not a.compact_work and (a.fault=='none' or a.speed_loop or route)),
             'continuous simulation requires original work/scenario and streaming raw trace')
     require(not a.compact_work or (a.solver_work and a.fault!='client-loss'), 'compact journal requires surviving owner and work')
@@ -90,10 +91,23 @@ def main():
     require(a.fault not in ('protection','perception-disconnect') or (a.solver_work and a.ticks==400), 'protection case requires 400 settled intervals')
     require(a.fault!='wall-gap' or a.solver_work, 'wall gap requires observed work')
     require(not a.terminal_response or a.fault=='wall-gap', 'terminal response requires wall gap')
+    simulation_camera_profile = None
+    if a.m10_functional_camera:
+        require(a.solver_work and a.speed_loop and a.cameras and a.simulation_continuous and
+                a.speed_terminal=='none' and a.fault=='none' and not a.supervised_speed, "functional camera scope")
+        simulation_camera_profile = json.loads(a.m10_functional_camera[0].read_text())
+        require(simulation_camera_profile['id']=='m10-functional-stop-sim-v1' and
+                simulation_camera_profile['ticks']==a.ticks and simulation_camera_profile['physics_ms']==10 and
+                simulation_camera_profile['camera_hz']==10 and simulation_camera_profile['scene_lifetime_ms']==200,
+                "functional camera profile")
     a.output.mkdir(parents=True, exist_ok=False)
     report = dict(status='FAIL', normal_driving_enabled=False, interval_work_valid=False,
                   mode='native eight-role functional Actual connection', fault=a.fault, cases=[])
     report['execution_profile']=(route['schema'] if stop30 or route['schema'].startswith('m8-reference-') else 'm8-route-v1') if route else ('m8-speed-v1' if a.speed_loop else 'm7-simulation-time-v1')
+    if simulation_camera_profile:
+        report['execution_profile']=simulation_camera_profile['id']
+        report['camera_profile']=simulation_camera_profile
+        a.speed_terminal='pedestrian-simulation'
     if a.supervised_speed:
         report['base_execution_profile']=report['execution_profile']
         report['execution_profile']='m10-native-supervised-recovery-v1' if a.supervised_recovery else 'm10-native-supervised-speed-v1'
@@ -120,13 +134,14 @@ def main():
     link_sender = link_receiver = None
     world = original = actor = process = stderr = collector = collector_stderr = None
     diagnostic_count=0
-    capture = Capture(a.output,a.fault=='rgb-drop',1201 if a.simulation_continuous else 256,a.record_video,a.live_view) if a.cameras else None
+    capture = Capture(a.output,a.fault=='rgb-drop',1201 if a.simulation_continuous else 256,a.record_video,a.live_view) if a.cameras and not simulation_camera_profile else None
+    perception = None
     visual = None
     bound = False
     session, run = '0', ''
     key = os.environ['STRATADRIVE_M7_OWNER_KEY']
     history = {}
-    count = normal = empty = 0
+    count = normal = empty = stopped = 0
     work_sum = [0.,0.,0.,0.]
     ineligible = []
     settlements = 0
@@ -186,6 +201,11 @@ def main():
             visual=CompletedSceneSample(world,actor,carla,a.output,a.parked_low_beams)
         if route:world.tick()  # unbound initialization: obtain original actor snapshot before bind
         if capture: capture.attach(world,actor,carla)
+        if simulation_camera_profile:
+            from m10_simulation_camera import SimulationCamera
+            perception = SimulationCamera(
+                simulation_camera_profile, *a.m10_functional_camera[1:], a.output, world.get_snapshot().frame)
+            perception.attach(world, actor, spawn, carla)
         model_hash = hashlib.sha256(a.model.read_bytes()).hexdigest()
         if a.speed_loop or route:
             model=json.loads(a.model.read_text())
@@ -206,6 +226,7 @@ def main():
         case('native_binding', binding['ok'] and binding['effort_profile'] == 'virtual-ev-v1-native-functional' and
              binding['model_sha256'] == model_hash and binding['application'] == '42' and binding['physics']['inputs_zero'])
         frame, end = int(binding['frame']), binding['simulation_seconds']
+        if perception: case('camera_created_before_exclusive_bind', perception.binding_frame==frame)
         ph = binding['physics']
         case('vehicle320_profile', ph['vehicle_substeps_low'] == ph['vehicle_substeps_high'] == 320)
         snapshot, delivery = aligned_snapshot(world.get_snapshot, frame)
@@ -222,7 +243,7 @@ def main():
             link_args = ['--perception-link-probe', f'{link_receiver.fileno()}:{world.id}']
         process = subprocess.Popen([str(a.native.resolve()), '--native-solver-work' if a.solver_work else '--native-actual-export','1','42','7',str(actor.id)]+(['--scenario',str(a.scenario)] if a.scenario else [])+
                                    (['--sim-horizon-ms',str(route['ticks']*10 if route else 60000)] if a.simulation_continuous else [])+
-                                   (['--speed-profile',{'none':'v1','normal-stop':'v1-stop','input-loss':'v1-input-loss','stop-protection':'v1-stop-protection'}[a.speed_terminal]] if a.speed_loop else [])+
+                                   (['--speed-profile',{'none':'v1','normal-stop':'v1-stop','input-loss':'v1-input-loss','stop-protection':'v1-stop-protection','pedestrian-simulation':f'm10-pedestrian:{perception.wall_enable}' if perception else ''}[a.speed_terminal]] if a.speed_loop else [])+
                                    (['--route',str(native_route)] if route else [])+
                                    (['--supervised-speed',a.supervised_speed] if a.supervised_speed else [])+
                                    (['--diagnostic-fault',a.diagnostic_fault] if a.diagnostic_fault is not None else [])+
@@ -256,6 +277,7 @@ def main():
                 else:
                     getter = world.get_snapshot
                 snapshot, delivery = aligned_snapshot(getter, frame)
+                state_received_wall = time.monotonic_ns() if perception else 0
                 record['snapshot_delivery'] = delivery
                 state=snapshot.find(actor.id)
                 require(state is not None or i==0,'missing actor state after first physics tick')
@@ -313,6 +335,12 @@ def main():
                     pose_line=f"POSE {actor.id} 42 {frame} {sent_source} {pose['x_m']:.17g} {pose['y_m']:.17g} {pose['yaw_rad']:.17g}"
                     record['pose_input']=pose_line
                     process.stdin.write(pose_line+'\n')
+                if perception:
+                    if state is not None:
+                        camera = perception.observe(snapshot, state_received_wall, state)
+                        if camera is not None:
+                            record['camera_input'] = camera
+                            process.stdin.write(camera['native_input']+'\n')
                 process.stdin.write(line+'\n');process.stdin.flush()
                 require(bool(select.select([process.stdout],[],[],10)[0]), 'native reply timeout')
                 native = json.loads(process.stdout.readline())
@@ -508,6 +536,7 @@ def main():
                     require(abs(w['set_drive_nm']-(applied['torque_nm']/2 if j>=2 else 0)) <= 1e-5, 'Actual drive mapping')
                     require(abs(w['set_friction_nm']-applied['pressure_pa']*.001/4) <= 1e-5, 'Actual brake mapping')
                 count += 1;normal += applied['normal'];empty += applied['empty_init']
+                if perception: stopped += applied.get('normal_stop', False)
                 previous_snapshot = snapshot
                 frame, end, ph = int(receipt['frame']), receipt['simulation_end_seconds'], receipt['physics']
                 if i == 150:
@@ -523,7 +552,12 @@ def main():
                 if a.compact_work:deferred_records.append(record)
                 else:raw.write(json.dumps(record,separators=(',',':'))+'\n');raw.flush()
         if a.fault == 'none':
-            case('native_closed_loop_complete', count == a.ticks and normal>300 and empty==(7 if a.supervised_recovery else 4))
+            # Legacy driving scenarios have at least 300 normal intervals.
+            # This fixture may complete early and then exclusively hold stop.
+            nominal_coverage = normal > 0 and stopped > 0 if perception else normal > 300
+            case('native_closed_loop_complete', count == a.ticks and nominal_coverage and
+                 empty==(7 if a.supervised_recovery else 4))
+            if perception: report['normal_hold_intervals'] = stopped
             if a.solver_work: case('all_receipts_settled_once',settlements==count)
             if not a.simulation_continuous:
                 case('forward_motion_observed', ph['body_forward_velocity_m_s']>0, final_m_s=ph['body_forward_velocity_m_s'])
@@ -538,7 +572,7 @@ def main():
                     case('diagnostic_protection_selected',terminal['detection_ns']>=terminal['trigger_ns']>0 and native['admission']['protection'])
                     report['diagnostic_fault']=a.diagnostic_fault
                     report['physical_stopped_at_end']=all(w['solver_omega_rad_s']==0 for w in ph['wheels']) and abs(ph['body_forward_velocity_m_s'])<=.001
-                elif a.speed_terminal in ('normal-stop','normal-stop30'):
+                elif a.speed_terminal in ('normal-stop','normal-stop30','pedestrian-simulation'):
                     case('normal_stop_complete_hv_off',terminal['stop_state']==5 and terminal['stop_fault']==0 and terminal['power_off'] and native['admission']['normal_stop'])
                 elif a.speed_terminal=='stop-protection':
                     case('stop_hold_protection',native['stop_handoff_ns']>terminal['trigger_ns']>0 and terminal['detection_ns']==native['stop_handoff_ns']+100000000 and native['admission']['protection'] and not terminal['power_off'])
@@ -639,6 +673,7 @@ def main():
                     case('rebound_ego_destroyed',closed['ok'] and not closed['registry_actor_present'])
                     bound,actor=False,None
             if capture: capture.destroy()
+            if perception: perception.close()
             if process:
                 if native_stopped:process.send_signal(signal.SIGCONT)
                 process.stdin.close()
@@ -655,6 +690,7 @@ def main():
                 world.apply_settings(original)
                 report['restored_settings'] = {k:getattr(world.get_settings(),k) for k in FIELDS}
                 case('restored_settings_actors', report['original_settings']==report['restored_settings'] and not list(world.get_actors().filter('vehicle.*')))
+                if perception: case('camera_and_walker_destroyed', not list(world.get_actors().filter('sensor.camera.*')) and not list(world.get_actors().filter('walker.*')))
         except Exception:
             report['cleanup_error'] = traceback.format_exc();report['status']='FAIL'
             if process and process.poll() is None:

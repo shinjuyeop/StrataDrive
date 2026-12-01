@@ -1,4 +1,5 @@
 #include "functional_rig.hpp"
+#include <charconv>
 #include "native_admission.hpp"
 #include "perception_2k_ipc.hpp"
 #include "wall_execution_watch.hpp"
@@ -103,7 +104,7 @@ int main(int argc,char** argv) {
         FunctionalRig rig({run,static_cast<std::uint32_t>(app),static_cast<std::uint32_t>(plant)},static_cast<std::uint32_t>(actor),
             solver_work?PlantMode::ExternalSolverWork:(external?PlantMode::ExternalWheelZoh:PlantMode::StationaryFixture),exporting,horizon);
         std::unique_ptr<stratadrive::central::PerceptionIpcShadow> perception_link;
-        bool scenario_loaded=false,sampled_actual=false,diagnostic_selected=false;
+        bool scenario_loaded=false,sampled_actual=false,diagnostic_selected=false,simulation_perception=false;
         for(int arg=6;arg<argc;arg+=2) {
             if(std::string(argv[arg])=="--sim-horizon-ms")continue;
             if(horizon_set && std::string(argv[arg])!="--scenario" && std::string(argv[arg])!="--speed-profile" && std::string(argv[arg])!="--route" && std::string(argv[arg])!="--diagnostic-fault" && std::string(argv[arg])!="--admission-profile" && std::string(argv[arg])!="--supervised-speed")throw std::runtime_error("simulation horizon excludes wall policy");
@@ -156,6 +157,15 @@ int main(int argc,char** argv) {
             }
             if(std::string(argv[arg])=="--speed-profile") {
                 const std::string v=argv[arg+1];
+                if(horizon_set && v.rfind("m10-pedestrian:",0)==0) {
+                    std::size_t used=0;
+                    const auto value=v.substr(std::string("m10-pedestrian:").size());
+                    const auto start=std::stoull(value,&used);
+                    if(used!=value.size())throw std::runtime_error("simulation camera wall clock");
+                    rig.pedestrian_profile(start);
+                    simulation_perception=true;
+                    continue;
+                }
                 if(!horizon_set || (v!="v1" && v!="v1-stop" && v!="v1-input-loss" && v!="v1-stop-protection"))throw std::runtime_error("invalid speed profile");
                 rig.speed_profile(v=="v1-stop"?SpeedTerminal::NormalStop:v=="v1-input-loss"?SpeedTerminal::SpeedInputLoss:v=="v1-stop-protection"?SpeedTerminal::StopProtection:SpeedTerminal::None);continue;
             }
@@ -290,6 +300,35 @@ int main(int argc,char** argv) {
                 if(!solver_work || !previous_admission.normal)throw std::runtime_error("protection request context");
                 rig.request_protection();continue;
             }
+            if(line.rfind("CAMERA ",0)==0) {
+                stratadrive::central::Native2kFrame camera{};
+                Time barrier=0,state_wall=0;
+                std::string op,hash,extra;
+                std::istringstream input(line);
+                if(!simulation_perception || !previous_wheel ||
+                   !(input>>op>>barrier>>state_wall>>camera.epoch>>camera.source_clock>>camera.wall_clock>>
+                     camera.frame>>camera.source_ns>>camera.expires_ns>>camera.received_wall_ns>>
+                     camera.wall_expires_ns>>camera.camera_id>>camera.calibration_revision>>camera.width>>
+                     camera.height>>hash>>camera.count) ||
+                   camera.count>camera.detections.size() || hash.size()!=2*camera.model_hash.size())
+                    throw std::runtime_error("invalid simulation camera packet");
+                for(std::size_t i=0;i<camera.model_hash.size();++i) {
+                    unsigned value=0;
+                    const auto* begin=hash.data()+2*i;
+                    const auto result=std::from_chars(begin,begin+2,value,16);
+                    if(result.ec!=std::errc{} || result.ptr!=begin+2)throw std::runtime_error("invalid camera model digest");
+                    camera.model_hash[i]=static_cast<std::uint8_t>(value);
+                }
+                for(std::size_t i=0;i<camera.count;++i) {
+                    auto& box=camera.detections[i];
+                    if(!(input>>box.class_id>>box.score>>box.x1>>box.y1>>box.x2>>box.y2))
+                        throw std::runtime_error("invalid camera detection");
+                }
+                if(input>>extra)throw std::runtime_error("extra camera fields");
+                camera.valid=true;
+                rig.pedestrian_frame(camera,barrier,state_wall);
+                continue;
+            }
             if(line.rfind("POSE ",0)==0) {
                 stratadrive::central::RoutePose pose{};std::uint32_t actor_id;std::string op,extra;std::istringstream input(line);
                 if(!(input>>op>>actor_id>>pose.epoch>>pose.sequence>>pose.source_ns>>pose.x_m>>pose.y_m>>pose.yaw_rad) || (input>>extra))throw std::runtime_error("invalid POSE");
@@ -333,6 +372,15 @@ int main(int argc,char** argv) {
             std::cout<<",\"regen_oldest_ns\":";
             if(r.regen_oldest)std::cout<<*r.regen_oldest;else std::cout<<"null";
             if(r.terminal_mode==SpeedTerminal::StopProtection || r.terminal_mode==SpeedTerminal::NormalStop30)std::cout<<",\"stop_handoff_ns\":"<<r.handoff_ns;
+            if(simulation_perception) {
+                std::cout<<",\"stop_handoff_ns\":"<<r.handoff_ns<<",\"stop_confirmation_ns\":"<<r.simulation_confirmation_ns;
+                if(r.simulation_stop_request) {
+                    const auto& q=*r.simulation_stop_request;
+                    std::cout<<",\"simulation_stop_request\":{\"frame\":"<<q.frame<<",\"source_ns\":"<<q.source_ns
+                        <<",\"scene_expiry_ns\":"<<q.scene_expiry_ns<<",\"request_ns\":"<<q.request_ns
+                        <<",\"expiry_ns\":"<<q.expiry_ns<<",\"sequence\":"<<q.sequence<<'}';
+                }
+            }
             if(r.terminal_mode==SpeedTerminal::NormalStop30) {
                 const auto& c=r.stop_configuration;
                 std::cout<<",\"stop_configuration\":{\"id\":\"normal-stop30-a1-t10-v1\",\"deceleration_mps2\":"<<c.deceleration_mps2<<",\"braking_timeout_ns\":"<<c.braking_timeout_ns<<",\"confirmation_ns\":"<<c.confirmation_ns<<",\"shutdown_timeout_ns\":"<<c.shutdown_timeout_ns<<'}';
@@ -398,7 +446,11 @@ int main(int argc,char** argv) {
                 std::cout<<",\"native_export\":{\"observed_ns\":\""<<e.observed<<"\",\"enable_ns\":\""<<e.enable
                     <<"\",\"normal\":"<<(e.normal?"true":"false")<<",\"actual\":";packets(e.actual);
                 std::cout<<",\"commands\":";packets(e.commands);
-                if(r.terminal_mode==SpeedTerminal::NormalStop || r.terminal_mode==SpeedTerminal::StopProtection || r.terminal_mode==SpeedTerminal::NormalStop30) {std::cout<<",\"stop_requests\":";packets(e.stop_requests);std::cout<<",\"stop_results\":";packets(e.stop_results);}
+                if(simulation_perception || r.terminal_mode==SpeedTerminal::NormalStop ||
+                   r.terminal_mode==SpeedTerminal::StopProtection || r.terminal_mode==SpeedTerminal::NormalStop30) {
+                    std::cout<<",\"stop_requests\":";packets(e.stop_requests);
+                    std::cout<<",\"stop_results\":";packets(e.stop_results);
+                }
                 std::cout<<",\"release\":";packets(e.release);
                 std::cout<<",\"credit\":";packets(e.credit);
                 std::cout<<",\"permission\":";packet(e.permission);

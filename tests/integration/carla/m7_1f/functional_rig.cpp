@@ -108,6 +108,20 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::optional<WitnessedPedestrian> pedestrian;
     std::optional<WallStopAdmission> admitted_stop,retired_stop;
     bool continuous_stop=false;
+    struct SimulationPerception {
+        struct PendingImage {
+            central::Native2kFrame frame;
+            Time barrier_frame,available_ns,state_wall_ns;
+        };
+        explicit SimulationPerception(Time enable) : wall_enable(enable) {}
+        central::Native2kReceiver receiver{central::Native2kTiming::FunctionalSimulation};
+        const Time wall_enable;
+        Time state_wall=0;
+        std::optional<PendingImage> pending;
+        std::optional<SimulationStopRequest> request;
+        std::deque<std::pair<Time,Time>> sources;
+    };
+    std::unique_ptr<SimulationPerception> perception;
     std::optional<WallStopReleasePhases> stop_release_phases;
     Time first_armed_ns=0,current_state_ns=0;
     std::optional<WitnessedPedestrian> active_scene;
@@ -228,7 +242,12 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     }
     Time now_ns() noexcept override {return clock.now_ns();}
     bool quiesce_central() noexcept override {gates[7].close();core.request_protection(now_ns());port.protect();return true;}
-    bool commit_central(central::CoordinatorSession s) noexcept override {return core.start_session(s) && (!speed_enabled || (supervised_speed?supervised_speed->start_session(s.epoch,domain,s.enable_ns):speed_request.start_session(s.epoch,s.enable_ns))) && (!pursuit || pursuit->start_session(s.epoch,s.enable_ns));}
+    bool commit_central(central::CoordinatorSession s) noexcept override {
+        return core.start_session(s) &&
+            (!speed_enabled || (supervised_speed?supervised_speed->start_session(s.epoch,domain,s.enable_ns):speed_request.start_session(s.epoch,s.enable_ns))) &&
+            (!pursuit || pursuit->start_session(s.epoch,s.enable_ns)) &&
+            (!perception || perception->receiver.start_session({s.epoch,domain,1,s.enable_ns,perception->wall_enable}));
+    }
     void protect_central() noexcept override {gates[7].close();core.request_protection(now_ns());port.protect();}
     bool send(const session::Control& c) noexcept override {
         const auto i=static_cast<unsigned>(c.role);
@@ -450,6 +469,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         }
         if(protection_since)return;
         const bool controller_due=now>=next_controller;
+        if(perception)release_simulation_perception(now,controller_due);
         if(controller_due && wheel && (pedestrian || active_scene)) {
             const bool renewing=continuous_stop && admitted_stop.has_value();
             const auto& candidate=renewing ? active_scene : pedestrian;
@@ -480,7 +500,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 }
             }
         }
-        if(controller_due && speed_origin && now-speed_origin>=(terminal_mode==SpeedTerminal::NormalStop30?35000:15000)*ms && terminal_mode!=SpeedTerminal::None) {
+        if(controller_due && speed_origin && now-speed_origin>=(terminal_mode==SpeedTerminal::NormalStop30?35000:15000)*ms && terminal_mode!=SpeedTerminal::None && terminal_mode!=SpeedTerminal::PedestrianSimulation) {
             if(!trigger_ns){trigger_ns=now;if(diagnostic_fault==DiagnosticFault::FrontLinkFailure)zones[0].work.close();}
             if((terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && diagnostic_fault!=DiagnosticFault::SpeedInputLoss && diagnostic_fault!=DiagnosticFault::FrontCommandLoss && diagnostic_fault!=DiagnosticFault::FrontLinkFailure)
                 require(core.receive_stop({{scope.application,stop_seq++,now,now+60*ms},0},now)==central::CoordinatorReceive::Accepted,"normal stop request rejected");
@@ -551,10 +571,40 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         const bool due=now>=next_management;
         if(due)next_management=wall_mode?next_management+((now-next_management)/(10*ms)+1)*(10*ms):next_management+10*ms;
         core.tick(port.feedback(),now,due);
-        if((terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && !handoff_ns && core.decision().stop.state==central::NormalStopState::PowerDown)handoff_ns=now;
+        if((terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30 || perception) && !handoff_ns && core.decision().stop.state==central::NormalStopState::PowerDown)handoff_ns=now;
         if(wall_mode && core.decision().fault!=central::CoordinatorFault::None)select_wall_protection(now,"native control protection");
         else if(diagnostic_session && trigger_ns && core.decision().fault!=central::CoordinatorFault::None)select_diagnostic_protection(now);
         else require(core.decision().fault==central::CoordinatorFault::None,"native control protection");
+    }
+    void release_simulation_perception(Time now,bool controller_due) {
+        auto& p=*perception;
+        if(p.pending && p.pending->available_ns<=now) {
+            const auto input=*p.pending;
+            p.pending.reset();
+            if(input.frame.source_ns>=p.receiver.session().source_enable_ns) {
+                p.state_wall=input.state_wall_ns;
+                if(!p.receiver.receive(input.frame,{now,WallExecutionWatch::now(),p.state_wall}))
+                    throw std::runtime_error("simulation perception reception rejected: "+
+                                             std::to_string(static_cast<int>(p.receiver.reason())));
+            }
+        }
+        if(!controller_due || !p.state_wall || !wheel)return;
+        const auto* scene=p.receiver.snapshot({now,WallExecutionWatch::now(),p.state_wall});
+        if(!scene) {
+            if(trigger_ns)core.request_protection(now);
+            return;
+        }
+        if(!trigger_ns) {
+            const bool person=std::any_of(scene->detections.begin(),scene->detections.begin()+scene->count,
+                                          [](const auto& detection){return detection.class_id==0;});
+            if(!person || (wheel->omega[2]+wheel->omega[3])/2<=1.5 ||
+               !core.decision().normal_armed || core.decision().stopping)return;
+        }
+        const auto expiry=std::min(now+60*ms,scene->expires_ns);
+        if(core.receive_stop({{scope.application,stop_seq,now,expiry},0},now)==central::CoordinatorReceive::Accepted) {
+            if(!trigger_ns)trigger_ns=now;
+            p.request=SimulationStopRequest{scene->frame,scene->source_ns,scene->expires_ns,now,expiry,stop_seq++};
+        }
     }
     void begin_rejoin(std::uint32_t application,Time now) {
         scope.application=application;
@@ -605,6 +655,11 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         r.speed_fault=static_cast<int>(supervised_speed?supervised_speed->controller().fault():speed_request.fault());r.stop_state=core.decision().stop.state;r.stop_fault=static_cast<int>(core.decision().stop.fault);r.power_off=core.decision().management.power_off_confirmed;
         r.propulsion_antiwindup=antiwindup;r.saturation_used=saturation_used;r.braking_saturation_used=braking_saturation_used;r.speed_selection=speed_selection;
         r.allocation_selection=core.decision().allocation.propulsion_selection;
+        if(perception) {
+            r.simulation_stop_request=perception->request;
+            const auto& phase=core.normal_stop().phase_observations()[1];
+            if(phase)r.simulation_confirmation_ns=phase->observed_ns;
+        }
         r.speed_control=speed_audit;r.lateral_control=lateral_audit;r.now=observed;r.release_mask=release_mask;r.armed=core.decision().normal_armed;
         if(pursuit && speed_audit)r.route_reference=RouteReferenceAudit{
             route_speed.requested_mps(speed_audit->target_mps),
@@ -689,7 +744,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 if((message->local_state!=can::ActuatorLocalState::Normal && message->local_state!=can::ActuatorLocalState::Degraded) || message->origin!=can::ActuatorOrigin::NormalPath)e.normal=false;
             };
             capture(0,feedback.front.steering_actual);capture(1,feedback.front.brake_actual);capture(2,feedback.rear.drive_actual);
-            if((continuous_stop || terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && core.decision().stop.state>=central::NormalStopState::HandoffPending && !protection_since) {
+            if((continuous_stop || perception || terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && core.decision().stop.state>=central::NormalStopState::HandoffPending && !protection_since) {
                 for(unsigned i=0;i<3;++i) {
                     const auto q=command_capture[i].find([](const transport::LeafRequest& q){return q.operation==transport::LeafOperation::Stop;});
                     if(!q)continue;
@@ -753,10 +808,22 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
         const bool initial=!native_;
         require(plant_mode_==PlantMode::ExternalSolverWork ? (initial?!work_:bool(work_)) : !work_,"missing/unexpected solver work");
         if(!native_){native_=std::make_unique<Native>(scope_,now,plant_mode_,export_actual_,false,0,horizon_ms_,10000000,30000000,speed_profile_,route_,route_profile_,antiwindup_,road_load_);
+            if(perception_wall_enable_)
+                native_->perception=std::make_unique<Native::SimulationPerception>(perception_wall_enable_);
             if(diagnostic_fault_!=DiagnosticFault::Disabled || road_load_)
                 native_->enable_diagnostics(diagnostic_fault_==DiagnosticFault::Disabled?DiagnosticFault::None:diagnostic_fault_);
         }
         native_->terminal_mode=terminal_mode_;native_->omit_force=omit_force_;
+        if(native_->perception) {
+            auto& p=*native_->perception;
+            if(p.pending && !p.pending->available_ns) {
+                require(p.pending->barrier_frame==o.frame,"image delivered at a different CARLA barrier");
+                p.pending->available_ns=now;
+            }
+            // Retain the exact original physics frames of the camera's source window.
+            p.sources.emplace_back(o.frame,now);
+            if(p.sources.size()>20)p.sources.pop_front();
+        }
         if(pose_) {
             require(native_->pending_poses.size()<2,"pose pending overflow");
             native_->pending_poses.push_back(*pose_);pose_.reset();
@@ -812,6 +879,22 @@ void FunctionalRig::request_profile(std::vector<RequestPhase> phases) {
         previous=p.end_ms;
     }
     profile_=std::move(phases);
+}
+void FunctionalRig::pedestrian_profile(Time wall_enable_ns) {
+    require(!perception_wall_enable_ && wall_enable_ns && horizon_ms_==60000,"bounded simulation camera profile");
+    speed_profile();
+    perception_wall_enable_=wall_enable_ns;
+    terminal_mode_=SpeedTerminal::PedestrianSimulation;
+}
+void FunctionalRig::pedestrian_frame(central::Native2kFrame frame,Time barrier_frame,Time state_wall_ns) {
+    require(native_ && native_->perception && !clock_.failed(),"simulation camera scope");
+    auto& p=*native_->perception;
+    require(!p.pending && !p.sources.empty() && barrier_frame==p.sources.back().first+1,
+            "simulation camera boundary");
+    const auto source=std::find(p.sources.begin(),p.sources.end(),std::pair{frame.frame,frame.source_ns});
+    require(source!=p.sources.end() && state_wall_ns>=p.wall_enable,"image not bound to observed CARLA physics");
+    // The next WHEEL supplies the actual barrier time before any job reads the image.
+    p.pending=Native::SimulationPerception::PendingImage{frame,barrier_frame,0,state_wall_ns};
 }
 void FunctionalRig::speed_profile(SpeedTerminal terminal) {
     require(terminal==SpeedTerminal::None || terminal==SpeedTerminal::NormalStop || terminal==SpeedTerminal::SpeedInputLoss || terminal==SpeedTerminal::StopProtection,"unknown terminal profile");

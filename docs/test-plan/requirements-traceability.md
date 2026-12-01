@@ -249,7 +249,7 @@ TC-PER-085–087/C-M10-PER-81–83은 [2K 수신·보호 계약](../interfaces/p
 원래 두100ms 기한·state liveness·identity·bounded image tracking,902개 보존 consumer 조회
 (899개 C++ 재생+3개 state 초기화 전 unavailable),25개 semantic/5개 parser 변조를 확인한다.
 9개 논리 SIL 조건은 관측 전용 실행 동등성·보호·원본 Actual·복원만으로 재허가하지 않음·새 INIT 복구를 포함한다.
-이는 새 live CARLA 제어·품질·wall 성능·Jetson 수용이 아니며 M10은 계속 OPEN이다.
+이 구성요소 시험에는 실제 CARLA 제어 수용, 새 품질 평가, wall 성능, Jetson 배포가 포함되지 않는다.
 
 M10 follow-up: [remediation V4–V8](evidence/m10_remediation_v1/README.md) retains
 five failed prospective experiments and423 new raw images (exclusions9774).
@@ -279,4 +279,6 @@ Live raw NVMe recording and post-run lossless archive compression have separate
 capacity/identity proofs. Shared runtime identities are restored. Jetson remains
 deployment-aware planning only, with no board optimization or Target claim.
 
-TC-PER-116 / C-M10-PER-111은 2K·10Hz Host에서 같은 영상의 중복 조회, 새로운 원본의 장면 기한, 20ms 제어 요청, 원래 CAN/Actual과 물리적 정차를 추적한다. 정상 제동의 물리 적용은 확인했다. 원본 만료를 넘긴 권한 갱신, 정상 정차·정차 인계·HV-off·Complete와 반복 검증은 미달이다. [현재 판정](evidence/m10_stop_closeout_v1/README.md#현재-판정)
+TC-PER-116 / C-M10-PER-111은 2K·10Hz Host wall-clock의 200ms 원본 장면, 20ms 제어 및 CAN/Actual 물리 반응을 추적한다. Trial 21은 첫 원본 만료 14.255ms 뒤 새 장면의 정상 제동을 확인했다. 정상 정차·인계·HV-off·Complete와 동일 조건 재현은 미달이며 M12 플랫폼 배포·실시간 통합으로 이관한다. [Trial 01–27](evidence/m10_stop_closeout_v1/README.md#현재-판정)
+
+TC-PER-117 / C-M10-PER-112는 같은 CARLA 월드의 실제 2K·10Hz 영상과 원본 물리 시각, 기존 인지 수신·정지 요청·제어 권한, 최초 영상 만료 이후 새 원본의 정상 제동, 물리 정차·60ms 확인·StopLease/ACK·HV-off/Complete를 두 차례 실제 simulation-time 실행에서 확인했다. 독립 감사 2/2 통과. [기능 시험과 판정](evidence/m10_simulation_stop_v1/README.md) · [ADR-0128](../archive/design-decisions.md#adr-0128)
