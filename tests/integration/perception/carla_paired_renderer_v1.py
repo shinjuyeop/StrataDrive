@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import select
 import socket
 import sys
 import threading
@@ -358,8 +359,13 @@ def main(a):
                 grid_wake_ns = first_scene_probe_ns = scene_probes = 0
             if period and take_started<next_tick:
                 if continuous_grid:
-                    time.sleep((next_tick-take_started)/1e9)
-                    grid_wake_ns = time.monotonic_ns()
+                    readable, _, _ = select.select([sock], [], [], (next_tick-take_started)/1e9)
+                    woke = time.monotonic_ns()
+                    if readable:
+                        consumer.stage_latest(woke)
+                        if consumer.closed:break
+                    if woke>=next_tick:
+                        grid_wake_ns = woke
                 else:
                     time.sleep(.001)
                     drain()
@@ -368,7 +374,16 @@ def main(a):
                 if not scene_probes:
                     first_scene_probe_ns = take_started
                 scene_probes += 1
-            scene=consumer.take(take_started)
+            if continuous_grid:
+                staged=consumer.stage_latest(take_started)
+                if staged is not None and staged.acquired_begin_ns<next_tick-period and take_started<next_tick+1_000_000:
+                    # A newly scheduled export may be arriving this poll. Keep
+                    # the previous immutable candidate while checking once more.
+                    time.sleep((next_tick+1_000_000-take_started)/1e9)
+                    continue
+                scene=consumer.consume_staged(time.monotonic_ns())
+            else:
+                scene=consumer.take(take_started)
             if consumer.closed:break
             if scene is None:
                 time.sleep(.001)
@@ -442,13 +457,13 @@ def main(a):
                                            previous_tick_complete_ns=previous_tick_complete,
                                            association_ready_ns=association_ready_ns, grid_wake_ns=grid_wake_ns,
                                            first_scene_probe_ns=first_scene_probe_ns, scene_probes=scene_probes)
-            consumer.release()
             if continuous_grid:
                 # Live callbacks and tick registration dispatch verified images.
                 # The scene wait path can run independently of their shared lock.
                 previous_tick_complete=time.monotonic_ns()
                 grid_wake_ns = first_scene_probe_ns = scene_probes = 0
             else:
+                consumer.release()
                 drain()
         else:raise TimeoutError('paired renderer finite horizon')
         drain();report['status']='EXECUTED_REQUIRES_AUDIT'
@@ -501,6 +516,7 @@ def main(a):
             try:report['quiescent_cleanup']=verify_hold(world,held)
             except Exception:report['cleanup_errors'].append(traceback.format_exc())
         report['consumer']=dict(received=consumer.received,expired=consumer.expired)
+        if continuous_grid:report['consumer']['staged_replaced']=consumer.staged_replaced
         os.close(a.server_pidfd)
         if report['cleanup_errors'] and report['status']=='EXECUTED_REQUIRES_AUDIT':report['status']='FAIL'
         (a.output/'result.json').write_text(json.dumps(report,indent=2)+'\n')

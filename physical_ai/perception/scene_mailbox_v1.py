@@ -197,6 +197,25 @@ class SceneConsumer(_Endpoint):
             raise ValueError('scene handover requires a higher registered epoch')
         self.next_binding=replace(binding,epoch=next_epoch) if next_epoch is not None else None
         self.active=None;self.received=self.expired=0;self._last=None;self._ack=0
+        self._staged=None;self.staged_replaced=0
+
+    def stage_latest(self,now):
+        """Acknowledge receipt and keep one validated immutable snapshot for a later tick."""
+        snapshot=self.take(now)
+        if snapshot is not None:
+            if self._staged is not None:self.staged_replaced+=1
+            self._staged=snapshot
+            self.release()
+        return self._staged
+
+    def consume_staged(self,now):
+        self._check(now)
+        snapshot=self._staged
+        self._staged=None
+        if snapshot is not None and not snapshot.fresh(now):
+            self.expired+=1
+            return None
+        return snapshot
 
     def take(self,now):
         self._check(now)
@@ -255,5 +274,5 @@ class SceneConsumer(_Endpoint):
         self._send_ack()
 
     def close(self):
-        self.active=None;self._ack=0
+        self.active=None;self._ack=0;self._staged=None
         super().close()

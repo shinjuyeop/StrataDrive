@@ -64,6 +64,32 @@ class SceneMailboxTests(unittest.TestCase):
         publisher.pump(value.acquired_begin_ns+100_000_000)
         self.assertEqual(publisher.inflight,0)
 
+    def test_staging_acknowledges_receipt_and_uses_only_the_newest_snapshot(self):
+        publisher,consumer=self.pair()
+        one,two=sample(1),sample(2)
+        self.assertTrue(publisher.offer(one,one.acquired_end_ns))
+        self.assertEqual(consumer.stage_latest(one.acquired_end_ns),one)
+        self.assertTrue(publisher.offer(two,two.acquired_end_ns))
+        self.assertEqual(consumer.stage_latest(two.acquired_end_ns),two)
+        self.assertEqual(consumer.staged_replaced,1)
+        self.assertEqual(consumer.consume_staged(two.acquired_end_ns),two)
+        self.assertIsNone(consumer.consume_staged(two.acquired_end_ns))
+
+    def test_staged_snapshot_keeps_original_deadline_and_disconnect(self):
+        publisher,consumer=self.pair()
+        one,two=sample(1),sample(2)
+        publisher.offer(one,one.acquired_end_ns)
+        consumer.stage_latest(one.acquired_end_ns)
+        self.assertIsNone(consumer.consume_staged(one.acquired_begin_ns+100_000_000))
+        self.assertEqual(consumer.expired,1)
+
+        publisher,consumer=self.pair()
+        publisher.offer(two,two.acquired_end_ns)
+        consumer.stage_latest(two.acquired_end_ns)
+        publisher.close()
+        self.assertIsNone(consumer.stage_latest(two.acquired_end_ns))
+        self.assertIsNone(consumer.consume_staged(two.acquired_end_ns))
+
     def test_stale_inflight_and_pending_are_dropped_after_pause(self):
         publisher,consumer=self.pair();one,two=sample(1),sample(2)
         publisher.offer(one,one.acquired_end_ns);publisher.offer(two,two.acquired_end_ns)
