@@ -1,0 +1,9 @@
+{
+  "status": "FAIL",
+  "error": "Traceback (most recent call last):\n  File \"/d/shin/StrataDrive/tests/integration/perception/run_carla_paired_v1.py\", line 450, in main\n    if client.returncode:raise RuntimeError('paired physical client failed; original failure retained')\nRuntimeError: paired physical client failed; original failure retained\n",
+  "client": "FAIL",
+  "client_error": "Traceback (most recent call last):\n  File \"/d/shin/StrataDrive/tests/integration/perception/carla_control_shadow_v1.py\", line 238, in main\n    if status['latched']:raise RuntimeError('server latch '+status.get('latched_reason',status['reason']))\nRuntimeError: server latch native_ingress_actual_receiver\n",
+  "receipts": 3540,
+  "freeze_sha256": "df8af2ec028b32f3364d3af2afc2c8d3ff4944e5e51dc04217d6c97ddae80849",
+  "source_commit": "355d6933"
+}

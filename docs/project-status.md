@@ -32,6 +32,8 @@ M10의 2K·10Hz Host SIL 전용 프로파일은 인지 처리 목표 100ms와 �
 
 08의 공통 20Hz 시각표는 실제 연속 취득 간격 p95를 06의 109.93ms에서 100.21ms로 줄였다. 같은 차량이 0.534m/s·0.297m에서 검증된 보행자를 수용하고 정지 요청을 네 번 발행했다. 새 장면은 이전 원본 만료 1.164ms 전에 수신됐고, 다음 20ms 제어 예정 시각은 만료 11.830ms 뒤였다. 기존 Drive 허가가 만료돼 보호 제동으로 정차했다. 정상 제동 Actual·정차 인계·Complete는 미달이다. 07의 최초 Rear Zone 정상 구동 명령 만료는 별도로 기록했다. [장면과 제어 갱신 실측](test-plan/evidence/m10_stop_closeout_v1/README.md#장면-조회콜백-동시-개선)
 
+12는 0.531m/s·변위 0.294m에서 보행자를 받아들이고 정상 정지 요청 후 76.825ms에 실제 압력 50kPa와 토크 290Nm를 확인했다. 두 번째 장면으로도 요청했지만 기존 Drive 허가가 만료돼 보호 제동으로 정차했다. 13에서는 새 장면을 이전 만료 7.682ms 전에 수용하고 Vehicle Management를 그 1ms 뒤에 실행했다. 기존 BMS 전원 요청 확인의 기한이 새 Drive 허가를 제한했다. 두 실행 모두 30초 물리 6,000구간에서 감시 누락·지연 및 적용 중 권한 만료가 0건이었다. 정상 정차·인계·HV-off·Complete와 동일 조건 완주 2회는 미달이다. [12의 정상 제동](test-plan/evidence/m10_stop_closeout_v1/trial-12/response.json) · [13의 BMS 확인과 Drive 허가](test-plan/evidence/m10_stop_closeout_v1/trial-13/renewal.json) · [최신 판정](test-plan/evidence/m10_stop_closeout_v1/README.md#현재-판정)
+
 ### 이전 100ms 구성과 품질·동시 실행 기록
 
 2560×1536·10Hz 목표 Host SIL에서 같은 차량의 주행 제어기가 보행자 정지 요청을 두 세션에서 수용했다. 05 시험의 취득 후 수용 확인 시각은 91.938ms와 96.413ms였다. 첫 입력이 만료돼 정지한 뒤 같은 actor·물리 세대에서 8개 ACK로 새 전역 INIT를 마쳤고, 정상 구동 토크 135Nm와 속도 0.0508m/s를 기록한 뒤 새 보행자 결과를 수용했다. 두 정지는 보호 제동으로 확인했다. 두 세션 모두 원본 기한 안에 해당 정상 정지 명령에서 유래한 물리 Actual은 0건이었다. 30초 물리 6,000구간과 native 서비스 60,004회를 정확히 재생했다. [양쪽 세션의 수용과 반응](test-plan/evidence/m10_witnessed_stop_v1/trial-05/response.json) · [등록 조건과 실패 이력](test-plan/evidence/m10_witnessed_stop_v1/README.md)

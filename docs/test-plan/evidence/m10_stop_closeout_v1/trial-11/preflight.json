@@ -1,0 +1,18 @@
+{
+  "status": "FAIL",
+  "started_utc": "2026-12-01T08:59:52.945217+00:00",
+  "requested_intervals": 6000,
+  "free_bytes": {
+    "/d": 74274099200,
+    "/tmp": 10452815872,
+    "/tmp/stratadrive-m10-quality-shadow-closeout-11": 10452815872
+  },
+  "error": "Traceback (most recent call last):\n  File \"/d/shin/StrataDrive/tests/integration/perception/run_carla_paired_v1.py\", line 66, in main\n    if free<budget:raise ValueError('insufficient paired evidence space: '+path)\nValueError: insufficient paired evidence space: /tmp/stratadrive-m10-quality-shadow-closeout-11\n",
+  "scope": "Preflight only. CARLA processes were not started for the physical trial.",
+  "source_commit": "4ec97400",
+  "readback": {
+    "cap": "100",
+    "restored": 13947,
+    "staged_mutable_reset": 1
+  }
+}

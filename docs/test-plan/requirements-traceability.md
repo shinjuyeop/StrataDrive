@@ -279,4 +279,4 @@ Live raw NVMe recording and post-run lossless archive compression have separate
 capacity/identity proofs. Shared runtime identities are restored. Jetson remains
 deployment-aware planning only, with no board optimization or Target claim.
 
-TC-PER-116 / C-M10-PER-111은 2K·10Hz Host에서 같은 영상의 중복 조회, 새로운 원본의 장면 기한, 20ms 제어 요청, 원래 CAN/Actual과 물리적 정차를 추적한다. 각 수용·미달 항목은 [M10 마감 시험](evidence/m10_stop_closeout_v1/README.md)에 기록한다.
+TC-PER-116 / C-M10-PER-111은 2K·10Hz Host에서 같은 영상의 중복 조회, 새로운 원본의 장면 기한, 20ms 제어 요청, 원래 CAN/Actual과 물리적 정차를 추적한다. 정상 제동의 물리 적용은 확인했다. 원본 만료를 넘긴 권한 갱신, 정상 정차·정차 인계·HV-off·Complete와 반복 검증은 미달이다. [현재 판정](evidence/m10_stop_closeout_v1/README.md#현재-판정)

@@ -1,0 +1,106 @@
+{
+  "physical": {
+    "42": {
+      "samples": 348,
+      "normal_samples": 50,
+      "max_forward_speed_during_normal_m_s": 0.012507188320159911,
+      "max_displacement_during_normal_m": 0.010665410362467539,
+      "actor": "86",
+      "generation": "1"
+    },
+    "43": {
+      "samples": 3192,
+      "normal_samples": 149,
+      "max_forward_speed_during_normal_m_s": 0.18143795013427735,
+      "max_displacement_during_normal_m": 0.03646927071971998,
+      "actor": "86",
+      "generation": "1"
+    }
+  },
+  "executed_controller_phases_ns": 5000000,
+  "controller_service_after_scheduled_ns": {
+    "count": 130,
+    "min": 81988,
+    "max": 102311
+  },
+  "first_rejected_ingress": {
+    "previous": {
+      "now_ns": 626303795640271,
+      "native_observed_ns": 626303795591567,
+      "actual": [
+        {
+          "seq": 1592,
+          "source": 626303795082209,
+          "counter": 56
+        },
+        {
+          "seq": 1592,
+          "source": 626303795082209,
+          "counter": 56
+        },
+        {
+          "seq": 1592,
+          "source": 626303795082209,
+          "counter": 56
+        }
+      ]
+    },
+    "rejected": {
+      "now_ns": 626303879284926,
+      "native_observed_ns": 626303879082176,
+      "actual": [
+        {
+          "seq": 1600,
+          "source": 626303875083801,
+          "counter": 64
+        },
+        {
+          "seq": 1600,
+          "source": 626303875083801,
+          "counter": 64
+        },
+        {
+          "seq": 1600,
+          "source": 626303875083801,
+          "counter": 64
+        }
+      ]
+    },
+    "ingress_gap_ms": 83.644655,
+    "carla_reason": "native_ingress_actual_receiver"
+  },
+  "selected_renderer_frames": {
+    "47": {
+      "export": {
+        "frame": 824,
+        "source_ns": 1931475434,
+        "acquired_begin_ns": 626286988421317,
+        "acquired_end_ns": 626287000625553,
+        "offered_wall_ns": 626287003352968,
+        "offered": true,
+        "witness": "sent"
+      },
+      "renderer_target_ns": 626287004000000,
+      "took_scene_ns": 626287004317466,
+      "callback_ns": 626287038694565,
+      "submit_ns": 626287045691294,
+      "completed_ns": 626287086606579
+    },
+    "49": {
+      "export": {
+        "frame": 844,
+        "source_ns": 2031475432,
+        "acquired_begin_ns": 626287088228315,
+        "acquired_end_ns": 626287100688655,
+        "offered_wall_ns": 626287103779571,
+        "offered": true,
+        "witness": "sent"
+      },
+      "renderer_target_ns": 626287104000000,
+      "took_scene_ns": 626287104303294,
+      "callback_ns": 626287140043472,
+      "submit_ns": 626287146877014,
+      "completed_ns": 626287191598190
+    }
+  }
+}
