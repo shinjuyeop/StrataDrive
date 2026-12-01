@@ -11,7 +11,7 @@
 
 | 단계 | 산출물 |
 | --- | --- |
-| M10 | 2K·10Hz 실검출에서 연속 정상 정지·정차와 상실 시 보호·재가입까지의 Host SIL 기능 판정. [마감 시험](test-plan/evidence/m10_stop_closeout_v1/README.md) |
+| M10 | 2K·10Hz Host SIL에서 첫 원본 만료 후 새 장면의 정상 제동과 입력 상실 시 보호·재가입을 확인했다. 정상 물리 정차·인계·HV-off·Complete 완주와 동일 조건 재현은 OPEN이다. [마감 시험](test-plan/evidence/m10_stop_closeout_v1/README.md) |
 | M11 | Metric world model/localization·temporal learned planner, Safety Supervisor·유효 classical fallback, 인식/판단 한계 검토 |
 | M12 | Thor 또는 Orin NX에 각각 독립 배포·동일 Reference 비교 후 profile별 최적화·재검증 |
 | M13 | 전체 SIL/V&V·회귀·추적성 검토와 검증된 범위·제약 공개 |

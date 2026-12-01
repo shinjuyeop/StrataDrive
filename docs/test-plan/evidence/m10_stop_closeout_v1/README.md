@@ -145,12 +145,12 @@ epoch 42의 프레임 47→49에서 연속 원본 취득은 99.81ms였으나 다
 
 | 항목 | 결과 |
 | --- | --- |
-| A 정상 정지 | **부분 완료.** 12·14에서 각 조건의 실제 2K·10Hz 보행자 요청에 연결된 물리 압력 상승과 토크 감소를 확인했다. 둘 다 230ms 이내 최초 응답 조건을 통과했다. 정상 물리 정차·60ms 정차 확인·정차 인계·HV-off·Complete의 동일 조건 완주 2회는 미달이다. |
-| B 연속 요청 | **부분 완료.** 12·13에서 첫 원본 만료 전에 두 번째 원본을 수용했다. 12는 Vehicle Management 시점, 13은 기존 BMS 전원 요청 확인의 만료가 후속 Drive 권한의 한계였다. 14는 두 번째 원본이 만료 전에 도착했으나 그 앞 차량 제어 슬롯을 놓쳤다. 18에서는 접근 중 바퀴 관측에 묶인 Drive 명령이 먼저 만료됐다. 첫 원본 만료를 넘긴 정상 제동은 0회다. |
+| A 정상 정지 | **부분 완료.** 12·14·20·21에서 각각 실제 2K·10Hz 보행자 요청에 연결된 물리 압력 상승과 토크 감소를 230ms 안에 확인했다. 정상 물리 정차·60ms 정차 확인·정차 인계·HV-off·Complete의 동일 조건 완주 2회는 미달이다. [21 정상 제동](trial-21/response.json) |
+| B 연속 요청 | **확인.** 21에서 검증한 세 원본 영상으로 요청 13건을 발행했다. 첫 원본 만료 14.255ms 뒤 두 번째 원본에 연결된 49kPa 정상 제동을 물리에 적용했다. 이후 네 번째 영상은 제때 수용하지 못해 보호 정차했다. [21 갱신과 최종 공백](trial-21/final-window.json) |
 | C 입력 상실 시 보호 | **확인.** 기존 명시적 채널 단절과 후속 장면 수명 만료에서 원래 보호·정차 경로를 확인했다. [채널 단절](../m10_source_witness_v1/source-loss/protection.json) · [원본 만료](trial-09/response.json) |
 | D 복구·재가입 | **확인.** 01에서 같은 차량의 새 전역 INIT·8 ACK·정상 구동·새 보행자 정지 수용을 확인했다. 09에서도 공급 만료 이후 같은 actor·물리 세대의 재가입과 정상 구동을 확인했다. [01의 복구 원본](trial-01/recovery.json) · [09의 새 세션](trial-09/native-rejoin.json) |
 
-200ms 안에 새 장면을 제어기에 수용하고 새 전원 요청에 대한 BMS 확인과 허가·명령 전달을 마쳐야 한다. 다음 검증에서는 30ms 바퀴 관측 기한 안에 새 Drive Actual을 배분에 반영할 수 있는지도 함께 확인한다. M11의 metric world model·localization·temporal planner와 M12의 Jetson 최적화는 [로드맵](../../../roadmap.md)에 있다.
+정상 정차 확인과 인계가 끝날 때까지 후속 장면·바퀴 관측을 각 기한 안에 공급해야 한다. 21의 마지막 공백에서는 새 검출이 기존 장면의 만료 뒤에 완료됐다. 새 결과의 도착과 Power·Drive 갱신이 모두 기한을 충족한 상태에서 A의 전체 물리 경로를 두 번 재현한다. M11의 metric world model·localization·temporal planner와 M12의 Jetson 최적화는 [로드맵](../../../roadmap.md)에 있다.
 
 ## 카메라 콜백과 권한 갱신 여유
 
@@ -192,3 +192,21 @@ Central에서 낸 Drive 허가 210건 모두를 기한 안의 Drive Leaf 처리 
 검출 299건 모두 제출→완료 100ms 이내였고 p95는 41.674ms였다. 취득→완료 p95는 92.719ms, 직전 취득→다음 native 수신 p95는 196.222ms였다. 장면 쌍 298개 중 12개가 200ms 이상이었다. 실제 차량 제어 105주기 중 98주기에 장면 증명과 기한이 유효했다. 완료 검출 299건을 일반 배치로 재실행해 실측 박스·점수와 모두 일치함을 확인했다. 보관본에서 영상 303장의 원래 BGRA·RGB 해시를 대조했다. [단계별 시간](trial-18/stages.json) · [장면 시각표](trial-18/schedule.json) · [제어 주기](trial-18/releases.json) · [동일 원본 재실행](trial-18/box-replay.json) · [원본 보관](trial-18/archive.json)
 
 해당 소스로 CTest 147개, 별도 바퀴·인지 경계 48개, Python 54개가 통과했다. 일부 CTest와 경계 검사는 겹친다. 250µs는 30초 Host 시험 후보로 유지한다. 이 실측에서 첫 원본 만료를 넘긴 정상 제동, 정상 정차·60ms 정차 확인·정차 인계·HV-off·Complete 및 동일 조건 두 번의 완주는 미달이다. [CTest](regression/quarter-ctest.txt) · [경계 검사](regression/quarter-wheels.txt) · [Python](regression/quarter-python.txt) · [환경 복원](trial-18/readback.json)
+
+## 새 바퀴 관측과 Power 확인을 기다리는 배분
+
+18의 실제 native 서비스와 바퀴 관측을 재생했다. Drive를 관리 슬롯 1ms 앞에 배치하고 Actual 전달에 두 서비스 구간을 남기는 가정에서, 마지막 배분의 바퀴 관측 나이는 21.078→2.637ms였다. 실제 19에서는 예정한 시각에 Drive를 실행했다. 정상 물리 구간 129개 중 49개에 앞선 CARLA 대기가 `native_command_interval_or_causal`로 끝났고, 정상 취득 간격이 12ms를 넘은 경우는 35개였다. 상황 중 Drive의 HV 원천은 29.842ms, 그 의존 관측은 50.240ms가 되어 `LocalInputsUnavailable`로 보호에 들어갔다. 6,000구간을 기록했고 정상 정지 요청은 0건이었다. 독립 물리 감사도 HV 의존 기한 초과를 찾아 이 실행을 탈락시켰다. [19 시험](trial-19/run.json) · [Drive 위상 재생](trial-19/drive-phase-replay.json) · [HV와 CARLA 대기 원본](trial-19/hv-expiry.json) · [물리 감사](trial-19/physical.json)
+
+20은 Steering·Brake·Drive의 기존 10ms 시각표를 사용하고, 직전 명령이 확인됐으며 2ms 넘게 남아 있는 경우에만 새 바퀴 관측을 기다리는 옵션을 적용했다. 현재 관측으로 기존 명령보다 오래 유효한 명령을 만들 수 있는 경우에는 바로 배분을 시도한다. 18의 원본에서 더 새 바퀴 관측이 든 Actual은 기존 명령 만료 5.701ms 전에 도착한 것으로 대조됐다. 20에서는 보류 조건이 발생하지 않았다. 제어 회귀는 보류 중 기한, 새 Actual에 따른 재개, 남은 2ms에서 기다림 종료를 검사했다. [18 시각 재생](trial-20/wheel-wait-replay.json) · [20 실행 시 배분 기록](trial-20/wheel-waits.json) · [CTest](regression/wheel-wait-ctest.txt) · [경계 검사](regression/wheel-wait-wheels.txt) · [Python](regression/wheel-wait-python.txt)
+
+20에서 차체 0.525m/s·변위 0.288m·뒷바퀴 평균 1.506rad/s로 주행 중 검증된 보행자를 수용했다. 6개 정상 정지 요청 중 마지막은 새로 취득한 프레임 73을 사용했다. 첫 요청 75.412ms 뒤 연결된 물리 Actual은 압력 49kPa와 토크 290.2Nm이었다. 물리 6,000구간·감시 150,920슬롯에서 누락·지연·적용 중 권한 만료가 0건이었다. 기존 장면 만료 뒤 정상 제동 적용·정차 인계·Complete는 미달이다. [정지 요청 원문](trial-20/native-stop-requests.csv) · [정상 제동 인과](trial-20/response.json) · [물리 감사](trial-20/physical.json)
+
+새 프레임의 첫 요청은 이전 장면 만료 9.272ms 전에 수용됐다. 새 Power 확인은 6.017ms 전에 Central에 도착했다. 새 요청과 같은 서비스에서 발행한 Drive 허가는 직전 Power 확인에 묶여 이전 장면과 같은 시각에 만료됐다. 새 확인을 반영할 다음 관리 슬롯은 예정 시각부터 이미 0.643ms 늦었다. Drive는 기존 허가 만료 224.574µs 뒤 보호를 선택했다. 20의 수신 시각을 고정한 재생에서는 공통 제어 위상을 8→4ms로 옮기면 후속 관리 슬롯을 이전 원본 만료 3.357ms 전에 둘 수 있었다. 이 값은 실제 권한 전파와 물리 응답을 포함하지 않는다. [두 번째 장면과 원래 기한](trial-20/renewal.json) · [원래 Power 확인과 위상 재생](trial-20/power-phase-replay.json) · [검출 재생](trial-20/box-replay.json) · [원본 보관](trial-20/archive.json)
+
+### 21의 첫 장면 만료 이후 정상 제동
+
+21은 공통 단조 시계의 20ms 차량 제어 위상을 4ms로 지정했다. Vehicle Management는 같은 슬롯, Power는 3ms 뒤의 기존 10ms 시각표를 사용했다. 0.532m/s·변위 0.296m·뒷바퀴 평균 1.525rad/s로 주행 중 프레임 72를 수용하고 프레임 74와 76으로 갱신했다. 총 13건의 정상 정지 요청을 기록했다. 프레임 74에서 나온 명령이 첫 요청 후 69.822ms, 프레임 72 만료 후 14.255ms에 물리에 적용됐다. 연결된 Actual 압력은 49kPa, 구동 토크는 290.3Nm였다. 이 결과로 **B의 최초 원본 만료 후 새 권한에 의한 정상 제동을 확인했다.** [21 실행 인자](trial-21/case.json) · [요청 원문](trial-21/native-stop-requests.csv) · [정상 제동 인과](trial-21/response.json)
+
+후속 프레임 78은 프레임 76의 만료보다 검출 완료가 0.223ms, native 수신이 4.347ms 늦었다. 취득→콜백은 프레임 76의 51.864ms에서 78의 63.012ms로 늘었다. 이 사이 마지막 Drive 명령은 프레임 76의 원본 기한보다 먼저 만료됐고, 그 명령 만료 222.847µs 뒤 보호가 선택됐다. 보호 선택 147.944ms 뒤 0Nm·1MPa를, 883.840ms 뒤 물리 정지를 확인했다. [최종 명령·영상·시각](trial-21/final-window.json) · [보호 응답](trial-21/response.json)
+
+물리 6,000구간과 감시 150,890슬롯의 누락·지연·물리 적용 중 권한 만료는 0건이다. 실제 차량 제어 121주기 중 109주기에서 두 검증과 원본 기한이 유효했다. 제출→완료 p95는 40.983ms였고 299건 중 298건이 100ms 이내였다. 299건의 검출은 같은 입력을 일반 배치로 실행한 박스·점수와 모두 일치했다. **A의 정상 물리 정차·60ms 확인·정차 인계·HV-off·Complete와 동일 조건 두 번의 완주는 OPEN이다.** [물리 및 감시](trial-21/physical.json) · [실제 제어](trial-21/releases.json) · [구간별 시간](trial-21/stages.json) · [검출 재생](trial-21/box-replay.json) · [보관 해시](trial-21/archive.json) · [환경 복원](trial-21/readback.json)
