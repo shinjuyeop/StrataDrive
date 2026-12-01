@@ -10,7 +10,7 @@ from quality_latency_cuda import GpuBuffers, checked, cu
 
 
 class BatchEngine(GpuBuffers):
-    def __init__(self, engine_path, library, outputs):
+    def __init__(self, engine_path, library, outputs, use_graph=False):
         super().__init__()
         self.logger = trt.Logger(trt.Logger.ERROR)
         self.runtime = trt.Runtime(self.logger)
@@ -20,6 +20,9 @@ class BatchEngine(GpuBuffers):
         self.ctx = self.engine.create_execution_context()
         self.buffers = {}
         self.host = {}
+        self.use_graph = use_graph
+        self.graph_inputs = None
+        self.graph = None
         try:
             self.stream = checked(cu.cudaStreamCreate())
             self.callback(lambda: checked(cu.cudaStreamDestroy(self.stream)))
@@ -59,9 +62,7 @@ class BatchEngine(GpuBuffers):
             self.close()
             raise
 
-    def infer(self, crops, windows):
-        if len(windows) != 6:
-            raise ValueError("six fixed windows required")
+    def enqueue(self, crops, windows):
         for i, (_, rect, flip) in enumerate(windows):
             x, y, r, b = rect
             ptr = self.buffers["images"] + i * self.stride
@@ -89,6 +90,32 @@ class BatchEngine(GpuBuffers):
                     self.stream,
                 )
             )
+
+    def infer(self, crops, windows):
+        if len(windows) != 6:
+            raise ValueError("six fixed windows required")
+        if not self.use_graph:
+            self.enqueue(crops, windows)
+        elif self.graph_inputs is None:
+            # The warm execution fills the constant crop coefficient cache and
+            # initializes the TensorRT context before the capture.
+            self.enqueue(crops, windows)
+            self.graph_inputs = (crops.pixels, tuple(windows))
+        else:
+            if self.graph_inputs != (crops.pixels, tuple(windows)):
+                raise ValueError("batch CUDA Graph input bindings changed")
+            if self.graph is None:
+                checked(cu.cudaStreamBeginCapture(self.stream, cu.cudaStreamCaptureMode.cudaStreamCaptureModeThreadLocal))
+                try:
+                    self.enqueue(crops, windows)
+                finally:
+                    captured = checked(cu.cudaStreamEndCapture(self.stream))
+                try:
+                    self.graph = checked(cu.cudaGraphInstantiate(captured, 0))
+                finally:
+                    checked(cu.cudaGraphDestroy(captured))
+                self.callback(lambda: checked(cu.cudaGraphExecDestroy(self.graph)))
+            checked(cu.cudaGraphLaunch(self.graph, self.stream))
         checked(cu.cudaStreamSynchronize(self.stream))
         return {
             (rect, flip): {

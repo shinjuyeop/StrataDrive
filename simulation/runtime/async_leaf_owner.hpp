@@ -83,6 +83,7 @@ public:
     const std::vector<M4Event>& input_events() const { return input_events_; } // joined only
     bool input_event_capacity_exhausted() const { return input_events_.size()>=input_events_.capacity(); }
     void execution_deadline(bool enabled) { execution_deadline_=enabled; } // startup only
+    bool set_power_release_phase(std::uint64_t phase_ns) noexcept;
 private:
     transport::TransportTrace* trace_{nullptr};
     bool trace_outputs_{true};
@@ -102,6 +103,7 @@ private:
     transport::Leaf leaf_; transport::Clock& clock_; transport::RunGate& gate_; transport::LeafLink& link_;
     runtime::LatestSnapshot<OwnerSensors>& sensors_; runtime::LatestSnapshot<OwnerActuation>& output_; BmsGateChannel& bms_gate_;
     const LeafOwnerConfig config_;
+    std::optional<std::uint64_t> power_release_phase_;
     Actor actor_; std::uint32_t epoch_{0},quiesced_{0}; std::uint64_t enable_{0},last_body_{0},next_body_{0}; bool started_{false}; std::size_t commands_{0};
     can::BmsTxState bms_tx_{can::BmsFrameKind::PowerLimits},power_tx_{can::BmsFrameKind::PowerStatus};
     std::vector<M4Event> input_events_;

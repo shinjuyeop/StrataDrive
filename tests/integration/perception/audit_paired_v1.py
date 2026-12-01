@@ -162,6 +162,8 @@ def audit(root):
                 'declared edge consensus')
         require(server.get('early_yolo', False)==('early_yolo_sha256' in renderer['quality_binding']),'declared early YOLO schedule')
         require(server.get('batch_views',False)==('batch_registration_sha256' in renderer['quality_binding']),'declared batch engine')
+        require(server.get('batch_cuda_graph',False)==renderer['quality_binding'].get('batch_cuda_graph',False),
+                'declared batch CUDA Graph')
         from quality_shadow_v1 import replay_boxes
         replay_boxes(folder,renderer,images)
     for call in renderer['inference']:

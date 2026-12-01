@@ -85,6 +85,9 @@ def main(a):
         common.pop("STRATADRIVE_M10_STOP_RENDER_PHASE_MS",None)
         common.pop("STRATADRIVE_M10_STOP_CONTROLLER_PHASE_MS",None)
         common.pop("STRATADRIVE_M10_STOP_MANAGEMENT_PHASE_MS",None)
+        common.pop("STRATADRIVE_M10_STOP_POWER_PHASE_MS",None)
+        common.pop("STRATADRIVE_M10_STOP_POLL_ON_CONTROLLER_GRID",None)
+        common.pop("STRATADRIVE_M10_BATCH_CUDA_GRAPH",None)
         cuda_library=getattr(a,'cuda_resize_library',None)
         if cuda_library:
             path=cuda_library.resolve();digest=sha(path)
@@ -254,6 +257,25 @@ def main(a):
                     raise ValueError(f"continuous stop phase {field}")
                 common[key]=str(phase_ms)
                 report[field]=phase_ms
+            power_phase=contract.get("power_phase_after_management_ms")
+            if power_phase is not None:
+                if type(power_phase) is not int or not 0 <= power_phase < 10:
+                    raise ValueError("continuous stop Power phase")
+                common["STRATADRIVE_M10_STOP_POWER_PHASE_MS"]=str(power_phase)
+                report["power_phase_after_management_ms"]=power_phase
+            align_poll=contract.get("poll_on_controller_grid",False)
+            batch_graph=contract.get("batch_cuda_graph",False)
+            if type(align_poll) is not bool or type(batch_graph) is not bool or (
+                    batch_graph and (not batch or not getattr(a,'quality_shadow',False))):
+                raise ValueError("continuous stop poll or batch schedule")
+            if getattr(a,'quality_shadow',False) and candidate.get("batch_cuda_graph",False)!=batch_graph:
+                raise ValueError("continuous stop batch graph must match the frozen candidate")
+            if align_poll:
+                common["STRATADRIVE_M10_STOP_POLL_ON_CONTROLLER_GRID"]="1"
+            if batch_graph:
+                common["STRATADRIVE_M10_BATCH_CUDA_GRAPH"]="1"
+            report["poll_on_controller_grid"]=align_poll
+            report["batch_cuda_graph"]=batch_graph
             if contract["defer_python_cyclic_gc"]:
                 common["STRATADRIVE_M10_STOP_GC_DEFER"]="1"
             report["defer_python_cyclic_gc"]=contract["defer_python_cyclic_gc"]

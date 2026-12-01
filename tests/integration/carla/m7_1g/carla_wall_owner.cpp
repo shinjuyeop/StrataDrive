@@ -33,7 +33,10 @@ namespace {
 std::optional<WallStopReleasePhases> stop_release_phases() {
     const auto* controller=std::getenv("STRATADRIVE_M10_STOP_CONTROLLER_PHASE_MS");
     const auto* management=std::getenv("STRATADRIVE_M10_STOP_MANAGEMENT_PHASE_MS");
-    if(!controller && !management)return std::nullopt;
+    const auto* power=std::getenv("STRATADRIVE_M10_STOP_POWER_PHASE_MS");
+    const auto* poll=std::getenv("STRATADRIVE_M10_STOP_POLL_ON_CONTROLLER_GRID");
+    if(!controller && !management && !power && !poll)return std::nullopt;
+    if(poll && std::string_view(poll)!="1")throw std::runtime_error("Host stop polling phase");
     const auto parse=[](const char* value,Time period) {
         if(!value)throw std::runtime_error("Host stop phase missing");
         const std::string_view input(value);
@@ -44,7 +47,8 @@ std::optional<WallStopReleasePhases> stop_release_phases() {
             throw std::runtime_error("Host stop phase out of range");
         return phase*ms;
     };
-    return WallStopReleasePhases{parse(controller,20),parse(management,10)};
+    return WallStopReleasePhases{parse(controller,20),parse(management,10),
+        power ? std::optional<Time>(parse(power,10)) : std::nullopt, bool(poll)};
 }
 void perception_view(std::ostream& out,const central::PerceptionIpcView& v) {
     out<<"{\"initialized\":"<<v.initialized<<",\"available\":"<<v.available
@@ -179,7 +183,11 @@ int main(int argc,char** argv) {
         bridge->model_step=model_step;
         bridge->session=session;bridge->generation=generation;std::memcpy(bridge->run,run.c_str(),37);
         WallRig rig({1,42,7},actor,initial,model,model_step,hv_dependency,endurance);rig.request_profile(std::move(phases));
-        if(continuous) rig.enable_continuous_stop(stop_release_phases());
+        const auto stop_phases=continuous ? stop_release_phases() : std::nullopt;
+        if(continuous) rig.enable_continuous_stop(stop_phases);
+        const bool align_poll=stop_phases && stop_phases->poll_on_controller_grid;
+        Time poll_origin=initial;
+        if(align_poll)poll_origin+=(stop_phases->controller%perception_period+perception_period-initial%perception_period)%perception_period;
         runtime::LatestSnapshot<Telemetry> latest;
         std::atomic<bool> done{false},trip{false};
         WallExecutionWatch watch(initial+ms,diagnostic_horizon,profile_path);rig.execution_watch(&watch);
@@ -199,7 +207,7 @@ int main(int argc,char** argv) {
                                           populate_trace(perception_rows), wake_trace.populate()};
         std::optional<central::PerceptionIpcView> perception_latest;
         std::size_t controller_releases=0;
-        Time next_perception=0;bool perception_root_error=false;
+        Time next_perception=align_poll ? poll_origin : 0;bool perception_root_error=false;
         struct ObservedOwner {Time observed,enable;bool armed,failed;std::array<m7_native::Packet,3> actual;};
         ObservedOwner preceding{};
         auto poll_perception=[&](Time observed,Time enable,bool armed,bool failed,const std::array<m7_native::Packet,3>& actual) {
@@ -210,7 +218,7 @@ int main(int argc,char** argv) {
             const auto poll_elapsed=WallExecutionWatch::now()-poll_begin;
             if(perception_rows.size()<perception_capacity)perception_rows.push_back({*perception_latest,observed,enable,poll_elapsed,armed,failed,actual});
             else throw std::runtime_error("bounded native perception trace");
-            next_perception=initial+((WallExecutionWatch::now()-initial)/perception_period+1)*perception_period;
+            next_perception=poll_origin+((WallExecutionWatch::now()-poll_origin)/perception_period+1)*perception_period;
         };
         simulation::runtime_support::ThreadInfo owner_info,io_info;owner_info.capture();
         simulation::runtime_support::sleep_until(initial);
@@ -289,10 +297,12 @@ int main(int argc,char** argv) {
                         __atomic_store_n(&handover->request_ns,now,__ATOMIC_RELEASE);
                 }
                 const bool did_rejoin=handover && rejoined_ns==now;
-                if(accept_pedestrian && !did_rejoin && perception && now>=next_perception) {
+                const bool perception_due=accept_pedestrian && !did_rejoin && perception && now>=next_perception;
+                if(perception_due) {
                     poll_perception(preceding.observed,preceding.enable,preceding.armed,preceding.failed,preceding.actual);
                 }
-                const auto service_now=accept_pedestrian && !did_rejoin?WallExecutionWatch::now():now;
+                const auto service_now=accept_pedestrian && !did_rejoin && (perception_due || !align_poll)
+                    ? WallExecutionWatch::now() : now;
                 auto candidate=accept_pedestrian && perception_latest ? rendered_boxes.pedestrian(*perception_latest,service_now) : std::nullopt;
                 if(continuous && (rendered_boxes.closed() || (perception_latest &&
                    (perception_latest->disconnected || perception_latest->state_fault))))

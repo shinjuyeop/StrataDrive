@@ -99,8 +99,9 @@ def freeze(
     resource_profile=None,
     early_yolo=False,
     edge_consensus=False,
+    batch_cuda_graph=False,
 ):
-    spec = binding(indices, fitted, reuse_outputs, batch, early_yolo, edge_consensus)
+    spec = binding(indices, fitted, reuse_outputs, batch, early_yolo, edge_consensus, batch_cuda_graph)
     original = json.loads((BASE / "sources.json").read_text())
     names = set(original["files"])
     for folder in (TESTS, ROOT / "physical_ai/perception", ROOT / "tools"):
@@ -230,7 +231,9 @@ def launch(
     shutil.copyfile(BASE / "pre-install.json", work / "pre-install.json")
     for name in ("pre-install.json", "preparation-argv.json", "runtime_restore.py"):
         shutil.copyfile(BASE / name, metadata / name)
-    freeze(work, indices, fitted, reuse_outputs, batch, camera_build, native_binary, resource_profile, early_yolo, edge_consensus)
+    stop_profile = json.loads((ROOT / "profiles/m10-continuous-stop-host-v1.json").read_text()) if continuous_stop else {}
+    freeze(work, indices, fitted, reuse_outputs, batch, camera_build, native_binary, resource_profile, early_yolo, edge_consensus,
+           batch_cuda_graph=stop_profile.get("batch_cuda_graph", False))
     argv = json.loads((BASE / "normal-30s-01/case.json").read_text())["argv"]
     if resource_profile:
         argv[argv.index("--resource-profile") + 1] = str(resource_profile)

@@ -36,6 +36,8 @@ struct WallStopAdmission {
 };
 struct WallStopReleasePhases {
     Time controller, management_after_controller;
+    std::optional<Time> power_after_management;
+    bool poll_on_controller_grid=false;
 };
 struct WallReport {
     Report native;

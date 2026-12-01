@@ -145,6 +145,36 @@ TEST(M7CarlaClock, StartupDependencyWaitDoesNotSuppressOriginalEcuReleases) {
     for(const auto& actual:r.native.native_export->actual)EXPECT_TRUE(actual);
     EXPECT_FALSE(r.native.armed); // no fabricated ready input or permission
 }
+TEST(M7CarlaClock, HostStopPhasesShiftOnlyThePowerBodyGrid) {
+    WallRig rig({1,42,7},99,wall,model,5*ms,50*ms,30);
+    rig.enable_continuous_stop(WallStopReleasePhases{8*ms,0,3*ms,true});
+    for(unsigned tick=1;tick<=65;++tick) {
+        std::optional<WallReceipt> receipt;
+        if(tick>=13 && tick%5==3) {
+            const unsigned index=(tick-13)/5+1;
+            auto c=frame(index,wall+(tick-1)*ms);
+            auto& w=c.work;
+            w.begin=model+(index-1)*5*ms;w.end=w.begin+5*ms;w.oldest=w.begin;
+            w.dt=double(.005f*(1.f/320.f));w.wheel={0,{7,99+index,w.begin},w.begin};
+            c.applied=c.oldest=c.acquired_begin-ms;
+            receipt=WallReceipt{{99,w.frame,c.acquired_begin,{0,0,0,0}},w,wall_domain,c};
+        }
+        const auto r=rig.service(wall+tick*ms+60000,receipt);
+        ASSERT_FALSE(r.failed)<<tick<<' '<<r.reason;
+    }
+    const auto startup=rig.startup_observations();
+    for(unsigned leaf=0;leaf<4;++leaf) {
+        const auto& row=startup[leaf];
+        const auto period=(leaf==3?20:10)*ms;
+        ASSERT_GE(row.first_body_ns,row.enable_ns+period);
+        EXPECT_LT(row.first_body_ns,row.enable_ns+period+ms);
+    }
+    const auto& power=startup[4];
+    ASSERT_GE(power.first_body_ns,power.enable_ns+10*ms);
+    EXPECT_GE(power.first_body_ns%(10*ms),ms);
+    EXPECT_LT(power.first_body_ns%(10*ms),2*ms);
+    EXPECT_EQ(power.first_due_ns,power.first_body_ns);
+}
 TEST(M7CarlaClock, StartupMissingEnergyRetainsOriginalThirtyMsProtection) {
     WallRig rig({1,42,7},99,wall,model);WallReport r;Time first=0;
     for(unsigned i=1;i<=66;++i) {

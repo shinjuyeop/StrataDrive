@@ -1001,6 +1001,12 @@ std::optional<WallStopAdmission> WallRig::stop_admission(unsigned epoch) const {
 void WallRig::enable_continuous_stop(std::optional<WallStopReleasePhases> phases) {
     require(!last_ && model_initial_ && model_step_==5*ms && horizon_ms_==35000,"30 second Host stop profile");
     require(!phases || (phases->controller<20*ms && phases->management_after_controller<10*ms),"Host stop release phases");
+    if(phases && phases->power_after_management) {
+        require(*phases->power_after_management<10*ms &&
+            native_->leaf[4]->set_power_release_phase(
+                (phases->controller+phases->management_after_controller+*phases->power_after_management)%(10*ms)),
+            "Host Power release phase");
+    }
     native_->stop_release_phases=phases;
     native_->continuous_stop=true;
     native_->requests.reserve(1751);

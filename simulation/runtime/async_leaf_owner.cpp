@@ -32,6 +32,11 @@ session::Preparation AsyncLeafOwner::prepare(const session::Plan& plan) noexcept
     if(ready) prepared_epoch_=plan.epoch;
     return ready?session::Preparation::Ready:session::Preparation::Pending;
 }
+bool AsyncLeafOwner::set_power_release_phase(std::uint64_t phase_ns) noexcept {
+    if (leaf_!=transport::Leaf::Power || epoch_ || phase_ns>=10000000ULL) return false;
+    power_release_phase_=phase_ns;
+    return true;
+}
 bool AsyncLeafOwner::initialize(const session::Plan& plan) noexcept {
     const auto sensors=sensors_.read();
     if(!sensors || link_.failed() || !session_reset_safe(reset_evidence(*sensors),7,now_ns())) return false;
@@ -60,6 +65,10 @@ bool AsyncLeafOwner::initialize(const session::Plan& plan) noexcept {
         accepted_command_.reset(); expiry_observation_.reset(); command_success_.reset();
         protection_selected_.reset(); native_input_omitted_=false;
         next_body_=enable_+(leaf_==transport::Leaf::Bms?20000000ULL:10000000ULL);
+        if(power_release_phase_) {
+            constexpr std::uint64_t period=10000000;
+            next_body_+=(*power_release_phase_+period-next_body_%period)%period;
+        }
         e2e::p05_protect_init(bms_tx_.protection); e2e::p05_protect_init(power_tx_.protection);
     }
     return ok;
@@ -260,7 +269,7 @@ void AsyncLeafOwner::service_impl() {
     const auto now=now_ns(); const auto period=leaf_==transport::Leaf::Bms?20000000ULL:10000000ULL;
     if(now<last_body_) { protect(); return; }
     if(now<enable_+period)return;
-    if(!startup_.first_due_ns) {
+    if(now>=next_body_ && !startup_.first_due_ns) {
         startup_.first_due_ns=now;startup_.first_due_source_ns=s?s->source_ns:0;
         startup_.first_due_power_dependency_ns=s && s->power?s->power->input_time_ns:0;
         startup_.first_due_battery_dependency_ns=s && s->battery.electrical?s->battery.electrical->input_time_ns:0;
@@ -283,7 +292,7 @@ void AsyncLeafOwner::service_impl() {
         } else startup_dependencies_ready_=true;
     }
     if(now<next_body_)return;
-    started_=true; last_body_=now; next_body_=enable_+((now-enable_)/period+1)*period;
+    started_=true; last_body_=now; next_body_+=((now-next_body_)/period+1)*period;
     body_release_=next_body_-period; body_deadline_=body_release_+(leaf_==transport::Leaf::Bms?8000000ULL:5000000ULL);
     if(execution_deadline_ && now>=body_deadline_) {
         if(input_events_.size()<input_events_.capacity()) input_events_.push_back({now,"control-late-start",static_cast<std::size_t>(leaf_)+2,epoch_,body_release_,body_deadline_,now,1});

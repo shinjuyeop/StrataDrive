@@ -208,7 +208,17 @@ void AsyncCoordinatorPort::receive(std::size_t zone,const transport::Feedback& f
         if(zone==0) front_.receive(*h,now); else rear_.receive(*h,now);
     } else if(const auto* b=std::get_if<can::BmsFrame>(&f); b && zone==1) {
         const auto m=can::decode_bms_frame(*b); if(!m) return;
-        if(m->kind==can::BmsFrameKind::PowerStatus) status_.receive(*b,now);
+        if(m->kind==can::BmsFrameKind::PowerStatus) {
+            const auto received=status_.receive(*b,now);
+            if(trace_ && received.decision==can::ActuatorReceiveDecision::Accepted) {
+                const auto& power=std::get<can::BmsPowerStatus>(m->content);
+                transport::TransportTraceRow row;
+                row.stage="power-status-received";row.time_ns=now;row.epoch=m->epoch;row.peer=m->sequence;
+                row.original_source_ns=m->source_time_ns;row.payload_source_ns=power.accepted_request_source_time_ns;
+                row.result_source_ns=power.input_time_ns;row.token=m->causal_sequence;row.outcome=1;
+                trace_->record(row);
+            }
+        }
         if(m->kind==can::BmsFrameKind::PowerLimits) limits_.receive(*b,now);
         if(m->kind==can::BmsFrameKind::DrivePermission) {
             const can::BmsParentContext* parent=nullptr;

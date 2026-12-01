@@ -51,7 +51,7 @@ SERIAL_VIEWS_SHA = "770bfc2839746ff31a5ba2b465c162c6004ee17c801c546a3a9eb554c67c
 EARLY_VIEWS_SHA = "1a5c94b51da2244329835605d9c11c201a9b70a3fb15bc733f03a007a7d2b7e3"
 
 
-def binding(indices=None, fitted=False, reuse_outputs=False, batch=False, early_yolo=False, edge_consensus=False):
+def binding(indices=None, fitted=False, reuse_outputs=False, batch=False, early_yolo=False, edge_consensus=False, batch_cuda_graph=False):
     import sys
 
     sys.path.insert(0, str(ROOT / "tools"))
@@ -113,6 +113,10 @@ def binding(indices=None, fitted=False, reuse_outputs=False, batch=False, early_
         reference["batch_implementation_sha256"] = digest(
             Path(__file__).with_name("quality_batch_views.py")
         )
+    if batch_cuda_graph:
+        if not batch:
+            raise ValueError("batch CUDA Graph requires the registered batch engine")
+        reference["batch_cuda_graph"] = True
     if early_yolo:
         if not batch or reference["source"]["quality_views.py"] != EARLY_VIEWS_SHA:
             raise ValueError("early YOLO requires the registered batch and full-frame read")
@@ -126,13 +130,13 @@ def binding(indices=None, fitted=False, reuse_outputs=False, batch=False, early_
 
 
 @contextmanager
-def detector(indices=None, fitted=False, reuse_outputs=False, batch=False, early_yolo=False, edge_consensus=False):
+def detector(indices=None, fitted=False, reuse_outputs=False, batch=False, early_yolo=False, edge_consensus=False, batch_cuda_graph=False):
     import cv2
     import tensorrt
     from quality_latency import Detector
     from quality_latency_cuda import CropInput, Engine
 
-    spec = binding(indices, fitted, reuse_outputs, batch, early_yolo, edge_consensus)
+    spec = binding(indices, fitted, reuse_outputs, batch, early_yolo, edge_consensus, batch_cuda_graph)
     if tensorrt.__version__ != spec["tensorrt"]:
         raise ValueError("TensorRT version changed")
     cv2.setNumThreads(1)
@@ -157,7 +161,7 @@ def detector(indices=None, fitted=False, reuse_outputs=False, batch=False, early
                 paths = batch_assets()
                 backend = stack.enter_context(
                     BatchEngine(
-                        paths["engine"], paths["library"], model.model.spec["outputs"]
+                        paths["engine"], paths["library"], model.model.spec["outputs"], use_graph=batch_cuda_graph
                     )
                 )
                 if early_yolo:
@@ -203,6 +207,7 @@ def replay_boxes(folder, renderer, images):
             "batch_registration_sha256" in renderer["quality_binding"],
             "early_yolo_sha256" in renderer["quality_binding"],
             "quality_edge_consensus_sha256" in renderer["quality_binding"],
+            renderer["quality_binding"].get("batch_cuda_graph", False),
         ) as (model, spec):
             recorded = renderer["quality_binding"]
             if ("early_yolo_sha256" not in recorded
