@@ -145,9 +145,9 @@ TEST(M7CarlaClock, StartupDependencyWaitDoesNotSuppressOriginalEcuReleases) {
     for(const auto& actual:r.native.native_export->actual)EXPECT_TRUE(actual);
     EXPECT_FALSE(r.native.armed); // no fabricated ready input or permission
 }
-TEST(M7CarlaClock, HostStopPhasesShiftOnlyThePowerBodyGrid) {
+TEST(M7CarlaClock, HostStopPhasesPlaceDriveBeforeManagementAndPowerAfterIt) {
     WallRig rig({1,42,7},99,wall,model,5*ms,50*ms,30);
-    rig.enable_continuous_stop(WallStopReleasePhases{8*ms,0,3*ms,true});
+    rig.enable_continuous_stop(WallStopReleasePhases{8*ms,0,3*ms,true,ms});
     for(unsigned tick=1;tick<=65;++tick) {
         std::optional<WallReceipt> receipt;
         if(tick>=13 && tick%5==3) {
@@ -163,17 +163,19 @@ TEST(M7CarlaClock, HostStopPhasesShiftOnlyThePowerBodyGrid) {
         ASSERT_FALSE(r.failed)<<tick<<' '<<r.reason;
     }
     const auto startup=rig.startup_observations();
-    for(unsigned leaf=0;leaf<4;++leaf) {
+    for(unsigned leaf:{0U,1U,3U}) {
         const auto& row=startup[leaf];
         const auto period=(leaf==3?20:10)*ms;
         ASSERT_GE(row.first_body_ns,row.enable_ns+period);
         EXPECT_LT(row.first_body_ns,row.enable_ns+period+ms);
     }
-    const auto& power=startup[4];
-    ASSERT_GE(power.first_body_ns,power.enable_ns+10*ms);
-    EXPECT_GE(power.first_body_ns%(10*ms),ms);
-    EXPECT_LT(power.first_body_ns%(10*ms),2*ms);
-    EXPECT_EQ(power.first_due_ns,power.first_body_ns);
+    for(const auto& [leaf,phase]:{std::pair{2U,7*ms},std::pair{4U,ms}}) {
+        const auto& row=startup[leaf];
+        ASSERT_GE(row.first_body_ns,row.enable_ns+10*ms);
+        EXPECT_GE(row.first_body_ns%(10*ms),phase);
+        EXPECT_LT(row.first_body_ns%(10*ms),phase+ms);
+        EXPECT_EQ(row.first_due_ns,row.first_body_ns);
+    }
 }
 TEST(M7CarlaClock, StartupMissingEnergyRetainsOriginalThirtyMsProtection) {
     WallRig rig({1,42,7},99,wall,model);WallReport r;Time first=0;

@@ -32,9 +32,9 @@ session::Preparation AsyncLeafOwner::prepare(const session::Plan& plan) noexcept
     if(ready) prepared_epoch_=plan.epoch;
     return ready?session::Preparation::Ready:session::Preparation::Pending;
 }
-bool AsyncLeafOwner::set_power_release_phase(std::uint64_t phase_ns) noexcept {
-    if (leaf_!=transport::Leaf::Power || epoch_ || phase_ns>=10000000ULL) return false;
-    power_release_phase_=phase_ns;
+bool AsyncLeafOwner::set_release_phase(std::uint64_t phase_ns) noexcept {
+    if ((leaf_!=transport::Leaf::Power && leaf_!=transport::Leaf::Drive) || epoch_ || phase_ns>=10000000ULL) return false;
+    release_phase_=phase_ns;
     return true;
 }
 bool AsyncLeafOwner::initialize(const session::Plan& plan) noexcept {
@@ -65,9 +65,9 @@ bool AsyncLeafOwner::initialize(const session::Plan& plan) noexcept {
         accepted_command_.reset(); expiry_observation_.reset(); command_success_.reset();
         protection_selected_.reset(); native_input_omitted_=false;
         next_body_=enable_+(leaf_==transport::Leaf::Bms?20000000ULL:10000000ULL);
-        if(power_release_phase_) {
+        if(release_phase_) {
             constexpr std::uint64_t period=10000000;
-            next_body_+=(*power_release_phase_+period-next_body_%period)%period;
+            next_body_+=(*release_phase_+period-next_body_%period)%period;
         }
         e2e::p05_protect_init(bms_tx_.protection); e2e::p05_protect_init(power_tx_.protection);
     }

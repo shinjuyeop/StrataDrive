@@ -257,6 +257,8 @@ Synchronous 보호 이후의 fault 관측 시각은 검출 순간이 아니므�
 
 Host 정지 위상 후보는 5ms 인지 조회를 공통 단조 시계의 차량 제어 경계에 맞춘다. 같은 서비스에서 조회가 판단에 앞서고, Vehicle Management는 새 판단을 받은 뒤 실행한다. Power는 관리 슬롯 3ms 뒤의 10ms 시각표에서 전원 요청을 확인한다. 차량 제어·관리·Power의 기존 주기와 ACK·허가·명령의 원래 기한을 적용한다.
 
+같은 후보는 Drive의 10ms 실행을 관리 슬롯 1ms 앞에 배치한다. 새 바퀴 관측을 포함한 Drive Actual이 기존 Rear Zone 경로를 통해 배분까지 전달될 시간을 확보한다. 배분과 Drive의 실행 주기, 관측·명령의 신선도 검사 및 보호 선택 조건에는 기존 계약을 적용한다.
+
 이 30초 Host 정지 후보의 native 서비스는 250µs 간격으로 내부 메시지를 운반한다. 물리 5ms, 인지 조회 5ms, 차량 제어 20ms, ECU 주기 및 2ms/4ms 감시에는 기존 조건을 적용한다. Drive 명령은 배분에 사용한 바퀴 관측의 30ms 신선도 기한을 적용한다. [500µs·250µs 실측과 명령 만료](../test-plan/evidence/m10_stop_closeout_v1/README.md#18의-바퀴-관측과-drive-명령-만료)
 
 [사전 고정 프로파일](../../profiles/m10-continuous-stop-host-v1.json) · [선택 근거](../archive/design-decisions.md#adr-0127--m10-host-sil-보행자-정지-의도와-원본-영상-기한) · [실측](../test-plan/evidence/m10_stop_closeout_v1/README.md)

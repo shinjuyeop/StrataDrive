@@ -267,6 +267,12 @@ def main(a):
                     raise ValueError("continuous stop Power phase")
                 common["STRATADRIVE_M10_STOP_POWER_PHASE_MS"]=str(power_phase)
                 report["power_phase_after_management_ms"]=power_phase
+            drive_lead=contract.get("drive_phase_before_management_ms")
+            if drive_lead is not None:
+                if type(drive_lead) is not int or not 0 < drive_lead < 10:
+                    raise ValueError("continuous stop Drive phase")
+                common["STRATADRIVE_M10_STOP_DRIVE_LEAD_MS"]=str(drive_lead)
+                report["drive_phase_before_management_ms"]=drive_lead
             align_poll=contract.get("poll_on_controller_grid",False)
             batch_graph=contract.get("batch_cuda_graph",False)
             if type(align_poll) is not bool or type(batch_graph) is not bool or (

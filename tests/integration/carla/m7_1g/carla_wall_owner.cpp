@@ -34,8 +34,9 @@ std::optional<WallStopReleasePhases> stop_release_phases() {
     const auto* controller=std::getenv("STRATADRIVE_M10_STOP_CONTROLLER_PHASE_MS");
     const auto* management=std::getenv("STRATADRIVE_M10_STOP_MANAGEMENT_PHASE_MS");
     const auto* power=std::getenv("STRATADRIVE_M10_STOP_POWER_PHASE_MS");
+    const auto* drive=std::getenv("STRATADRIVE_M10_STOP_DRIVE_LEAD_MS");
     const auto* poll=std::getenv("STRATADRIVE_M10_STOP_POLL_ON_CONTROLLER_GRID");
-    if(!controller && !management && !power && !poll)return std::nullopt;
+    if(!controller && !management && !power && !drive && !poll)return std::nullopt;
     if(poll && std::string_view(poll)!="1")throw std::runtime_error("Host stop polling phase");
     const auto parse=[](const char* value,Time period) {
         if(!value)throw std::runtime_error("Host stop phase missing");
@@ -48,7 +49,8 @@ std::optional<WallStopReleasePhases> stop_release_phases() {
         return phase*ms;
     };
     return WallStopReleasePhases{parse(controller,20),parse(management,10),
-        power ? std::optional<Time>(parse(power,10)) : std::nullopt, bool(poll)};
+        power ? std::optional<Time>(parse(power,10)) : std::nullopt, bool(poll),
+        drive ? std::optional<Time>(parse(drive,10)) : std::nullopt};
 }
 void perception_view(std::ostream& out,const central::PerceptionIpcView& v) {
     out<<"{\"initialized\":"<<v.initialized<<",\"available\":"<<v.available

@@ -102,6 +102,9 @@ def audit(run, wire_report):
                                     command_seq=c["seq"],actual_seq=a["seq"],value=a["value"],target=c["value"]))
         brakes = [m for m in matches if m["role"]==1 and m["value"] > actual(approach)["pressure_pa"]]
         drives = [m for m in matches if m["role"]==2 and m["value"] < actual(approach)["torque_nm"]]
+        renewed_roots = {r["sequence"] for r in roots if r["renderer_frame"] != first["renderer_frame"]}
+        renewed_brake = next((m for m in brakes if m["root"] in renewed_roots
+                              and m["applied_ns"] >= first["scene_deadline_ns"]), None)
         protected = [r for r in samples if actual(r)["protection"] and int(r["wall_applied_ns"]) >= timings[0]]
         protection_ns = next((f["selection_ns"] for f in faults if f["epoch"]==epoch),None)
         next_epoch = next((int(r["wall_applied_ns"]) for r in receipts if int(r["application"])>epoch),2**63)
@@ -119,11 +122,14 @@ def audit(run, wire_report):
         results.append(dict(epoch=epoch,requests=len(roots),unique_exposures=len({r["renderer_frame"] for r in roots}),
             renewed_after_first_scene_expiry=any(r["service_ns"]>=first["scene_deadline_ns"] for r in roots),
             approach_m_s=approach["physics"]["body_forward_velocity_m_s"],displacement_m=math.dist(pos(samples[0]),pos(approach)),
+            approach_rear_wheel_mean_rad_s=sum(w["solver_omega_rad_s"] for w in approach["physics"]["wheels"][2:])/2,
             acquisition_to_inference_ms=(boxes[first["renderer_frame"]]["end_ns"]-first["acquired_ns"])/1e6,
             acquisition_to_receive_ms=(packets[first["renderer_frame"]]["received_ns"]-first["acquired_ns"])/1e6,
             acquisition_to_admission_ms=(first["checked_ns"]-first["acquired_ns"])/1e6,
             linked_actuals=len(matches),first_brake=brakes[0] if brakes else None,first_drive=drives[0] if drives else None,
             first_brake_ms=ms(brakes[0]["applied_ns"]) if brakes else None,
+            first_renewed_brake_after_scene_expiry_ms=ms(renewed_brake["applied_ns"]) if renewed_brake else None,
+            first_renewed_brake_after_scene_expiry=renewed_brake,
             first_normal_rest_ms=ms(int(stationary[0]["physics_acquisition_end_ns"])) if stationary else None,
             phases_from_request_ms={k:ms(v) for k,v in phases.items()},protection_ns=protection_ns,
             protection_to_full_brake_ms=(protection_brake-protection_ns)/1e6 if protection_brake and protection_ns else None,
