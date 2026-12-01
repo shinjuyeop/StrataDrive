@@ -267,6 +267,71 @@ TEST_F(AsyncOwnerTest, LateUnusedGrantKeepsDueFreshnessAndCurrentSlotSupportSepa
     EXPECT_EQ(std::get<can::BmsDriveGrant>(delayed.current_permission()->message.content).expires_at_ns,kStart+30*kMs);
     EXPECT_TRUE(gate.allows(3));EXPECT_FALSE(front->work.pop());EXPECT_FALSE(rear->work.pop());
 }
+TEST_F(AsyncOwnerTest, HostWheelRenewalWaitKeepsTheSettledCommandAndItsOriginalExpiry) {
+    central::AsyncCoordinatorPort host{clock,gate,*front,*rear,central::CommandRenewal::Host10ms};
+    ASSERT_TRUE(host.enable_wheel_renewal_wait());
+    ASSERT_TRUE(host.initialize({3,kStart}));gate.release(3);
+    EXPECT_FALSE(host.enable_wheel_renewal_wait());
+    clock.now=kStart+18*kMs;
+    central::AllocatedCommands commands;
+    commands.parent={3,0,clock.now,kStart+60*kMs};
+    commands.expires_at_ns=kStart+30*kMs+1;
+    ASSERT_TRUE(host.deliver_commands(commands));
+    const auto f=front->work.pop();ASSERT_TRUE(f);
+    ack(*front,*f,true,2);host.service();
+    const auto r=rear->work.pop();ASSERT_TRUE(r);
+    ack(*rear,*r,true,1);host.service();
+    ASSERT_TRUE(host.commands_settled());
+
+    clock.now=kStart+20*kMs;
+    central::VehicleManagementOutput out;
+    out.power_request.kind=can::BmsFrameKind::PowerRequest;
+    out.drive_permission.kind=can::BmsFrameKind::DrivePermission;
+    for(auto* m:{&out.power_request,&out.drive_permission}) {
+        m->epoch=3;m->source_time_ns=clock.now;
+        m->local_state=can::ActuatorLocalState::Normal;m->origin=can::ActuatorOrigin::NormalPath;
+    }
+    out.power_request.content=can::BmsPowerRequest{can::BmsPowerAction::Enable,kStart+60*kMs,clock.now};
+    out.drive_permission.content=can::BmsDriveGrant{can::BmsDrivePermission::AllowNormal,0,clock.now,clock.now,kStart+60*kMs};
+    out.power_parent=out.permission_parent=can::BmsParentContext{3,0,clock.now,kStart+60*kMs};
+    ASSERT_TRUE(host.deliver_power(out));
+    const auto power=rear->work.pop();ASSERT_TRUE(power);
+    ack(*rear,*power,true,2);
+    can::BmsTxState permission_tx{can::BmsFrameKind::DrivePermission};
+    const auto grant=can::encode_bms_frame(out.drive_permission,permission_tx);ASSERT_TRUE(grant);
+    ASSERT_TRUE(rear->feedback.push(*grant));
+    can::DriveTxState drive_tx{can::DriveFrameKind::Actual};
+    can::DriveMessage actual;
+    actual.kind=can::DriveFrameKind::Actual;actual.epoch=3;actual.source_time_ns=clock.now;
+    actual.local_state=can::ActuatorLocalState::Normal;actual.origin=can::ActuatorOrigin::NormalPath;
+    actual.torque_nm=0;actual.wheel_speed=can::DriveWheelSpeed{1,kStart};
+    const auto old=can::encode_drive_frame(actual,drive_tx);ASSERT_TRUE(old);
+    ASSERT_TRUE(rear->feedback.push(*old));host.service();
+    const auto release=clock.now;
+    EXPECT_FALSE(host.allocation_ready(out,release));
+    EXPECT_FALSE(front->work.pop());EXPECT_FALSE(rear->work.pop());
+    clock.now=commands.expires_at_ns-2*kMs-1;
+    EXPECT_FALSE(host.allocation_ready(out,release));
+    ++clock.now;
+    EXPECT_TRUE(host.allocation_ready(out,release));
+    EXPECT_TRUE(gate.allows(3));
+
+    // Make the wait observable again with a second settled batch, keeping
+    // the same received grant. A fresh measurement ends it before the cutoff.
+    commands.expires_at_ns+=8*kMs;
+    ASSERT_TRUE(host.deliver_commands(commands));
+    const auto front_renewal=front->work.pop();ASSERT_TRUE(front_renewal);
+    ack(*front,*front_renewal,true,2);host.service();
+    const auto rear_renewal=rear->work.pop();ASSERT_TRUE(rear_renewal);
+    ack(*rear,*rear_renewal,true,1);host.service();
+    EXPECT_FALSE(host.allocation_ready(out,release));
+    actual.sequence=1;actual.source_time_ns=clock.now;actual.wheel_speed->source_time_ns=kStart+12*kMs;
+    const auto fresh=can::encode_drive_frame(actual,drive_tx);ASSERT_TRUE(fresh);
+    ASSERT_TRUE(rear->feedback.push(*fresh));host.service();
+    EXPECT_TRUE(host.allocation_ready(out,release));
+    EXPECT_EQ(host.feedback().rear.drive_actual->wheel_speed->source_time_ns,kStart+12*kMs);
+    EXPECT_EQ(host.completed_batches(),2U);
+}
 TEST_F(AsyncOwnerTest, RecordedInsufficientGrantCannotCoverNextTwentyMillisecondRelease) {
     constexpr std::uint64_t release=532747851408166,source=532747855410737,expiry=532747871338563;
     EXPECT_EQ(release+20*kMs-expiry,69603U);

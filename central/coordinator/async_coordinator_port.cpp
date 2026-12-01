@@ -10,6 +10,11 @@ const can::BmsPhysicalRanges kRanges{{0,1000},{-3000,3000},{-50,150},100000};
 AsyncCoordinatorPort::AsyncCoordinatorPort(transport::Clock& clock,transport::RunGate& gate,transport::ZoneLink& front,transport::ZoneLink& rear,CommandRenewal renewal)
     :renewal_(renewal),clock_(clock),gate_(gate),links_{&front,&rear},status_({can::BmsFrameKind::PowerStatus,kRanges}),
     limits_({can::BmsFrameKind::PowerLimits,kRanges}),permission_({can::BmsFrameKind::DrivePermission,kRanges}) {}
+bool AsyncCoordinatorPort::enable_wheel_renewal_wait() noexcept {
+    if(session_.epoch || renewal_!=CommandRenewal::Host10ms)return false;
+    wait_for_wheel_renewal_=true;
+    return true;
+}
 bool AsyncCoordinatorPort::initialize(CoordinatorSession s) {
     const auto now=now_ns();
     if(s.epoch==0 || s.epoch<=session_.epoch || now<s.enable_ns || s.enable_ns<observed_ || links_[0]->failed() || links_[1]->failed()) return false;
@@ -143,13 +148,27 @@ bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,s
     // current slot plus the unchanged support budget. Crossing a nominal slot
     // while receiving a new grant does not itself invalidate that authority.
     // Codes: 0 ready,1 batch pending,2 source outside due..now/invalid releases,
-    // 3 short/expired support,4 no usable matching RX. Bounded sink, no IO.
-    const int reason=(!grant || grant->permission!=can::BmsDrivePermission::AllowNormal)?0:
-        (due_release>release || out.drive_permission.source_time_ns<due_release || out.drive_permission.source_time_ns>now_ns())?2:
-        (grant->expires_at_ns<=now_ns() || grant->expires_at_ns<=release || grant->expires_at_ns-release<=permission_support(renewal_))?3:
+    // 3 short/expired support,4 no usable matching RX,5 waiting for wheel renewal.
+    const auto now=now_ns();
+    const bool normal=grant && grant->permission==can::BmsDrivePermission::AllowNormal;
+    int reason=!normal?0:
+        (due_release>release || out.drive_permission.source_time_ns<due_release || out.drive_permission.source_time_ns>now)?2:
+        (grant->expires_at_ns<=now || grant->expires_at_ns<=release || grant->expires_at_ns-release<=permission_support(renewal_))?3:
         (!received || !can::bms_permission_allows_normal(*received) || received->message.epoch!=out.drive_permission.epoch ||
          received->message.sequence!=out.drive_permission.sequence ||
          received->message.source_time_ns!=out.drive_permission.source_time_ns)?4:0;
+    constexpr std::uint64_t dispatch_reserve_ns=2000000;
+    constexpr auto wheel_lifetime=feedback::FeedbackTiming{}.actual_source_age_ns+1;
+    if(reason==0 && normal && wait_for_wheel_renewal_ && command_expiry_ns_>now &&
+       command_expiry_ns_-now>dispatch_reserve_ns && command_expiry_ns_>=wheel_lifetime) {
+        // The previous batch settled. Avoid consuming a due slot on a wheel
+        // sample that cannot extend its authority. The next service rechecks
+        // the original grant and observations. No deadline or output is renewed
+        // while waiting, and the transport keeps its dispatch reserve.
+        const auto actual=drive_.current_sample(now);
+        if(actual && actual->wheel_speed &&
+           actual->wheel_speed->source_time_ns<=command_expiry_ns_-wheel_lifetime)reason=5;
+    }
     if(trace_ && (release!=traced_release_ || reason!=traced_readiness_ || out.drive_permission.sequence!=traced_permission_)) {
         transport::TransportTraceRow row;
         row.stage="allocation-readiness";row.time_ns=now_ns();row.epoch=out.drive_permission.epoch;

@@ -1001,19 +1001,13 @@ std::optional<WallStopAdmission> WallRig::stop_admission(unsigned epoch) const {
 void WallRig::enable_continuous_stop(std::optional<WallStopReleasePhases> phases) {
     require(!last_ && model_initial_ && model_step_==5*ms && horizon_ms_==35000,"30 second Host stop profile");
     require(!phases || (phases->controller<20*ms && phases->management_after_controller<10*ms),"Host stop release phases");
-    if(phases) {
-        const auto management=(phases->controller+phases->management_after_controller)%(10*ms);
-        if(phases->power_after_management) {
-            require(*phases->power_after_management<10*ms &&
-                native_->leaf[4]->set_release_phase((management+*phases->power_after_management)%(10*ms)),
-                "Host Power release phase");
-        }
-        if(phases->drive_before_management) {
-            const auto lead=*phases->drive_before_management;
-            require(lead>0 && lead<10*ms &&
-                native_->leaf[2]->set_release_phase((management+10*ms-lead)%(10*ms)),
-                "Host Drive release phase");
-        }
+    if(phases && phases->wait_for_wheel_renewal)
+        require(native_->port.enable_wheel_renewal_wait(),"Host wheel renewal wait");
+    if(phases && phases->power_after_management) {
+        require(*phases->power_after_management<10*ms &&
+            native_->leaf[4]->set_power_release_phase(
+                (phases->controller+phases->management_after_controller+*phases->power_after_management)%(10*ms)),
+            "Host Power release phase");
     }
     native_->stop_release_phases=phases;
     native_->continuous_stop=true;

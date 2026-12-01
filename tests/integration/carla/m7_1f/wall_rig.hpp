@@ -38,7 +38,7 @@ struct WallStopReleasePhases {
     Time controller, management_after_controller;
     std::optional<Time> power_after_management;
     bool poll_on_controller_grid=false;
-    std::optional<Time> drive_before_management;
+    bool wait_for_wheel_renewal=false;
 };
 struct WallReport {
     Report native;
