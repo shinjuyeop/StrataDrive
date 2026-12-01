@@ -337,14 +337,29 @@ def main(a):
         sample_period=100 if os.environ.get('STRATADRIVE_M10_WALL_REJOIN')=='1' else 400
         sample_width=int(os.environ.get("STRATADRIVE_M10_WITNESS_WIDTH","24")) if sample_period==100 else 24
         previous_tick_complete = 0
+        grid_wake_ns = first_scene_probe_ns = scene_probes = 0
         while time.monotonic()<deadline:
             if report['errors'] or (a.endurance_seconds and recorder.failed()):raise RuntimeError('camera/inference diagnostic error')
-            if period and time.monotonic_ns()<next_tick:
-                time.sleep(.001);drain();continue
             take_started = time.monotonic_ns()
+            if period and take_started<next_tick:
+                if continuous_grid:
+                    time.sleep((next_tick-take_started)/1e9)
+                    grid_wake_ns = time.monotonic_ns()
+                else:
+                    time.sleep(.001)
+                    drain()
+                continue
+            if continuous_grid:
+                if not scene_probes:
+                    first_scene_probe_ns = take_started
+                scene_probes += 1
             scene=consumer.take(take_started)
             if consumer.closed:break
-            if scene is None:time.sleep(.001);drain();continue
+            if scene is None:
+                time.sleep(.001)
+                if not continuous_grid:
+                    drain()
+                continue
             if scene.binding!=session.physical:
                 with lock:
                     history.close()
@@ -410,9 +425,16 @@ def main(a):
             if continuous_grid:
                 report['ticks'][-1].update(scheduled_tick_ns=scheduled, scene_take_ns=take_started,
                                            previous_tick_complete_ns=previous_tick_complete,
-                                           association_ready_ns=association_ready_ns)
-            consumer.release();drain()
-            if continuous_grid:previous_tick_complete=time.monotonic_ns()
+                                           association_ready_ns=association_ready_ns, grid_wake_ns=grid_wake_ns,
+                                           first_scene_probe_ns=first_scene_probe_ns, scene_probes=scene_probes)
+            consumer.release()
+            if continuous_grid:
+                # Live callbacks and tick registration dispatch verified images.
+                # The scene wait path can run independently of their shared lock.
+                previous_tick_complete=time.monotonic_ns()
+                grid_wake_ns = first_scene_probe_ns = scene_probes = 0
+            else:
+                drain()
         else:raise TimeoutError('paired renderer finite horizon')
         drain();report['status']='EXECUTED_REQUIRES_AUDIT'
     except Exception:
