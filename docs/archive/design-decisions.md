@@ -1,4 +1,4 @@
-# 설계 결정 기록 · ADR-0001–0116
+# 설계 결정 기록 · ADR-0001–0129
 
 이 문서는 당시 결정과 검토를 보존한 기록이다. 현재 상태는 [프로젝트 상태](../project-status.md), 현재 계약은 [문서 안내](../README.md)를 따른다. 과거의 “다음 작업/미구현”은 현재 지시가 아니다.
 
@@ -118,6 +118,8 @@
 - [ADR-0114: 같은 CARLA 차량의 명시적 application 전환](#adr-0114)
 - [ADR-0115: M10 RGB 객체 인지와 원천을 보존하는 Host 경계](#adr-0115)
 - [ADR-0116: 명시적 인지 준비·live receipt 만료·실제 카메라 취득](#adr-0116)
+- [ADR-0128: M10 기능 수용과 wall-clock 실시간 통합 분리](#adr-0128)
+- [ADR-0129: M11 Host 주행 계획, 원천 수명과 검증 경계](#adr-0129)
 
 <a id="adr-0001"></a>
 
@@ -6476,3 +6478,25 @@ validation macro F1/이른 동점·epoch0 포함 선택을 실행 전에 source/
 - **전환** 6개 클래스 품질, 30초·5분 결과, Trial 21의 첫 원본 만료 이후 정상 제동, 입력 상실 시 보호 정차 및 같은 차량의 전역 INIT·재가입은 각각 기존 증거 범위에서 인정한다. M11의 metric fusion, localization, temporal planner와 fallback 작업은 M10의 실시간 종료를 선행 조건으로 두지 않는다.
 
 [기능 시험](../test-plan/evidence/m10_simulation_stop_v1/README.md) · [기존 실시간 시험](../test-plan/evidence/m10_stop_closeout_v1/README.md) · [로드맵](../roadmap.md)
+
+<a id="adr-0129"></a>
+
+## ADR-0129 — M11 Host 주행 계획, 원천 수명과 검증 경계
+
+2026-12-02 · **M11-0 Host 설계 기준**. 신규 기능 검증은 M11-1~5에 등록한다.
+
+- M8의 실제 제어·배분·보호를 사용한다. 추정 pose에는 GNSS/IMU/wheel EKF를,
+  거리에는 실제 2K RGB와 동기 CARLA depth를 사용한다. 초기 시험은 위치·속도
+  정량 검증이 가능한 제한된 평탄 경로에서 수행한다. 단안 기하와 RGB depth
+  model은 추가 가정과 별도 검증이 필요한 후속 후보다.
+- 고정 경로 Classical Planner를 먼저 수용해 독립 fallback 및 imitation teacher로
+  활용한다. 초기 learned baseline은 GRU+MLP와 FP32 ONNX다. GT는 오프라인
+  label/평가 경계에 두고 Safety는 두 궤적을 같은 독립 검증으로 심사한다.
+  기존 ADR-0004의 차량 권한·actuation 경계를 따른다.
+- 장면·계획·현재 제어의 원천 시각을 각 소유자가 보존한다. 기존 속도 전용
+  30ms gate는 그대로 적용한다. M11은 신선한 wheel/pose와 BMS를 기존 입력 구조에
+  보존하고, plan/scene expiry를 기존 명령 수명의 상한으로 적용한다.
+- 지정 Host 프로파일의 수치·실험 조건은 M11 문서에 고정한다. 센서 보정·후속
+  단계별 실제 검증과 M12 실시간 및 Target 수용은 각 단계 증거에 연결한다.
+
+[M11 설계 계약](../architecture/m11-planning.md) · [단계 및 종료 기준](../test-plan/m11-functional-protocol.md) · [ADR-0004](#adr-0004) · [ADR-0128](#adr-0128)

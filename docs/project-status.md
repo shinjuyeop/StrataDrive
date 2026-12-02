@@ -17,7 +17,7 @@
 | M8 | **제어기·고정 fixture 기능 SIL 범위 CLOSED / 전체 Reference·wall·Target 별도 OPEN** | [종료 검토](archive/milestone-reviews.md#m8) · [마감 무결성](test-plan/evidence/m8_closeout/README.md) |
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
 | M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
-| M11 | 상태 속도 제안·BMS 가용력·native 보호 연결; temporal learned planner·metric world model NOT RUN | [제안 계약](interfaces/supervised-speed-proposal.md) · [로드맵](roadmap.md) |
+| M11 | M11-0 설계 등록. 기존 상태 속도 제안·native 보호 연결 재사용. M11-1~5 신규 실행 **NOT RUN** | [설계](architecture/m11-planning.md) · [착수·검증](test-plan/m11-functional-protocol.md) |
 | M12–M13 | PLANNED / NOT RUN | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
@@ -195,7 +195,7 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 
 ## 다음 작업
 
-1. M11의 metric fusion/localization, temporal planner와 risk, 유효 classical fallback을 정의한다.
+1. M11-1에서 CARLA GNSS/IMU·기존 wheel을 연결하고 EKF shadow를 검증한다. 이어서 지정 경로에서 추정 pose를 사용하는 폐루프를 검증한다. [착수 순서](test-plan/m11-functional-protocol.md#m11-1-착수-순서)
 2. M12에서 각 Jetson에 동일 Reference를 배포·측정하고, 2K·10Hz 인지에 연결된 wall-clock 정상 물리 정차·인계·HV-off·Complete와 반복 검증을 수행한다. [200ms Host 프로파일과 실측](test-plan/evidence/m10_stop_closeout_v1/README.md)
 
 구체 산출물과 미결정 항목은 [로드맵](roadmap.md)을 따른다.

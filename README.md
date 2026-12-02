@@ -16,6 +16,10 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 
 **M10 Wall-clock Real-time Integration — Partial / OPEN, deferred to M12.** 200ms wall-clock 장면 프로파일과 기존 실측을 보존한다. 실시간 정상 정차 완주 및 반복 검증은 M12에서 수행한다. [기존 실시간 시험](docs/test-plan/evidence/m10_stop_closeout_v1/README.md#현재-판정) · [프로젝트 상태](docs/project-status.md)
 
+**M11-0 설계 기준 등록.** GNSS·IMU·wheel 기반 위치 추정, RGB/depth metric world model,
+Classical·Temporal Learned Planner와 독립 검증의 계약을 정의했다. 첫 구현은 M11-1
+Localization이다. [설계](docs/architecture/m11-planning.md) · [착수·검증 순서](docs/test-plan/m11-functional-protocol.md#m11-1-착수-순서)
+
 ## 아키텍처
 
 아래 그림은 공통 ECU 책임과 CARLA 연동의 논리적 데이터 경로다.
@@ -82,11 +86,8 @@ vSomeIP 기반 SOME/IP 경로를 채택했다. [통신 선택 기록](docs/archi
 | CARLA 통합 | 시뮬레이션 시간 기준으로 연속 주행·영상 수신·보호·고장 조건과 Actual 적용·EV 정산 검증 | [통합 시험](docs/test-plan/evidence/m7_carla_integrated/simulation-time/README.md) |
 | 진단·복구 | 유한 Host 부하·서비스 시험과 시뮬레이션 10ms 조건의 고장→보호→차량 응답·진단 기록 검증 | [진단 검증](docs/test-plan/evidence/m9_followup/README.md) |
 
-**개발·검증 중:** Host 영상 인지의 독립 품질 평가, 지연·처리량·장기 실행,
-인지 결과를 사용할 수 없을 때의 보호 동작과 주행 기능 연결.
-
-**후속 범위:** 위치 추정·metric world model·학습 기반 planner, 전체 Reference 조건과
-실시간 성능, Jetson 배포 및 전체 시스템 검증. Thor와 Orin NX는 각각 독립적으로 비교할 배포 대안이다.
+**후속 범위:** M11 기능 구현·검증, M12 실시간 성능·Jetson 배포, 전체 Reference 조건과
+시스템 검증. Thor와 Orin NX는 각각 독립적으로 비교할 배포 대안이다.
 
 Reference 운행 조건(ODD)은 맑은 낮·포장도로·단일 ego·직선/완만한 곡선·0–40km/h다.
 현재 고정 시험의 통과가 이 조건 전체나 실차·Target에서의 동작을 보장하지는 않는다.

@@ -12,6 +12,7 @@
 | [모델 선정](perception-model-selection.md) | 기준 모델·개발 후보·독립 품질·보드 배포 순서 |
 | [영상 인지 실행](perception-guide.md) | M10 모델·RGB 추론·C++ 수신·GT 평가·부하 재현 |
 | [아키텍처](architecture/README.md) | Central/Zone/Leaf/plant 책임, 실행·배포 경계 |
+| [M11 주행 계획 설계](architecture/m11-planning.md) | Localization, metric fusion, 계획·제어 경계와 시간 계약 |
 | [로드맵](roadmap.md) | 후속 단계와 TBD 담당·결정 시점 |
 | [개발 정책](development-guide.md) | 변경·검증·학습·문서 작성 원칙 |
 | [학습 안내](learning/README.md) | 통신 → 모델 → 실행 감시 → 차량 lifecycle 읽는 순서 |
