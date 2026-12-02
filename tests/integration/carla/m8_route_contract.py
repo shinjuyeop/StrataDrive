@@ -11,7 +11,7 @@ def load_route(path, *, collection=False):
     r = json.loads(Path(path).read_text())
     if collection:
         points=r['points']
-        if (r['schema']!='m11-collection-route-v1' or r['map'] not in ('Town04_Opt','Town05_Opt','Town06_Opt') or
+        if (r['schema']!='m11-collection-route-v1' or r['map'] not in ('Town01_Opt','Town04_Opt','Town05_Opt','Town06_Opt') or
             r['rear_axle_actor_m']!=REAR or len(r['xodr_sha256'])!=64 or
             not 81<=len(points)<=141 or not 1000<=r['ticks']<=3000):
             raise ValueError('M11 collection route')

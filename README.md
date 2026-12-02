@@ -71,7 +71,7 @@ Front의 Brake는 차량 전체의 마찰제동을 담당한다.
 | CARLA 기능 시험 | Native 시험 실행기 안의 ECU owner와 로컬 전달 경로를 사용한다. Zone·Central을 거쳐 검증한 Actual을 단일 adapter로 적용하고, CARLA의 차량 운동과 native 액추에이터·EV 모델을 연결한다. |
 
 CARLA에서 관측한 물리 work는 단일 EV 모델에서 에너지로 정산한다.
-점선은 별도 영상 인지 시험 경로이며, 인지 결과를 이용한 전체 주행 연결은 후속 검증 대상이다.
+점선은 영상 인지 경로다. M11 시험에서는 RGB·Depth 관측을 계획과 기존 차량 제어에 연결했다.
 
 Central–Zone 통신에는 기존 세션·입력 유효성·보호 계약을 유지하면서 Host 기능 시험을 거친
 vSomeIP 기반 SOME/IP 경로를 채택했다. [통신 선택 기록](docs/archive/design-decisions.md#adr-0062)과
@@ -86,6 +86,7 @@ vSomeIP 기반 SOME/IP 경로를 채택했다. [통신 선택 기록](docs/archi
 | 물리 모델·차량 제어 | 액추에이터 지연·포화, 전원·배터리·회생 모델, C++ 속도·경로 제어, Python 모델과의 동등성 검사 | [simulation](simulation/) · [models/longitudinal](models/longitudinal/) · [central/control](central/control/) |
 | 고장 진단·복구 | 고장 검출·보호·실제 응답의 인과관계 기록, DTC 수명주기, 명시적 해제와 재기동 후 이력 보존 | [central/diagnostics](central/diagnostics/) |
 | Host 영상 인지 | 사전학습 모델의 RGB 객체 검출·영상 좌표 tracking, 비동기 수신·만료 검사, 정답 데이터와 분리한 품질 평가 | [physical_ai/perception](physical_ai/perception/) · [central/perception](central/perception/) |
+| 위치 추정·주행 계획 | EKF pose, RGB·Depth metric scene, Classical·Learned 후보 및 공통 계획 게이트 | [central/vehicle_state](central/vehicle_state/) · [central/world_model](central/world_model/) · [central/planning](central/planning/) · [central/safety](central/safety/) |
 
 ## 검증 범위
 
@@ -98,9 +99,10 @@ vSomeIP 기반 SOME/IP 경로를 채택했다. [통신 선택 기록](docs/archi
 | 모델·제어 | Host SIL·독립 Python 모델, C++ 제어기 동등성과 고정 속도·경로·정지 시험 | [물리 응답](docs/test-plan/evidence/m6_physical_response/README.md) · [제어 검증](docs/test-plan/evidence/m8_closeout/README.md) |
 | CARLA 통합 | 시뮬레이션 시간 기준으로 연속 주행·영상 수신·보호·고장 조건과 Actual 적용·EV 정산 검증 | [통합 시험](docs/test-plan/evidence/m7_carla_integrated/simulation-time/README.md) |
 | 진단·복구 | 유한 Host 부하·서비스 시험과 시뮬레이션 10ms 조건의 고장→보호→차량 응답·진단 기록 검증 | [진단 검증](docs/test-plan/evidence/m9_followup/README.md) |
+| Learned 폐루프 | 제한된 Town04_Opt 조건에서 실제 Learned 사용, 독립 Classical 전환 및 보호를 검증했다. F04 선행차 추종에 미달 항목이 남았다. | [M11-5 기능 결과](docs/test-plan/evidence/m11_supervisor_v1/README.md) |
 
-**후속 범위:** M11 기능 구현·검증, M12 실시간 성능·Jetson 배포, 전체 Reference 조건과
-시스템 검증. M12는 동일 Reference를 Orin NX에 먼저 배포한다. Thor 배포와 비교는 장비 사용 가능 이후 진행한다.
+M11의 남은 기능 판정은 선행차 추종이다. M12에서는 동일 Reference를 Orin NX에 먼저 배포하고
+실시간 동작을 측정한다. Thor 배포와 비교는 장비 사용 가능 이후 진행한다.
 
 Reference 운행 조건(ODD)은 맑은 낮·포장도로·단일 ego·직선/완만한 곡선·0–40km/h다.
 현재 고정 시험의 통과가 이 조건 전체나 실차·Target에서의 동작을 보장하지는 않는다.

@@ -1,4 +1,4 @@
-#include "plan_gate.hpp"
+#include "plan_supervisor.hpp"
 
 #include <gtest/gtest.h>
 #include <limits>
@@ -88,6 +88,85 @@ TEST(ClassicalPlanner, ExpiredOrUnseenCorridorCannotCarryMotion) {
     const PlanningRoute public_route({{0,0},{4,0},{8,0}},config);
     Fixture h;
     EXPECT_EQ(public_route.limits(h.input,h.world).reason,PlanReason::Coverage);
+}
+TEST(PlanSupervisor, GapsKeepStreamIdentityAndRejectReplay) {
+    Fixture f;
+    PlanGate gate(f.route,true);
+    PlanReason reason{};
+    auto first=f.planner.plan(f.input,f.world,1,f.limits);
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(gate.evaluate(*first,f.input,f.world,reason));
+    EXPECT_FALSE(gate.evaluate(*first,f.input,f.world,reason));
+    auto next=f.input;
+    next.now_ns+=2*kPlannerPeriodNs;
+    f.current=pose(130,next.now_ns,1);
+    f.force.expires_ns=next.now_ns+50000000;
+    auto advanced=f.planner.plan(next,f.world,3,f.limits);
+    ASSERT_TRUE(advanced);
+    ASSERT_TRUE(gate.evaluate(*advanced,next,f.world,reason));
+    EXPECT_FALSE(gate.evaluate(*first,f.input,f.world,reason));
+    EXPECT_EQ(reason,PlanReason::Identity);
+}
+
+TEST(PlanSupervisor, SameSlotFallbackRecoversAfterThreeAndProtectionLatches) {
+    Fixture f;
+    PlanGate classical(f.route,true),learned(f.route,true);
+    PlanSupervisor supervisor(f.route);
+    for(unsigned slot=1;slot<=9;++slot) {
+        const auto time=now+(slot-1)*kPlannerPeriodNs;
+        f.current=pose(120+slot*5,time,1);
+        f.capture=pose(116+slot*5,time-40000000,1);
+        f.scene.capture=f.capture.stamp;f.scene.admitted_ns=time;
+        f.scene.status=MetricStatus::Observed;
+        f.scene.expires_ns=time+160000000;
+        f.force.source_ns=time-20000000;f.force.expires_ns=time+50000000;
+        auto input=f.input;input.now_ns=time;
+        auto candidate=f.planner.plan(input,f.world,slot,f.limits);
+        ASSERT_TRUE(candidate) << slot << ' ' << unsigned(f.limits.reason);
+        PlanReason reason;
+        auto c=classical.evaluate(*candidate,input,f.world,reason);
+        ASSERT_TRUE(c);
+        candidate->kind=PlannerKind::Learned;candidate->model_revision=4202;
+        auto l=slot==4?std::nullopt:learned.evaluate(*candidate,input,f.world,reason);
+        input.now_ns+=kPlanSlotNs;
+        if(slot==8)f.scene.status=MetricStatus::Unavailable;
+        if(slot==9) {
+            EXPECT_FALSE(supervisor.admit(time,input.now_ns,c,l));
+            EXPECT_FALSE(supervisor.select(input,f.world));
+            EXPECT_EQ(supervisor.authority(),PlanAuthority::Protection);
+            break;
+        }
+        ASSERT_TRUE(supervisor.admit(time,input.now_ns,c,l));
+        const auto* p=supervisor.select(input,f.world);
+        if(slot==8) {
+            EXPECT_FALSE(p);
+            EXPECT_EQ(supervisor.authority(),PlanAuthority::Protection);
+        } else {
+            ASSERT_TRUE(p);
+            EXPECT_EQ(p->candidate().sequence,slot);
+            EXPECT_EQ(p->candidate().kind,slot==3 || slot==7?PlannerKind::Learned:PlannerKind::Classical);
+        }
+    }
+}
+TEST(PlanSupervisor, LiveSceneMustSupportStoppingAndNextWholeSlot) {
+    Fixture f;
+    PlanSupervisor supervisor(f.route);
+    auto candidate=f.planner.plan(f.input,f.world,1,f.limits);
+    ASSERT_TRUE(candidate);
+    PlanReason reason;
+    const auto approved=f.gate.evaluate(*candidate,f.input,f.world,reason);
+    ASSERT_TRUE(approved);
+    auto current=f.input;
+    current.now_ns=now+kPlanSlotNs;
+    f.capture=pose(117,now-30000000,1);
+    f.scene.capture=f.capture.stamp;f.scene.admitted_ns=current.now_ns;
+    f.scene.expires_ns=f.capture.stamp.source_ns+200000000;
+    f.scene.corridor.clear_to_m=6.6;
+    EXPECT_EQ(supervisor.check(*approved,current,f.world),PlanReason::None);
+    f.scene.corridor.clear_to_m=5.1;
+    EXPECT_EQ(supervisor.check(*approved,current,f.world),PlanReason::Clearance);
+    EXPECT_FALSE(supervisor.admit(now,now+kPlanSlotNs+1,approved,std::nullopt));
+    EXPECT_EQ(supervisor.authority(),PlanAuthority::Protection);
 }
 TEST(ClassicalPlanner, StaticStopRequiresRealClearanceAndForce) {
     Fixture f;

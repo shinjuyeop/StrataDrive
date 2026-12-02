@@ -1,8 +1,9 @@
-# M11-4 Temporal Learned Planner
+# M11 Temporal Learned Planner
 
 옵션 빌드의 `central/planning/learned_planner.hpp`가 원본 EKF pose·IMU·MetricScene·가용력을 읽는다.
 `LearnedShadow`는 단일 제어 owner에서 호출하며 작업자에 FP32 사본을 전달한다.
-기존 Classical 제어 권한은 같은 실행의 `classical_control` 원천에서 감사한다.
+Shadow의 Classical 권한은 같은 실행의 `classical_control` 원천에서 감사한다. 감독 모드의
+`plan_request`는 실제 선택의 원천 release·sequence·revision·목표 속도·goal을 기록한다.
 [Classical 인터페이스](classical-planner.md) · [M11 기능 프로토콜](../test-plan/m11-functional-protocol.md)
 
 | 전달 항목 | 계약 |
@@ -18,14 +19,20 @@
 Worker는 CPU EP용 ORT 1.23.2 session을 소유한다. 입력·결과는 각각 한 건만 점유하며,
 다음 release에서 늦은 결과를 같은 시각으로 재사용할 수 없다. 늦게 완료되면 원래
 sequence와 wall 추론 시간 및 큐 진입부터 완료까지 걸린 시간을 별도로 남긴다.
-owner는 모든 release의 source 순서를 검사하며, 거절 뒤의 새 admissible 구간에서는
-해당 구간의 첫 후보부터 공통 게이트의 연속성 상태를 다시 시작한다. Native manifest에서 revision과
+owner는 모든 release의 source 순서를 검사하고 같은 세션의 게이트 sequence·stamp를
+누락과 거절을 지나서도 보존한다. Native manifest에서 revision과
 ONNX SHA-256을 검증하고 해시를 확인한 바이트로 session을 연다.
 `PlanCandidate`의 anchor·capture·force·route·calibration·feature·model revision은 신뢰된
 어댑터가 바인딩한다. 게이트 수용 시에도 shadow 결과는 진단 trace로 전달한다.
 [Native 코드](../../central/planning/learned_planner.cpp) · [ONNX Runtime C++](https://onnxruntime.ai/docs/get-started/with-cpp.html)
 
-M11-5에서는 봉인된 독립 평가 및 shadow 결과와 이 계약을 입력으로 삼는다. Supervisor는
-같은 원본의 Classical과 Learned 후보를 독립 검증하고, 선택한 후보의 현재 pose·wheel·가용력과
-expiry를 50Hz 제어 release 및 명령 credit 경계에서 확인해야 한다. 실제 권한과 fallback은
-F01~F07 폐루프 근거로 검증한다. [M11-5 수용 기준](../test-plan/m11-functional-protocol.md)
+감독 모드는 `--learned-control MANIFEST`로 활성화한다. 같은 원본의 Classical 및 Learned
+후보를 독립 검증한다. Controller는 안전하게 승인된 후보의 경로와 속도를 사용한다.
+배분에서는 실제 request에 연결된 계획과 최신 안전 여유를 검사한다. 동일 release의 유효한
+Classical은 Learned 거절 시 사용하고, 연속 3건 승인 뒤 Learned로 복귀한다. 공통 입력 또는
+두 후보를 잃으면 보호를 선택하고 새 INIT까지 유지한다.
+[M11-5 기능 근거](../test-plan/evidence/m11_supervisor_v1/README.md)
+
+봉인된 GRU의 기준은 manifest V1과 revision 4202다. 실험용 manifest V2의 revision 4203은
+같은 ONNX와 관측 객체용 감속 디코더를 사용한다. raw 궤적과 변경 궤적, 학습 속도 잔존
+비율을 각각 기록한다. 4203의 수용 상태는 기능 근거에 기록한다.

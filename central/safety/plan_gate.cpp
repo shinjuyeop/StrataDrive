@@ -12,8 +12,11 @@ double wrap(double a) noexcept {return std::atan2(std::sin(a),std::cos(a));}
 std::optional<ValidatedPlan> PlanGate::evaluate(const PlanCandidate& p,const PlanningInput& in,
         const MetricWorldModel& world,PlanReason& reason) noexcept {
     reason=PlanReason::Identity;
-    if(p.sequence<=last_sequence_ || (last_release_ && p.release_ns-last_release_!=kPlannerPeriodNs) ||
+    if(p.sequence<=last_sequence_ || (last_sequence_ && (p.release_ns<=last_release_ ||
+            (p.release_ns-last_release_)%kPlannerPeriodNs ||
+            (!allow_missing_ && p.release_ns-last_release_!=kPlannerPeriodNs))) ||
        (last_sequence_ && (p.anchor.frame<=last_frame_ || p.anchor.source_ns<=last_source_ ||
+            p.anchor.epoch!=scene_.epoch || p.anchor.clock!=scene_.clock ||
             !same_pair(p.pair,pair_) || p.capture.epoch!=scene_.epoch || p.capture.clock!=scene_.clock ||
             p.capture.frame<scene_.frame || p.capture.source_ns<scene_.source_ns ||
             ((p.capture.frame==scene_.frame)!=(p.capture.source_ns==scene_.source_ns)))) ||

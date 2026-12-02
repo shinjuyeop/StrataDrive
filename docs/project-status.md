@@ -17,7 +17,7 @@
 | M8 | **제어기·고정 fixture 기능 SIL 범위 CLOSED / 전체 Reference·wall·Target 별도 OPEN** | [종료 검토](archive/milestone-reviews.md#m8) · [마감 무결성](test-plan/evidence/m8_closeout/README.md) |
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
 | M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
-| M11 | **M11-1 CLOSED — Localization Functional Integration**, **M11-2 CLOSED — Metric World Model Functional Integration**, **M11-3 CLOSED — Classical Planner Functional Integration**, **M11-4 CLOSED — Temporal Learned Planner Functional Integration**. M11-5 **NOT RUN** | [추정 pose 폐루프](test-plan/evidence/m11_localization_v1/README.md) · [metric scene](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프](test-plan/evidence/m11_classical_v1/README.md) · [Learned 독립 평가·shadow](test-plan/evidence/m11_learned_v1/README.md) |
+| M11 | **M11-1 CLOSED — Localization Functional Integration**, **M11-2 CLOSED — Metric World Model Functional Integration**, **M11-3 CLOSED — Classical Planner Functional Integration**, **M11-4 CLOSED — Temporal Learned Planner Functional Integration**. M11-5 **부분 완료 / OPEN**, 선행차 F04 미달 | [추정 pose 폐루프](test-plan/evidence/m11_localization_v1/README.md) · [metric scene](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프](test-plan/evidence/m11_classical_v1/README.md) · [Learned 독립 평가·shadow](test-plan/evidence/m11_learned_v1/README.md) · [Learned 권한·보호 실측](test-plan/evidence/m11_supervisor_v1/README.md) |
 | M12–M13 | PLANNED / NOT RUN | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
@@ -195,7 +195,7 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 
 ## 다음 작업
 
-1. M11-5에서 봉인된 GRU 4202와 공통 계획 게이트로 F01~F07의 실제 Learned 사용, Classical 전환과 보호 정차를 검증한다. F04의 clearance·coverage 거절과 F03 보행자 조건의 감속 오차를 우선 확인한다. [독립 평가·shadow 결과](test-plan/evidence/m11_learned_v1/README.md) · [계획 계약](interfaces/learned-planner.md)
+1. F04 선행차 추종의 감속 요청과 실제 속도 응답을 함께 검증한다. 기준 GRU 4202는 두 seed에서 가용 정지 여유가 부족해 기존 보호를 선택했다. 시험 revision 4203의 관측 기반 디코더도 F04 기준에 미달했다. [실측·원본](test-plan/evidence/m11_supervisor_v1/README.md) · [계획 계약](interfaces/learned-planner.md)
 2. M12에서 Orin NX 단독에 동일 Reference를 우선 배포·측정한다. 2K·10Hz 인지에 연결된 wall-clock 정상 물리 정차·인계·HV-off·Complete를 반복 검증한다. Thor 독립 배포와 비교는 장비 사용 가능 이후 수행한다. [200ms Host 프로파일과 실측](test-plan/evidence/m10_stop_closeout_v1/README.md)
 
 구체 산출물과 미결정 항목은 [로드맵](roadmap.md)을 따른다.

@@ -105,26 +105,34 @@ Reference의 TC 판정은 변경하지 않는다.
 `IF-HOST-SENSOR`의 GNSS/IMU/wheel 원천 결합, `TC-CTRL-001`의 추정 pose→Controller→
 Actual/물리 경로, `TC-SAFE-002`의 입력 무효→보호 latch, `TC-PERF-002`의 기능 profile
 주기를 연결한다. 해당 결과는 제한된 simulation-time 프로파일에 귀속한다.
-`SYS-AI-001`의 learned trajectory와 fallback을 포함한 전체 수용은 M11 후속이다.
+`SYS-AI-001`의 learned trajectory와 fallback 근거는 아래 M11-5 항목에서 추적한다.
 
 ## M11-2 Metric World Model의 선행 근거
 
 [2K RGB·Depth·촬영 pose 검증](evidence/m11_metric_world_v1/README.md)은
 `IF-HOST-SENSOR`, `IF-CENTRAL-PERCEPTION`과 `TC-PERF-002`의 simulation-time
 원천 정합·age·장면 만료를 연결한다. 등록 거리 구간과 정지·이동 test, 통로 미지원·실제
-Depth 장애물 replay를 수용했다. `TC-AI-001` 전체의 실행 상태는 **NOT RUN**이다.
+Depth 장애물 replay를 수용했다. `TC-AI-001`은 M11-5 근거에서 추가 추적한다.
 
 ## M11-3 Classical Planner의 기능 근거
 
 [Classical Planner 원본 및 시험 판정](evidence/m11_classical_v1/README.md)은
 `TC-CTRL-001`의 승인 궤적→기존 Controller와 물리 응답, `TC-PERF-002`의 장면 및
 계획 기한, `TC-SAFE-002`의 계획 거절·보호를 연결한다. Classical 단독 후보·계획 게이트·
-teacher replay는 `TC-AI-001`의 선행 근거다. Learned 모델과 전체 fallback은 후속 범위다.
+teacher replay는 `TC-AI-001`의 선행 근거다.
+
+## M11-5 Learned 권한·fallback 부분 근거
+
+[M11-5 원본 감사](evidence/m11_supervisor_v1/README.md)는 `TC-AI-001`의 Learned 실제 사용 및
+독립 Classical 전환, `TC-CTRL-001`의 승인 경로·속도에서 물리 출력까지 연결,
+`TC-PERF-002`의 명령 원래 기한, `TC-SAFE-002`의 보호 Actual 및 latch를 추적한다.
+F04 선행차 추종이 남아 있어 `TC-AI-001` 전체는 OPEN이다. 관련 코드는 component CSV의
+C-M11-SUPERVISOR-01~03에 연결한다.
 
 ## M10 Host 인지의 부분 추적성
 
-`SYS-AI-001`의 learned trajectory/target/risk·유효 classical fallback 전체 TC-AI-001은 M11
-NOT RUN을 유지한다. M10의 RGB 추론·2D history·원천 수신·고장·평가 경계는 선행 component
+`SYS-AI-001`의 learned trajectory/target/risk·유효 classical fallback 기능 근거는 M11에서
+관리한다. M10의 RGB 추론·2D history·원천 수신·고장·평가 경계는 선행 component
 TC-PER-001–007이며 [프로토콜](perception-protocol.md)·[근거](evidence/m10_perception/README.md)와
 component CSV의 C-M10-PER-01–04에 연결한다. Camera20Hz 수집과 실제 model20Hz 처리량은
 다르다. 현재 CPU 지연/overwrite를 SYS-PERF-002의 전체 수용으로 올리지 않는다. Stage wall

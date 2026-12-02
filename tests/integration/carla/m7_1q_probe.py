@@ -276,6 +276,7 @@ def main():
                                    (['--classical',f"{metric_camera.classical['speed_cap_mps']} 1 {json.dumps(str(a.output/'live-depth.bgra'))} "
                                      f"{int(metric_camera.classical.get('corridor_half_width_m')==1.45)}"] if a.classical else [])+
                                    (['--learned-shadow',str(a.learned_shadow)] if a.learned_shadow else [])+
+                                   (['--learned-control',f'{a.learned_fault} {json.dumps(str(a.learned_control))}'] if a.learned_control else [])+
                                    (['--supervised-speed',a.supervised_speed] if a.supervised_speed else [])+
                                    (['--diagnostic-fault',a.diagnostic_fault] if a.diagnostic_fault is not None else [])+
                                    (['--admission-profile','sampled-actual-v1'] if a.sampled_actual else [])+

@@ -15,6 +15,7 @@ from audit_m11_metric_world import pair_audit
 from audit_m7_1q_native import frame as can_frame, wire
 from audit_m8_stop import power_status
 from evidence_io import json_rows, read_json
+from m11_supervisor_evidence import SupervisionEvidence
 
 
 OFFSETS = (.5, 1, 2, 3, 4, 6, 8, 12)
@@ -180,6 +181,9 @@ def box_distance(a,b):
 def evaluate(trial, output, executable):
     metadata = read_json(trial/'metric-config.json')
     config = metadata['classical']
+    server_receipt=trial.parent/'server-trial.json'
+    learned=read_json(server_receipt).get('learned_manifest',{}) if server_receipt.exists() else {}
+    supervisor=SupervisionEvidence(learned['fault']) if learned.get('control') else None
     route_path = trial/'route.txt'
     route = Route(route_path)
     definition = read_json(trial/'frozen-route.json')
@@ -218,6 +222,9 @@ def evaluate(trial, output, executable):
         speed = physical['body_forward_velocity_m_s']
         call = row.get('receipt',{}).get('original_actual',{}).get('admitted_actual',{})
         plan_origin = native.get('classical_control',[0,0,0])
+        selected=supervisor.observe(native,row.get('receipt',{})) if supervisor else None
+        if selected and selected['stop'] and stop_intent_ns is None:
+            stop_intent_ns=selected['release_ns']
         if sample := native.get('classical'):
             if history:
                 assert sample['release_ns']-history[-1]['release_ns']==50_000_000
@@ -236,20 +243,22 @@ def evaluate(trial, output, executable):
                 assert c['expiry_ns']==min(sample['release_ns']+80000000,scene['times'][1])
                 plans[c['sequence']] = dict(c, release_ns=sample['release_ns'])
                 pair_ages.append((sample['release_ns']-scene['stamp'][3])/1e6)
-                if c['normal_stop'] and stop_intent_ns is None:
+                if not supervisor and c['normal_stop'] and stop_intent_ns is None:
                     stop_intent_ns=sample['release_ns']
         if plan_origin[0] and native['speed_terminal']['trigger_ns']==0 and not plan_origin[2]:
-            assert 0<plan_origin[1]<=plans[plan_origin[0]]['expiry_ns']
+            plan=({'expiry_ns':selected['plan_expiry_ns'],'release_ns':selected['release_ns']}
+                  if selected else plans[plan_origin[0]])
+            assert 0<plan_origin[1]<=plan['expiry_ns']
             control = native.get('speed_control')
             if control and control['sequence'] not in issued:
                 controller_ages.append((control['release_ns']-control['source_ns'])/1e6)
-                plan = plans[plan_origin[0]]
                 selected_plan_ages.append((control['release_ns']-plan['release_ns'])/1e6)
                 assert control['expiry_ns']==plan_origin[1]
                 assert control['input_expiry_ns']<=plan['expiry_ns']
                 issued.add(control['sequence'])
             if call.get('normal'):
-                assert now+10_000_000<=int(call['exclusive_expiry_ns'])<=plan_origin[1]
+                if not supervisor:
+                    assert now+10_000_000<=int(call['exclusive_expiry_ns'])<=plan_origin[1]
                 command_intervals += 1
         terminal = native.get('speed_terminal',terminal)
         if terminal['trigger_ns']:
@@ -261,7 +270,7 @@ def evaluate(trial, output, executable):
                     assert root['expiry_ns']<=root['scene_expiry_ns']==root['source_ns']+200_000_000
                     assert root['expiry_ns']-root['request_ns']>=10_000_000
                     if terminal['stop_state']<4:
-                        assert root['expiry_ns']<=plans[plan_origin[0]]['expiry_ns']
+                        assert root['expiry_ns']<=(selected['plan_expiry_ns'] if selected else plans[plan_origin[0]]['expiry_ns'])
                     stop_roots[root['sequence']] = root
             if first_causal_brake is None and stop_roots and call.get('normal') and call.get('pressure_pa',0)>=45000:
                 roots = list(stop_roots.values())
@@ -305,6 +314,10 @@ def evaluate(trial, output, executable):
                                if not terminal['trigger_ns'] and not call.get('protection') else None,
                            rejection=plan_origin[2],confirmation_ns=native.get('stop_confirmation_ns',0),
                            handoff_ns=native.get('stop_handoff_ns',0),ego_gt=[*rear,yaw]))
+        if supervisor:
+            series[-1]['authority']=native.get('plan_supervisor',{}).get('authority',0)
+            series[-1]['plan_request']=selected
+            series[-1]['valid_pose']=(native.get('localization') or {}).get('status')==1
     output.mkdir(parents=True,exist_ok=True)
     (output/'evaluation-only.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in series))
     advances = [r['progress'] for r in series]
@@ -333,7 +346,12 @@ def evaluate(trial, output, executable):
                   rejections=dict(Counter(str(row['reason']) for row in history if row['reason'])),
                   progress_m=max(advances)-advances[0], speed_max_mps=max(r['speed'] for r in series))
     if len(history):
-        result['replay_matching_rows'] = replay(history,executable,route_path,config,output)
+        try:
+            result['replay_matching_rows'] = replay(history,executable,route_path,config,output)
+        except ValueError as error:
+            if not supervisor:
+                raise
+            result['replay_error']=str(error)
         result['teacher'] = feature_history(history,route,sensor_rows,metadata['episode'],output)
     else:
         result['replay_matching_rows'] = 0
@@ -414,6 +432,14 @@ def evaluate(trial, output, executable):
     result['passed'] = bool(passed and result['protection_intervals']==0 and result['observed_plan_releases'] and
                             len(series)>=config['ticks'] and camera['coverage']>=.95 and
                             (clearance_at_spawn is None or clearance_at_spawn>=4.99))
+    if supervisor:
+        result['nominal_physics_passed']=result['passed']
+        authority=supervisor.summarize(series,pairs.values())
+        authority['inference_wall_ms']=distribution(
+            [row['wall_ns']/1e6 for row in supervisor.learned.values() if row['wall_ns']])
+        result['supervisor']=authority
+        result['passed']=bool(authority['passed'] and 'replay_error' not in result and
+            (result['passed'] or supervisor.fault in ('both','shared')))
     (output/'results.json').write_text(json.dumps(result,indent=2)+'\n')
     return result
 

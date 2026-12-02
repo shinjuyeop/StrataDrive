@@ -162,9 +162,10 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::optional<Time> localization_control_source;
     Time localization_protection_ns=0;
     struct ClassicalExecution {
-        ClassicalExecution(const std::vector<central::RoutePoint>& points,central::PlannerRouteConfig config,bool wider):
+        ClassicalExecution(const std::vector<central::RoutePoint>& points,central::PlannerRouteConfig config,bool wider,
+                bool supervised):
             world({},wider?central::MetricCorridorProfile::WideFlatFixture:central::MetricCorridorProfile::Standard),
-            route(points,config),planner(route),gate(route) {}
+            route(points,config),planner(route),gate(route,supervised) {}
         struct SceneAndPose {
             central::MetricScene scene;
             std::optional<central::LocalizationSnapshot> pose;
@@ -178,6 +179,12 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         std::unique_ptr<central::LearnedShadow> learned;
         std::shared_ptr<const central::LearnedAudit> learned_audit;
         std::optional<central::LocalizationImu> current_imu;
+        std::optional<central::PlanSupervisor> supervisor;
+        std::optional<central::ValidatedPlan> pending_classical;
+        std::optional<SupervisorAudit> selection;
+        std::optional<PlanRequestAudit> request;
+        Time pending_release=0,stop_admission_ns=0;
+        PlannerFault fault=PlannerFault::None,injected=PlannerFault::None,admitted_fault=PlannerFault::None;
 #endif
         std::optional<SceneAndPose> pending,current;
         std::optional<central::ValidatedPlan> plan;
@@ -584,7 +591,8 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                     grant->permission==can::BmsDrivePermission::AllowNormal && now<grant->expires_at_ns;
                 // The existing normal release can hold zero speed at bring-up;
                 // pursuing and accepting motion always requires an initialized estimate.
-                const bool estimate_required=localization_closed_loop && now-speed_origin>=1400*ms;
+                const bool estimate_required=localization_closed_loop && now-speed_origin>=1400*ms &&
+                    (!classical || classical->plan);
                 const bool tracking=pursuit && (!localization_closed_loop || estimate_required);
                 if(estimate_required) {
                     if(!localization_current || !localization_current->valid_at(now)) {
@@ -645,6 +653,9 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 if(classical && estimate_required) {
                     classical->control_sequence=classical->plan->candidate().sequence;
                     classical->control_expiry=request->expires_at_ns;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+                    if(classical->supervisor)record_plan_request(now,request->expires_at_ns,request->sequence,false);
+#endif
                 }
                 const auto& state=supervised_speed?supervised_speed->controller().state():speed_request.state();
                 speed_audit=SpeedControlAudit{now,speed_origin,state.sample->source_ns,request->expires_at_ns,derived->input.expires_at_ns,request->sequence,
@@ -659,6 +670,95 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         else if(diagnostic_session && (trigger_ns || classical) && core.decision().fault!=central::CoordinatorFault::None)select_diagnostic_protection(now);
         else require(core.decision().fault==central::CoordinatorFault::None,"native control protection");
     }
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+    void record_plan_request(Time now,Time expiry,std::uint32_t sequence,bool stop) {
+        auto& path=*classical;
+        const auto& p=path.plan->candidate();
+        const auto goal=path.plan->goal_world();
+        path.request=PlanRequestAudit{p.sequence,p.release_ns,p.expires_ns,p.capture.source_ns,
+            p.anchor.source_ns,p.force_source_ns,now,expiry,p.model_revision,sequence,p.kind,stop,
+            stop?0:path.plan->speed_at(now),goal.x_m,goal.y_m};
+    }
+    central::PlanReason release_supervised(Time now,bool controller_due) {
+        auto& path=*classical;
+        auto& supervisor=*path.supervisor;
+        const auto* scene=path.current?&path.current->scene:nullptr;
+        const auto* capture=path.current && path.current->pose?&*path.current->pose:nullptr;
+        const auto* current=localization_current?&*localization_current:nullptr;
+        const bool admitting=path.pending_release && now>=path.pending_release+central::kPlanSlotNs;
+        const bool planning=now>=path.next_release;
+        const bool allocating=now>=next_management;
+        if(!(planning || admitting || controller_due || allocating))return central::PlanReason::None;
+        available_force=force_estimator->estimate(port.feedback(),now);
+        const auto* force=available_force?&*available_force:nullptr;
+        const auto input=scene && capture && current && force?
+            std::optional{central::PlanningInput{now,*current,*scene,*capture,*force}}:std::nullopt;
+        const auto record=[&] {
+            const auto live=supervisor.authority()==central::PlanAuthority::Protection && input?
+                path.route.limits(*input,path.world):central::PlanningLimits{};
+            path.selection=SupervisorAudit{supervisor.admitted_release(),now,supervisor.authority(),
+                supervisor.reason(),supervisor.recovery_count(),path.admitted_fault,live.reason,
+                live.clear_m,live.obstacle_gap_m,live.stop_distance_m};
+        };
+        if(planning) {
+            path.next_release+=central::kPlannerPeriodNs;
+            path.pending_release=now;
+            ++path.sequence;
+            const bool injecting=path.sequence>=40 && path.sequence<43 &&
+                (path.sequence>40?path.injected!=PlannerFault::None:supervisor.authority()==central::PlanAuthority::Learned);
+            path.injected=injecting?path.fault:PlannerFault::None;
+            const bool invalid=path.injected==PlannerFault::Invalid;
+            const auto test_fault=path.injected==PlannerFault::None?central::LearnedTestFault::None:
+                invalid?central::LearnedTestFault::Invalid:central::LearnedTestFault::Timeout;
+            path.learned->release(now,current,scene,capture,force,path.current_imu?&*path.current_imu:nullptr,test_fault);
+            auto audit=std::make_shared<ClassicalAudit>();
+            audit->release_ns=now;audit->pose=localization_current;audit->force=available_force;
+            if(scene)audit->scene=*scene;
+            if(capture)audit->capture_pose=*capture;
+            path.pending_classical.reset();
+            if(input) {
+                audit->candidate=path.planner.plan(*input,path.world,path.sequence,audit->limits);
+                audit->reason=audit->limits.reason;
+                if(audit->candidate)path.pending_classical=path.gate.evaluate(*audit->candidate,*input,path.world,audit->reason);
+                for(std::size_t i=0;i<scene->count;++i)
+                    audit->relative[i]=path.world.relative(*scene,scene->tracks[i],*current,now,true);
+            }
+            path.audit=std::move(audit);
+        }
+        if(admitting) {
+            const bool shared=path.injected==PlannerFault::SharedInput;
+            path.learned->admit(now,shared?nullptr:current,scene,force);
+            path.learned_audit=std::make_shared<const central::LearnedAudit>(*path.learned->audit());
+            if(path.injected==PlannerFault::BothInvalid || shared)path.pending_classical.reset();
+            supervisor.admit(path.pending_release,now,std::move(path.pending_classical),path.learned->approved());
+            path.pending_release=0;
+            path.admitted_fault=path.injected;
+            if(shared || !input)supervisor.protect(central::PlanReason::Input);
+            else if(const auto* plan=supervisor.select(*input,path.world);
+                    plan && (trigger_ns || plan->candidate().normal_stop)) {
+                path.plan=*plan;
+                path.stop_admission_ns=now;
+            }
+            record();
+            if(supervisor.authority()==central::PlanAuthority::Protection)return supervisor.reason();
+        }
+        if(controller_due && supervisor.admitted_release()) {
+            if(!input)supervisor.protect(central::PlanReason::Input);
+            const auto* plan=input?supervisor.select(*input,path.world):nullptr;
+            record();
+            if(!plan)return supervisor.reason();
+            path.plan=*plan;
+        } else if(allocating && path.plan) {
+            const auto reason=input?supervisor.check(*path.plan,*input,path.world):central::PlanReason::Input;
+            if(reason!=central::PlanReason::None) {
+                supervisor.protect(reason);
+                record();
+                return reason;
+            }
+        }
+        return central::PlanReason::None;
+    }
+#endif
     bool release_classical(Time now,bool controller_due) {
         auto& path=*classical;
         if(!speed_origin || now-speed_origin<1400*ms)return true;
@@ -671,7 +771,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         };
         const auto* scene=path.current?&path.current->scene:nullptr;
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-        if(path.learned) {
+        if(path.learned && !path.supervisor) {
             path.learned->admit(now,localization_current?&*localization_current:nullptr,scene,
                 available_force?&*available_force:nullptr);
             if(const auto& result=path.learned->audit();
@@ -685,7 +785,14 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
             if(!scene || scene->status==central::MetricStatus::Unavailable || now>=scene->expires_ns ||
                !localization_current || !localization_current->valid_at(now))
                 return fail(central::PlanReason::Deadline);
-        } else if(now>=path.next_release || controller_due) {
+        }
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+        else if(path.supervisor) {
+            const auto reason=release_supervised(now,controller_due);
+            if(reason!=central::PlanReason::None)return fail(reason);
+        }
+#endif
+        else if(now>=path.next_release || controller_due) {
             available_force=force_estimator->estimate(port.feedback(),now);
             if(now>=path.next_release) {
                 path.next_release+=central::kPlannerPeriodNs;
@@ -715,7 +822,14 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 (scene && scene->status==central::MetricStatus::Unavailable)))
                 return fail(central::PlanReason::Deadline);
         }
-        if(controller_due && (trigger_ns || (path.plan && path.plan->candidate().normal_stop))) {
+        bool stop_due=controller_due;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+        // Refresh an already bounded stop root at admission as well as 50Hz.
+        // The lower permission pipeline needs time to consume that new root
+        // before a whole physical interval crosses the previous expiry.
+        stop_due=stop_due || (path.supervisor && !terminal && path.stop_admission_ns==now);
+#endif
+        if(stop_due && (trigger_ns || (path.plan && path.plan->candidate().normal_stop))) {
             const auto& candidate=path.plan->candidate();
             const auto expiry=std::min(now+60*ms,terminal?scene->expires_ns:candidate.expires_ns);
             if(expiry-now<central::kPlanSlotNs ||
@@ -728,6 +842,9 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 terminal?scene->capture.source_ns:candidate.capture.source_ns,
                 terminal?scene->expires_ns:candidate.capture.source_ns+central::kFunctionalSceneLifetimeNs,
                 now,expiry,stop_seq++};
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+            if(path.supervisor && !terminal)record_plan_request(now,expiry,stop_seq-1,true);
+#endif
         }
         return true;
     }
@@ -815,6 +932,8 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
             r.learned=classical->learned_audit;
             if(classical->learned)r.discarded_learned=classical->learned->discarded_completion();
+            r.supervisor=classical->selection;
+            r.plan_request=classical->request;
 #endif
             r.classical_control_sequence=classical->control_sequence;
             r.classical_control_expiry=classical->control_expiry;
@@ -981,13 +1100,22 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
                 require(localization_->start_session(scope_.application,o.clock,now),"localization start");
             if(classical_config_) {
                 require(bool(metric_session_),"metric camera session required");
-                native_->classical=std::make_unique<Native::ClassicalExecution>(route_,*classical_config_,classical_wider_corridor_);
+                auto& path=native_->classical;
+                bool supervise=false;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+                supervise=learned_control_;
+#endif
+                path=std::make_unique<Native::ClassicalExecution>(route_,*classical_config_,classical_wider_corridor_,supervise);
                 require(native_->classical->world.start_session({scope_.application,o.clock,1,now,metric_session_->second},
                     metric_session_->first),"metric camera session start");
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
                 if(learned_manifest_)
                     native_->classical->learned=std::make_unique<central::LearnedShadow>(*learned_manifest_,
                         native_->classical->route,native_->classical->world);
+                if(supervise) {
+                    path->supervisor.emplace(path->route);
+                    path->fault=planner_fault_;
+                }
 #endif
             }
             if(perception_wall_enable_)
@@ -1138,6 +1266,11 @@ void FunctionalRig::classical_profile(double speed_cap_mps,bool near_field,bool 
 void FunctionalRig::learned_shadow(const std::filesystem::path& manifest) {
     require(!native_ && classical_config_ && !learned_manifest_, "learned shadow requires classical fixture");
     learned_manifest_=manifest;
+}
+void FunctionalRig::learned_control(const std::filesystem::path& manifest,PlannerFault fault) {
+    learned_shadow(manifest);
+    learned_control_=true;
+    planner_fault_=fault;
 }
 #endif
 void FunctionalRig::metric_session(central::MetricPairIdentity pair,Time wall_enable) {

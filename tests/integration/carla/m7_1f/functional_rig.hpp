@@ -10,7 +10,7 @@
 #include "diagnostics.hpp"
 #include "available_force_estimator.hpp"
 #include "speed_supervisor.hpp"
-#include "plan_gate.hpp"
+#include "plan_supervisor.hpp"
 #include "metric_trace.hpp"
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
 #include "learned_planner.hpp"
@@ -64,11 +64,33 @@ struct ClassicalAudit {
     std::optional<central::AvailableForce> force;
     std::array<std::optional<central::MetricRelativeTrack>,2*central::kMaxDetections> relative{};
 };
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+enum class PlannerFault { None, Timeout, Invalid, BothInvalid, SharedInput };
+struct SupervisorAudit {
+    Time release_ns,decision_ns;
+    central::PlanAuthority authority;
+    central::PlanReason reason;
+    unsigned recovery;
+    PlannerFault injected;
+    central::PlanReason live_reason;
+    double clear_m,obstacle_gap_m,stop_distance_m;
+};
+struct PlanRequestAudit {
+    Time plan_sequence,plan_release_ns,plan_expiry_ns,scene_source_ns,pose_source_ns,force_source_ns;
+    Time request_ns,request_expiry_ns;
+    std::uint32_t model_revision,request_sequence;
+    central::PlannerKind kind;
+    bool stop;
+    double target_mps,goal_x,goal_y;
+};
+#endif
 struct Report {
     std::shared_ptr<const ClassicalAudit> classical;
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
     std::shared_ptr<const central::LearnedAudit> learned;
     std::optional<central::LearnedCompletion> discarded_learned;
+    std::optional<SupervisorAudit> supervisor;
+    std::optional<PlanRequestAudit> plan_request;
 #endif
     Time classical_control_sequence=0,classical_control_expiry=0;
     central::PlanReason classical_protection=central::PlanReason::None;
@@ -135,6 +157,7 @@ public:
     void classical_profile(double speed_cap_mps,bool closed_fixture_near_field,bool wider_corridor);
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
     void learned_shadow(const std::filesystem::path& manifest);
+    void learned_control(const std::filesystem::path& manifest,PlannerFault);
 #endif
     void metric_session(central::MetricPairIdentity,Time wall_enable);
     void metric_frame(MetricInput,std::vector<std::uint8_t>);
@@ -198,6 +221,8 @@ private:
     bool classical_wider_corridor_=false;
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
     std::optional<std::filesystem::path> learned_manifest_;
+    bool learned_control_=false;
+    PlannerFault planner_fault_=PlannerFault::None;
 #endif
     std::optional<std::pair<central::MetricPairIdentity,Time>> metric_session_;
     std::optional<MetricInput> metric_input_;

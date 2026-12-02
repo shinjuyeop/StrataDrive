@@ -172,7 +172,7 @@ def main(arguments=None, collection_server=None):
     recipe = (a.engine,a.source,a.rpc_port,map_name,bool(walker),a.vehicle_substeps)
     previous_episode = None
     if collection_server:
-        if not a.classical_collection or a.wall_native or a.learned_shadow:
+        if not a.classical_collection or a.wall_native or a.learned_shadow or a.learned_control:
             p.error('owned world reuse is limited to registered Classical collection')
         if collection_server.process:
             if collection_server.recipe != recipe or collection_server.process.poll() is not None:
@@ -208,7 +208,7 @@ def main(arguments=None, collection_server=None):
             "-ini:Engine:[CrashReportClient]:bAgreeToCrashUpload=False,[CrashReportClient]:bImplicitSend=False",
             f"-carla-rpc-port={a.rpc_port}", "-quality-level=Low", "-carla-settings="+str(settings),
             "-StrataM7NativeProbe" if a.native_actual else ("-StrataM7ZeroProbe" if a.zero else "-StrataM7V1Probe")]
-    if a.classical_collection or a.learned_shadow:
+    if a.classical_collection or a.learned_shadow or a.learned_control:
         argv.append("-abslog="+str(a.runtime/"unreal.log"))
     if a.vehicle_substeps and not a.zero:
         argv.append(f"-StrataM7V1Substeps{a.vehicle_substeps}")
@@ -475,11 +475,13 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
         if a.classical:cmd += ["--classical",str(a.classical)]
         if a.classical_collection:cmd += ["--classical-collection"]
         if a.rpc_port!=2200:cmd += ["--rpc-port",str(a.rpc_port)]
-        if a.learned_shadow:
-            manifest=a.learned_shadow.resolve()
+        if a.learned_shadow or a.learned_control:
+            manifest=(a.learned_control or a.learned_shadow).resolve()
             report['learned_manifest']=dict(path=str(manifest),
-                sha256=sha(manifest) if manifest.is_file() else None)
-            cmd += ["--learned-shadow",str(manifest)]
+                sha256=sha(manifest) if manifest.is_file() else None,
+                control=bool(a.learned_control),fault=a.learned_fault)
+            cmd += ["--learned-control" if a.learned_control else "--learned-shadow",str(manifest)]
+            if a.learned_fault!='none':cmd += ["--learned-fault",a.learned_fault]
         if a.classical_dropout:cmd += ["--classical-dropout"]
         if a.m10_functional_camera:cmd += ["--m10-functional-camera", *map(str, a.m10_functional_camera)]
         if a.simulation_continuous:cmd += ["--simulation-continuous"]

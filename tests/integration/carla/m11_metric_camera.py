@@ -14,13 +14,16 @@ def metric_args(parser):
     parser.add_argument('--classical-dropout', action='store_true')
     parser.add_argument('--classical-collection', action='store_true')
     parser.add_argument('--learned-shadow', type=Path)
+    parser.add_argument('--learned-control', type=Path)
+    parser.add_argument('--learned-fault', choices=('none','timeout','invalid','both','shared'), default='none')
     parser.add_argument('--rpc-port', type=int, default=2200)
     parser.add_argument('--metric-camera', nargs=4, metavar=('PROFILE', 'CASE', 'MODEL', 'MANIFEST'))
 
 
 def metric_config(options):
     if not options.metric_camera:
-        if options.classical or options.classical_dropout or options.classical_collection or options.learned_shadow or options.rpc_port!=2200:
+        if (options.classical or options.classical_dropout or options.classical_collection or options.learned_shadow
+                or options.learned_control or options.learned_fault!='none' or options.rpc_port!=2200):
             raise ValueError("classical fixture requires the metric camera")
         return None
     path, case, model, manifest = options.metric_camera
@@ -30,11 +33,14 @@ def metric_config(options):
                  sensor_tick_seconds=.099999, physics_frames_per_exposure=10, delivery_lag_frames=4,
                  scene_lifetime_ms=200)
     classical = classical_case(options)
-    if options.learned_shadow and (not options.classical or getattr(options, 'wall_native', False)):
-        raise ValueError('learned shadow requires the classical simulation-time profile')
+    if ((options.learned_shadow or options.learned_control) and (not options.classical or getattr(options, 'wall_native', False))
+            or (options.learned_control and (options.learned_shadow or options.classical_collection or options.classical_dropout))):
+        raise ValueError('learned planning requires its exclusive classical simulation-time profile')
+    if options.learned_fault!='none' and (not options.learned_control or case!='f01'):
+        raise ValueError('learned fault injection requires the straight closed-loop fixture')
     if options.classical_collection and not classical:
         raise ValueError('collection requires classical planning')
-    if not (1024<=options.rpc_port<=65533) or (options.rpc_port!=2200 and not (options.classical_collection or options.learned_shadow)):
+    if not (1024<=options.rpc_port<=65533) or (options.rpc_port!=2200 and not (options.classical_collection or options.learned_shadow or options.learned_control)):
         raise ValueError('isolated classical collection RPC port')
     loc_valid = (options.localization and
                  (options.localization[1:3] == ['control', classical['route']] if classical else

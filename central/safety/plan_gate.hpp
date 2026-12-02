@@ -22,11 +22,12 @@ private:
 
 class PlanGate {
 public:
-    explicit PlanGate(const PlanningRoute& route):route_(route) {}
+    explicit PlanGate(const PlanningRoute& route,bool allow_missing=false):route_(route),allow_missing_(allow_missing) {}
     std::optional<ValidatedPlan> evaluate(const PlanCandidate&,const PlanningInput&,
         const MetricWorldModel&,PlanReason&) noexcept;
 private:
     const PlanningRoute& route_;
+    bool allow_missing_;
     std::uint64_t last_sequence_=0,last_release_=0,last_frame_=0,last_source_=0;
     LocalizationStamp scene_{};
     MetricPairIdentity pair_{};

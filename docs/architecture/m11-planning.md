@@ -11,14 +11,13 @@ simulation-time 기능 시험이다. 구현과 수용은 M11-1~5에서 진행한
 | M7 plant·센서 | 동기 10ms world tick, solver wheel/work, 단일 NoDrive actuation 및 EV 정산을 재사용한다. 시험 실행기는 `m7_1o_run.py` → `m7_1q_probe.py` → `m7_wheel_shadow`다. 기존 `POSE`의 ActorSnapshot 경로는 M8 fixture와 독립 평가에 사용한다. GNSS/IMU 및 depth 입구는 M11 프로파일에 추가한다. [Plant 계약](../interfaces/carla-plant-adapter.md) · [센서·wheel 전달 코드](../../tests/integration/carla/m7_1q_probe.py) |
 | M10 검출·추적 | 등록된 D-FINE-M 960 CUDA 및 2560×1536 RGB, `Native2kReceiver`의 same-epoch 원천 검증과 class/IoU 기반 관측 tracking을 재사용한다. 2D 관측 history는 track당 최대 10건이다. native tracking을 연동 기준으로 삼고 Python tracker는 기존 오프라인 도구에 둔다. 현재 보행자 정지 fixture는 class 0의 검출을 쓰며 M11 거리 및 속도는 별도 입력에서 계산한다. [영상 연결](../../tests/integration/carla/m10_simulation_camera.py) · [native receiver](../../central/perception/perception_2k_receiver.cpp) · [Python tracker](../../physical_ai/perception/tracking.py) |
 | `central/vehicle_state` · `central/world_model` | M11-1의 Localization과 pose history는 `central/vehicle_state`가 소유한다. `central/world_model`은 RGB+Depth metric fusion과 객체·전방 통로 관측을 제공한다. 센서 수신 adapter는 CARLA 시험 경계에 둔다. |
-| `central/planning` · `central/planner` | 실제 코드는 `central/planning`의 `SpeedSupervisor`와 `SupervisedSpeedRequest`에 있다. 이 기존 경로는 상태 입력 `[4,6]`의 속도 후보 검증과 fresh classical speed fallback을 지원하며 native 실행에는 실제 learned model이 없다. Classical Planner와 native learned adapter는 `central/planning`에 둔다. M11-3에서 참조가 없는 `central/planner/.gitkeep`을 정리한다. 기존 속도 전용 프로파일과 테스트는 회귀 기준으로 보존한다. [기존 속도 계약](../interfaces/supervised-speed-proposal.md) · [코드](../../central/planning/speed_supervisor.cpp) |
-| `central/safety` | 예약 경로에 두 계획의 독립 검증 및 선택을 구현한다. 기존 속도 감독의 epoch·만료·fallback 원칙과 진단 reason을 재사용한다. 검증 타입은 `interfaces/central`에 추가한다. `PlannerProposal`은 현재 속도 전용 schema다. [기존 타입](../../interfaces/central/planner_proposal.hpp) |
+| `central/planning` | Classical Planner와 ONNX Runtime Learned 어댑터가 같은 인과적 입력으로 후보를 만든다. 기존 `SpeedSupervisor`와 `SupervisedSpeedRequest`는 별도 속도 전용 프로파일과 M8 force governor에서 사용한다. [Classical 계약](../interfaces/classical-planner.md) · [Learned 계약](../interfaces/learned-planner.md) · [기존 속도 계약](../interfaces/supervised-speed-proposal.md) |
+| `central/safety` | `PlanGate`와 `PlanSupervisor`가 독립 검증, 최신 조건 검사 및 권한 전환을 담당한다. `ValidatedPlan`과 거절 사유는 `plan_gate.hpp`에 있다. [Supervisor](../../central/safety/plan_supervisor.cpp) · [게이트](../../central/safety/plan_gate.hpp) |
 | Classical Controller | `central/lateral`의 Pure Pursuit와 `central/longitudinal`의 SpeedPI, wheel 입력, 포화 feedback/anti-windup을 재사용한다. 가용력 추정·목표 제한에 `AvailableForceEstimator`와 `AvailableForceReference`를 사용한다. [횡제어](../interfaces/lateral-route-controller.md) · [가용력과 PI 연결](../interfaces/supervised-speed-proposal.md#가용력-governor) |
 | Central VCU·안전·진단 | `VehicleCoordinator`/ControlAllocation이 기존 `VehicleRequest`를 받아 자원과 권한을 확인하고 배분한다. VehicleManagement, RunLease, 8-role INIT, CAN/P05, NormalStop, 로컬 timeout/watchdog 및 Actual 증거를 재사용한다. 상위 첫 거절과 전환 이유는 기존 Fault Event/epoch 기록에 연결한다. [Coordinator](../../central/coordinator/vehicle_coordinator.cpp) · [배분](../../central/control_allocation/control_allocation.cpp) · [진단 계약](../interfaces/diagnostics.md) |
-| `physical_ai/learned_planner` | 예약 경로에 feature 재생성, 학습·평가·export를 둔다. 기존 M10 모델과 실행 환경은 보존하고 별도 manifest와 실행 프로파일을 사용한다. |
+| `physical_ai/learned_planner` | feature 재생성, 학습·평가·export를 담당하고 Learned manifest와 실행 프로파일을 사용한다. [M11-4 모델과 봉인](../test-plan/evidence/m11_learned_v1/README.md) |
 
-`SYS-AI-001`과 `TBD-10`에 남은 구현은 metric 입력, 추정 pose, 시계열 모델의
-trajectory/target/risk, 두 후보의 독립 검증 및 실제 폐루프 전환이다.
+`SYS-AI-001`과 `TBD-10`의 기능 수용에 선행차 추종 기준이 남아 있다.
 [요구사항](../requirements/system-requirements.md#normative-requirements) · [추적성](../test-plan/requirements-traceability.md) · [TBD 목록](../roadmap.md#open-m0-decisions)
 
 ## 데이터 흐름과 소유권
@@ -206,6 +205,13 @@ M11-4의 Native shadow는 Classical이 실제 제어하는 동안 같은 원천�
 [Native 인터페이스](../interfaces/learned-planner.md) · [수집 및 검증](../test-plan/evidence/m11_learned_v1/README.md)
 
 ## Safety Supervisor와 fallback
+
+Host CARLA의 선택 계층은 `central/safety/plan_supervisor.cpp`에 있다. 동일 release의
+Classical과 Learned는 각각 순서 상태를 보유한 `PlanGate`를 거친다. 기존 50Hz M8 제어는
+선택 계획의 0.2초 목표 및 시간 보간 속도와 world goal을 사용한다. 10ms 배분에서는
+실제 Controller request에 연결된 계획의 수명·최신 scene·pose·가용력·제동거리를 검사한다.
+NormalStop 중 정차 root 갱신은 새 계획 admission에도 수행하며 원래 계획 기한을 적용한다.
+[M11-5 구현·시험 근거](../test-plan/evidence/m11_supervisor_v1/README.md)
 
 두 후보를 같은 규칙으로 검사한다. Planner/MLOps는 Supervisor의 판단과 운행 권한을 쓸 수 없다.
 

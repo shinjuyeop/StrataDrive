@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <limits>
 #include <mutex>
 #include <thread>
 #include <tuple>
@@ -14,6 +15,49 @@ constexpr std::array offsets{.5,1.,2.,3.,4.,6.,8.,12.};
 constexpr std::array<unsigned,6> classes{0,1,2,3,5,7};
 using Clock=std::chrono::steady_clock;
 constexpr auto wall_budget=std::chrono::milliseconds(10);
+
+// Retain the largest feasible portion of every learned velocity. The lower
+// envelope is reachable under the currently guaranteed friction braking.
+// Scope the adjustment to observed obstacles and keep the full independent
+// PlanGate assessment after projection.
+std::optional<double> bound_obstacle_plan(PlanCandidate& plan,const PlanningInput& input,
+        const PlanningLimits& limits,const PlanningRoute& route) {
+    const auto original=plan.trajectory;
+    const double decel=limits.deceleration_mps2;
+    const double budget=std::min(limits.clear_m,limits.obstacle_gap_m)-1.-.03;
+    // Leave enough time for the next 10Hz observation, in addition to the
+    // existing protection-response and current source age allowance.
+    const double reaction=.35+double(input.now_ns-input.scene.capture.source_ns)*1e-9;
+    const auto fits=[&](double retained,std::array<TrajectoryPoint,21>& projected) {
+        double travelled=0,previous=original.front().v_mps;
+        projected.front()=original.front();
+        for(std::size_t i=1;i<original.size();++i) {
+            const double lower=std::max(0.,original.front().v_mps-.1*i*decel);
+            const double v=lower+retained*(original[i].v_mps-lower);
+            travelled+=.05*(previous+v);
+            if(travelled+v*reaction+v*v/(2*decel)>budget)return false;
+            auto point=route.point(input.pose,limits.progress_m,travelled);
+            point.v_mps=v;
+            if(!route.footprint_supported(input,point,1))return false;
+            projected[i]=point;
+            previous=v;
+        }
+        return true;
+    };
+    std::array<TrajectoryPoint,21> attempt{},best{};
+    if(fits(1,attempt))return 1.;
+    if(!fits(0,best))return std::nullopt;
+    double lo=0,hi=1;
+    for(unsigned i=0;i<12;++i) {
+        const double middle=.5*(lo+hi);
+        if(fits(middle,attempt)) {lo=middle;best=attempt;}
+        else hi=middle;
+    }
+    if(lo==0)return std::nullopt;
+    plan.trajectory=best;
+    plan.target_speed_mps=best[2].v_mps;
+    return lo;
+}
 
 template<std::size_t N,class... T>
 std::array<float,N> floats(T... values) {return {static_cast<float>(values)...};}
@@ -115,20 +159,23 @@ struct LearnedShadow::State {
     struct Result {
         std::uint64_t sequence;
         std::uint32_t revision;
+        bool bounded_output;
         LearnedInference inference;
         Clock::time_point finished;
         std::uint64_t enqueue_to_finish_ns;
     };
     const PlanningRoute& route;
     const MetricWorldModel& world;
-    std::optional<PlanGate> gate;
+    PlanGate gate;
+    std::optional<ValidatedPlan> approval;
     std::optional<LearnedAudit> previous,pending;
     std::optional<LearnedCompletion> discarded;
     std::optional<Release> original;
     std::array<LearnedRow,12> rows{};
     LocalizationStamp last_pose{},last_scene{};
     MetricPairIdentity last_pair{};
-    std::uint64_t sequence=0,last_release=0,gate_release=0;
+    std::uint64_t sequence=0,last_release=0;
+    LearnedTestFault fault=LearnedTestFault::None;
     Clock::time_point deadline;
     const std::chrono::nanoseconds wait;
     std::mutex mutex;
@@ -140,7 +187,7 @@ struct LearnedShadow::State {
 
     State(const std::filesystem::path& manifest,const PlanningRoute& r,const MetricWorldModel& w,
             std::chrono::nanoseconds budget):
-        route(r),world(w),wait(std::clamp(budget,std::chrono::nanoseconds::zero(),
+        route(r),world(w),gate(r,true),wait(std::clamp(budget,std::chrono::nanoseconds::zero(),
             std::chrono::duration_cast<std::chrono::nanoseconds>(wall_budget))),
         worker([this,manifest]{run(manifest);}) {}
 
@@ -167,7 +214,8 @@ struct LearnedShadow::State {
             const auto finished=Clock::now();
             lock.lock();
             const auto latency=std::chrono::duration_cast<std::chrono::nanoseconds>(finished-work.submitted).count();
-            result=Result{work.sequence,model?model->revision():0,inferred,finished,static_cast<std::uint64_t>(latency)};
+            result=Result{work.sequence,model?model->revision():0,model && model->bounded_output(),
+                inferred,finished,static_cast<std::uint64_t>(latency)};
             busy=false;
             cv.notify_one();
         }
@@ -181,7 +229,7 @@ struct LearnedShadow::State {
     }
 
     void conclude() {
-        if(pending->status!=LearnedStatus::Accepted)gate.reset();
+        if(pending->status!=LearnedStatus::Accepted)approval.reset();
         previous=std::move(pending);
         pending.reset();
         original.reset();
@@ -199,10 +247,11 @@ bool LearnedShadow::wait_until_loaded(std::chrono::milliseconds timeout) {
 }
 
 void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,const MetricScene* scene,
-        const LocalizationSnapshot* capture,const AvailableForce* force,const LocalizationImu* imu) {
+        const LocalizationSnapshot* capture,const AvailableForce* force,const LocalizationImu* imu,LearnedTestFault fault) {
     auto& s=*state_;
     if(s.pending) {s.pending->status=LearnedStatus::Timeout;s.conclude();}
     auto& audit=s.pending.emplace();
+    s.fault=fault;
     audit.sequence=++s.sequence;audit.release_ns=now;audit.scheduled_ns=now+kPlanSlotNs;
     const auto hard_gap=s.last_release && now-s.last_release!=kPlannerPeriodNs;
     s.last_release=now;
@@ -228,6 +277,7 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
     if(newest.history_mask==0) {audit.status=LearnedStatus::Input;return;}
     if(std::any_of(s.rows.begin(),s.rows.end(),[](const auto& row){return row.history_mask==0;}))
         return;
+    if(fault==LearnedTestFault::Timeout) {audit.status=LearnedStatus::Timeout;return;}
     std::lock_guard lock(s.mutex);
     if(!s.model_available) {audit.status=LearnedStatus::Unavailable;return;}
     if(s.busy) {audit.status=LearnedStatus::Timeout;return;}
@@ -281,6 +331,11 @@ void LearnedShadow::admit(std::uint64_t now,const LocalizationSnapshot* pose,con
     if(result->finished>s.deadline) {s.conclude();return;}
     audit.status=result->inference.status;
     if(audit.status!=LearnedStatus::Accepted) {s.conclude();return;}
+    if(s.fault==LearnedTestFault::Invalid)result->inference.output.values[84]=std::numeric_limits<float>::quiet_NaN();
+    if(!std::all_of(result->inference.output.values.begin(),result->inference.output.values.end(),
+        [](float value){return std::isfinite(value);})) {
+        audit.status=LearnedStatus::Numeric;s.conclude();return;
+    }
     audit.raw=result->inference.output;
     const PlanningInput input{audit.release_ns,o.pose,o.scene,o.capture,o.force};
     const auto limits=s.route.limits(input,s.world);
@@ -294,17 +349,23 @@ void LearnedShadow::admit(std::uint64_t now,const LocalizationSnapshot* pose,con
     p.target_speed_mps=raw[84];p.risk=raw[85];
     for(std::size_t i=0;i<p.trajectory.size();++i)
         p.trajectory[i]={raw[4*i],raw[4*i+1],raw[4*i+2],raw[4*i+3]};
-    if(!s.gate || s.gate_release+kPlannerPeriodNs!=audit.release_ns)s.gate.emplace(s.route);
-    const auto approved=s.gate->evaluate(p,input,s.world,audit.gate_reason);
-    s.gate_release=audit.release_ns;
-    if(!approved) audit.status=LearnedStatus::GateRejected;
-    else if(!approved->usable(now,*pose,*force)) {
+    if(result->bounded_output && limits.reason==PlanReason::None && limits.obstacle) {
+        audit.retained_velocity=bound_obstacle_plan(p,input,limits,s.route);
+        if(!audit.retained_velocity) {
+            audit.status=LearnedStatus::GateRejected;audit.gate_reason=PlanReason::Clearance;
+            s.conclude();return;
+        }
+    }
+    s.approval=s.gate.evaluate(p,input,s.world,audit.gate_reason);
+    if(!s.approval) audit.status=LearnedStatus::GateRejected;
+    else if(!s.approval->usable(now,*pose,*force)) {
         audit.status=LearnedStatus::GateRejected;audit.gate_reason=PlanReason::Deadline;
     }
     s.conclude();
 }
 
 const std::optional<LearnedAudit>& LearnedShadow::audit() const noexcept {return state_->previous;}
+const std::optional<ValidatedPlan>& LearnedShadow::approved() const noexcept {return state_->approval;}
 const std::optional<LearnedCompletion>& LearnedShadow::discarded_completion() const noexcept {
     return state_->discarded;
 }

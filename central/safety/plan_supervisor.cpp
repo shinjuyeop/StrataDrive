@@ -1,0 +1,99 @@
+#include "plan_supervisor.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace stratadrive::central {
+
+bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
+        std::optional<ValidatedPlan> classical,std::optional<ValidatedPlan> learned) noexcept {
+    if(authority_==PlanAuthority::Protection)return false;
+    if(!release || now<release || now-release!=kPlanSlotNs ||
+       (release_ && (release<=release_ || release-release_!=kPlannerPeriodNs))) {
+        protect(PlanReason::Deadline);return false;
+    }
+    const auto on_time=[&](const auto& plan,PlannerKind kind) {
+        return plan && plan->candidate().kind==kind && plan->candidate().release_ns==release &&
+            plan->candidate().expires_ns>now && plan->candidate().expires_ns-now>=kPlanSlotNs;
+    };
+    release_=release;
+    classical_=on_time(classical,PlannerKind::Classical)?std::move(classical):std::nullopt;
+    learned_=on_time(learned,PlannerKind::Learned)?std::move(learned):std::nullopt;
+    consecutive_=learned_?std::min(consecutive_+1,3U):0;
+    return true;
+}
+
+PlanReason PlanSupervisor::check(const ValidatedPlan& plan,const PlanningInput& in,
+        const MetricWorldModel& world) const noexcept {
+    const auto& candidate=plan.candidate();
+    if(!plan.usable(in.now_ns,in.pose,in.force))return PlanReason::Deadline;
+    if(!same_pair(candidate.pair,in.scene.pair) || candidate.capture.clock!=in.scene.capture.clock ||
+       candidate.capture.epoch!=in.scene.capture.epoch || candidate.calibration_revision!=in.scene.revision ||
+       in.scene.capture.frame<candidate.capture.frame || in.scene.capture.source_ns<candidate.capture.source_ns ||
+       ((in.scene.capture.frame==candidate.capture.frame)!=(in.scene.capture.source_ns==candidate.capture.source_ns)))
+        return PlanReason::Identity;
+    const auto live=route_.limits(in,world);
+    if(live.reason!=PlanReason::None)return live.reason;
+    const double travelled=std::max(0.,live.progress_m-plan.limits().progress_m);
+    // Full trajectory clearance belongs to the original admission. A live
+    // command covers at most 30ms and is rechecked at the allocation slot.
+    // The separate stopping envelope still uses the latest observed corridor.
+    const double duration=std::min<std::uint64_t>(30000000,candidate.expires_ns-in.now_ns)*1e-9;
+    const double motion=std::max(0.,in.pose.state[3])*duration+
+        .5*live.acceleration_mps2*duration*duration;
+    if(motion+1>std::min(live.clear_m,live.obstacle_gap_m)+1e-6)return PlanReason::Clearance;
+    const auto& anchor=candidate.anchor_state;
+    const double angle=anchor[2]-in.pose.state[2];
+    const double c=std::cos(angle),s=std::sin(angle);
+    const double hc=std::cos(in.pose.state[2]),hs=std::sin(in.pose.state[2]);
+    const double dx=anchor[0]-in.pose.state[0],dy=anchor[1]-in.pose.state[1];
+    double advance=0;
+    TrajectoryPoint endpoint=candidate.trajectory.back();
+    for(std::size_t i=1;i<candidate.trajectory.size();++i) {
+        const auto& previous=candidate.trajectory[i-1];
+        const auto& point=candidate.trajectory[i];
+        const double segment=.05*(previous.v_mps+point.v_mps);
+        if(advance+segment>=travelled+motion && segment>0) {
+            const double portion=std::clamp((travelled+motion-advance)/segment,0.,1.);
+            endpoint={previous.x_m+portion*(point.x_m-previous.x_m),
+                previous.y_m+portion*(point.y_m-previous.y_m),
+                previous.yaw_rad+portion*(point.yaw_rad-previous.yaw_rad),point.v_mps};
+            break;
+        }
+        advance+=segment;
+    }
+    const TrajectoryPoint local{hc*dx+hs*dy+c*endpoint.x_m-s*endpoint.y_m,
+        -hs*dx+hc*dy+s*endpoint.x_m+c*endpoint.y_m,angle+endpoint.yaw_rad,endpoint.v_mps};
+    if(!route_.footprint_supported(in,local,1))return PlanReason::Coverage;
+    if(!route_.footprint_supported(in,route_.point(in.pose,live.progress_m,live.stop_distance_m),1))
+        return PlanReason::Coverage;
+    if(candidate.normal_stop && !route_.footprint_supported(in,{live.stop_distance_m,0,0,0},1))
+        return PlanReason::Coverage;
+    return PlanReason::None;
+}
+
+const ValidatedPlan* PlanSupervisor::select(const PlanningInput& in,const MetricWorldModel& world) noexcept {
+    if(authority_==PlanAuthority::Protection)return nullptr;
+    const auto learned_reason=learned_?check(*learned_,in,world):PlanReason::Input;
+    if(learned_reason!=PlanReason::None)consecutive_=0;
+    if(consecutive_>=3 && learned_reason==PlanReason::None) {
+        authority_=PlanAuthority::Learned;reason_=PlanReason::None;return &*learned_;
+    }
+    const auto classical_reason=classical_?check(*classical_,in,world):PlanReason::Input;
+    if(classical_reason==PlanReason::None) {
+        authority_=PlanAuthority::Classical;reason_=learned_reason;return &*classical_;
+    }
+    protect(classical_reason);
+    return nullptr;
+}
+
+void PlanSupervisor::protect(PlanReason reason) noexcept {
+    if(authority_==PlanAuthority::Protection)return;
+    authority_=PlanAuthority::Protection;
+    reason_=reason;
+    consecutive_=0;
+    classical_.reset();learned_.reset();
+}
+
+} // namespace stratadrive::central

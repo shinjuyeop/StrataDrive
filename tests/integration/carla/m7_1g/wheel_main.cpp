@@ -160,7 +160,7 @@ int main(int argc,char** argv) {
         bool scenario_loaded=false,sampled_actual=false,diagnostic_selected=false,simulation_perception=false;
         for(int arg=6;arg<argc;arg+=2) {
             if(std::string(argv[arg])=="--sim-horizon-ms")continue;
-            if(horizon_set && std::string(argv[arg])!="--scenario" && std::string(argv[arg])!="--speed-profile" && std::string(argv[arg])!="--route" && std::string(argv[arg])!="--diagnostic-fault" && std::string(argv[arg])!="--admission-profile" && std::string(argv[arg])!="--supervised-speed" && std::string(argv[arg])!="--classical" && std::string(argv[arg])!="--learned-shadow")throw std::runtime_error("simulation horizon excludes wall policy");
+            if(horizon_set && std::string(argv[arg])!="--scenario" && std::string(argv[arg])!="--speed-profile" && std::string(argv[arg])!="--route" && std::string(argv[arg])!="--diagnostic-fault" && std::string(argv[arg])!="--admission-profile" && std::string(argv[arg])!="--supervised-speed" && std::string(argv[arg])!="--classical" && std::string(argv[arg])!="--learned-shadow" && std::string(argv[arg])!="--learned-control")throw std::runtime_error("simulation horizon excludes wall policy");
             if(!solver_work)throw std::runtime_error("options require solver-work mode");
             if(std::string(argv[arg])=="--perception-link-probe") {
                 int fd=-1;char colon=0;std::uint64_t world=0; std::string extra;
@@ -213,6 +213,20 @@ int main(int argc,char** argv) {
                 rig.learned_shadow(argv[arg+1]);continue;
 #else
                 throw std::runtime_error("learned shadow was not built");
+#endif
+            }
+            if(std::string(argv[arg])=="--learned-control") {
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+                const std::array<std::string,5> names{"none","timeout","invalid","both","shared"};
+                std::istringstream input(argv[arg+1]);
+                std::string fault,manifest,extra;
+                if(!horizon_set || metric_depth_path.empty() || !(input>>fault>>std::quoted(manifest)) || (input>>extra))
+                    throw std::runtime_error("learned control fixture scope");
+                const auto match=std::find(names.begin(),names.end(),fault);
+                if(match==names.end())throw std::runtime_error("learned fault fixture recipe");
+                rig.learned_control(manifest,static_cast<PlannerFault>(match-names.begin()));continue;
+#else
+                throw std::runtime_error("learned control was not built");
 #endif
             }
             if(std::string(argv[arg])=="--supervised-speed") {
@@ -495,6 +509,24 @@ int main(int argc,char** argv) {
                 }
             }
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+            if(r.supervisor) {
+                const auto& s=*r.supervisor;
+                std::cout<<",\"plan_supervisor\":{\"release_ns\":"<<s.release_ns<<",\"decision_ns\":"<<s.decision_ns
+                    <<",\"authority\":"<<unsigned(s.authority)<<",\"reason\":"<<unsigned(s.reason)
+                    <<",\"recovery\":"<<s.recovery<<",\"injected\":"<<unsigned(s.injected)
+                    <<",\"live_reason\":"<<unsigned(s.live_reason)<<",\"clear_m\":"<<s.clear_m
+                    <<",\"obstacle_gap_m\":"<<s.obstacle_gap_m<<",\"stop_distance_m\":"<<s.stop_distance_m<<'}';
+            }
+            if(r.plan_request) {
+                const auto& p=*r.plan_request;
+                std::cout<<",\"plan_request\":{\"plan_sequence\":"<<p.plan_sequence<<",\"release_ns\":"<<p.plan_release_ns
+                    <<",\"plan_expiry_ns\":"<<p.plan_expiry_ns<<",\"scene_source_ns\":"<<p.scene_source_ns
+                    <<",\"pose_source_ns\":"<<p.pose_source_ns<<",\"force_source_ns\":"<<p.force_source_ns
+                    <<",\"request_ns\":"<<p.request_ns<<",\"request_expiry_ns\":"<<p.request_expiry_ns
+                    <<",\"model_revision\":"<<p.model_revision<<",\"request_sequence\":"<<p.request_sequence
+                    <<",\"kind\":"<<unsigned(p.kind)<<",\"stop\":"<<p.stop
+                    <<",\"target_mps\":"<<p.target_mps<<",\"goal\":["<<p.goal_x<<','<<p.goal_y<<"]}";
+            }
             if(r.learned && r.learned->sequence>last_learned_audit) {
                 last_learned_audit=r.learned->sequence;
                 std::cout<<",\"learned_shadow\":";learned_trace(std::cout,*r.learned);

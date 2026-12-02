@@ -10,6 +10,7 @@ namespace stratadrive::central {
 
 enum class LearnedStatus { Warmup, Input, Identity, Expired, Timeout, Unavailable, Shape, Numeric,
     Exception, GateRejected, Accepted };
+enum class LearnedTestFault { None, Timeout, Invalid };
 
 struct LearnedRow {
     std::array<float,10> ego{};
@@ -39,6 +40,7 @@ public:
     explicit LearnedModel(const std::filesystem::path& manifest);
     ~LearnedModel();
     std::uint32_t revision() const noexcept;
+    bool bounded_output() const noexcept;
     LearnedInference infer(const LearnedTensor&) noexcept;
 private:
     struct State;
@@ -56,6 +58,7 @@ struct LearnedAudit {
     std::optional<PlanCandidate> candidate;
     std::optional<LearnedOutput> raw;
     std::optional<LearnedRow> row;
+    std::optional<double> retained_velocity;
 };
 
 struct LearnedCompletion {
@@ -70,10 +73,12 @@ public:
     ~LearnedShadow();
     bool wait_until_loaded(std::chrono::milliseconds timeout);
     void release(std::uint64_t now,const LocalizationSnapshot*,const MetricScene*,
-        const LocalizationSnapshot* capture,const AvailableForce*,const LocalizationImu*);
+        const LocalizationSnapshot* capture,const AvailableForce*,const LocalizationImu*,
+        LearnedTestFault=LearnedTestFault::None);
     void admit(std::uint64_t now,const LocalizationSnapshot* current,const MetricScene* scene,
         const AvailableForce* force);
     const std::optional<LearnedAudit>& audit() const noexcept;
+    const std::optional<ValidatedPlan>& approved() const noexcept;
     const std::optional<LearnedCompletion>& discarded_completion() const noexcept;
 private:
     struct State;
