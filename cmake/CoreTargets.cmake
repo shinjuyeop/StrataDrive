@@ -338,3 +338,10 @@ if(STRATADRIVE_LEARNED_PLANNER_ORT)
     target_link_libraries(learned_planner PUBLIC classical_planner PRIVATE onnxruntime OpenSSL::Crypto Threads::Threads)
     stratadrive_quality(learned_planner)
 endif()
+
+# Portable owners, control and planning libraries for runtime integration.
+add_custom_target(stratadrive_runtime DEPENDS m4_async_runtime remote_leaf_endpoint
+    classical_planner speed_supervisor localization)
+if(TARGET learned_planner)
+    add_dependencies(stratadrive_runtime learned_planner)
+endif()

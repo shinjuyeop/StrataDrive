@@ -192,11 +192,13 @@ void BatteryModel::capture_sensors(const BatterySensorCapture& capture) {
                                                                mean + config_.cell_voltage_half_spread_v});
         if (!extrema_valid(*voltage, 0)) voltage.reset();
     }
-    auto temperature = capture.temperature_override.value_or(CellExtrema{
+    const auto temperature = capture.temperature_override.value_or(CellExtrema{
         state_.temperature_c - config_.cell_temperature_half_spread_c,
         state_.temperature_c + config_.cell_temperature_half_spread_c});
-    const auto valid_temperature = extrema_valid(temperature, -273.15) ? std::optional<CellExtrema>{temperature} : std::nullopt;
     acquire<CellExtrema>(observation_.cell_voltage, capture.cell_voltage, voltage, identity, input_ns);
-    acquire<CellExtrema>(observation_.cell_temperature, capture.cell_temperature, valid_temperature, identity, input_ns);
+    if (extrema_valid(temperature, -273.15))
+        acquire<CellExtrema>(observation_.cell_temperature, capture.cell_temperature, temperature, identity, input_ns);
+    else
+        acquire<CellExtrema>(observation_.cell_temperature, capture.cell_temperature, std::nullopt, identity, input_ns);
 }
 }  // namespace stratadrive::simulation

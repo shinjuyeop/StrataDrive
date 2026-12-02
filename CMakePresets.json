@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "configurePresets": [
+    {
+      "name": "host-test",
+      "displayName": "Host core and M7 regression",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/host-test",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTING": "ON",
+        "STRATADRIVE_LONGITUDINAL_EQUIVALENCE": "ON",
+        "STRATADRIVE_M7_CONTRACT_TESTS": "ON",
+        "STRATADRIVE_M7_FUNCTIONAL_TESTS": "ON"
+      }
+    },
+    {
+      "name": "host-sil",
+      "displayName": "Linux Host CARLA harness and replay",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/host-sil",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTING": "OFF",
+        "STRATADRIVE_M7_HOST_HARNESS": "ON"
+      }
+    },
+    {
+      "name": "arm64-core",
+      "displayName": "ARM64 Linux core libraries",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/arm64-core",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/aarch64-linux-gnu.cmake",
+        "BUILD_TESTING": "OFF"
+      }
+    }
+  ]
+}

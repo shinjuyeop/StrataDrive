@@ -1,4 +1,5 @@
 #include "functional_rig.hpp"
+#include "planner_fixture.hpp"
 #include "reference_feasibility.hpp"
 #include "wall_rig.hpp"
 #include "m4_owner_network.hpp"
@@ -161,38 +162,6 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::optional<central::LocalizationSnapshot> localization_current;
     std::optional<Time> localization_control_source;
     Time localization_protection_ns=0;
-    struct ClassicalExecution {
-        ClassicalExecution(const std::vector<central::RoutePoint>& points,central::PlannerRouteConfig config,bool wider,
-                bool supervised):
-            world({},wider?central::MetricCorridorProfile::WideFlatFixture:central::MetricCorridorProfile::Standard),
-            route(points,config),planner(route),gate(route,supervised) {}
-        struct SceneAndPose {
-            central::MetricScene scene;
-            std::optional<central::LocalizationSnapshot> pose;
-            Time available_ns;
-        };
-        central::MetricWorldModel world;
-        central::PlanningRoute route;
-        central::ClassicalPlanner planner;
-        central::PlanGate gate;
-#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-        std::unique_ptr<central::LearnedShadow> learned;
-        std::shared_ptr<const central::LearnedAudit> learned_audit;
-        std::optional<central::LocalizationImu> current_imu;
-        std::optional<central::PlanSupervisor> supervisor;
-        std::optional<central::ValidatedPlan> pending_classical;
-        std::optional<SupervisorAudit> selection;
-        std::optional<PlanRequestAudit> request;
-        Time pending_release=0,stop_admission_ns=0;
-        PlannerFault fault=PlannerFault::None,injected=PlannerFault::None,admitted_fault=PlannerFault::None;
-#endif
-        std::optional<SceneAndPose> pending,current;
-        std::optional<central::ValidatedPlan> plan;
-        Time next_release=0,sequence=0,control_sequence=0,control_expiry=0;
-        std::shared_ptr<const ClassicalAudit> audit;
-        std::optional<SimulationStopRequest> stop_request;
-        central::PlanReason protection=central::PlanReason::None;
-    };
     std::unique_ptr<ClassicalExecution> classical;
     std::optional<SpeedControlAudit> speed_audit;
     std::unique_ptr<central::PurePursuit> pursuit;
@@ -654,7 +623,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                     classical->control_sequence=classical->plan->candidate().sequence;
                     classical->control_expiry=request->expires_at_ns;
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-                    if(classical->supervisor)record_plan_request(now,request->expires_at_ns,request->sequence,false);
+                    if(classical->supervisor)classical->record_request(now,request->expires_at_ns,request->sequence,false);
 #endif
                 }
                 const auto& state=supervised_speed?supervised_speed->controller().state():speed_request.state();
@@ -671,92 +640,13 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         else require(core.decision().fault==central::CoordinatorFault::None,"native control protection");
     }
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-    void record_plan_request(Time now,Time expiry,std::uint32_t sequence,bool stop) {
-        auto& path=*classical;
-        const auto& p=path.plan->candidate();
-        const auto goal=path.plan->goal_world();
-        path.request=PlanRequestAudit{p.sequence,p.release_ns,p.expires_ns,p.capture.source_ns,
-            p.anchor.source_ns,p.force_source_ns,now,expiry,p.model_revision,sequence,p.kind,stop,
-            stop?0:path.plan->speed_at(now),goal.x_m,goal.y_m};
-    }
     central::PlanReason release_supervised(Time now,bool controller_due) {
         auto& path=*classical;
-        auto& supervisor=*path.supervisor;
-        const auto* scene=path.current?&path.current->scene:nullptr;
-        const auto* capture=path.current && path.current->pose?&*path.current->pose:nullptr;
-        const auto* current=localization_current?&*localization_current:nullptr;
-        const bool admitting=path.pending_release && now>=path.pending_release+central::kPlanSlotNs;
-        const bool planning=now>=path.next_release;
         const bool allocating=now>=next_management;
-        if(!(planning || admitting || controller_due || allocating))return central::PlanReason::None;
+        const bool admitting=path.pending_release && now>=path.pending_release+central::kPlanSlotNs;
+        if(!(now>=path.next_release || admitting || controller_due || allocating))return central::PlanReason::None;
         available_force=force_estimator->estimate(port.feedback(),now);
-        const auto* force=available_force?&*available_force:nullptr;
-        const auto input=scene && capture && current && force?
-            std::optional{central::PlanningInput{now,*current,*scene,*capture,*force}}:std::nullopt;
-        const auto record=[&] {
-            const auto live=supervisor.authority()==central::PlanAuthority::Protection && input?
-                path.route.limits(*input,path.world):central::PlanningLimits{};
-            path.selection=SupervisorAudit{supervisor.admitted_release(),now,supervisor.authority(),
-                supervisor.reason(),supervisor.recovery_count(),path.admitted_fault,live.reason,
-                live.clear_m,live.obstacle_gap_m,live.stop_distance_m};
-        };
-        if(planning) {
-            path.next_release+=central::kPlannerPeriodNs;
-            path.pending_release=now;
-            ++path.sequence;
-            const bool injecting=path.sequence>=40 && path.sequence<43 &&
-                (path.sequence>40?path.injected!=PlannerFault::None:supervisor.authority()==central::PlanAuthority::Learned);
-            path.injected=injecting?path.fault:PlannerFault::None;
-            const bool invalid=path.injected==PlannerFault::Invalid;
-            const auto test_fault=path.injected==PlannerFault::None?central::LearnedTestFault::None:
-                invalid?central::LearnedTestFault::Invalid:central::LearnedTestFault::Timeout;
-            path.learned->release(now,current,scene,capture,force,path.current_imu?&*path.current_imu:nullptr,test_fault);
-            auto audit=std::make_shared<ClassicalAudit>();
-            audit->release_ns=now;audit->pose=localization_current;audit->force=available_force;
-            if(scene)audit->scene=*scene;
-            if(capture)audit->capture_pose=*capture;
-            path.pending_classical.reset();
-            if(input) {
-                audit->candidate=path.planner.plan(*input,path.world,path.sequence,audit->limits);
-                audit->reason=audit->limits.reason;
-                if(audit->candidate)path.pending_classical=path.gate.evaluate(*audit->candidate,*input,path.world,audit->reason);
-                for(std::size_t i=0;i<scene->count;++i)
-                    audit->relative[i]=path.world.relative(*scene,scene->tracks[i],*current,now,true);
-            }
-            path.audit=std::move(audit);
-        }
-        if(admitting) {
-            const bool shared=path.injected==PlannerFault::SharedInput;
-            path.learned->admit(now,shared?nullptr:current,scene,force);
-            path.learned_audit=std::make_shared<const central::LearnedAudit>(*path.learned->audit());
-            if(path.injected==PlannerFault::BothInvalid || shared)path.pending_classical.reset();
-            supervisor.admit(path.pending_release,now,std::move(path.pending_classical),path.learned->approved());
-            path.pending_release=0;
-            path.admitted_fault=path.injected;
-            if(shared || !input)supervisor.protect(central::PlanReason::Input);
-            else if(const auto* plan=supervisor.select(*input,path.world);
-                    plan && (trigger_ns || plan->candidate().normal_stop)) {
-                path.plan=*plan;
-                path.stop_admission_ns=now;
-            }
-            record();
-            if(supervisor.authority()==central::PlanAuthority::Protection)return supervisor.reason();
-        }
-        if(controller_due && supervisor.admitted_release()) {
-            if(!input)supervisor.protect(central::PlanReason::Input);
-            const auto* plan=input?supervisor.select(*input,path.world):nullptr;
-            record();
-            if(!plan)return supervisor.reason();
-            path.plan=*plan;
-        } else if(allocating && path.plan) {
-            const auto reason=input?supervisor.check(*path.plan,*input,path.world):central::PlanReason::Input;
-            if(reason!=central::PlanReason::None) {
-                supervisor.protect(reason);
-                record();
-                return reason;
-            }
-        }
-        return central::PlanReason::None;
+        return path.step_supervised(now,controller_due,allocating,trigger_ns!=0,localization_current,available_force);
     }
 #endif
     bool release_classical(Time now,bool controller_due) {
@@ -843,7 +733,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 terminal?scene->expires_ns:candidate.capture.source_ns+central::kFunctionalSceneLifetimeNs,
                 now,expiry,stop_seq++};
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-            if(path.supervisor && !terminal)record_plan_request(now,expiry,stop_seq-1,true);
+            if(path.supervisor && !terminal)classical->record_request(now,expiry,stop_seq-1,true);
 #endif
         }
         return true;
@@ -1105,7 +995,7 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
                 supervise=learned_control_;
 #endif
-                path=std::make_unique<Native::ClassicalExecution>(route_,*classical_config_,classical_wider_corridor_,supervise);
+                path=std::make_unique<ClassicalExecution>(route_,*classical_config_,classical_wider_corridor_,supervise);
                 require(native_->classical->world.start_session({scope_.application,o.clock,1,now,metric_session_->second},
                     metric_session_->first),"metric camera session start");
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
@@ -1165,7 +1055,7 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
             path.world.ingest(in.rgb,in.rgb_pair,in.depth,in.now,*localization_);
             const auto scene=path.world.snapshot(now);
             const auto* capture=localization_->at_frame(scene.capture.frame,scene.capture.source_ns);
-            path.pending=Native::ClassicalExecution::SceneAndPose{scene,capture?std::optional{*capture}:std::nullopt,now};
+            path.pending=ClassicalExecution::SceneAndPose{scene,capture?std::optional{*capture}:std::nullopt,now};
             metric_input_.reset();metric_pixels_.clear();
         }
         native_->profile=profile_;

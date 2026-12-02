@@ -24,6 +24,45 @@ from audit_m7_1r_work import validate as validate_work, f32
 from m7_1k_server_probe import FIELDS
 from m7_sensor_capture import Capture
 from m7_1p_bridge import aligned_snapshot, require, DOMAIN, SOURCE
+from m11_localization import native_profile
+
+
+def native_command(a, actor_id, route, native_route, localization, classical, wall_enable, link_args):
+    """Build the existing native wire-client argv for a bound CARLA actor."""
+    mode = '--native-solver-work' if a.solver_work else '--native-actual-export'
+    command = [str(a.native.resolve()), mode, '1', '42', '7', str(actor_id)]
+    if a.scenario:
+        command.extend(['--scenario', str(a.scenario)])
+    if a.simulation_continuous:
+        command.extend(['--sim-horizon-ms', str(route['ticks']*10 if route else 60000)])
+    if a.speed_loop:
+        profiles = {'none': 'v1', 'normal-stop': 'v1-stop', 'input-loss': 'v1-input-loss',
+                    'stop-protection': 'v1-stop-protection',
+                    'pedestrian-simulation': f'm10-pedestrian:{wall_enable}' if wall_enable is not None else ''}
+        command.extend(['--speed-profile', profiles[a.speed_terminal]])
+    if route and (not localization or localization['mode']=='control'):
+        command.extend(['--route', str(native_route)])
+    if localization:
+        command.extend(['--speed-profile', native_profile(localization)])
+    if a.classical:
+        depth = json.dumps(str(a.output/'live-depth.bgra'))
+        wider = int(classical.get('corridor_half_width_m')==1.45)
+        command.extend(['--classical', f"{classical['speed_cap_mps']} 1 {depth} {wider}"])
+    if a.learned_shadow:
+        command.extend(['--learned-shadow', str(a.learned_shadow)])
+    if a.learned_control:
+        command.extend(['--learned-control', f'{a.learned_fault} {json.dumps(str(a.learned_control))}'])
+    if a.supervised_speed:
+        command.extend(['--supervised-speed', a.supervised_speed])
+    if a.diagnostic_fault is not None:
+        command.extend(['--diagnostic-fault', a.diagnostic_fault])
+    if a.sampled_actual:
+        command.extend(['--admission-profile', 'sampled-actual-v1'])
+    if a.fault=='wall-gap':
+        command.extend(['--wall-watch', str(a.output/'native-wall.csv')])
+    if a.terminal_response:
+        command.extend(['--wall-response', str(a.output/'terminal.jsonl')])
+    return command + link_args
 
 
 def main():
@@ -52,7 +91,7 @@ def main():
     p.add_argument('--sampled-actual',action='store_true')
     p.add_argument('--supervised-speed',help='opt-in state supervisor/governor, fixed road load minimum:maximum in N')
     p.add_argument('--supervised-recovery',action='store_true')
-    from m11_localization import LocalizationSensors, profile_args, configure, native_profile, native_input
+    from m11_localization import LocalizationSensors, profile_args, configure, native_input
     from m11_metric_camera import MetricCamera, metric_args, metric_config
     profile_args(p)
     metric_args(p)
@@ -268,21 +307,10 @@ def main():
             link_sender, link_receiver = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
             link_receiver.setblocking(False)
             link_args = ['--perception-link-probe', f'{link_receiver.fileno()}:{world.id}']
-        process = subprocess.Popen([str(a.native.resolve()), '--native-solver-work' if a.solver_work else '--native-actual-export','1','42','7',str(actor.id)]+(['--scenario',str(a.scenario)] if a.scenario else [])+
-                                   (['--sim-horizon-ms',str(route['ticks']*10 if route else 60000)] if a.simulation_continuous else [])+
-                                   (['--speed-profile',{'none':'v1','normal-stop':'v1-stop','input-loss':'v1-input-loss','stop-protection':'v1-stop-protection','pedestrian-simulation':f'm10-pedestrian:{perception.wall_enable}' if perception else ''}[a.speed_terminal]] if a.speed_loop else [])+
-                                   (['--route',str(native_route)] if route and (not localization or localization['mode']=='control') else [])+
-                                   (['--speed-profile',native_profile(localization)] if localization else [])+
-                                   (['--classical',f"{metric_camera.classical['speed_cap_mps']} 1 {json.dumps(str(a.output/'live-depth.bgra'))} "
-                                     f"{int(metric_camera.classical.get('corridor_half_width_m')==1.45)}"] if a.classical else [])+
-                                   (['--learned-shadow',str(a.learned_shadow)] if a.learned_shadow else [])+
-                                   (['--learned-control',f'{a.learned_fault} {json.dumps(str(a.learned_control))}'] if a.learned_control else [])+
-                                   (['--supervised-speed',a.supervised_speed] if a.supervised_speed else [])+
-                                   (['--diagnostic-fault',a.diagnostic_fault] if a.diagnostic_fault is not None else [])+
-                                   (['--admission-profile','sampled-actual-v1'] if a.sampled_actual else [])+
-                                   (['--wall-watch',str(a.output/'native-wall.csv')] if a.fault=='wall-gap' else [])+
-                                   (['--wall-response',str(a.output/'terminal.jsonl')] if a.terminal_response else [])+link_args,
-                                   pass_fds=(link_receiver.fileno(),) if link_receiver else (), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, text=True)
+        command = native_command(a, actor.id, route, native_route, localization,
+                                 metric_camera.classical if metric_camera else None,
+                                 perception.wall_enable if perception else None, link_args)
+        process = subprocess.Popen(command, pass_fds=(link_receiver.fileno(),) if link_receiver else (), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, text=True)
         if a.classical:
             sensors = metric_camera.sensors
             process.stdin.write(f'METRIC_INIT {world.id} {actor.id} {sensors["rgb"].id} {sensors["depth"].id} {metric_camera.wall_enable_ns}\n')

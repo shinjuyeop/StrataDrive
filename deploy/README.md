@@ -1,0 +1,86 @@
+# M12 Orin NX 실행 준비
+
+기준은 `962d2c3e`의 2K·10Hz Reference와 M11 simulation-time 기능 판정이다.
+Orin NX부터 평가하고, 동일 자산과 측정 기준을 Thor 비교에 재사용한다.
+[프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
+
+## Host와 Target의 책임
+
+| 경계 | 현재 검증된 경로 | M12에서 결정할 부분 |
+| --- | --- | --- |
+| 월드·센서·물리 | Host CARLA 0.9.16/UE 4.26에서 월드·센서·NoDrive solver를 소유한다. `m7_1o_run.py`가 서버·전용 실행 경로를 소유하고 `m7_1q_probe.py`가 원본 샘플, 준비·종료, Actual 적용과 영수증을 연결한다. | Host에 유지할 물리·센서 receiver와 네트워크 전송 주체를 고정한다. GT는 Host 평가에 둔다. |
+| 차량 SW | `central/`, `zone/`, `vecu/` 및 `interfaces/`가 상태·계획·권한·ECU 기능을 제공한다. `FunctionalRig`가 Host용 release, ECU 결합, 가상 전기 모델 및 NormalStop을 조정한다. | Orin NX의 프로세스 구성, clock owner, service lifecycle 및 기존 typed owner를 연결할 어댑터를 고정한다. |
+| 계획 수용 | Host `planner_fixture`는 원래 scene·pose·가용력과 예정 release를 받아 Classical/Learned 후보와 Supervisor를 호출한다. Controller·배분·보호는 기존 owner에 있다. | 같은 입력의 원래 sequence·capture·expiry를 유지하는 Target 연결을 검증한다. |
+| 전송·증거 | `wheel_main.cpp`는 Host subprocess IPC를 처리한다. `planning_trace.hpp`가 계획·선택·Controller 기록을 직렬화하고 독립 감사기가 CAN/P05 lineage, solver와 EV 정산을 검증한다. | 센서 스트림과 명령/Actual의 양방향 전송 경로, payload 크기·fragmentation·queue, PTP 또는 clock bridge, 드롭/재가동 시 보호를 설계한다. 기존 local fd, 파일, stdin, readiness 및 CARLA RPC 계약은 Host 실행 경계에 둔다. |
+
+Target 실행 파일과 원격 센서 wire는 M12 설계 대상이다. Target bring-up에서는 소유권·시계·
+identity가 정합되고 INIT와 ZeroOff 증거가 충족될 때 기존 승인 흐름을 따른다. 통신은 이미 검증한
+Host vSomeIP 3.7.6 구성과 CAN/P05 경계를 출발점으로 삼는다. 대상 ABI, NIC/SocketCAN,
+네트워크 timeout·시각 오차 예산은 보드에서 확인한다. [아키텍처](../docs/architecture/README.md) · [인터페이스](../docs/interfaces/README.md)
+
+## 빌드 선택
+
+| 용도 | 실행 |
+| --- | --- |
+| Host 개발·회귀 | `cmake --preset host-test`, `cmake --build build/host-test`, `ctest --test-dir build/host-test --output-on-failure`. GoogleTest 1.11.0을 사용한다. |
+| Host CARLA와 재생 | `cmake --preset host-sil -DSTRATADRIVE_LEARNED_PLANNER_ORT=ON -DSTRATADRIVE_ORT_ROOT="$STRATADRIVE_ORT_ROOT"` 후 `cmake --build build/host-sil --target m7_wheel_shadow m11_classical_replay m11_learned_infer`를 실행한다. 이 경로는 GoogleTest 없이 빌드한다. ORT를 끄면 Classical과 기존 fixture를 빌드할 수 있다. |
+| ARM64 core | `cmake --preset arm64-core` 후 `cmake --build build/arm64-core --target stratadrive_runtime`. GCC cross compiler의 Linux core 라이브러리 빌드다. `STRATADRIVE_TARGET_SYSROOT`로 실제 Target sysroot를 지정할 수 있다. |
+| SOME/IP Host 실행 | `-DSTRATADRIVE_SOMEIP_PILOT=ON -Dvsomeip3_DIR=<vSomeIP 3.7.6 config>`. 예로 `someip_front_adapter`를 빌드한다. 현재 파일은 Host 시험 구성을 포함한다. |
+| 세부 검증 | `BUILD_TESTING`과 해당 `STRATADRIVE_M7_*_TESTS`, `STRATADRIVE_PERCEPTION_TESTS`, `STRATADRIVE_LONGITUDINAL_EQUIVALENCE` 옵션을 사용한다. DDS/Zenoh 및 PhysX SDK probe는 독립 실험 옵션으로 유지한다. |
+
+ARM64 Host cross build에서 compiler, C++ 표준 라이브러리, pthread와 Linux 사용자 공간
+헤더가 필요하다. ORT 활성 시 대상용 ORT **1.23.2** CPU 헤더·라이브러리와 OpenSSL Crypto,
+SOME/IP 활성 시 동일 대상의 vSomeIP·Boost 의존성을 준비한다. 현 Host 인지는 Python ORT
+1.23.2, NumPy 1.23.5, Pillow 11.3.0 및 CUDA provider로 검증했다. M12에서 JetPack/L4T,
+libc·libstdc++·CUDA/cuDNN·ORT 패키지를 같은 ABI로 확정하고 실제 provider와 동등성을 검증한다.
+[NVIDIA JetPack 문서](https://docs.nvidia.com/jetson/jetpack/index.html) · [ONNX Runtime 설치 및 CUDA 요구사항](https://onnxruntime.ai/docs/install/#requirements)
+
+## Reference 자산
+
+[자산 고정 목록](reference-assets.json)에 모델·metadata·calibration·경로·차량 설정의 SHA-256을
+기록했다. 각 디렉터리는 옵션 또는 환경 변수로 지정한다.
+
+| 환경 변수 | 하위 파일 및 출처 |
+| --- | --- |
+| `STRATADRIVE_PERCEPTION_DIR` | `models/dfine-960.onnx`, `models.json`. 기존 Host의 `build/m10-resolution-v2`에 있다. 입력은 2560×1536 BGRA에서 RGB를 분리하고 Pillow bilinear 960×960, float32 NCHW /255와 원본 크기 int64를 전달한다. |
+| `STRATADRIVE_PLANNER_DIR` | `native.manifest`, `planner.onnx`. 기존 `/e/StrataDrive-m11-5-following/4204`에 있다. `M11_LEARNED_V3`와 revision 4204가 4202 ONNX 가중치에 4204 감속 디코더를 연결한다. |
+| `STRATADRIVE_TRAINING_DIR` | `normalization.json`, `model.json`의 tensor schema 및 4202 export 출처. 기존 `/e/StrataDrive-m11-4/models/formal`에 있다. 여기의 V1 manifest는 4202 재현용이다. |
+
+RGB·Depth는 2560×1536, FOV 90°, 장착 x 1.6m/z 1.7m, pitch −5°, calibration rev 1이다.
+10ms 물리에서 10 frame마다 취득하고 기존 4 frame 전달 위상을 사용한다. Localization,
+F04 경로·seed, 차량/물리 프로파일과 4204 decoder 설정도 고정 목록에 있다.
+[MetricScene 계약](../docs/interfaces/metric-world-model.md) · [Learned tensor 및 디코더](../docs/interfaces/learned-planner.md) · [4204 디코더 구현](../central/planning/learned_planner.cpp)
+
+D-FINE-M 출처와 체크포인트 해시는 기존 registry에 있다. 소스 라이선스는 Apache-2.0이며
+checkpoint·데이터 재배포 조건은 원 출처와 함께 검토한다. GRU는 프로젝트의 CARLA 기록에서
+학습한 산출물이며 모델 자체의 별도 재배포 라이선스는 확인 대상이다.
+[D-FINE 고정 출처](../profiles/perception-model-screen-v2.json) · [라이선스 원문](../third_party/pretrained-screen-v2/dfine/LICENSE) · [GRU 학습 및 모델 봉인](../docs/test-plan/evidence/m11_learned_v1/README.md)
+
+```sh
+python3 deploy/check_assets.py \
+  --native-infer build/host-sil/tests/integration/carla/m7_1f/m11_learned_infer \
+  --perception-python "$STRATADRIVE_PERCEPTION_PYTHON"
+```
+
+이 명령은 위 세 환경 변수를 사용한다. `--perception`, `--planner`, `--training`으로
+각 경로를 덮어쓸 수 있다. 런타임 옵션을 주면 native 모델 load·tensor·ORT 버전과
+Python 패키지 버전·CUDA provider 등록을 추가 확인한다.
+
+## Host 기준 실행과 종료
+
+1. 자산 검증을 통과시키고 Host CARLA 엔진·소스·fixture 경로 및 ORT 활성 native 실행 파일을
+   지정한다. 실행 환경은 10ms physics·20Hz 계획·50Hz 제어와 Reference camera 설정을 사용한다.
+2. [CARLA 실행 안내](../docs/carla-guide.md)와 [F04 실행·원본](../docs/test-plan/evidence/m11_following_v1/README.md)을
+   따라 Host `m7_1o_run.py`를 실행한다. `--metric-camera`의 모델과 manifest는
+   `$STRATADRIVE_PERCEPTION_DIR/models/dfine-960.onnx` 및 `$STRATADRIVE_PERCEPTION_DIR/models.json`,
+   `--learned-control`은 `$STRATADRIVE_PLANNER_DIR/native.manifest`를 전달한다.
+   실행별로 새 runtime/output 경로를 사용한다.
+3. runner 결과의 서버/클라이언트 상태와 `trial/result.json`, `trace.jsonl.gz`, 카메라·모델
+   hash 및 protection/expiry를 확인한다. 정상 종료는 runner가 자신이 시작한 프로세스 그룹에
+   SIGINT를 전달하고 상태를 기록한다. 진단 시 raw를 유지하고 동일 로그를 독립 감사한다.
+4. 보드 실측 시 동일 자산의 처리량, 구간별 p50/p95/p99/max, scene-age·deadline 위반,
+   CPU/GPU·메모리·온도·클록·전력, P05/Actual·브레이크·정차·복구를 기록한다.
+   [측정 범위](../benchmark/README.md)
+
+기존 계약의 시뮬레이션 결과와 별도로 정할 항목에는 Target transport, 실행 unit·서비스 종료
+정책, 전원 모드, GPU provider와 실제 JetPack ABI가 있다.

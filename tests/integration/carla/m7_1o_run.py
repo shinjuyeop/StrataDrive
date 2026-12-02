@@ -21,6 +21,23 @@ import time
 import traceback
 
 
+# Explicit transitive inputs to the frozen Host client and its audit.
+NATIVE_PROBE_SOURCES = (
+    "m7_1q_probe.py",
+    "m7_wall_carla_probe.py",
+    "audit_m7_1r_work.py",
+    "audit_m7_1q_native.py",
+    "m7_1p_bridge.py",
+    "m7_1k_server_probe.py",
+    "m7_sensor_capture.py",
+    "m8_route_contract.py",
+    "m8_reference_feasibility.py",
+    "m8_stop_wire.py",
+    "m11_localization.py",
+    "m11_metric_camera.py",
+)
+
+
 class LoadingAbort(Exception):
     pass
 
@@ -265,10 +282,8 @@ def main(arguments=None, collection_server=None):
         snapshot = a.runtime/"probe"
         snapshot.mkdir()
         report["native_source_snapshots"] = {}
-        for path in (a.native_actual, Path(__file__).with_name("m7_1q_probe.py"),Path(__file__).with_name("m7_wall_carla_probe.py"),
-                     Path(__file__).with_name("audit_m7_1r_work.py"), Path(__file__).with_name("audit_m7_1q_native.py"),
-                     Path(__file__).with_name("m7_1p_bridge.py"), Path(__file__).with_name("m7_1k_server_probe.py"),
-                     Path(__file__).with_name("m7_sensor_capture.py"),Path(__file__).with_name("m8_route_contract.py"),Path(__file__).with_name("m8_reference_feasibility.py"),Path(__file__).with_name("m8_stop_wire.py"), Path(__file__).with_name("m11_localization.py"),Path(__file__).with_name("m11_metric_camera.py")):
+        sources = [Path(__file__).with_name(name) for name in NATIVE_PROBE_SOURCES]
+        for path in (a.native_actual, *sources):
             dest = snapshot/path.name
             shutil.copy2(path, dest)
             report["executed_artifact_sha256"][str(dest)] = sha(dest)

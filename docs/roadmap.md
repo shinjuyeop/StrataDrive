@@ -55,19 +55,9 @@ M6에서 결정된 수치·소유권과 후속 gate의 상세 구분은 [M6 검�
 문서/YAML의 `TBD`·`null`을 0·default·disabled로 해석하지 않는다.
 
 
-## M10 진행과 후속 gate
+## M12 검증 순서
 
-M10의 추가 wall-clock 최적화는 Trial 27에서 종료했다. 실시간 공급·전체 정상 정차 및 플랫폼별 비교는 M12에 이관했다. [ADR-0128](archive/design-decisions.md#adr-0128) · [프로젝트 상태](project-status.md#다음-작업)
-모델 지명과 개발/보류 분리, 보드 배포 순서는 [모델 선정 안내](perception-model-selection.md)를 따른다.
-추가 학습과 보드별 최적화를 필수 선행 작업으로 두지 않는다.
-
-- **기능 연결:** unavailable·stale·입력 정지와 복구를 기존 상태/보호·Actual 경로에서 검증한다.
-- **독립 품질:** 후보·센서 설정을 사전 고정하고 미사용 평가 자료로 판정한다. 소비한 보류는 새 수용에 재사용하지 않는다.
-- **실행 성능:** 실제시간 동작, 시작/종료, 장기 부하와 전체 지연을 조건별로 측정한다. Reference 수치 변경은 요구사항 변경·영향 검토를 거친다.
-- **배포:** M12의 각 보드에서 동일 Reference를 측정한 뒤 TensorRT·정밀도·입력/rate 변경을 검토하고 품질·차량 동작을 재검증한다.
-
-## 최신 M10 후속 범위
-
-최신 판단은 [프로젝트 상태](project-status.md#최신-m10-판단), 완료된 시도와 실패는
-[Host 실행 목록](archive/implementation-history.md#m10-host-실행-이력)과 각 evidence에서 확인한다.
-이 문서에는 개별 실행 수치와 날짜별 경과를 누적하지 않는다.
+Orin NX의 기준 환경과 모델·센서 조건을 고정하고, Host/Target 분리 시 INIT·권한·Actual 흐름을
+확인한다. 이어 장면 유효성·정상 정차·보호 복구, wall-clock 지연·손실·장기 부하를 측정한다.
+동일 Reference 실측 이후 플랫폼 최적화와 정량 재검증을 진행한다.
+[배포·측정 안내](../deploy/README.md) · [기존 M10 원본](archive/m10-wall-clock-history.md)

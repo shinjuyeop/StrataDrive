@@ -1,0 +1,17 @@
+# M12 Reference 계측
+
+[M12 실행 안내](../deploy/README.md)의 고정 Reference로 Orin NX 결과를 확보한다. Host CARLA의
+시뮬레이션 시간 기능 시험은 기준 판정을 재현하는 데 사용한다. 동일 장면·모델·설정으로 별도의
+wall-clock 측정을 수행하고 Thor를 사용할 수 있을 때 동일 조건을 재사용한다.
+
+| 측정 범위 | 남길 기록 |
+| --- | --- |
+| 실행 환경 | Git commit·실행 파일·모델/프로파일 해시, CARLA/JetPack/L4T/ORT, 전원 모드·클록 정책, 카메라 원천과 시각 도메인, 네트워크·시나리오·seed |
+| 기준 입력 | RGB·Depth 2560×1536 및 10Hz, 10ms 물리, 20Hz 계획, 50Hz Controller, 기준 프로파일의 장면 수명·명령 유효기간 |
+| 센서에서 물리까지 | 원래 frame·sequence·capture, 전달·수용·실행 시각, 영상 전처리/추론/후처리, scene age, 계획/제어/Actual까지의 지연 p50/p95/p99/max와 기한 초과·누락 건수 |
+| 자원 및 응답 | CPU/GPU 사용률·메모리·온도·전력·클록, 큐·드롭·재시작, Learned 실제 사용률, 보호와 정상 정차·인계·HV-off·Complete, P05/Actual 계보 |
+
+실행별 새 저장 경로를 쓰고 원본은 외부 보관 경로에 둔다. 시뮬레이션 시간과 wall-clock을 구분해
+요약·버전·해시·재현 명령과 독립 감사 결과를 남긴다. 대표 기능 시험과 계측 도구는
+[기존 시험 계획](../docs/test-plan/README.md), 파일 처리 기준은
+[산출물 보관·복원](../docs/test-plan/artifact-storage.md)을 따른다.

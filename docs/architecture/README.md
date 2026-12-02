@@ -13,13 +13,17 @@
 | Leaf ECU | 명령 수용·gate·제어 목표·로컬 보호 판단과 Actual 보고 | `vecu/steering/`, `brake/`, `drive/`, `bms/`, `power/` |
 | SIL plant | actuator delay/rate/saturation·센서, 차량 운동·전원 회로·Battery/EV | `simulation/` |
 | CARLA adapter | 검증된 Actual을 NoDrive effort로 적용하는 단일 writer, 관측 solver work 전달 | `tools/carla/m7_nodrive/`, `tests/integration/carla/` |
-| 영상 인지 · Host | RGB-only → YOLOX/관측 tracking → typed 수신, GT는 평가 전용 | `physical_ai/perception/`, `central/perception/` |
+| 영상 인지 · Host | D-FINE-M960 검출, typed 관측 tracking 및 RGB·Depth metric scene | `physical_ai/perception/`, `central/perception/`, `central/world_model/` |
+| 위치·계획·제어 | EKF pose, Classical 또는 GRU 4202 가중치와 4204 decoder, PlanGate 및 50Hz 제어 | `central/vehicle_state/`, `central/planning/`, `central/safety/` |
 | 상위 주행·AI · M11 설계 | Localization·metric world model → Classical / Learned Planner → Safety Supervisor → Classical Controller | [M11 배치·입출력](m11-planning.md) |
 
 Front/Rear는 대등한 gateway다. 정상 경로에 Zone 간 relay를 추가하거나 차량 배분기를 복제하지 않는다.
 BMS limit은 BMS → Rear → Central 판단 → Rear → Drive로 전달한다.
 Drive/BMS의 로컬 보호는 이 왕복이나 Central 승인을 기다리지 않는다.
 Front의 Brake는 전륜 전용이 아닌 차량 전체 aggregate 마찰제동이다. 후륜 단일 모터는 학습용 가정이다.
+
+YOLOX는 이전 RGB-only 실험과 재현에 쓰인다. 현재 M11 경로의 GT는 평가 경계에서 사용한다.
+[M11 실행 계약](m11-planning.md) · [과거 인지 후보](../perception-model-selection.md)
 
 ## 현재 Host 실행
 
