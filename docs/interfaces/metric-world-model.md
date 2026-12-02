@@ -79,3 +79,8 @@ if (scene.status == MetricStatus::Observed) {
 ```
 
 [구현과 타입](../../central/world_model/metric_world_model.hpp) · [Host 소비·replay](../../tests/integration/carla/m11_metric_replay.cpp)
+
+M11-3의 지정 평탄 곡선은 `MetricCorridorProfile::WideFlatFixture`로 좌우 ±1.39m에서 추가
+Depth 지면 표본을 수집한다. 기존 기본 열의 지원과 양쪽 추가 열을 모두 확인한 연속 셀에서
+좌우 1.45m를 제공한다. 다른 M11-3 조건과 M11-2는 기존 `Standard`의 좌우 1.25m를
+사용한다. [Classical Planner 통로 소비](classical-planner.md)

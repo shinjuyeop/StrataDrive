@@ -6,6 +6,8 @@
 #include "Carla/Game/CarlaEpisode.h"
 #include "Carla/Actor/CarlaActor.h"
 #include "Carla/Vehicle/CarlaWheeledVehicle.h"
+#include "Carla/Walker/WalkerController.h"
+#include "GameFramework/Pawn.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 #include "structured_json.hpp"
@@ -59,6 +61,8 @@ struct WallIngressEntry {
 struct State {
   TWeakObjectPtr<ACarlaWheeledVehicle> Actor;
   TWeakObjectPtr<UM7NoDriveMovement> Movement;
+  TWeakObjectPtr<AWalkerController> FixtureWalker;
+  uint64 FixtureWalkerStopAfter = 0;
   uint32 Session = 0;
   uint32 ActorId = 0;
   uint64 BaseFrame = 0, NextTicket = 0, Ticket = 0, Frame = 0, Begin = 0;
@@ -460,6 +464,23 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     auto* Actor = CarlaActor ? Cast<ACarlaWheeledVehicle>(CarlaActor->GetActor()) : nullptr;
     auto* Movement = Actor ? Cast<UM7NoDriveMovement>(Actor->GetVehicleMovementComponent()) : nullptr;
     if (!Movement) return Encode(Response(false, TEXT("unsupported_actor")));
+    const bool WalkerFixture = FParse::Param(FCommandLine::Get(), TEXT("StrataM11WalkerFixture"));
+    const bool WalkerFields = J->HasField(TEXT("fixture_walker_actor")) || J->HasField(TEXT("fixture_walker_stop_after"));
+    uint64 WalkerId = 0, WalkerStop = 0;
+    AWalkerController* WalkerController = nullptr;
+    if (WalkerFixture || WalkerFields) {
+      if (!WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
+          FParse::Param(FCommandLine::Get(), TEXT("StrataM7WallNative")) ||
+          !Number(J, TEXT("fixture_walker_actor"), WalkerId) || WalkerId > MAX_uint32 || WalkerId == Id ||
+          !Number(J, TEXT("fixture_walker_stop_after"), WalkerStop) || WalkerStop < 100 || WalkerStop > 1600)
+        return Encode(Response(false, TEXT("walker_fixture_binding")));
+      auto* Fixture = Episode.FindCarlaActor(static_cast<uint32>(WalkerId));
+      auto* Walker = Fixture ? Cast<APawn>(Fixture->GetActor()) : nullptr;
+      WalkerController = Walker ? Cast<AWalkerController>(Walker->GetController()) : nullptr;
+      if (!WalkerController) return Encode(Response(false, TEXT("walker_fixture_actor")));
+    }
+    S.FixtureWalker = WalkerController;
+    S.FixtureWalkerStopAfter = WalkerStop;
     S.Actor = Actor;
     S.ActorId = static_cast<uint32>(Id);
     S.Movement = Movement;
@@ -529,6 +550,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     }
     auto R = Response(true, S.V1 ? TEXT("bound_virtual_v1_diagnostic") : TEXT("bound_zero_only"));
     R->SetObjectField(TEXT("physics"), Physics());
+    if (WalkerStop) R->SetStringField(TEXT("fixture_walker_stop_after"), Dec(WalkerStop));
     R->SetBoolField(TEXT("protected_hold_history_valid"), S.LastProtection);
     R->SetBoolField(TEXT("compact_solver_work"), bool(S.Journal));
     R->SetNumberField(TEXT("endurance_frames"),Endurance);
@@ -1038,6 +1060,11 @@ bool BeforeTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
       S.Movement->PhysicsGeneration() != S.PhysicsGeneration ||
       FMath::Abs(Episode.GetElapsedGameTime() - S.SimBegin) > 1e-9) {
     Latch(TEXT("prephysics_guard")); return false;
+  }
+  if (S.FixtureWalkerStopAfter) {
+    if (!S.FixtureWalker.IsValid()) { Latch(TEXT("walker_fixture_lost")); return false; }
+    if (Frame - S.BaseFrame == S.FixtureWalkerStopAfter)
+      S.FixtureWalker->ApplyWalkerControl(FWalkerControl{});
   }
   if(S.Wall) {
     const uint64 Now=WallNow();

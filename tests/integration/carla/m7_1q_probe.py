@@ -224,7 +224,15 @@ def main():
         if a.speed_loop or route:
             model=json.loads(a.model.read_text())
             case('speed_calibration',model['mass_kg']==1696 and all(w['radius_m']==.355 for w in model['wheels']))
-        binding = rpc('bind', actor=str(actor.id), application='42', model_sha256=model_hash)
+        walker_binding = {}
+        if a.classical and metric_camera.case == 'f03-pedestrian':
+            target = metric_camera.classical['target']
+            walker_binding = dict(fixture_walker_actor=str(metric_camera.targets[target['name']].id),
+                                  fixture_walker_stop_after=str(target['stop_after_ticks']))
+        binding = rpc('bind', actor=str(actor.id), application='42', model_sha256=model_hash, **walker_binding)
+        if walker_binding:
+            case('finite_pedestrian_script', binding.get('fixture_walker_stop_after') ==
+                 walker_binding['fixture_walker_stop_after'])
         bound, session, run = binding['locked'], binding['session'], binding['run']
         report['binding'] = dict(binding)
         report['admission_profile']='sampled-actual-v1' if a.sampled_actual else 'whole-interval-v1'
@@ -236,8 +244,10 @@ def main():
             case('route_rear_axle_geometry',geometry['ok'] and geometry['geometry']['valid'] and all(abs(x-y)<.001 for x,y in zip(measured,route['rear_axle_actor_m'])))
             native_route=a.output/'route.txt'
             if localization:
-                report['execution_profile'] = localization['profile']['id']
-            native_route.write_text(('PROFILE M11\n' if localization else ('PROFILE '+route['scenario']+('v2' if route['schema']=='m8-reference-v2' else '')+('_AW' if a.propulsion_aware else '')+'\n') if stop30 or route['schema'].startswith('m8-reference-') else '')+''.join(f"{p['x']:.17g} {-p['y']:.17g}\n" for p in route['points']))
+                report['execution_profile'] = metric_camera.classical['id'] if a.classical else localization['profile']['id']
+                if a.classical:
+                    report['classical_case'] = metric_camera.classical['name']
+            native_route.write_text(('PROFILE M11-3\n' if a.classical else 'PROFILE M11\n' if localization else ('PROFILE '+route['scenario']+('v2' if route['schema']=='m8-reference-v2' else '')+('_AW' if a.propulsion_aware else '')+'\n') if stop30 or route['schema'].startswith('m8-reference-') else '')+''.join(f"{p['x']:.17g} {-p['y']:.17g}\n" for p in route['points']))
         case('compact_work_binding',binding.get('compact_solver_work',False)==a.compact_work)
         case('native_binding', binding['ok'] and binding['effort_profile'] == 'virtual-ev-v1-native-functional' and
              binding['model_sha256'] == model_hash and binding['application'] == '42' and binding['physics']['inputs_zero'])
@@ -263,12 +273,17 @@ def main():
                                    (['--speed-profile',{'none':'v1','normal-stop':'v1-stop','input-loss':'v1-input-loss','stop-protection':'v1-stop-protection','pedestrian-simulation':f'm10-pedestrian:{perception.wall_enable}' if perception else ''}[a.speed_terminal]] if a.speed_loop else [])+
                                    (['--route',str(native_route)] if route and (not localization or localization['mode']=='control') else [])+
                                    (['--speed-profile',native_profile(localization)] if localization else [])+
+                                   (['--classical',f"{metric_camera.classical['speed_cap_mps']} 1 {json.dumps(str(a.output/'live-depth.bgra'))} "
+                                     f"{int(metric_camera.classical.get('corridor_half_width_m')==1.45)}"] if a.classical else [])+
                                    (['--supervised-speed',a.supervised_speed] if a.supervised_speed else [])+
                                    (['--diagnostic-fault',a.diagnostic_fault] if a.diagnostic_fault is not None else [])+
                                    (['--admission-profile','sampled-actual-v1'] if a.sampled_actual else [])+
                                    (['--wall-watch',str(a.output/'native-wall.csv')] if a.fault=='wall-gap' else [])+
                                    (['--wall-response',str(a.output/'terminal.jsonl')] if a.terminal_response else [])+link_args,
                                    pass_fds=(link_receiver.fileno(),) if link_receiver else (), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, text=True)
+        if a.classical:
+            sensors = metric_camera.sensors
+            process.stdin.write(f'METRIC_INIT {world.id} {actor.id} {sensors["rgb"].id} {sensors["depth"].id} {metric_camera.wall_enable_ns}\n')
         receipt = None
         previous_work_record = None
         application=42
@@ -360,7 +375,12 @@ def main():
                     record['pose_input']=pose_line
                     process.stdin.write(pose_line+'\n')
                 if metric_camera:
-                    metric_camera.observe(snapshot, state_received_wall)
+                    metric_input = metric_camera.observe(snapshot, state_received_wall)
+                    if metric_input:
+                        if a.classical_dropout and 500 <= i < 530:
+                            record['metric_pair_omitted'] = True
+                        else:
+                            process.stdin.write(metric_input)
                 if perception:
                     if state is not None:
                         camera = perception.observe(snapshot, state_received_wall, state)
@@ -562,7 +582,7 @@ def main():
                     require(abs(w['set_drive_nm']-(applied['torque_nm']/2 if j>=2 else 0)) <= 1e-5, 'Actual drive mapping')
                     require(abs(w['set_friction_nm']-applied['pressure_pa']*.001/4) <= 1e-5, 'Actual brake mapping')
                 count += 1;normal += applied['normal'];empty += applied['empty_init']
-                if perception: stopped += applied.get('normal_stop', False)
+                if perception or a.classical: stopped += applied.get('normal_stop', False)
                 previous_snapshot = snapshot
                 frame, end, ph = int(receipt['frame']), receipt['simulation_end_seconds'], receipt['physics']
                 if i == 150:
@@ -585,10 +605,10 @@ def main():
         elif a.fault == 'none':
             # Legacy driving scenarios have at least 300 normal intervals.
             # This fixture may complete early and then exclusively hold stop.
-            nominal_coverage = normal > 0 and stopped > 0 if perception else normal > 300
+            nominal_coverage = normal > 0 if a.classical else normal > 0 and stopped > 0 if perception else normal > 300
             case('native_closed_loop_complete', count == a.ticks and nominal_coverage and
                  empty==(7 if a.supervised_recovery else 4))
-            if perception: report['normal_hold_intervals'] = stopped
+            if perception or a.classical: report['normal_hold_intervals'] = stopped
             if a.solver_work: case('all_receipts_settled_once',settlements==count)
             if not a.simulation_continuous:
                 case('forward_motion_observed', ph['body_forward_velocity_m_s']>0, final_m_s=ph['body_forward_velocity_m_s'])

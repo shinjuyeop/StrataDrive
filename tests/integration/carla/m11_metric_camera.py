@@ -10,11 +10,15 @@ import time
 
 
 def metric_args(parser):
+    parser.add_argument('--classical', type=Path, metavar='PROFILE')
+    parser.add_argument('--classical-dropout', action='store_true')
     parser.add_argument('--metric-camera', nargs=4, metavar=('PROFILE', 'CASE', 'MODEL', 'MANIFEST'))
 
 
 def metric_config(options):
     if not options.metric_camera:
+        if options.classical or options.classical_dropout:
+            raise ValueError("classical fixture requires the metric camera")
         return None
     path, case, model, manifest = options.metric_camera
     profile = json.loads(Path(path).read_text())
@@ -22,11 +26,31 @@ def metric_config(options):
                  camera_fov_deg=90, camera_actor_x_m=1.6, camera_actor_z_m=1.7, camera_pitch_deg=-5,
                  sensor_tick_seconds=.099999, physics_frames_per_exposure=10, delivery_lag_frames=4,
                  scene_lifetime_ms=200)
+    classical = classical_case(options)
+    loc_valid = (options.localization and
+                 (options.localization[1:3] == ['control', classical['route']] if classical else
+                  options.localization[1:3] == ['shadow', 'straight']))
+    if options.classical_dropout and (not classical or case != 'f01'):
+        raise ValueError('dropout requires the classical straight fixture')
     if (any(profile.get(key)!=value for key,value in fixed.items()) or not options.cameras or
-            not options.localization or options.localization[1:3] != ['shadow', 'straight'] or
-            options.m10_functional_camera or options.localization_fault or case not in ('plane', 'static', 'moving')):
+            not loc_valid or options.m10_functional_camera or options.localization_fault or
+            (classical is None and case not in ('plane', 'static', 'moving'))):
         raise ValueError('metric camera fixture scope')
-    return profile, case, Path(model), Path(manifest)
+    return profile, case, Path(model), Path(manifest), classical
+
+
+def classical_case(options):
+    if not options.classical:
+        return None
+    profile = json.loads(options.classical.read_text())
+    name = options.metric_camera[1]
+    case = profile['cases'].get(name)
+    if (profile['id'] != 'm11-classical-v1' or profile['localization_profile'] != 'm11-localization-v1'
+            or profile['metric_profile'] != 'm11-metric-world-v1' or case is None
+            or options.ticks != case['ticks'] or profile['closed_fixture_near_field'] is not True):
+        raise ValueError('classical fixture scope')
+    return dict(case, name=name, id=profile['id'], near_field=True, near_field_basis=profile['near_field_basis'],
+                dropout_ticks=[500, 530] if options.classical_dropout else None)
 
 
 def source_ns(timestamp):
@@ -46,7 +70,7 @@ class MetricCamera:
     def __init__(self, config, output, binding_frame):
         from physical_ai.perception.async_native_2k_v1 import PinnedNativeBackend
         from physical_ai.perception.contract import sha256_file
-        self.profile, self.case, model, manifest = config
+        self.profile, self.case, model, manifest, self.classical = config
         self.backend = PinnedNativeBackend(model, manifest) if self.case != 'plane' else None
         self.condition = Condition()
         self.output = output
@@ -63,6 +87,7 @@ class MetricCamera:
             (output/kind).mkdir()
         self.log = (output/'metric-pairs.jsonl').open('x')
         self.gt = (output/'metric-gt.jsonl').open('x')
+        self.gt_physics = (output/'classical-target-gt.jsonl').open('x') if self.classical else None
         self.meta = dict(profile=self.profile, case=self.case, model_sha256=sha256_file(model),
                          model_manifest_sha256=sha256_file(manifest), wall_enable_ns=self.wall_enable_ns)
 
@@ -84,17 +109,25 @@ class MetricCamera:
             sensor = world.spawn_actor(blueprint, mount, attach_to=ego, attachment_type=carla.AttachmentType.Rigid)
             self.sensors[kind] = sensor
             sensor.listen(lambda image, name=kind: self.receive(name, image))
-        if self.case != 'plane':
-            for item in cfg['targets']:
+        if self.classical:
+            items = [self.classical['target']] if 'target' in self.classical else []
+        else:
+            items = cfg['targets'] if self.case != 'plane' else []
+        if items:
+            for item in items:
                 location = spawn.transform(carla.Location(x=item['x_m'], y=item['y_m']))
                 target = world.spawn_actor(collection.find(item['blueprint']),
                     carla.Transform(location, carla.Rotation(yaw=spawn.rotation.yaw)))
                 self.targets[item['name']] = target
-                if self.case == 'moving':
-                    target.enable_constant_velocity(carla.Vector3D(x=cfg['moving_speed_mps']))
+                if 'cross_speed_mps' in item:
+                    direction = spawn.get_right_vector()
+                    target.apply_control(carla.WalkerControl(direction=direction, speed=item['cross_speed_mps']))
+                elif self.case == 'moving' or 'speed_mps' in item:
+                    target.enable_constant_velocity(carla.Vector3D(x=item.get('speed_mps', cfg['moving_speed_mps'])))
                 else:
                     target.apply_control(carla.VehicleControl(hand_brake=True))
-        self.meta.update(episode=world.id, ego=ego.id,
+        self.meta.update(episode=world.id, ego=ego.id, classical=self.classical,
+            ego_extent=vector(ego.bounding_box.extent), ego_center=vector(ego.bounding_box.location),
             sensors={kind:dict(id=sensor.id, attributes=sensor.attributes) for kind,sensor in self.sensors.items()},
             targets={name:dict(id=target.id, type_id=target.type_id, extent=vector(target.bounding_box.extent),
                          center=vector(target.bounding_box.location),
@@ -149,7 +182,10 @@ class MetricCamera:
 
     def observe(self, snapshot, wall_ns):
         frame = snapshot.frame
-        self.frames[frame] = (snapshot.timestamp.elapsed_seconds, self._eval(snapshot))
+        targets = self._eval(snapshot)
+        self.frames[frame] = (snapshot.timestamp.elapsed_seconds, targets)
+        if self.gt_physics:
+            self.gt_physics.write(json.dumps(dict(frame=frame,targets=targets),separators=(',', ':'))+'\n')
         self.frames.pop(frame-20, None)
         exposure = frame-self.profile['delivery_lag_frames']
         with self.condition:
@@ -176,7 +212,7 @@ class MetricCamera:
         if 'missing_or_misaligned' in row:
             self.log.write(json.dumps(row)+'\n')
             return
-        self._publish(exposure, row, pair, targets)
+        return self._publish(exposure, row, pair, targets)
 
     def _publish(self, exposure, row, pair, targets):
         from physical_ai.perception.async_native_2k_v1 import BgraPacket
@@ -209,6 +245,9 @@ class MetricCamera:
             targets=targets, plane=self._plane_hits(depth) if self.case == 'plane' and stored else []),
             separators=(',', ':'))+'\n')
         self.pairs += 1
+        if self.classical:
+            (self.output/'live-depth.bgra').write_bytes(depth.raw_data)
+            return pair_fields(row,self.meta).decode()
 
     def close(self):
         for sensor in self.sensors.values():
@@ -220,6 +259,23 @@ class MetricCamera:
                 target.destroy()
         self.log.close()
         self.gt.close()
+        if self.gt_physics:
+            self.gt_physics.close()
+            (self.output/'live-depth.bgra').unlink(missing_ok=True)
         (self.output/'metric-config.json').write_text(json.dumps(
             dict(self.meta, pairs=self.pairs, errors=self.errors,
                  final_inflight={kind:sorted(stream) for kind,stream in self.images.items()}), indent=2)+'\n')
+
+def pair_fields(row, cfg, variant=None):
+    owner=cfg['episode'],cfg['ego'],row['rgb_sensor'],row['depth_sensor']
+    depth=row['depth']
+    header=['PAIR',row['barrier_source_ns'],row['completed_wall_ns'],row['state_wall_ns']]
+    rgb_stamp=[row['epoch'],row['source_clock'],row['wall_clock'],row['rgb']['frame'],
+               row['rgb']['source_ns'],row['rgb_wall_ns'],row['revision']]
+    depth_stamp=[row['epoch'],row['source_clock'],depth['frame']+int(variant=='misaligned'),
+                 depth['source_ns'],row['depth_wall_ns'],row['revision']]
+    boxes=[] if variant=='unassociated' else row['detections']
+    fields=header+rgb_stamp+list(owner)+depth_stamp+list(owner)+[cfg['model_sha256'],len(boxes)]
+    for box in boxes:
+        fields.extend((box['class_id'],box['score'],*box['box']))
+    return ' '.join(map(str,fields)).encode()+b'\n'

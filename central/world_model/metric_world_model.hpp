@@ -47,6 +47,7 @@ enum class MetricReason { None, Session, PairIdentity, DepthLayout, BadTime, Per
     CapturePose, Expired, MissingDepth, CorridorSupport, UnassociatedObstacle };
 enum class TrackStatus { PositionOnly, PositionVelocity, Unavailable };
 enum class TrackReason { None, NeedObservations, DepthUnsupported, OutsideRange, Lost, GeometryDiscontinuity };
+enum class MetricCorridorProfile { Standard, WideFlatFixture };
 enum class CorridorStatus { ClearObserved, DetectedObject, UnassociatedObject, InsufficientSupport, Invalid };
 
 struct MetricTrack {
@@ -94,7 +95,7 @@ struct MetricRelativeTrack {
 // Single-owner Host state. Pixel buffers must stay valid only during ingest().
 class MetricWorldModel {
 public:
-    explicit MetricWorldModel(MetricCalibration={});
+    explicit MetricWorldModel(MetricCalibration={},MetricCorridorProfile=MetricCorridorProfile::Standard);
     bool start_session(Native2kSession,MetricPairIdentity) noexcept;
     bool ingest(const Native2kFrame&,MetricPairIdentity rgb_pair,const DepthObservation&,
                 Native2kNow,const Localization&);
@@ -114,6 +115,7 @@ private:
     void update_motion(MetricTrack&,const LocalizationSnapshot&,History&);
 
     MetricCalibration calibration_;
+    MetricCorridorProfile corridor_profile_;
     Native2kReceiver perception_{Native2kTiming::FunctionalSimulation};
     MetricPairIdentity pair_;
     MetricScene scene_;

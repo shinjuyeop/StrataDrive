@@ -29,7 +29,8 @@ bool PurePursuit::start_session(std::uint32_t epoch,std::uint64_t enable) {
     if(epoch<=epoch_ || enable<enable_ || (last_ns_ && enable<*last_ns_))return false;
     epoch_=epoch;enable_=enable;last_ns_.reset();last_pose_.reset();progress_=angle_=0;fault_=false;return true;
 }
-std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose& p,double speed) {
+std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose& p,double speed,double max_lookahead,
+        std::optional<RoutePoint> approved_goal) {
     const auto fail=[&]() -> std::optional<PursuitOutput> {fault_=true;return std::nullopt;};
     if(fault_ || !epoch_ || p.epoch!=epoch_ || now<enable_ ||
        (last_ns_ && (now<*last_ns_ || now-*last_ns_!=20000000)) ||
@@ -48,12 +49,15 @@ std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose
     }
     if(!std::isfinite(best) || best>1.5 || std::abs(heading)>.5 || s<progress_-.5 ||
        (!last_pose_ && (s>2 || best>.3 || std::abs(heading)>3*pi/180)))return fail();
-    const double lookahead=std::max(4.,1.2*speed),goal=std::min(distance_.back(),s+lookahead);
+    if(!(max_lookahead>.10))return fail();
+    const double lookahead=std::min(max_lookahead,std::max(4.,1.2*speed)),goal=std::min(distance_.back(),s+lookahead);
     const auto it=std::lower_bound(distance_.begin()+1,distance_.end(),goal);
     const auto i=static_cast<std::size_t>(it-distance_.begin()-1);
     const auto& a=route_[i];const auto& b=route_[i+1];
     const double u=(goal-distance_[i])/(distance_[i+1]-distance_[i]);
-    const double dx=a.x_m+u*(b.x_m-a.x_m)-p.x_m,dy=a.y_m+u*(b.y_m-a.y_m)-p.y_m;
+    const auto selected_goal=approved_goal.value_or(RoutePoint{a.x_m+u*(b.x_m-a.x_m),a.y_m+u*(b.y_m-a.y_m)});
+    const double dx=selected_goal.x_m-p.x_m,dy=selected_goal.y_m-p.y_m;
+    if(!std::isfinite(dx) || !std::isfinite(dy))return fail();
     const double local_x=std::cos(p.yaw_rad)*dx+std::sin(p.yaw_rad)*dy;
     const double local_y=-std::sin(p.yaw_rad)*dx+std::cos(p.yaw_rad)*dy;
     if(local_x<=.1 || dx*dx+dy*dy<.01)return fail();

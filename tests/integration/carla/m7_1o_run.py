@@ -173,6 +173,8 @@ def main():
         argv.append("-StrataM7SensorFrame5")
     if a.solver_work:
         argv.append("-StrataM7SolverWork")
+    if a.classical and a.metric_camera[1] == "f03-pedestrian":
+        argv.append("-StrataM11WalkerFixture")
     if a.compact_work:
         argv.append("-StrataM7CompactWork")
     if a.wall_native:
@@ -243,6 +245,13 @@ def main():
                 report["executed_artifact_sha256"][str(dest)] = sha(dest)
             a.m10_functional_camera = (snapshot / profile.name, model, manifest)
         a.native_actual = snapshot/a.native_actual.name
+        if a.classical:
+            profile = a.classical.resolve(strict=True)
+            destination = snapshot / profile.name
+            shutil.copy2(profile, destination)
+            report["executed_artifact_sha256"][str(destination)] = sha(destination)
+            report["native_source_snapshots"][str(profile)] = str(destination)
+            a.classical = destination
         if localization:
             profile = Path(a.localization[0])
             destination = snapshot / profile.name
@@ -394,6 +403,8 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
             if a.compact_work:
                 cmd += ["--compact-work"]
         if metric:cmd += ["--metric-camera",*a.metric_camera]
+        if a.classical:cmd += ["--classical",str(a.classical)]
+        if a.classical_dropout:cmd += ["--classical-dropout"]
         if a.m10_functional_camera:cmd += ["--m10-functional-camera", *map(str, a.m10_functional_camera)]
         if a.simulation_continuous:cmd += ["--simulation-continuous"]
         if a.speed_loop:cmd += ["--speed-loop"]

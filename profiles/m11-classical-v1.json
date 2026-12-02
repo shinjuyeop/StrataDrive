@@ -1,0 +1,18 @@
+{
+  "id": "m11-classical-v1",
+  "localization_profile": "m11-localization-v1",
+  "metric_profile": "m11-metric-world-v1",
+  "closed_fixture_near_field": true,
+  "near_field_basis": "Owned Town04_Opt lane, no traffic or lateral ingress into the blind strip. Scripted targets start ahead of the strip; any pedestrian crossing occurs at the surveyed stop station.",
+  "cases": {
+    "f01": {"ticks": 1300, "route": "straight", "first": 45, "last": 104, "speed_cap_mps": 2.0, "plateau_s": [9, 12]},
+    "f02": {"ticks": 1300, "route": "curve", "first": 150, "last": 211, "speed_cap_mps": 2.0, "corridor_half_width_m": 1.45, "plateau_s": [9, 12]},
+    "f03-car": {"ticks": 2000, "route": "straight", "first": 45, "last": 104, "speed_cap_mps": 1.5,
+                "target": {"name": "stopped-car", "blueprint": "vehicle.audi.a2", "x_m": 15.5, "y_m": 0}},
+    "f03-pedestrian": {"ticks": 2000, "route": "straight", "first": 45, "last": 104, "speed_cap_mps": 1.5,
+                       "target": {"name": "pedestrian", "blueprint": "walker.pedestrian.0001", "x_m": 13.5, "y_m": -2.5,
+                                  "cross_speed_mps": 0.27, "stop_after_ticks": 900}},
+    "f04": {"ticks": 2300, "route": "straight", "first": 45, "last": 125, "speed_cap_mps": 2.0, "plateau_s": [18, 21],
+            "target": {"name": "lead", "blueprint": "vehicle.audi.a2", "x_m": 8.5, "y_m": 0, "speed_mps": 1.0}}
+  }
+}

@@ -1,7 +1,7 @@
 #include "metric_world_model.hpp"
 #include "m7_1f/localization_trace.hpp"
 
-#include <charconv>
+#include "m7_1f/metric_trace.hpp"
 #include <chrono>
 #include <iomanip>
 #include <iostream>
@@ -73,16 +73,6 @@ void emit(const MetricWorldModel& model,const Localization& loc,const Localizati
     }
     std::cout<<"]}"<<std::endl;
 }
-void digest(Native2kFrame& rgb,const std::string& hash) {
-    check(hash.size()==2*rgb.model_hash.size(),"RGB model hash length");
-    for(std::size_t i=0;i<rgb.model_hash.size();++i) {
-        unsigned value=0;
-        const auto* begin=hash.data()+i*2;
-        const auto result=std::from_chars(begin,begin+2,value,16);
-        check(result.ec==std::errc{} && result.ptr==begin+2,"RGB model hash format");
-        rgb.model_hash[i]=std::uint8_t(value);
-    }
-}
 } // namespace
 
 int main(int argc,char** argv) {
@@ -120,30 +110,12 @@ int main(int argc,char** argv) {
                 emit(world,loc,current,now.source_ns,false);
                 continue;
             }
-            Native2kFrame rgb;
-            MetricPairIdentity rgb_pair,depth_pair;
-            DepthObservation depth;
-            std::string hash;
-            check(op=="PAIR" && bool(input>>rgb.epoch>>rgb.source_clock>>rgb.wall_clock>>rgb.frame>>rgb.source_ns>>
-                rgb.received_wall_ns>>rgb.calibration_revision>>rgb_pair.episode>>rgb_pair.ego>>rgb_pair.rgb_sensor>>
-                rgb_pair.depth_sensor>>depth.stamp.epoch>>depth.stamp.clock>>depth.stamp.frame>>depth.stamp.source_ns>>
-                depth.received_wall_ns>>depth.revision>>depth_pair.episode>>depth_pair.ego>>depth_pair.rgb_sensor>>
-                depth_pair.depth_sensor>>hash>>rgb.count) && rgb.count<=rgb.detections.size(),"metric pair fields");
-            digest(rgb,hash);
-            for(std::size_t i=0;i<rgb.count;++i) {
-                auto& d=rgb.detections[i];
-                check(bool(input>>d.class_id>>d.score>>d.x1>>d.y1>>d.x2>>d.y2),"detection fields");
-            }
-            check(!(input>>extra),"extra metric input fields");
+            auto pair=stratadrive::m7_functional::metric_input(line);
             check(bool(std::cin.read(reinterpret_cast<char*>(pixels.data()),std::streamsize(pixels.size()))) &&
                 std::cin.get()=='\n',"depth image bytes");
-            rgb.valid=true;
-            rgb.expires_ns=rgb.source_ns+kFunctionalSceneLifetimeNs;
-            rgb.wall_expires_ns=rgb.received_wall_ns+kPerceptionLifetimeNs;
-            depth.pair=depth_pair;depth.bgra=pixels.data();depth.bytes=pixels.size();
-            depth.width=kNative2kWidth;depth.height=kNative2kHeight;
+            pair.depth.bgra=pixels.data();pair.depth.bytes=pixels.size();
             const auto started=std::chrono::steady_clock::now();
-            const auto accepted=world.ingest(rgb,rgb_pair,depth,now,loc);
+            const auto accepted=world.ingest(pair.rgb,pair.rgb_pair,pair.depth,pair.now,loc);
             if(timing)
                 std::cerr<<std::chrono::duration_cast<std::chrono::nanoseconds>(
                     std::chrono::steady_clock::now()-started).count()<<'\n';

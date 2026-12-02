@@ -17,7 +17,7 @@
 | M8 | **제어기·고정 fixture 기능 SIL 범위 CLOSED / 전체 Reference·wall·Target 별도 OPEN** | [종료 검토](archive/milestone-reviews.md#m8) · [마감 무결성](test-plan/evidence/m8_closeout/README.md) |
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
 | M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
-| M11 | **M11-1 CLOSED — Localization Functional Integration**, **M11-2 CLOSED — Metric World Model Functional Integration**. M11-3~5 **NOT RUN** | [실제 추정 pose 폐루프·고장 검증](test-plan/evidence/m11_localization_v1/README.md) · [metric scene 검증](test-plan/evidence/m11_metric_world_v1/README.md) · [설계](architecture/m11-planning.md) |
+| M11 | **M11-1 CLOSED — Localization Functional Integration**, **M11-2 CLOSED — Metric World Model Functional Integration**. **M11-3 CLOSED — Classical Planner Functional Integration**. M11-4~5 **NOT RUN** | [실제 추정 pose 폐루프·고장 검증](test-plan/evidence/m11_localization_v1/README.md) · [metric scene 검증](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프 감사](test-plan/evidence/m11_classical_v1/README.md) · [설계](architecture/m11-planning.md) |
 | M12–M13 | PLANNED / NOT RUN | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
@@ -195,8 +195,8 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 
 ## 다음 작업
 
-1. M11-3에서 촬영 scene과 현재 pose를 Classical Planner에 연결한다. 도로 지원·가시 표면·
-   단절 track의 의미를 지켜 독립 replay부터 검증한다. [MetricScene과 소비 예제](interfaces/metric-world-model.md)
+1. [M11-3 실제 폐루프와 Teacher 준비](test-plan/evidence/m11_classical_v1/README.md)의
+   검증 결과를 기준으로 M11-4 데이터 수집 경계를 설정한다. [계획·검증 계약](interfaces/classical-planner.md)
 2. M12에서 각 Jetson에 동일 Reference를 배포·측정하고, 2K·10Hz 인지에 연결된 wall-clock 정상 물리 정차·인계·HV-off·Complete와 반복 검증을 수행한다. [200ms Host 프로파일과 실측](test-plan/evidence/m10_stop_closeout_v1/README.md)
 
 구체 산출물과 미결정 항목은 [로드맵](roadmap.md)을 따른다.

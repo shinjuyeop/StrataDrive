@@ -231,4 +231,27 @@ TEST_F(MetricWorld, DepthGapsAndDuplicatePixelsDoNotCreateSupport) {
     EXPECT_EQ(scene.status,MetricStatus::Incomplete);
     EXPECT_EQ(scene.tracks[0].reason,TrackReason::DepthUnsupported);
 }
+
+TEST_F(MetricWorld, WideFixtureRequiresBothAdditionalDepthColumns) {
+    MetricWorldModel wide({},MetricCorridorProfile::WideFlatFixture);
+    ASSERT_TRUE(wide.start_session({42,7,1,base,base},pair));
+    prepare(140);
+    ASSERT_TRUE(wide.ingest(rgb,pair,depth,now,loc));
+    const auto clear=wide.snapshot(now.source_ns).corridor;
+    EXPECT_DOUBLE_EQ(clear.half_width_m,1.45);
+    EXPECT_EQ(clear.supported_ground_cells,161U);
+    EXPECT_EQ(clear.status,CorridorStatus::ClearObserved);
+    prepare(150);
+    const MetricCalibration calibration;
+    const auto outer=project_to_image(calibration,{clear.near_blind_m+.5,1.39,calibration.ground_z_m});
+    ASSERT_TRUE(outer);
+    const auto u=static_cast<unsigned>(outer->u),v=static_cast<unsigned>(outer->v);
+    encode(pixels.data()+(v*kNative2kWidth+u)*4,1000);
+    ASSERT_TRUE(wide.ingest(rgb,pair,depth,now,loc));
+    const auto unsupported=wide.snapshot(now.source_ns).corridor;
+    EXPECT_EQ(unsupported.status,CorridorStatus::InsufficientSupport);
+    EXPECT_DOUBLE_EQ(unsupported.clear_to_m,clear.near_blind_m);
+    ASSERT_TRUE(ingest(false));
+    EXPECT_EQ(world.snapshot(now.source_ns).corridor.status,CorridorStatus::ClearObserved);
+}
 } // namespace

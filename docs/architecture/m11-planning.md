@@ -138,6 +138,9 @@ project-world 위치를 계산한다. 촬영 pose가 없거나 동기·보정·�
 
 ## Classical Planner와 Controller 연결
 
+구현 타입과 승인·제동 경계는 [Classical Planner 계약](../interfaces/classical-planner.md),
+실제 장면과 물리 응답은 [M11-3 감사](../test-plan/evidence/m11_classical_v1/README.md)에 있다.
+
 20Hz Classical Planner는 추정 rear axle을 고정 경로에 투영하고 route ceiling과
 곡률·가용력·전방 객체 여유를 적용한다. 일정 간격의 경로 위치와 속도 제한을 계산한 다음,
 가용 제동력 안에서 정지점부터 후방으로 속도 상한을 전파하고 현재 속도부터 가속/감속 한계로

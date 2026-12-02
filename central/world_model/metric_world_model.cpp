@@ -107,23 +107,28 @@ void extents(MetricTrack& track) noexcept {
 }
 
 MetricCorridor observe_corridor(const MetricCalibration& calibration,const DepthObservation& depth,
-                               const MetricScene& scene) {
+                               const MetricScene& scene,MetricCorridorProfile profile) {
     MetricCorridor result;
+    const bool wider=profile==MetricCorridorProfile::WideFlatFixture;
     result.near_blind_m=calibration.mount.x+minimum_range;
     result.clear_to_m=result.near_blind_m;
     result.far_limit_m=calibration.mount.x+maximum_range;
-    result.half_width_m=corridor_half_width;
-    result.total_ground_cells=longitudinal_cells*lateral_cells;
+    result.half_width_m=wider?1.45:corridor_half_width;
+    const unsigned columns=lateral_cells+(wider?2:0);
+    result.total_ground_cells=longitudinal_cells*columns;
     // Pre-declared road samples support only the flat, ego-aligned corridor.
-    std::array<unsigned,longitudinal_cells> supported{},obstacle{},linked{};
+    std::array<unsigned,longitudinal_cells> supported{},edge_support{},obstacle{},linked{};
     for(unsigned i=0;i<longitudinal_cells;++i) {
         const double x=result.near_blind_m+i+.5;
-        for(unsigned j=0;j<lateral_cells;++j) {
-            const double y=.575*(double(j)-2);
+        for(unsigned j=0;j<columns;++j) {
+            const bool edge=j>=lateral_cells;
+            const double y=edge?(j==lateral_cells?-1.39:1.39):.575*(double(j)-2);
             const auto pixel=project_to_image(calibration,{x,y,calibration.ground_z_m});
             if(!pixel || !in_image(depth,*pixel))continue;
             const auto hit=pixel_hit(calibration,depth,*pixel);
-            if(std::abs(hit.z-calibration.ground_z_m)<=.15 && std::abs(hit.x-x)<=.35+.025*x)++supported[i];
+            if(std::abs(hit.z-calibration.ground_z_m)<=.15 && std::abs(hit.x-x)<=.35+.025*x) {
+                if(edge)++edge_support[i];else ++supported[i];
+            }
         }
     }
     // Observed raised surfaces use depth alone. The detector can associate
@@ -134,7 +139,7 @@ MetricCorridor observe_corridor(const MetricCalibration& calibration,const Depth
             const auto hit=pixel_hit(calibration,depth,pixel);
             const double forward=hit.x-result.near_blind_m;
             const double height=hit.z-calibration.ground_z_m;
-            if(forward<0 || forward>=longitudinal_cells || std::abs(hit.y)>corridor_half_width ||
+            if(forward<0 || forward>=longitudinal_cells || std::abs(hit.y)>result.half_width_m ||
                height<.20 || height>2.75)continue;
             const auto cell=static_cast<std::size_t>(forward);
             ++obstacle[cell];
@@ -148,7 +153,8 @@ MetricCorridor observe_corridor(const MetricCalibration& calibration,const Depth
             }
         }
     }
-    result.supported_ground_cells=std::accumulate(supported.begin(),supported.end(),0U);
+    result.supported_ground_cells=std::accumulate(supported.begin(),supported.end(),0U)+
+        std::accumulate(edge_support.begin(),edge_support.end(),0U);
     bool gap=false;
     for(unsigned i=0;i<longitudinal_cells;++i) {
         if(obstacle[i]>=3) {
@@ -157,7 +163,7 @@ MetricCorridor observe_corridor(const MetricCalibration& calibration,const Depth
                 gap?CorridorStatus::InsufficientSupport:CorridorStatus::DetectedObject;
             return result;
         }
-        if(supported[i]>=4 && !gap)result.clear_to_m=result.near_blind_m+i+1;
+        if(supported[i]>=4 && (!wider || edge_support[i]==2) && !gap)result.clear_to_m=result.near_blind_m+i+1;
         else gap=true;
     }
     result.status=gap?CorridorStatus::InsufficientSupport:CorridorStatus::ClearObserved;
@@ -185,7 +191,8 @@ std::optional<CameraPixel> project_to_image(const MetricCalibration& c,CameraPoi
     return CameraPixel{c.cx-c.fx*y/forward,c.cy-c.fy*(-sine*x+cosine*z)/forward};
 }
 
-MetricWorldModel::MetricWorldModel(MetricCalibration calibration):calibration_(calibration) {
+MetricWorldModel::MetricWorldModel(MetricCalibration calibration,MetricCorridorProfile corridor):
+    calibration_(calibration),corridor_profile_(corridor) {
     const MetricCalibration registered;
     const auto values=[](const MetricCalibration& c) {
         return std::array<double,9>{c.fx,c.fy,c.cx,c.cy,c.mount.x,c.mount.y,c.mount.z,c.pitch_rad,c.ground_z_m};
@@ -309,7 +316,7 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
         lost.reason=TrackReason::Lost;
         scene_.tracks[scene_.count++]=lost;
     }
-    scene_.corridor=observe_corridor(calibration_,depth,scene_);
+    scene_.corridor=observe_corridor(calibration_,depth,scene_,corridor_profile_);
     if(scene_.corridor.status==CorridorStatus::UnassociatedObject ||
        scene_.corridor.status==CorridorStatus::InsufficientSupport) {
         scene_.status=MetricStatus::Incomplete;

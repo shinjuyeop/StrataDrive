@@ -1,3 +1,4 @@
+#include "classical_trace.hpp"
 #include "functional_rig.hpp"
 #include "localization_trace.hpp"
 #include <charconv>
@@ -148,10 +149,12 @@ int main(int argc,char** argv) {
         FunctionalRig rig({run,static_cast<std::uint32_t>(app),static_cast<std::uint32_t>(plant)},static_cast<std::uint32_t>(actor),
             solver_work?PlantMode::ExternalSolverWork:(external?PlantMode::ExternalWheelZoh:PlantMode::StationaryFixture),exporting,horizon);
         std::unique_ptr<stratadrive::central::PerceptionIpcShadow> perception_link;
+        std::string metric_depth_path;
+        Time last_classical_audit=0;
         bool scenario_loaded=false,sampled_actual=false,diagnostic_selected=false,simulation_perception=false;
         for(int arg=6;arg<argc;arg+=2) {
             if(std::string(argv[arg])=="--sim-horizon-ms")continue;
-            if(horizon_set && std::string(argv[arg])!="--scenario" && std::string(argv[arg])!="--speed-profile" && std::string(argv[arg])!="--route" && std::string(argv[arg])!="--diagnostic-fault" && std::string(argv[arg])!="--admission-profile" && std::string(argv[arg])!="--supervised-speed")throw std::runtime_error("simulation horizon excludes wall policy");
+            if(horizon_set && std::string(argv[arg])!="--scenario" && std::string(argv[arg])!="--speed-profile" && std::string(argv[arg])!="--route" && std::string(argv[arg])!="--diagnostic-fault" && std::string(argv[arg])!="--admission-profile" && std::string(argv[arg])!="--supervised-speed" && std::string(argv[arg])!="--classical")throw std::runtime_error("simulation horizon excludes wall policy");
             if(!solver_work)throw std::runtime_error("options require solver-work mode");
             if(std::string(argv[arg])=="--perception-link-probe") {
                 int fd=-1;char colon=0;std::uint64_t world=0; std::string extra;
@@ -180,14 +183,23 @@ int main(int argc,char** argv) {
                 while(std::getline(file,row)) {
                     if(row.rfind("PROFILE ",0)==0) {
                         if(row.size()>3 && row.substr(row.size()-3)=="_AW") {antiwindup=true;row.resize(row.size()-3);}
-                        if(header || !points.empty() || (row!="PROFILE S01" && row!="PROFILE S03" && row!="PROFILE S03v2" && row!="PROFILE STOP30" && row!="PROFILE M11"))throw std::runtime_error("route profile header");
-                        header=true;profile=row=="PROFILE M11"?RouteProfile::Localization:row=="PROFILE STOP30"?RouteProfile::Straight30Stop:row=="PROFILE S01"?RouteProfile::Straight30:row=="PROFILE S03v2"?RouteProfile::CombinedV2:RouteProfile::Combined;continue;
+                        if(header || !points.empty() || (row!="PROFILE S01" && row!="PROFILE S03" && row!="PROFILE S03v2" && row!="PROFILE STOP30" && row!="PROFILE M11" && row!="PROFILE M11-3"))throw std::runtime_error("route profile header");
+                        header=true;profile=row=="PROFILE M11-3"?RouteProfile::Classical:row=="PROFILE M11"?RouteProfile::Localization:row=="PROFILE STOP30"?RouteProfile::Straight30Stop:row=="PROFILE S01"?RouteProfile::Straight30:row=="PROFILE S03v2"?RouteProfile::CombinedV2:RouteProfile::Combined;continue;
                     }
                     stratadrive::central::RoutePoint p{};std::string extra;std::istringstream input(row);
                     if(!(input>>p.x_m>>p.y_m) || (input>>extra) || points.size()>=2001)throw std::runtime_error("route row");
                     points.push_back(p);
                 }
                 rig.route_profile(std::move(points),profile,antiwindup);continue;
+            }
+            if(std::string(argv[arg])=="--classical") {
+                std::istringstream input(argv[arg+1]);
+                double cap=0;unsigned near_field=0,wider=0;std::string extra;
+                if(!horizon_set || !metric_depth_path.empty() ||
+                   !(input>>cap>>near_field>>std::quoted(metric_depth_path)>>wider) || (input>>extra) ||
+                   metric_depth_path.empty() || near_field>1 || wider>1)throw std::runtime_error("classical fixture profile");
+                rig.classical_profile(cap,near_field!=0,wider!=0);
+                continue;
             }
             if(std::string(argv[arg])=="--supervised-speed") {
                 if(!horizon_set)throw std::runtime_error("supervision requires simulation horizon");
@@ -385,6 +397,25 @@ int main(int argc,char** argv) {
                 rig.pedestrian_frame(camera,barrier,state_wall);
                 continue;
             }
+            if(line.rfind("METRIC_INIT ",0)==0) {
+                stratadrive::central::MetricPairIdentity pair;
+                std::istringstream input(line.substr(12));Time wall=0;std::string extra;
+                if(metric_depth_path.empty() ||
+                   !(input>>pair.episode>>pair.ego>>pair.rgb_sensor>>pair.depth_sensor>>wall) || (input>>extra))
+                    throw std::runtime_error("metric INIT fields");
+                rig.metric_session(pair,wall);
+                continue;
+            }
+            if(line.rfind("PAIR ",0)==0) {
+                if(metric_depth_path.empty())throw std::runtime_error("metric fixture disabled");
+                auto pair=metric_input(line);
+                std::vector<std::uint8_t> raw(std::size_t(pair.depth.width)*pair.depth.height*4);
+                std::ifstream depth(metric_depth_path,std::ios::binary);
+                if(!depth.read(reinterpret_cast<char*>(raw.data()),std::streamsize(raw.size())) ||
+                   depth.peek()!=std::char_traits<char>::eof())throw std::runtime_error("metric depth bytes");
+                rig.metric_frame(pair,std::move(raw));
+                continue;
+            }
             if(line.rfind("LOC ",0)==0) {
                 rig.localization_frame(localization_input(line,false));
                 continue;
@@ -432,13 +463,21 @@ int main(int argc,char** argv) {
             std::cout<<",\"regen_oldest_ns\":";
             if(r.regen_oldest)std::cout<<*r.regen_oldest;else std::cout<<"null";
             if(r.terminal_mode==SpeedTerminal::StopProtection || r.terminal_mode==SpeedTerminal::NormalStop30)std::cout<<",\"stop_handoff_ns\":"<<r.handoff_ns;
-            if(simulation_perception) {
+            if(simulation_perception || !metric_depth_path.empty()) {
                 std::cout<<",\"stop_handoff_ns\":"<<r.handoff_ns<<",\"stop_confirmation_ns\":"<<r.simulation_confirmation_ns;
                 if(r.simulation_stop_request) {
                     const auto& q=*r.simulation_stop_request;
                     std::cout<<",\"simulation_stop_request\":{\"frame\":"<<q.frame<<",\"source_ns\":"<<q.source_ns
                         <<",\"scene_expiry_ns\":"<<q.scene_expiry_ns<<",\"request_ns\":"<<q.request_ns
                         <<",\"expiry_ns\":"<<q.expiry_ns<<",\"sequence\":"<<q.sequence<<'}';
+                }
+            }
+            if(!metric_depth_path.empty()) {
+                std::cout<<",\"classical_control\":["<<r.classical_control_sequence<<','
+                    <<r.classical_control_expiry<<','<<unsigned(r.classical_protection)<<']';
+                if(r.classical && r.classical->release_ns>last_classical_audit) {
+                    last_classical_audit=r.classical->release_ns;
+                    std::cout<<",\"classical\":";classical_trace(std::cout,*r.classical);
                 }
             }
             if(r.terminal_mode==SpeedTerminal::NormalStop30) {
@@ -513,7 +552,7 @@ int main(int argc,char** argv) {
                 std::cout<<",\"native_export\":{\"observed_ns\":\""<<e.observed<<"\",\"enable_ns\":\""<<e.enable
                     <<"\",\"normal\":"<<(e.normal?"true":"false")<<",\"actual\":";packets(e.actual);
                 std::cout<<",\"commands\":";packets(e.commands);
-                if(simulation_perception || r.terminal_mode==SpeedTerminal::NormalStop ||
+                if(simulation_perception || r.terminal_mode==SpeedTerminal::Classical || r.terminal_mode==SpeedTerminal::NormalStop ||
                    r.terminal_mode==SpeedTerminal::StopProtection || r.terminal_mode==SpeedTerminal::NormalStop30) {
                     std::cout<<",\"stop_requests\":";packets(e.stop_requests);
                     std::cout<<",\"stop_results\":";packets(e.stop_results);

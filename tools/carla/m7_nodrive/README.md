@@ -43,6 +43,12 @@ uint64 값은 정확한 decimal 문자열로 보존한다. `describe` 외 변경
 | reset | pending 폐기·실제 physics state 재생성·latch. epoch 재사용으로 주행을 재개하지 않음 |
 | close | setter 제거·바인딩한 ego 종료·독점 gate 해제. 다음 actor는 새 INIT/session 필요 |
 
+M11-3 F03 보행자 시험은 `-StrataM11WalkerFixture`에 한해 바인딩 시 표적 보행자 1개와
+정해진 정지 frame을 추가한다. 시작 동작은 바인딩 전에 등록하며, 정해진 frame의 기존
+pre-physics hook에서 표적 보행자의 입력을 0으로 바꾼다. 이 옵션은 10ms simulation-native
+M7 fixture의 환경 표적에만 적용된다. Ego의 주행·제동 권한과 단일 Plant Adapter 경계는
+기존 계약을 따른다. [F03 시험 프로파일](../../../profiles/m11-classical-v1.json)
+
 바인딩 중 기존 제어·force/velocity/pose·physics·설정/reload·batch·일반 tick RPC는 서버에서
 거부하고 route별 거부 횟수를 조회할 수 있다. `FCarlaServer::Tick` 내부 cue도 통과시키지 않는다.
 읽기 RPC는 명시 allowlist다.

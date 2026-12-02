@@ -154,6 +154,27 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::optional<central::LocalizationSnapshot> localization_current;
     std::optional<Time> localization_control_source;
     Time localization_protection_ns=0;
+    struct ClassicalExecution {
+        ClassicalExecution(const std::vector<central::RoutePoint>& points,central::PlannerRouteConfig config,bool wider):
+            world({},wider?central::MetricCorridorProfile::WideFlatFixture:central::MetricCorridorProfile::Standard),
+            route(points,config),planner(route),gate(route) {}
+        struct SceneAndPose {
+            central::MetricScene scene;
+            std::optional<central::LocalizationSnapshot> pose;
+            Time available_ns;
+        };
+        central::MetricWorldModel world;
+        central::PlanningRoute route;
+        central::ClassicalPlanner planner;
+        central::PlanGate gate;
+        std::optional<SceneAndPose> pending,current;
+        std::optional<central::ValidatedPlan> plan;
+        Time next_release=0,sequence=0,control_sequence=0,control_expiry=0;
+        std::shared_ptr<const ClassicalAudit> audit;
+        std::optional<SimulationStopRequest> stop_request;
+        central::PlanReason protection=central::PlanReason::None;
+    };
+    std::unique_ptr<ClassicalExecution> classical;
     std::optional<SpeedControlAudit> speed_audit;
     std::unique_ptr<central::PurePursuit> pursuit;
     std::deque<central::RoutePose> pending_poses;
@@ -390,6 +411,10 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         while(!pending_localization.empty() && pending_localization.front().first<=now) {
             localization_current=pending_localization.front().second;pending_localization.pop_front();
         }
+        if(classical && classical->pending && classical->pending->available_ns<=now) {
+            classical->current=std::move(classical->pending);
+            classical->pending.reset();
+        }
         // One publisher of each actor channel. Pending observations cannot feed
         // earlier subjobs; a held sample keeps its original source AND oldest.
         for(unsigned i=0;i<8;++i)if(auto s=fixture_sensors[i].read()) {
@@ -479,6 +504,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         if(protection_since)return;
         const bool controller_due=now>=next_controller;
         if(perception)release_simulation_perception(now,controller_due);
+        if(classical && !release_classical(now,controller_due))return;
         if(controller_due && wheel && (pedestrian || active_scene)) {
             const bool renewing=continuous_stop && admitted_stop.has_value();
             const auto& candidate=renewing ? active_scene : pedestrian;
@@ -509,7 +535,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 }
             }
         }
-        if(controller_due && speed_origin && now-speed_origin>=(terminal_mode==SpeedTerminal::NormalStop30?35000:15000)*ms && terminal_mode!=SpeedTerminal::None && terminal_mode!=SpeedTerminal::PedestrianSimulation) {
+        if(controller_due && speed_origin && now-speed_origin>=(terminal_mode==SpeedTerminal::NormalStop30?35000:15000)*ms && terminal_mode!=SpeedTerminal::None && terminal_mode!=SpeedTerminal::PedestrianSimulation && terminal_mode!=SpeedTerminal::Classical) {
             if(!trigger_ns){trigger_ns=now;if(diagnostic_fault==DiagnosticFault::FrontLinkFailure)zones[0].work.close();}
             if((terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && diagnostic_fault!=DiagnosticFault::SpeedInputLoss && diagnostic_fault!=DiagnosticFault::FrontCommandLoss && diagnostic_fault!=DiagnosticFault::FrontLinkFailure)
                 require(core.receive_stop({{scope.application,stop_seq++,now,now+60*ms},0},now)==central::CoordinatorReceive::Accepted,"normal stop request rejected");
@@ -555,14 +581,19 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 if(tracking) {
                     if(!pose) {protect_central();require(false,"missing route pose");}
                     require(allowed && feedback.rear.drive_actual && feedback.rear.drive_actual->wheel_speed,"route speed input missing");
-                    lateral_audit=pursuit->step(now,*pose,feedback.rear.drive_actual->wheel_speed->value_rad_s*.355);
+                    const double limit=classical?classical->plan->remaining_m(*localization_current):
+                        std::numeric_limits<double>::infinity();
+                    const auto goal=classical?std::optional{classical->plan->goal_world()}:std::nullopt;
+                    lateral_audit=pursuit->step(now,*pose,feedback.rear.drive_actual->wheel_speed->value_rad_s*.355,limit,goal);
                     if(!lateral_audit && localization_closed_loop) {
+                        if(classical)classical->protection=central::PlanReason::Route;
                         localization_protection_ns=now;localization_control_source.reset();
                         select_diagnostic_protection(now);return;
                     }
                     if(!lateral_audit) {protect_central();require(false,"route control rejected");}
                 }
-                const auto target=pursuit || localization_curvature?
+                const auto target=classical?(estimate_required?classical->plan->speed_at(now):0):
+                    pursuit || localization_curvature?
                     route_speed.step(now-speed_origin,tracking?lateral_audit->progress_m:0):speed_target(now-speed_origin);
                 speed_selection=antiwindup && speed_audit?core.decision().allocation.propulsion_selection:std::nullopt;
                 saturation_used=antiwindup && (!speed_audit || (speed_selection && speed_selection->limited));
@@ -573,7 +604,8 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                     available_force=omit_force?std::nullopt:force_estimator->estimate(feedback,now);
                     // The classical route computation is performed on this release.
                     // Its live pose dependency is attached below without refreshing it.
-                    const central::ClassicalSpeedProposal fallback{scope.application,domain,now,now+30*ms+1,target,true};
+                    const Time deadline=classical && estimate_required?std::min(now+30*ms+1,classical->plan->candidate().expires_ns):now+30*ms+1;
+                    const central::ClassicalSpeedProposal fallback{scope.application,domain,now,deadline,target,true};
                     derived=supervised_speed->step(now,std::nullopt,fallback,
                         omit_speed?std::nullopt:feedback.rear.drive_actual,available_force,allowed,speed_selection);
                     if(!derived) {select_diagnostic_protection(now);return;}
@@ -593,6 +625,10 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 if(!request) {protect_central();throw std::runtime_error("speed request rejected");}
                 require(core.receive_vehicle(*request,now,derived->input)==central::CoordinatorReceive::Accepted,"speed request admission");
                 if(estimate_required)localization_control_source=pose->source_ns;
+                if(classical && estimate_required) {
+                    classical->control_sequence=classical->plan->candidate().sequence;
+                    classical->control_expiry=request->expires_at_ns;
+                }
                 const auto& state=supervised_speed?supervised_speed->controller().state():speed_request.state();
                 speed_audit=SpeedControlAudit{now,speed_origin,state.sample->source_ns,request->expires_at_ns,derived->input.expires_at_ns,request->sequence,
                     supervised_speed?supervised_speed->reference()->target_mps:target,state.sample->speed_mps,request->acceleration_mps2,state.integral};
@@ -601,10 +637,67 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         const bool due=now>=next_management;
         if(due)next_management=wall_mode?next_management+((now-next_management)/(10*ms)+1)*(10*ms):next_management+10*ms;
         core.tick(port.feedback(),now,due);
-        if((terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30 || perception) && !handoff_ns && core.decision().stop.state==central::NormalStopState::PowerDown)handoff_ns=now;
+        if((terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30 || perception || classical) && !handoff_ns && core.decision().stop.state==central::NormalStopState::PowerDown)handoff_ns=now;
         if(wall_mode && core.decision().fault!=central::CoordinatorFault::None)select_wall_protection(now,"native control protection");
-        else if(diagnostic_session && trigger_ns && core.decision().fault!=central::CoordinatorFault::None)select_diagnostic_protection(now);
+        else if(diagnostic_session && (trigger_ns || classical) && core.decision().fault!=central::CoordinatorFault::None)select_diagnostic_protection(now);
         else require(core.decision().fault==central::CoordinatorFault::None,"native control protection");
+    }
+    bool release_classical(Time now,bool controller_due) {
+        auto& path=*classical;
+        if(!speed_origin || now-speed_origin<1400*ms)return true;
+        if(!path.next_release && controller_due)path.next_release=now;
+        if(!path.next_release)return true;
+        const auto fail=[&](central::PlanReason reason) {
+            path.protection=reason;
+            select_diagnostic_protection(now);
+            return false;
+        };
+        const auto* scene=path.current?&path.current->scene:nullptr;
+        const bool terminal=core.decision().stop.state>=central::NormalStopState::PowerDown;
+        if(terminal) {
+            if(!controller_due)return true;
+            if(!scene || scene->status==central::MetricStatus::Unavailable || now>=scene->expires_ns ||
+               !localization_current || !localization_current->valid_at(now))
+                return fail(central::PlanReason::Deadline);
+        } else if(now>=path.next_release || controller_due) {
+            available_force=force_estimator->estimate(port.feedback(),now);
+            if(now>=path.next_release) {
+                path.next_release+=central::kPlannerPeriodNs;
+                auto audit=std::make_shared<ClassicalAudit>();
+                audit->release_ns=now;audit->pose=localization_current;audit->force=available_force;
+                if(scene)audit->scene=*scene;
+                if(path.current)audit->capture_pose=path.current->pose;
+                if(scene && audit->pose && audit->capture_pose && available_force) {
+                    const central::PlanningInput in{now,*localization_current,*scene,*audit->capture_pose,*available_force};
+                    audit->candidate=path.planner.plan(in,path.world,++path.sequence,audit->limits);
+                    audit->reason=audit->limits.reason;
+                    if(audit->candidate)path.plan=path.gate.evaluate(*audit->candidate,in,path.world,audit->reason);
+                    for(std::size_t i=0;i<scene->count;++i)
+                        audit->relative[i]=path.world.relative(*scene,scene->tracks[i],*localization_current,now,true);
+                }
+                path.audit=std::move(audit);
+                if(path.audit->reason!=central::PlanReason::None)return fail(path.audit->reason);
+            }
+            if(controller_due && (!path.plan || !localization_current || !available_force ||
+                !path.plan->usable(now,*localization_current,*available_force) ||
+                (scene && scene->status==central::MetricStatus::Unavailable)))
+                return fail(central::PlanReason::Deadline);
+        }
+        if(controller_due && (trigger_ns || (path.plan && path.plan->candidate().normal_stop))) {
+            const auto& candidate=path.plan->candidate();
+            const auto expiry=std::min(now+60*ms,terminal?scene->expires_ns:candidate.expires_ns);
+            if(expiry-now<central::kPlanSlotNs ||
+               core.receive_stop({{scope.application,stop_seq,now,expiry},0},now)!=central::CoordinatorReceive::Accepted)
+                return fail(central::PlanReason::Deadline);
+            if(!trigger_ns)trigger_ns=now;
+            path.control_sequence=candidate.sequence;
+            path.control_expiry=expiry;
+            path.stop_request=SimulationStopRequest{terminal?scene->capture.frame:candidate.capture.frame,
+                terminal?scene->capture.source_ns:candidate.capture.source_ns,
+                terminal?scene->expires_ns:candidate.capture.source_ns+central::kFunctionalSceneLifetimeNs,
+                now,expiry,stop_seq++};
+        }
+        return true;
     }
     void release_simulation_perception(Time now,bool controller_due) {
         auto& p=*perception;
@@ -685,8 +778,14 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         r.speed_fault=static_cast<int>(supervised_speed?supervised_speed->controller().fault():speed_request.fault());r.stop_state=core.decision().stop.state;r.stop_fault=static_cast<int>(core.decision().stop.fault);r.power_off=core.decision().management.power_off_confirmed;
         r.propulsion_antiwindup=antiwindup;r.saturation_used=saturation_used;r.braking_saturation_used=braking_saturation_used;r.speed_selection=speed_selection;
         r.allocation_selection=core.decision().allocation.propulsion_selection;
-        if(perception) {
-            r.simulation_stop_request=perception->request;
+        if(classical) {
+            r.classical=classical->audit;
+            r.classical_control_sequence=classical->control_sequence;
+            r.classical_control_expiry=classical->control_expiry;
+            r.classical_protection=classical->protection;
+        }
+        if(perception || classical) {
+            r.simulation_stop_request=perception?perception->request:classical->stop_request;
             const auto& phase=core.normal_stop().phase_observations()[1];
             if(phase)r.simulation_confirmation_ns=phase->observed_ns;
         }
@@ -776,7 +875,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 if((message->local_state!=can::ActuatorLocalState::Normal && message->local_state!=can::ActuatorLocalState::Degraded) || message->origin!=can::ActuatorOrigin::NormalPath)e.normal=false;
             };
             capture(0,feedback.front.steering_actual);capture(1,feedback.front.brake_actual);capture(2,feedback.rear.drive_actual);
-            if((continuous_stop || perception || terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && core.decision().stop.state>=central::NormalStopState::HandoffPending && !protection_since) {
+            if((continuous_stop || perception || classical || terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && core.decision().stop.state>=central::NormalStopState::HandoffPending && !protection_since) {
                 for(unsigned i=0;i<3;++i) {
                     const auto q=command_capture[i].find([](const transport::LeafRequest& q){return q.operation==transport::LeafOperation::Stop;});
                     if(!q)continue;
@@ -844,6 +943,12 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
             native_->localization_closed_loop=localization_closed_loop_;
             if(localization_)
                 require(localization_->start_session(scope_.application,o.clock,now),"localization start");
+            if(classical_config_) {
+                require(bool(metric_session_),"metric camera session required");
+                native_->classical=std::make_unique<Native::ClassicalExecution>(route_,*classical_config_,classical_wider_corridor_);
+                require(native_->classical->world.start_session({scope_.application,o.clock,1,now,metric_session_->second},
+                    metric_session_->first),"metric camera session start");
+            }
             if(perception_wall_enable_)
                 native_->perception=std::make_unique<Native::SimulationPerception>(perception_wall_enable_);
             if(diagnostic_fault_!=DiagnosticFault::Disabled || road_load_)
@@ -875,6 +980,18 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
             estimate=localization_->step(input);
             require(native_->pending_localization.size()<2,"localization pending overflow");
             native_->pending_localization.emplace_back(now,*estimate);
+        }
+        if(metric_input_) {
+            auto& path=*native_->classical;
+            auto in=*metric_input_;
+            require(in.now.source_ns==now && in.rgb.frame+4==o.frame && !path.pending,
+                "metric capture barrier");
+            in.depth.bgra=metric_pixels_.data();in.depth.bytes=metric_pixels_.size();
+            path.world.ingest(in.rgb,in.rgb_pair,in.depth,in.now,*localization_);
+            const auto scene=path.world.snapshot(now);
+            const auto* capture=localization_->at_frame(scene.capture.frame,scene.capture.source_ns);
+            path.pending=Native::ClassicalExecution::SceneAndPose{scene,capture?std::optional{*capture}:std::nullopt,now};
+            metric_input_.reset();metric_pixels_.clear();
         }
         native_->profile=profile_;
         native_->controller_phase=controller_phase_;
@@ -948,18 +1065,37 @@ void FunctionalRig::pedestrian_frame(central::Native2kFrame frame,Time barrier_f
 void FunctionalRig::localization_profile(double curvature_inv_m,std::optional<central::LocalizationConfig> config,
                                          bool closed_loop) {
     require(!native_ && !localization_curvature_ && speed_profile_==closed_loop &&
-        (!closed_loop || (config && route_profile_==RouteProfile::Localization)) &&
-        export_actual_ && horizon_ms_==11000 &&
+        (!closed_loop || (config && (route_profile_==RouteProfile::Localization || route_profile_==RouteProfile::Classical))) &&
+        export_actual_ && (horizon_ms_==11000 || route_profile_==RouteProfile::Classical) &&
         plant_mode_==PlantMode::ExternalSolverWork &&
         std::isfinite(curvature_inv_m) && std::abs(curvature_inv_m)<=.005,
         "localization sensor profile scope");
     if(config)localization_.emplace(*config);
     localization_closed_loop_=closed_loop;
     speed_profile_=true;
-    route_profile_=RouteProfile::Localization;
+    if(route_profile_!=RouteProfile::Classical)route_profile_=RouteProfile::Localization;
     localization_curvature_=curvature_inv_m;
     antiwindup_=true;
     supervise_speed({0,200});
+}
+void FunctionalRig::classical_profile(double speed_cap_mps,bool near_field,bool wider_corridor) {
+    require(!native_ && !classical_config_ && localization_ && localization_closed_loop_ &&
+        route_profile_==RouteProfile::Classical && (speed_cap_mps==2 || speed_cap_mps==1.5),
+        "classical planner fixture scope");
+    central::PlannerRouteConfig config;
+    config.speed_cap_mps=speed_cap_mps;config.closed_fixture_near_field=near_field;config.mass_kg=allocation(true).mass_kg;
+    classical_config_=config;classical_wider_corridor_=wider_corridor;
+    terminal_mode_=SpeedTerminal::Classical;
+}
+void FunctionalRig::metric_session(central::MetricPairIdentity pair,Time wall_enable) {
+    require(!native_ && classical_config_ && !metric_session_ && pair.ego==wheel_actor_ && wall_enable,
+        "metric session binding");
+    metric_session_=std::pair{pair,wall_enable};
+}
+void FunctionalRig::metric_frame(MetricInput in,std::vector<std::uint8_t> pixels) {
+    require(native_ && native_->classical && !metric_input_ && pixels.size()==
+        std::size_t(central::kNative2kWidth)*central::kNative2kHeight*4,"metric frame binding");
+    metric_input_=in;metric_pixels_=std::move(pixels);
 }
 void FunctionalRig::localization_frame(central::LocalizationFrame frame) {
     require(localization_ && !localization_frame_ && !frame.wheel,"localization input binding");
@@ -1000,7 +1136,7 @@ void FunctionalRig::controller_phase(Time delay) {
     controller_phase_=delay;
 }
 void FunctionalRig::route_profile(std::vector<central::RoutePoint> points,RouteProfile profile,bool antiwindup) {
-    require(profile==RouteProfile::Curve30 || profile==RouteProfile::Straight30 || profile==RouteProfile::Combined || profile==RouteProfile::CombinedV2 || profile==RouteProfile::Straight30Stop || profile==RouteProfile::Localization,"unknown route profile");
+    require(profile==RouteProfile::Curve30 || profile==RouteProfile::Straight30 || profile==RouteProfile::Combined || profile==RouteProfile::CombinedV2 || profile==RouteProfile::Straight30Stop || (profile==RouteProfile::Localization || profile==RouteProfile::Classical),"unknown route profile");
     require(profile!=RouteProfile::Straight30Stop || !antiwindup,"stop30 uses frozen v1 PI");
     central::PurePursuit checked(points,2.860470886230469);
     if(antiwindup) {
@@ -1013,7 +1149,8 @@ void FunctionalRig::route_profile(std::vector<central::RoutePoint> points,RouteP
         if(combined)require(central::inertial_ramp_feasible(20/3.6,0,8,c.mass_kg,c.wheel_radius_m,c.max_propulsion_nm,c.max_service_braking_nm),"infeasible stop reference");
     }
     require(!native_ && profile_.empty() && !speed_profile_ && export_actual_ &&
-        plant_mode_==PlantMode::ExternalSolverWork && horizon_ms_==((profile==RouteProfile::Combined || profile==RouteProfile::CombinedV2)?80000U:profile==RouteProfile::Localization?11000U:60000U),"route profile scope");
+        plant_mode_==PlantMode::ExternalSolverWork && (profile==RouteProfile::Classical?(horizon_ms_>=10000 && horizon_ms_<=30000):
+        horizon_ms_==((profile==RouteProfile::Combined || profile==RouteProfile::CombinedV2)?80000U:profile==RouteProfile::Localization?11000U:60000U)),"route profile scope");
     speed_profile_=true;route_profile_=profile;route_=std::move(points);antiwindup_=antiwindup;
     if(profile==RouteProfile::Straight30Stop)terminal_mode_=SpeedTerminal::NormalStop30;
 }

@@ -71,6 +71,10 @@ def audit(directory, model, corrupt=None, work_mode=False, corrupt_index=150):
     check(profile in ('whole-interval-v1','sampled-actual-v1') and b.get('admission_profile','whole-interval-v1')==profile,'declared admission profile')
     sampled=profile=='sampled-actual-v1'
     recovery=report.get('execution_profile')=='m10-native-supervised-recovery-v1'
+    metric_config=directory/'metric-config.json'
+    classical=json.loads(metric_config.read_text()).get('classical') if metric_config.exists() else None
+    classical_stop=bool(classical and classical.get('id')=='m11-classical-v1' and
+                        classical.get('name') in ('f03-car','f03-pedestrian'))
     application=42;session_initial=initial;requested=initial+8000000;previous=None;transitions=0
     if sampled:check(work_mode and report.get('speed_terminal')=='normal-stop30','sampled diagnostic work scope')
     path=directory/'trace.jsonl'
@@ -211,7 +215,8 @@ def audit(directory, model, corrupt=None, work_mode=False, corrupt_index=150):
                     known_stop = report.get('speed_terminal') in ('normal-stop','stop-protection','normal-stop30')
                     simulation_stop = (report.get('speed_terminal')=='pedestrian-simulation' and
                                        report.get('execution_profile')=='m10-functional-stop-sim-v1')
-                    check((known_stop or simulation_stop) and normal>0 and not protecting,'explicit stop profile')
+                    check((known_stop or simulation_stop or classical_stop) and normal>0 and not protecting,
+                          'explicit stop profile')
                     stop_lease=stop_selection(proof,actuals,ns,stop_lease,stop_causal);stop_count+=1;last_hold_ns=ns
                     check(ns+10000000<int(out['exclusive_expiry_ns'])<=min(credit[2],stop_lease[3],stop_lease[2]+50000001),'stop exclusive authority')
                 else:check(stop_lease is None and all(x['state']==0 and x['origin']==0 for x in actuals) and values[2]==0,'bootstrap actual state')

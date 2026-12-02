@@ -18,22 +18,26 @@ def configure(options, route):
             raise ValueError('localization fault requires localization')
         return None, route
     path, mode, name, seed = options.localization
+    from m11_metric_camera import classical_case
+    classical = classical_case(options)
     profile = json.loads(Path(path).read_text())
     if (not route or route['schema'] != 'm8-curve30-v1' or not options.solver_work
             or not options.simulation_continuous or (options.cameras and not options.metric_camera) or options.speed_loop
             or options.supervised_speed or options.propulsion_aware
             or profile['id'] != 'm11-localization-v1'
-            or options.ticks != profile['ticks'] or profile['physics_ms'] != 10
+            or options.ticks != (classical['ticks'] if classical else profile['ticks']) or profile['physics_ms'] != 10
             or mode not in ('sensors', 'shadow', 'control') or int(seed) not in profile['seeds']
             or name not in profile['routes'] or (name == 'right-check' and mode != 'sensors')
             or (options.localization_fault and mode != 'control')):
         raise ValueError('localization profile scope')
     case = profile['routes'][name]
+    if classical:
+        case = dict(case, first=classical['first'], last=classical['last'])
     points = route['points'][case['first']:case['last']+1]
     yaw = math.remainder(-math.radians(points[0]['yaw']), 2*math.pi)
     return dict(profile=profile, mode=mode, route=name, seed=int(seed), case=case,
                 initial_yaw_rad=yaw, fault=options.localization_fault), dict(
-        route, ticks=profile['ticks'], points=points, completion_m=case['completion_m'])
+        route, ticks=options.ticks, points=points, completion_m=case['completion_m'])
 
 
 def native_profile(settings):

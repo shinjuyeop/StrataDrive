@@ -4,7 +4,7 @@
 #include <optional>
 
 namespace stratadrive::m7_functional {
-enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization };
+enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical };
 // Fixed scenario fixture, not a production Planner. Marker events latch once
 // from the current validated rear-axle projection on the 20ms controller grid.
 class RouteSpeedProfile {

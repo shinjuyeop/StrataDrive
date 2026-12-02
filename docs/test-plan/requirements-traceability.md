@@ -110,6 +110,13 @@ Actual/물리 경로, `TC-SAFE-002`의 입력 무효→보호 latch, `TC-PERF-00
 원천 정합·age·장면 만료를 연결한다. 등록 거리 구간과 정지·이동 test, 통로 미지원·실제
 Depth 장애물 replay를 수용했다. `TC-AI-001` 전체의 실행 상태는 **NOT RUN**이다.
 
+## M11-3 Classical Planner의 기능 근거
+
+[Classical Planner 원본 및 시험 판정](evidence/m11_classical_v1/README.md)은
+`TC-CTRL-001`의 승인 궤적→기존 Controller와 물리 응답, `TC-PERF-002`의 장면 및
+계획 기한, `TC-SAFE-002`의 계획 거절·보호를 연결한다. Classical 단독 후보·계획 게이트·
+teacher replay는 `TC-AI-001`의 선행 근거다. Learned 모델과 전체 fallback은 후속 범위다.
+
 ## M10 Host 인지의 부분 추적성
 
 `SYS-AI-001`의 learned trajectory/target/risk·유효 classical fallback 전체 TC-AI-001은 M11

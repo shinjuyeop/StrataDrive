@@ -1,8 +1,8 @@
 # M11 Host 기능 검증 계획
 
-**M11-1~2 기능 검증 완료**. M11-3~5 **DEFINED / NOT RUN**. M11-0에 정한 값은 이 기능 프로파일의 사전 판정 기준이다.
+**M11-1~2 기능 검증 완료**. **M11-3 CLOSED — Classical Planner Functional Integration**. M11-4~5 **DEFINED / NOT RUN**. M11-0에 정한 값은 이 기능 프로파일의 사전 판정 기준이다.
 기준을 바꾸는 경우 다음 실행 전에 변경 근거·영향·revision을 기록하고 이전 결과를 남긴다.
-[아키텍처·인터페이스](../architecture/m11-planning.md) · [M11-1 결과](evidence/m11_localization_v1/README.md) · [M11-2 결과](evidence/m11_metric_world_v1/README.md) · [추적성](requirements-traceability.md)
+[아키텍처·인터페이스](../architecture/m11-planning.md) · [M11-1 결과](evidence/m11_localization_v1/README.md) · [M11-2 결과](evidence/m11_metric_world_v1/README.md) · [M11-3 결과](evidence/m11_classical_v1/README.md) · [추적성](requirements-traceability.md)
 
 ## M11-0 사전 확인
 

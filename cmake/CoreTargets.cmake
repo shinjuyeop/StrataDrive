@@ -319,3 +319,8 @@ add_executable(actuator_demo tools/actuator_demo.cpp
     tools/demo/drive_demo.cpp tools/demo/ev_demo.cpp)
 target_link_libraries(actuator_demo PRIVATE steering_sil brake_sil drive_sil drive_energy_model ev_power_model bms_receiver battery_model bms_controller power_model power_controller)
 stratadrive_quality(actuator_demo)
+
+add_library(classical_planner STATIC central/planning/classical_planner.cpp central/safety/plan_gate.cpp)
+target_include_directories(classical_planner PUBLIC central/planning central/safety)
+target_link_libraries(classical_planner PUBLIC metric_world_model pure_pursuit available_force_reference)
+stratadrive_quality(classical_planner)

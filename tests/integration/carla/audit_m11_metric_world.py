@@ -15,6 +15,7 @@ import numpy as np
 from audit_m11_localization import p95, world_xy
 from evidence_io import json_rows, read_json
 from m11_localization import native_input
+from m11_metric_camera import pair_fields
 from m7_1p_bridge import DOMAIN
 
 
@@ -111,21 +112,6 @@ def plane_audit(trial, pairs, gt):
     return dict(passed=bool(axial<=.10 and axial<radial and point_error<=.10),
                 geometry='axial' if axial<radial else 'ray',axis_error_p95_m=axial,
                 radial_error_p95_m=radial,point_error_p95_m=point_error,samples=results)
-
-
-def pair_fields(row, cfg, variant):
-    owner=cfg['episode'],cfg['ego'],row['rgb_sensor'],row['depth_sensor']
-    depth=row['depth']
-    header=['PAIR',row['barrier_source_ns'],row['completed_wall_ns'],row['state_wall_ns']]
-    rgb_stamp=[row['epoch'],row['source_clock'],row['wall_clock'],row['rgb']['frame'],
-               row['rgb']['source_ns'],row['rgb_wall_ns'],row['revision']]
-    depth_stamp=[row['epoch'],row['source_clock'],depth['frame']+int(variant=='misaligned'),
-                 depth['source_ns'],row['depth_wall_ns'],row['revision']]
-    boxes=[] if variant=='unassociated' else row['detections']
-    fields=header+rgb_stamp+list(owner)+depth_stamp+list(owner)+[cfg['model_sha256'],len(boxes)]
-    for box in boxes:
-        fields.extend((box['class_id'],box['score'],*box['box']))
-    return ' '.join(map(str,fields)).encode()+b'\n'
 
 
 def native_replay(trial, pairs, config, executable, result_path, variant=None):

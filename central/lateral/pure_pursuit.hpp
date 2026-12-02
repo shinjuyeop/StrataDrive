@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <optional>
+#include <limits>
 #include <vector>
 
 namespace stratadrive::central {
@@ -20,7 +21,9 @@ class PurePursuit {
 public:
     explicit PurePursuit(std::vector<RoutePoint> route,double wheelbase_m);
     bool start_session(std::uint32_t epoch,std::uint64_t enable_ns);
-    std::optional<PursuitOutput> step(std::uint64_t now_ns,const RoutePose& pose,double speed_mps);
+    std::optional<PursuitOutput> step(std::uint64_t now_ns,const RoutePose& pose,double speed_mps,
+        double max_lookahead_m=std::numeric_limits<double>::infinity(),
+        std::optional<RoutePoint> approved_goal=std::nullopt);
     bool faulted() const {return fault_;}
 private:
     const std::vector<RoutePoint> route_;

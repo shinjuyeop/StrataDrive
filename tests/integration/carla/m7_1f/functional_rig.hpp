@@ -10,6 +10,8 @@
 #include "diagnostics.hpp"
 #include "available_force_estimator.hpp"
 #include "speed_supervisor.hpp"
+#include "plan_gate.hpp"
+#include "metric_trace.hpp"
 #include <array>
 #include <memory>
 #include <optional>
@@ -43,13 +45,26 @@ struct SupervisedSpeedAudit {
     std::optional<central::FeasibleReference> reference;
     std::optional<central::SupervisedSpeedFault> fault;
 };
-enum class SpeedTerminal { None, NormalStop, SpeedInputLoss, StopProtection, NormalStop30, PedestrianSimulation };
+enum class SpeedTerminal { None, NormalStop, SpeedInputLoss, StopProtection, NormalStop30, PedestrianSimulation, Classical };
 enum class DiagnosticFault { Disabled, None, SpeedInputLoss, StopAckLoss, FrontCommandLoss, BrakingTimeout, FrontLinkFailure };
 struct SimulationStopRequest {
     Time frame, source_ns, scene_expiry_ns, request_ns, expiry_ns;
     std::uint32_t sequence;
 };
+struct ClassicalAudit {
+    Time release_ns=0;
+    central::PlanReason reason=central::PlanReason::Input;
+    central::PlanningLimits limits;
+    std::optional<central::PlanCandidate> candidate;
+    std::optional<central::LocalizationSnapshot> pose,capture_pose;
+    std::optional<central::MetricScene> scene;
+    std::optional<central::AvailableForce> force;
+    std::array<std::optional<central::MetricRelativeTrack>,2*central::kMaxDetections> relative{};
+};
 struct Report {
+    std::shared_ptr<const ClassicalAudit> classical;
+    Time classical_control_sequence=0,classical_control_expiry=0;
+    central::PlanReason classical_protection=central::PlanReason::None;
     std::optional<central::LocalizationSnapshot> localization;
     std::optional<Time> localization_control_source;
     Time localization_protection_ns=0;
@@ -110,6 +125,9 @@ public:
     void request_profile(std::vector<RequestPhase> phases);
     // M8 fixed V1 0->10->0 km/h profile, simulation time only.
     void localization_profile(double curvature_inv_m,std::optional<central::LocalizationConfig>,bool closed_loop);
+    void classical_profile(double speed_cap_mps,bool closed_fixture_near_field,bool wider_corridor);
+    void metric_session(central::MetricPairIdentity,Time wall_enable);
+    void metric_frame(MetricInput,std::vector<std::uint8_t>);
     void localization_frame(central::LocalizationFrame);
     void speed_profile(SpeedTerminal terminal=SpeedTerminal::None);
     // Dedicated simulation-time camera fixture. Input can be staged only at
@@ -166,6 +184,11 @@ private:
     std::optional<central::Localization> localization_;
     std::optional<central::LocalizationFrame> localization_frame_;
     bool localization_closed_loop_=false;
+    std::optional<central::PlannerRouteConfig> classical_config_;
+    bool classical_wider_corridor_=false;
+    std::optional<std::pair<central::MetricPairIdentity,Time>> metric_session_;
+    std::optional<MetricInput> metric_input_;
+    std::vector<std::uint8_t> metric_pixels_;
     bool speed_profile_=false;
     std::vector<central::RoutePoint> route_;
     bool antiwindup_=false;

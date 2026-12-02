@@ -24,6 +24,10 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 촬영 pose를 사용해 metric 객체 거리·속도와 독립 전방 통로를 검증했다.
 [정량 결과와 그림](docs/test-plan/evidence/m11_metric_world_v1/README.md) · [Planner 입력 계약](docs/interfaces/metric-world-model.md)
 
+**M11-3 CLOSED — Classical Planner Functional Integration**. 실제 Metric World Model과 추정 pose로 20Hz 궤적을 생성하고
+공통 계획 게이트를 거쳐 기존 50Hz Controller와 정상 정지 경로에 전달한다.
+[폐루프 시험·원본·그림](docs/test-plan/evidence/m11_classical_v1/README.md) · [계획 인터페이스](docs/interfaces/classical-planner.md)
+
 ## 아키텍처
 
 아래 그림은 공통 ECU 책임과 CARLA 연동의 논리적 데이터 경로다.
