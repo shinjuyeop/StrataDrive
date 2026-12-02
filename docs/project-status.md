@@ -17,7 +17,7 @@
 | M8 | **제어기·고정 fixture 기능 SIL 범위 CLOSED / 전체 Reference·wall·Target 별도 OPEN** | [종료 검토](archive/milestone-reviews.md#m8) · [마감 무결성](test-plan/evidence/m8_closeout/README.md) |
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
 | M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
-| M11 | **M11-1 CLOSED — Localization Functional Integration**. M11-2~5 **NOT RUN** | [실제 추정 pose 폐루프·고장 검증](test-plan/evidence/m11_localization_v1/README.md) · [설계](architecture/m11-planning.md) |
+| M11 | **M11-1 CLOSED — Localization Functional Integration**, **M11-2 CLOSED — Metric World Model Functional Integration**. M11-3~5 **NOT RUN** | [실제 추정 pose 폐루프·고장 검증](test-plan/evidence/m11_localization_v1/README.md) · [metric scene 검증](test-plan/evidence/m11_metric_world_v1/README.md) · [설계](architecture/m11-planning.md) |
 | M12–M13 | PLANNED / NOT RUN | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
@@ -173,7 +173,7 @@ CUDA ONNX와 PyTorch의 81장 판정이 일치했고, 개발 절대 기준과 YO
 
 - Native 4ms와 전체 wall 실시간 성능, 장시간 영상 실행, 전체 Reference ODD·실차·Target 적합성은 미수용이다. 짧은 비영상 wall 시험과 시뮬레이션 시간의 기능 통과는 각각의 조건에 한정된다.
 - UE renderer/GC·로딩 중 종료 및 일부 과거 서버 종료 실패의 근본 원인은 남아 있다. M9 지정 서버의 정상 종료가 전체 renderer 안정성을 입증하지는 않는다.
-- Metric world model·temporal learned planner와 온라인 경사/저항 추정은 후속이다. 기존 상태 기반 속도 제안·Supervisor·가용력 governor·PI 경로에는 명시적 SIL 저항값을 사용한다.
+- Metric scene을 쓰는 Classical Planner·temporal learned planner와 온라인 경사/저항 추정은 후속이다. 기존 상태 기반 속도 제안·Supervisor·가용력 governor·PI 경로에는 명시적 SIL 저항값을 사용한다.
 - RGB 객체와 2D track은 거리·상대 속도·risk가 아니다. 모델 후보의 개발 성능 개선과 독립 품질 수용을 구분하고 기본 S/runtime640을 유지한다. 늦은 결과·drop·exception·공급 공백은 unavailable이며 가용성 회복만으로 주행 permission을 열지 않는다.
 - 기록 보존은 유한 journal·세션별 회수/이관 범위다. 단일 Epoch의 무중단 회전, 디스크 삭제/외부 보존 정책, 전체 매체·실제 전원 차단/캐시 소실 및 다른 kernel의 Clock 운영은 별도 검증 대상이다.
 - 과거 M3/M4·DDS/SDK timing·sanitizer 실패와 미채택 후보는 OPEN 또는 당시 판정으로 보존한다. tracefs/perf 접근 제한으로 과거 scheduling 원인을 새로 규명한 것으로 보지 않는다. 기술 검사와 학습자 설명·최종 수용은 별도다.
@@ -195,7 +195,8 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 
 ## 다음 작업
 
-1. M11-2에서 2K RGB·Depth 원본과 촬영 frame의 유효 추정 pose를 연결한다. [위치 추정 인터페이스](interfaces/localization.md) · [Metric World Model 설계](architecture/m11-planning.md#metric-world-model)
+1. M11-3에서 촬영 scene과 현재 pose를 Classical Planner에 연결한다. 도로 지원·가시 표면·
+   단절 track의 의미를 지켜 독립 replay부터 검증한다. [MetricScene과 소비 예제](interfaces/metric-world-model.md)
 2. M12에서 각 Jetson에 동일 Reference를 배포·측정하고, 2K·10Hz 인지에 연결된 wall-clock 정상 물리 정차·인계·HV-off·Complete와 반복 검증을 수행한다. [200ms Host 프로파일과 실측](test-plan/evidence/m10_stop_closeout_v1/README.md)
 
 구체 산출물과 미결정 항목은 [로드맵](roadmap.md)을 따른다.

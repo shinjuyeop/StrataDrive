@@ -11,3 +11,7 @@ target_link_libraries(m7_functional_test PRIVATE m7_functional_fixture diagnosti
 stratadrive_quality(m7_functional_test)
 gtest_discover_tests(m7_functional_test DISCOVERY_MODE PRE_TEST
     PROPERTIES LABELS "integration.logical;m7.functional")
+
+add_executable(m11_metric_replay ../m11_metric_replay.cpp)
+target_link_libraries(m11_metric_replay PRIVATE metric_world_model)
+stratadrive_quality(m11_metric_replay)

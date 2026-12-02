@@ -53,8 +53,11 @@ def main():
     p.add_argument('--supervised-speed',help='opt-in state supervisor/governor, fixed road load minimum:maximum in N')
     p.add_argument('--supervised-recovery',action='store_true')
     from m11_localization import LocalizationSensors, profile_args, configure, native_profile, native_input
+    from m11_metric_camera import MetricCamera, metric_args, metric_config
     profile_args(p)
+    metric_args(p)
     a = p.parse_args()
+    metric = metric_config(a)
     if a.parked_low_beams and not a.completed_visual:
         p.error("--parked-low-beams requires --completed-visual")
     if a.supervised_recovery and not (a.supervised_speed and a.speed_terminal=='none' and a.fault=='none' and a.ticks==6000):p.error('supervised recovery requires supervised speed, no terminal override and 6000 ticks')
@@ -137,8 +140,9 @@ def main():
     link_sender = link_receiver = None
     world = original = actor = process = stderr = collector = collector_stderr = None
     diagnostic_count=0
-    capture = Capture(a.output,a.fault=='rgb-drop',1201 if a.simulation_continuous else 256,a.record_video,a.live_view) if a.cameras and not simulation_camera_profile else None
+    capture = Capture(a.output,a.fault=='rgb-drop',1201 if a.simulation_continuous else 256,a.record_video,a.live_view) if a.cameras and not (simulation_camera_profile or metric) else None
     perception = None
+    metric_camera = None
     visual = None
     bound = False
     session, run = '0', ''
@@ -208,6 +212,9 @@ def main():
             loc_sensors = LocalizationSensors(world, actor, localization, route['rear_axle_actor_m'],
                                              route['points'][0], a.output)
         if capture: capture.attach(world,actor,carla)
+        if metric:
+            metric_camera = MetricCamera(metric, a.output, world.get_snapshot().frame)
+            metric_camera.attach(world, actor, spawn, carla)
         if simulation_camera_profile:
             from m10_simulation_camera import SimulationCamera
             perception = SimulationCamera(
@@ -236,6 +243,7 @@ def main():
              binding['model_sha256'] == model_hash and binding['application'] == '42' and binding['physics']['inputs_zero'])
         frame, end = int(binding['frame']), binding['simulation_seconds']
         if perception: case('camera_created_before_exclusive_bind', perception.binding_frame==frame)
+        if metric_camera: case('metric_pair_created_before_exclusive_bind', metric_camera.binding_frame==frame)
         ph = binding['physics']
         case('vehicle320_profile', ph['vehicle_substeps_low'] == ph['vehicle_substeps_high'] == 320)
         snapshot, delivery = aligned_snapshot(world.get_snapshot, frame)
@@ -287,7 +295,7 @@ def main():
                 else:
                     getter = world.get_snapshot
                 snapshot, delivery = aligned_snapshot(getter, frame)
-                state_received_wall = time.monotonic_ns() if perception else 0
+                state_received_wall = time.monotonic_ns() if perception or metric_camera else 0
                 record['snapshot_delivery'] = delivery
                 state=snapshot.find(actor.id)
                 require(state is not None or i==0,'missing actor state after first physics tick')
@@ -351,6 +359,8 @@ def main():
                     pose_line=f"POSE {actor.id} 42 {frame} {sent_source} {pose['x_m']:.17g} {pose['y_m']:.17g} {pose['yaw_rad']:.17g}"
                     record['pose_input']=pose_line
                     process.stdin.write(pose_line+'\n')
+                if metric_camera:
+                    metric_camera.observe(snapshot, state_received_wall)
                 if perception:
                     if state is not None:
                         camera = perception.observe(snapshot, state_received_wall, state)
@@ -696,6 +706,7 @@ def main():
             if loc_sensors: loc_sensors.close()
             if capture: capture.destroy()
             if perception: perception.close()
+            if metric_camera: metric_camera.close()
             if process:
                 if native_stopped:process.send_signal(signal.SIGCONT)
                 process.stdin.close()

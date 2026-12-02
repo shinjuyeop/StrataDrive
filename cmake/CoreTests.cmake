@@ -17,6 +17,9 @@ find_package(GTest 1.11.0 EXACT CONFIG REQUIRED)
 stratadrive_unit_test(localization_test
     SOURCES tests/unit/localization_test.cpp
     LIBRARIES localization)
+stratadrive_unit_test(metric_world_model_test
+    SOURCES tests/unit/metric_world_model_test.cpp
+    LIBRARIES metric_world_model)
 stratadrive_unit_test(perception_receiver_test
     SOURCES tests/unit/perception_receiver_test.cpp
     LIBRARIES perception_receiver)

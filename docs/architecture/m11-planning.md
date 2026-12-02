@@ -10,7 +10,7 @@ simulation-time 기능 시험이다. 구현과 수용은 M11-1~5에서 진행한
 | --- | --- |
 | M7 plant·센서 | 동기 10ms world tick, solver wheel/work, 단일 NoDrive actuation 및 EV 정산을 재사용한다. 시험 실행기는 `m7_1o_run.py` → `m7_1q_probe.py` → `m7_wheel_shadow`다. 기존 `POSE`의 ActorSnapshot 경로는 M8 fixture와 독립 평가에 사용한다. GNSS/IMU 및 depth 입구는 M11 프로파일에 추가한다. [Plant 계약](../interfaces/carla-plant-adapter.md) · [센서·wheel 전달 코드](../../tests/integration/carla/m7_1q_probe.py) |
 | M10 검출·추적 | 등록된 D-FINE-M 960 CUDA 및 2560×1536 RGB, `Native2kReceiver`의 same-epoch 원천 검증과 class/IoU 기반 관측 tracking을 재사용한다. 2D 관측 history는 track당 최대 10건이다. native tracking을 연동 기준으로 삼고 Python tracker는 기존 오프라인 도구에 둔다. 현재 보행자 정지 fixture는 class 0의 검출을 쓰며 M11 거리 및 속도는 별도 입력에서 계산한다. [영상 연결](../../tests/integration/carla/m10_simulation_camera.py) · [native receiver](../../central/perception/perception_2k_receiver.cpp) · [Python tracker](../../physical_ai/perception/tracking.py) |
-| `central/vehicle_state` · `central/world_model` | M11-1의 Localization과 pose history는 `central/vehicle_state`가 소유한다. `central/world_model`은 RGB+depth metric fusion과 객체/관측 상태의 예정 경로다. 센서 수신 adapter는 CARLA 시험 경계에 둔다. |
+| `central/vehicle_state` · `central/world_model` | M11-1의 Localization과 pose history는 `central/vehicle_state`가 소유한다. `central/world_model`은 RGB+Depth metric fusion과 객체·전방 통로 관측을 제공한다. 센서 수신 adapter는 CARLA 시험 경계에 둔다. |
 | `central/planning` · `central/planner` | 실제 코드는 `central/planning`의 `SpeedSupervisor`와 `SupervisedSpeedRequest`에 있다. 이 기존 경로는 상태 입력 `[4,6]`의 속도 후보 검증과 fresh classical speed fallback을 지원하며 native 실행에는 실제 learned model이 없다. Classical Planner와 native learned adapter는 `central/planning`에 둔다. M11-3에서 참조가 없는 `central/planner/.gitkeep`을 정리한다. 기존 속도 전용 프로파일과 테스트는 회귀 기준으로 보존한다. [기존 속도 계약](../interfaces/supervised-speed-proposal.md) · [코드](../../central/planning/speed_supervisor.cpp) |
 | `central/safety` | 예약 경로에 두 계획의 독립 검증 및 선택을 구현한다. 기존 속도 감독의 epoch·만료·fallback 원칙과 진단 reason을 재사용한다. 검증 타입은 `interfaces/central`에 추가한다. `PlannerProposal`은 현재 속도 전용 schema다. [기존 타입](../../interfaces/central/planner_proposal.hpp) |
 | Classical Controller | `central/lateral`의 Pure Pursuit와 `central/longitudinal`의 SpeedPI, wheel 입력, 포화 feedback/anti-windup을 재사용한다. 가용력 추정·목표 제한에 `AvailableForceEstimator`와 `AvailableForceReference`를 사용한다. [횡제어](../interfaces/lateral-route-controller.md) · [가용력과 PI 연결](../interfaces/supervised-speed-proposal.md#가용력-governor) |
@@ -100,6 +100,9 @@ IMU 또는 wheel이 만료되거나 clock/epoch·유한성 조건이 깨지면 `
 보호가 걸린 뒤 구동 재개에는 기존 새 INIT가 필요하다. SLAM과 신규 지도 생성은 M11 밖이다.
 
 ## Metric World Model
+
+M11-2의 실제 평면 시험에서 광축 거리 방식을 확인했다. 구현 타입, 출처 및 통로 지원의
+[현재 계약](../interfaces/metric-world-model.md)과 [실행 판정](../test-plan/evidence/m11_metric_world_v1/README.md)을 따른다.
 
 | 거리 후보 | 검토 |
 | --- | --- |

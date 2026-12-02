@@ -20,7 +20,7 @@ def configure(options, route):
     path, mode, name, seed = options.localization
     profile = json.loads(Path(path).read_text())
     if (not route or route['schema'] != 'm8-curve30-v1' or not options.solver_work
-            or not options.simulation_continuous or options.cameras or options.speed_loop
+            or not options.simulation_continuous or (options.cameras and not options.metric_camera) or options.speed_loop
             or options.supervised_speed or options.propulsion_aware
             or profile['id'] != 'm11-localization-v1'
             or options.ticks != profile['ticks'] or profile['physics_ms'] != 10

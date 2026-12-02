@@ -1,0 +1,234 @@
+#include "metric_world_model.hpp"
+
+#include <gtest/gtest.h>
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace {
+using namespace stratadrive::central;
+constexpr std::uint64_t ms=1000000, base=1000*ms;
+constexpr MetricPairIdentity pair{8,10,11,12};
+constexpr ImageDetection car{2,.95,1080,690,1480,1040};
+
+void encode(std::uint8_t* pixel,double meters) {
+    const auto code=static_cast<unsigned>(std::lround(std::clamp(meters,0.,1000.)*16777215./1000.));
+    pixel[0]=static_cast<std::uint8_t>(code>>16);
+    pixel[1]=static_cast<std::uint8_t>(code>>8);
+    pixel[2]=static_cast<std::uint8_t>(code);
+    pixel[3]=255;
+}
+
+std::vector<std::uint8_t> road() {
+    MetricCalibration c;
+    std::vector<std::uint8_t> result(std::size_t(kNative2kWidth)*kNative2kHeight*4);
+    for(unsigned v=0;v<kNative2kHeight;++v) {
+        const double slope=std::sin(c.pitch_rad)+std::cos(c.pitch_rad)*(c.cy-v-.5)/c.fy;
+        const double depth=slope<0?(c.ground_z_m-c.mount.z)/slope:1000.;
+        for(unsigned u=0;u<kNative2kWidth;++u)encode(result.data()+(v*kNative2kWidth+u)*4,depth);
+    }
+    return result;
+}
+
+class MetricWorld : public testing::Test {
+protected:
+    void SetUp() override {
+        ASSERT_TRUE(loc.start_session(42,7,base));
+        ASSERT_TRUE(world.start_session({42,7,1,base,base},pair));
+    }
+    void prepare(unsigned source_index) {
+        while(next<=source_index+4) {
+            const LocalizationStamp stamp{42,7,next+1,base+next*10*ms};
+            LocalizationFrame sample{};
+            sample.stamp=stamp;
+            sample.imu=LocalizationImu{stamp,0,0};
+            sample.wheel=LocalizationWheel{stamp,0};
+            if(next%10==0)sample.gnss=LocalizationFix{stamp,.4,0};
+            current=loc.step(sample);
+            ++next;
+        }
+        const auto source=base+source_index*10*ms;
+        now={source+40*ms,source+41*ms,source+40*ms};
+        rgb={};
+        rgb.model_hash=kNative2kModelHash;
+        rgb.valid=true;
+        rgb.epoch=42;rgb.source_clock=7;rgb.wall_clock=1;rgb.frame=source_index+1;
+        rgb.source_ns=source;rgb.expires_ns=source+200*ms;
+        rgb.received_wall_ns=source+30*ms;rgb.wall_expires_ns=source+130*ms;
+        depth={pair,{42,7,rgb.frame,source},1,kNative2kWidth,kNative2kHeight,
+            source+31*ms,pixels.data(),pixels.size()};
+    }
+    void paint(double depth_m,ImageDetection box=car) {
+        for(unsigned v=static_cast<unsigned>(box.y1);v<box.y2;++v)
+            for(unsigned u=static_cast<unsigned>(box.x1);u<box.x2;++u) {
+                const auto pixel=(v*kNative2kWidth+u)*4;
+                encode(pixels.data()+pixel,std::min(depth_m,carla_axial_depth_m(background.data()+pixel)));
+            }
+    }
+    bool ingest(bool detection=true) {
+        rgb.count=detection?1:0;
+        if(detection)rgb.detections[0]=car;
+        return world.ingest(rgb,pair,depth,now,loc);
+    }
+    MetricWorldModel world;
+    Localization loc{{0,.4,0}};
+    LocalizationSnapshot current;
+    Native2kNow now{};
+    Native2kFrame rgb{};
+    DepthObservation depth{};
+    unsigned next=0;
+    const std::vector<std::uint8_t> background=road();
+    std::vector<std::uint8_t> pixels=background;
+};
+
+TEST(MetricProjection, AxialDecodeAndProjectCenterAndEdges) {
+    std::uint8_t bytes[4]{};
+    encode(bytes,15);
+    EXPECT_NEAR(carla_axial_depth_m(bytes),15,0.00006);
+    bytes[0]=1;bytes[1]=2;bytes[2]=3;
+    EXPECT_DOUBLE_EQ(carla_axial_depth_m(bytes),1000.*(65536+512+3)/16777215.);
+    MetricCalibration c;
+    auto unregistered=c;
+    unregistered.fx=1000;
+    EXPECT_THROW((void)MetricWorldModel(unregistered),std::invalid_argument);
+    for(const CameraPixel p: {CameraPixel{1280.5,950.5},{256.5,1152.5},{2304.5,1152.5}}) {
+        const auto point=deproject_axial(c,p,6);
+        const auto pixel=project_to_image(c,point);
+        ASSERT_TRUE(pixel);
+        EXPECT_NEAR(pixel->u,p.u,1e-9);
+        EXPECT_NEAR(pixel->v,p.v,1e-9);
+        EXPECT_NEAR(point.y-c.mount.y,(c.cx-p.u)/c.fx*6,1e-9);
+    }
+}
+
+TEST_F(MetricWorld, OnlyMatchedCaptureAndRegisteredCalibrationAreAdmissible) {
+    prepare(140);
+    depth.stamp.frame++;
+    EXPECT_FALSE(ingest(false));
+    EXPECT_EQ(world.snapshot(now.source_ns).reason,MetricReason::BadTime);
+    prepare(150);
+    depth.revision=2;
+    EXPECT_FALSE(ingest(false));
+    EXPECT_EQ(world.snapshot(now.source_ns).reason,MetricReason::PairIdentity);
+    prepare(160);
+    depth.pair.depth_sensor++;
+    EXPECT_FALSE(ingest(false));
+    prepare(170);
+    depth.bytes--;
+    EXPECT_FALSE(ingest(false));
+    EXPECT_EQ(world.snapshot(now.source_ns).reason,MetricReason::DepthLayout);
+    prepare(180);
+    depth.stamp.clock++;
+    EXPECT_FALSE(ingest(false));
+    prepare(190);
+    EXPECT_TRUE(ingest(false));
+    EXPECT_FALSE(ingest(false));
+    EXPECT_EQ(world.snapshot(now.source_ns).reason,MetricReason::Perception);
+    prepare(200);
+    now.source_ns=rgb.expires_ns;
+    EXPECT_FALSE(ingest(false));
+    EXPECT_EQ(world.snapshot(now.source_ns).reason,MetricReason::Perception);
+}
+
+TEST_F(MetricWorld, NoPoseSubstitutionAndOriginalExpiry) {
+    prepare(10);
+    EXPECT_FALSE(ingest(false));
+    EXPECT_EQ(world.snapshot(now.source_ns).reason,MetricReason::CapturePose);
+    prepare(130);
+    ASSERT_TRUE(current.valid_at(now.source_ns));
+    rgb.frame--;
+    depth.stamp.frame=rgb.frame; // matching images, mismatched raw acquisition pose
+    EXPECT_FALSE(ingest(false));
+    EXPECT_EQ(world.snapshot(now.source_ns).reason,MetricReason::CapturePose);
+    prepare(140);
+    ASSERT_TRUE(ingest(false));
+    EXPECT_EQ(world.snapshot(now.source_ns-1).reason,MetricReason::BadTime);
+    const auto original=world.snapshot(now.source_ns);
+    EXPECT_EQ(original.admitted_ns,now.source_ns);
+    EXPECT_EQ(original.capture.frame,rgb.frame);
+    EXPECT_EQ(original.corridor.status,CorridorStatus::ClearObserved);
+    EXPECT_TRUE(original.detector_empty);
+    EXPECT_EQ(world.snapshot(rgb.expires_ns-1).capture.source_ns,rgb.source_ns);
+    const auto stale=world.snapshot(rgb.expires_ns);
+    EXPECT_EQ(stale.status,MetricStatus::Unavailable);
+    EXPECT_EQ(stale.reason,MetricReason::Expired);
+    EXPECT_EQ(stale.expires_ns,rgb.expires_ns);
+    world.missing(now);
+    EXPECT_EQ(world.snapshot(now.source_ns).reason,MetricReason::MissingDepth);
+}
+
+TEST_F(MetricWorld, DistinctExposuresProduceMotionAndLatestViewPreservesLineage) {
+    for(unsigned i=0;i<5;++i) {
+        prepare(140+i*10);
+        paint(8+.05*i);
+        ASSERT_TRUE(ingest());
+        const auto scene=world.snapshot(now.source_ns);
+        ASSERT_EQ(scene.count,1U);
+        const auto& track=scene.tracks[0];
+        EXPECT_EQ(track.observations,i+1);
+        EXPECT_EQ(track.status,i>=2?TrackStatus::PositionVelocity:TrackStatus::PositionOnly);
+        EXPECT_EQ(world.snapshot(now.source_ns).tracks[0].observations,i+1);
+        const auto observed=world.relative(scene,track,current,now.source_ns,false);
+        const auto latest=world.relative(scene,track,current,now.source_ns,true);
+        ASSERT_TRUE(observed && latest);
+        auto unrelated=current;
+        unrelated.stamp.epoch=43;
+        EXPECT_FALSE(world.relative(scene,track,unrelated,now.source_ns,true));
+        EXPECT_FALSE(observed->predicted);
+        EXPECT_EQ(latest->predicted,i>=2);
+        EXPECT_EQ(latest->source_ns,rgb.source_ns);
+        EXPECT_EQ(latest->expires_ns,rgb.expires_ns);
+        if(i>=2) {
+            EXPECT_NEAR(track.velocity_world_mps.x,.5,.02);
+            ASSERT_TRUE(latest->velocity_relative_mps);
+            EXPECT_NEAR(latest->velocity_relative_mps->x,.5,.02);
+            EXPECT_GT(latest->sigma_position_m.x,observed->sigma_position_m.x);
+        }
+    }
+}
+
+TEST_F(MetricWorld, OcclusionAndMissingDetectionRemainDistinctFromObservedEmpty) {
+    prepare(140);
+    paint(10);
+    ASSERT_TRUE(ingest());
+    const auto id=world.snapshot(now.source_ns).tracks[0].track_id;
+    EXPECT_EQ(world.snapshot(now.source_ns).corridor.status,CorridorStatus::DetectedObject);
+
+    prepare(150);
+    paint(5);
+    ASSERT_TRUE(ingest());
+    const auto occluded=world.snapshot(now.source_ns);
+    EXPECT_EQ(occluded.status,MetricStatus::Incomplete);
+    EXPECT_EQ(occluded.tracks[0].reason,TrackReason::GeometryDiscontinuity);
+    EXPECT_EQ(occluded.corridor.status,CorridorStatus::UnassociatedObject);
+
+    prepare(160);
+    ASSERT_TRUE(ingest(false));
+    const auto hidden=world.snapshot(now.source_ns);
+    EXPECT_TRUE(hidden.detector_empty);
+    EXPECT_EQ(hidden.corridor.status,CorridorStatus::UnassociatedObject);
+    EXPECT_EQ(hidden.tracks[0].reason,TrackReason::Lost);
+    EXPECT_EQ(hidden.tracks[0].frame,151U);
+
+    prepare(170);
+    ASSERT_TRUE(ingest());
+    const auto reacquired=world.snapshot(now.source_ns);
+    EXPECT_NE(reacquired.tracks[0].track_id,id);
+    EXPECT_EQ(reacquired.tracks[0].status,TrackStatus::PositionOnly);
+}
+
+TEST_F(MetricWorld, DepthGapsAndDuplicatePixelsDoNotCreateSupport) {
+    prepare(140);
+    std::fill(pixels.begin(),pixels.end(),0);
+    ASSERT_TRUE(ingest(false));
+    EXPECT_EQ(world.snapshot(now.source_ns).corridor.status,CorridorStatus::InsufficientSupport);
+    prepare(150);
+    paint(6);
+    rgb.count=1;
+    rgb.detections[0]={2,.9,1280,760,1282,762};
+    ASSERT_TRUE(world.ingest(rgb,pair,depth,now,loc));
+    const auto scene=world.snapshot(now.source_ns);
+    EXPECT_EQ(scene.status,MetricStatus::Incomplete);
+    EXPECT_EQ(scene.tracks[0].reason,TrackReason::DepthUnsupported);
+}
+} // namespace

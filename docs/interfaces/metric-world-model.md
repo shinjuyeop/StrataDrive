@@ -1,0 +1,81 @@
+# M11-2 Metric World Model 인터페이스
+
+Host의 `central/world_model/metric_world_model.hpp`가 CARLA Depth와 기존 M10
+`Native2kReceiver`의 검출·2D track을 시간 정렬한다. 10ms 물리·Localization, RGB/Depth
+10Hz와 노출 후 네 번째 물리 frame의 수용 배리어를 사용한다. 이 계약은 M11-3의 20Hz
+Planner 입력이며 현재 Controller의 50Hz와 하위 권한·Actual 경로는 기존 계약을 따른다.
+[시험 근거](../test-plan/evidence/m11_metric_world_v1/README.md)
+
+## 입력과 자산
+
+| 항목 | 계약 |
+| --- | --- |
+| RGB | 2560×1536 및 등록 D-FINE-M960 CUDA 출력. 기존 모델 hash, class filter, native track ID와 관측 history를 사용한다. |
+| Depth | 같은 해상도, 수평 FOV 90°, 0.099999s 센서 설정. 원본 BGRA, 별도 sensor ID·수신 시각을 갖는다. Depth 버퍼는 `ingest()` 호출 동안 유효해야 한다. |
+| Pair identity | Episode, ego ID, 두 sensor ID, epoch, clock, 원래 frame·취득 ns, calibration revision을 대조한다. 늦거나 역행·재생된 입력과 잘못된 해상도·buffer 길이·보정을 거절한다. |
+| Pose | 해당 촬영 frame과 source ns를 `Localization::at_frame()`으로 조회한다. Valid 상태 및 같은 epoch·clock을 요구한다. 평가용 ActorSnapshot과 raycast는 독립 로그다. |
+
+Calibration 1의 pinhole은 fx=fy=1280px, cx=1280px, cy=768px이다. 두 센서는 actor 기준
+x=1.6m, z=1.7m, pitch=−5°에 강체로 부착한다. 그 장착값에서 고정 MKZ rear-axle offset을
+빼서 ego 좌표로 옮긴다. 카메라 BGRA의 R/G/B를 낮은 자리부터 결합해 0–1000m **광축
+거리**를 복원한다. pixel 중심에서 camera → ego (전방·좌측·위) → project world의
+촬영 pose 순서로 변환한다.
+[CARLA 0.9.16 Depth 규격](https://carla.readthedocs.io/en/0.9.16/ref_sensors/#depth-camera) · [Localization](localization.md)
+
+## 장면과 track
+
+- `MetricScene`은 pair, capture frame/source, 두 수신 벽시계, logical admission,
+  calibration, expiry, `Observed / Incomplete / Unavailable`와 reason을 갖는다.
+  expiry는 원본 촬영+200ms의 배타적 상한이다. 새 pair에서만 실제 관측을 갱신한다.
+  수용 시각 전 또는 만료 이후의 조회는 유효한 장면을 반환하지 않는다.
+- `MetricTrack`은 ID, class, 2D box, confidence, 촬영 pose의 ego/world 표면점,
+  카메라에서 표면까지의 수평 거리, world/ego 상대 속도, uncertainty, 원래 frame·source·
+  expiry를 전달한다. 면 위치는 class 중심 대신 Depth가 지지한 대표 가시면이다.
+  ROI 폭 중앙 30%·높이 40–75%에서 9×9 표본을 얻고, 20개 이상 고유 픽셀의 가까운
+  깊이 cluster를 선택한다. 센서 범위는 사전 판정에 등록한 2–25m다.
+- 첫 관측과 속도 표본이 부족한 track은 `PositionOnly`다. 원래 시각의 연속된 3–5개 world
+  표면점에서 선형 속도를 적합해 `PositionVelocity`를 생성한다. 단절, 유효 깊이 미지원
+  또는 이전 관측과 맞지 않는 큰 기하 변화는 reason을 가진 `Unavailable`이다. 짧게
+  보관한 관측 상실 ID는 원래 expiry까지만 남으며 다시 나타난 검출은 새 ID를 받는다.
+- 위치 uncertainty는 depth spread, 고정 거리 floor, 촬영 pose 위치·yaw covariance를
+  포함한다. 속도 uncertainty는 독립 구간 적합 residual과 floor를 사용한다. class의
+  half length/width와 미확인 속도 상한은 보수적 외곽 priors다. 로컬라이저와 Depth가
+  차량 외곽의 orientation을 직접 측정하는 범위는 포함하지 않는다.
+- `relative(scene, track, current_pose, now, predict)`는 최신 pose의 원천이 유효할 때
+  그 축의 상대 위치와, 속도가 확인된 경우에만 상대 속도를 반환한다. 선택형 상수속도
+  외삽은 `predicted` 표시와 불확실성 증가를 적용한다. 관측 frame, source, expiry는
+  원래 값을 유지한다.
+
+## 독립 통로 관측과 M11-3 연결
+
+통로는 평탄하고 ego에 정렬된 구간의 제약을 갖는다. 폭은 중심 ±1.25m다. 깊이 센서
+전방 2m까지를 사각으로 보고 후륜 축 기준 약 4.99m로 제공한다. 1m 길이 구간마다
+고정 횡방향 도로 표본 다섯 곳 중 네 곳 이상을 요구한다. 유효한 연속 구간의
+`clear_to_m`와 관측의 끝 `far_limit_m`는 후륜 축 기준 전방 거리다. 독립적인 depth
+표본에서 높이가 0.20–2.75m인 돌출의 지지를 검사하고, 검출 box와 거리로 일치한 경우에
+객체와 연결한다. `ClearObserved / DetectedObject / UnassociatedObject /
+InsufficientSupport / Invalid`와 첫 돌출 구간을 제공한다. 검출이 비어도 깊이가 빈
+통로를 지지해야 `ClearObserved`가 된다. 가림 뒤를 포함한 지지 불충분 영역은
+`clear_to_m`의 밖에 남는다.
+
+M11-3은 촬영 장면과 현재 유효한 Localization을 독립 검증한다. 정차 여유 1.0m는
+차량 외곽 기준이므로 후륜 축→차량 앞단 거리와 관측 불확실성을 별도로 반영해야 한다.
+물체 위치는 가시면과 class 외곽 가정으로 사용하며 속도가 확인되지 않은 객체에는 이동
+상한을 적용한다. 사각이나 관측이 부족한 곳에서 주행 통로의 여유를 확정할 수 없다.
+
+최소 Host 소비 경계는 기존 native replay가 실행한다. Planner는 같은 타입으로 조회한다.
+
+```cpp
+const auto scene = world_model.snapshot(now_ns);
+if (scene.status == MetricStatus::Observed) {
+    for (std::size_t i = 0; i < scene.count; ++i) {
+        if (const auto relative = world_model.relative(scene, scene.tracks[i],
+                                                       latest_pose, now_ns)) {
+            // Use the observed surface, velocity availability and original expiry.
+        }
+    }
+    // Check scene.corridor independently before considering forward space.
+}
+```
+
+[구현과 타입](../../central/world_model/metric_world_model.hpp) · [Host 소비·replay](../../tests/integration/carla/m11_metric_replay.cpp)

@@ -1,0 +1,905 @@
+{
+  "status": "M11-2 CLOSED — Metric World Model Functional Integration",
+  "pooled": {
+    "bins": {
+      "2-5": {
+        "gt": 98,
+        "metric": 98,
+        "coverage": 1.0,
+        "distance_p95_m": 0.2704723056930005,
+        "normalized_p95": 0.7727780162657159
+      },
+      "5-12": {
+        "gt": 454,
+        "metric": 454,
+        "coverage": 1.0,
+        "distance_p95_m": 0.20128702658170194,
+        "normalized_p95": 0.5751057902334341
+      },
+      "12-25": {
+        "gt": 354,
+        "metric": 354,
+        "coverage": 1.0,
+        "distance_p95_m": 0.07321592297558155,
+        "normalized_p95": 0.10486347488023785
+      }
+    },
+    "velocity": {
+      "eligible": 882,
+      "metric": 882,
+      "coverage": 1.0,
+      "world_p95_mps": 0.31757165561277134,
+      "relative_p95_mps": 0.31773643010008057
+    }
+  },
+  "modes": {
+    "static": {
+      "bins": {
+        "2-5": {
+          "gt": 64,
+          "metric": 64,
+          "coverage": 1.0,
+          "distance_p95_m": 0.2704723056930005,
+          "normalized_p95": 0.7727780162657159
+        },
+        "5-12": {
+          "gt": 166,
+          "metric": 166,
+          "coverage": 1.0,
+          "distance_p95_m": 0.20647920374050166,
+          "normalized_p95": 0.5899405821157191
+        },
+        "12-25": {
+          "gt": 158,
+          "metric": 158,
+          "coverage": 1.0,
+          "distance_p95_m": 0.07283966844181755,
+          "normalized_p95": 0.10970291241127339
+        }
+      },
+      "velocity": {
+        "eligible": 376,
+        "metric": 376,
+        "coverage": 1.0,
+        "world_p95_mps": 0.3077035827500069,
+        "relative_p95_mps": 0.30797788311868757
+      }
+    },
+    "moving": {
+      "bins": {
+        "2-5": {
+          "gt": 34,
+          "metric": 34,
+          "coverage": 1.0,
+          "distance_p95_m": 0.27427043296267506,
+          "normalized_p95": 0.7836298084647859
+        },
+        "5-12": {
+          "gt": 288,
+          "metric": 288,
+          "coverage": 1.0,
+          "distance_p95_m": 0.20011370810994045,
+          "normalized_p95": 0.571753451742687
+        },
+        "12-25": {
+          "gt": 196,
+          "metric": 196,
+          "coverage": 1.0,
+          "distance_p95_m": 0.07376929604484417,
+          "normalized_p95": 0.09525065794169109
+        }
+      },
+      "velocity": {
+        "eligible": 506,
+        "metric": 506,
+        "coverage": 1.0,
+        "world_p95_mps": 0.3192208420968169,
+        "relative_p95_mps": 0.3204750554074705
+      }
+    }
+  },
+  "episodes": {
+    "plane-02": {
+      "raw_path": "build/m11-metric-world/plane-02",
+      "wall_elapsed_s": 89.42819696699735,
+      "episode": 16007139246364736105,
+      "source_assets": {
+        "trial/metric-config.json": {
+          "bytes": 3290,
+          "sha256": "cded64d98b8ff23951942f0a8dcdc984a1693822043fd858365aa8661e0177a9"
+        },
+        "trial/metric-pairs.jsonl": {
+          "bytes": 42112,
+          "sha256": "a80448fa8b2a2e5b02807bb1491114e946c2b6cccc37af3e1f9adfe67f45793c"
+        },
+        "trial/metric-gt.jsonl": {
+          "bytes": 50575,
+          "sha256": "161abb1ee20e5aae4a1ef791b0e986f293acc265b6aa13cc52c44fb9da1cefc0"
+        },
+        "trial/localization-sensors.jsonl": {
+          "bytes": 471309,
+          "sha256": "f81fff832431750d1b1477a850896d8001857c53457a8a8cc1cb99ae857eeb30"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 35007774,
+          "sha256": "2b8ebaaa56a239f33204d9ccd5688b2c3f26fca53aaf96807b3b8b212ae05748"
+        },
+        "trial/result.json": {
+          "bytes": 28984,
+          "sha256": "9f96bee9e41921b618bea36d680bb9ac0bcc014b5de36b717ae6219fdaefeccc"
+        },
+        "server-trial.json": {
+          "bytes": 9332,
+          "sha256": "77a2b3d24483605eb7a33b5c94e3d774697279287b01c1fc5ba2f2e3faa73cda"
+        }
+      },
+      "rgb_hashes_verified": 3,
+      "pair": {
+        "pairs_expected": 110,
+        "pairs_matched": 110,
+        "coverage": 1.0,
+        "source_period_ms": [
+          99.999997,
+          99.999998
+        ],
+        "barrier_wall_p95_ms": 0.925486
+      },
+      "mode": "plane",
+      "plane": {
+        "passed": true,
+        "geometry": "axial",
+        "axis_error_p95_m": 0.020725478846956413,
+        "radial_error_p95_m": 1.7747591306029173,
+        "point_error_p95_m": 0.026867840816704083,
+        "samples": [
+          {
+            "frame": 259,
+            "pixel": [
+              256,
+              1024
+            ],
+            "decoded_m": 5.905747765645252,
+            "axis_m": 5.909627106964887,
+            "ray_m": 7.658680610559728,
+            "point_error_m": 0.005023918712885276,
+            "pixel_error": 0.0019189453286170123
+          },
+          {
+            "frame": 259,
+            "pixel": [
+              256,
+              1152
+            ],
+            "decoded_m": 4.385710023981931,
+            "axis_m": 4.386052926051007,
+            "ray_m": 5.768296783310693,
+            "point_error_m": 0.00044676051976935693,
+            "pixel_error": 0.0030856497811288584
+          },
+          {
+            "frame": 259,
+            "pixel": [
+              256,
+              1228
+            ],
+            "decoded_m": 3.803432214464677,
+            "axis_m": 3.8037892809234846,
+            "ray_m": 5.058893087110266,
+            "point_error_m": 0.00046238580672212606,
+            "pixel_error": 0.007718265148618569
+          },
+          {
+            "frame": 259,
+            "pixel": [
+              1280,
+              1024
+            ],
+            "decoded_m": 5.90926443989661,
+            "axis_m": 5.909641198290839,
+            "ray_m": 6.027128992228844,
+            "point_error_m": 0.00038540464361693866,
+            "pixel_error": 0.005744971893060243
+          },
+          {
+            "frame": 259,
+            "pixel": [
+              1280,
+              1152
+            ],
+            "decoded_m": 4.385710023981931,
+            "axis_m": 4.386039074368333,
+            "ray_m": 4.579655190969793,
+            "point_error_m": 0.0003475239082551816,
+            "pixel_error": 0.0074023828116006616
+          },
+          {
+            "frame": 259,
+            "pixel": [
+              1280,
+              1228
+            ],
+            "decoded_m": 3.803432214464677,
+            "axis_m": 3.8037763489847127,
+            "ray_m": 4.042455438693605,
+            "point_error_m": 0.0003690661301958111,
+            "pixel_error": 0.0050193750530105165
+          },
+          {
+            "frame": 259,
+            "pixel": [
+              2304,
+              1024
+            ],
+            "decoded_m": 5.909324044544938,
+            "axis_m": 5.909623968624395,
+            "ray_m": 7.661542140462032,
+            "point_error_m": 0.00040165899799924276,
+            "pixel_error": 0.00427372721438018
+          },
+          {
+            "frame": 259,
+            "pixel": [
+              2304,
+              1152
+            ],
+            "decoded_m": 4.385710023981931,
+            "axis_m": 4.386057463850759,
+            "ray_m": 5.770392610488964,
+            "point_error_m": 0.0004586406086356594,
+            "pixel_error": 0.001063577726347469
+          },
+          {
+            "frame": 259,
+            "pixel": [
+              2304,
+              1228
+            ],
+            "decoded_m": 3.803432214464677,
+            "axis_m": 3.803779504381224,
+            "ray_m": 5.060705648584073,
+            "point_error_m": 0.0004884448951538871,
+            "pixel_error": 0.01333731692665331
+          },
+          {
+            "frame": 359,
+            "pixel": [
+              256,
+              1024
+            ],
+            "decoded_m": 5.905688160996924,
+            "axis_m": 5.92641363984388,
+            "ray_m": 7.680447291599841,
+            "point_error_m": 0.026867840816704083,
+            "pixel_error": 0.0028297855394826556
+          },
+          {
+            "frame": 359,
+            "pixel": [
+              256,
+              1152
+            ],
+            "decoded_m": 4.395664000252724,
+            "axis_m": 4.396030741965889,
+            "ray_m": 5.7814430724463355,
+            "point_error_m": 0.0005025717580676989,
+            "pixel_error": 0.008981402978437249
+          },
+          {
+            "frame": 359,
+            "pixel": [
+              256,
+              1228
+            ],
+            "decoded_m": 3.811300028043987,
+            "axis_m": 3.811642686568855,
+            "ray_m": 5.069351270276512,
+            "point_error_m": 0.0004563062698121122,
+            "pixel_error": 0.0020876016418755645
+          },
+          {
+            "frame": 359,
+            "pixel": [
+              1280,
+              1024
+            ],
+            "decoded_m": 5.9260729507251355,
+            "axis_m": 5.926420224386948,
+            "ray_m": 6.044241412641868,
+            "point_error_m": 0.00035476017951805393,
+            "pixel_error": 0.00416253534883202
+          },
+          {
+            "frame": 359,
+            "pixel": [
+              1280,
+              1152
+            ],
+            "decoded_m": 4.395664000252724,
+            "axis_m": 4.396045277322275,
+            "ray_m": 4.590100020593479,
+            "point_error_m": 0.0003983820700256092,
+            "pixel_error": 0.004627415824022202
+          },
+          {
+            "frame": 359,
+            "pixel": [
+              1280,
+              1228
+            ],
+            "decoded_m": 3.811300028043987,
+            "axis_m": 3.811620047545404,
+            "ray_m": 4.0507899301336545,
+            "point_error_m": 0.0003438670142272203,
+            "pixel_error": 0.012739244073842849
+          },
+          {
+            "frame": 359,
+            "pixel": [
+              2304,
+              1024
+            ],
+            "decoded_m": 5.9260729507251355,
+            "axis_m": 5.926427663122671,
+            "ray_m": 7.6833105147015335,
+            "point_error_m": 0.0004556607903127848,
+            "pixel_error": 0.0014444737673275118
+          },
+          {
+            "frame": 359,
+            "pixel": [
+              2304,
+              1152
+            ],
+            "decoded_m": 4.395723604901052,
+            "axis_m": 4.396045498695776,
+            "ray_m": 5.783542239796757,
+            "point_error_m": 0.00043440857354773595,
+            "pixel_error": 0.005173545157290059
+          },
+          {
+            "frame": 359,
+            "pixel": [
+              2304,
+              1228
+            ],
+            "decoded_m": 3.811300028043987,
+            "axis_m": 3.811629611710768,
+            "ray_m": 5.071123555131301,
+            "point_error_m": 0.00043779567550900826,
+            "pixel_error": 0.0005080304329792561
+          },
+          {
+            "frame": 459,
+            "pixel": [
+              256,
+              1024
+            ],
+            "decoded_m": 5.906820649315158,
+            "axis_m": 5.929194511168455,
+            "ray_m": 7.684070366892079,
+            "point_error_m": 0.02902326690535908,
+            "pixel_error": 0.009552120659609961
+          },
+          {
+            "frame": 459,
+            "pixel": [
+              256,
+              1152
+            ],
+            "decoded_m": 4.397392535054239,
+            "axis_m": 4.397731139273864,
+            "ray_m": 5.783683559045238,
+            "point_error_m": 0.0004701792800229255,
+            "pixel_error": 0.01116559389789523
+          },
+          {
+            "frame": 459,
+            "pixel": [
+              256,
+              1228
+            ],
+            "decoded_m": 3.8126113303072056,
+            "axis_m": 3.8129668810501065,
+            "ray_m": 5.071128954407414,
+            "point_error_m": 0.0004903806944395793,
+            "pixel_error": 0.008895545373925867
+          },
+          {
+            "frame": 459,
+            "pixel": [
+              1280,
+              1024
+            ],
+            "decoded_m": 5.928874369196556,
+            "axis_m": 5.929177984348037,
+            "ray_m": 6.047055032503304,
+            "point_error_m": 0.0003111632690391928,
+            "pixel_error": 0.0034953684744792137
+          },
+          {
+            "frame": 459,
+            "pixel": [
+              1280,
+              1152
+            ],
+            "decoded_m": 4.397392535054239,
+            "axis_m": 4.397725412052018,
+            "ray_m": 4.591855930275247,
+            "point_error_m": 0.000351468801504334,
+            "pixel_error": 0.011773313876451088
+          },
+          {
+            "frame": 459,
+            "pixel": [
+              1280,
+              1228
+            ],
+            "decoded_m": 3.8126709349555337,
+            "axis_m": 3.8129773698181384,
+            "ray_m": 4.052231112051174,
+            "point_error_m": 0.0003267341004214654,
+            "pixel_error": 0.007213914266201319
+          },
+          {
+            "frame": 459,
+            "pixel": [
+              2304,
+              1024
+            ],
+            "decoded_m": 5.928814764548228,
+            "axis_m": 5.929190953097331,
+            "ray_m": 7.68688842035324,
+            "point_error_m": 0.0004790640827841389,
+            "pixel_error": 0.0032130363278725215
+          },
+          {
+            "frame": 459,
+            "pixel": [
+              2304,
+              1152
+            ],
+            "decoded_m": 4.397392535054239,
+            "axis_m": 4.397735720614867,
+            "ray_m": 5.785746037801399,
+            "point_error_m": 0.0004424720407249196,
+            "pixel_error": 0.004527799034825116
+          },
+          {
+            "frame": 459,
+            "pixel": [
+              2304,
+              1228
+            ],
+            "decoded_m": 3.8126113303072056,
+            "axis_m": 3.8129735709122294,
+            "ray_m": 5.072918220256821,
+            "point_error_m": 0.00048790433734410686,
+            "pixel_error": 0.0030306019571204315
+          }
+        ]
+      }
+    },
+    "static-11": {
+      "raw_path": "build/m11-metric-world/static-11",
+      "wall_elapsed_s": 113.01532707095612,
+      "episode": 2774704455632281499,
+      "source_assets": {
+        "trial/metric-config.json": {
+          "bytes": 4391,
+          "sha256": "4d696c0cd24790184b006f215ef1a213bb7be164f06d08436a08efe9be82354f"
+        },
+        "trial/metric-pairs.jsonl": {
+          "bytes": 108244,
+          "sha256": "91dcbf72751389240baac9a1d1916fd6491c36d7a1df54df052b160045c8fd10"
+        },
+        "trial/metric-gt.jsonl": {
+          "bytes": 95818,
+          "sha256": "38c0bcd4769bfb32b2cded48d884138020a29a94d8ce41d76d3e4c3a0825be1a"
+        },
+        "trial/localization-sensors.jsonl": {
+          "bytes": 471160,
+          "sha256": "1315d7dd97f923f4fe20efe522ea047b203ffaaf5a209be3ecae0d266857a6bd"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 35009608,
+          "sha256": "a53d357de7289bb51a91c4f6d630454cba7de24bbe9f78fd8ab13eddaee5d249"
+        },
+        "trial/result.json": {
+          "bytes": 28985,
+          "sha256": "4bde5dd56327b2670ae4e49584b14a7e7e5635d4a29828efb4c98ad085019c38"
+        },
+        "server-trial.json": {
+          "bytes": 9244,
+          "sha256": "931f607f81ed083ce73ab2be14cd0bea1bda6d723e0643efebe835c406aa33e1"
+        }
+      },
+      "rgb_hashes_verified": 110,
+      "pair": {
+        "pairs_expected": 110,
+        "pairs_matched": 110,
+        "coverage": 1.0,
+        "source_period_ms": [
+          99.999997,
+          99.999998
+        ],
+        "barrier_wall_p95_ms": 450.012973
+      },
+      "mode": "static",
+      "ingest_wall_ms_p95": 0.1959,
+      "metric": {
+        "fused": 98,
+        "scene_status": {
+          "0": 98
+        },
+        "corridor_status": {
+          "1": 98
+        },
+        "bins": {
+          "2-5": {
+            "gt": 32,
+            "metric": 32,
+            "coverage": 1.0,
+            "distance_p95_m": 0.2704723056930005,
+            "normalized_p95": 0.7727780162657159
+          },
+          "5-12": {
+            "gt": 83,
+            "metric": 83,
+            "coverage": 1.0,
+            "distance_p95_m": 0.20647920374050166,
+            "normalized_p95": 0.5899405821157191
+          },
+          "12-25": {
+            "gt": 79,
+            "metric": 79,
+            "coverage": 1.0,
+            "distance_p95_m": 0.07283966844181755,
+            "normalized_p95": 0.10970291241127339
+          }
+        },
+        "velocity": {
+          "eligible": 188,
+          "metric": 188,
+          "coverage": 1.0,
+          "world_p95_mps": 0.2907263245887784,
+          "relative_p95_mps": 0.29177009957678585
+        }
+      },
+      "unavailable_track_reasons": {
+        "4": 2
+      },
+      "native_actual_ev": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 1100,
+        "settlements": 1100
+      }
+    },
+    "static-29": {
+      "raw_path": "build/m11-metric-world/static-29",
+      "wall_elapsed_s": 125.06654462800361,
+      "episode": 17185621139676753765,
+      "source_assets": {
+        "trial/metric-config.json": {
+          "bytes": 4392,
+          "sha256": "1d9e60195884898129ca3c2840fdfe8fb1678011b1602e146f9ab96664e3ab0b"
+        },
+        "trial/metric-pairs.jsonl": {
+          "bytes": 108161,
+          "sha256": "5c8edbc3f626eceda3790368dfdcc081f94dd821374473b218afe26802310db8"
+        },
+        "trial/metric-gt.jsonl": {
+          "bytes": 95818,
+          "sha256": "a18738ea6e4c7bcc5ec5c2aacfe1300af663f17c55c3932699c96c119f6f4a34"
+        },
+        "trial/localization-sensors.jsonl": {
+          "bytes": 471202,
+          "sha256": "a16446ec41d2db222e751844f0f1a3b4f35efd970f335fd74b48dd42a807f97c"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 35003143,
+          "sha256": "5da3d43237270457a0eb9d17176268b4c1f323b0bfd76eb6999d6580d99a380b"
+        },
+        "trial/result.json": {
+          "bytes": 28985,
+          "sha256": "183b98eb74bbb4353d7858082f24d78f7b43b26a67752836902bcfe6d16121ef"
+        },
+        "server-trial.json": {
+          "bytes": 9375,
+          "sha256": "c368459d0ba0b98cfa4a21f6a2bbf6ec65b6d790ccc398249773728103a95aab"
+        }
+      },
+      "rgb_hashes_verified": 110,
+      "pair": {
+        "pairs_expected": 110,
+        "pairs_matched": 110,
+        "coverage": 1.0,
+        "source_period_ms": [
+          99.999997,
+          99.999998
+        ],
+        "barrier_wall_p95_ms": 492.695189
+      },
+      "mode": "static",
+      "ingest_wall_ms_p95": 0.202521,
+      "metric": {
+        "fused": 98,
+        "scene_status": {
+          "0": 98
+        },
+        "corridor_status": {
+          "1": 98
+        },
+        "bins": {
+          "2-5": {
+            "gt": 32,
+            "metric": 32,
+            "coverage": 1.0,
+            "distance_p95_m": 0.2704723056930005,
+            "normalized_p95": 0.7727780162657159
+          },
+          "5-12": {
+            "gt": 83,
+            "metric": 83,
+            "coverage": 1.0,
+            "distance_p95_m": 0.20647920374050166,
+            "normalized_p95": 0.5899405821157191
+          },
+          "12-25": {
+            "gt": 79,
+            "metric": 79,
+            "coverage": 1.0,
+            "distance_p95_m": 0.07283966844181755,
+            "normalized_p95": 0.10970291241127339
+          }
+        },
+        "velocity": {
+          "eligible": 188,
+          "metric": 188,
+          "coverage": 1.0,
+          "world_p95_mps": 0.32464561239184037,
+          "relative_p95_mps": 0.3249838087175835
+        }
+      },
+      "unavailable_track_reasons": {
+        "4": 2
+      },
+      "native_actual_ev": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 1100,
+        "settlements": 1100
+      }
+    },
+    "moving-11": {
+      "raw_path": "build/m11-metric-world/moving-11",
+      "wall_elapsed_s": 185.50562860595528,
+      "episode": 15411479971627673291,
+      "source_assets": {
+        "trial/metric-config.json": {
+          "bytes": 4392,
+          "sha256": "fc873f23874c78282cc461653ae2309dfe3d5337e053bcee7e781e0588aa7bdb"
+        },
+        "trial/metric-pairs.jsonl": {
+          "bytes": 112847,
+          "sha256": "b9e9020cafb450574eef952dd40f6329d73a2f917a1d58e1118d2af9d21c31bc"
+        },
+        "trial/metric-gt.jsonl": {
+          "bytes": 110583,
+          "sha256": "41af194400533f0bfc8cfdba1efebdaec278aecf188a3a4dfef330e0d2c20d2b"
+        },
+        "trial/localization-sensors.jsonl": {
+          "bytes": 471149,
+          "sha256": "c68af74929983c1399a8fb4262b6df683b9620101b556d494e0cd5ec5d382855"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 35009070,
+          "sha256": "7cbcf81b22eadaec90eaa2cf621d6a632141300a7c90beedc91cd8db5404054e"
+        },
+        "trial/result.json": {
+          "bytes": 28982,
+          "sha256": "769c119fcd867c7ef92af6af41a333128b40ea0100cd3774029ce849d0d2b7ca"
+        },
+        "server-trial.json": {
+          "bytes": 9244,
+          "sha256": "93552165eb862660cbd7c44da2ddcfa5e4ff011d0a6d090fa7638dba8880c130"
+        }
+      },
+      "rgb_hashes_verified": 110,
+      "pair": {
+        "pairs_expected": 110,
+        "pairs_matched": 110,
+        "coverage": 1.0,
+        "source_period_ms": [
+          99.999997,
+          99.999998
+        ],
+        "barrier_wall_p95_ms": 809.491926
+      },
+      "mode": "moving",
+      "ingest_wall_ms_p95": 0.20037,
+      "metric": {
+        "fused": 98,
+        "scene_status": {
+          "0": 98
+        },
+        "corridor_status": {
+          "1": 98
+        },
+        "bins": {
+          "2-5": {
+            "gt": 17,
+            "metric": 17,
+            "coverage": 1.0,
+            "distance_p95_m": 0.27427043296267506,
+            "normalized_p95": 0.7836298084647859
+          },
+          "5-12": {
+            "gt": 144,
+            "metric": 144,
+            "coverage": 1.0,
+            "distance_p95_m": 0.20011370810994045,
+            "normalized_p95": 0.571753451742687
+          },
+          "12-25": {
+            "gt": 98,
+            "metric": 98,
+            "coverage": 1.0,
+            "distance_p95_m": 0.07344052054812877,
+            "normalized_p95": 0.09525065794169109
+          }
+        },
+        "velocity": {
+          "eligible": 253,
+          "metric": 253,
+          "coverage": 1.0,
+          "world_p95_mps": 0.3192208420968169,
+          "relative_p95_mps": 0.3204750554074705
+        }
+      },
+      "unavailable_track_reasons": {
+        "4": 1
+      },
+      "native_actual_ev": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 1100,
+        "settlements": 1100
+      }
+    },
+    "moving-29": {
+      "raw_path": "build/m11-metric-world/moving-29",
+      "wall_elapsed_s": 111.14122253400274,
+      "episode": 3536457051376508326,
+      "source_assets": {
+        "trial/metric-config.json": {
+          "bytes": 4391,
+          "sha256": "a61f6ff029c8efe1f3850e7af7760acd1b2aa6a5f6f82d40f3c3cf0f3fb151fe"
+        },
+        "trial/metric-pairs.jsonl": {
+          "bytes": 112899,
+          "sha256": "ea43cadfd23d2fad761713cb95086c403253f28f85692cfdc88bf5026b63b5dd"
+        },
+        "trial/metric-gt.jsonl": {
+          "bytes": 110583,
+          "sha256": "08fff21a0f6d29a8facf9078238804cbd54c1715ab0b6924c08279361d2ae209"
+        },
+        "trial/localization-sensors.jsonl": {
+          "bytes": 471180,
+          "sha256": "0f11f04dec80e5da0c51caf9e01c36f9f6d01ae5d57911ce582cbb21b0d67cde"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 35012875,
+          "sha256": "a3fc39bcb2c4b3d733cf840087c72d7b307e5d311f9f87592fbb981bfd027242"
+        },
+        "trial/result.json": {
+          "bytes": 28985,
+          "sha256": "d7a17240942ae910ff16e9a8576b25f86fda344552cd692b94e26eb929a35b7d"
+        },
+        "server-trial.json": {
+          "bytes": 9244,
+          "sha256": "b3f39322ee7fa96ead57f8dc844f2be696ce15a1581b01a72fa6600636a2d4a0"
+        }
+      },
+      "rgb_hashes_verified": 110,
+      "pair": {
+        "pairs_expected": 110,
+        "pairs_matched": 110,
+        "coverage": 1.0,
+        "source_period_ms": [
+          99.999997,
+          99.999998
+        ],
+        "barrier_wall_p95_ms": 466.868954
+      },
+      "mode": "moving",
+      "ingest_wall_ms_p95": 0.180167,
+      "metric": {
+        "fused": 98,
+        "scene_status": {
+          "0": 98
+        },
+        "corridor_status": {
+          "1": 98
+        },
+        "bins": {
+          "2-5": {
+            "gt": 17,
+            "metric": 17,
+            "coverage": 1.0,
+            "distance_p95_m": 0.27427043296267506,
+            "normalized_p95": 0.7836298084647859
+          },
+          "5-12": {
+            "gt": 144,
+            "metric": 144,
+            "coverage": 1.0,
+            "distance_p95_m": 0.20011370810994045,
+            "normalized_p95": 0.571753451742687
+          },
+          "12-25": {
+            "gt": 98,
+            "metric": 98,
+            "coverage": 1.0,
+            "distance_p95_m": 0.073871347559896,
+            "normalized_p95": 0.09525065794169109
+          }
+        },
+        "velocity": {
+          "eligible": 253,
+          "metric": 253,
+          "coverage": 1.0,
+          "world_p95_mps": 0.3308444541210363,
+          "relative_p95_mps": 0.328145098682456
+        }
+      },
+      "unavailable_track_reasons": {
+        "4": 1
+      },
+      "native_actual_ev": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 1100,
+        "settlements": 1100
+      }
+    }
+  },
+  "replay_checks": {
+    "misaligned": 3,
+    "unassociated": 3,
+    "missing": 3,
+    "observed_empty": 3,
+    "deterministic_rows": 110
+  },
+  "model_sha256": "b865ac0f2597afd6fcb9e887ed7738e98e7690ecb4d5cebf42724a3e6b384884",
+  "earlier_plane_attempt": {
+    "raw_path": "build/m11-metric-world/plane-01",
+    "scope": "First-hit raycast only. Incomplete independent road-surface evidence.",
+    "source_assets": {
+      "trial/metric-config.json": {
+        "bytes": 3290,
+        "sha256": "38b78fe344302180ec74c09048da8497d881f0e2f7419f1c119ddbdba088790c"
+      },
+      "trial/metric-pairs.jsonl": {
+        "bytes": 42083,
+        "sha256": "a43b177788d4a4b778176804421762a9d37d1a47696998339f065ccc5609279c"
+      },
+      "trial/metric-gt.jsonl": {
+        "bytes": 40127,
+        "sha256": "59a4df329eee45058e118edf9c44a57f19f93b19a1ba35562eebfca41878f9e0"
+      },
+      "trial/localization-sensors.jsonl": {
+        "bytes": 471145,
+        "sha256": "80b10bfb1a10d5c808f2a5dd9ac21175d82f7ef292c71bb031086cd918eb8536"
+      },
+      "trial/trace.jsonl.gz": {
+        "bytes": 35014550,
+        "sha256": "f35a15c0a1b4de5f0fb57e55a8b276d9c67caeaeedb90fab7adc58386df342fb"
+      },
+      "trial/result.json": {
+        "bytes": 28986,
+        "sha256": "5a377c5a976179f6e152d4b4a6bf9f97efcdd509bf2b9529d14ac21086401256"
+      },
+      "server-trial.json": {
+        "bytes": 9203,
+        "sha256": "ae110c7e6ffdfaac13e6136687dbe9685c1afc1239837953600139724c4f5253"
+      }
+    }
+  }
+}

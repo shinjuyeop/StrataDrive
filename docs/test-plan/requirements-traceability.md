@@ -101,7 +101,14 @@ Reference의 TC 판정은 변경하지 않는다.
 `IF-HOST-SENSOR`의 GNSS/IMU/wheel 원천 결합, `TC-CTRL-001`의 추정 pose→Controller→
 Actual/물리 경로, `TC-SAFE-002`의 입력 무효→보호 latch, `TC-PERF-002`의 기능 profile
 주기를 연결한다. 해당 결과는 제한된 simulation-time 프로파일에 귀속한다.
-`SYS-AI-001`의 metric world model, learned trajectory와 fallback 전체는 M11 후속이다.
+`SYS-AI-001`의 learned trajectory와 fallback을 포함한 전체 수용은 M11 후속이다.
+
+## M11-2 Metric World Model의 선행 근거
+
+[2K RGB·Depth·촬영 pose 검증](evidence/m11_metric_world_v1/README.md)은
+`IF-HOST-SENSOR`, `IF-CENTRAL-PERCEPTION`과 `TC-PERF-002`의 simulation-time
+원천 정합·age·장면 만료를 연결한다. 등록 거리 구간과 정지·이동 test, 통로 미지원·실제
+Depth 장애물 replay를 수용했다. `TC-AI-001` 전체의 실행 상태는 **NOT RUN**이다.
 
 ## M10 Host 인지의 부분 추적성
 

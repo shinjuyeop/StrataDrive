@@ -18,6 +18,11 @@ add_library(localization STATIC central/vehicle_state/localization.cpp)
 target_include_directories(localization PUBLIC central/vehicle_state)
 stratadrive_quality(localization)
 
+add_library(metric_world_model STATIC central/world_model/metric_world_model.cpp)
+target_include_directories(metric_world_model PUBLIC central/world_model)
+target_link_libraries(metric_world_model PUBLIC localization perception_2k_receiver)
+stratadrive_quality(metric_world_model)
+
 add_library(speed_pi STATIC central/longitudinal/speed_pi.cpp)
 add_library(pure_pursuit STATIC central/lateral/pure_pursuit.cpp)
 target_include_directories(pure_pursuit PUBLIC central/lateral)

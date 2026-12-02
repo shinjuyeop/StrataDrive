@@ -1,0 +1,406 @@
+#include "metric_world_model.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <stdexcept>
+
+namespace stratadrive::central {
+namespace {
+constexpr double minimum_range=2, maximum_range=25, corridor_half_width=1.25;
+constexpr unsigned longitudinal_cells=23, lateral_cells=5;
+constexpr std::uint64_t maximum_observation_gap=150000000;
+
+bool same_pair(const MetricPairIdentity& a,const MetricPairIdentity& b) noexcept {
+    return a.episode==b.episode && a.ego==b.ego && a.rgb_sensor==b.rgb_sensor && a.depth_sensor==b.depth_sensor;
+}
+MetricPoint rotate(MetricPoint p,double yaw) noexcept {
+    const auto c=std::cos(yaw),s=std::sin(yaw);
+    return {c*p.x-s*p.y,s*p.x+c*p.y};
+}
+MetricPoint world_point(CameraPoint p,const LocalizationSnapshot& pose) noexcept {
+    auto result=rotate({p.x,p.y},pose.state[2]);
+    return {pose.state[0]+result.x,pose.state[1]+result.y};
+}
+MetricPoint relative_velocity(MetricPoint world,const LocalizationSnapshot& pose) noexcept {
+    const auto velocity=rotate(world,-pose.state[2]);
+    return {velocity.x-pose.state[3],velocity.y};
+}
+double pose_sigma(const LocalizationSnapshot& pose) noexcept {
+    return std::sqrt(std::max(0.,pose.covariance[0][0]+pose.covariance[1][1]));
+}
+CameraPoint pixel_hit(const MetricCalibration& calibration,const DepthObservation& depth,CameraPixel pixel) noexcept {
+    const auto u=static_cast<std::size_t>(pixel.u),v=static_cast<std::size_t>(pixel.v);
+    const double axial=carla_axial_depth_m(depth.bgra+(v*depth.width+u)*4);
+    return deproject_axial(calibration,{double(u)+.5,double(v)+.5},axial);
+}
+bool in_image(const DepthObservation& depth,CameraPixel pixel) noexcept {
+    return pixel.u>=0 && pixel.v>=0 && pixel.u<depth.width && pixel.v<depth.height;
+}
+bool in_box(const ImageDetection& box,CameraPixel pixel) noexcept {
+    return pixel.u>=box.x1 && pixel.u<box.x2 && pixel.v>=box.y1 && pixel.v<box.y2;
+}
+
+struct Surface {
+    CameraPoint ego;
+    double range=0,spread=0;
+};
+
+std::optional<Surface> measure(const MetricCalibration& calibration,const DepthObservation& depth,
+                               const ImageDetection& box,bool& outside) {
+    struct Candidate { double axial; CameraPixel pixel; };
+    std::array<Candidate,81> samples{};
+    std::size_t count=0,far=0,total=0;
+    double prior_row=-1;
+    for(unsigned row=0;row<9;++row) {
+        const auto v=std::floor(box.y1+(box.y2-box.y1)*(.40+((row+.5)/9)*.35));
+        if(v==prior_row)continue;
+        prior_row=v;
+        double prior_column=-1;
+        for(unsigned column=0;column<9;++column) {
+            const auto u=std::floor(box.x1+(box.x2-box.x1)*(.35+((column+.5)/9)*.30));
+            if(u==prior_column)continue;
+            prior_column=u;
+            ++total;
+            const auto index=static_cast<std::size_t>(v)*depth.width+static_cast<std::size_t>(u);
+            const auto axial=carla_axial_depth_m(depth.bgra+index*4);
+            const CameraPixel pixel{u+.5,v+.5};
+            const auto hit=deproject_axial(calibration,pixel,axial);
+            const auto range=std::hypot(hit.x-calibration.mount.x,hit.y-calibration.mount.y);
+            if(axial>0 && axial<999.9 && range>=minimum_range && range<=maximum_range)
+                samples[count++]={axial,pixel};
+            else if(axial>0 && axial<999.9 && range>maximum_range)++far;
+        }
+    }
+    std::sort(samples.begin(),samples.begin()+static_cast<std::ptrdiff_t>(count),
+        [](const auto& a,const auto& b){return a.axial<b.axial;});
+    for(std::size_t begin=0;begin<count;) {
+        auto end=begin+1;
+        while(end<count && samples[end].axial-samples[end-1].axial<=.25+.01*samples[end-1].axial)++end;
+        if(end-begin>=20) {
+            std::array<double,81> u{},v{},deviation{};
+            const auto middle=begin+(end-begin)/2;
+            const auto axial=samples[middle].axial;
+            for(auto i=begin;i<end;++i) {
+                u[i]=samples[i].pixel.u;v[i]=samples[i].pixel.v;
+                deviation[i]=std::abs(samples[i].axial-axial);
+            }
+            std::nth_element(u.begin()+begin,u.begin()+middle,u.begin()+end);
+            std::nth_element(v.begin()+begin,v.begin()+middle,v.begin()+end);
+            std::nth_element(deviation.begin()+begin,deviation.begin()+middle,deviation.begin()+end);
+            const auto point=deproject_axial(calibration,{u[middle],v[middle]},axial);
+            return Surface{point,std::hypot(point.x-calibration.mount.x,point.y-calibration.mount.y),1.4826*deviation[middle]};
+        }
+        begin=end;
+    }
+    outside=total>=20 && 4*far>=3*total;
+    return std::nullopt;
+}
+
+void extents(MetricTrack& track) noexcept {
+    switch(track.class_id) {
+    case 0:track.half_length_m=.45;track.half_width_m=.45;track.unknown_speed_bound_mps=3;break;
+    case 1:case 3:track.half_length_m=1.2;track.half_width_m=.55;track.unknown_speed_bound_mps=6;break;
+    case 5:case 7:track.half_length_m=6.5;track.half_width_m=1.4;track.unknown_speed_bound_mps=8;break;
+    default:track.half_length_m=2.7;track.half_width_m=1.2;track.unknown_speed_bound_mps=8;
+    }
+}
+
+MetricCorridor observe_corridor(const MetricCalibration& calibration,const DepthObservation& depth,
+                               const MetricScene& scene) {
+    MetricCorridor result;
+    result.near_blind_m=calibration.mount.x+minimum_range;
+    result.clear_to_m=result.near_blind_m;
+    result.far_limit_m=calibration.mount.x+maximum_range;
+    result.half_width_m=corridor_half_width;
+    result.total_ground_cells=longitudinal_cells*lateral_cells;
+    // Pre-declared road samples support only the flat, ego-aligned corridor.
+    std::array<unsigned,longitudinal_cells> supported{},obstacle{},linked{};
+    for(unsigned i=0;i<longitudinal_cells;++i) {
+        const double x=result.near_blind_m+i+.5;
+        for(unsigned j=0;j<lateral_cells;++j) {
+            const double y=.575*(double(j)-2);
+            const auto pixel=project_to_image(calibration,{x,y,calibration.ground_z_m});
+            if(!pixel || !in_image(depth,*pixel))continue;
+            const auto hit=pixel_hit(calibration,depth,*pixel);
+            if(std::abs(hit.z-calibration.ground_z_m)<=.15 && std::abs(hit.x-x)<=.35+.025*x)++supported[i];
+        }
+    }
+    // Observed raised surfaces use depth alone. The detector can associate
+    // support but cannot create a clear cell or suppress a nearer return.
+    for(unsigned v=256;v+8<depth.height;v+=16) {
+        for(unsigned u=8;u+8<depth.width;u+=16) {
+            const CameraPixel pixel{double(u),double(v)};
+            const auto hit=pixel_hit(calibration,depth,pixel);
+            const double forward=hit.x-result.near_blind_m;
+            const double height=hit.z-calibration.ground_z_m;
+            if(forward<0 || forward>=longitudinal_cells || std::abs(hit.y)>corridor_half_width ||
+               height<.20 || height>2.75)continue;
+            const auto cell=static_cast<std::size_t>(forward);
+            ++obstacle[cell];
+            for(std::size_t i=0;i<scene.count;++i) {
+                const auto& track=scene.tracks[i];
+                if(track.status!=TrackStatus::Unavailable && in_box(track.image_box,pixel) &&
+                   std::abs(hit.x-track.surface_ego_m.x)<=track.half_length_m+2*track.sigma_position_m.x) {
+                    ++linked[cell];
+                    break;
+                }
+            }
+        }
+    }
+    result.supported_ground_cells=std::accumulate(supported.begin(),supported.end(),0U);
+    bool gap=false;
+    for(unsigned i=0;i<longitudinal_cells;++i) {
+        if(obstacle[i]>=3) {
+            result.first_obstacle_m=result.near_blind_m+i;
+            result.status=obstacle[i]-linked[i]>=3?CorridorStatus::UnassociatedObject:
+                gap?CorridorStatus::InsufficientSupport:CorridorStatus::DetectedObject;
+            return result;
+        }
+        if(supported[i]>=4 && !gap)result.clear_to_m=result.near_blind_m+i+1;
+        else gap=true;
+    }
+    result.status=gap?CorridorStatus::InsufficientSupport:CorridorStatus::ClearObserved;
+    return result;
+}
+} // namespace
+
+double carla_axial_depth_m(const std::uint8_t* bgra) noexcept {
+    const unsigned code=unsigned(bgra[2])+256U*bgra[1]+65536U*bgra[0];
+    return 1000.*code/16777215.;
+}
+
+CameraPoint deproject_axial(const MetricCalibration& c,CameraPixel p,double depth) noexcept {
+    const auto up=depth*(c.cy-p.v)/c.fy;
+    const auto cosine=std::cos(c.pitch_rad),sine=std::sin(c.pitch_rad);
+    return {c.mount.x+cosine*depth-sine*up,c.mount.y+depth*(c.cx-p.u)/c.fx,
+            c.mount.z+sine*depth+cosine*up};
+}
+
+std::optional<CameraPixel> project_to_image(const MetricCalibration& c,CameraPoint p) noexcept {
+    const double x=p.x-c.mount.x,y=p.y-c.mount.y,z=p.z-c.mount.z;
+    const double cosine=std::cos(c.pitch_rad),sine=std::sin(c.pitch_rad);
+    const double forward=cosine*x+sine*z;
+    if(!std::isfinite(forward) || forward<=0)return std::nullopt;
+    return CameraPixel{c.cx-c.fx*y/forward,c.cy-c.fy*(-sine*x+cosine*z)/forward};
+}
+
+MetricWorldModel::MetricWorldModel(MetricCalibration calibration):calibration_(calibration) {
+    const MetricCalibration registered;
+    const auto values=[](const MetricCalibration& c) {
+        return std::array<double,9>{c.fx,c.fy,c.cx,c.cy,c.mount.x,c.mount.y,c.mount.z,c.pitch_rad,c.ground_z_m};
+    };
+    if(calibration_.revision!=registered.revision || values(calibration_)!=values(registered))
+        throw std::invalid_argument("unregistered metric calibration");
+}
+
+bool MetricWorldModel::start_session(Native2kSession session,MetricPairIdentity pair) noexcept {
+    if(!pair.episode || !pair.ego || !pair.rgb_sensor || !pair.depth_sensor ||
+       pair.rgb_sensor==pair.depth_sensor || !perception_.start_session(session))return false;
+    pair_=pair;
+    scene_={};
+    histories_={};
+    return true;
+}
+
+void MetricWorldModel::reject(Native2kNow now,MetricReason reason) {
+    perception_.unavailable(now);
+    histories_={};
+    scene_={};
+    scene_.reason=reason;
+}
+
+void MetricWorldModel::missing(Native2kNow now) { reject(now,MetricReason::MissingDepth); }
+
+bool MetricWorldModel::ingest(const Native2kFrame& rgb,MetricPairIdentity rgb_pair,
+                               const DepthObservation& depth,Native2kNow now,const Localization& loc) {
+    if(!same_pair(pair_,rgb_pair) || !same_pair(pair_,depth.pair) ||
+       depth.stamp.epoch!=rgb.epoch || depth.stamp.clock!=rgb.source_clock ||
+       depth.revision!=calibration_.revision || rgb.calibration_revision!=calibration_.revision) {
+        reject(now,MetricReason::PairIdentity);return false;
+    }
+    if(depth.stamp.frame!=rgb.frame || depth.stamp.source_ns!=rgb.source_ns ||
+       depth.received_wall_ns<perception_.session().wall_enable_ns || depth.received_wall_ns>now.wall_ns) {
+        reject(now,MetricReason::BadTime);return false;
+    }
+    if(!depth.bgra || depth.width!=kNative2kWidth || depth.height!=kNative2kHeight ||
+       depth.bytes!=std::size_t(kNative2kWidth)*kNative2kHeight*4) {
+        reject(now,MetricReason::DepthLayout);return false;
+    }
+    if(!perception_.receive(rgb,now)) {reject(now,MetricReason::Perception);return false;}
+    const auto* capture=loc.at_frame(rgb.frame,rgb.source_ns);
+    if(!capture || capture->stamp.epoch!=rgb.epoch || capture->stamp.clock!=rgb.source_clock) {
+        reject(now,MetricReason::CapturePose);return false;
+    }
+    fuse(depth,*capture);
+    scene_.rgb_received_wall_ns=rgb.received_wall_ns;
+    scene_.admitted_ns=now.source_ns;
+    return true;
+}
+
+void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnapshot& pose) {
+    const auto previous=scene_;
+    const auto old_histories=histories_;
+    histories_={};
+    scene_={};
+    scene_.pair=pair_;
+    scene_.capture=pose.stamp;
+    scene_.revision=calibration_.revision;
+    scene_.depth_received_wall_ns=depth.received_wall_ns;
+    scene_.expires_ns=pose.stamp.source_ns+kFunctionalSceneLifetimeNs;
+    scene_.status=MetricStatus::Observed;
+    scene_.reason=MetricReason::None;
+    const auto& tracks=perception_.tracks();
+    scene_.detector_empty=tracks.count==0;
+    for(std::size_t i=0;i<tracks.count;++i) {
+        const auto& image_track=tracks.tracks[i];
+        const auto& observation=image_track.history[image_track.count-1];
+        auto& track=scene_.tracks[scene_.count++];
+        track.track_id=image_track.id;
+        track.frame=observation.frame;
+        track.source_ns=observation.source_ns;
+        track.expires_ns=scene_.expires_ns;
+        track.class_id=observation.detection.class_id;
+        track.confidence=observation.detection.score;
+        track.image_box=observation.detection;
+        extents(track);
+        bool outside=false;
+        const auto surface=measure(calibration_,depth,track.image_box,outside);
+        if(!surface) {
+            track.reason=outside?TrackReason::OutsideRange:TrackReason::DepthUnsupported;
+            if(!outside) {
+                scene_.status=MetricStatus::Incomplete;
+                scene_.reason=MetricReason::MissingDepth;
+            }
+            continue;
+        }
+        track.range_m=surface->range;
+        track.surface_ego_m={surface->ego.x,surface->ego.y};
+        track.surface_world_m=world_point(surface->ego,pose);
+        const auto sigma=.06+.005*surface->range+surface->spread+pose_sigma(pose);
+        const auto yaw_offset=std::hypot(surface->ego.x,surface->ego.y);
+        track.sigma_position_m={sigma,sigma+yaw_offset*std::sqrt(std::max(0.,pose.covariance[2][2]))};
+        auto& history=histories_[i];
+        const auto old=std::find_if(old_histories.begin(),old_histories.end(),
+            [&](const auto& h){return h.id==track.track_id && h.size>0;});
+        if(old!=old_histories.end()) {
+            const auto& recent=old->samples[old->size-1];
+            const auto gap=track.source_ns-recent.ns;
+            if(gap<=maximum_observation_gap) {
+                const auto distance=std::hypot(recent.point.x-track.surface_world_m.x,
+                                               recent.point.y-track.surface_world_m.y);
+                if(distance>.50+track.unknown_speed_bound_mps*double(gap)*1e-9) {
+                    track.reason=TrackReason::GeometryDiscontinuity;
+                    scene_.status=MetricStatus::Incomplete;
+                    scene_.reason=MetricReason::MissingDepth;
+                    continue;
+                }
+                history=*old;
+            }
+        }
+        update_motion(track,pose,history);
+    }
+    for(std::size_t i=0;i<previous.count && scene_.count<scene_.tracks.size();++i) {
+        auto lost=previous.tracks[i];
+        if(lost.expires_ns<=pose.stamp.source_ns)continue;
+        const auto end=scene_.tracks.begin()+static_cast<std::ptrdiff_t>(tracks.count);
+        if(std::any_of(scene_.tracks.begin(),end,[&](const auto& t){return t.track_id==lost.track_id;}))continue;
+        lost.status=TrackStatus::Unavailable;
+        lost.reason=TrackReason::Lost;
+        scene_.tracks[scene_.count++]=lost;
+    }
+    scene_.corridor=observe_corridor(calibration_,depth,scene_);
+    if(scene_.corridor.status==CorridorStatus::UnassociatedObject ||
+       scene_.corridor.status==CorridorStatus::InsufficientSupport) {
+        scene_.status=MetricStatus::Incomplete;
+        scene_.reason=scene_.corridor.status==CorridorStatus::UnassociatedObject?
+            MetricReason::UnassociatedObstacle:MetricReason::CorridorSupport;
+    }
+}
+
+void MetricWorldModel::update_motion(MetricTrack& track,const LocalizationSnapshot& pose,History& history) {
+    history.id=track.track_id;
+    if(history.size==history.samples.size()) {
+        std::move(history.samples.begin()+1,history.samples.end(),history.samples.begin());
+        --history.size;
+    }
+    history.samples[history.size++]={track.source_ns,track.surface_world_m};
+    const auto n=history.size;
+    track.observations=n;
+    track.status=TrackStatus::PositionOnly;
+    track.reason=TrackReason::NeedObservations;
+    if(n<3)return;
+
+    const auto origin=history.samples[0].ns;
+    double t_mean=0;
+    MetricPoint mean{};
+    for(unsigned i=0;i<n;++i) {
+        const auto& sample=history.samples[i];
+        t_mean+=double(sample.ns-origin)*1e-9/n;
+        mean.x+=sample.point.x/n;mean.y+=sample.point.y/n;
+    }
+    double variance=0;
+    MetricPoint cross{};
+    for(unsigned i=0;i<n;++i) {
+        const auto& sample=history.samples[i];
+        const double delta=double(sample.ns-origin)*1e-9-t_mean;
+        variance+=delta*delta;
+        cross.x+=delta*(sample.point.x-mean.x);cross.y+=delta*(sample.point.y-mean.y);
+    }
+    if(variance<.015)return;
+    const MetricPoint velocity{cross.x/variance,cross.y/variance};
+    if(!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || std::hypot(velocity.x,velocity.y)>30)return;
+    MetricPoint residual{};
+    for(unsigned i=0;i<n;++i) {
+        const auto& sample=history.samples[i];
+        const double delta=double(sample.ns-origin)*1e-9-t_mean;
+        const double x=sample.point.x-mean.x-velocity.x*delta,y=sample.point.y-mean.y-velocity.y*delta;
+        residual.x+=x*x;residual.y+=y*y;
+    }
+    track.velocity_world_mps=velocity;
+    track.velocity_relative_mps=relative_velocity(velocity,pose);
+    track.sigma_velocity_mps={.1+std::sqrt(residual.x/((n-2)*variance)),.1+std::sqrt(residual.y/((n-2)*variance))};
+    track.status=TrackStatus::PositionVelocity;
+    track.reason=TrackReason::None;
+}
+
+MetricScene MetricWorldModel::snapshot(std::uint64_t now) const noexcept {
+    if(scene_.status==MetricStatus::Unavailable)return scene_;
+    auto view=scene_;
+    if(now<scene_.admitted_ns || now>=scene_.expires_ns) {
+        view.status=MetricStatus::Unavailable;
+        view.reason=now<scene_.admitted_ns?MetricReason::BadTime:MetricReason::Expired;
+        view.corridor={};
+        view.count=0;
+        return view;
+    }
+    const auto end=std::remove_if(view.tracks.begin(),view.tracks.begin()+static_cast<std::ptrdiff_t>(view.count),
+        [now](const auto& track){return now>=track.expires_ns;});
+    view.count=static_cast<std::size_t>(end-view.tracks.begin());
+    return view;
+}
+
+std::optional<MetricRelativeTrack> MetricWorldModel::relative(const MetricScene& scene,const MetricTrack& track,
+        const LocalizationSnapshot& pose,std::uint64_t now,bool predict) const noexcept {
+    if(scene.status==MetricStatus::Unavailable || scene.admitted_ns>now || now>=scene.expires_ns ||
+       track.status==TrackStatus::Unavailable || track.frame>scene.capture.frame ||
+       track.source_ns>scene.capture.source_ns || now>=track.expires_ns ||
+       !pose.valid_at(now) || pose.stamp.epoch!=scene.capture.epoch || pose.stamp.clock!=scene.capture.clock)
+        return std::nullopt;
+    const bool moving=track.status==TrackStatus::PositionVelocity;
+    const bool predicted=moving && predict && now>track.source_ns;
+    const double dt=predicted?double(now-track.source_ns)*1e-9:0;
+    const auto world=track.surface_world_m;
+    const auto velocity=track.velocity_world_mps;
+    const auto relative=rotate({world.x+dt*velocity.x-pose.state[0],
+        world.y+dt*velocity.y-pose.state[1]},-pose.state[2]);
+    const auto pose_uncertainty=pose_sigma(pose);
+    const auto heading_uncertainty=std::hypot(relative.x,relative.y)*std::sqrt(std::max(0.,pose.covariance[2][2]));
+    auto sigma=track.sigma_position_m;
+    sigma.x+=pose_uncertainty+heading_uncertainty+dt*track.sigma_velocity_mps.x;
+    sigma.y+=pose_uncertainty+heading_uncertainty+dt*track.sigma_velocity_mps.y;
+    return MetricRelativeTrack{relative,
+        moving?std::optional<MetricPoint>{relative_velocity(velocity,pose)}:std::nullopt,
+        sigma,track.source_ns,track.expires_ns,predicted};
+}
+} // namespace stratadrive::central

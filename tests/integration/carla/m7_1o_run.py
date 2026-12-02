@@ -74,8 +74,11 @@ def main():
     p.add_argument('--supervised-speed',help='opt-in state supervisor/governor, fixed road load minimum:maximum in N')
     p.add_argument('--supervised-recovery',action='store_true')
     from m11_localization import profile_args, configure
+    from m11_metric_camera import metric_args, metric_config
     profile_args(p)
+    metric_args(p)
     a = p.parse_args()
+    metric = metric_config(a)
     if a.supervised_recovery and not (a.supervised_speed and a.speed_terminal=='none' and a.native_fault=='none' and a.ticks==6000):p.error('supervised recovery requires supervised speed, no terminal override and 6000 ticks')
     if a.supervised_speed:
         try:
@@ -219,11 +222,18 @@ def main():
         for path in (a.native_actual, Path(__file__).with_name("m7_1q_probe.py"),Path(__file__).with_name("m7_wall_carla_probe.py"),
                      Path(__file__).with_name("audit_m7_1r_work.py"), Path(__file__).with_name("audit_m7_1q_native.py"),
                      Path(__file__).with_name("m7_1p_bridge.py"), Path(__file__).with_name("m7_1k_server_probe.py"),
-                     Path(__file__).with_name("m7_sensor_capture.py"),Path(__file__).with_name("m8_route_contract.py"),Path(__file__).with_name("m8_reference_feasibility.py"),Path(__file__).with_name("m8_stop_wire.py"), Path(__file__).with_name("m11_localization.py")):
+                     Path(__file__).with_name("m7_sensor_capture.py"),Path(__file__).with_name("m8_route_contract.py"),Path(__file__).with_name("m8_reference_feasibility.py"),Path(__file__).with_name("m8_stop_wire.py"), Path(__file__).with_name("m11_localization.py"),Path(__file__).with_name("m11_metric_camera.py")):
             dest = snapshot/path.name
             shutil.copy2(path, dest)
             report["executed_artifact_sha256"][str(dest)] = sha(dest)
             report["native_source_snapshots"][str(path)] = str(dest)
+        if metric:
+            profile = Path(a.metric_camera[0]).resolve(strict=True)
+            destination = snapshot/profile.name
+            shutil.copy2(profile,destination)
+            report["executed_artifact_sha256"][str(destination)] = sha(destination)
+            a.metric_camera = [str(destination), a.metric_camera[1],
+                               *[str(Path(asset).resolve(strict=True)) for asset in a.metric_camera[2:]]]
         if a.m10_functional_camera:
             profile, model, manifest = (path.resolve(strict=True) for path in a.m10_functional_camera)
             camera_source = Path(__file__).with_name("m10_simulation_camera.py")
@@ -383,6 +393,7 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
                 cmd += ["--solver-work"]
             if a.compact_work:
                 cmd += ["--compact-work"]
+        if metric:cmd += ["--metric-camera",*a.metric_camera]
         if a.m10_functional_camera:cmd += ["--m10-functional-camera", *map(str, a.m10_functional_camera)]
         if a.simulation_continuous:cmd += ["--simulation-continuous"]
         if a.speed_loop:cmd += ["--speed-loop"]

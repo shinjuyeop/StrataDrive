@@ -20,6 +20,10 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 추정한 pose를 사용해 직선·곡선 폐루프 주행과 센서 상실 시 보호 정차를 검증했다.
 [결과와 원본](docs/test-plan/evidence/m11_localization_v1/README.md) · [M11 설계](docs/architecture/m11-planning.md)
 
+**M11-2 CLOSED — Metric World Model Functional Integration.** 실제 2K RGB·Depth와
+촬영 pose를 사용해 metric 객체 거리·속도와 독립 전방 통로를 검증했다.
+[정량 결과와 그림](docs/test-plan/evidence/m11_metric_world_v1/README.md) · [Planner 입력 계약](docs/interfaces/metric-world-model.md)
+
 ## 아키텍처
 
 아래 그림은 공통 ECU 책임과 CARLA 연동의 논리적 데이터 경로다.
