@@ -1,0 +1,14 @@
+{
+  "schema": "m11-learned-collection-v1",
+  "baseline": "df08b609",
+  "splits": {
+    "train": {"map": "Town04_Opt", "straight": [41, 140], "curve": [45, 374], "seed_start": 11001, "counts": [10, 10, 9, 10, 9]},
+    "validation": {"map": "Town05_Opt", "straight": [38, 223], "curve": [19, 8], "seed_start": 22001, "counts": [2, 2, 2, 8, 2]},
+    "evaluation": {"map": "Town06_Opt", "straight": [54, 8], "curve": [33, 20], "seed_start": 33001, "counts": [2, 2, 2, 8, 2]}
+  },
+  "cases": ["f01", "f02", "f03-car", "f03-pedestrian", "f04"],
+  "route_spacing_m": 0.5,
+  "route_points": 91,
+  "minimum_episodes": [48, 12, 12],
+  "minimum_risk_labels_per_class": 100
+}

@@ -5,6 +5,7 @@ Caller supplies existing engine/source/venv/fixture; no downloads or builds.
 Owner credential exists only in child environments, never in argv or evidence.
 """
 import argparse
+import fcntl
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -24,7 +25,28 @@ class LoadingAbort(Exception):
     pass
 
 
-def main():
+class CollectionServer:
+    """Private owner for sequential, independently reset collection worlds."""
+    def __init__(self, startup_lock):
+        self.startup_lock = startup_lock
+        self.process = self.recipe = self.environment = self.runtime = self.episode = None
+
+    def close(self):
+        process = self.process
+        self.process = self.recipe = self.runtime = self.environment = self.episode = None
+        if process is None:
+            return None
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGINT)
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=10)
+        return process.returncode
+
+
+def main(arguments=None, collection_server=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--engine", type=Path, required=True)
     p.add_argument("--source", type=Path, required=True)
@@ -49,7 +71,7 @@ def main():
     p.add_argument("--scenario", type=Path)
     p.add_argument("--route-profile", type=Path)
     p.add_argument("--propulsion-aware", action="store_true")
-    p.add_argument("--route-startup-seconds","--startup-seconds",dest="route_startup_seconds",type=int,choices=(180,600),default=180)
+    p.add_argument("--route-startup-seconds","--startup-seconds",dest="route_startup_seconds",type=int,choices=(180,600,1200),default=180)
     p.add_argument("--cameras", action="store_true")
     p.add_argument("--m10-functional-camera", nargs=3, type=Path, metavar=("PROFILE", "MODEL", "MANIFEST"))
     p.add_argument("--record-video", action="store_true", help="save960x540 chase RGB frames for the fixed STOP30 nominal camera profile")
@@ -77,7 +99,7 @@ def main():
     from m11_metric_camera import metric_args, metric_config
     profile_args(p)
     metric_args(p)
-    a = p.parse_args()
+    a = p.parse_args(arguments)
     metric = metric_config(a)
     if a.supervised_recovery and not (a.supervised_speed and a.speed_terminal=='none' and a.native_fault=='none' and a.ticks==6000):p.error('supervised recovery requires supervised speed, no terminal override and 6000 ticks')
     if a.supervised_speed:
@@ -93,7 +115,7 @@ def main():
         p.error("video recording requires functional nominal native cameras")
     if a.speed_terminal!="none" and not (a.speed_loop and a.native_fault=="none"):p.error("speed terminal requires speed loop without another injected fault")
     from m8_route_contract import load_route
-    route_definition=load_route(a.route_profile) if a.route_profile else None
+    route_definition=load_route(a.route_profile,collection=a.classical_collection) if a.route_profile else None
     localization, route_definition = configure(a, route_definition)
     if a.diagnostic_fault is not None and not (route_definition and route_definition['schema']=='m8-normal-stop30-v1' and a.native_fault=='none' and a.speed_terminal=='none' and not a.wall_native):p.error('diagnostics require the frozen simulation STOP30 profile')
     if (a.record_video or a.live_view) and (not route_definition or route_definition['schema']!='m8-normal-stop30-v1'):
@@ -107,6 +129,7 @@ def main():
     if a.route_profile and not (a.simulation_continuous and not a.speed_loop and not a.scenario and a.ticks==route_definition["ticks"] and a.native_fault in ("none","snapshot","work-missing","pose-stale")):
         p.error("route requires its frozen tick count and simulation profile")
     if a.route_startup_seconds!=180 and not (a.route_profile or a.speed_loop):p.error("extended startup requires a route or speed simulation profile")
+    if a.route_startup_seconds==1200 and not a.classical_collection:p.error("1200s startup is limited to registered collection")
     if a.native_fault=="pose-stale" and not a.route_profile:p.error("pose fault requires route")
     if a.speed_loop and not (a.simulation_continuous and not a.scenario and a.ticks==(900 if a.m10_functional_camera else 6000 if a.supervised_recovery else 4000) and a.native_fault in ("none","snapshot","work-missing")):
         p.error("speed loop requires 4000-tick functional simulation profile without fixed requests")
@@ -144,16 +167,34 @@ def main():
     if a.native_actual and (a.zero or a.response_fixture or a.native_wheel_bridge or a.flag_check or a.vehicle_substeps != 320):
         p.error("native Actual requires exclusive vehicle320 profile")
     root = Path(__file__).resolve().parents[3]
+    map_name = route_definition["map"] if route_definition else "Town03_Opt"
+    walker = a.classical and a.metric_camera[1] == "f03-pedestrian"
+    recipe = (a.engine,a.source,a.rpc_port,map_name,bool(walker),a.vehicle_substeps)
+    previous_episode = None
+    if collection_server:
+        if not a.classical_collection or a.wall_native or a.learned_shadow:
+            p.error('owned world reuse is limited to registered Classical collection')
+        if collection_server.process:
+            if collection_server.recipe != recipe or collection_server.process.poll() is not None:
+                if collection_server.close()!=130:
+                    raise RuntimeError("owned collection server exit")
+            else:
+                previous_episode = collection_server.episode
     # Refuse another process's ports before any server mutation.
-    guards = []
-    try:
-        for port in (2200, 2201, 2202):
-            sock = socket.socket()
-            guards.append(sock)
-            sock.bind(("127.0.0.1", port))
-    finally:
-        for sock in guards:
-            sock.close()
+    if previous_episode is None:
+        guards = []
+        try:
+            for port in range(a.rpc_port,a.rpc_port+3):
+                sock = socket.socket()
+                guards.append(sock)
+                # A previous owned server may leave TCP TIME_WAIT behind.
+                # A live listener still makes this bind fail.
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("127.0.0.1", port))
+                sock.listen(1)
+        finally:
+            for sock in guards:
+                sock.close()
     if a.output.exists():
         raise FileExistsError(a.output)
     a.runtime.mkdir(parents=True, exist_ok=False)
@@ -161,19 +202,21 @@ def main():
     settings = a.runtime/"CarlaSettings.ini"
     settings.write_text("[CARLA/Server]\nDisableRendering=True\n")
     argv = [str(a.engine/"Engine/Binaries/Linux/UE4Editor"),
-            str(a.source/"Unreal/CarlaUE4/CarlaUE4.uproject"), "/Game/Carla/Maps/"+(route_definition["map"] if route_definition else "Town03_Opt"),
+            str(a.source/"Unreal/CarlaUE4/CarlaUE4.uproject"), "/Game/Carla/Maps/"+map_name,
             "-game", "-FixedSeed", "-RenderOffScreen", "-nosound", "-unattended", "-nosplash", "-carla-server",
             "-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False",
             "-ini:Engine:[CrashReportClient]:bAgreeToCrashUpload=False,[CrashReportClient]:bImplicitSend=False",
-            "-carla-rpc-port=2200", "-quality-level=Low", "-carla-settings="+str(settings),
+            f"-carla-rpc-port={a.rpc_port}", "-quality-level=Low", "-carla-settings="+str(settings),
             "-StrataM7NativeProbe" if a.native_actual else ("-StrataM7ZeroProbe" if a.zero else "-StrataM7V1Probe")]
+    if a.classical_collection or a.learned_shadow:
+        argv.append("-abslog="+str(a.runtime/"unreal.log"))
     if a.vehicle_substeps and not a.zero:
         argv.append(f"-StrataM7V1Substeps{a.vehicle_substeps}")
     if a.cameras:
         argv.append("-StrataM7SensorFrame5")
     if a.solver_work:
         argv.append("-StrataM7SolverWork")
-    if a.classical and a.metric_camera[1] == "f03-pedestrian":
+    if walker:
         argv.append("-StrataM11WalkerFixture")
     if a.compact_work:
         argv.append("-StrataM7CompactWork")
@@ -194,7 +237,8 @@ def main():
     elif a.flag_check == "disabled":
         argv = [v for v in argv if not v.startswith("-StrataM7")]
     argv += ["-log", "-stdout", "-FullStdOutLogOutput"]
-    env = dict(os.environ, STRATADRIVE_M7_OWNER_KEY=secrets.token_hex(32))
+    env = (collection_server.environment if previous_episode is not None else
+           dict(os.environ, STRATADRIVE_M7_OWNER_KEY=secrets.token_hex(32)))
     if a.rpc_nodelay:
         if not a.rpc_nodelay.is_file():raise FileNotFoundError(a.rpc_nodelay)
         if env.get("LD_PRELOAD"):raise RuntimeError("refuse to replace existing LD_PRELOAD")
@@ -275,6 +319,7 @@ def main():
         for path in (a.native_wheel_bridge, Path(__file__).with_name("m7_1p_bridge.py")):
             report["executed_artifact_sha256"][str(path)] = sha(path)
     server = None
+    shared_runtime = collection_server.runtime if previous_episode is not None else a.runtime
     debugger_parent = os.getpid()
     def allow_owned_debugger():
         # Linux PR_SET_PTRACER: authorize only this supervisor and its children,
@@ -284,17 +329,28 @@ def main():
         if libc.prctl(0x59616d61,debugger_parent,0,0,0)!=0:
             raise OSError(ctypes.get_errno(),"PR_SET_PTRACER supervisor")
     started = time.monotonic()
+    loading_slot = None
     try:
-        with (a.runtime/"server.log").open("w") as log:
-            server = subprocess.Popen(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
-                                      start_new_session=True,preexec_fn=allow_owned_debugger if a.shutdown_diagnostic else None)
+        if collection_server:
+            loading_slot = collection_server.startup_lock.open('a')
+            fcntl.flock(loading_slot.fileno(), fcntl.LOCK_EX)
+            report['startup_queue_wall_seconds'] = time.monotonic()-started
+        loading_started = time.monotonic()
+        if previous_episode is not None:
+            server = collection_server.process
+            report["reused_world"] = dict(previous_episode=previous_episode, launch_runtime=str(shared_runtime))
+            report["argv"] = server.args
+        else:
+            with (a.runtime/"server.log").open("w") as log:
+                server = subprocess.Popen(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                          start_new_session=True,preexec_fn=allow_owned_debugger if a.shutdown_diagnostic else None)
         report["pid"] = server.pid
         deadline = time.monotonic()+a.route_startup_seconds
         while time.monotonic() < deadline:
             if server.poll() is not None:
                 raise RuntimeError("server exited before readiness")
             try:
-                with socket.create_connection(("127.0.0.1", 2200), timeout=.5):
+                with socket.create_connection(("127.0.0.1", a.rpc_port), timeout=.5):
                     break
             except OSError:
                 time.sleep(.5)
@@ -304,7 +360,7 @@ def main():
             code = """
 import carla,json,sys
 from pathlib import Path
-c=carla.Client('127.0.0.1',2200);c.set_timeout(.2)
+c=carla.Client('127.0.0.1',{rpc_port});c.set_timeout(.2)
 r={'status':'NOT_COVERED_ALREADY_READY','ticks':0,'ego_created':False}
 try:
     r['snapshot_frame']=c.get_world().get_snapshot().frame
@@ -314,7 +370,7 @@ Path(sys.argv[1]).mkdir()
 (Path(sys.argv[1])/'result.json').write_text(json.dumps(r,indent=2)+'\\n')
 """
             with (a.runtime/"client.log").open("w") as log:
-                subprocess.run([str(a.python),"-c",code,str(a.output)],stdout=log,stderr=subprocess.STDOUT,timeout=5,check=True)
+                subprocess.run([str(a.python),"-c",code.replace("{rpc_port}",str(a.rpc_port)),str(a.output)],stdout=log,stderr=subprocess.STDOUT,timeout=5,check=True)
             report['abort_observation']=json.loads((a.output/'result.json').read_text())
             raise LoadingAbort()
         # A listening RPC port can precede the first usable episode snapshot
@@ -327,13 +383,20 @@ from pathlib import Path
 client=carla.Client('127.0.0.1',2200)
 deadline=time.monotonic()+float(sys.argv[2])
 report={'status':'FAIL','attempts':[]}
+previous=int(sys.argv[3]) if len(sys.argv)>3 else None
 try:
+    if previous is not None:
+        client.set_timeout(max(.001,deadline-time.monotonic()))
+        reset=client.reload_world()
+        if reset.id==previous:
+            raise RuntimeError('world identity did not change at reload')
+        report['reloaded_episode']=reset.id
     while time.monotonic()<deadline:
         client.set_timeout(min(2.,max(.001,deadline-time.monotonic())))
         try:
             world=client.get_world()
             snapshot=world.get_snapshot()
-            if snapshot.frame>0:
+            if snapshot.frame>0 and (previous is None or world.id==report['reloaded_episode']):
                 report.update(status='READY_READ_ONLY',episode=world.id,
                               frame=snapshot.frame,elapsed_seconds=snapshot.timestamp.elapsed_seconds)
                 break
@@ -348,12 +411,18 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
         if remaining <= 0:
             raise TimeoutError("world readiness deadline exhausted")
         with (a.runtime/"readiness.log").open("w") as log:
-            ready = subprocess.run([str(a.python), "-c", ready_code, str(readiness), str(remaining)],
-                                   env=env, stdout=log, stderr=subprocess.STDOUT, timeout=remaining+2)
+            ready_args=[str(a.python), "-c", ready_code.replace("2200",str(a.rpc_port)), str(readiness), str(remaining)]
+            if previous_episode is not None:
+                ready_args.append(str(previous_episode))
+            ready = subprocess.run(ready_args, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=remaining+2)
         if readiness.exists():
             report["world_readiness"] = json.loads(readiness.read_text())
         if ready.returncode:
             raise RuntimeError("world snapshot not ready within startup deadline")
+        report['startup_wall_seconds'] = time.monotonic()-loading_started
+        if loading_slot:
+            loading_slot.close()
+            loading_slot = None
         if a.wall_server_priority:
             if not a.wall_native:raise RuntimeError("game thread priority is limited to the wall experiment")
             tid=server.pid
@@ -404,6 +473,13 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
                 cmd += ["--compact-work"]
         if metric:cmd += ["--metric-camera",*a.metric_camera]
         if a.classical:cmd += ["--classical",str(a.classical)]
+        if a.classical_collection:cmd += ["--classical-collection"]
+        if a.rpc_port!=2200:cmd += ["--rpc-port",str(a.rpc_port)]
+        if a.learned_shadow:
+            manifest=a.learned_shadow.resolve()
+            report['learned_manifest']=dict(path=str(manifest),
+                sha256=sha(manifest) if manifest.is_file() else None)
+            cmd += ["--learned-shadow",str(manifest)]
         if a.classical_dropout:cmd += ["--classical-dropout"]
         if a.m10_functional_camera:cmd += ["--m10-functional-camera", *map(str, a.m10_functional_camera)]
         if a.simulation_continuous:cmd += ["--simulation-continuous"]
@@ -446,7 +522,17 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
     except Exception:
         report["error"] = traceback.format_exc()
     finally:
+        if loading_slot:
+            loading_slot.close()
+        if server is not None and collection_server and report["status"]=="COMPLETE_ISOLATED_RUN" and server.poll() is None:
+            collection_server.process,collection_server.recipe=server,recipe
+            collection_server.environment,collection_server.runtime=env,shared_runtime
+            collection_server.episode=report['world_readiness']['episode']
+            report['server_retained_for_fresh_world']=True
+            server=None
         if server is not None:
+            if collection_server and collection_server.process is server:
+                collection_server.process=collection_server.episode=None
             if server.poll() is None:
                 report["stop_requested"] = "SIGINT to owned process group after probe"
                 report["stop_requested_monotonic_ns"]=time.monotonic_ns()
@@ -482,9 +568,13 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
         for name in ("server.log", "client.log", "readiness.log", "shutdown-gdb.log"):
             path = a.runtime/name
             if path.exists():
-                report["logs"][name] = dict(path=str(path), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+                data=path.read_bytes()
+                report["logs"][name] = dict(path=str(path), sha256=hashlib.sha256(data).hexdigest())
+                if collection_server and name=="server.log":
+                    report["logs"][name]["bytes"]=len(data)
         (a.output.parent/("server-"+a.output.name+".json")).write_text(json.dumps(report, indent=2)+"\n")
-    print(json.dumps(report))
+    if collection_server is None:
+        print(json.dumps(report))
     return 0 if report["status"] in ("COMPLETE_ISOLATED_RUN","COMPLETE_LOADING_ABORT","COMPLETE_CLIENT_LOSS_SHUTDOWN") and "forced_stop" not in report else 1
 
 

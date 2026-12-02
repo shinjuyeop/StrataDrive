@@ -59,6 +59,25 @@ TrajectoryPoint PlanningRoute::point(const LocalizationSnapshot& pose,double pro
     return {p.x-origin.x*blend,p.y-origin.y*blend-tangent,
         wrap(heading_[i]-pose.state[2]-offset*blend),0};
 }
+PlanningRoute::Projection PlanningRoute::project(const LocalizationSnapshot& pose) const noexcept {
+    Projection result{0,0,0,1.e9,0};
+    for(std::size_t i=0;i<heading_.size();++i) {
+        const auto along=rotate(pose.state[0]-points_[i].x_m,pose.state[1]-points_[i].y_m,-heading_[i]);
+        const double distance=std::clamp(along.x,0.,arc_[i+1]-arc_[i]);
+        const double error=std::hypot(along.x-distance,along.y);
+        if(error<result.distance_m)result={arc_[i]+distance,along.y,wrap(pose.state[2]-heading_[i]),error,i};
+    }
+    return result;
+}
+std::optional<TrajectoryPoint> PlanningRoute::lookahead(const LocalizationSnapshot& pose,double progress,double advance) const noexcept {
+    const double distance=progress+advance;
+    if(distance>arc_.back() || distance<0)return std::nullopt;
+    const auto i=static_cast<std::size_t>(std::lower_bound(arc_.begin()+1,arc_.end(),distance)-arc_.begin()-1);
+    const double a=(distance-arc_[i])/(arc_[i+1]-arc_[i]);
+    const auto p=rotate(points_[i].x_m+a*(points_[i+1].x_m-points_[i].x_m)-pose.state[0],
+        points_[i].y_m+a*(points_[i+1].y_m-points_[i].y_m)-pose.state[1],-pose.state[2]);
+    return TrajectoryPoint{p.x,p.y,wrap(heading_[i]-pose.state[2]),0};
+}
 bool PlanningRoute::footprint_supported(const PlanningInput& in,const TrajectoryPoint& p,double clearance) const noexcept {
     const auto& c=in.scene.corridor;
     const auto& capture=in.capture_pose.state;
@@ -122,15 +141,10 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         result.reason=PlanReason::Coverage;return result;
     }
 
-    double nearest=1.e9;
-    std::size_t segment=0;
-    for(std::size_t i=0;i<heading_.size();++i) {
-        const auto along=rotate(pose.state[0]-points_[i].x_m,pose.state[1]-points_[i].y_m,-heading_[i]);
-        const double distance=std::clamp(along.x,0.,arc_[i+1]-arc_[i]);
-        const double error=std::hypot(along.x-distance,along.y);
-        if(error<nearest){nearest=error;result.progress_m=arc_[i]+distance;segment=i;}
-    }
-    if(nearest>.6 || std::abs(wrap(heading_[segment]-pose.state[2]))>.15) {
+    const auto projection=project(pose);
+    const auto segment=projection.segment;
+    result.progress_m=projection.progress_m;
+    if(projection.distance_m>.6 || std::abs(projection.heading_error_rad)>.15) {
         result.reason=PlanReason::Route;return result;
     }
     result.speed_cap_mps=config_.speed_cap_mps;

@@ -12,6 +12,9 @@
 #include "speed_supervisor.hpp"
 #include "plan_gate.hpp"
 #include "metric_trace.hpp"
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+#include "learned_planner.hpp"
+#endif
 #include <array>
 #include <memory>
 #include <optional>
@@ -63,6 +66,10 @@ struct ClassicalAudit {
 };
 struct Report {
     std::shared_ptr<const ClassicalAudit> classical;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+    std::shared_ptr<const central::LearnedAudit> learned;
+    std::optional<central::LearnedCompletion> discarded_learned;
+#endif
     Time classical_control_sequence=0,classical_control_expiry=0;
     central::PlanReason classical_protection=central::PlanReason::None;
     std::optional<central::LocalizationSnapshot> localization;
@@ -126,6 +133,9 @@ public:
     // M8 fixed V1 0->10->0 km/h profile, simulation time only.
     void localization_profile(double curvature_inv_m,std::optional<central::LocalizationConfig>,bool closed_loop);
     void classical_profile(double speed_cap_mps,bool closed_fixture_near_field,bool wider_corridor);
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+    void learned_shadow(const std::filesystem::path& manifest);
+#endif
     void metric_session(central::MetricPairIdentity,Time wall_enable);
     void metric_frame(MetricInput,std::vector<std::uint8_t>);
     void localization_frame(central::LocalizationFrame);
@@ -186,6 +196,9 @@ private:
     bool localization_closed_loop_=false;
     std::optional<central::PlannerRouteConfig> classical_config_;
     bool classical_wider_corridor_=false;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+    std::optional<std::filesystem::path> learned_manifest_;
+#endif
     std::optional<std::pair<central::MetricPairIdentity,Time>> metric_session_;
     std::optional<MetricInput> metric_input_;
     std::vector<std::uint8_t> metric_pixels_;

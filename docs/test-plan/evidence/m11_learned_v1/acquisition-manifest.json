@@ -1,0 +1,1795 @@
+{
+  "schema": "m11-learned-collection-v1",
+  "baseline": "df08b609",
+  "specification_sha256": "6f10c97a27d3a0aec2b8f184289cfb3ba0aac7120e1259fb266a7579f3d45cc4",
+  "episodes": [
+    {
+      "name": "train-f01-00",
+      "split": "train",
+      "case": "f01",
+      "seed": 11001,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "d70a54d907359d5446f8c7e3b196c7d7786580a98584a6d145ad91eaa911869c",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "977d8bf444832abb96027c7153869e8a86bcae88f44fd66bd1ca8d94f677c84c"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f02-00",
+      "split": "train",
+      "case": "f02",
+      "seed": 11002,
+      "route": "curve",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:45",
+      "start_s": 374.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "853d6a7d90b3f7b488804dc046c28fd037b7faa803e6024a8c338d4ab97863f2",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "f6743d67004ccdac5723dd6abb1ecd604838ab7da7faebeca9b9b1ed00e0e718"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-car-00",
+      "split": "train",
+      "case": "f03-car",
+      "seed": 11003,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.0,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 14.8,
+        "y_m": 0.0
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "fe9cbdc302ec6525e1962a6b6bd30761259f3bc593eea07cbabfcf1aafdf63ec",
+        "classical.json": "ebf60de3906fd4efb5fa208722533fce1c689743ede4c542b322e04ff7673a9c",
+        "localization.json": "6cf085f1b9d1e3994ef5bf5716b455c7ec5c424899dab32e886819725d3de7cd"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-pedestrian-00",
+      "split": "train",
+      "case": "f03-pedestrian",
+      "seed": 11004,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.0,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 12.9,
+        "y_m": -2.3,
+        "cross_speed_mps": 0.26,
+        "stop_after_ticks": 900
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "66e2e5ca7ac7e989ccff3d499d44bb534c517cf5d19d8d53016e0cca046ef549",
+        "classical.json": "6b23a69374b4d0093324b5383b5da40dd0404dd400947eb0b04c0ce9092c4d29",
+        "localization.json": "db6c953180e11ec7d918fb9418176b1fea7cebb7852995f028557cf7b0eb274b"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f04-00",
+      "split": "train",
+      "case": "f04",
+      "seed": 11005,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.0,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 7.9,
+        "y_m": 0,
+        "speed_mps": 0.92
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "8c95d8ec411f6b86472cbd052c8e318d42d9cd0efbcb08b53bcd2a24b9a928de",
+        "classical.json": "79a77ca6634e6a31f4987cc5736399f15ad2f8300fcf5005d4b38da3798cf405",
+        "localization.json": "7f860aa77d502410a0636a3ace7fe060070f1626501c2e4ecd532186cfa3077d"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f01-01",
+      "split": "train",
+      "case": "f01",
+      "seed": 11006,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.75,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "14fe1159e3dffd48a4c02a487194b3c354d0d0c463653356adabd7acff905310",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "0da602257ea4e33fa39eb1bbd093aef42464d907bdfa4c7544e365115d829033"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f02-01",
+      "split": "train",
+      "case": "f02",
+      "seed": 11007,
+      "route": "curve",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:45",
+      "start_s": 374.75,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "c8296a60d4988f2e2f13fd5135b78a280afeaa43b9bc56ca43c34446d95b9e9d",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "b50ed1e9551ee38e40a4f7ee9cd2705e4cd21045dc050f921645fabf272eae88"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-car-01",
+      "split": "train",
+      "case": "f03-car",
+      "seed": 11008,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.75,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 14.98,
+        "y_m": 0.0
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "0b63823fa5a20e49304860e1cdb2691057c3636d5b55793ea5271952265ee658",
+        "classical.json": "0f2aa38d8fa8253634b1bd2b5b49367c11420ded8bae7b21063a10e101d9b125",
+        "localization.json": "b275bfc67bdea17bbd4c7680d8bc48f9deda37f74362360e2ca2d84879a3f0a4"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-pedestrian-01",
+      "split": "train",
+      "case": "f03-pedestrian",
+      "seed": 11009,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.75,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 19.400000000000002,
+        "y_m": 0.08,
+        "cross_speed_mps": 0.9600000000000001,
+        "stop_after_ticks": 1028,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "d2fb878448c1165259ce16d646a7429d38c0ee3917f67581c84a03ee0cf631db",
+        "classical.json": "4287edd520fa3cb546a1c9f9ed5e6a5f1f2d4e555b96f76ae49f42d2882372a8",
+        "localization.json": "bf874369e449f3f027fbccc8e40be092492caff11fd4ffea7db03784a5f630b6"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f04-01",
+      "split": "train",
+      "case": "f04",
+      "seed": 11010,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.75,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 8.120000000000001,
+        "y_m": 0,
+        "speed_mps": 0.9550000000000001
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "5f754d0beec6a83f0976151da1a2e857285cc07d1123b566c4b9f722ea568f3e",
+        "classical.json": "93ae463ef0c7ce09781d6e3d377bf73906bb1c223ff9ad44b2f481ae310cd013",
+        "localization.json": "486c532202399e2831517e1e3f1045abfb49ae794cfc9c19ee07d78ba261febf"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f01-02",
+      "split": "train",
+      "case": "f01",
+      "seed": 11011,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 141.5,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "3bdfa9d88c8ae29c2e00757fb6e01f1cd8a1536413183e17a62d95f110fb5db4",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "9a2e0b36b80596ec3bf32796ddd8f89baa2c500528c1ee8bd8ceda708d8bfce7"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f02-02",
+      "split": "train",
+      "case": "f02",
+      "seed": 11012,
+      "route": "curve",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:45",
+      "start_s": 375.5,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "c2ee192238b981ae84a015020946b92ad2bcc841f61fb176ae992a721467c192",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "91a8b00768ae28f9274ca2eb7713ff1d606b111e998d48e6c5968f5080fdfed6"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-car-02",
+      "split": "train",
+      "case": "f03-car",
+      "seed": 11013,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 141.5,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 15.16,
+        "y_m": 0.0
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "17a4cde815257e1d97a8a3693bb4ac17acc1c4352b965aafc663cd0549aa62b5",
+        "classical.json": "02809cf6a0a99f2d66504f1542fbe8a0c7ea8234a463a4b3a995bcb455dbde1b",
+        "localization.json": "1a3351fc0791f8be4a3c1565249cdfc3f78d15efabeff9c4f66d3a8b8623e5e2"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-pedestrian-02",
+      "split": "train",
+      "case": "f03-pedestrian",
+      "seed": 11014,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 141.5,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 20.0,
+        "y_m": 0.0,
+        "cross_speed_mps": 1.0,
+        "stop_after_ticks": 1046,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "2d3aee2e38f2c75fb0b4bd8e625d0066322e22fde2cd8505af1453a1d07a3390",
+        "classical.json": "097ca7f37ff5c45255fdd8adbc2e7cca477e3fdb13584ea3e94f0b27152c5bb7",
+        "localization.json": "12f32fe008fb532bf6ad8c11709a74ac6dbe7aa3f04eec67d909ecc8056ba809"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f04-02",
+      "split": "train",
+      "case": "f04",
+      "seed": 11015,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 141.5,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 8.34,
+        "y_m": 0,
+        "speed_mps": 0.99
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "8c142fe6c1bfcd5a0fd27c7656be11863a2f9bd381c6fcd79baf9797b060865c",
+        "classical.json": "c1067bcdfd056c2c29669495431b47f91a3a52537304c134fa4c1a9ab34d35fc",
+        "localization.json": "2e7667d80bcd2420675332b50eb15892e9075e73f7924fc847e73a085c209de1"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f01-03",
+      "split": "train",
+      "case": "f01",
+      "seed": 11016,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 142.25,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "361d586a61e31561fb3dd2b474ea186dc4b0fc84fe1f8d7cfbb06c1479a0fb7b",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "a6749e5b9194279d428211bd508991c53546ccfafd5be9be0e1738267c35e7ae"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f02-03",
+      "split": "train",
+      "case": "f02",
+      "seed": 11017,
+      "route": "curve",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:45",
+      "start_s": 376.25,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "dda50a73e0ff7c4551ba72d9d0f3769519c4112dc0ce541171acb5a850aae346",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "7d8b827f9d61a4971dbbc13cf696dceeaf609a9fb4b45d0e4e318cf2dabb16d2"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-car-03",
+      "split": "train",
+      "case": "f03-car",
+      "seed": 11018,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 142.25,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 15.34,
+        "y_m": 0.0
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "7e263793485b92c874c8eddf832afdf6d700c04afce23957e582ac01b1d2fb22",
+        "classical.json": "315b52f80f6e90be77d538fa63a1ba204fab1530fb944c5f60a2af089145577b",
+        "localization.json": "df18003cc7c3998fae3529fecc8229db8addba935293d965ecac1b2df3ffb2fc"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-pedestrian-03",
+      "split": "train",
+      "case": "f03-pedestrian",
+      "seed": 11019,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 142.25,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 20.6,
+        "y_m": 0.08,
+        "cross_speed_mps": 0.92,
+        "stop_after_ticks": 1064,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "d21d182c230636f144de514b6b321d0252a152d0a556d1e846d4bb074548c0a9",
+        "classical.json": "a06977b0eaa041ae422bb994b8a5423ecf457c8f84ec59bfdb9636942789b15e",
+        "localization.json": "6092f1f7568c5c8e65260b62f60ce0e4df8ede413ff3c356a42596a1201c1be6"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f04-03",
+      "split": "train",
+      "case": "f04",
+      "seed": 11020,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 142.25,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 8.56,
+        "y_m": 0,
+        "speed_mps": 0.92
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "75bcba1fd2e79601ac1483ca50bd13a31b5779eb833a3a13712d2fcc83d8100b",
+        "classical.json": "c02620d4b989e3cbe6c2d6f91095d4ecb0356e194a91dce4842f6e2007b39038",
+        "localization.json": "ace687d0b1932fc3d4fb775261f818dbdd50672072e60490212660f9a9ad3a55"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f01-04",
+      "split": "train",
+      "case": "f01",
+      "seed": 11021,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 143.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "dad371606b4a7af30c07845f77a42c92a88adc5bd6a0944b11093125d2bc308d",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "894d8565f44c355b849cdf0a04e6ae16e468a1514cf93a36cb8700ad645d8944"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f02-04",
+      "split": "train",
+      "case": "f02",
+      "seed": 11022,
+      "route": "curve",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:45",
+      "start_s": 377.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "fd3fd7418da11a86a42bbadd75b6d466eb4902dc99bbfcb08f9d205c401d5ad0",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "7a25395244638faaef3f117d78e3d59455f9cb8007aff8eca5c697c0fb2241e6"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-car-04",
+      "split": "train",
+      "case": "f03-car",
+      "seed": 11023,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 143.0,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 14.8,
+        "y_m": 0.0
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "fa3c083959ff43968f13e5ebbe5333b0d28a946e2c468160a91a78dc986f8008",
+        "classical.json": "ebf60de3906fd4efb5fa208722533fce1c689743ede4c542b322e04ff7673a9c",
+        "localization.json": "8c93b631c03998fa40fd2865895cd683ba94c9a77f9843b4657df19b710f744f"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-pedestrian-04",
+      "split": "train",
+      "case": "f03-pedestrian",
+      "seed": 11024,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 143.0,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 18.8,
+        "y_m": 0.0,
+        "cross_speed_mps": 0.9600000000000001,
+        "stop_after_ticks": 1010,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "111f48843b49091ef0a5e97395ea1f40721f302fee6d7c37d4a9eea30324ca66",
+        "classical.json": "5268293cc343449e7d46a770afb7314b7752e41a6708149666ca18980c2e1eaa",
+        "localization.json": "320e584898bafff446f6c3ac4fe7f4848409f09e9defa36bb38e7ac947aa178d"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f04-04",
+      "split": "train",
+      "case": "f04",
+      "seed": 11025,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 143.0,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 7.9,
+        "y_m": 0,
+        "speed_mps": 0.9550000000000001
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "c062414c2f6e2fb4b82b635d2abfc5dd508a37e648059dbc5b09c2013b2c71a5",
+        "classical.json": "6313ac66d6604b4af075f009cd06a017b3539e3125f1b9fda858477783643e2b",
+        "localization.json": "a68931a1ad065b2d5a799ed27ee9cf380b0bf23f3a47ec6461fd629e6aeef1bd"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f01-05",
+      "split": "train",
+      "case": "f01",
+      "seed": 11026,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "5cddf9ecddb308f741d5d75b3a27542fbef927dc585f9b78053c3227c7a7d823",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "28e5cbbb4cb6f55b6c7aff268e6ae0cbf4182eff3697a4e3e33f36b562f18b29"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f02-05",
+      "split": "train",
+      "case": "f02",
+      "seed": 11027,
+      "route": "curve",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:45",
+      "start_s": 374.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "72053cb703cd484899550819872d36f0e57e9a73d94b19ff9beb4cf8079c96ed",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "e5b013cd986e11f1f489c5d4b8beed20a797db806205ab733f5389d1611301e9"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-car-05",
+      "split": "train",
+      "case": "f03-car",
+      "seed": 11028,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.0,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 14.98,
+        "y_m": 0.0
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "a5a614cf3c9311f2cf22422728d8b06a12fbeabb9fafb0b44d5cbb565735d6de",
+        "classical.json": "0f2aa38d8fa8253634b1bd2b5b49367c11420ded8bae7b21063a10e101d9b125",
+        "localization.json": "1f35532ca656d6f69acc2b2fc56a62e3a5c5274cdd0f585f94ce49c0e613a193"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-pedestrian-05",
+      "split": "train",
+      "case": "f03-pedestrian",
+      "seed": 11029,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.0,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 19.400000000000002,
+        "y_m": 0.08,
+        "cross_speed_mps": 1.0,
+        "stop_after_ticks": 1028,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "b543b0914ff8b1291306527a65427d5af50e5a26c5e9b923a364da640e3c6a2f",
+        "classical.json": "3b178f36f151d62451cd0086f9986a26954a2559dfd527cd0366c1bf2fb7b978",
+        "localization.json": "ccd08b851269b1a155ec6623ba021d3ade41d63c6d8ebf1a1106c65768087384"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f04-05",
+      "split": "train",
+      "case": "f04",
+      "seed": 11030,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.0,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 8.120000000000001,
+        "y_m": 0,
+        "speed_mps": 0.99
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "2c2d95db63d4adb009ff75636eafbea43a3d0ac3d90ab1a011bdd0283c4d74ed",
+        "classical.json": "d2470ae81305643934be4711a4b9ee3b3edc6b85c74dfbd09acdab99835b96de",
+        "localization.json": "d2ab4c228b523a0d430bc11e0dfb1e33d36add90e38d8ee1c4978453a55e3507"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f01-06",
+      "split": "train",
+      "case": "f01",
+      "seed": 11031,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.75,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "9de019cd89f3eaaa30a55d37b4f79993a34f8363b9dd3a58dcc10a9eaea4954a",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "85ef2971c0cf7357cd3755a313eb7f5815242bdea0826a723f409a78857ca427"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f02-06",
+      "split": "train",
+      "case": "f02",
+      "seed": 11032,
+      "route": "curve",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:45",
+      "start_s": 374.75,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "ac522bbbef7322f593f59dde2a5d53db9849d6fe08ac240738ce87d101336488",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "f42438271577a2c300d00efc730c1a00e6e01397742e872e3a35befe05b58982"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-car-06",
+      "split": "train",
+      "case": "f03-car",
+      "seed": 11033,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.75,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 15.16,
+        "y_m": 0.0
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "cf79e14f495907bb735dca53672da86c93ba6740b2fdd5fb9fe21036fa59e38f",
+        "classical.json": "02809cf6a0a99f2d66504f1542fbe8a0c7ea8234a463a4b3a995bcb455dbde1b",
+        "localization.json": "867e4c355008ffadf44594833b37a82efbbfc904db6f46083a16d91cf02a363e"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-pedestrian-06",
+      "split": "train",
+      "case": "f03-pedestrian",
+      "seed": 11034,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.75,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 20.0,
+        "y_m": 0.0,
+        "cross_speed_mps": 0.92,
+        "stop_after_ticks": 1046,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "ebc98a5cfc3b93cabcae0affd2f4399858f2edc504992b9df48a279fc74eebe4",
+        "classical.json": "f46b0a9b66b8823f36813f882b6255390718de52266a9446a7bb5aecca7b18b8",
+        "localization.json": "c1aeb47c57ca5a1f2d660881dc6cf70bb3fa6aca0f0ceeadd9d5937c4dce8390"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f04-06",
+      "split": "train",
+      "case": "f04",
+      "seed": 11035,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 140.75,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 8.34,
+        "y_m": 0,
+        "speed_mps": 0.92
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "0a9fbb3c2c668a81619b0fc4025960aecb3010c8a0359015ec0501b37d079c26",
+        "classical.json": "6fa4c832209a7f2dd77a6dab34e75a9b38422c989fd357886bd57d791d4ee524",
+        "localization.json": "83f79fd423b3280a62b66ae3e3071bb7f14378297566412a73fb5fe8289aeec6"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f01-07",
+      "split": "train",
+      "case": "f01",
+      "seed": 11036,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 141.5,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "e7051360125c1c40506cc8ec7bbb6ff9a8784708d75ce1b7c713a2f1c3178fae",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "630224ec5397148c16a92bd6b723debecef4833b973b7e4a6f3537e41c37367b"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f02-07",
+      "split": "train",
+      "case": "f02",
+      "seed": 11037,
+      "route": "curve",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:45",
+      "start_s": 375.5,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "7721538781239a567302c9ec79f70cb5002ac25d6f947c6d120726371cf6b51a",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "9689fbff2fa2919f4f455935ca93cf547b494213e4735a84679808392e61a4ea"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-car-07",
+      "split": "train",
+      "case": "f03-car",
+      "seed": 11038,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 141.5,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 15.34,
+        "y_m": 0.0
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "f8ffbd10da60586a838c719c3afc85fc24bbe38f9688142db6dbd044e8c514e3",
+        "classical.json": "315b52f80f6e90be77d538fa63a1ba204fab1530fb944c5f60a2af089145577b",
+        "localization.json": "48ecc26fa9ffdafdafa79005e9ba1b3cb550bd84718eb23c8fa6e19071eb0313"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-pedestrian-07",
+      "split": "train",
+      "case": "f03-pedestrian",
+      "seed": 11039,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 141.5,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 20.6,
+        "y_m": 0.08,
+        "cross_speed_mps": 0.9600000000000001,
+        "stop_after_ticks": 1064,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "a6060c13e7c33fcb6fc64918b96501763875cf7e7695598961bc18ab1915bebf",
+        "classical.json": "bc032f07941ce0f8141220aed9714a795fef32c0bd7a17aaa5e49ba2874a5786",
+        "localization.json": "262b3b126cf6de3f8f11f5d2d5008b25de9db3c74e2d76c9c26ba85793a4185b"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f04-07",
+      "split": "train",
+      "case": "f04",
+      "seed": 11040,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 141.5,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 8.56,
+        "y_m": 0,
+        "speed_mps": 0.9550000000000001
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "6c38191c33c8e4a4fc6b5f5509d9a14f50a6f2c16f38eeae06ccb4d98ecff856",
+        "classical.json": "3d482daf051daa4bb946179dd1df61e48fe8d57730d4d1936d4ef34b9db25cee",
+        "localization.json": "642211425f776f4d72f01fbafecc3171f3ed0f27cdb3fa87616a2166c52381ab"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f01-08",
+      "split": "train",
+      "case": "f01",
+      "seed": 11041,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 142.25,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "f928f208a2f4cac75c29c2b5f795b91fe5c4a4acde8222b45d3cfe36a2f0ee11",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "b36ba2b75aa1a637e5c0c0b219d91a2190cba38fbe17772a23ece4ee74331007"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f02-08",
+      "split": "train",
+      "case": "f02",
+      "seed": 11042,
+      "route": "curve",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:45",
+      "start_s": 376.25,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "29c91edb4b25ed620dc71a57621197cfc234aff953a3ae9e14cc8d136d5e1a01",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "7b8a58a5980dac4601372d84d390a32a47276ca50332f3b073546ec643a1af07"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-car-08",
+      "split": "train",
+      "case": "f03-car",
+      "seed": 11043,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 142.25,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 14.8,
+        "y_m": 0.0
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "db5af06e0bb11e14839d4a18608b52bd057a47c4ed5f80a3b440f5e034e5b5be",
+        "classical.json": "ebf60de3906fd4efb5fa208722533fce1c689743ede4c542b322e04ff7673a9c",
+        "localization.json": "6d9e07b409e2fe58811f36be7bd12515f15aba8cf84d717931aa2ee6392075da"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-pedestrian-08",
+      "split": "train",
+      "case": "f03-pedestrian",
+      "seed": 11044,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 142.25,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 18.8,
+        "y_m": 0.0,
+        "cross_speed_mps": 1.0,
+        "stop_after_ticks": 1010,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "12ca223a1db046ef39d48ea2e14d9828732b73ebd331a694afe985b872798d49",
+        "classical.json": "61d9e82983eb28d539b46c0108d8cb6f16bd84371d661c92b0b7e286d96fcf96",
+        "localization.json": "7573973c508263dcefda52c0c23cfdc5198eac5628c7ef89d55e05590a22a018"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f04-08",
+      "split": "train",
+      "case": "f04",
+      "seed": 11045,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 142.25,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 7.9,
+        "y_m": 0,
+        "speed_mps": 0.99
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "0c36029878bcef976a576df12bce206d1da41f930d9ad9359849de878eaeda50",
+        "classical.json": "889bbe87ae301a16d8ecf3db23db5efbe5db40917e1935f37107fe83f2a48e7e",
+        "localization.json": "e2ccd21283458391757f03a9d0fdd536e875273aa6516956a29c33517938197c"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f01-09",
+      "split": "train",
+      "case": "f01",
+      "seed": 11046,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 143.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "f90976affce486d8f994ffb3641ebeb18d124d399da8a992c1231429ecf2ddfc",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "0b1db9cb6a96d15a397c2caecd705e2bccc824e46f6e74c318a3c4945447efe1"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f02-09",
+      "split": "train",
+      "case": "f02",
+      "seed": 11047,
+      "route": "curve",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:45",
+      "start_s": 377.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "ffcf2ad295c61481b810a3b97a8860678b7a383d5a43b0caf7c28f37a2117c9a",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "5b64583806f1688c46ed676a11def3905c20aff4c2df5368c669502c40f3514a"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "train-f03-pedestrian-09",
+      "split": "train",
+      "case": "f03-pedestrian",
+      "seed": 11048,
+      "route": "straight",
+      "map": "Town04_Opt",
+      "road_group": "Town04_Opt:41",
+      "start_s": 143.0,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 19.400000000000002,
+        "y_m": 0.08,
+        "cross_speed_mps": 0.92,
+        "stop_after_ticks": 1028,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "fae10e8023242043f69c96b28caa35a70b6c113f1beea4680dc8a72b63284394",
+        "classical.json": "a155fa85e2a56177d7199fe18058783439a805acd8cd888dc7d3a1532d6c9aa0",
+        "localization.json": "e3f42e36bdf742808514dd5e5cee2fdbdee7524afa0e9c08b5eb54100fb8a815"
+      },
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+    },
+    {
+      "name": "validation-f01-00",
+      "split": "validation",
+      "case": "f01",
+      "seed": 22001,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 223.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "160fe11484df659b7b812e8236cc43c05c70193b16f81b884d9269f19940f560",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "ebe2c52f30ac94e2cfa2f229e461fd2ae6e3eafd77057b15c51f020113dd31b2"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f02-00",
+      "split": "validation",
+      "case": "f02",
+      "seed": 22002,
+      "route": "curve",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:19",
+      "start_s": 8.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "83e6313195cd910109c7f99847fdda82529a3bf7e5f3040bcbea1eb145485894",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "e7587475483ced2e2a0ad44cba8caa6cb0a43ffb12758170ee480355a7f75f6c"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f03-car-00",
+      "split": "validation",
+      "case": "f03-car",
+      "seed": 22003,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 223.0,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 15.5,
+        "y_m": 0.08
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "bc15bc3f1c52b003596b1ba7710c4e318232f83bf8ff6304e901904c6bc98077",
+        "classical.json": "a61c65d3b5a81796b42723010fcb61e3ff336846126ba967d6fd6e12b7763bb9",
+        "localization.json": "3b03c3ad2be346e6fea97a4b96a75d7788a88aeda08a0ffabbe759a46031b4f4"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f03-pedestrian-00",
+      "split": "validation",
+      "case": "f03-pedestrian",
+      "seed": 22004,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 223.0,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 13.4,
+        "y_m": -2.4299999999999997,
+        "cross_speed_mps": 0.28,
+        "stop_after_ticks": 920
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "d57639e3a6601ed24d02ab12207ac44f928484e9762d43907d6b72254b913bee",
+        "classical.json": "317dedb25e88d60fbea4d7abbcdae7963683346dc621e578b2db37533251b5dd",
+        "localization.json": "db5200f9f57acf6aaab1db040075c9e9f213ff6149d722cd96ea912ad1ab9b1a"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f04-00",
+      "split": "validation",
+      "case": "f04",
+      "seed": 22005,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 223.0,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 8.5,
+        "y_m": 0,
+        "speed_mps": 1.0
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "274786eb1ded9b1bff68f89b3100d614a88cde6c0905b32d96b09264c70b621d",
+        "classical.json": "649cd4ddfa7abae8aea1ec6f6ef4eb93a29ebe85a811bb93b6de0f12af38de1d",
+        "localization.json": "8099c41626d5f369b22262f6b5ab47d9b9f22c8c674d8c7b67cadb1f2bba932e"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f01-01",
+      "split": "validation",
+      "case": "f01",
+      "seed": 22006,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 223.75,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "5c578297aeb841221bc93fd62328f60345a63dfaa362563968f9f4fc5d8c7fc5",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "2ac7fe7c9bf3381501cad0b97746279ff28b65915c7952e9e0e57e847014f7ab"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f02-01",
+      "split": "validation",
+      "case": "f02",
+      "seed": 22007,
+      "route": "curve",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:19",
+      "start_s": 8.75,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "07d918d3dc341954744237e56f7c12cdbf8d1cf7ec65ad4f3305b831de7ae9ba",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "e67dbd689a186d36cd896311bb71d9fdc4a60e5c7d04b097fa3bd0f848c451bb"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f03-car-01",
+      "split": "validation",
+      "case": "f03-car",
+      "seed": 22008,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 223.75,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 15.68,
+        "y_m": 0.08
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "c8043db2b020531ce04a9ec9365252377142b920d12272c32807f015cdc2ee04",
+        "classical.json": "d933288f77e73de2be7152f1fdd43a1d7a1d037471a4a3cf18acfe01fa1e283a",
+        "localization.json": "1daf67bc8191ee295aad27f8fe63ad13330461a8c9266f13320970f5f844fad9"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f03-pedestrian-01",
+      "split": "validation",
+      "case": "f03-pedestrian",
+      "seed": 22009,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 223.75,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 19.950000000000003,
+        "y_m": 0.24,
+        "cross_speed_mps": 1.02,
+        "stop_after_ticks": 1051,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "0e9cd1c810b213b9bd9063b533a9e4f08903bc94019d0904145cd172e49a2913",
+        "classical.json": "9316f7152d61d135025061cd6d0837b96491df00eb41a393a1df69ceb5839709",
+        "localization.json": "838a057260922ae4e8167da7347b2fd7fa86104330daaca6fd14ca0908aa045a"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f04-01",
+      "split": "validation",
+      "case": "f04",
+      "seed": 22010,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 223.75,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 8.72,
+        "y_m": 0,
+        "speed_mps": 1.035
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "aff8836f60f0bb131d971cb7c1eeb5ce789e69c60897ab14d0a405fc868956a4",
+        "classical.json": "dc3ac65e0992be0b53048ac3d3a82434a3610f42d223fa833ef00332003c6f7b",
+        "localization.json": "b28da28c42d44eb402c67e43a8c92846d40f29d7309ad970af439424931e78a9"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f03-pedestrian-02",
+      "split": "validation",
+      "case": "f03-pedestrian",
+      "seed": 22011,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 224.5,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 20.55,
+        "y_m": 0.16,
+        "cross_speed_mps": 1.06,
+        "stop_after_ticks": 1069,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "141c4438bc2f0f40e2893644048cd129eaef132385d2a96d5bd8ffeacb11b7f8",
+        "classical.json": "c848e6aad03612c536c543cddaee5ec1b84894afbde3c5c950a3307b13738b34",
+        "localization.json": "c4e2d7a32319ac92eee6ed8c707fa82dc61b1c6225b1e1b6423e386c11fe7a3a"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f03-pedestrian-03",
+      "split": "validation",
+      "case": "f03-pedestrian",
+      "seed": 22012,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 225.25,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 21.150000000000002,
+        "y_m": 0.24,
+        "cross_speed_mps": 0.98,
+        "stop_after_ticks": 1087,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "c537ad18423b87062bd6a3cf3dbfd3a9f06f45d8189add81139433f283ba28ff",
+        "classical.json": "0fd302b81e0c879308181217f313b064033aee14011b6cc3f44e98843fea6d62",
+        "localization.json": "51ba8836251a252fed54f9d93c57cd1193936a60c1dfe34c225adcb4ab59c536"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f03-pedestrian-04",
+      "split": "validation",
+      "case": "f03-pedestrian",
+      "seed": 22013,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 226.0,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 19.35,
+        "y_m": 0.16,
+        "cross_speed_mps": 1.02,
+        "stop_after_ticks": 1033,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "f40d8397eef3c2d232fcdc66f9e6b492a29ddfd1761fae7152e7eb766a557fc4",
+        "classical.json": "89e4415ad9d1bc5528550e13b80f40fe0f0f82200a91f75361d1d439751cd40d",
+        "localization.json": "cdca82d728523eac1c58234a49a01fb8ccb66c175c0df1573dbbafc3eef95db0"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f03-pedestrian-05",
+      "split": "validation",
+      "case": "f03-pedestrian",
+      "seed": 22014,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 223.0,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 19.950000000000003,
+        "y_m": 0.24,
+        "cross_speed_mps": 1.06,
+        "stop_after_ticks": 1051,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "a22677d78a9f56b1feacd1d1817ea9492f5720b156d7e929df45ca345376e2df",
+        "classical.json": "12c016231a2d3b6b5bd8e945974439c2167fd52aa5b984cea484c99892f71cb7",
+        "localization.json": "44b9dd9b374e543ce2231dca0ff14810230a684b3b831405d1066c16441ec404"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f03-pedestrian-06",
+      "split": "validation",
+      "case": "f03-pedestrian",
+      "seed": 22015,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 223.75,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 20.55,
+        "y_m": 0.16,
+        "cross_speed_mps": 0.98,
+        "stop_after_ticks": 1069,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "097add1c5f431e9086f1697a4ac645c4455b785a8bd5aa2ece8a7b1b4d3c869b",
+        "classical.json": "0670ad3fd5192cff1e0ab5e8a1193e48988ac9b314b73c253168f2578784e921",
+        "localization.json": "c5cf92481fd4f6892b5d553909f287bb7c56431998425478cec0104d04d46266"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "validation-f03-pedestrian-07",
+      "split": "validation",
+      "case": "f03-pedestrian",
+      "seed": 22016,
+      "route": "straight",
+      "map": "Town05_Opt",
+      "road_group": "Town05_Opt:38",
+      "start_s": 224.5,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 21.150000000000002,
+        "y_m": 0.24,
+        "cross_speed_mps": 1.02,
+        "stop_after_ticks": 1087,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "e2cbcd2b291d439b14fac844e31bd66a2467b3014ef6389a09252f8065daa756",
+        "classical.json": "39341b4a9d53902652531aae2b906ea5eb3266d3e34b569046d743442733dafc",
+        "localization.json": "ebfabb0718cb1e17e3d10ec4a580f5fcacef1bf995f0a1acd58bb4bd11d1f8c1"
+      },
+      "xodr_sha256": "7edc53b0be840e177598da7a4ed9571146d7b2595ce280d154c90f92e8a48851"
+    },
+    {
+      "name": "evaluation-f01-00",
+      "split": "evaluation",
+      "case": "f01",
+      "seed": 33001,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 8.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "c893a1fa74277f7bb70178f3584bf6a20397b9510d1b88e64f6930a5dccfc70b",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "0b50aa737dbdb51980adc3231d802e6cf32cd5fab6ea8b85f11cb740efd08f21"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f02-00",
+      "split": "evaluation",
+      "case": "f02",
+      "seed": 33002,
+      "route": "curve",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:33",
+      "start_s": 20.0,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "5085a6a35305566ddde509464364aed3d797ba1551baf573ae69c7d81a67ea75",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "3e226b58320d7ba60232fe5e49918b9c97e6970716ac111753e3b1b39f2847b1"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f03-car-00",
+      "split": "evaluation",
+      "case": "f03-car",
+      "seed": 33003,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 8.0,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 16.2,
+        "y_m": 0.16
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "9be7adff81750a8e48e39aed98f644cdd3102614caa8d484769a91cf8e4bb21f",
+        "classical.json": "87a877dc44fb05249806e8ea2dd96e1330361d3600ea7ab6f0d1c47892d8c86f",
+        "localization.json": "e90bdcb9df2c4dc334be0c3000008e8f0f569684d2f7cede58a625538bfeb7e8"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f03-pedestrian-00",
+      "split": "evaluation",
+      "case": "f03-pedestrian",
+      "seed": 33004,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 8.0,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 13.9,
+        "y_m": -2.5599999999999996,
+        "cross_speed_mps": 0.3,
+        "stop_after_ticks": 940
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "44b274eb0f944eb23f151348b71f55ff83a5b4b27e56f5335e2dfb9ffaa19058",
+        "classical.json": "d9873865118e043a3775e6dd323bb8edfc29970534d57f09fc56be35c261d240",
+        "localization.json": "42aaa6a374efa90c03466361b4e68675a4b4485e148bd148d2a4c8b764a1a28f"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f04-00",
+      "split": "evaluation",
+      "case": "f04",
+      "seed": 33005,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 8.0,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 9.1,
+        "y_m": 0,
+        "speed_mps": 1.08
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "c49d6379fb7a9d0472e672341332692df8825e7c668ea2adb0580de53935b29a",
+        "classical.json": "784aac21dec9fe2e0e773a332ec953f25a0f6d283a959452351c64fa3527ef31",
+        "localization.json": "cffd1ace0c512ee435f73dd8d582d57af8e62c8ecb155964a152ba934b4750ca"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f01-01",
+      "split": "evaluation",
+      "case": "f01",
+      "seed": 33006,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 8.75,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "493bdccaa8ba417c8f83a923c5edc6538180caf7e0e3f677d5b2cdbfd178819c",
+        "classical.json": "b818da30788e4154c1cbe1303e9c800dcca76535d1d2d09ba88ca4e7dc40750d",
+        "localization.json": "eb80000a64451df6fc5e4548ae54b505196d54bc6772884033fd04e60dcd5693"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f02-01",
+      "split": "evaluation",
+      "case": "f02",
+      "seed": 33007,
+      "route": "curve",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:33",
+      "start_s": 20.75,
+      "target": null,
+      "ticks": 1300,
+      "files": {
+        "route.json": "491fec3b43d9b520dd0cc4a72c0806cda32e0378914efbcefa1168d389a4ea85",
+        "classical.json": "857561adb31aa08dc7131d0591873f1a127f023eaf6a9a67dea976b83210f4e1",
+        "localization.json": "d897080172e2b436139045ed125a388219a5f516174d8b023ae4451f63d2254e"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f03-car-01",
+      "split": "evaluation",
+      "case": "f03-car",
+      "seed": 33008,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 8.75,
+      "target": {
+        "name": "stopped-car",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 16.38,
+        "y_m": 0.16
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "a23ff83500f0501c4ea01fb3c3cbbea41f4b71bf09aeda129b14b5f5d842dcad",
+        "classical.json": "40c44c094e2e640edd2f009b85c5e66b87db863ccbb0ea0ccad3381889df30da",
+        "localization.json": "efec190c6003156cfd80ce9243476d01dc3627e0359aebd7aff8a4ba3e3cc3cc"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f03-pedestrian-01",
+      "split": "evaluation",
+      "case": "f03-pedestrian",
+      "seed": 33009,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 8.75,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 20.500000000000004,
+        "y_m": 0.4,
+        "cross_speed_mps": 1.08,
+        "stop_after_ticks": 1074,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "19a44c5cfe73b3806b96e97eb80e008634f561e5539eb1b31e165e3a2a524e60",
+        "classical.json": "8e0019f6b6c85cbb458621b28ea0b5b659c9f20bd0192b028c8fdc2009300412",
+        "localization.json": "e73cdf023db01a26b6fe1ad79d7acc26e257170037d170776fd794bf37022998"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f04-01",
+      "split": "evaluation",
+      "case": "f04",
+      "seed": 33010,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 8.75,
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 9.32,
+        "y_m": 0,
+        "speed_mps": 1.115
+      },
+      "ticks": 2300,
+      "files": {
+        "route.json": "d4aaeb52804c2949276da479104a309e23b3c70a980833ad78a9d6b2e23fb3fc",
+        "classical.json": "f5351c17d3020fbb60518d2033d9ef6d0cf40f9e93d42dbe8dcd8a85ae00febd",
+        "localization.json": "c31f27874c45fedef3723f61443ee62283d98c6aef2210438fd0ad514c478736"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f03-pedestrian-02",
+      "split": "evaluation",
+      "case": "f03-pedestrian",
+      "seed": 33011,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 9.5,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 21.1,
+        "y_m": 0.32,
+        "cross_speed_mps": 1.12,
+        "stop_after_ticks": 1092,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "e22b0155583ce244dd557ee80929919da236fb918bb0601fa092be3605b8463a",
+        "classical.json": "1b2002dd4a286e26e90041f0994fdaf5d0f7e033fe0af15e5a1c89af68519cee",
+        "localization.json": "5ee68a153be79ca3cbb935e32be86c8571407c39bd5aed5eff91bbf55c0ed0e6"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f03-pedestrian-03",
+      "split": "evaluation",
+      "case": "f03-pedestrian",
+      "seed": 33012,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 10.25,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 21.700000000000003,
+        "y_m": 0.4,
+        "cross_speed_mps": 1.04,
+        "stop_after_ticks": 1110,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "b523cf2e7c297a9c04b8c60a8af98b55e036040ea32f0b567cf552d4749c2e63",
+        "classical.json": "cd07e05d21ffe709988631273149ea4e24d315cfda58e4a0347c5c1b759b2db5",
+        "localization.json": "9ff6ce63017c1213fe1ef3ddf92cee5cf30a14b2c4fb1f8d49c844a8fb499a0b"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f03-pedestrian-04",
+      "split": "evaluation",
+      "case": "f03-pedestrian",
+      "seed": 33013,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 11.0,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 19.900000000000002,
+        "y_m": 0.32,
+        "cross_speed_mps": 1.08,
+        "stop_after_ticks": 1056,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "935fc8f4e67ebbc7dabae5ff30dbb15c176959c2dd376e4de4782759a5c57d9a",
+        "classical.json": "55bb7057ef5c143821c63934d09ee24df864aeb06bc0559868ae6cd5715ea44f",
+        "localization.json": "41c3e99839b6584745504fa84122f267901b4856abbfeda67ca99d6bd9da3aff"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f03-pedestrian-05",
+      "split": "evaluation",
+      "case": "f03-pedestrian",
+      "seed": 33014,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 8.0,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 20.500000000000004,
+        "y_m": 0.4,
+        "cross_speed_mps": 1.12,
+        "stop_after_ticks": 1074,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "e72089f509983ce5632a83a2c93c97df5633356417503956b17a61a9fa992c6e",
+        "classical.json": "0a4cc7ced95365360fbd1be57aad4147bfbbdd8e595820954a7cbb461a0c0b7e",
+        "localization.json": "cc04b6bd82f174bf9d1fbbbbaf29e531cb84d53d1fe5a29699a11db4a705b237"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f03-pedestrian-06",
+      "split": "evaluation",
+      "case": "f03-pedestrian",
+      "seed": 33015,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 8.75,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 21.1,
+        "y_m": 0.32,
+        "cross_speed_mps": 1.04,
+        "stop_after_ticks": 1092,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "18e1489d1358a8e68b3f97f6c1a036abefe118447bd4e271e40724e451d34ca5",
+        "classical.json": "633fd2cdc4ef0c68538b0d64dba1fc6a416d6c1ddb85c511220a7cd3de816a4d",
+        "localization.json": "866dc4de1c3e8eee1d2f8973639d28d79be0786d6e0947fee053548c27f89026"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    },
+    {
+      "name": "evaluation-f03-pedestrian-07",
+      "split": "evaluation",
+      "case": "f03-pedestrian",
+      "seed": 33016,
+      "route": "straight",
+      "map": "Town06_Opt",
+      "road_group": "Town06_Opt:54",
+      "start_s": 9.5,
+      "target": {
+        "name": "pedestrian",
+        "blueprint": "walker.pedestrian.0001",
+        "x_m": 21.700000000000003,
+        "y_m": 0.4,
+        "cross_speed_mps": 1.08,
+        "stop_after_ticks": 1110,
+        "direction": "oncoming"
+      },
+      "ticks": 2000,
+      "files": {
+        "route.json": "ce0358853d39287d5a0384b6592d4f1db2797096732314f61d2474ed681fd6f5",
+        "classical.json": "36d1cd0b7e3d128cfb84eff7d37cb55aaa7913727022982f051ef4ecc7f5f403",
+        "localization.json": "b0e630d6b72a10d37cc5a6b867e06aecf78aa96d830904e499c6faf5c2346dd4"
+      },
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e"
+    }
+  ]
+}

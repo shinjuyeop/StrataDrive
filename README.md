@@ -28,6 +28,11 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 공통 계획 게이트를 거쳐 기존 50Hz Controller와 정상 정지 경로에 전달한다.
 [폐루프 시험·원본·그림](docs/test-plan/evidence/m11_classical_v1/README.md) · [계획 인터페이스](docs/interfaces/classical-planner.md)
 
+**M11-4 CLOSED — Temporal Learned Planner Functional Integration.** 48/16/16개로 분리한
+CARLA 기록에서 GRU 4202의 독립 정량 기준과 PyTorch·ONNX·C++ 출력을 검증했다. 실제 Native CPU
+shadow에서는 Classical의 제어 권한을 확인했다.
+[수집·학습·검증](docs/test-plan/evidence/m11_learned_v1/README.md) · [Learned 인터페이스](docs/interfaces/learned-planner.md)
+
 ## 아키텍처
 
 아래 그림은 공통 ECU 책임과 CARLA 연동의 논리적 데이터 경로다.
@@ -95,7 +100,7 @@ vSomeIP 기반 SOME/IP 경로를 채택했다. [통신 선택 기록](docs/archi
 | 진단·복구 | 유한 Host 부하·서비스 시험과 시뮬레이션 10ms 조건의 고장→보호→차량 응답·진단 기록 검증 | [진단 검증](docs/test-plan/evidence/m9_followup/README.md) |
 
 **후속 범위:** M11 기능 구현·검증, M12 실시간 성능·Jetson 배포, 전체 Reference 조건과
-시스템 검증. Thor와 Orin NX는 각각 독립적으로 비교할 배포 대안이다.
+시스템 검증. M12는 동일 Reference를 Orin NX에 먼저 배포한다. Thor 배포와 비교는 장비 사용 가능 이후 진행한다.
 
 Reference 운행 조건(ODD)은 맑은 낮·포장도로·단일 ego·직선/완만한 곡선·0–40km/h다.
 현재 고정 시험의 통과가 이 조건 전체나 실차·Target에서의 동작을 보장하지는 않는다.

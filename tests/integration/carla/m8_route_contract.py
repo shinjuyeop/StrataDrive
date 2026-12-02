@@ -7,8 +7,24 @@ from pathlib import Path
 REAR = [-1.3886322021484376, 7.6293945e-8, .3595409393310547]
 
 
-def load_route(path):
+def load_route(path, *, collection=False):
     r = json.loads(Path(path).read_text())
+    if collection:
+        points=r['points']
+        if (r['schema']!='m11-collection-route-v1' or r['map'] not in ('Town04_Opt','Town05_Opt','Town06_Opt') or
+            r['rear_axle_actor_m']!=REAR or len(r['xodr_sha256'])!=64 or
+            not 81<=len(points)<=141 or not 1000<=r['ticks']<=3000):
+            raise ValueError('M11 collection route')
+        road=points[0]['road']
+        for i,p in enumerate(points):
+            if (p['road']!=road or p['junction'] or p['width']<3.25 or p['lane']!=-1 or
+                not all(math.isfinite(p[k]) for k in ('x','y','z','yaw','pitch','width')) or
+                abs(p['z']-points[0]['z'])>.15 or abs(p['pitch'])>.4):
+                raise ValueError('M11 collection road geometry')
+            if i and (not .48<math.hypot(p['x']-points[i-1]['x'],p['y']-points[i-1]['y'])<.53 or
+                      abs(math.remainder(p['yaw']-points[i-1]['yaw'],360))>.16):
+                raise ValueError('M11 collection spacing or curvature')
+        return r
     reference = r['schema'] in ('m8-reference-v1','m8-reference-v2')
     stop30 = r['schema']=='m8-normal-stop30-v1'
     reference = reference or stop30

@@ -72,7 +72,7 @@ def main():
     require(not (a.record_video or a.live_view) or (a.cameras and a.fault=='none'), 'video requires nominal cameras')
     require(a.speed_terminal=="none" or (a.speed_loop and a.fault=="none"),"terminal speed scope")
     from m8_route_contract import load_route, pose_from_snapshot
-    route=load_route(a.route_profile) if a.route_profile else None
+    route=load_route(a.route_profile,collection=a.classical_collection) if a.route_profile else None
     localization, route = configure(a, route)
     stop30=route is not None and route['schema']=='m8-normal-stop30-v1'
     require(a.diagnostic_fault is None or (stop30 and a.fault=='none' and a.speed_terminal=='none'),'diagnostic STOP30 scope')
@@ -135,7 +135,7 @@ def main():
     if a.scenario:
         report['scenario'] = dict(path=str(a.scenario),sha256=hashlib.sha256(a.scenario.read_bytes()).hexdigest(),text=a.scenario.read_text())
     events = []
-    client = carla.Client('127.0.0.1', 2200)
+    client = carla.Client('127.0.0.1', a.rpc_port)
     client.set_timeout(10)
     link_sender = link_receiver = None
     world = original = actor = process = stderr = collector = collector_stderr = None
@@ -275,6 +275,7 @@ def main():
                                    (['--speed-profile',native_profile(localization)] if localization else [])+
                                    (['--classical',f"{metric_camera.classical['speed_cap_mps']} 1 {json.dumps(str(a.output/'live-depth.bgra'))} "
                                      f"{int(metric_camera.classical.get('corridor_half_width_m')==1.45)}"] if a.classical else [])+
+                                   (['--learned-shadow',str(a.learned_shadow)] if a.learned_shadow else [])+
                                    (['--supervised-speed',a.supervised_speed] if a.supervised_speed else [])+
                                    (['--diagnostic-fault',a.diagnostic_fault] if a.diagnostic_fault is not None else [])+
                                    (['--admission-profile','sampled-actual-v1'] if a.sampled_actual else [])+
@@ -506,7 +507,7 @@ def main():
                 if i == 150:
                     # A second unprivileged client tries both writer and tick paths
                     # while a real native Actual is staged but not applied.
-                    foreign = carla.Client('127.0.0.1', 2200)
+                    foreign = carla.Client('127.0.0.1', a.rpc_port)
                     foreign.set_timeout(10)
                     blocked = foreign.apply_batch_sync([carla.command.ApplyVehicleControl(actor.id, carla.VehicleControl(throttle=1))], False)
                     case('foreign_batch_writer_denied', len(blocked)==1 and blocked[0].has_error() and

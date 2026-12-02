@@ -13,7 +13,7 @@
 | --- | --- |
 | M10 | 2K·10Hz Host SIL의 [Simulation-time Functional Integration CLOSED](test-plan/evidence/m10_simulation_stop_v1/README.md). [Wall-clock 실시간 통합은 Partial / OPEN](test-plan/evidence/m10_stop_closeout_v1/README.md)이며 M12로 이관했다. |
 | M11 | M11-0 설계 및 [M11-1 Localization 기능 검증](test-plan/evidence/m11_localization_v1/README.md)·[M11-2 Metric World Model](test-plan/evidence/m11_metric_world_v1/README.md) 완료. M11-3~5에서 Classical/Temporal Planner·Safety Supervisor를 폐루프에 연결. [설계](architecture/m11-planning.md) · [단계별 게이트](test-plan/m11-functional-protocol.md#단계와-종료-기준) |
-| M12 | Thor 또는 Orin NX에 각각 독립 배포·동일 Reference 비교 후 profile별 최적화·재검증. M10에서 이관한 2K·10Hz wall-clock 정상 정차·인계·HV-off·Complete와 동일 조건 반복을 포함한다. |
+| M12 | Orin NX 단독에 동일 Reference를 우선 배포하고 profile별 최적화·재검증한다. Thor 독립 배포와 동일 기준 비교는 장비 사용 가능 이후 수행한다. M10에서 이관한 2K·10Hz wall-clock 정상 정차·인계·HV-off·Complete와 동일 조건 반복을 포함한다. |
 | M13 | 전체 SIL/V&V·회귀·추적성 검토와 검증된 범위·제약 공개 |
 
 M8은 모델/코드 동등성과 차량 성능을 따로 판정한다. AI는 trajectory/target speed/risk를
@@ -21,9 +21,9 @@ M8은 모델/코드 동등성과 차량 성능을 따로 판정한다. AI는 tra
 Compute 비교는 같은 scenario/seed·요구·sensor/model/precision·SW revision을 먼저 고정한다.
 
 M11-3은 [MetricScene](interfaces/metric-world-model.md)과 현재 pose를 받아 Classical
-경로와 공통 계획 검증을 연결한다. M11-4는
-고정 Teacher와 분리된 데이터로 학습·ONNX shadow를 검증한다. M11-5는 실제 Learned
-사용, Classical 전환, 보호 정차를 감사한다. 단계별 실행은 simulation-time으로 판정한다.
+경로와 공통 계획 검증을 연결한다. M11-4는 고정 Teacher와 분리된 데이터로 학습·독립 평가·ONNX
+shadow를 완료했다. M11-5는 실제 Learned 사용, Classical 전환, 보호 정차를 감사한다.
+단계별 실행은 simulation-time으로 판정한다.
 [M11 기능 검증 계획](test-plan/m11-functional-protocol.md)
 
 ## Open M0 Decisions
@@ -42,7 +42,7 @@ M11-3은 [MetricScene](interfaces/metric-world-model.md)과 현재 pose를 받�
 | TBD-07 | CARLA/UE/client·map/route·tick·fidelity / simulation | 고정 source/Town03/V1의 simulation 기능 수용. 비영상 wall5ms는 제한 검증;영상·서버 종료·전체 renderer 안정성 OPEN; M8 고정 S01/S02/S03 경로 적합성 검증 |
 | TBD-08 | DTC code·debounce·persistence·clear / diagnostics | [계약](interfaces/diagnostics.md)과 실제 monitor·전달·유한 부하·simulation10ms 기능 [M9 기술 검증](test-plan/evidence/m9_followup/README.md) 완료; 학습자 최종 수용·wall/Target·무제한 보존 별도 |
 | TBD-09 | Jetson board/RAM·platform stack·모델/workload·측정 / compute·AI | [M10 Host 모델·hash·FP32 CPU/CUDA·camera fixture](interfaces/perception.md)와 wall 측정 고정; 6개 클래스 품질·이전 5분 측정 완료. wall-clock 정상 정차·전체 실시간 수용 및 독립 보드 비교는 M12 |
-| TBD-10 | perception/planner shape·history·risk·fallback / AI·safety | [M11 Host 기능 설계](architecture/m11-planning.md)에서 tensor·trajectory·시간·전환을 정의. [기존 속도 전용 계약](interfaces/supervised-speed-proposal.md)은 별도 기준이다. 위치와 metric stage의 선행 시험 완료. 독립 학습/폐루프 판정 및 Target은 후속 |
+| TBD-10 | perception/planner shape·history·risk·fallback / AI·safety | [M11 Host 기능 설계](architecture/m11-planning.md)에서 tensor·trajectory·시간·전환을 정의. 위치·metric·Classical과 Learned 독립 평가·shadow 완료. Learned 권한·fallback 폐루프와 Target은 후속. [기존 속도 전용 계약](interfaces/supervised-speed-proposal.md) |
 | TBD-11 | compiler/CI·도구·license, 제어 tuning·transition·반복 / toolchain·control | Host C++17/core·C++20/SOME-IP 사용. S03 v1 구동 포화 FAIL 보존; v2 startup20s/감속6s 고정. 추진 포화 feedback·관성 필요조건 검증; [제동 피드백 v3의 component/입력 재생·새 S03](test-plan/evidence/milestone-followup/README.md) 검증; BMS 가용력 adapter·native governor/보호 연결 및 실제 CARLA 속도 두 조건 검증; 온라인 저항 추정·전체 ODD와 추가 toolchain 변경은 후속 검증 |
 | TBD-12 | 전원 sequence·INIT/permission·shutdown/복구 / vehicle management | M6 startup/RunLease/stop/HV-off 검증. 실차 LV/충전/Target 반응은 후속 |
 | TBD-13 | battery/thermal·limits·efficiency·energy 오차 / 모델 | M6 계수·M7 단일 EV work 정산 사용. Chemistry/OEM 적합성은 미결정 |

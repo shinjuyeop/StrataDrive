@@ -201,6 +201,10 @@ CPU execution provider로 검증한다. manifest와 이름·형상·dtype·finit
 결과는 bounded mailbox로 제어 owner에 전달하고, timeout/exception/초과 결과를 폐기한다.
 기존 Python 인지 ONNX 환경과 모델은 보존한다. [PyTorch ONNX export](https://docs.pytorch.org/docs/stable/onnx.html) · [ONNX Runtime C++](https://onnxruntime.ai/docs/get-started/with-cpp.html)
 
+M11-4의 Native shadow는 Classical이 실제 제어하는 동안 같은 원천의 Learned 후보를
+공통 게이트에 전달하고 결과를 진단 trace에 기록한다.
+[Native 인터페이스](../interfaces/learned-planner.md) · [수집 및 검증](../test-plan/evidence/m11_learned_v1/README.md)
+
 ## Safety Supervisor와 fallback
 
 두 후보를 같은 규칙으로 검사한다. Planner/MLOps는 Supervisor의 판단과 운행 권한을 쓸 수 없다.

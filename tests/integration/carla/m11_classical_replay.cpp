@@ -1,5 +1,9 @@
 #include "m7_1f/classical_trace.hpp"
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+#include "m7_1f/learned_trace.hpp"
+#endif
 
+#include <algorithm>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -55,7 +59,11 @@ std::istream& operator>>(std::istream& in,MetricScene& s) {
 }
 int main(int argc,char** argv) {
     try {
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+        if(argc!=3 && argc!=5)throw std::runtime_error("classical replay ROUTE SPEED_CAP [LEARNED_MANIFEST MODE]");
+#else
         if(argc!=3)throw std::runtime_error("classical replay ROUTE SPEED_CAP");
+#endif
         std::ifstream file(argv[1]);
         std::string line;
         if(!std::getline(file,line) || line!="PROFILE M11-3")throw std::runtime_error("classical route");
@@ -68,6 +76,19 @@ int main(int argc,char** argv) {
         const ClassicalPlanner planner(route);
         const MetricWorldModel world;
         PlanGate gate(route);
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+        std::unique_ptr<LearnedShadow> shadow;
+        std::string fault;
+        if(argc==5) {
+            fault=argv[4];
+            const std::array<std::string,6> modes{"nominal","timeout","late","stale","epoch","clock"};
+            if(std::find(modes.begin(),modes.end(),fault)==modes.end())throw std::runtime_error("learned replay mode");
+            shadow=std::make_unique<LearnedShadow>(argv[3],route,world,
+                fault=="timeout"?std::chrono::milliseconds(0):std::chrono::milliseconds(10));
+            if(!shadow->wait_until_loaded(std::chrono::seconds(30)))
+                throw std::runtime_error("learned replay loading deadline");
+        }
+#endif
         std::uint64_t seq=0;
         std::cout<<std::setprecision(17);
         while(std::getline(std::cin,line)) {
@@ -79,6 +100,14 @@ int main(int argc,char** argv) {
             if(flags&2)in>>audit.capture_pose.emplace();
             if(flags&4)in>>audit.force.emplace();
             if(flags&8)in>>audit.scene.emplace();
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+            std::optional<LocalizationImu> imu;
+            if(shadow) {
+                unsigned has_imu=0;
+                in>>has_imu;
+                if(has_imu)in>>imu.emplace().stamp>>imu->ax_mps2;
+            }
+#endif
             std::string extra;
             if(!in || in>>extra)throw std::runtime_error("classical replay input");
             if(flags==15) {
@@ -89,7 +118,23 @@ int main(int argc,char** argv) {
                 for(std::size_t i=0;i<audit.scene->count;++i)
                     audit.relative[i]=world.relative(*audit.scene,audit.scene->tracks[i],*audit.pose,audit.release_ns,true);
             }
-            classical_trace(std::cout,audit);std::cout<<'\n';
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+            if(shadow) {
+                auto* pose=audit.pose?&*audit.pose:nullptr;
+                auto* scene=audit.scene?&*audit.scene:nullptr;
+                auto* force=audit.force?&*audit.force:nullptr;
+                shadow->release(audit.release_ns,pose,scene,audit.capture_pose?&*audit.capture_pose:nullptr,
+                    force,imu?&*imu:nullptr);
+                if(pose && fault=="epoch")++pose->stamp.epoch;
+                if(pose && fault=="clock")++pose->stamp.clock;
+                if(scene && fault=="stale")scene->expires_ns=audit.release_ns+kPlanSlotNs;
+                shadow->admit(audit.release_ns+kPlanSlotNs+(fault=="late"),pose,scene,force);
+                if(const auto& result=shadow->audit())learned_trace(std::cout,*result);
+                else throw std::runtime_error("missing learned replay result");
+            } else
+#endif
+            classical_trace(std::cout,audit);
+            std::cout<<'\n';
         }
         return 0;
     } catch(const std::exception& e) {

@@ -29,6 +29,10 @@ TC-PER-113–115는 bounded fresh SDK 기동,20Hz 조회 및 실제 렌더 정�
 106/87구간의 startup Actual 누락,1회 렌더 종료 초과를 원본에 보존했다.
 C++91·Python464·고정 소스51개 검사와 exact 원본 재생은 장시간 수용으로 승격하지 않는다.
 
+C-M11-LEARNED-01~03의 Host 기능 증거는 48/16/16개 분리와 위험 오라클, 봉인된 독립 입력
+2,851개의 PyTorch·ONNX·Native CPU 동등성, 기존 게이트와 Classical 제어 권한을 확인한
+F01·F04 shadow다. [M11-4 검증](evidence/m11_learned_v1/README.md) · [M11-5 실제 권한 수용 기준](m11-functional-protocol.md)
+
 [M8 종료 검토](../archive/milestone-reviews.md#m8)는 C-M8 component/고정 fixture의 기술 판정이다.
 아래32개 요구와29개 system TC의 **전체 system/Target runtime Result는 NOT RUN**이다.
 부분 Host/vCAN·모델·sanitizer 통과를 전체 결과로 올리지 않는다. 실제 실행 후에만

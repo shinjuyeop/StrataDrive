@@ -31,6 +31,7 @@ function(stratadrive_quality target)
     endif()
 endfunction()
 
+option(STRATADRIVE_LEARNED_PLANNER_ORT "Build the optional M11 CPU ONNX Runtime adapter" OFF)
 include(cmake/CoreTargets.cmake)
 include(CTest)
 if(STRATADRIVE_LONGITUDINAL_EQUIVALENCE AND NOT BUILD_TESTING)

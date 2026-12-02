@@ -150,7 +150,14 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     RouteSpeedProfile route_speed;
     std::optional<double> localization_curvature;
     bool localization_closed_loop=false;
-    std::deque<std::pair<Time,central::LocalizationSnapshot>> pending_localization;
+    struct PendingLocalization {
+        Time available;
+        central::LocalizationSnapshot estimate;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+        std::optional<central::LocalizationImu> imu={};
+#endif
+    };
+    std::deque<PendingLocalization> pending_localization;
     std::optional<central::LocalizationSnapshot> localization_current;
     std::optional<Time> localization_control_source;
     Time localization_protection_ns=0;
@@ -167,6 +174,11 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         central::PlanningRoute route;
         central::ClassicalPlanner planner;
         central::PlanGate gate;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+        std::unique_ptr<central::LearnedShadow> learned;
+        std::shared_ptr<const central::LearnedAudit> learned_audit;
+        std::optional<central::LocalizationImu> current_imu;
+#endif
         std::optional<SceneAndPose> pending,current;
         std::optional<central::ValidatedPlan> plan;
         Time next_release=0,sequence=0,control_sequence=0,control_expiry=0;
@@ -408,8 +420,13 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         while(!pending_poses.empty() && pending_poses.front().source_ns<=now) {
             pose=pending_poses.front();pending_poses.pop_front();
         }
-        while(!pending_localization.empty() && pending_localization.front().first<=now) {
-            localization_current=pending_localization.front().second;pending_localization.pop_front();
+        while(!pending_localization.empty() && pending_localization.front().available<=now) {
+            const auto& next=pending_localization.front();
+            localization_current=next.estimate;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+            if(classical && next.imu)classical->current_imu=next.imu;
+#endif
+            pending_localization.pop_front();
         }
         if(classical && classical->pending && classical->pending->available_ns<=now) {
             classical->current=std::move(classical->pending);
@@ -653,6 +670,15 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
             return false;
         };
         const auto* scene=path.current?&path.current->scene:nullptr;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+        if(path.learned) {
+            path.learned->admit(now,localization_current?&*localization_current:nullptr,scene,
+                available_force?&*available_force:nullptr);
+            if(const auto& result=path.learned->audit();
+               result && (!path.learned_audit || path.learned_audit->sequence!=result->sequence))
+                path.learned_audit=std::make_shared<const central::LearnedAudit>(*result);
+        }
+#endif
         const bool terminal=core.decision().stop.state>=central::NormalStopState::PowerDown;
         if(terminal) {
             if(!controller_due)return true;
@@ -663,6 +689,12 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
             available_force=force_estimator->estimate(port.feedback(),now);
             if(now>=path.next_release) {
                 path.next_release+=central::kPlannerPeriodNs;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+                if(path.learned)
+                    path.learned->release(now,localization_current?&*localization_current:nullptr,scene,
+                        path.current && path.current->pose?&*path.current->pose:nullptr,
+                        available_force?&*available_force:nullptr,path.current_imu?&*path.current_imu:nullptr);
+#endif
                 auto audit=std::make_shared<ClassicalAudit>();
                 audit->release_ns=now;audit->pose=localization_current;audit->force=available_force;
                 if(scene)audit->scene=*scene;
@@ -780,6 +812,10 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         r.allocation_selection=core.decision().allocation.propulsion_selection;
         if(classical) {
             r.classical=classical->audit;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+            r.learned=classical->learned_audit;
+            if(classical->learned)r.discarded_learned=classical->learned->discarded_completion();
+#endif
             r.classical_control_sequence=classical->control_sequence;
             r.classical_control_expiry=classical->control_expiry;
             r.classical_protection=classical->protection;
@@ -948,6 +984,11 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
                 native_->classical=std::make_unique<Native::ClassicalExecution>(route_,*classical_config_,classical_wider_corridor_);
                 require(native_->classical->world.start_session({scope_.application,o.clock,1,now,metric_session_->second},
                     metric_session_->first),"metric camera session start");
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+                if(learned_manifest_)
+                    native_->classical->learned=std::make_unique<central::LearnedShadow>(*learned_manifest_,
+                        native_->classical->route,native_->classical->world);
+#endif
             }
             if(perception_wall_enable_)
                 native_->perception=std::make_unique<Native::SimulationPerception>(perception_wall_enable_);
@@ -979,7 +1020,13 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
             input.wheel=central::LocalizationWheel{stamp,(wheel->omega[2]+wheel->omega[3])*.355/2};
             estimate=localization_->step(input);
             require(native_->pending_localization.size()<2,"localization pending overflow");
-            native_->pending_localization.emplace_back(now,*estimate);
+            Native::PendingLocalization pending{now,*estimate};
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+            if(native_->classical && native_->classical->learned && input.imu &&
+               input.imu->stamp.source_ns==estimate->imu_ns)
+                pending.imu=input.imu;
+#endif
+            native_->pending_localization.push_back(pending);
         }
         if(metric_input_) {
             auto& path=*native_->classical;
@@ -1087,6 +1134,12 @@ void FunctionalRig::classical_profile(double speed_cap_mps,bool near_field,bool 
     classical_config_=config;classical_wider_corridor_=wider_corridor;
     terminal_mode_=SpeedTerminal::Classical;
 }
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+void FunctionalRig::learned_shadow(const std::filesystem::path& manifest) {
+    require(!native_ && classical_config_ && !learned_manifest_, "learned shadow requires classical fixture");
+    learned_manifest_=manifest;
+}
+#endif
 void FunctionalRig::metric_session(central::MetricPairIdentity pair,Time wall_enable) {
     require(!native_ && classical_config_ && !metric_session_ && pair.ego==wheel_actor_ && wall_enable,
         "metric session binding");

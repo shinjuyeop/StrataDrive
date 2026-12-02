@@ -1,4 +1,7 @@
 #include "classical_trace.hpp"
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+#include "learned_trace.hpp"
+#endif
 #include "functional_rig.hpp"
 #include "localization_trace.hpp"
 #include <charconv>
@@ -151,10 +154,13 @@ int main(int argc,char** argv) {
         std::unique_ptr<stratadrive::central::PerceptionIpcShadow> perception_link;
         std::string metric_depth_path;
         Time last_classical_audit=0;
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+        Time last_learned_audit=0,last_discarded_learned=0;
+#endif
         bool scenario_loaded=false,sampled_actual=false,diagnostic_selected=false,simulation_perception=false;
         for(int arg=6;arg<argc;arg+=2) {
             if(std::string(argv[arg])=="--sim-horizon-ms")continue;
-            if(horizon_set && std::string(argv[arg])!="--scenario" && std::string(argv[arg])!="--speed-profile" && std::string(argv[arg])!="--route" && std::string(argv[arg])!="--diagnostic-fault" && std::string(argv[arg])!="--admission-profile" && std::string(argv[arg])!="--supervised-speed" && std::string(argv[arg])!="--classical")throw std::runtime_error("simulation horizon excludes wall policy");
+            if(horizon_set && std::string(argv[arg])!="--scenario" && std::string(argv[arg])!="--speed-profile" && std::string(argv[arg])!="--route" && std::string(argv[arg])!="--diagnostic-fault" && std::string(argv[arg])!="--admission-profile" && std::string(argv[arg])!="--supervised-speed" && std::string(argv[arg])!="--classical" && std::string(argv[arg])!="--learned-shadow")throw std::runtime_error("simulation horizon excludes wall policy");
             if(!solver_work)throw std::runtime_error("options require solver-work mode");
             if(std::string(argv[arg])=="--perception-link-probe") {
                 int fd=-1;char colon=0;std::uint64_t world=0; std::string extra;
@@ -200,6 +206,14 @@ int main(int argc,char** argv) {
                    metric_depth_path.empty() || near_field>1 || wider>1)throw std::runtime_error("classical fixture profile");
                 rig.classical_profile(cap,near_field!=0,wider!=0);
                 continue;
+            }
+            if(std::string(argv[arg])=="--learned-shadow") {
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+                if(!horizon_set || metric_depth_path.empty())throw std::runtime_error("learned shadow fixture scope");
+                rig.learned_shadow(argv[arg+1]);continue;
+#else
+                throw std::runtime_error("learned shadow was not built");
+#endif
             }
             if(std::string(argv[arg])=="--supervised-speed") {
                 if(!horizon_set)throw std::runtime_error("supervision requires simulation horizon");
@@ -480,6 +494,19 @@ int main(int argc,char** argv) {
                     std::cout<<",\"classical\":";classical_trace(std::cout,*r.classical);
                 }
             }
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+            if(r.learned && r.learned->sequence>last_learned_audit) {
+                last_learned_audit=r.learned->sequence;
+                std::cout<<",\"learned_shadow\":";learned_trace(std::cout,*r.learned);
+            }
+            if(r.discarded_learned && r.discarded_learned->sequence>last_discarded_learned) {
+                const auto& item=*r.discarded_learned;
+                last_discarded_learned=item.sequence;
+                std::cout<<",\"learned_discarded_completion\":{\"sequence\":"<<item.sequence
+                    <<",\"wall_ns\":"<<item.wall_ns<<",\"enqueue_to_finish_ns\":"<<item.enqueue_to_finish_ns
+                    <<",\"inference_status\":"<<unsigned(item.inference_status)<<'}';
+            }
+#endif
             if(r.terminal_mode==SpeedTerminal::NormalStop30) {
                 const auto& c=r.stop_configuration;
                 std::cout<<",\"stop_configuration\":{\"id\":\"normal-stop30-a1-t10-v1\",\"deceleration_mps2\":"<<c.deceleration_mps2<<",\"braking_timeout_ns\":"<<c.braking_timeout_ns<<",\"confirmation_ns\":"<<c.confirmation_ns<<",\"shutdown_timeout_ns\":"<<c.shutdown_timeout_ns<<'}';

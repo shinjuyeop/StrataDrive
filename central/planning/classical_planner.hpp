@@ -52,6 +52,9 @@ public:
     PlanningRoute(std::vector<RoutePoint>,PlannerRouteConfig);
     PlanningLimits limits(const PlanningInput&,const MetricWorldModel&) const noexcept;
     TrajectoryPoint point(const LocalizationSnapshot&,double progress_m,double advance_m) const noexcept;
+    struct Projection {double progress_m,cross_m,heading_error_rad,distance_m;std::size_t segment;};
+    Projection project(const LocalizationSnapshot&) const noexcept;
+    std::optional<TrajectoryPoint> lookahead(const LocalizationSnapshot&,double progress_m,double advance_m) const noexcept;
     bool footprint_supported(const PlanningInput&,const TrajectoryPoint&,double clearance_m) const noexcept;
     const PlannerRouteConfig& config() const noexcept {return config_;}
 private:

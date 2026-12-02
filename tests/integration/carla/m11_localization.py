@@ -21,7 +21,7 @@ def configure(options, route):
     from m11_metric_camera import classical_case
     classical = classical_case(options)
     profile = json.loads(Path(path).read_text())
-    if (not route or route['schema'] != 'm8-curve30-v1' or not options.solver_work
+    if (not route or route['schema'] != ('m11-collection-route-v1' if options.classical_collection else 'm8-curve30-v1') or not options.solver_work
             or not options.simulation_continuous or (options.cameras and not options.metric_camera) or options.speed_loop
             or options.supervised_speed or options.propulsion_aware
             or profile['id'] != 'm11-localization-v1'
@@ -34,6 +34,9 @@ def configure(options, route):
     if classical:
         case = dict(case, first=classical['first'], last=classical['last'])
     points = route['points'][case['first']:case['last']+1]
+    if options.classical_collection:
+        if len(points)!=len(route['points']) or int(seed)!=route['seed'] or options.ticks!=route['ticks']:
+            raise ValueError('collection route/seed binding')
     yaw = math.remainder(-math.radians(points[0]['yaw']), 2*math.pi)
     return dict(profile=profile, mode=mode, route=name, seed=int(seed), case=case,
                 initial_yaw_rad=yaw, fault=options.localization_fault), dict(

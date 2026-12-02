@@ -12,12 +12,15 @@ import time
 def metric_args(parser):
     parser.add_argument('--classical', type=Path, metavar='PROFILE')
     parser.add_argument('--classical-dropout', action='store_true')
+    parser.add_argument('--classical-collection', action='store_true')
+    parser.add_argument('--learned-shadow', type=Path)
+    parser.add_argument('--rpc-port', type=int, default=2200)
     parser.add_argument('--metric-camera', nargs=4, metavar=('PROFILE', 'CASE', 'MODEL', 'MANIFEST'))
 
 
 def metric_config(options):
     if not options.metric_camera:
-        if options.classical or options.classical_dropout:
+        if options.classical or options.classical_dropout or options.classical_collection or options.learned_shadow or options.rpc_port!=2200:
             raise ValueError("classical fixture requires the metric camera")
         return None
     path, case, model, manifest = options.metric_camera
@@ -27,6 +30,12 @@ def metric_config(options):
                  sensor_tick_seconds=.099999, physics_frames_per_exposure=10, delivery_lag_frames=4,
                  scene_lifetime_ms=200)
     classical = classical_case(options)
+    if options.learned_shadow and (not options.classical or getattr(options, 'wall_native', False)):
+        raise ValueError('learned shadow requires the classical simulation-time profile')
+    if options.classical_collection and not classical:
+        raise ValueError('collection requires classical planning')
+    if not (1024<=options.rpc_port<=65533) or (options.rpc_port!=2200 and not (options.classical_collection or options.learned_shadow)):
+        raise ValueError('isolated classical collection RPC port')
     loc_valid = (options.localization and
                  (options.localization[1:3] == ['control', classical['route']] if classical else
                   options.localization[1:3] == ['shadow', 'straight']))
@@ -49,6 +58,8 @@ def classical_case(options):
             or profile['metric_profile'] != 'm11-metric-world-v1' or case is None
             or options.ticks != case['ticks'] or profile['closed_fixture_near_field'] is not True):
         raise ValueError('classical fixture scope')
+    if options.classical_collection and (options.classical_dropout or not 1000<=case['ticks']<=3000):
+        raise ValueError('collection scope')
     return dict(case, name=name, id=profile['id'], near_field=True, near_field_basis=profile['near_field_basis'],
                 dropout_ticks=[500, 530] if options.classical_dropout else None)
 
@@ -121,6 +132,9 @@ class MetricCamera:
                 self.targets[item['name']] = target
                 if 'cross_speed_mps' in item:
                     direction = spawn.get_right_vector()
+                    if item.get('direction') == 'oncoming':
+                        forward = spawn.get_forward_vector()
+                        direction = carla.Vector3D(x=-forward.x,y=-forward.y)
                     target.apply_control(carla.WalkerControl(direction=direction, speed=item['cross_speed_mps']))
                 elif self.case == 'moving' or 'speed_mps' in item:
                     target.enable_constant_velocity(carla.Vector3D(x=item.get('speed_mps', cfg['moving_speed_mps'])))

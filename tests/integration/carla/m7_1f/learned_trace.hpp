@@ -1,0 +1,36 @@
+#pragma once
+
+#include "learned_planner.hpp"
+#include <ostream>
+
+namespace stratadrive::m7_functional {
+inline void learned_trace(std::ostream& out,const central::LearnedAudit& a) {
+    const auto array=[&](const auto& values) {
+        out<<'[';
+        bool comma=false;
+        for(const auto value:values){if(comma)out<<',';comma=true;out<<value;}
+        out<<']';
+    };
+    out<<"{\"sequence\":"<<a.sequence<<",\"release_ns\":"<<a.release_ns
+       <<",\"scheduled_ns\":"<<a.scheduled_ns<<",\"admission_ns\":"<<a.admission_ns
+       <<",\"expires_ns\":"<<a.expires_ns<<",\"wall_ns\":"<<a.wall_ns
+       <<",\"status\":"<<unsigned(a.status)<<",\"gate_reason\":"<<unsigned(a.gate_reason);
+    if(a.row) {
+        const auto& row=*a.row;
+        out<<",\"row\":{\"ego\":";array(row.ego);
+        out<<",\"route\":";array(row.route);
+        out<<",\"objects\":";array(row.objects);
+        out<<",\"history_mask\":"<<row.history_mask<<",\"route_mask\":";array(row.route_mask);
+        out<<",\"object_mask\":";array(row.object_mask);
+        out<<",\"velocity_mask\":";array(row.velocity_mask);out<<'}';
+    }
+    if(a.raw) {out<<",\"raw\":";array(a.raw->values);}
+    if(a.candidate) {
+        const auto& p=*a.candidate;
+        out<<",\"model_revision\":"<<p.model_revision<<",\"normal_stop\":"<<p.normal_stop
+           <<",\"scene_source_ns\":"<<p.capture.source_ns<<",\"capture_frame\":"<<p.capture.frame
+           <<",\"pose_source_ns\":"<<p.anchor.source_ns<<",\"force_source_ns\":"<<p.force_source_ns;
+    }
+    out<<'}';
+}
+} // namespace stratadrive::m7_functional
