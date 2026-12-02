@@ -3,6 +3,8 @@
 **M11-5 부분 완료 / M11 OPEN.** F04 선행차 추종에서 정상 폐루프와 F05 사용률 기준이
 미달했다. 기준은 GRU 4202이며 가중치와 기존 수용 조건을 유지했다.
 
+[F04 후속 원인·개선·판정](../m11_following_v1/README.md)
+
 [수집·고장 프로파일](../../../../profiles/m11-supervisor-v1.json) · [M11 판정 기준](../../m11-functional-protocol.md) · [M11-4 모델과 원본](../m11_learned_v1/README.md)
 
 CARLA 원본은 `/e/StrataDrive-m11-5`, 봉인된 GRU 4202는

@@ -30,18 +30,19 @@ std::string sha256(const std::vector<char>& bytes) {
     return hex.str();
 }
 
-std::vector<char> model_bytes(const std::filesystem::path& manifest,std::uint32_t& revision,bool& bounded) {
+std::vector<char> model_bytes(const std::filesystem::path& manifest,std::uint32_t& revision,LearnedDecoder& decoder) {
     std::ifstream input(manifest);
     std::string version,revision_text,digest,name,extra;
     if(!(input>>version>>revision_text>>digest>>name) || input>>extra ||
-       (version!="M11_LEARNED_V1" && version!="M11_LEARNED_V2") ||
+       (version!="M11_LEARNED_V1" && version!="M11_LEARNED_V2" && version!="M11_LEARNED_V3") ||
        digest.size()!=64 || name!="planner.onnx")
         throw std::runtime_error("learned model manifest format");
     const auto end=revision_text.data()+revision_text.size();
     const auto parsed=std::from_chars(revision_text.data(),end,revision);
     if(parsed.ec!=std::errc{} || parsed.ptr!=end || !revision)
         throw std::runtime_error("learned model revision");
-    bounded=version=="M11_LEARNED_V2";
+    if(version=="M11_LEARNED_V2")decoder=LearnedDecoder::ObstacleEnvelope;
+    if(version=="M11_LEARNED_V3")decoder=LearnedDecoder::Following;
     const auto path=manifest.parent_path()/name;
     const auto file_size=std::filesystem::file_size(path);
     if(file_size==0 || file_size>8*1024*1024)throw std::runtime_error("learned model size");
@@ -82,13 +83,13 @@ bool output_range(const LearnedOutput& output) {
 
 struct LearnedModel::State {
     std::uint32_t revision=0;
-    bool bounded=false;
+    LearnedDecoder decoder=LearnedDecoder::Raw;
     Ort::Env env{ORT_LOGGING_LEVEL_WARNING,"stratadrive-learned"};
     Ort::Session session{nullptr};
     Ort::MemoryInfo cpu=Ort::MemoryInfo::CreateCpu(OrtArenaAllocator,OrtMemTypeDefault);
     explicit State(const std::filesystem::path& manifest) {
         if(std::string(Ort::GetVersionString())!="1.23.2")throw std::runtime_error("learned ORT version");
-        const auto bytes=model_bytes(manifest,revision,bounded);
+        const auto bytes=model_bytes(manifest,revision,decoder);
         Ort::SessionOptions options;
         options.SetIntraOpNumThreads(1).SetInterOpNumThreads(1).SetExecutionMode(ORT_SEQUENTIAL)
             .SetGraphOptimizationLevel(ORT_ENABLE_EXTENDED);
@@ -116,7 +117,7 @@ struct LearnedModel::State {
 LearnedModel::LearnedModel(const std::filesystem::path& path):state_(std::make_unique<State>(path)) {}
 LearnedModel::~LearnedModel()=default;
 std::uint32_t LearnedModel::revision() const noexcept {return state_->revision;}
-bool LearnedModel::bounded_output() const noexcept {return state_->bounded;}
+LearnedDecoder LearnedModel::decoder() const noexcept {return state_->decoder;}
 
 LearnedInference LearnedModel::infer(const LearnedTensor& input) noexcept {
     LearnedInference result;

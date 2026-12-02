@@ -226,6 +226,7 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         const double raw_speed=measured_velocity?
             rotate(track.velocity_world_mps.x,track.velocity_world_mps.y,-heading_[segment]).x:0;
         result.lead_speed_mps=std::max(0.,raw_speed);
+        result.moving_lead=track.class_id!=0 && measured_velocity && track.observations>=4 && raw_speed>=.40;
         fixed_target=track.class_id==0 || (measured_velocity && raw_speed<.40 && track.observations>=4);
         closing_bound=measured_velocity?std::max(0.,2*track.sigma_velocity_mps.x-raw_speed):
             track.unknown_speed_bound_mps;
@@ -235,6 +236,7 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         result.obstacle_gap_m=std::min(result.obstacle_gap_m,result.clear_m);
         result.obstacle=true;
         result.lead_speed_mps=0;
+        result.moving_lead=false;
         fixed_target=false;
     }
     const double gap=std::min(result.clear_m,result.obstacle_gap_m-closing_bound*kReaction);

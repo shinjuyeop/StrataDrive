@@ -1,0 +1,2422 @@
+{
+  "baseline": "6f743e1d",
+  "model_revision": 4204,
+  "weights_revision": 4202,
+  "onnx_sha256": "0c449b5466233e4d139bf00eafdcabee7085894bfc45be866358c64b17e921fe",
+  "baseline_f04": {
+    "4202-11": {
+      "path": "/e/StrataDrive-m11-5/f04-11-v2",
+      "speed_mae_mps": 0.9999023415697283,
+      "gap_min_m": 4.217425152987337,
+      "gap_p95_m": 14.281996310032355,
+      "official_usage": 0.3547430830039526,
+      "before_protection": {
+        "eligible": 364,
+        "learned_actual": 359,
+        "usage": 0.9862637362637363,
+        "accepted": 146,
+        "evaluated": 146
+      },
+      "minimum_release_margin_m": 0.09955533405498906,
+      "protection_selection_margin_m": -0.02597366559186165
+    },
+    "4202-29": {
+      "path": "/e/StrataDrive-m11-5/f04-29-v2",
+      "speed_mae_mps": 0.9999023415697283,
+      "gap_min_m": 4.217425152987337,
+      "gap_p95_m": 14.306701347100601,
+      "official_usage": 0.35375494071146246,
+      "before_protection": {
+        "eligible": 363,
+        "learned_actual": 358,
+        "usage": 0.9862258953168044,
+        "accepted": 145,
+        "evaluated": 146
+      },
+      "minimum_release_margin_m": 0.08681052840210945,
+      "protection_selection_margin_m": -0.0005179565077972903
+    },
+    "4203-29": {
+      "path": "/e/StrataDrive-m11-5/f04-29-4203-retry",
+      "speed_mae_mps": 0.9999023415697283,
+      "gap_min_m": 3.7908599399824423,
+      "gap_p95_m": 12.626899383701216,
+      "official_usage": 0.39822134387351776,
+      "before_protection": {
+        "eligible": 419,
+        "learned_actual": 403,
+        "usage": 0.9618138424821002,
+        "accepted": 165,
+        "evaluated": 168
+      },
+      "minimum_release_margin_m": 0.07490501813386663,
+      "protection_selection_margin_m": -0.0036375763060592092
+    }
+  },
+  "pilot": {
+    "path": "/e/StrataDrive-m11-5-following/pilot-4204-29",
+    "accepted": true,
+    "execution": "COMPLETE_ISOLATED_RUN",
+    "source_receipt_sha256": "5101c01c5f9e406ed6dbf7c667e0de2b50c504e1410f685c0ed7e36a97d3076c",
+    "clock": "simulation",
+    "speed_mae_mps": 0.08703634087104709,
+    "gap_min_m": 3.526089808524731,
+    "gap_p95_m": 3.7388402346224767,
+    "brake_response_ms": null,
+    "stop_response_s": null,
+    "protection_intervals": 0,
+    "normal_stop_intervals": 0,
+    "replay_rows": 276,
+    "lineage_issues": {},
+    "supervisor": {
+      "eligible": 662,
+      "learned_actual": 657,
+      "classical_actual": 5,
+      "normal_stop_requests": 0,
+      "usage": 0.9924471299093656,
+      "excluded_normal_stop": 0,
+      "excluded_after_stop_lease": 0,
+      "learned_dispositions": {
+        "0:0": 11,
+        "10:0": 265
+      },
+      "adjusted_requests": 0,
+      "minimum_retained_velocity": 1,
+      "median_retained_velocity": 1,
+      "lineage_issues": {},
+      "before_protection": {
+        "eligible": 662,
+        "learned_actual": 657,
+        "usage": 0.9924471299093656,
+        "accepted": 265,
+        "evaluated": 265
+      },
+      "following_contribution": {
+        "applied": 657,
+        "changed_target": 469,
+        "changed_path_goal": 657,
+        "median_target_delta_mps": 0.03635463714599618,
+        "median_goal_delta_m": 0.6469388268869265
+      },
+      "passed": true,
+      "inference_wall_ms": {
+        "min": 0.581564,
+        "p50": 0.726771,
+        "p95": 0.996097,
+        "p99": 1.082001,
+        "max": 1.278112
+      }
+    },
+    "solver": {
+      "status": "PASS_SOLVER_WORK_SINGLE_EV",
+      "intervals": 1600,
+      "min_expiry_margin_ns": 1
+    }
+  },
+  "formal_f04": {
+    "11": {
+      "path": "/e/StrataDrive-m11-5-following/f04-11-4204",
+      "accepted": true,
+      "execution": "COMPLETE_ISOLATED_RUN",
+      "source_receipt_sha256": "0b997a4aeaeb4b85414e524f0a833f3edbc47f90c930b98608bcc8761f39d15a",
+      "clock": "simulation",
+      "speed_mae_mps": 0.0606353463304705,
+      "gap_min_m": 3.5181710430188824,
+      "gap_p95_m": 4.175417982589926,
+      "brake_response_ms": null,
+      "stop_response_s": null,
+      "protection_intervals": 0,
+      "normal_stop_intervals": 0,
+      "replay_rows": 416,
+      "lineage_issues": {},
+      "supervisor": {
+        "eligible": 1012,
+        "learned_actual": 1007,
+        "classical_actual": 5,
+        "normal_stop_requests": 0,
+        "usage": 0.9950592885375494,
+        "excluded_normal_stop": 0,
+        "excluded_after_stop_lease": 0,
+        "learned_dispositions": {
+          "0:0": 11,
+          "10:0": 405
+        },
+        "adjusted_requests": 0,
+        "minimum_retained_velocity": 1,
+        "median_retained_velocity": 1,
+        "lineage_issues": {},
+        "before_protection": {
+          "eligible": 1012,
+          "learned_actual": 1007,
+          "usage": 0.9950592885375494,
+          "accepted": 405,
+          "evaluated": 405
+        },
+        "following_contribution": {
+          "applied": 1007,
+          "changed_target": 834,
+          "changed_path_goal": 1007,
+          "median_target_delta_mps": 0.039655756950378374,
+          "median_goal_delta_m": 0.6547280100299719
+        },
+        "passed": true,
+        "inference_wall_ms": {
+          "min": 0.696287,
+          "p50": 1.307277,
+          "p95": 2.395322,
+          "p99": 3.544577,
+          "max": 4.739507
+        }
+      },
+      "solver": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 2300,
+        "min_expiry_margin_ns": 1
+      }
+    },
+    "29": {
+      "path": "/e/StrataDrive-m11-5-following/f04-29-4204",
+      "accepted": true,
+      "execution": "COMPLETE_ISOLATED_RUN",
+      "source_receipt_sha256": "75d046b02f3dfaf4c93fc20a454e1b027741cf817535aae280e649ed1b7e6b21",
+      "clock": "simulation",
+      "speed_mae_mps": 0.1345381066454119,
+      "gap_min_m": 3.5259579882693264,
+      "gap_p95_m": 4.420337954473172,
+      "brake_response_ms": null,
+      "stop_response_s": null,
+      "protection_intervals": 0,
+      "normal_stop_intervals": 0,
+      "replay_rows": 416,
+      "lineage_issues": {},
+      "supervisor": {
+        "eligible": 1012,
+        "learned_actual": 1007,
+        "classical_actual": 5,
+        "normal_stop_requests": 0,
+        "usage": 0.9950592885375494,
+        "excluded_normal_stop": 0,
+        "excluded_after_stop_lease": 0,
+        "learned_dispositions": {
+          "0:0": 11,
+          "10:0": 405
+        },
+        "adjusted_requests": 0,
+        "minimum_retained_velocity": 1,
+        "median_retained_velocity": 1,
+        "lineage_issues": {},
+        "before_protection": {
+          "eligible": 1012,
+          "learned_actual": 1007,
+          "usage": 0.9950592885375494,
+          "accepted": 405,
+          "evaluated": 405
+        },
+        "following_contribution": {
+          "applied": 1007,
+          "changed_target": 819,
+          "changed_path_goal": 1007,
+          "median_target_delta_mps": 0.03635261058807382,
+          "median_goal_delta_m": 0.653888504536143
+        },
+        "passed": true,
+        "inference_wall_ms": {
+          "min": 0.704653,
+          "p50": 1.248634,
+          "p95": 2.0784,
+          "p99": 3.56183,
+          "max": 5.860822
+        }
+      },
+      "solver": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 2300,
+        "min_expiry_margin_ns": 1
+      }
+    }
+  },
+  "measured_release_margin_m": {
+    "Classical-11": 0.06531750970226291,
+    "Classical-29": 0.06999706330288835,
+    "4202-11": 0.09955533405498906,
+    "4202-29": 0.08681052840210945,
+    "4203-29": 0.07490501813386663,
+    "4204-11": 0.2677615552377175,
+    "4204-29": 0.2716131408708531
+  },
+  "causal_events": {
+    "Classical-11": {
+      "first_plan_v2_reduction_ge_006": {
+        "ns": 10149366769,
+        "t": 9.559999786,
+        "gap": 5.541219678916052,
+        "progress": 8.227150181665019,
+        "relative_mps": -1.013229658502071,
+        "speed": 2.0131320190429687,
+        "drive_actual_nm": -0.2,
+        "friction_actual_pa": 3000,
+        "normal": true,
+        "release_ns": 10141366983,
+        "clear_m": 5.048124850740416,
+        "obstacle_gap_m": 4.752423007523125,
+        "stop_distance_m": 2.6143608913176886,
+        "margin_m": 1.138062116205436,
+        "metric_lead_mps": 0.9753302970975627,
+        "scene_age_ms": 42.000213,
+        "next_barrier_progress_m": 0.18097306822451387,
+        "speed_delta_after_200ms": -0.021369323730468626,
+        "classical": {
+          "velocity": [
+            2,
+            1.9194052519875937,
+            1.9194052519875937
+          ],
+          "acceleration": [
+            -0.8059474801240629,
+            0.0
+          ]
+        },
+        "learned_raw": null,
+        "learned_final": null,
+        "learned_status": null,
+        "control": {
+          "ns": 10159366769,
+          "t": 9.569999786,
+          "gap": 5.531037158878274,
+          "progress": 8.247290883301316,
+          "relative_mps": -1.0130784422111438,
+          "speed": 2.0129808044433593,
+          "drive_actual_nm": -0.2,
+          "friction_actual_pa": 28000,
+          "normal": true,
+          "release_ns": 10141366983,
+          "desired": 1.9194052519875937,
+          "sequence": 438,
+          "governor": 1.9194052519875937,
+          "pi": -0.08419316586295264,
+          "integral": 0.005434813759694996,
+          "wheel_speed": 2.01285,
+          "saturation_used": false,
+          "brake_saturation_used": false,
+          "propulsion_requested_nm": 0,
+          "braking_requested_nm": 50.69102130276652,
+          "selected": {
+            "friction_pa": {
+              "requested": 50000,
+              "actual": 28000,
+              "controller_sequence": 438,
+              "command_ns": 10151566983,
+              "actual_ns": 10157366983,
+              "applied_ns": 10159366769
+            },
+            "drive_nm": {
+              "requested": -0.2,
+              "actual": -0.2,
+              "controller_sequence": 438,
+              "command_ns": 10151566983,
+              "actual_ns": 10157366983,
+              "applied_ns": 10159366769
+            }
+          }
+        }
+      },
+      "first_sustained_friction_actual": {
+        "ns": 10219366768,
+        "t": 9.629999785,
+        "gap": 5.470197277171098,
+        "progress": 8.367950417689707,
+        "relative_mps": -1.0099195648241786,
+        "speed": 2.0098219299316407,
+        "drive_actual_nm": -0.2,
+        "friction_actual_pa": 50000,
+        "normal": true
+      },
+      "first_fallback": null,
+      "first_protection": null
+    },
+    "Classical-29": {
+      "first_plan_v2_reduction_ge_006": {
+        "ns": 10117723600,
+        "t": 9.509999788,
+        "gap": 5.590205467618883,
+        "progress": 8.128026139887679,
+        "relative_mps": -1.0123167269001532,
+        "speed": 2.0122190856933595,
+        "drive_actual_nm": -5.6000000000000005,
+        "friction_actual_pa": 1000,
+        "normal": true,
+        "release_ns": 10109723812,
+        "clear_m": 4.947458653065484,
+        "obstacle_gap_m": 4.780110285348798,
+        "stop_distance_m": 2.708214805241256,
+        "margin_m": 1.0718954801075418,
+        "metric_lead_mps": 0.9768036993799665,
+        "scene_age_ms": 92.00021,
+        "next_barrier_progress_m": 0.08046787496633989,
+        "speed_delta_after_200ms": -0.014172058105468954,
+        "classical": {
+          "velocity": [
+            2,
+            1.9388753848566849,
+            1.9388753848566849
+          ],
+          "acceleration": [
+            -0.6112461514331513,
+            0.0
+          ]
+        },
+        "learned_raw": null,
+        "learned_final": null,
+        "learned_status": null,
+        "control": {
+          "ns": 10117723600,
+          "t": 9.509999788,
+          "gap": 5.590205467618883,
+          "progress": 8.128026139887679,
+          "relative_mps": -1.0123167269001532,
+          "speed": 2.0122190856933595,
+          "drive_actual_nm": -5.6000000000000005,
+          "friction_actual_pa": 1000,
+          "normal": true,
+          "release_ns": 10109723812,
+          "desired": 1.9388753848566849,
+          "sequence": 435,
+          "governor": 1.9388753848566849,
+          "pi": -0.06482742489534961,
+          "integral": 0.006317406336091208,
+          "wheel_speed": 2.0093,
+          "saturation_used": false,
+          "brake_saturation_used": false,
+          "propulsion_requested_nm": 0,
+          "braking_requested_nm": 39.031295980992084,
+          "selected": {
+            "friction_pa": {
+              "requested": 33000,
+              "actual": 1000,
+              "controller_sequence": 435,
+              "command_ns": 10109923812,
+              "actual_ns": 10115723812,
+              "applied_ns": 10117723600
+            },
+            "drive_nm": {
+              "requested": -5.6000000000000005,
+              "actual": -5.6000000000000005,
+              "controller_sequence": 435,
+              "command_ns": 10109923812,
+              "actual_ns": 10115723812,
+              "applied_ns": 10117723600
+            }
+          }
+        }
+      },
+      "first_sustained_friction_actual": {
+        "ns": 10257723597,
+        "t": 9.649999785,
+        "gap": 5.447355142364706,
+        "progress": 8.409211557947055,
+        "relative_mps": -1.004793070026625,
+        "speed": 2.0046954345703125,
+        "drive_actual_nm": -5.6000000000000005,
+        "friction_actual_pa": 32000,
+        "normal": true
+      },
+      "first_fallback": null,
+      "first_protection": null
+    },
+    "4202-11": {
+      "first_plan_v2_reduction_ge_006": {
+        "ns": 10605856662,
+        "t": 10.009999776,
+        "gap": 4.998230063780459,
+        "progress": 9.216963373780867,
+        "relative_mps": -1.068067001050962,
+        "speed": 2.0679693603515625,
+        "drive_actual_nm": 0,
+        "friction_actual_pa": 2000,
+        "normal": true,
+        "release_ns": 10597856886,
+        "clear_m": 3.942449342373806,
+        "obstacle_gap_m": 4.235992369403101,
+        "stop_distance_m": 2.842894008318817,
+        "margin_m": 0.09955533405498906,
+        "metric_lead_mps": 0.9874412390377729,
+        "scene_age_ms": 92.000222,
+        "next_barrier_progress_m": 0.08269859647219846,
+        "speed_delta_after_200ms": -0.14062622070312503,
+        "classical": {
+          "velocity": [
+            2,
+            1.9,
+            1.7999999999999998
+          ],
+          "acceleration": [
+            -1.0000000000000009,
+            -1.0000000000000009
+          ]
+        },
+        "learned_raw": {
+          "velocity": [
+            2,
+            1.9280707836151123,
+            1.9392824172973633
+          ],
+          "acceleration": [
+            -0.719292163848877,
+            0.11211633682250977
+          ]
+        },
+        "learned_final": {
+          "velocity": [
+            2,
+            1.9280707836151123,
+            1.9392824172973633
+          ],
+          "acceleration": [
+            -0.719292163848877,
+            0.11211633682250977
+          ]
+        },
+        "learned_status": 10,
+        "control": {
+          "ns": 10625856661,
+          "t": 10.029999775,
+          "gap": 4.976685174219721,
+          "progress": 9.258327399609467,
+          "relative_mps": -1.0677355826331145,
+          "speed": 2.067637939453125,
+          "drive_actual_nm": 0.0,
+          "friction_actual_pa": 26000,
+          "normal": true,
+          "release_ns": 10597856886,
+          "desired": 1.9303131103515625,
+          "sequence": 461,
+          "governor": 1.9303131103515625,
+          "pi": -0.0530608233131581,
+          "integral": -0.00500115846635879,
+          "wheel_speed": 2.0661,
+          "saturation_used": false,
+          "brake_saturation_used": false,
+          "propulsion_requested_nm": 0,
+          "braking_requested_nm": 31.946860500386222,
+          "selected": {
+            "friction_pa": {
+              "requested": 31000,
+              "actual": 26000,
+              "controller_sequence": 461,
+              "command_ns": 10618056886,
+              "actual_ns": 10623856886,
+              "applied_ns": 10625856661
+            },
+            "drive_nm": {
+              "requested": 0.0,
+              "actual": 0.0,
+              "controller_sequence": 461,
+              "command_ns": 10618056886,
+              "actual_ns": 10623856886,
+              "applied_ns": 10625856661
+            }
+          }
+        }
+      },
+      "first_sustained_friction_actual": null,
+      "first_fallback": null,
+      "first_protection": {
+        "release_ns": 10597856886,
+        "decision_ns": 10627856886,
+        "authority": 3,
+        "reason": 7,
+        "recovery": 0,
+        "injected": 0,
+        "live_reason": 7,
+        "clear_m": 3.8833167668404704,
+        "obstacle_gap_m": 4.204262741092254,
+        "stop_distance_m": 2.909290432432332,
+        "t": 10.032
+      }
+    },
+    "4202-29": {
+      "first_plan_v2_reduction_ge_006": null,
+      "first_sustained_friction_actual": null,
+      "first_fallback": {
+        "release_ns": 10711228592,
+        "decision_ns": 10721228592,
+        "authority": 1,
+        "reason": 1,
+        "recovery": 0,
+        "injected": 0,
+        "live_reason": 1,
+        "clear_m": 0,
+        "obstacle_gap_m": 0,
+        "stop_distance_m": 0,
+        "t": 10.012
+      },
+      "first_protection": {
+        "release_ns": 10711228592,
+        "decision_ns": 10731228592,
+        "authority": 3,
+        "reason": 7,
+        "recovery": 0,
+        "injected": 0,
+        "live_reason": 7,
+        "clear_m": 3.8995510290723474,
+        "obstacle_gap_m": 4.222872797709412,
+        "stop_distance_m": 2.9000689855801447,
+        "t": 10.022
+      }
+    },
+    "4203-29": {
+      "first_plan_v2_reduction_ge_006": {
+        "ns": 10218128313,
+        "t": 9.509999788,
+        "gap": 5.5627881560190175,
+        "progress": 8.154407594188717,
+        "relative_mps": -0.9915931551228092,
+        "speed": 1.9914955139160155,
+        "drive_actual_nm": -7.1000000000000005,
+        "friction_actual_pa": 0,
+        "normal": true,
+        "release_ns": 10210128525,
+        "clear_m": 4.949393240032714,
+        "obstacle_gap_m": 4.760717410924856,
+        "stop_distance_m": 2.665301237225874,
+        "margin_m": 1.0954161736989816,
+        "metric_lead_mps": 0.9832478957234084,
+        "scene_age_ms": 92.00021,
+        "next_barrier_progress_m": 0.07963818442834025,
+        "speed_delta_after_200ms": -0.009125213623046857,
+        "classical": {
+          "velocity": [
+            1.9920020646543741,
+            1.9379128707992215,
+            1.9379128707992215
+          ],
+          "acceleration": [
+            -0.5408919385515265,
+            0.0
+          ]
+        },
+        "learned_raw": {
+          "velocity": [
+            1.992002010345459,
+            1.9429926872253418,
+            1.964056372642517
+          ],
+          "acceleration": [
+            -0.4900932312011719,
+            0.21063685417175293
+          ]
+        },
+        "learned_final": {
+          "velocity": [
+            1.992002010345459,
+            1.9333074463531374,
+            1.9313761251163668
+          ],
+          "acceleration": [
+            -0.5869456399232154,
+            -0.019313212367706445
+          ]
+        },
+        "learned_status": 10,
+        "control": {
+          "ns": 10238128312,
+          "t": 9.529999787000001,
+          "gap": 5.542699099470442,
+          "progress": 8.194234210749482,
+          "relative_mps": -0.9911146322815133,
+          "speed": 1.9910169982910155,
+          "drive_actual_nm": -8.5,
+          "friction_actual_pa": 4000,
+          "normal": true,
+          "release_ns": 10210128525,
+          "desired": 1.9313761251163668,
+          "sequence": 436,
+          "governor": 1.9313761251163668,
+          "pi": -0.027237794104729828,
+          "integral": 0.0044912918177453425,
+          "wheel_speed": 1.99155,
+          "saturation_used": true,
+          "brake_saturation_used": false,
+          "propulsion_requested_nm": 0,
+          "braking_requested_nm": 16.399331074575734,
+          "selected": {
+            "friction_pa": {
+              "requested": 7000,
+              "actual": 4000,
+              "controller_sequence": 436,
+              "command_ns": 10230328525,
+              "actual_ns": 10236128525,
+              "applied_ns": 10238128312
+            },
+            "drive_nm": {
+              "requested": 0.0,
+              "actual": -8.5,
+              "controller_sequence": 436,
+              "command_ns": 10230328525,
+              "actual_ns": 10236128525,
+              "applied_ns": 10238128312
+            }
+          }
+        }
+      },
+      "first_sustained_friction_actual": {
+        "ns": 10398128309,
+        "t": 9.689999784000001,
+        "gap": 5.382615409367939,
+        "progress": 8.51237637472481,
+        "relative_mps": -0.9846655081850069,
+        "speed": 1.98456787109375,
+        "drive_actual_nm": 0,
+        "friction_actual_pa": 43000,
+        "normal": true
+      },
+      "first_fallback": {
+        "release_ns": 11610128525,
+        "decision_ns": 11620128525,
+        "authority": 1,
+        "reason": 1,
+        "recovery": 0,
+        "injected": 0,
+        "live_reason": 1,
+        "clear_m": 0,
+        "obstacle_gap_m": 0,
+        "stop_distance_m": 0,
+        "t": 10.912
+      },
+      "first_protection": {
+        "release_ns": 11810128525,
+        "decision_ns": 11840128525,
+        "authority": 3,
+        "reason": 7,
+        "recovery": 0,
+        "injected": 0,
+        "live_reason": 7,
+        "clear_m": 3.902989977284499,
+        "obstacle_gap_m": 3.3228340989722853,
+        "stop_distance_m": 2.3264716752783445,
+        "t": 11.132
+      }
+    },
+    "4204-11": {
+      "first_plan_v2_reduction_ge_006": {
+        "ns": 9735393382,
+        "t": 9.109999796,
+        "gap": 5.953658655266785,
+        "progress": 7.364250868368886,
+        "relative_mps": -1.0271181163673704,
+        "speed": 2.0270204162597656,
+        "drive_actual_nm": 24.200000000000003,
+        "friction_actual_pa": 0,
+        "normal": true,
+        "release_ns": 9727393586,
+        "clear_m": 4.9462546634638755,
+        "obstacle_gap_m": 5.126263475920083,
+        "stop_distance_m": 2.7534135303509233,
+        "margin_m": 1.1928411331129523,
+        "metric_lead_mps": 1.01999020660942,
+        "scene_age_ms": 92.000202,
+        "next_barrier_progress_m": 0.08110082888143477,
+        "speed_delta_after_200ms": -0.009595794677734304,
+        "classical": {
+          "velocity": [
+            2,
+            2,
+            2
+          ],
+          "acceleration": [
+            0,
+            0
+          ]
+        },
+        "learned_raw": {
+          "velocity": [
+            2,
+            1.9594988822937012,
+            1.981479287147522
+          ],
+          "acceleration": [
+            -0.4050111770629883,
+            0.219804048538208
+          ]
+        },
+        "learned_final": {
+          "velocity": [
+            2,
+            1.9204166248550738,
+            1.92701074631122
+          ],
+          "acceleration": [
+            -0.7958337514492619,
+            0.0659412145614624
+          ]
+        },
+        "learned_status": 10,
+        "control": {
+          "ns": 9755393382,
+          "t": 9.129999796,
+          "gap": 5.933170222119443,
+          "progress": 7.404800718303543,
+          "relative_mps": -1.027550943279894,
+          "speed": 2.0274533081054686,
+          "drive_actual_nm": 4.2,
+          "friction_actual_pa": 0,
+          "normal": true,
+          "release_ns": 9727393586,
+          "desired": 1.921735449146303,
+          "sequence": 416,
+          "governor": 1.921735449146303,
+          "pi": -0.04770245754638199,
+          "integral": 0.0072907500192004576,
+          "wheel_speed": 2.0305999999999997,
+          "saturation_used": false,
+          "brake_saturation_used": false,
+          "propulsion_requested_nm": 0,
+          "braking_requested_nm": 28.720695639525665,
+          "selected": {
+            "friction_pa": {
+              "requested": 25000,
+              "actual": 0,
+              "controller_sequence": 416,
+              "command_ns": 9747593586,
+              "actual_ns": 9753393586,
+              "applied_ns": 9755393382
+            },
+            "drive_nm": {
+              "requested": -3.1,
+              "actual": 4.2,
+              "controller_sequence": 416,
+              "command_ns": 9747593586,
+              "actual_ns": 9753393586,
+              "applied_ns": 9755393382
+            }
+          }
+        }
+      },
+      "first_sustained_friction_actual": {
+        "ns": 9915393378,
+        "t": 9.289999792,
+        "gap": 5.769793418989606,
+        "progress": 7.72875100054124,
+        "relative_mps": -1.0208050326353626,
+        "speed": 2.0207073974609373,
+        "drive_actual_nm": -3.1,
+        "friction_actual_pa": 52000,
+        "normal": true
+      },
+      "first_fallback": null,
+      "first_protection": null
+    },
+    "4204-29": {
+      "first_plan_v2_reduction_ge_006": {
+        "ns": 9687270985,
+        "t": 9.109999797,
+        "gap": 5.956930986360158,
+        "progress": 7.364214643034779,
+        "relative_mps": -1.018261152256042,
+        "speed": 2.0181634521484373,
+        "drive_actual_nm": -9.200000000000001,
+        "friction_actual_pa": 13000,
+        "normal": true,
+        "release_ns": 9679271188,
+        "clear_m": 4.94690732251032,
+        "obstacle_gap_m": 5.122801591478583,
+        "stop_distance_m": 2.7228860922752682,
+        "margin_m": 1.224021230235052,
+        "metric_lead_mps": 0.99886973261066,
+        "scene_age_ms": 92.000201,
+        "next_barrier_progress_m": 0.08067384512799958,
+        "speed_delta_after_200ms": -0.014730529785155877,
+        "classical": {
+          "velocity": [
+            2,
+            2,
+            2
+          ],
+          "acceleration": [
+            0,
+            0
+          ]
+        },
+        "learned_raw": {
+          "velocity": [
+            2,
+            1.9881972074508667,
+            2
+          ],
+          "acceleration": [
+            -0.11802792549133301,
+            0.11802792549133301
+          ]
+        },
+        "learned_final": {
+          "velocity": [
+            2,
+            1.9306760448613935,
+            1.9342168826261334
+          ],
+          "acceleration": [
+            -0.6932395513860645,
+            0.035408377647399014
+          ]
+        },
+        "learned_status": 10,
+        "control": {
+          "ns": 9707270984,
+          "t": 9.129999796,
+          "gap": 5.936441210301761,
+          "progress": 7.4045591969584725,
+          "relative_mps": -1.017312906170519,
+          "speed": 2.0172152709960938,
+          "drive_actual_nm": -9.200000000000001,
+          "friction_actual_pa": 37000,
+          "normal": true,
+          "release_ns": 9679271188,
+          "desired": 1.9313842124143414,
+          "sequence": 416,
+          "governor": 1.9313842124143414,
+          "pi": -0.09377393840153724,
+          "integral": 0.0069470802375007175,
+          "wheel_speed": 2.0164,
+          "saturation_used": false,
+          "brake_saturation_used": false,
+          "propulsion_requested_nm": 0,
+          "braking_requested_nm": 56.45941283279753,
+          "selected": {
+            "friction_pa": {
+              "requested": 47000,
+              "actual": 37000,
+              "controller_sequence": 416,
+              "command_ns": 9699471188,
+              "actual_ns": 9705271188,
+              "applied_ns": 9707270984
+            },
+            "drive_nm": {
+              "requested": -9.200000000000001,
+              "actual": -9.200000000000001,
+              "controller_sequence": 416,
+              "command_ns": 9699471188,
+              "actual_ns": 9705271188,
+              "applied_ns": 9707270984
+            }
+          }
+        }
+      },
+      "first_sustained_friction_actual": {
+        "ns": 9907270980,
+        "t": 9.329999792,
+        "gap": 5.733045072138186,
+        "progress": 7.8063966658679815,
+        "relative_mps": -1.0029858242931495,
+        "speed": 2.00288818359375,
+        "drive_actual_nm": -9.200000000000001,
+        "friction_actual_pa": 43000,
+        "normal": true
+      },
+      "first_fallback": null,
+      "first_protection": null
+    }
+  },
+  "baseline_matched_state": {
+    "Classical-11": {
+      "ns": 10299366766,
+      "t": 9.709999783,
+      "gap": 5.389567361584574,
+      "progress": 8.528348551792108,
+      "relative_mps": -1.0008282308995637,
+      "speed": 2.0007305908203126,
+      "drive_actual_nm": -0.2,
+      "friction_actual_pa": 77000,
+      "normal": true,
+      "release_ns": 10291366983,
+      "clear_m": 4.948231931190225,
+      "obstacle_gap_m": 4.597166078277128,
+      "stop_distance_m": 2.6807302948771023,
+      "margin_m": 0.9164357834000261,
+      "metric_lead_mps": 0.9837702117243033,
+      "scene_age_ms": 92.000215,
+      "next_barrier_progress_m": 0.07986037090497966,
+      "speed_delta_after_200ms": -0.03142425537109372,
+      "classical": {
+        "velocity": [
+          1.9986032834196386,
+          1.8986032834196385,
+          1.8278360283816717
+        ],
+        "acceleration": [
+          -1.0000000000000009,
+          -0.7076725503796677
+        ]
+      },
+      "learned_raw": null,
+      "learned_final": null,
+      "learned_status": null,
+      "control": {
+        "ns": 10299366766,
+        "t": 9.709999783,
+        "gap": 5.389567361584574,
+        "progress": 8.528348551792108,
+        "relative_mps": -1.0008282308995637,
+        "speed": 2.0007305908203126,
+        "drive_actual_nm": -0.2,
+        "friction_actual_pa": 77000,
+        "normal": true,
+        "release_ns": 10291366983,
+        "desired": 1.8278360283816717,
+        "sequence": 445,
+        "governor": 1.8278360283816717,
+        "pi": -0.1687334792431674,
+        "integral": 0.0034669896263350955,
+        "wheel_speed": 1.9986499999999998,
+        "saturation_used": false,
+        "brake_saturation_used": false,
+        "propulsion_requested_nm": 0,
+        "braking_requested_nm": 101.59105318272621,
+        "selected": {
+          "friction_pa": {
+            "requested": 101000,
+            "actual": 77000,
+            "controller_sequence": 445,
+            "command_ns": 10291566983,
+            "actual_ns": 10297366983,
+            "applied_ns": 10299366766
+          },
+          "drive_nm": {
+            "requested": -0.2,
+            "actual": -0.2,
+            "controller_sequence": 445,
+            "command_ns": 10291566983,
+            "actual_ns": 10297366983,
+            "applied_ns": 10299366766
+          }
+        }
+      }
+    },
+    "Classical-29": {
+      "ns": 10317723595,
+      "t": 9.709999783,
+      "gap": 5.386650807799963,
+      "progress": 8.52929699721155,
+      "relative_mps": -0.9991767721593292,
+      "speed": 1.999079132080078,
+      "drive_actual_nm": -5.6000000000000005,
+      "friction_actual_pa": 53000,
+      "normal": true,
+      "release_ns": 10309723812,
+      "clear_m": 4.948497574844559,
+      "obstacle_gap_m": 4.595849045969996,
+      "stop_distance_m": 2.6760997435386944,
+      "margin_m": 0.9197493024313017,
+      "metric_lead_mps": 1.0015862267626314,
+      "scene_age_ms": 92.000214,
+      "next_barrier_progress_m": 0.07984821759771243,
+      "speed_delta_after_200ms": -0.032858428955077956,
+      "classical": {
+        "velocity": [
+          1.996624089613865,
+          1.8966240896138649,
+          1.8460824483941167
+        ],
+        "acceleration": [
+          -1.0000000000000009,
+          -0.5054164121974813
+        ]
+      },
+      "learned_raw": null,
+      "learned_final": null,
+      "learned_status": null,
+      "control": {
+        "ns": 10317723595,
+        "t": 9.709999783,
+        "gap": 5.386650807799963,
+        "progress": 8.52929699721155,
+        "relative_mps": -0.9991767721593292,
+        "speed": 1.999079132080078,
+        "drive_actual_nm": -5.6000000000000005,
+        "friction_actual_pa": 53000,
+        "normal": true,
+        "release_ns": 10309723812,
+        "desired": 1.8460824483941167,
+        "sequence": 445,
+        "governor": 1.8460824483941167,
+        "pi": -0.15120401357967475,
+        "integral": 0.003881802646545255,
+        "wheel_speed": 1.9986499999999998,
+        "saturation_used": false,
+        "brake_saturation_used": false,
+        "propulsion_requested_nm": 0,
+        "braking_requested_nm": 91.03691249605056,
+        "selected": {
+          "friction_pa": {
+            "requested": 85000,
+            "actual": 53000,
+            "controller_sequence": 445,
+            "command_ns": 10309923812,
+            "actual_ns": 10315723812,
+            "applied_ns": 10317723595
+          },
+          "drive_nm": {
+            "requested": -5.6000000000000005,
+            "actual": -5.6000000000000005,
+            "controller_sequence": 445,
+            "command_ns": 10309923812,
+            "actual_ns": 10315723812,
+            "applied_ns": 10317723595
+          }
+        }
+      }
+    },
+    "4202-11": {
+      "ns": 10205856671,
+      "t": 9.609999785000001,
+      "gap": 5.429257134677076,
+      "progress": 8.388724996972329,
+      "relative_mps": -1.0671982212326727,
+      "speed": 2.0671005249023438,
+      "drive_actual_nm": 39.800000000000004,
+      "friction_actual_pa": 0,
+      "normal": true,
+      "release_ns": 10197856886,
+      "clear_m": 4.942487547243466,
+      "obstacle_gap_m": 4.633149667260919,
+      "stop_distance_m": 2.8511753421002983,
+      "margin_m": 0.7819743251606206,
+      "metric_lead_mps": 0.9826849543351989,
+      "scene_age_ms": 92.000213,
+      "next_barrier_progress_m": 0.08271430391308598,
+      "speed_delta_after_200ms": 0.005028839111328232,
+      "classical": {
+        "velocity": [
+          2,
+          1.9,
+          1.849232238054796
+        ],
+        "acceleration": [
+          -1.0000000000000009,
+          -0.5076776194520383
+        ]
+      },
+      "learned_raw": {
+        "velocity": [
+          2,
+          1.937545895576477,
+          1.9537886381149292
+        ],
+        "acceleration": [
+          -0.6245410442352295,
+          0.16242742538452148
+        ]
+      },
+      "learned_final": {
+        "velocity": [
+          2,
+          1.937545895576477,
+          1.9537886381149292
+        ],
+        "acceleration": [
+          -0.6245410442352295,
+          0.16242742538452148
+        ]
+      },
+      "learned_status": 10,
+      "control": {
+        "ns": 10225856670,
+        "t": 9.629999784,
+        "gap": 5.407842718596965,
+        "progress": 8.430073916890523,
+        "relative_mps": -1.0682334686327724,
+        "speed": 2.0681358337402345,
+        "drive_actual_nm": 30.8,
+        "friction_actual_pa": 0,
+        "normal": true,
+        "release_ns": 10197856886,
+        "desired": 1.9407944440841676,
+        "sequence": 441,
+        "governor": 1.9407944440841676,
+        "pi": 0.02432841949499536,
+        "integral": 0.0013712455528062445,
+        "wheel_speed": 2.0696499999999998,
+        "saturation_used": false,
+        "brake_saturation_used": false,
+        "propulsion_requested_nm": 14.647654809546806,
+        "braking_requested_nm": 0,
+        "selected": {
+          "friction_pa": {
+            "requested": 0,
+            "actual": 0,
+            "controller_sequence": 441,
+            "command_ns": 10218056886,
+            "actual_ns": 10223856886,
+            "applied_ns": 10225856670
+          },
+          "drive_nm": {
+            "requested": 14.600000000000001,
+            "actual": 30.8,
+            "controller_sequence": 441,
+            "command_ns": 10218056886,
+            "actual_ns": 10223856886,
+            "applied_ns": 10225856670
+          }
+        }
+      }
+    },
+    "4202-29": {
+      "ns": 10319228377,
+      "t": 9.609999785000001,
+      "gap": 5.4403294073757165,
+      "progress": 8.376146136799006,
+      "relative_mps": -1.0401108188889225,
+      "speed": 2.0400131225585936,
+      "drive_actual_nm": 86.7,
+      "friction_actual_pa": 0,
+      "normal": true,
+      "release_ns": 10311228592,
+      "clear_m": 4.94497492429816,
+      "obstacle_gap_m": 4.643285065265762,
+      "stop_distance_m": 2.7986657841387537,
+      "margin_m": 0.8446192811270086,
+      "metric_lead_mps": 0.9953941169903598,
+      "scene_age_ms": 92.000213,
+      "next_barrier_progress_m": 0.08170674748208206,
+      "speed_delta_after_200ms": 0.020783843994141016,
+      "classical": {
+        "velocity": [
+          2,
+          1.9,
+          1.8685294094131053
+        ],
+        "acceleration": [
+          -1.0000000000000009,
+          -0.3147059058689461
+        ]
+      },
+      "learned_raw": {
+        "velocity": [
+          2,
+          1.9484457969665527,
+          1.9689385890960693
+        ],
+        "acceleration": [
+          -0.5155420303344727,
+          0.20492792129516602
+        ]
+      },
+      "learned_final": {
+        "velocity": [
+          2,
+          1.9484457969665527,
+          1.9689385890960693
+        ],
+        "acceleration": [
+          -0.5155420303344727,
+          0.20492792129516602
+        ]
+      },
+      "learned_status": 10,
+      "control": {
+        "ns": 10339228376,
+        "t": 9.629999784,
+        "gap": 5.41923639777346,
+        "progress": 8.416976964421098,
+        "relative_mps": -1.042708261113241,
+        "speed": 2.042610626220703,
+        "drive_actual_nm": 78.60000000000001,
+        "friction_actual_pa": 0,
+        "normal": true,
+        "release_ns": 10311228592,
+        "desired": 1.952544355392456,
+        "sequence": 441,
+        "governor": 1.952544355392456,
+        "pi": 0.0841239214059804,
+        "integral": 0.00427815104846487,
+        "wheel_speed": 2.04835,
+        "saturation_used": false,
+        "brake_saturation_used": false,
+        "propulsion_requested_nm": 50.64933060011268,
+        "braking_requested_nm": 0,
+        "selected": {
+          "friction_pa": {
+            "requested": 0,
+            "actual": 0,
+            "controller_sequence": 441,
+            "command_ns": 10331428592,
+            "actual_ns": 10337228592,
+            "applied_ns": 10339228376
+          },
+          "drive_nm": {
+            "requested": 50.6,
+            "actual": 78.60000000000001,
+            "controller_sequence": 441,
+            "command_ns": 10331428592,
+            "actual_ns": 10337228592,
+            "applied_ns": 10339228376
+          }
+        }
+      }
+    },
+    "4203-29": {
+      "ns": 10418128308,
+      "t": 9.709999783,
+      "gap": 5.3627900566520035,
+      "progress": 8.552037948714698,
+      "relative_mps": -0.9831484823644074,
+      "speed": 1.9830508422851563,
+      "drive_actual_nm": 0,
+      "friction_actual_pa": 36000,
+      "normal": true,
+      "release_ns": 10410128525,
+      "clear_m": 4.949999120477564,
+      "obstacle_gap_m": 4.5707448575103165,
+      "stop_distance_m": 2.6455589962817196,
+      "margin_m": 0.9251858612285968,
+      "metric_lead_mps": 1.0010647706988305,
+      "scene_age_ms": 92.000215,
+      "next_barrier_progress_m": 0.07925035441114403,
+      "speed_delta_after_200ms": -0.017103881835937473,
+      "classical": {
+        "velocity": [
+          1.9835281420886608,
+          1.8835281420886607,
+          1.8377556357229068
+        ],
+        "acceleration": [
+          -1.0000000000000009,
+          -0.4577250636575392
+        ]
+      },
+      "learned_raw": {
+        "velocity": [
+          1.9835281372070312,
+          1.9269717931747437,
+          1.9460713863372803
+        ],
+        "acceleration": [
+          -0.565563440322876,
+          0.1909959316253662
+        ]
+      },
+      "learned_final": {
+        "velocity": [
+          1.9835281372070312,
+          1.9171078771469183,
+          1.9091658146353438
+        ],
+        "acceleration": [
+          -0.6642026006011292,
+          -0.07942062511574477
+        ]
+      },
+      "learned_status": 10,
+      "control": {
+        "ns": 10438128308,
+        "t": 9.729999783,
+        "gap": 5.342994667162726,
+        "progress": 8.591700060899214,
+        "relative_mps": -0.9817859869764823,
+        "speed": 1.981688232421875,
+        "drive_actual_nm": 0.0,
+        "friction_actual_pa": 59000,
+        "normal": true,
+        "release_ns": 10410128525,
+        "desired": 1.9091658146353438,
+        "sequence": 446,
+        "governor": 1.9091658146353438,
+        "pi": -0.09241610905265585,
+        "integral": 0.002973702933555431,
+        "wheel_speed": 1.9808999999999999,
+        "saturation_used": false,
+        "brake_saturation_used": false,
+        "propulsion_requested_nm": 0,
+        "braking_requested_nm": 55.641890938423025,
+        "selected": {
+          "friction_pa": {
+            "requested": 55000,
+            "actual": 59000,
+            "controller_sequence": 446,
+            "command_ns": 10430328525,
+            "actual_ns": 10436128525,
+            "applied_ns": 10438128308
+          },
+          "drive_nm": {
+            "requested": 0.0,
+            "actual": 0.0,
+            "controller_sequence": 446,
+            "command_ns": 10430328525,
+            "actual_ns": 10436128525,
+            "applied_ns": 10438128308
+          }
+        }
+      }
+    },
+    "4204-11": {
+      "ns": 10235393371,
+      "t": 9.609999785000001,
+      "gap": 5.4510400030186394,
+      "progress": 8.36710307364302,
+      "relative_mps": -0.9675612278244696,
+      "speed": 1.9674635314941407,
+      "drive_actual_nm": -3.1,
+      "friction_actual_pa": 105000,
+      "normal": true,
+      "release_ns": 10227393586,
+      "clear_m": 4.951174024747999,
+      "obstacle_gap_m": 4.653898345460263,
+      "stop_distance_m": 2.5998498477252285,
+      "margin_m": 1.0540484977350344,
+      "metric_lead_mps": 0.9751367018802338,
+      "scene_age_ms": 92.000213,
+      "next_barrier_progress_m": 0.07850761763575598,
+      "speed_delta_after_200ms": -0.0443267822265625,
+      "classical": {
+        "velocity": [
+          1.9637889883673978,
+          1.8787077839905961,
+          1.8787077839905961
+        ],
+        "acceleration": [
+          -0.8508120437680167,
+          0.0
+        ]
+      },
+      "learned_raw": {
+        "velocity": [
+          1.9637889862060547,
+          1.8998425006866455,
+          1.9155614376068115
+        ],
+        "acceleration": [
+          -0.6394648551940918,
+          0.15718936920166016
+        ]
+      },
+      "learned_final": {
+        "velocity": [
+          1.9637889862060547,
+          1.8637889862060546,
+          1.7637889862060545
+        ],
+        "acceleration": [
+          -1.0000000000000009,
+          -1.0000000000000009
+        ]
+      },
+      "learned_status": 10,
+      "control": {
+        "ns": 10255393371,
+        "t": 9.629999785,
+        "gap": 5.431689937076239,
+        "progress": 8.406393984423215,
+        "relative_mps": -0.9638059783983972,
+        "speed": 1.9637083435058593,
+        "drive_actual_nm": -3.1,
+        "friction_actual_pa": 129000,
+        "normal": true,
+        "release_ns": 10227393586,
+        "desired": 1.7637889862060545,
+        "sequence": 441,
+        "governor": 1.7637889862060545,
+        "pi": -0.2223769461886957,
+        "integral": -0.0025212558107734345,
+        "wheel_speed": 1.9596,
+        "saturation_used": false,
+        "brake_saturation_used": false,
+        "propulsion_requested_nm": 0,
+        "braking_requested_nm": 133.8887117612899,
+        "selected": {
+          "friction_pa": {
+            "requested": 130000,
+            "actual": 129000,
+            "controller_sequence": 441,
+            "command_ns": 10247593586,
+            "actual_ns": 10253393586,
+            "applied_ns": 10255393371
+          },
+          "drive_nm": {
+            "requested": -3.1,
+            "actual": -3.1,
+            "controller_sequence": 441,
+            "command_ns": 10247593586,
+            "actual_ns": 10253393586,
+            "applied_ns": 10255393371
+          }
+        }
+      }
+    },
+    "4204-29": {
+      "ns": 10187270973,
+      "t": 9.609999785000001,
+      "gap": 5.454725995488183,
+      "progress": 8.361817111286332,
+      "relative_mps": -0.9621942539475166,
+      "speed": 1.9620965576171876,
+      "drive_actual_nm": -9.200000000000001,
+      "friction_actual_pa": 90000,
+      "normal": true,
+      "release_ns": 10179271188,
+      "clear_m": 4.95172575873266,
+      "obstacle_gap_m": 4.659919735145267,
+      "stop_distance_m": 2.5903462280097562,
+      "margin_m": 1.0695735071355106,
+      "metric_lead_mps": 0.9919811093491835,
+      "scene_age_ms": 92.000212,
+      "next_barrier_progress_m": 0.07831839316220801,
+      "speed_delta_after_200ms": -0.042080383300781454,
+      "classical": {
+        "velocity": [
+          1.9596636646395837,
+          1.9021475551778775,
+          1.9021475551778775
+        ],
+        "acceleration": [
+          -0.5751610946170627,
+          0.0
+        ]
+      },
+      "learned_raw": {
+        "velocity": [
+          1.9596636295318604,
+          1.9033335447311401,
+          1.9224634170532227
+        ],
+        "acceleration": [
+          -0.5633008480072021,
+          0.1912987232208252
+        ]
+      },
+      "learned_final": {
+        "velocity": [
+          1.9596636295318604,
+          1.8596636295318603,
+          1.764542024239317
+        ],
+        "acceleration": [
+          -1.0000000000000009,
+          -0.9512160529254321
+        ]
+      },
+      "learned_status": 10,
+      "control": {
+        "ns": 10207270973,
+        "t": 9.629999785,
+        "gap": 5.4352785301970865,
+        "progress": 8.40100679259733,
+        "relative_mps": -0.9587347198534755,
+        "speed": 1.9586370849609376,
+        "drive_actual_nm": -9.200000000000001,
+        "friction_actual_pa": 115000,
+        "normal": true,
+        "release_ns": 10179271188,
+        "desired": 1.764542024239317,
+        "sequence": 441,
+        "governor": 1.764542024239317,
+        "pi": -0.21172596067227484,
+        "integral": -0.0007566003266121822,
+        "wheel_speed": 1.9560499999999998,
+        "saturation_used": false,
+        "brake_saturation_used": false,
+        "propulsion_requested_nm": 0,
+        "braking_requested_nm": 127.47596640156321,
+        "selected": {
+          "friction_pa": {
+            "requested": 118000,
+            "actual": 115000,
+            "controller_sequence": 441,
+            "command_ns": 10199471188,
+            "actual_ns": 10205271188,
+            "applied_ns": 10207270973
+          },
+          "drive_nm": {
+            "requested": -9.200000000000001,
+            "actual": -9.200000000000001,
+            "controller_sequence": 441,
+            "command_ns": 10199471188,
+            "actual_ns": 10205271188,
+            "applied_ns": 10207270973
+          }
+        }
+      }
+    }
+  },
+  "development_replay": [
+    {
+      "trial": "/e/StrataDrive-m11-4/train/train-f04-00/trial",
+      "comparison": {
+        "4202": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 138,
+            "gate_rejected": 6
+          },
+          "gate": {
+            "clearance": 6
+          },
+          "evaluated": 144,
+          "shaped": 0,
+          "median_near_target_reduction_mps": null,
+          "learned_target_nonzero": 0,
+          "learned_goal_nonzero": 0
+        },
+        "4203": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 142,
+            "gate_rejected": 2
+          },
+          "gate": {
+            "clearance": 2
+          },
+          "evaluated": 144,
+          "shaped": 0,
+          "median_near_target_reduction_mps": null,
+          "learned_target_nonzero": 0,
+          "learned_goal_nonzero": 0
+        },
+        "4204": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 143,
+            "gate_rejected": 1
+          },
+          "gate": {
+            "clearance": 1
+          },
+          "evaluated": 144,
+          "shaped": 143,
+          "median_near_target_reduction_mps": 0.0,
+          "learned_target_nonzero": 113,
+          "learned_goal_nonzero": 143
+        }
+      }
+    },
+    {
+      "trial": "/e/StrataDrive-m11-4/train/train-f04-01/trial",
+      "comparison": {
+        "4202": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 152,
+            "gate_rejected": 2
+          },
+          "gate": {
+            "clearance": 2
+          },
+          "evaluated": 154,
+          "shaped": 0,
+          "median_near_target_reduction_mps": null,
+          "learned_target_nonzero": 0,
+          "learned_goal_nonzero": 0
+        },
+        "4203": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 152,
+            "gate_rejected": 2
+          },
+          "gate": {
+            "clearance": 2
+          },
+          "evaluated": 154,
+          "shaped": 0,
+          "median_near_target_reduction_mps": null,
+          "learned_target_nonzero": 0,
+          "learned_goal_nonzero": 0
+        },
+        "4204": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 153,
+            "gate_rejected": 1
+          },
+          "gate": {
+            "clearance": 1
+          },
+          "evaluated": 154,
+          "shaped": 153,
+          "median_near_target_reduction_mps": 0.0,
+          "learned_target_nonzero": 116,
+          "learned_goal_nonzero": 153
+        }
+      }
+    },
+    {
+      "trial": "/e/StrataDrive-m11-4/validation/validation-f04-00/trial",
+      "comparison": {
+        "4202": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 259,
+            "gate_rejected": 20
+          },
+          "gate": {
+            "clearance": 17,
+            "coverage": 2,
+            "deadline": 1
+          },
+          "evaluated": 279,
+          "shaped": 0,
+          "median_near_target_reduction_mps": null,
+          "learned_target_nonzero": 0,
+          "learned_goal_nonzero": 0
+        },
+        "4203": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 276,
+            "gate_rejected": 3
+          },
+          "gate": {
+            "clearance": 2,
+            "deadline": 1
+          },
+          "evaluated": 279,
+          "shaped": 0,
+          "median_near_target_reduction_mps": null,
+          "learned_target_nonzero": 0,
+          "learned_goal_nonzero": 0
+        },
+        "4204": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 278,
+            "gate_rejected": 1
+          },
+          "gate": {
+            "deadline": 1
+          },
+          "evaluated": 279,
+          "shaped": 279,
+          "median_near_target_reduction_mps": 0.13721377849578864,
+          "learned_target_nonzero": 118,
+          "learned_goal_nonzero": 279
+        }
+      }
+    },
+    {
+      "trial": "/e/StrataDrive-m11-4/validation/validation-f04-01/trial",
+      "comparison": {
+        "4202": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 293,
+            "gate_rejected": 112
+          },
+          "gate": {
+            "clearance": 109,
+            "coverage": 3
+          },
+          "evaluated": 405,
+          "shaped": 0,
+          "median_near_target_reduction_mps": null,
+          "learned_target_nonzero": 0,
+          "learned_goal_nonzero": 0
+        },
+        "4203": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 403,
+            "gate_rejected": 2
+          },
+          "gate": {
+            "clearance": 2
+          },
+          "evaluated": 405,
+          "shaped": 0,
+          "median_near_target_reduction_mps": null,
+          "learned_target_nonzero": 0,
+          "learned_goal_nonzero": 0
+        },
+        "4204": {
+          "dispositions": {
+            "warmup": 11,
+            "accepted": 405
+          },
+          "gate": {},
+          "evaluated": 405,
+          "shaped": 405,
+          "median_near_target_reduction_mps": 0.14422924518585212,
+          "learned_target_nonzero": 130,
+          "learned_goal_nonzero": 403
+        }
+      }
+    }
+  ],
+  "archived_shadow_replay": {
+    "trial": "/e/StrataDrive-m11-4/shadow/formal-f04-native-1/trial",
+    "comparison": {
+      "4202": {
+        "dispositions": {
+          "warmup": 11,
+          "accepted": 295,
+          "gate_rejected": 110
+        },
+        "gate": {
+          "clearance": 95,
+          "coverage": 15
+        },
+        "evaluated": 405,
+        "shaped": 0,
+        "median_near_target_reduction_mps": null,
+        "learned_target_nonzero": 0,
+        "learned_goal_nonzero": 0
+      },
+      "4203": {
+        "dispositions": {
+          "warmup": 11,
+          "accepted": 403,
+          "gate_rejected": 2
+        },
+        "gate": {
+          "clearance": 2
+        },
+        "evaluated": 405,
+        "shaped": 0,
+        "median_near_target_reduction_mps": null,
+        "learned_target_nonzero": 0,
+        "learned_goal_nonzero": 0
+      },
+      "4204": {
+        "dispositions": {
+          "warmup": 11,
+          "accepted": 405
+        },
+        "gate": {},
+        "evaluated": 405,
+        "shaped": 404,
+        "median_near_target_reduction_mps": 0.14560351967811586,
+        "learned_target_nonzero": 120,
+        "learned_goal_nonzero": 402
+      }
+    }
+  },
+  "independent": {
+    "town02_coverage_limited": {
+      "profile_sha256": "83cceebd143017fa706c7c1b51b8fe2fa791f39ac425d4f029c1ab9b3eab234b",
+      "manifest_sha256": "0822c59efc0b1c0415235d8a5f90ba86ba0dcf901d506d3569f8e690b6380002",
+      "registrations": [
+        {
+          "name": "evaluation-f04-00",
+          "split": "evaluation",
+          "case": "f04",
+          "seed": 45001,
+          "route": "straight",
+          "map": "Town02_Opt",
+          "road_group": "Town02_Opt:12",
+          "start_s": 60.0,
+          "target": {
+            "name": "lead",
+            "blueprint": "vehicle.audi.a2",
+            "x_m": 9.1,
+            "y_m": 0,
+            "speed_mps": 1.08
+          },
+          "ticks": 2300,
+          "files": {
+            "route.json": "29d7542506c305376b1783e1325be9886b62f3cf7f392d8ed2dfff26f933b0a0",
+            "classical.json": "784aac21dec9fe2e0e773a332ec953f25a0f6d283a959452351c64fa3527ef31",
+            "localization.json": "147bf862f9f51c736220aac5c1d7f093525bfcefaf74e01c8e5eddf6a55f45e1"
+          },
+          "xodr_sha256": "953c05f17def231239ffcadba3307628a82d0d335b67b4e29c3098f7aed1dd7d"
+        },
+        {
+          "name": "evaluation-f04-01",
+          "split": "evaluation",
+          "case": "f04",
+          "seed": 45002,
+          "route": "straight",
+          "map": "Town02_Opt",
+          "road_group": "Town02_Opt:12",
+          "start_s": 60.75,
+          "target": {
+            "name": "lead",
+            "blueprint": "vehicle.audi.a2",
+            "x_m": 9.32,
+            "y_m": 0,
+            "speed_mps": 1.115
+          },
+          "ticks": 2300,
+          "files": {
+            "route.json": "ca238d78538297872d9da9141bd531f28409c81d20a617dcd0c1a804a344179e",
+            "classical.json": "f5351c17d3020fbb60518d2033d9ef6d0cf40f9e93d42dbe8dcd8a85ae00febd",
+            "localization.json": "0df9a5f5bc9a6bc4c646183b59725a810c487febabeb2d08884253c2f837d608"
+          },
+          "xodr_sha256": "953c05f17def231239ffcadba3307628a82d0d335b67b4e29c3098f7aed1dd7d"
+        }
+      ],
+      "episodes": [
+        {
+          "trial": "/e/StrataDrive-m11-5-following/fresh/evaluation/evaluation-f04-00/trial",
+          "comparison": {
+            "4202": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 24,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "coverage": 1
+              },
+              "evaluated": 25,
+              "shaped": 0,
+              "median_near_target_reduction_mps": null,
+              "learned_target_nonzero": 0,
+              "learned_goal_nonzero": 0
+            },
+            "4203": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 24,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "coverage": 1
+              },
+              "evaluated": 25,
+              "shaped": 0,
+              "median_near_target_reduction_mps": null,
+              "learned_target_nonzero": 0,
+              "learned_goal_nonzero": 0
+            },
+            "4204": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 24,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "coverage": 1
+              },
+              "evaluated": 25,
+              "shaped": 22,
+              "median_near_target_reduction_mps": 0.0,
+              "learned_target_nonzero": 22,
+              "learned_goal_nonzero": 22
+            }
+          }
+        },
+        {
+          "trial": "/e/StrataDrive-m11-5-following/fresh/evaluation/evaluation-f04-01/trial",
+          "comparison": {
+            "4202": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 6,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "coverage": 1
+              },
+              "evaluated": 7,
+              "shaped": 0,
+              "median_near_target_reduction_mps": null,
+              "learned_target_nonzero": 0,
+              "learned_goal_nonzero": 0
+            },
+            "4203": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 6,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "coverage": 1
+              },
+              "evaluated": 7,
+              "shaped": 0,
+              "median_near_target_reduction_mps": null,
+              "learned_target_nonzero": 0,
+              "learned_goal_nonzero": 0
+            },
+            "4204": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 6,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "coverage": 1
+              },
+              "evaluated": 7,
+              "shaped": 6,
+              "median_near_target_reduction_mps": 0.0,
+              "learned_target_nonzero": 6,
+              "learned_goal_nonzero": 6
+            }
+          }
+        }
+      ]
+    },
+    "town04_road46": {
+      "profile_sha256": "7490cc2658cb967774eb10afdde74900c0602b432607991d8d37708be888f430",
+      "manifest_sha256": "cc6ce0ed249b717c770bb544e88817525556f3435173d2a64469b90ac7772e3d",
+      "registrations": [
+        {
+          "name": "evaluation-f04-00",
+          "split": "evaluation",
+          "case": "f04",
+          "seed": 46001,
+          "route": "straight",
+          "map": "Town04_Opt",
+          "road_group": "Town04_Opt:46",
+          "start_s": 80.0,
+          "target": {
+            "name": "lead",
+            "blueprint": "vehicle.audi.a2",
+            "x_m": 9.1,
+            "y_m": 0,
+            "speed_mps": 1.08
+          },
+          "ticks": 2300,
+          "files": {
+            "route.json": "1d3dcc6f533e697b677c940fdf3ab7b7664f0747c66443c5869c410c884d13c3",
+            "classical.json": "784aac21dec9fe2e0e773a332ec953f25a0f6d283a959452351c64fa3527ef31",
+            "localization.json": "b68555e68504c1c03ba4fe9b7653ba96a7038b7a482f56cda27c4154f65d5975"
+          },
+          "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+        },
+        {
+          "name": "evaluation-f04-01",
+          "split": "evaluation",
+          "case": "f04",
+          "seed": 46002,
+          "route": "straight",
+          "map": "Town04_Opt",
+          "road_group": "Town04_Opt:46",
+          "start_s": 80.75,
+          "target": {
+            "name": "lead",
+            "blueprint": "vehicle.audi.a2",
+            "x_m": 9.32,
+            "y_m": 0,
+            "speed_mps": 1.115
+          },
+          "ticks": 2300,
+          "files": {
+            "route.json": "2a0044faaed07257d9a779d6128ade7f03eff93e71568929c3fdde20f17233d5",
+            "classical.json": "f5351c17d3020fbb60518d2033d9ef6d0cf40f9e93d42dbe8dcd8a85ae00febd",
+            "localization.json": "522c8c39a3a2896a948c4d8233f2bc385cceefed7ab33970e3dfdbb088ae19ff"
+          },
+          "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+        }
+      ],
+      "episodes": [
+        {
+          "trial": "/e/StrataDrive-m11-5-following/fresh-highway/evaluation/evaluation-f04-00/trial",
+          "max_planned_ego_speed_mps": 2.04318609512836,
+          "comparison": {
+            "4202": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 223,
+                "gate_rejected": 8
+              },
+              "gate": {
+                "clearance": 7,
+                "coverage": 1
+              },
+              "evaluated": 231,
+              "shaped": 0,
+              "median_near_target_reduction_mps": null,
+              "learned_target_nonzero": 0,
+              "learned_goal_nonzero": 0
+            },
+            "4203": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 228,
+                "gate_rejected": 3
+              },
+              "gate": {
+                "clearance": 2,
+                "coverage": 1
+              },
+              "evaluated": 231,
+              "shaped": 0,
+              "median_near_target_reduction_mps": null,
+              "learned_target_nonzero": 0,
+              "learned_goal_nonzero": 0
+            },
+            "4204": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 230,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "coverage": 1
+              },
+              "evaluated": 231,
+              "shaped": 230,
+              "median_near_target_reduction_mps": 0.0,
+              "learned_target_nonzero": 141,
+              "learned_goal_nonzero": 230
+            }
+          }
+        },
+        {
+          "trial": "/e/StrataDrive-m11-5-following/fresh-highway/evaluation/evaluation-f04-01/trial",
+          "max_planned_ego_speed_mps": 0.3032082001784022,
+          "comparison": {
+            "4202": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 12,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "deadline": 1
+              },
+              "evaluated": 13,
+              "shaped": 0,
+              "median_near_target_reduction_mps": null,
+              "learned_target_nonzero": 0,
+              "learned_goal_nonzero": 0
+            },
+            "4203": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 12,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "deadline": 1
+              },
+              "evaluated": 13,
+              "shaped": 0,
+              "median_near_target_reduction_mps": null,
+              "learned_target_nonzero": 0,
+              "learned_goal_nonzero": 0
+            },
+            "4204": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 12,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "deadline": 1
+              },
+              "evaluated": 13,
+              "shaped": 13,
+              "median_near_target_reduction_mps": 0.0,
+              "learned_target_nonzero": 13,
+              "learned_goal_nonzero": 13
+            }
+          }
+        }
+      ]
+    },
+    "town04_seed46002_repeat": {
+      "profile_sha256": "7490cc2658cb967774eb10afdde74900c0602b432607991d8d37708be888f430",
+      "manifest_sha256": "cc6ce0ed249b717c770bb544e88817525556f3435173d2a64469b90ac7772e3d",
+      "registrations": [
+        {
+          "name": "evaluation-f04-00",
+          "split": "evaluation",
+          "case": "f04",
+          "seed": 46001,
+          "route": "straight",
+          "map": "Town04_Opt",
+          "road_group": "Town04_Opt:46",
+          "start_s": 80.0,
+          "target": {
+            "name": "lead",
+            "blueprint": "vehicle.audi.a2",
+            "x_m": 9.1,
+            "y_m": 0,
+            "speed_mps": 1.08
+          },
+          "ticks": 2300,
+          "files": {
+            "route.json": "1d3dcc6f533e697b677c940fdf3ab7b7664f0747c66443c5869c410c884d13c3",
+            "classical.json": "784aac21dec9fe2e0e773a332ec953f25a0f6d283a959452351c64fa3527ef31",
+            "localization.json": "b68555e68504c1c03ba4fe9b7653ba96a7038b7a482f56cda27c4154f65d5975"
+          },
+          "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+        },
+        {
+          "name": "evaluation-f04-01",
+          "split": "evaluation",
+          "case": "f04",
+          "seed": 46002,
+          "route": "straight",
+          "map": "Town04_Opt",
+          "road_group": "Town04_Opt:46",
+          "start_s": 80.75,
+          "target": {
+            "name": "lead",
+            "blueprint": "vehicle.audi.a2",
+            "x_m": 9.32,
+            "y_m": 0,
+            "speed_mps": 1.115
+          },
+          "ticks": 2300,
+          "files": {
+            "route.json": "2a0044faaed07257d9a779d6128ade7f03eff93e71568929c3fdde20f17233d5",
+            "classical.json": "f5351c17d3020fbb60518d2033d9ef6d0cf40f9e93d42dbe8dcd8a85ae00febd",
+            "localization.json": "522c8c39a3a2896a948c4d8233f2bc385cceefed7ab33970e3dfdbb088ae19ff"
+          },
+          "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85"
+        }
+      ],
+      "episodes": [
+        {
+          "trial": "/e/StrataDrive-m11-5-following/fresh-highway-repeat/evaluation/evaluation-f04-01/trial",
+          "max_planned_ego_speed_mps": 0.30320820001010074,
+          "comparison": {
+            "4202": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 12,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "deadline": 1
+              },
+              "evaluated": 13,
+              "shaped": 0,
+              "median_near_target_reduction_mps": null,
+              "learned_target_nonzero": 0,
+              "learned_goal_nonzero": 0
+            },
+            "4203": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 12,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "deadline": 1
+              },
+              "evaluated": 13,
+              "shaped": 0,
+              "median_near_target_reduction_mps": null,
+              "learned_target_nonzero": 0,
+              "learned_goal_nonzero": 0
+            },
+            "4204": {
+              "dispositions": {
+                "warmup": 11,
+                "accepted": 12,
+                "gate_rejected": 1
+              },
+              "gate": {
+                "deadline": 1
+              },
+              "evaluated": 13,
+              "shaped": 13,
+              "median_near_target_reduction_mps": 0.0,
+              "learned_target_nonzero": 13,
+              "learned_goal_nonzero": 13
+            }
+          }
+        }
+      ]
+    }
+  },
+  "regression": {
+    "scope": [
+      {
+        "run": "f01-11-v2",
+        "releases": 216,
+        "shaped": 0,
+        "paired_original_outputs": 205,
+        "equal_raw_outputs": 205,
+        "accepted": 205
+      },
+      {
+        "run": "f01-29-v2",
+        "releases": 216,
+        "shaped": 0,
+        "paired_original_outputs": 205,
+        "equal_raw_outputs": 205,
+        "accepted": 205
+      },
+      {
+        "run": "f02-11-v2",
+        "releases": 216,
+        "shaped": 0,
+        "paired_original_outputs": 205,
+        "equal_raw_outputs": 205,
+        "accepted": 205
+      },
+      {
+        "run": "f02-29-v2",
+        "releases": 216,
+        "shaped": 0,
+        "paired_original_outputs": 205,
+        "equal_raw_outputs": 205,
+        "accepted": 205
+      },
+      {
+        "run": "f06-timeout-11-v2",
+        "releases": 216,
+        "shaped": 0,
+        "paired_original_outputs": 202,
+        "equal_raw_outputs": 202,
+        "accepted": 205
+      },
+      {
+        "run": "f06-timeout-29-v2",
+        "releases": 216,
+        "shaped": 0,
+        "paired_original_outputs": 202,
+        "equal_raw_outputs": 202,
+        "accepted": 205
+      },
+      {
+        "run": "f06-invalid-11-v2",
+        "releases": 216,
+        "shaped": 0,
+        "paired_original_outputs": 202,
+        "equal_raw_outputs": 202,
+        "accepted": 205
+      },
+      {
+        "run": "f06-invalid-29-v2",
+        "releases": 216,
+        "shaped": 0,
+        "paired_original_outputs": 202,
+        "equal_raw_outputs": 202,
+        "accepted": 205
+      },
+      {
+        "run": "f03-car-11-v2",
+        "releases": 160,
+        "shaped": 0,
+        "paired_original_outputs": 149,
+        "equal_raw_outputs": 149,
+        "accepted": 149
+      },
+      {
+        "run": "f03-car-29-v2",
+        "releases": 160,
+        "shaped": 0,
+        "paired_original_outputs": 149,
+        "equal_raw_outputs": 149,
+        "accepted": 149
+      },
+      {
+        "run": "f03-pedestrian-11-v2",
+        "releases": 156,
+        "shaped": 0,
+        "paired_original_outputs": 145,
+        "equal_raw_outputs": 145,
+        "accepted": 145
+      },
+      {
+        "run": "f03-pedestrian-29-v2",
+        "releases": 156,
+        "shaped": 0,
+        "paired_original_outputs": 145,
+        "equal_raw_outputs": 145,
+        "accepted": 145
+      },
+      {
+        "run": "f07-both-11-v2",
+        "releases": 40,
+        "shaped": 0,
+        "paired_original_outputs": 28,
+        "equal_raw_outputs": 28,
+        "accepted": 29
+      },
+      {
+        "run": "f07-both-29-v2",
+        "releases": 40,
+        "shaped": 0,
+        "paired_original_outputs": 28,
+        "equal_raw_outputs": 28,
+        "accepted": 28
+      },
+      {
+        "run": "f07-shared-11-v2",
+        "releases": 40,
+        "shaped": 0,
+        "paired_original_outputs": 28,
+        "equal_raw_outputs": 28,
+        "accepted": 29
+      },
+      {
+        "run": "f07-shared-29-v2",
+        "releases": 40,
+        "shaped": 0,
+        "paired_original_outputs": 28,
+        "equal_raw_outputs": 28,
+        "accepted": 29
+      }
+    ],
+    "stationary_live": {
+      "path": "/e/StrataDrive-m11-5-following/f03-car-11-4204",
+      "accepted": true,
+      "execution": "COMPLETE_ISOLATED_RUN",
+      "source_receipt_sha256": "563bda2f877de97781e6ceef81e2fc28adbad7579c12bd4eefb500f5743e5894",
+      "clock": "simulation",
+      "speed_mae_mps": null,
+      "gap_min_m": 4.376514969077616,
+      "gap_p95_m": null,
+      "brake_response_ms": 77.999812,
+      "stop_response_s": 1.627999778,
+      "protection_intervals": 0,
+      "normal_stop_intervals": null,
+      "replay_rows": 160,
+      "lineage_issues": {},
+      "supervisor": {
+        "eligible": 278,
+        "learned_actual": 273,
+        "classical_actual": 5,
+        "normal_stop_requests": 0,
+        "usage": 0.9820143884892086,
+        "excluded_normal_stop": 94,
+        "excluded_after_stop_lease": 490,
+        "learned_dispositions": {
+          "0:0": 11,
+          "10:0": 149
+        },
+        "adjusted_requests": 0,
+        "minimum_retained_velocity": 1,
+        "median_retained_velocity": 1,
+        "lineage_issues": {},
+        "before_protection": {
+          "eligible": 278,
+          "learned_actual": 273,
+          "usage": 0.9820143884892086,
+          "accepted": 149,
+          "evaluated": 149
+        },
+        "passed": true,
+        "inference_wall_ms": {
+          "min": 0.656534,
+          "p50": 0.819807,
+          "p95": 1.266988,
+          "p99": 1.521794,
+          "max": 1.5567
+        }
+      },
+      "solver": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 2000,
+        "min_expiry_margin_ns": 1
+      }
+    },
+    "ctest": {
+      "passed": 1725,
+      "total": 1726,
+      "failures": [
+        "863 - M4AsyncRuntime.TransportTraceCorrelatesOriginalAuthorityWithoutChangingPhysicalResponse (Failed) integration.logical"
+      ]
+    },
+    "focused_ctest": {
+      "passed": 88,
+      "total": 88,
+      "failures": []
+    },
+    "ort_functional": {
+      "passed": 43,
+      "total": 43
+    },
+    "ort_wheel": {
+      "passed": 48,
+      "total": 48
+    },
+    "python": 4
+  },
+  "status": "CLOSED_SIMULATION_TIME"
+}

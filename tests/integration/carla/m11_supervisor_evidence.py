@@ -20,6 +20,7 @@ class SupervisionEvidence:
         self.decisions = {}
         self.actual = {}
         self.adjusted = []
+        self.following = {}
         self.issues = Counter()
 
     def observe(self, native, receipt):
@@ -101,7 +102,7 @@ class SupervisionEvidence:
             raw=proposal['raw']
             trajectory=proposal.get('adjusted') or [raw[i:i+4] for i in range(0,84,4)]
             target=trajectory[2][3]
-            if 'adjusted' in proposal:
+            if 'adjusted' in proposal and 'retained_velocity' in proposal:
                 self.adjusted.append(proposal['retained_velocity'])
         else:
             proposal=row.get('candidate')
@@ -122,6 +123,10 @@ class SupervisionEvidence:
         fraction=1+(stamp-release)/(100*MS)
         i=int(fraction)
         requested=min(target,trajectory[i][3]+(fraction-i)*(trajectory[i+1][3]-trajectory[i][3]))
+        if request['kind']==1 and 'following' in proposal:
+            v1,v2,nx,ny=proposal['following']['neutral']
+            neutral=min(v2,v1+(fraction-1)*(v2-v1))
+            self.following[stamp]=(abs(requested-neutral),hypot(trajectory[-1][0]-nx,trajectory[-1][1]-ny))
         x,y,yaw=pose['state'][:3]
         a,b=trajectory[-1][:2]
         goal=(x+cos(yaw)*a-sin(yaw)*b,y+sin(yaw)*a+cos(yaw)*b)
@@ -134,7 +139,8 @@ class SupervisionEvidence:
         end=series[-1]['ns']+1
         handoff=next((r['handoff_ns'] for r in series if r['handoff_ns']),None)
         stop_start=next((r['stop_trigger_ns'] for r in series if r['stop_trigger_ns']),None)
-        origin=min(self.releases,default=end)+11*50*MS+10*MS
+        warmup_end=min(self.releases,default=end)+11*50*MS+10*MS
+        origin=warmup_end
         if self.requests:
             phase=min(self.requests)% (20*MS)
             origin+= (phase-origin)%(20*MS)
@@ -153,6 +159,20 @@ class SupervisionEvidence:
                     adjusted_requests=len(self.adjusted),minimum_retained_velocity=min(self.adjusted,default=1),
                     median_retained_velocity=median(self.adjusted) if self.adjusted else 1,
                     lineage_issues=dict(self.issues))
+        first_protection=min((r['protection_detection_ns'] for r in series if r['protection_detection_ns']),default=end)
+        before_protection=range(origin,min(eligible.stop,first_protection),20*MS)
+        plans=[r for r in self.learned.values() if r['status']!=0 and warmup_end<=r['scheduled_ns']<first_protection]
+        prior_learned=sum(t in self.actual and self.requests[t]['kind']==1 for t in before_protection)
+        result['before_protection']=dict(eligible=len(before_protection),learned_actual=prior_learned,
+            usage=prior_learned/len(before_protection) if before_protection else None,
+            accepted=sum(r['status']==10 for r in plans),evaluated=len(plans))
+        shaped=[self.following[t] for t in eligible if t in self.actual and t in self.following]
+        if shaped:
+            result['following_contribution']=dict(applied=len(shaped),
+                changed_target=sum(speed>1e-4 for speed,_ in shaped),
+                changed_path_goal=sum(distance>1e-4 for _,distance in shaped),
+                median_target_delta_mps=median(speed for speed,_ in shaped),
+                median_goal_delta_m=median(distance for _,distance in shaped))
         if self.fault=='none':
             result['passed']=bool(len(eligible)>=50 and result['usage']>=.9 and not self.issues)
             return result

@@ -1,6 +1,9 @@
 # M11 Host 기능 검증 계획
 
-**M11-1~2 기능 검증 완료**. **M11-3 CLOSED — Classical Planner Functional Integration**. **M11-4 CLOSED — Temporal Learned Planner Functional Integration**. M11-5 **부분 완료 / OPEN**. M11-0에 정한 값은 이 기능 프로파일의 사전 판정 기준이다. [M11-5 실측과 잔여 항목](evidence/m11_supervisor_v1/README.md)
+**M11-5 CLOSED — Learned Planner & Safety Supervisor Functional Integration**.
+**M11 CLOSED — Simulation-time Functional Integration**.
+M11-0에 정한 값은 이 기능 프로파일의 사전 판정 기준이다.
+[F04 최종 실측](evidence/m11_following_v1/README.md) · [초기 M11-5 기능 시험](evidence/m11_supervisor_v1/README.md)
 기준을 바꾸는 경우 다음 실행 전에 변경 근거·영향·revision을 기록하고 이전 결과를 남긴다.
 [아키텍처·인터페이스](../architecture/m11-planning.md) · [M11-1 결과](evidence/m11_localization_v1/README.md) · [M11-2 결과](evidence/m11_metric_world_v1/README.md) · [M11-3 결과](evidence/m11_classical_v1/README.md) · [M11-4 결과](evidence/m11_learned_v1/README.md) · [추적성](requirements-traceability.md)
 

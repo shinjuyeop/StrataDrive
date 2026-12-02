@@ -33,6 +33,10 @@ CARLA 기록에서 GRU 4202의 독립 정량 기준과 PyTorch·ONNX·C++ 출력
 shadow에서는 Classical의 제어 권한을 확인했다.
 [수집·학습·검증](docs/test-plan/evidence/m11_learned_v1/README.md) · [Learned 인터페이스](docs/interfaces/learned-planner.md)
 
+**M11 CLOSED — Simulation-time Functional Integration.** GRU 4204로 선행차 추종을 두 seed에서
+검증했다. 기존 Learned 제어, 독립 Classical 전환 및 보호의 기능 범위를 수용했다.
+[F04 최종 결과](docs/test-plan/evidence/m11_following_v1/README.md) · [초기 M11-5 원본](docs/test-plan/evidence/m11_supervisor_v1/README.md)
+
 ## 아키텍처
 
 아래 그림은 공통 ECU 책임과 CARLA 연동의 논리적 데이터 경로다.
@@ -99,10 +103,10 @@ vSomeIP 기반 SOME/IP 경로를 채택했다. [통신 선택 기록](docs/archi
 | 모델·제어 | Host SIL·독립 Python 모델, C++ 제어기 동등성과 고정 속도·경로·정지 시험 | [물리 응답](docs/test-plan/evidence/m6_physical_response/README.md) · [제어 검증](docs/test-plan/evidence/m8_closeout/README.md) |
 | CARLA 통합 | 시뮬레이션 시간 기준으로 연속 주행·영상 수신·보호·고장 조건과 Actual 적용·EV 정산 검증 | [통합 시험](docs/test-plan/evidence/m7_carla_integrated/simulation-time/README.md) |
 | 진단·복구 | 유한 Host 부하·서비스 시험과 시뮬레이션 10ms 조건의 고장→보호→차량 응답·진단 기록 검증 | [진단 검증](docs/test-plan/evidence/m9_followup/README.md) |
-| Learned 폐루프 | 제한된 Town04_Opt 조건에서 실제 Learned 사용, 독립 Classical 전환 및 보호를 검증했다. F04 선행차 추종에 미달 항목이 남았다. | [M11-5 기능 결과](docs/test-plan/evidence/m11_supervisor_v1/README.md) |
+| Learned 폐루프 | 제한된 Town04_Opt 조건에서 실제 Learned 주행·선행차 추종, 독립 Classical 전환 및 보호를 검증했다. | [M11-5 F04 마감](docs/test-plan/evidence/m11_following_v1/README.md) |
 
-M11의 남은 기능 판정은 선행차 추종이다. M12에서는 동일 Reference를 Orin NX에 먼저 배포하고
-실시간 동작을 측정한다. Thor 배포와 비교는 장비 사용 가능 이후 진행한다.
+M12에서는 동일 Reference를 Orin NX에 먼저 배포하고 실시간 동작을 측정한다.
+Thor 배포와 비교는 장비 사용 가능 이후 진행한다.
 
 Reference 운행 조건(ODD)은 맑은 낮·포장도로·단일 ego·직선/완만한 곡선·0–40km/h다.
 현재 고정 시험의 통과가 이 조건 전체나 실차·Target에서의 동작을 보장하지는 않는다.

@@ -30,18 +30,23 @@ inline void learned_trace(std::ostream& out,const central::LearnedAudit& a) {
         out<<",\"model_revision\":"<<p.model_revision<<",\"normal_stop\":"<<p.normal_stop
            <<",\"scene_source_ns\":"<<p.capture.source_ns<<",\"capture_frame\":"<<p.capture.frame
            <<",\"pose_source_ns\":"<<p.anchor.source_ns<<",\"force_source_ns\":"<<p.force_source_ns;
-        if(a.retained_velocity) {
-            out<<",\"retained_velocity\":"<<*a.retained_velocity;
-            if(*a.retained_velocity<1) {
-                out<<",\"adjusted\":[";
-                bool comma=false;
-                for(const auto& point:p.trajectory) {
-                    if(comma)out<<',';
-                    comma=true;
-                    array(std::array{point.x_m,point.y_m,point.yaw_rad,point.v_mps});
-                }
-                out<<']';
+        if(a.retained_velocity)out<<",\"retained_velocity\":"<<*a.retained_velocity;
+        if(a.following) {
+            const auto& f=*a.following;
+            out<<",\"following\":{\"pace_mps\":"<<f.pace_mps<<",\"stopping_limit_mps\":"<<f.stopping_limit_mps
+               <<",\"neutral\":";
+            array(std::array{f.neutral_v1_mps,f.neutral_v2_mps,f.neutral_goal_x_m,f.neutral_goal_y_m});
+            out<<'}';
+        }
+        if(a.following || (a.retained_velocity && *a.retained_velocity<1)) {
+            out<<",\"adjusted\":[";
+            bool comma=false;
+            for(const auto& point:p.trajectory) {
+                if(comma)out<<',';
+                comma=true;
+                array(std::array{point.x_m,point.y_m,point.yaw_rad,point.v_mps});
             }
+            out<<']';
         }
     }
     out<<'}';

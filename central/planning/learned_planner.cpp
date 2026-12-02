@@ -59,6 +59,48 @@ std::optional<double> bound_obstacle_plan(PlanCandidate& plan,const PlanningInpu
     return lo;
 }
 
+LearnedAudit::Following shape_following_plan(PlanCandidate& plan,const PlanningInput& input,
+        const PlanningLimits& limits,const PlanningRoute& route) noexcept {
+    constexpr double step=.1,reserve=1.03,headway=1.60,closing_time=2.20,learned_weight=.30;
+    // Keep the current scene age, one RGB/Depth period, the existing 250 ms
+    // protection allowance and 200 ms for normal brake buildup.
+    const double delay=.55+double(input.now_ns-input.scene.capture.source_ns)*1e-9;
+    const double braking=limits.deceleration_mps2;
+    const double budget=std::max(0.,std::min(limits.clear_m,limits.obstacle_gap_m)-reserve);
+    const double response=braking*delay;
+    const double stopping_limit=std::sqrt(response*response+2*braking*budget)-response;
+    const double lead=limits.lead_speed_mps;
+    const double desired_gap=reserve+headway*lead+lead*lead/(2*braking);
+    const double pace=std::clamp(lead+(limits.obstacle_gap_m-desired_gap)/closing_time,0.,limits.speed_cap_mps);
+    const auto original=plan.trajectory;
+    const auto shape=[&](bool neutral) {
+        auto points=original;
+        double travel=0,previous=original.front().v_mps;
+        const double half_step=braking*step*.5;
+        for(std::size_t i=1;i<points.size();++i) {
+            const double raw=neutral?original.front().v_mps:original[i].v_mps;
+            const double follow=raw>pace?pace+learned_weight*(raw-pace):raw;
+            const double room=std::max(0.,budget-travel);
+            // Solve the next trapezoid and its residual stopping distance at
+            // the same endpoint, preserving the observed frontier.
+            const double tail=std::max(0.,std::sqrt(std::max(0.,
+                half_step*half_step+2*braking*room-2*half_step*previous))-half_step);
+            const double velocity=std::clamp(std::min({follow,stopping_limit,tail}),
+                std::max(0.,previous-braking*step),
+                std::min(std::max(original.front().v_mps,limits.speed_cap_mps),previous+limits.acceleration_mps2*step));
+            travel+=step*.5*(previous+velocity);
+            points[i]=route.point(input.pose,limits.progress_m,travel);
+            points[i].v_mps=velocity;
+            previous=velocity;
+        }
+        return points;
+    };
+    plan.trajectory=shape(false);
+    plan.target_speed_mps=plan.trajectory[2].v_mps;
+    const auto neutral=shape(true);
+    return {pace,stopping_limit,neutral[1].v_mps,neutral[2].v_mps,neutral.back().x_m,neutral.back().y_m};
+}
+
 template<std::size_t N,class... T>
 std::array<float,N> floats(T... values) {return {static_cast<float>(values)...};}
 }
@@ -159,7 +201,7 @@ struct LearnedShadow::State {
     struct Result {
         std::uint64_t sequence;
         std::uint32_t revision;
-        bool bounded_output;
+        LearnedDecoder decoder;
         LearnedInference inference;
         Clock::time_point finished;
         std::uint64_t enqueue_to_finish_ns;
@@ -214,7 +256,7 @@ struct LearnedShadow::State {
             const auto finished=Clock::now();
             lock.lock();
             const auto latency=std::chrono::duration_cast<std::chrono::nanoseconds>(finished-work.submitted).count();
-            result=Result{work.sequence,model?model->revision():0,model && model->bounded_output(),
+            result=Result{work.sequence,model?model->revision():0,model?model->decoder():LearnedDecoder::Raw,
                 inferred,finished,static_cast<std::uint64_t>(latency)};
             busy=false;
             cv.notify_one();
@@ -349,13 +391,15 @@ void LearnedShadow::admit(std::uint64_t now,const LocalizationSnapshot* pose,con
     p.target_speed_mps=raw[84];p.risk=raw[85];
     for(std::size_t i=0;i<p.trajectory.size();++i)
         p.trajectory[i]={raw[4*i],raw[4*i+1],raw[4*i+2],raw[4*i+3]};
-    if(result->bounded_output && limits.reason==PlanReason::None && limits.obstacle) {
+    if(result->decoder==LearnedDecoder::ObstacleEnvelope && limits.reason==PlanReason::None && limits.obstacle) {
         audit.retained_velocity=bound_obstacle_plan(p,input,limits,s.route);
         if(!audit.retained_velocity) {
             audit.status=LearnedStatus::GateRejected;audit.gate_reason=PlanReason::Clearance;
             s.conclude();return;
         }
     }
+    if(result->decoder==LearnedDecoder::Following && limits.reason==PlanReason::None && limits.moving_lead && !limits.stop)
+        audit.following=shape_following_plan(p,input,limits,s.route);
     s.approval=s.gate.evaluate(p,input,s.world,audit.gate_reason);
     if(!s.approval) audit.status=LearnedStatus::GateRejected;
     else if(!s.approval->usable(now,*pose,*force)) {

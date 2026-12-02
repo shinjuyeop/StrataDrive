@@ -11,6 +11,7 @@ namespace stratadrive::central {
 enum class LearnedStatus { Warmup, Input, Identity, Expired, Timeout, Unavailable, Shape, Numeric,
     Exception, GateRejected, Accepted };
 enum class LearnedTestFault { None, Timeout, Invalid };
+enum class LearnedDecoder { Raw, ObstacleEnvelope, Following };
 
 struct LearnedRow {
     std::array<float,10> ego{};
@@ -40,7 +41,7 @@ public:
     explicit LearnedModel(const std::filesystem::path& manifest);
     ~LearnedModel();
     std::uint32_t revision() const noexcept;
-    bool bounded_output() const noexcept;
+    LearnedDecoder decoder() const noexcept;
     LearnedInference infer(const LearnedTensor&) noexcept;
 private:
     struct State;
@@ -59,6 +60,11 @@ struct LearnedAudit {
     std::optional<LearnedOutput> raw;
     std::optional<LearnedRow> row;
     std::optional<double> retained_velocity;
+    struct Following {
+        double pace_mps,stopping_limit_mps;
+        double neutral_v1_mps,neutral_v2_mps,neutral_goal_x_m,neutral_goal_y_m;
+    };
+    std::optional<Following> following;
 };
 
 struct LearnedCompletion {

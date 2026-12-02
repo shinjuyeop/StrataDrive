@@ -183,6 +183,7 @@ TEST(ClassicalPlanner, StaticStopRequiresRealClearanceAndForce) {
     const auto candidate=f.planner.plan(f.input,f.world,1,f.limits);
     ASSERT_TRUE(candidate);
     EXPECT_TRUE(candidate->normal_stop);
+    EXPECT_FALSE(f.limits.moving_lead);
     EXPECT_LT(candidate->trajectory[10].v_mps,1.0);
     PlanReason reason{};
     EXPECT_TRUE(f.gate.evaluate(*candidate,f.input,f.world,reason)) << unsigned(reason);
@@ -238,6 +239,7 @@ TEST(ClassicalPlanner, MovingLeadKeepsPaceAndLostTrackClosesPlan) {
     auto candidate=f.planner.plan(f.input,f.world,1,f.limits);
     ASSERT_TRUE(candidate);
     EXPECT_FALSE(candidate->normal_stop);
+    EXPECT_TRUE(f.limits.moving_lead);
     EXPECT_DOUBLE_EQ(f.limits.lead_speed_mps,1.);
     PlanReason reason{};
     EXPECT_TRUE(f.gate.evaluate(*candidate,f.input,f.world,reason)) << unsigned(reason);

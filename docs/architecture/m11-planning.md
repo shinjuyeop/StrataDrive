@@ -17,8 +17,8 @@ simulation-time 기능 시험이다. 구현과 수용은 M11-1~5에서 진행한
 | Central VCU·안전·진단 | `VehicleCoordinator`/ControlAllocation이 기존 `VehicleRequest`를 받아 자원과 권한을 확인하고 배분한다. VehicleManagement, RunLease, 8-role INIT, CAN/P05, NormalStop, 로컬 timeout/watchdog 및 Actual 증거를 재사용한다. 상위 첫 거절과 전환 이유는 기존 Fault Event/epoch 기록에 연결한다. [Coordinator](../../central/coordinator/vehicle_coordinator.cpp) · [배분](../../central/control_allocation/control_allocation.cpp) · [진단 계약](../interfaces/diagnostics.md) |
 | `physical_ai/learned_planner` | feature 재생성, 학습·평가·export를 담당하고 Learned manifest와 실행 프로파일을 사용한다. [M11-4 모델과 봉인](../test-plan/evidence/m11_learned_v1/README.md) |
 
-`SYS-AI-001`과 `TBD-10`의 기능 수용에 선행차 추종 기준이 남아 있다.
-[요구사항](../requirements/system-requirements.md#normative-requirements) · [추적성](../test-plan/requirements-traceability.md) · [TBD 목록](../roadmap.md#open-m0-decisions)
+`SYS-AI-001`과 `TBD-10`의 M11 기능 범위에 4204 선행차 추종을 포함했다.
+[F04 근거](../test-plan/evidence/m11_following_v1/README.md) · [요구사항](../requirements/system-requirements.md#normative-requirements) · [추적성](../test-plan/requirements-traceability.md)
 
 ## 데이터 흐름과 소유권
 

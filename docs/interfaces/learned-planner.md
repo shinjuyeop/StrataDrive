@@ -36,3 +36,9 @@ Classical은 Learned 거절 시 사용하고, 연속 3건 승인 뒤 Learned로 
 봉인된 GRU의 기준은 manifest V1과 revision 4202다. 실험용 manifest V2의 revision 4203은
 같은 ONNX와 관측 객체용 감속 디코더를 사용한다. raw 궤적과 변경 궤적, 학습 속도 잔존
 비율을 각각 기록한다. 4203의 수용 상태는 기능 근거에 기록한다.
+
+Manifest V3의 revision 4204는 같은 ONNX와 입력 schema를 사용한다. 경로 내에서 위치·속도가
+확인된 이동 차량에 대해 관측 간격, scene age, 다음 수용 주기와 가용 제동력으로 초기 속도와
+궤적을 제한한다. `learned_shadow.following`에는 추가 속도 상한과 일정 anchor 속도로 재계산한
+대조 결과가, `adjusted`에는 게이트에 전달한 21점이 들어간다. Controller의 목표·goal과 원본
+CAN/P05를 대조해 실제 학습 기여를 평가한다. [F04 상세와 수용 판정](../test-plan/evidence/m11_following_v1/README.md)

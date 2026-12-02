@@ -1,0 +1,22 @@
+{
+  "id": "m11-following-v1",
+  "baseline": "6f743e1d",
+  "weights_revision": 4202,
+  "model_revision": 4204,
+  "manifest_version": "M11_LEARNED_V3",
+  "onnx_sha256": "0c449b5466233e4d139bf00eafdcabee7085894bfc45be866358c64b17e921fe",
+  "decoder": {
+    "minimum_observations": 4,
+    "minimum_moving_lead_mps": 0.4,
+    "headway_s": 1.6,
+    "closing_time_s": 2.2,
+    "learned_weight_when_soft_limit_binds": 0.30,
+    "protection_allowance_s": 0.25,
+    "next_scene_period_s": 0.10,
+    "normal_brake_buildup_allowance_s": 0.20,
+    "distance_reserve_m": 1.03
+  },
+  "acceptance_profile": "m11-classical-v1",
+  "acceptance_seeds": [11, 29],
+  "independent_profiles": ["m11-following-evaluation-v1", "m11-following-evaluation-v2"]
+}
