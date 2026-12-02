@@ -13,7 +13,7 @@ Native Actual·solver/EV 기능 경로는 연결했고 정상 wall 수용은 OPE
 
 | Interface ID | 논리적 내용 | Source → Destination | Transport / schema |
 | --- | --- | --- | --- |
-| IF-HOST-SENSOR | Camera/IMU/GNSS + ego vehicle state | Host sensor bridge → Central vehicle_state/perception | [Host M11 센서·원천 계약](../architecture/m11-planning.md#실행-주기와-시간-계약) 설계. Target transport TBD-05 |
+| IF-HOST-SENSOR | Camera/IMU/GNSS + ego vehicle state | Host sensor bridge → Central vehicle_state/perception | [M11-1 위치 추정](localization.md) · [M11 센서 원천 계약](../architecture/m11-planning.md#실행-주기와-시간-계약). Target transport TBD-05 |
 | IF-CENTRAL-PERCEPTION | RGB 원천 identity·2D 객체·observed image history | Host 인지 adapter → Central typed receiver → M11 metric fusion | [M10 Host 계약](perception.md) · [M11 metric 설계](../architecture/m11-planning.md#metric-world-model) |
 | IF-CENTRAL-TRAJECTORY | candidate/validated trajectory, target speed, risk | Planner → Safety Supervisor → Classical Controller | [M11 Host in-process 타입 설계](../architecture/m11-planning.md#데이터-흐름과-소유권). Target transport TBD-05 |
 | IF-CENTRAL-VEHICLE-REQUEST | Vehicle-level Command | Central Classical Controller → Central allocation | Central 내부 의미 interface; transport TBD-05 |

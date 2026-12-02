@@ -4,7 +4,7 @@
 #include <optional>
 
 namespace stratadrive::m7_functional {
-enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop };
+enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization };
 // Fixed scenario fixture, not a production Planner. Marker events latch once
 // from the current validated rear-axle projection on the 20ms controller grid.
 class RouteSpeedProfile {
@@ -12,6 +12,8 @@ public:
     explicit RouteSpeedProfile(RouteProfile profile):profile_(profile) {}
     double step(std::uint64_t elapsed_ns,double progress_m) {
         const double t=double(elapsed_ns)*1e-9;
+        if(profile_==RouteProfile::Localization)
+            return 2*std::clamp((t-1.4)/3,0.,1.);
         if(profile_==RouteProfile::Straight30Stop)return (30/3.6)*std::min(1.,t/20);
         if(!combined()) {
             if(t<20)return (30/3.6)*t/20;

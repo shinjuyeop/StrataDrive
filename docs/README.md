@@ -22,7 +22,7 @@
 | 분야 | 기준 문서 |
 | --- | --- |
 | 요구사항 | [시스템](requirements/system-requirements.md) · [시간](requirements/timing-requirements.md) · [안전](requirements/safety-requirements.md) |
-| Interface | [계약 목록](interfaces/README.md) · [CARLA](interfaces/carla-plant-adapter.md) |
+| Interface | [계약 목록](interfaces/README.md) · [CARLA](interfaces/carla-plant-adapter.md) · [위치 추정](interfaces/localization.md) |
 | 진단·기록 보존 | [Fault event/DTC](interfaces/diagnostics.md) · [Epoch 이관](interfaces/epoch-retention.md) · [검증 프로토콜](test-plan/diagnostics-protocol.md) |
 | 영상 인지 | [입출력·고장 계약](interfaces/perception.md) · [비동기 경계](interfaces/perception-async-native-v1.md) · [모델 선정](perception-model-selection.md) · [검증 프로토콜](test-plan/perception-protocol.md) |
 | 검증 | [검증 안내](test-plan/README.md) · [전략·TC](test-plan/verification-strategy.md) · [시나리오](test-plan/scenario-baseline.md) · [추적성](test-plan/requirements-traceability.md) |

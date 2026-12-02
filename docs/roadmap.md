@@ -12,7 +12,7 @@
 | 단계 | 산출물 |
 | --- | --- |
 | M10 | 2K·10Hz Host SIL의 [Simulation-time Functional Integration CLOSED](test-plan/evidence/m10_simulation_stop_v1/README.md). [Wall-clock 실시간 통합은 Partial / OPEN](test-plan/evidence/m10_stop_closeout_v1/README.md)이며 M12로 이관했다. |
-| M11 | M11-0 설계·착수 준비 등록. M11-1~5에서 Localization·metric world model·Classical/Temporal Planner·Safety Supervisor와 폐루프 검증. [설계](architecture/m11-planning.md) · [단계별 게이트](test-plan/m11-functional-protocol.md#단계와-종료-기준) |
+| M11 | M11-0 설계 및 [M11-1 Localization 기능 검증](test-plan/evidence/m11_localization_v1/README.md) 완료. M11-2~5에서 metric world model·Classical/Temporal Planner·Safety Supervisor를 폐루프에 연결. [설계](architecture/m11-planning.md) · [단계별 게이트](test-plan/m11-functional-protocol.md#단계와-종료-기준) |
 | M12 | Thor 또는 Orin NX에 각각 독립 배포·동일 Reference 비교 후 profile별 최적화·재검증. M10에서 이관한 2K·10Hz wall-clock 정상 정차·인계·HV-off·Complete와 동일 조건 반복을 포함한다. |
 | M13 | 전체 SIL/V&V·회귀·추적성 검토와 검증된 범위·제약 공개 |
 
@@ -20,11 +20,11 @@ M8은 모델/코드 동등성과 차량 성능을 따로 판정한다. AI는 tra
 제안하고 safety 검사·Classical Controller를 거친다. Actuator를 직접 제어하지 않는다.
 Compute 비교는 같은 scenario/seed·요구·sensor/model/precision·SW revision을 먼저 고정한다.
 
-M11-1은 기존 CARLA·wheel에 GNSS/IMU EKF를 연결한다. M11-2에서 RGB/depth metric
-관측을 공급하고, M11-3에서 Classical 경로와 공통 계획 검증을 연결한다. M11-4는
+M11-2는 유효한 [촬영 frame의 EKF pose](interfaces/localization.md)와 RGB/depth metric
+관측을 연결하고, M11-3에서 Classical 경로와 공통 계획 검증을 연결한다. M11-4는
 고정 Teacher와 분리된 데이터로 학습·ONNX shadow를 검증한다. M11-5는 실제 Learned
 사용, Classical 전환, 보호 정차를 감사한다. 단계별 실행은 simulation-time으로 판정한다.
-[M11-1 작업 순서](test-plan/m11-functional-protocol.md#m11-1-착수-순서)
+[M11 기능 검증 계획](test-plan/m11-functional-protocol.md)
 
 ## Open M0 Decisions
 

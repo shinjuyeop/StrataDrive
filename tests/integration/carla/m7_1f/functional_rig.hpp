@@ -3,6 +3,7 @@
 #include "actuator_electrical.hpp"
 #include "native_export.hpp"
 #include "pure_pursuit.hpp"
+#include "localization.hpp"
 #include "route_speed_profile.hpp"
 #include "normal_stop.hpp"
 #include "perception_2k_receiver.hpp"
@@ -49,6 +50,9 @@ struct SimulationStopRequest {
     std::uint32_t sequence;
 };
 struct Report {
+    std::optional<central::LocalizationSnapshot> localization;
+    std::optional<Time> localization_control_source;
+    Time localization_protection_ns=0;
     DiagnosticFault diagnostic_fault=DiagnosticFault::Disabled;
     std::uint64_t fault_omissions=0;
     // Absent in wall mode; immutable batch keeps Report noexcept-copyable.
@@ -105,6 +109,8 @@ public:
     // Fixed before INIT; evaluated at each original 20ms Controller release.
     void request_profile(std::vector<RequestPhase> phases);
     // M8 fixed V1 0->10->0 km/h profile, simulation time only.
+    void localization_profile(double curvature_inv_m,std::optional<central::LocalizationConfig>,bool closed_loop);
+    void localization_frame(central::LocalizationFrame);
     void speed_profile(SpeedTerminal terminal=SpeedTerminal::None);
     // Dedicated simulation-time camera fixture. Input can be staged only at
     // a completed CARLA barrier by the authenticated tick owner.
@@ -156,6 +162,10 @@ private:
     int omitted_=-1;bool stop_credit_=false,drop_actual_=false;
     SpeedTerminal terminal_mode_=SpeedTerminal::None;
     DiagnosticFault diagnostic_fault_=DiagnosticFault::Disabled;
+    std::optional<double> localization_curvature_;
+    std::optional<central::Localization> localization_;
+    std::optional<central::LocalizationFrame> localization_frame_;
+    bool localization_closed_loop_=false;
     bool speed_profile_=false;
     std::vector<central::RoutePoint> route_;
     bool antiwindup_=false;

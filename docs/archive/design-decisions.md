@@ -6500,3 +6500,8 @@ validation macro F1/이른 동점·epoch0 포함 선택을 실행 전에 source/
   단계별 실제 검증과 M12 실시간 및 Target 수용은 각 단계 증거에 연결한다.
 
 [M11 설계 계약](../architecture/m11-planning.md) · [단계 및 종료 기준](../test-plan/m11-functional-protocol.md) · [ADR-0004](#adr-0004) · [ADR-0128](#adr-0128)
+
+
+프로젝트 책임자는 M11-1 착수 전 계획 속도 상한 2.0m/s, CARLA Depth 기반 metric
+관측, 정상 정차 최소 여유 1.0m와 별도 불확실성, 초기 학습·검증·독립 평가
+48/12/12 episode를 승인했다. 적용 및 증거는 각 기능 단계에서 확인한다.

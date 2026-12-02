@@ -16,9 +16,9 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 
 **M10 Wall-clock Real-time Integration — Partial / OPEN, deferred to M12.** 200ms wall-clock 장면 프로파일과 기존 실측을 보존한다. 실시간 정상 정차 완주 및 반복 검증은 M12에서 수행한다. [기존 실시간 시험](docs/test-plan/evidence/m10_stop_closeout_v1/README.md#현재-판정) · [프로젝트 상태](docs/project-status.md)
 
-**M11-0 설계 기준 등록.** GNSS·IMU·wheel 기반 위치 추정, RGB/depth metric world model,
-Classical·Temporal Learned Planner와 독립 검증의 계약을 정의했다. 첫 구현은 M11-1
-Localization이다. [설계](docs/architecture/m11-planning.md) · [착수·검증 순서](docs/test-plan/m11-functional-protocol.md#m11-1-착수-순서)
+**M11-1 CLOSED — Localization Functional Integration.** CARLA GNSS·IMU·wheel로
+추정한 pose를 사용해 직선·곡선 폐루프 주행과 센서 상실 시 보호 정차를 검증했다.
+[결과와 원본](docs/test-plan/evidence/m11_localization_v1/README.md) · [M11 설계](docs/architecture/m11-planning.md)
 
 ## 아키텍처
 

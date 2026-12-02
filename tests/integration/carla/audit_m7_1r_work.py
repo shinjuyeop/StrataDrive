@@ -123,6 +123,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('directory',type=Path)
     p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--mutation-index',type=int,default=150,
+                   help='original moving interval used to exercise corrupted solver and settlement inputs')
     p.add_argument('--model',type=Path,default=Path(__file__).resolve().parents[3]/'tools/carla/m7_nodrive/virtual_ev_v1.json')
     a=p.parse_args()
     path=a.directory/'trace.jsonl'
@@ -139,12 +141,12 @@ def main():
             if connected and row.get('native',{}).get('settlement'):
                 validate_settlement(row,previous,sum(totals));settlements+=1
                 max_balance=max(max_balance,abs(row['native']['settlement']['balance_j']))
-                if row['index']==150:settlement_sample=(copy.deepcopy(row),copy.deepcopy(previous),sum(totals))
+                if row['index']==a.mutation_index:settlement_sample=(copy.deepcopy(row),copy.deepcopy(previous),sum(totals))
             if 'receipt' not in row: continue
             sums,m,e=validate(row,previous)
             count+=1;totals=[x+y for x,y in zip(totals,sums)];minimum=min(minimum,m);residual=max(residual,e)
             if m<0: negative.append(row['index'])
-            if row['index']==150: sample=row
+            if row['index']==a.mutation_index: sample=row
             previous=row
     mutations={
         'missing_step':lambda w:w['steps'].pop(10),

@@ -1,0 +1,174 @@
+"""M11 localization fixture configuration and independent CARLA sensor ingress."""
+import json
+import math
+from pathlib import Path
+from threading import Condition
+import time
+
+
+
+def profile_args(parser):
+    parser.add_argument('--localization', nargs=4, metavar=('PROFILE', 'MODE', 'ROUTE', 'SEED'))
+    parser.add_argument('--localization-fault', choices=('gnss', 'imu'), default=None)
+
+
+def configure(options, route):
+    if not options.localization:
+        if options.localization_fault:
+            raise ValueError('localization fault requires localization')
+        return None, route
+    path, mode, name, seed = options.localization
+    profile = json.loads(Path(path).read_text())
+    if (not route or route['schema'] != 'm8-curve30-v1' or not options.solver_work
+            or not options.simulation_continuous or options.cameras or options.speed_loop
+            or options.supervised_speed or options.propulsion_aware
+            or profile['id'] != 'm11-localization-v1'
+            or options.ticks != profile['ticks'] or profile['physics_ms'] != 10
+            or mode not in ('sensors', 'shadow', 'control') or int(seed) not in profile['seeds']
+            or name not in profile['routes'] or (name == 'right-check' and mode != 'sensors')
+            or (options.localization_fault and mode != 'control')):
+        raise ValueError('localization profile scope')
+    case = profile['routes'][name]
+    points = route['points'][case['first']:case['last']+1]
+    yaw = math.remainder(-math.radians(points[0]['yaw']), 2*math.pi)
+    return dict(profile=profile, mode=mode, route=name, seed=int(seed), case=case,
+                initial_yaw_rad=yaw, fault=options.localization_fault), dict(
+        route, ticks=profile['ticks'], points=points, completion_m=case['completion_m'])
+
+
+def native_profile(settings):
+    case = settings['case']
+    return (f"m11:{settings['mode']} {case['curvature_inv_m']:.17g} "
+            f"{settings['initial_yaw_rad']:.17g} {settings['profile']['gnss']['rear_lever_x_m']:.17g}")
+
+
+def native_input(row, epoch, clock, *, omit=None, replay=False):
+    gnss = None if omit == 'gnss' else row['gnss']
+    imu = None if omit == 'imu' else row['imu']
+    ax, yaw_rate = (imu['acceleration_ue_mps2'][0], -imu['gyro_ue_rad_s'][2]) if imu else (0, 0)
+    x, y = gnss['project_xy_m'] if gnss else (0, 0)
+    message = (f"LOC {epoch} {clock} {row['frame']} {row['source_ns']} "
+               f"{int(imu is not None)} {ax:.17g} {yaw_rate:.17g} {int(gnss is not None)} {x:.17g} {y:.17g}")
+    if replay:
+        omega = row['wheel_omega_rad_s']
+        message += f" {int(omit != 'wheel')} {(omega[2]+omega[3])*.355/2:.17g}"
+    return message
+
+
+class LocalizationSensors:
+    def __init__(self, world, ego, settings, rear_axle, calibration_point, output):
+        import carla
+
+        self.carla = carla
+        self.queue = {'imu': {}, 'gnss': {}}
+        self.condition = Condition()
+        self.sensors = []
+        self.error = None
+        self.output = output
+        self.path = output / 'localization-sensors.jsonl'
+        self.profile = settings['profile']
+        self.gnss_phase = None
+        self.binding = None
+        self.map = world.get_map()
+        self.config = {}
+        gnss = self.profile['gnss']
+        imu = self.profile['imu']
+        ref = carla.Location(x=calibration_point['x'], y=calibration_point['y'])
+        origin = self.map.transform_to_geolocation(ref)
+        east = self.map.transform_to_geolocation(ref + carla.Location(x=1))
+        south = self.map.transform_to_geolocation(ref + carla.Location(y=1))
+        sigma = gnss['horizontal_stddev_m']
+        try:
+            for kind, attributes, offset in (
+                ('gnss', dict(sensor_tick=gnss['sensor_tick'], noise_seed=settings['seed'],
+                              noise_lat_stddev=sigma * math.hypot(east.latitude-origin.latitude,
+                                                                 south.latitude-origin.latitude),
+                              noise_lon_stddev=sigma * math.hypot(east.longitude-origin.longitude,
+                                                                 south.longitude-origin.longitude)),
+                 carla.Location(x=rear_axle[0]+gnss['rear_lever_x_m'], y=rear_axle[1], z=rear_axle[2])),
+                ('imu', dict(sensor_tick=imu['sensor_tick'], noise_seed=settings['seed'],
+                             noise_accel_stddev_x=imu['accel_x_stddev_mps2'],
+                             noise_gyro_stddev_z=imu['gyro_z_stddev_rad_s'],
+                             noise_gyro_bias_z=imu['gyro_z_bias_rad_s']),
+                 carla.Location(x=rear_axle[0], y=rear_axle[1], z=rear_axle[2])),
+            ):
+                bp = world.get_blueprint_library().find('sensor.other.' + kind)
+                for key, value in attributes.items():
+                    bp.set_attribute(key, str(value))
+                sensor = world.spawn_actor(bp, carla.Transform(offset), attach_to=ego,
+                                           attachment_type=carla.AttachmentType.Rigid)
+                self.sensors.append(sensor)
+                self.config[kind] = dict(id=sensor.id, attributes=sensor.attributes,
+                                         actor_offset_m=[offset.x, offset.y, offset.z])
+                sensor.listen(lambda value, name=kind: self.receive(name, value))
+            self.log = self.path.open('x')
+        except Exception:
+            for sensor in self.sensors:
+                sensor.destroy()
+            raise
+        (output / 'localization-config.json').write_text(json.dumps(
+            dict(settings, world_id=world.id, ego_id=ego.id, sensors=self.config), indent=2)+'\n')
+
+    def receive(self, kind, sample):
+        received = time.monotonic_ns()
+        if kind == 'gnss':
+            payload = dict(latitude=sample.latitude, longitude=sample.longitude, altitude=sample.altitude)
+        else:
+            payload = dict(acceleration_ue_mps2=[sample.accelerometer.x, sample.accelerometer.y,
+                                                sample.accelerometer.z],
+                           gyro_ue_rad_s=[sample.gyroscope.x, sample.gyroscope.y, sample.gyroscope.z])
+        with self.condition:
+            bucket = self.queue[kind]
+            if sample.frame in bucket or len(bucket) >= 16:
+                self.error = f'{kind} duplicate or overflow: {sample.frame}'
+            else:
+                bucket[sample.frame] = dict(frame=sample.frame, timestamp=sample.timestamp,
+                                            receipt_wall_ns=received, **payload)
+            self.condition.notify_all()
+
+    def observe(self, frame, timestamp, omega):
+        if self.binding is None:
+            self.binding = frame
+        late = []
+        with self.condition:
+            wait_imu = frame > self.binding
+            expect_gnss = self.gnss_phase is not None and (frame-self.gnss_phase) % 10 == 0
+            self.condition.wait_for(lambda: self.error or
+                ((not wait_imu or frame in self.queue['imu']) and
+                 (not expect_gnss or frame in self.queue['gnss'])), timeout=.10)
+            if self.gnss_phase is None and wait_imu:
+                self.condition.wait_for(lambda: self.error or frame in self.queue['gnss'], timeout=.05)
+            if self.error:
+                raise RuntimeError(self.error)
+            for kind, queue in self.queue.items():
+                for stamp in list(queue):
+                    if stamp < frame:
+                        late.append(dict(sensor=kind, **queue.pop(stamp)))
+            samples = {kind: queue.pop(frame, None) for kind, queue in self.queue.items()}
+        rejected = []
+        for kind, sample in samples.items():
+            if sample is not None and (sample['frame'] != frame or sample['timestamp'] != timestamp):
+                rejected.append(dict(sensor=kind, **sample))
+                samples[kind] = None
+        if self.gnss_phase is None and samples['gnss']:
+            self.gnss_phase = frame
+        missing = [name for name, expected in (('imu', wait_imu), ('gnss', expect_gnss))
+                   if expected and samples[name] is None]
+        gnss = samples['gnss']
+        if gnss:
+            loc = self.map.geolocation_to_transform(self.carla.GeoLocation(
+                gnss['latitude'], gnss['longitude'], gnss['altitude']))
+            gnss['project_xy_m'] = [loc.x, -loc.y]
+        row = dict(frame=frame, timestamp=timestamp, source_ns=math.floor(timestamp*1e9+.5),
+                   wheel_omega_rad_s=omega, **samples)
+        if missing or late or rejected:
+            row['callback_events'] = dict(missing=missing, late=late, rejected=rejected)
+        self.log.write(json.dumps(row, separators=(',', ':'), allow_nan=False)+'\n')
+        return row
+
+    def close(self):
+        for sensor in self.sensors:
+            if sensor.is_alive:
+                sensor.stop()
+                sensor.destroy()
+        self.log.close()

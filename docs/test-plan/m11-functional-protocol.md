@@ -1,8 +1,8 @@
 # M11 Host 기능 검증 계획
 
-Status **DEFINED / NOT RUN**. M11-0에 정한 값은 이 기능 프로파일의 사전 판정 기준이다.
+**M11-1 기능 검증 완료**. M11-2~5 **DEFINED / NOT RUN**. M11-0에 정한 값은 이 기능 프로파일의 사전 판정 기준이다.
 기준을 바꾸는 경우 다음 실행 전에 변경 근거·영향·revision을 기록하고 이전 결과를 남긴다.
-[아키텍처·인터페이스](../architecture/m11-planning.md) · [추적성](requirements-traceability.md)
+[아키텍처·인터페이스](../architecture/m11-planning.md) · [M11-1 결과](evidence/m11_localization_v1/README.md) · [추적성](requirements-traceability.md)
 
 ## M11-0 사전 확인
 
@@ -15,7 +15,7 @@ Status **DEFINED / NOT RUN**. M11-0에 정한 값은 이 기능 프로파일의 
 
 기존 CARLA 0.9.16, MKZ/NoDrive 320 solver substep, 기존 EV·CAN/P05·권한과 10ms 물리
 격자를 사용한다. 맑은 낮, 평탄한 포장, 단일 ego와 단순 고정 경로에서 계획 속도 상한을
-2.0m/s(7.2km/h)로 둔다. 직선과 완만한 곡선은 Town04_Opt의 M8 S01/S02 후보에서
+2.0m/s(7.2km/h)로 둔다. 직선과 완만한 곡선은 Town04_Opt에 등록된 M8 S02 경로의 직선과 곡선에서
 짧은 구간을 선택한다. 사람이 접근하는 정지와 선행 객체는 가시·통로가 확인된 지정 직선에서
 별도 시험 확장으로 등록한다. 경로·속도·차량·actor 배치, onset과 노이즈 seed는 stage 전
 고정한다. 정상 S01–S03 및 전체 0–40km/h Reference의 수용은 기존 요구로 관리한다.
@@ -104,7 +104,7 @@ risk 값이 큰 경우에도 별도의 물리 규칙을 적용함을 확인한�
 
 1. M7 기능 fixture build에서 `cmake --build build/m7-functional --target m7_wheel_shadow m7_functional_test`로
    기존 native owner와 회귀 테스트를 준비한다. M8 [경로 프로토콜](carla-route-protocol.md)의
-   Town04_Opt S01/S02 waypoint를 후보로 검증한다. 기존 파일은 보존하고 2.0m/s의 짧은
+   Town04_Opt M8 S02 경로의 직선·곡선 waypoint를 후보로 검증한다. 기존 파일은 보존하고 2.0m/s의 짧은
    직선·곡선, 시작 자세·앞뒤 구간, 독립 seed와 geometry를 별도 실행 manifest에 등록한다.
 2. 기존 `m7_1o_run.py`와 `m7_1q_probe.py`의 10ms 물리 입력 경계에 GNSS/IMU 수집
    옵션을 연결한다. 현재 M8 route와 M10 camera 옵션은 각자 입력과 horizon을 검증하므로
@@ -139,6 +139,6 @@ risk 값이 큰 경우에도 별도의 물리 규칙을 적용함을 확인한�
 | Teacher 편향, feature/GT 누출, ORT parity | 그룹 split과 봉인, causal replay, dtype/shape parity, closed-loop A/B와 failure 분모로 검증한다. ORT/export 버전은 M11-4에서 고정한다. |
 | 저속 가용 제동력·경로 추종과 측정 오차 | 먼저 Classical에서 검증하고 안전 여유가 입증된 조건으로 실행한다. Force/load 보정과 stop handoff 대조는 M11-3에서 고정한다. |
 
-프로젝트 책임자 검토 항목은 저속 2.0m/s 기능 하위 범위, Depth 기반 센서 가정, 보수적
-정상 정차 및 보호 전환 기준, 학습/평가 최소 분모다. 위 설계와 사전 기준으로 M11-1을
-시작할 수 있다. 새 센서 실측과 최종 route/geometry 값은 해당 단계의 fixture 증거에서 확정한다.
+프로젝트 책임자는 계획 속도 상한 2.0m/s, CARLA Depth, 정지 여유 1.0m와
+별도 불확실성, 초기 48/12/12 episode 기준을 승인했다. 새 센서 실측과 차량 실행
+결과는 [단계별 증거](README.md)에 연결한다.

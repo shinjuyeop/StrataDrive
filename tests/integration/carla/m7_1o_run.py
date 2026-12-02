@@ -44,7 +44,7 @@ def main():
     p.add_argument("--rpc-nodelay",type=Path)
     p.add_argument("--wall-server-priority",type=int,choices=(0,10),default=0)
     p.add_argument("--wall-warmup-ticks",type=int,choices=(0,150),default=0)
-    p.add_argument("--wall-nullrhi",action="store_true",help="diagnostic only; disables renderer and cannot validate cameras")
+    p.add_argument("--wall-nullrhi","--nullrhi",action="store_true",help="diagnostic only; disables renderer and cannot validate cameras")
     p.add_argument("--wall-inline-render",action="store_true",help="experimental owned server render scheduling; budgets unchanged")
     p.add_argument("--scenario", type=Path)
     p.add_argument("--route-profile", type=Path)
@@ -73,6 +73,8 @@ def main():
     p.add_argument('--sampled-actual',action='store_true',help='explicit diagnostic simulation10ms Actual sample/hold; current command authority and original expiries')
     p.add_argument('--supervised-speed',help='opt-in state supervisor/governor, fixed road load minimum:maximum in N')
     p.add_argument('--supervised-recovery',action='store_true')
+    from m11_localization import profile_args, configure
+    profile_args(p)
     a = p.parse_args()
     if a.supervised_recovery and not (a.supervised_speed and a.speed_terminal=='none' and a.native_fault=='none' and a.ticks==6000):p.error('supervised recovery requires supervised speed, no terminal override and 6000 ticks')
     if a.supervised_speed:
@@ -89,6 +91,7 @@ def main():
     if a.speed_terminal!="none" and not (a.speed_loop and a.native_fault=="none"):p.error("speed terminal requires speed loop without another injected fault")
     from m8_route_contract import load_route
     route_definition=load_route(a.route_profile) if a.route_profile else None
+    localization, route_definition = configure(a, route_definition)
     if a.diagnostic_fault is not None and not (route_definition and route_definition['schema']=='m8-normal-stop30-v1' and a.native_fault=='none' and a.speed_terminal=='none' and not a.wall_native):p.error('diagnostics require the frozen simulation STOP30 profile')
     if (a.record_video or a.live_view) and (not route_definition or route_definition['schema']!='m8-normal-stop30-v1'):
         p.error('video recording requires the fixed STOP30 profile')
@@ -116,8 +119,8 @@ def main():
         p.error("wall native requires explicit native/work/compact/scenario")
     if a.wall_native and a.native_fault not in ('none','wall-gap','protection'):
         p.error("this fault is not implemented for the experimental wall runtime")
-    if a.wall_nullrhi and (not a.wall_native or a.cameras):
-        p.error("null RHI requires wall-native without cameras")
+    if a.wall_nullrhi and (not (a.wall_native or localization) or a.cameras):
+        p.error("null RHI requires a non-camera wall-native or localization run")
     if a.wall_inline_render and not a.wall_native:p.error("inline render is a wall-only experiment")
     if a.wall_step_ms==5 and (not a.wall_native or a.cameras):p.error("5ms profile requires noncamera wall native")
     if a.wall_hv_dependency_ms==50 and (not a.wall_native or a.wall_step_ms!=5 or a.cameras):p.error("HV50 requires noncamera wall5 profile")
@@ -216,7 +219,7 @@ def main():
         for path in (a.native_actual, Path(__file__).with_name("m7_1q_probe.py"),Path(__file__).with_name("m7_wall_carla_probe.py"),
                      Path(__file__).with_name("audit_m7_1r_work.py"), Path(__file__).with_name("audit_m7_1q_native.py"),
                      Path(__file__).with_name("m7_1p_bridge.py"), Path(__file__).with_name("m7_1k_server_probe.py"),
-                     Path(__file__).with_name("m7_sensor_capture.py"),Path(__file__).with_name("m8_route_contract.py"),Path(__file__).with_name("m8_reference_feasibility.py"),Path(__file__).with_name("m8_stop_wire.py")):
+                     Path(__file__).with_name("m7_sensor_capture.py"),Path(__file__).with_name("m8_route_contract.py"),Path(__file__).with_name("m8_reference_feasibility.py"),Path(__file__).with_name("m8_stop_wire.py"), Path(__file__).with_name("m11_localization.py")):
             dest = snapshot/path.name
             shutil.copy2(path, dest)
             report["executed_artifact_sha256"][str(dest)] = sha(dest)
@@ -230,6 +233,13 @@ def main():
                 report["executed_artifact_sha256"][str(dest)] = sha(dest)
             a.m10_functional_camera = (snapshot / profile.name, model, manifest)
         a.native_actual = snapshot/a.native_actual.name
+        if localization:
+            profile = Path(a.localization[0])
+            destination = snapshot / profile.name
+            shutil.copy2(profile, destination)
+            report["executed_artifact_sha256"][str(destination)] = sha(destination)
+            report["native_source_snapshots"][str(profile)] = str(destination)
+            a.localization[0] = str(snapshot / profile.name)
         if a.route_profile:
             dest=snapshot/a.route_profile.name
             shutil.copy2(a.route_profile,dest)
@@ -383,6 +393,8 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
         if a.sampled_actual:cmd += ['--sampled-actual']
         if a.propulsion_aware:cmd += ["--propulsion-aware"]
         if a.route_profile:cmd += ["--route-profile",str(a.route_profile)]
+        if localization:cmd += ["--localization",*a.localization]
+        if a.localization_fault:cmd += ["--localization-fault",a.localization_fault]
         if a.flag_check:
             expected = {"ambiguous": "ambiguous_numerical_profile", "requires-v1": "numerical_profile_requires_v1",
                         "disabled": "disabled"}[a.flag_check]

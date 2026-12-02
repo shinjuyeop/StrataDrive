@@ -95,6 +95,14 @@ C-M8-BRAKING-01/C-M9-STORAGE-01은 [소프트웨어 후속](evidence/milestone-f
 Reference의 TC 판정은 변경하지 않는다.
 
 
+## M11-1 위치 추정의 선행 근거
+
+[Town04_Opt의 센서·폐루프·보호 결과](evidence/m11_localization_v1/README.md)는
+`IF-HOST-SENSOR`의 GNSS/IMU/wheel 원천 결합, `TC-CTRL-001`의 추정 pose→Controller→
+Actual/물리 경로, `TC-SAFE-002`의 입력 무효→보호 latch, `TC-PERF-002`의 기능 profile
+주기를 연결한다. 해당 결과는 제한된 simulation-time 프로파일에 귀속한다.
+`SYS-AI-001`의 metric world model, learned trajectory와 fallback 전체는 M11 후속이다.
+
 ## M10 Host 인지의 부분 추적성
 
 `SYS-AI-001`의 learned trajectory/target/risk·유효 classical fallback 전체 TC-AI-001은 M11

@@ -1,0 +1,1494 @@
+{
+  "status": "M11-1 CLOSED — Localization Functional Integration",
+  "simulation_time": true,
+  "regression": {
+    "cpp": 218,
+    "localizer": 5,
+    "m7_functional": 32,
+    "python_evidence": 4
+  },
+  "runs": [
+    {
+      "id": "sensors-left-02",
+      "accepted": true,
+      "raw_directory": "build/m11-localization/sensors-left-02",
+      "server_status": "COMPLETE_ISOLATED_RUN",
+      "probe_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK",
+      "server_exit": 130,
+      "wall_seconds": 80.06695033994038,
+      "episode": 13386250299476996950,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "f0e54f5abb00caade758ff79d0c26a8c9bbe9d0f8818a7303283563abd2f4760",
+      "audit": {
+        "mode": "sensors",
+        "route": "curve",
+        "seed": 11,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 2184367.0,
+          "gnss_antenna_error_p95_m": 0.20728877923558534,
+          "stationary_accel_x_mean": 0.011497093951808946,
+          "stationary_gyro_z_mean": 0.005467058866120437,
+          "acceleration_x_mean": 0.32499020457456934,
+          "gyro_project_turn_mean_rad_s": 0.003787915124820418,
+          "truth_turn_mean_rad_s": 0.0033555829734998894,
+          "wheel_speed_error_p95_mps": 0.018971159458160303,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "yaw_sign": true
+        },
+        "completed": true,
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 472804,
+          "sha256": "975627cb40699477c69e5d946495451d94bb5d257df94452c60ed0374c8d3eed"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 35832751,
+          "sha256": "6386b56be1d78009172490064688dae1ef74a32402b9c914e7580351ef21ba01"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2367,
+          "sha256": "22e75fb7da3b60bfbc904919255542e48b340939d174870747c5d31c27b7e2a4"
+        },
+        "trial/result.json": {
+          "bytes": 29733,
+          "sha256": "a3326d38cf3837de8e9567ce2f5ccdf9b8ba8392820aa4016c20c7d389150c40"
+        },
+        "runtime/client.log": {
+          "bytes": 19227,
+          "sha256": "1ef974319824b0c861de358243def0c0c3260a0d7d3b0746cd1a8089632a24cc"
+        },
+        "runtime/server.log": {
+          "bytes": 304413,
+          "sha256": "9990a7965035ba85211284187ea798d7887a2faf44edbb998eee595de6215afb"
+        },
+        "server-trial.json": {
+          "bytes": 8665,
+          "sha256": "693f7854da1c7d194b50d5c6d95f2b1793bb2e7268ef0fe0aaaa826459d16767"
+        }
+      }
+    },
+    {
+      "id": "sensors-right-03",
+      "accepted": true,
+      "raw_directory": "build/m11-localization/sensors-right-03",
+      "server_status": "COMPLETE_ISOLATED_RUN",
+      "probe_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK",
+      "server_exit": 130,
+      "wall_seconds": 49.92895547300577,
+      "episode": 10453563401593206115,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "34f6ac1c1bb9244459fefe62576840fea68e0c5383c17e0b36414e33d0800049",
+      "audit": {
+        "mode": "sensors",
+        "route": "right-check",
+        "seed": 11,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 1919044.5,
+          "gnss_antenna_error_p95_m": 0.20732609558555765,
+          "stationary_accel_x_mean": 0.011497093951808946,
+          "stationary_gyro_z_mean": 0.005467058833250228,
+          "acceleration_x_mean": 0.32513917335498266,
+          "gyro_project_turn_mean_rad_s": -0.001740155905147321,
+          "truth_turn_mean_rad_s": -0.0021793386472260894,
+          "wheel_speed_error_p95_mps": 0.018983700275421178,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "yaw_sign": true
+        },
+        "completed": true,
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 472191,
+          "sha256": "a00714ef6346a529e26343f0cbc62389cbbc9a46698b5cfa233de505172c9e1a"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 35787627,
+          "sha256": "7d1150255ce96979f26ac67379b21724efb3e67c482e0e2a224511a8a6bb82e7"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2430,
+          "sha256": "dceedbb736ca816f98713ab177b11302aec408825db924ecc145637f25494176"
+        },
+        "trial/result.json": {
+          "bytes": 28623,
+          "sha256": "f7eaac5763e08e60c0011fbe36830c6ec82659c9674ba1c10c2be6b24e322358"
+        },
+        "runtime/client.log": {
+          "bytes": 18549,
+          "sha256": "d86b34102122b1a4db5505eb896a98961156d6cfba0064c1043bf0dc4d8fd33d"
+        },
+        "runtime/server.log": {
+          "bytes": 304427,
+          "sha256": "93aaea36063c6bb8ff429b3ec06f07dc835338609e65b4f272089505b5a1ffd8"
+        },
+        "server-trial.json": {
+          "bytes": 8707,
+          "sha256": "953299253bcb3912c219fdfe6e7c635a80b79a358b9ffc9130c764c4ff96bef6"
+        }
+      }
+    },
+    {
+      "id": "shadow-straight-11",
+      "accepted": true,
+      "raw_directory": "build/m11-localization/shadow-straight-11",
+      "server_status": "COMPLETE_ISOLATED_RUN",
+      "probe_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK",
+      "server_exit": 130,
+      "wall_seconds": 49.47592377406545,
+      "episode": 6625330237521427010,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "34f6ac1c1bb9244459fefe62576840fea68e0c5383c17e0b36414e33d0800049",
+      "audit": {
+        "mode": "shadow",
+        "route": "straight",
+        "seed": 11,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 2151223.0,
+          "gnss_antenna_error_p95_m": 0.20731768190349717,
+          "stationary_accel_x_mean": 0.011497093951808946,
+          "stationary_gyro_z_mean": 0.005467058811336756,
+          "acceleration_x_mean": 0.32526684993135857,
+          "gyro_project_turn_mean_rad_s": 0.0004360541802210117,
+          "truth_turn_mean_rad_s": 0.0,
+          "wheel_speed_error_p95_mps": 0.018983141183853025,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "cadence_and_horizon": true,
+          "pose_coverage": true,
+          "position_error": true,
+          "yaw_error": true,
+          "speed_error": true,
+          "controller_releases": true,
+          "shadow_no_pose_consumer": true
+        },
+        "completed": true,
+        "pose": {
+          "planned_releases": 440,
+          "valid_releases": 440,
+          "coverage": 1.0,
+          "position_p95_m": 0.030700196695899334,
+          "yaw_p95_deg": 0.3582830272614579,
+          "speed_p95_mps": 0.01961255303540188
+        },
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 472095,
+          "sha256": "b1c2bd9e251e7ac9dd24c7c1b0bf62ad1fbdaad803d888d616c00dae89b902b5"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 35003260,
+          "sha256": "d17ad63c1e49a8091b27d417e96bacb48254e6e9d9102c127fc63bc4b706e9b5"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2420,
+          "sha256": "ad78e80603e65f8d5c928c6a931f8b834e61eb2c5d19491f8dfa2e6a71367ce2"
+        },
+        "trial/result.json": {
+          "bytes": 28890,
+          "sha256": "50e8fc583724230cf98a1e5ceabd5cf4f2f1b0662260ba5e110db5ff4dcfe70e"
+        },
+        "runtime/client.log": {
+          "bytes": 18708,
+          "sha256": "259ecfbb92097d2895f3530b8dba57962c11a37ae5d92de5305528bcfca0b071"
+        },
+        "runtime/server.log": {
+          "bytes": 304651,
+          "sha256": "3f31a16fc44e9a21a4d9497eefb3d3eae46d647f529536f9577640d4e10d010e"
+        },
+        "server-trial.json": {
+          "bytes": 8774,
+          "sha256": "0b6fc04f071c4ff8e763a02e40a6ab9cbe18c6f2cc19ef9d4b2032b6c740fdd6"
+        }
+      }
+    },
+    {
+      "id": "shadow-curve-11",
+      "accepted": true,
+      "raw_directory": "build/m11-localization/shadow-curve-11",
+      "server_status": "COMPLETE_ISOLATED_RUN",
+      "probe_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK",
+      "server_exit": 130,
+      "wall_seconds": 52.533147852052934,
+      "episode": 6124586387974881972,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "34f6ac1c1bb9244459fefe62576840fea68e0c5383c17e0b36414e33d0800049",
+      "audit": {
+        "mode": "shadow",
+        "route": "curve",
+        "seed": 11,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 2184367.0,
+          "gnss_antenna_error_p95_m": 0.20728877923558534,
+          "stationary_accel_x_mean": 0.011497093951808946,
+          "stationary_gyro_z_mean": 0.005467058866120437,
+          "acceleration_x_mean": 0.32499020457456934,
+          "gyro_project_turn_mean_rad_s": 0.003787915124820418,
+          "truth_turn_mean_rad_s": 0.0033555829734998894,
+          "wheel_speed_error_p95_mps": 0.018971159458160303,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "yaw_sign": true,
+          "cadence_and_horizon": true,
+          "pose_coverage": true,
+          "position_error": true,
+          "yaw_error": true,
+          "speed_error": true,
+          "controller_releases": true,
+          "shadow_no_pose_consumer": true
+        },
+        "completed": true,
+        "pose": {
+          "planned_releases": 440,
+          "valid_releases": 440,
+          "coverage": 1.0,
+          "position_p95_m": 0.03221811242077247,
+          "yaw_p95_deg": 0.348172674263142,
+          "speed_p95_mps": 0.019560827927416202
+        },
+        "passed": true,
+        "replay": {
+          "none": {
+            "identical_native_records": 1101
+          },
+          "gnss": {
+            "first_unavailable": 6968149393,
+            "reason": 7,
+            "source_age_at_unavailable_ns": 259999994,
+            "source_age_at_degraded_ns": 159999996
+          },
+          "imu": {
+            "first_unavailable": 6818149396,
+            "reason": 8,
+            "source_age_at_unavailable_ns": 29999999
+          },
+          "wheel": {
+            "first_unavailable": 6828149396,
+            "reason": 9,
+            "source_age_at_unavailable_ns": 39999999
+          },
+          "epoch": {
+            "first_unavailable": 6788149397,
+            "reason": 3
+          },
+          "clock": {
+            "first_unavailable": 6788149397,
+            "reason": 3
+          },
+          "reverse": {
+            "first_unavailable": 6788149397,
+            "reason": 4
+          }
+        }
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 472852,
+          "sha256": "77137ba7677c4f2aba5981444ca9518581a1ecfb4f2545eaf5ab9358fc40f9bf"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 36271811,
+          "sha256": "86ddb75374351f3c68777e70c66ef45e06c863b742b44225c85d8fce41c5e146"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2424,
+          "sha256": "a8d723332fd3d093b5f3029c0d3ff0f548e9e5788286e0d4b691841d3da623c7"
+        },
+        "trial/result.json": {
+          "bytes": 29734,
+          "sha256": "2f3e6f84ea071397fac8b3713ee43782be578deca7be83da36a3f6004b77611b"
+        },
+        "runtime/client.log": {
+          "bytes": 19228,
+          "sha256": "6a47f162bef7670f47f2b0ae2312eef5a6cd5d75e77a1cd02a9dddd646067274"
+        },
+        "runtime/server.log": {
+          "bytes": 304413,
+          "sha256": "15b7d6d677b21382203e4ce2bee97aaf6ac7f23a1f69f883f3da2daf9d1621ec"
+        },
+        "server-trial.json": {
+          "bytes": 8663,
+          "sha256": "537d52af925e15d5b5dc7762180c4c01f49c43b9c855a36a3624bddc64331c50"
+        }
+      }
+    },
+    {
+      "id": "control-straight-11",
+      "accepted": true,
+      "raw_directory": "build/m11-localization/control-straight-11",
+      "server_status": "COMPLETE_ISOLATED_RUN",
+      "probe_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK",
+      "server_exit": 130,
+      "wall_seconds": 52.97896473004948,
+      "episode": 1559953635426703507,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "34f6ac1c1bb9244459fefe62576840fea68e0c5383c17e0b36414e33d0800049",
+      "audit": {
+        "mode": "control",
+        "route": "straight",
+        "seed": 11,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 2151223.0,
+          "gnss_antenna_error_p95_m": 0.20731079715414802,
+          "stationary_accel_x_mean": 0.011497093951808946,
+          "stationary_gyro_z_mean": 0.005467058811336756,
+          "acceleration_x_mean": 0.3253154076491774,
+          "gyro_project_turn_mean_rad_s": 0.0005298989481525495,
+          "truth_turn_mean_rad_s": 8.528350313548171e-05,
+          "wheel_speed_error_p95_mps": 0.018978977203369052,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "cadence_and_horizon": true,
+          "pose_coverage": true,
+          "position_error": true,
+          "yaw_error": true,
+          "speed_error": true,
+          "controller_releases": true,
+          "estimated_pose_used": true,
+          "initial_route_gate": true,
+          "nominal_authority": true,
+          "route_progress": true,
+          "route_tracking": true,
+          "speed_reference": true
+        },
+        "completed": true,
+        "pose": {
+          "planned_releases": 440,
+          "valid_releases": 440,
+          "coverage": 1.0,
+          "position_p95_m": 0.030502175403555033,
+          "yaw_p95_deg": 0.36015993485665465,
+          "speed_p95_mps": 0.01958611753708306
+        },
+        "closed_loop": {
+          "used_estimates": 440,
+          "initial_cross_track_m": 0.013831350041364756,
+          "initial_progress_m": 0.0,
+          "initial_heading_deg": 0.05283450807448313,
+          "progress_m": 11.437879939645839,
+          "cross_track_p95_m": 0.017331483818926727,
+          "max_cross_track_m": 0.021133753644192583,
+          "route_yaw_p95_deg": 0.3505076439790289,
+          "peak_speed_mps": 2.040727386474609,
+          "plateau_speed_mae_mps": 0.027113588460286477
+        },
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 472091,
+          "sha256": "e2fb2233466f4ff24c06eda4d3337275b7e03728ab2666afbcd5e11cd53fe8e6"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 36479045,
+          "sha256": "daf8de5cfb5c1e28ea766be0ebc171b3cf211676651e78c1e43a86d5fec29ad8"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2421,
+          "sha256": "49f20028b916826130d8e1947a1b55cf2b12188e32a8de36184e4c89e611d153"
+        },
+        "trial/result.json": {
+          "bytes": 28895,
+          "sha256": "4a88dbddbb7c360a2852b5b22304863fac9c4d040c486beab12f64929734d07d"
+        },
+        "runtime/client.log": {
+          "bytes": 18713,
+          "sha256": "0d7cc0c4e72cf7cc907ae5621b6a79abca04338770412e9676a0ac54a72a60cf"
+        },
+        "runtime/server.log": {
+          "bytes": 304455,
+          "sha256": "d1beab3665357c775fe13f713789aca9e6f770f3c1da06ecfa5034a37fbef0c3"
+        },
+        "server-trial.json": {
+          "bytes": 8810,
+          "sha256": "725cc7640ef37966392445023a6fdd460633038b1555e511a82523c1857127ec"
+        }
+      },
+      "work": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 1100,
+        "motor_work_j": [
+          0.0,
+          0.0,
+          1846.2766223798728,
+          1845.6530981813455
+        ],
+        "minimum_loaded_rear_mean_rad_s": 0.00011157141852891073,
+        "forward_ineligible": [],
+        "maximum_equation_residual_rad_s": 4.775829731684667e-07,
+        "rejected_corruptions": {
+          "missing_step": "complete substeps",
+          "duplicate_ordinal": "ordered unique substeps",
+          "missing_end": "whole invocation",
+          "overflow": "whole invocation",
+          "wrong_dt": "actual solver dt",
+          "torque": "applied torque binding",
+          "omega": "integrator equation",
+          "nonfinite": "finite complete wheel tuple",
+          "sum": "signed work sum",
+          "source": "solver identity",
+          "false_sleep": "complete substeps"
+        },
+        "ev_settlement_connected": true,
+        "independently_verified_settlements": 1100,
+        "max_abs_energy_balance_j": 1.9414073904044926e-08,
+        "rejected_energy_corruptions": {
+          "duplicate_energy_interval": "complete native energy coverage",
+          "missing_energy_interval": "complete native energy coverage",
+          "restamped_wheel": "original source and applied torque",
+          "predicted_work": "single EV basis",
+          "changed_work_total": "solver/EV work conservation",
+          "changed_SOC": "SOC/chemical energy",
+          "changed_loss": "independent energy ledger"
+        },
+        "native_actual_audit": {
+          "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+          "admission_profile": "whole-interval-v1",
+          "receipts": 1100,
+          "normal_intervals": 1019,
+          "empty_init_intervals": 4,
+          "max_whole_interval_source_age_ns": 20000000,
+          "min_command_expiry_margin_ns": 1,
+          "max_wheel_quantization_error_rad_s": 0.004997720718384002,
+          "torque_nm_range": [
+            -10.5,
+            250.8
+          ],
+          "final_forward_velocity_m_s": 2.0009312438964844,
+          "interval_work_valid": true,
+          "protection_intervals": 0,
+          "normal_stop_intervals": 0
+        }
+      }
+    },
+    {
+      "id": "control-straight-29",
+      "accepted": true,
+      "raw_directory": "build/m11-localization/control-straight-29",
+      "server_status": "COMPLETE_ISOLATED_RUN",
+      "probe_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK",
+      "server_exit": 130,
+      "wall_seconds": 50.42998883000109,
+      "episode": 7615973061018151014,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "34f6ac1c1bb9244459fefe62576840fea68e0c5383c17e0b36414e33d0800049",
+      "audit": {
+        "mode": "control",
+        "route": "straight",
+        "seed": 29,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 2151223.0,
+          "gnss_antenna_error_p95_m": 0.20576703713812858,
+          "stationary_accel_x_mean": -0.0012820703840321478,
+          "stationary_gyro_z_mean": 0.005131527723963646,
+          "acceleration_x_mean": 0.332704904487764,
+          "gyro_project_turn_mean_rad_s": -0.0022826890683249005,
+          "truth_turn_mean_rad_s": -0.002277180869883349,
+          "wheel_speed_error_p95_mps": 0.018975913524627686,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "cadence_and_horizon": true,
+          "pose_coverage": true,
+          "position_error": true,
+          "yaw_error": true,
+          "speed_error": true,
+          "controller_releases": true,
+          "estimated_pose_used": true,
+          "initial_route_gate": true,
+          "nominal_authority": true,
+          "route_progress": true,
+          "route_tracking": true,
+          "speed_reference": true
+        },
+        "completed": true,
+        "pose": {
+          "planned_releases": 440,
+          "valid_releases": 440,
+          "coverage": 1.0,
+          "position_p95_m": 0.05061159183410817,
+          "yaw_p95_deg": 0.43893020599246985,
+          "speed_p95_mps": 0.019646416025326907
+        },
+        "closed_loop": {
+          "used_estimates": 440,
+          "initial_cross_track_m": 0.0032427367446117186,
+          "initial_progress_m": 0.010569165319463432,
+          "initial_heading_deg": 0.0071593744171232635,
+          "progress_m": 11.437926007057058,
+          "cross_track_p95_m": 0.04097848162349566,
+          "max_cross_track_m": 0.04129589668984088,
+          "route_yaw_p95_deg": 0.5752085717134039,
+          "peak_speed_mps": 2.040643615722656,
+          "plateau_speed_mae_mps": 0.026873658243815116
+        },
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 472372,
+          "sha256": "4d3dca78ea5ae36eeb7063c5939e7adceea1d0472c1c8ff344729052fe30496c"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 36565207,
+          "sha256": "791c1740ce5e6b4e05bd5c7a0a7eb9f6d3c0b6a94c77e32570a829f88010a890"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2421,
+          "sha256": "6d547059540fe3e68c49413489d075406562eff1b870c285808e14cfd7073756"
+        },
+        "trial/result.json": {
+          "bytes": 28884,
+          "sha256": "919e881245c9b818df710113feb2637c30b02192748e136ad5d3fcca7ecb1e7d"
+        },
+        "runtime/client.log": {
+          "bytes": 18702,
+          "sha256": "df5c789a75c6206989901a6d251d4c1fcac756b8dde89d1b1aeb25d7fb0299ac"
+        },
+        "runtime/server.log": {
+          "bytes": 304457,
+          "sha256": "713df20c385bd160ff668ee96049eb3adc237899d1caaa01799e85eeb916f073"
+        },
+        "server-trial.json": {
+          "bytes": 8811,
+          "sha256": "0e4998a319b9de5459e537d4d4744eb4bfe498db3cb2d1c191d38cc8c3bbb7d2"
+        }
+      },
+      "work": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 1100,
+        "motor_work_j": [
+          0.0,
+          0.0,
+          1847.8407357391773,
+          1843.7037626569995
+        ],
+        "minimum_loaded_rear_mean_rad_s": 0.00011157130938954651,
+        "forward_ineligible": [],
+        "maximum_equation_residual_rad_s": 4.770195021208679e-07,
+        "rejected_corruptions": {
+          "missing_step": "complete substeps",
+          "duplicate_ordinal": "ordered unique substeps",
+          "missing_end": "whole invocation",
+          "overflow": "whole invocation",
+          "wrong_dt": "actual solver dt",
+          "torque": "applied torque binding",
+          "omega": "integrator equation",
+          "nonfinite": "finite complete wheel tuple",
+          "sum": "signed work sum",
+          "source": "solver identity",
+          "false_sleep": "complete substeps"
+        },
+        "ev_settlement_connected": true,
+        "independently_verified_settlements": 1100,
+        "max_abs_energy_balance_j": 1.2285454431548715e-08,
+        "rejected_energy_corruptions": {
+          "duplicate_energy_interval": "complete native energy coverage",
+          "missing_energy_interval": "complete native energy coverage",
+          "restamped_wheel": "original source and applied torque",
+          "predicted_work": "single EV basis",
+          "changed_work_total": "solver/EV work conservation",
+          "changed_SOC": "SOC/chemical energy",
+          "changed_loss": "independent energy ledger"
+        },
+        "native_actual_audit": {
+          "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+          "admission_profile": "whole-interval-v1",
+          "receipts": 1100,
+          "normal_intervals": 1019,
+          "empty_init_intervals": 4,
+          "max_whole_interval_source_age_ns": 20000000,
+          "min_command_expiry_margin_ns": 1,
+          "max_wheel_quantization_error_rad_s": 0.004993314743042099,
+          "torque_nm_range": [
+            -10.5,
+            250.8
+          ],
+          "final_forward_velocity_m_s": 2.0006478881835936,
+          "interval_work_valid": true,
+          "protection_intervals": 0,
+          "normal_stop_intervals": 0
+        }
+      }
+    },
+    {
+      "id": "control-curve-11",
+      "accepted": true,
+      "raw_directory": "build/m11-localization/control-curve-11",
+      "server_status": "COMPLETE_ISOLATED_RUN",
+      "probe_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK",
+      "server_exit": 130,
+      "wall_seconds": 51.4357309009647,
+      "episode": 6574360624138971841,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "34f6ac1c1bb9244459fefe62576840fea68e0c5383c17e0b36414e33d0800049",
+      "audit": {
+        "mode": "control",
+        "route": "curve",
+        "seed": 11,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 2184367.0,
+          "gnss_antenna_error_p95_m": 0.20725889526157942,
+          "stationary_accel_x_mean": 0.011497093951808946,
+          "stationary_gyro_z_mean": 0.005467058866120437,
+          "acceleration_x_mean": 0.32510028840697486,
+          "gyro_project_turn_mean_rad_s": 0.0071882475973403664,
+          "truth_turn_mean_rad_s": 0.006752672069674478,
+          "wheel_speed_error_p95_mps": 0.01897593021392807,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "yaw_sign": true,
+          "cadence_and_horizon": true,
+          "pose_coverage": true,
+          "position_error": true,
+          "yaw_error": true,
+          "speed_error": true,
+          "controller_releases": true,
+          "estimated_pose_used": true,
+          "initial_route_gate": true,
+          "nominal_authority": true,
+          "route_progress": true,
+          "route_tracking": true,
+          "speed_reference": true
+        },
+        "completed": true,
+        "pose": {
+          "planned_releases": 440,
+          "valid_releases": 440,
+          "coverage": 1.0,
+          "position_p95_m": 0.032483803029451946,
+          "yaw_p95_deg": 0.3466056804787217,
+          "speed_p95_mps": 0.02005221844577676
+        },
+        "closed_loop": {
+          "used_estimates": 440,
+          "initial_cross_track_m": 0.013842905031447805,
+          "initial_progress_m": 0.0,
+          "initial_heading_deg": 0.04077536280982493,
+          "progress_m": 11.43704285878811,
+          "cross_track_p95_m": 0.02190575162724134,
+          "max_cross_track_m": 0.025171311357748305,
+          "route_yaw_p95_deg": 0.3539486018704625,
+          "peak_speed_mps": 2.040580291748047,
+          "plateau_speed_mae_mps": 0.027022446695963535
+        },
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 472474,
+          "sha256": "4980d400cf7dcf60cb177ed6c34d34c1c33be9fc290545584d0d51b7f5358713"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 36653584,
+          "sha256": "7a11318bd33ea9d4334a22d0a469cf79e247c718188eec696df0fc7f5a760e18"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2425,
+          "sha256": "0cf32015c3c3a68f547377d50e922d9def5d3c5d899ab2873a567e503bbae9d0"
+        },
+        "trial/result.json": {
+          "bytes": 29731,
+          "sha256": "1f57fcd65fbdbee4e71aaf66719fd3a76217a602f83221f6dbd3d33d609d28cd"
+        },
+        "runtime/client.log": {
+          "bytes": 19225,
+          "sha256": "ec9b24b96dcdb6948b9c047fca93350d593b5ef33c71b9a1357fec3ada6456dd"
+        },
+        "runtime/server.log": {
+          "bytes": 304419,
+          "sha256": "c8bba7abf1e3afdeeb0cb2fbc37e0b29fec54b807dc123c127d31e7e9dca7688"
+        },
+        "server-trial.json": {
+          "bytes": 8699,
+          "sha256": "263395b28a39010a4d123ba0c8c2e0b1f9c624284ac57804d87d2c8c929f3d71"
+        }
+      },
+      "work": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 1100,
+        "motor_work_j": [
+          0.0,
+          0.0,
+          1839.2613007821867,
+          1854.1647345830877
+        ],
+        "minimum_loaded_rear_mean_rad_s": 0.00011138171248603612,
+        "forward_ineligible": [],
+        "maximum_equation_residual_rad_s": 4.779249520581175e-07,
+        "rejected_corruptions": {
+          "missing_step": "complete substeps",
+          "duplicate_ordinal": "ordered unique substeps",
+          "missing_end": "whole invocation",
+          "overflow": "whole invocation",
+          "wrong_dt": "actual solver dt",
+          "torque": "applied torque binding",
+          "omega": "integrator equation",
+          "nonfinite": "finite complete wheel tuple",
+          "sum": "signed work sum",
+          "source": "solver identity",
+          "false_sleep": "complete substeps"
+        },
+        "ev_settlement_connected": true,
+        "independently_verified_settlements": 1100,
+        "max_abs_energy_balance_j": 1.9497747416608036e-08,
+        "rejected_energy_corruptions": {
+          "duplicate_energy_interval": "complete native energy coverage",
+          "missing_energy_interval": "complete native energy coverage",
+          "restamped_wheel": "original source and applied torque",
+          "predicted_work": "single EV basis",
+          "changed_work_total": "solver/EV work conservation",
+          "changed_SOC": "SOC/chemical energy",
+          "changed_loss": "independent energy ledger"
+        },
+        "native_actual_audit": {
+          "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+          "admission_profile": "whole-interval-v1",
+          "receipts": 1100,
+          "normal_intervals": 1019,
+          "empty_init_intervals": 4,
+          "max_whole_interval_source_age_ns": 20000000,
+          "min_command_expiry_margin_ns": 1,
+          "max_wheel_quantization_error_rad_s": 0.004995689392089719,
+          "torque_nm_range": [
+            -10.5,
+            250.8
+          ],
+          "final_forward_velocity_m_s": 2.0011659240722657,
+          "interval_work_valid": true,
+          "protection_intervals": 0,
+          "normal_stop_intervals": 0
+        }
+      }
+    },
+    {
+      "id": "control-curve-29-r2",
+      "accepted": true,
+      "raw_directory": "build/m11-localization/control-curve-29-r2",
+      "server_status": "COMPLETE_ISOLATED_RUN",
+      "probe_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK",
+      "server_exit": 130,
+      "wall_seconds": 49.42677805991843,
+      "episode": 13840651614357075472,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "c5fc607124f2afd8ac002ad02edce4df29ed0266325473041cfcfbacd0953439",
+      "audit": {
+        "mode": "control",
+        "route": "curve",
+        "seed": 29,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 2184367.0,
+          "gnss_antenna_error_p95_m": 0.20579306545715,
+          "stationary_accel_x_mean": -0.0012820703840321478,
+          "stationary_gyro_z_mean": 0.005131527800660799,
+          "acceleration_x_mean": 0.3324903811546392,
+          "gyro_project_turn_mean_rad_s": 0.004313015022455468,
+          "truth_turn_mean_rad_s": 0.004326478875252699,
+          "wheel_speed_error_p95_mps": 0.018977638483047565,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "yaw_sign": true,
+          "cadence_and_horizon": true,
+          "pose_coverage": true,
+          "position_error": true,
+          "yaw_error": true,
+          "speed_error": true,
+          "controller_releases": true,
+          "estimated_pose_used": true,
+          "initial_route_gate": true,
+          "nominal_authority": true,
+          "route_progress": true,
+          "route_tracking": true,
+          "speed_reference": true
+        },
+        "completed": true,
+        "pose": {
+          "planned_releases": 440,
+          "valid_releases": 440,
+          "coverage": 1.0,
+          "position_p95_m": 0.05228634317129687,
+          "yaw_p95_deg": 0.43901562795008736,
+          "speed_p95_mps": 0.019740018701595474
+        },
+        "closed_loop": {
+          "used_estimates": 440,
+          "initial_cross_track_m": 0.0022328300809014404,
+          "initial_progress_m": 0.010836014014705572,
+          "initial_heading_deg": 0.10407822294563589,
+          "progress_m": 11.4362098272901,
+          "cross_track_p95_m": 0.04159347232472278,
+          "max_cross_track_m": 0.04217707304026078,
+          "route_yaw_p95_deg": 0.5853122262186706,
+          "peak_speed_mps": 2.0401658630371093,
+          "plateau_speed_mae_mps": 0.026948310343424493
+        },
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 472279,
+          "sha256": "2be4c91fe791933b3a489c89dad2e447b3fcc8fa3636adf5af0015fb815545d8"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 36668902,
+          "sha256": "ef5a99cc1a33c2cccda24f25dcea4aeca2ba48a127972444ebbbacf7e4afe838"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2426,
+          "sha256": "055c554e350763d5741127099d77518345c036274aa382fb6d4d8d5ffcd06c61"
+        },
+        "trial/result.json": {
+          "bytes": 29732,
+          "sha256": "0394762068c77f410f0974d5a22605cea18f361003070a4a261cd89a7c30dc03"
+        },
+        "runtime/client.log": {
+          "bytes": 19226,
+          "sha256": "d033b57cb48d7457860c1ad92a32dbd9de3d1cd3c131cea512675d5daa12534f"
+        },
+        "runtime/server.log": {
+          "bytes": 304455,
+          "sha256": "aedec34cc15154125a44679e1b3b0c6aa1642b19f7ea2c57928b3bef6ea66e1b"
+        },
+        "server-trial.json": {
+          "bytes": 8809,
+          "sha256": "14d19a4928cfbb8ec8d72155b0a56db99b5583173e266da209a59f13491fe340"
+        }
+      },
+      "work": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 1100,
+        "motor_work_j": [
+          0.0,
+          0.0,
+          1840.3321044044212,
+          1852.2000225985882
+        ],
+        "minimum_loaded_rear_mean_rad_s": 0.00011138174158986658,
+        "forward_ineligible": [],
+        "maximum_equation_residual_rad_s": 4.77569884971274e-07,
+        "rejected_corruptions": {
+          "missing_step": "complete substeps",
+          "duplicate_ordinal": "ordered unique substeps",
+          "missing_end": "whole invocation",
+          "overflow": "whole invocation",
+          "wrong_dt": "actual solver dt",
+          "torque": "applied torque binding",
+          "omega": "integrator equation",
+          "nonfinite": "finite complete wheel tuple",
+          "sum": "signed work sum",
+          "source": "solver identity",
+          "false_sleep": "complete substeps"
+        },
+        "ev_settlement_connected": true,
+        "independently_verified_settlements": 1100,
+        "max_abs_energy_balance_j": 1.3067619875073433e-08,
+        "rejected_energy_corruptions": {
+          "duplicate_energy_interval": "complete native energy coverage",
+          "missing_energy_interval": "complete native energy coverage",
+          "restamped_wheel": "original source and applied torque",
+          "predicted_work": "single EV basis",
+          "changed_work_total": "solver/EV work conservation",
+          "changed_SOC": "SOC/chemical energy",
+          "changed_loss": "independent energy ledger"
+        },
+        "native_actual_audit": {
+          "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+          "admission_profile": "whole-interval-v1",
+          "receipts": 1100,
+          "normal_intervals": 1019,
+          "empty_init_intervals": 4,
+          "max_whole_interval_source_age_ns": 20000000,
+          "min_command_expiry_margin_ns": 1,
+          "max_wheel_quantization_error_rad_s": 0.004998760223388743,
+          "torque_nm_range": [
+            -10.5,
+            250.8
+          ],
+          "final_forward_velocity_m_s": 2.001354064941406,
+          "interval_work_valid": true,
+          "protection_intervals": 0,
+          "normal_stop_intervals": 0
+        }
+      }
+    },
+    {
+      "id": "fault-gnss-11",
+      "accepted": true,
+      "raw_directory": "build/m11-localization/fault-gnss-11",
+      "server_status": "COMPLETE_ISOLATED_RUN",
+      "probe_status": "PASS_LOCALIZATION_PROTECTION",
+      "server_exit": 130,
+      "wall_seconds": 48.471470327000134,
+      "episode": 15577747758338727457,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "34f6ac1c1bb9244459fefe62576840fea68e0c5383c17e0b36414e33d0800049",
+      "audit": {
+        "mode": "control",
+        "route": "straight",
+        "seed": 11,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 2151223.0,
+          "gnss_antenna_error_p95_m": 0.20731079715414802,
+          "stationary_accel_x_mean": 0.011497093951808946,
+          "stationary_gyro_z_mean": 0.005467058811336756,
+          "acceleration_x_mean": 0.3253154076491774,
+          "gyro_project_turn_mean_rad_s": 0.0008674229821190238,
+          "truth_turn_mean_rad_s": 0.0004237454476940311,
+          "wheel_speed_error_p95_mps": 0.022042740583419818,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "fault_detected": true,
+          "no_estimate_used_after_latch": true,
+          "no_normal_after_protection": true,
+          "protected_actual": true,
+          "physical_stop": true
+        },
+        "completed": true,
+        "fault": {
+          "kind": "gnss",
+          "selected_ns": 7574223287,
+          "invalid_release_ns": 7574223287,
+          "protected_frames": 373,
+          "final_speed_mps": 0,
+          "first_protected_ns": 7582223124,
+          "response_ms": 207.999833,
+          "stop_ms": 1117.999813,
+          "reasons": [
+            7
+          ]
+        },
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 447881,
+          "sha256": "949ec0ed9d7863c1f2f4f65fb0fc2df366a0c6c6f321146e3d9a7cfefe825ed2"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 29193010,
+          "sha256": "8f3ee017591bc8121fc6898d9ac8f0b1d4d60342e590bd1914a461e2c321651a"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2424,
+          "sha256": "12297345cd965c5e8acc50674fa5e2fece15295774cebbb74cb7b26cb65f342c"
+        },
+        "trial/result.json": {
+          "bytes": 28800,
+          "sha256": "380587a9652d64470b3b487c8055f44db94fcf00deb8c3930806776f907e9eda"
+        },
+        "runtime/client.log": {
+          "bytes": 18640,
+          "sha256": "87069931b551ec8b9a300f4e7b6f4746aac5fdb22530d4ce6c82b25c7d524c1a"
+        },
+        "runtime/server.log": {
+          "bytes": 304587,
+          "sha256": "8ac20895ad06c76cff30c6e642a194f5a793da3796e71369c1acae9208d164bb"
+        },
+        "server-trial.json": {
+          "bytes": 8637,
+          "sha256": "405ba45983189b33162757fbd3ee30be9b4898675d4dbe364cab174b86978a4d"
+        }
+      }
+    },
+    {
+      "id": "fault-imu-11",
+      "accepted": true,
+      "raw_directory": "build/m11-localization/fault-imu-11",
+      "server_status": "COMPLETE_ISOLATED_RUN",
+      "probe_status": "PASS_LOCALIZATION_PROTECTION",
+      "server_exit": 130,
+      "wall_seconds": 43.91665862407535,
+      "episode": 8808814401068957206,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "34f6ac1c1bb9244459fefe62576840fea68e0c5383c17e0b36414e33d0800049",
+      "audit": {
+        "mode": "control",
+        "route": "straight",
+        "seed": 11,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 2151223.0,
+          "gnss_antenna_error_p95_m": 0.20731079715414802,
+          "stationary_accel_x_mean": 0.011497093951808946,
+          "stationary_gyro_z_mean": 0.005467058811336756,
+          "acceleration_x_mean": 0.3253154076491774,
+          "gyro_project_turn_mean_rad_s": 0.0008643875642640828,
+          "truth_turn_mean_rad_s": 0.00042076163844596707,
+          "wheel_speed_error_p95_mps": 0.02172181963920594,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "fault_detected": true,
+          "no_estimate_used_after_latch": true,
+          "no_normal_after_protection": true,
+          "protected_actual": true,
+          "physical_stop": true
+        },
+        "completed": true,
+        "fault": {
+          "kind": "imu",
+          "selected_ns": 7510623767,
+          "invalid_release_ns": 7510623767,
+          "protected_frames": 377,
+          "final_speed_mps": 0,
+          "first_protected_ns": 7518623605,
+          "response_ms": 207.999834,
+          "stop_ms": 1107.999814,
+          "reasons": [
+            8
+          ]
+        },
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 447477,
+          "sha256": "5656169b93335d506f0e3e26558dbbae4a1e168d414190d07bdf7c0d050575d4"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 29087520,
+          "sha256": "05f660489789af6bef8d76ee8046e54b8b91b2bab4e7370ae071f23efed823a9"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2422,
+          "sha256": "12eca42cd70ea663432639b1ce8b5cf63fc3ef8b8c7baf3b7995cecf27098f4a"
+        },
+        "trial/result.json": {
+          "bytes": 28795,
+          "sha256": "361f026855e38aac448a7c0de3a49e4c8af50720fa90cabfc9c9059ee7ad61b5"
+        },
+        "runtime/client.log": {
+          "bytes": 18635,
+          "sha256": "e6946fd8089d9aa71a3b3f1f8b779bca3a4be24a7ee7d6ec9d662e16cf86ecd0"
+        },
+        "runtime/server.log": {
+          "bytes": 304371,
+          "sha256": "d0fd1d3c82015f7a0f13fcdaa1a985bc6a3692c7e0365801d4e23ea68c86da22"
+        },
+        "server-trial.json": {
+          "bytes": 8598,
+          "sha256": "e7f2cdabe348d186d62afff06f5d67b092be3bd0871ef37f9964f16d16ac6cc9"
+        }
+      }
+    },
+    {
+      "id": "sensors-right-01",
+      "accepted": false,
+      "raw_directory": "build/m11-localization/sensors-right-01",
+      "server_status": "PROBE_FAIL",
+      "probe_status": "FAIL",
+      "server_exit": 130,
+      "wall_seconds": 175.61990119400434,
+      "episode": 7616476669411753403,
+      "intervals": 1157,
+      "settlements": 1156,
+      "native_sha256": "2002088fae7325b18aeca5fe196c3380f03402d97ae51f001b7a55c79c05e22c",
+      "audit": {
+        "mode": "sensors",
+        "route": "right-check",
+        "seed": 11,
+        "measurements": {
+          "imu_samples": 1157,
+          "gnss_samples": 116,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 1919044.5,
+          "gnss_antenna_error_p95_m": 0.21151677578254274,
+          "stationary_accel_x_mean": 0.011497093951808946,
+          "stationary_gyro_z_mean": 0.005467058833250228,
+          "acceleration_x_mean": 0.32513917335498266,
+          "gyro_project_turn_mean_rad_s": -0.001740155905147321,
+          "truth_turn_mean_rad_s": -0.0021793386472260894,
+          "wheel_speed_error_p95_mps": 0.020190980434417583,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "yaw_sign": true
+        },
+        "completed": false,
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 497283,
+          "sha256": "2b36671ef1009829f3ed1435e0c7b10a81b620e47f932d13875174e3e8d1c063"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 37505136,
+          "sha256": "55cc353aff09546edf928b9736faf2c0cbfc006969ebd959f4762e1945b7b4c0"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2370,
+          "sha256": "2dc6957a1c403e020f6e33567b646aedfb0a4329d757024b23813d017b0d4c87"
+        },
+        "trial/result.json": {
+          "bytes": 28303,
+          "sha256": "875d8f6af63c3ff9ee85a622805a6491f4ec7bfff4937f7cf64a9080e746dedd"
+        },
+        "runtime/client.log": {
+          "bytes": 18501,
+          "sha256": "381c5170a61522f49fd44ab41544a2fafad2d8cb1d519285ed5aa49b18771488"
+        },
+        "runtime/server.log": {
+          "bytes": 415471,
+          "sha256": "ced8dc70289a563ba8401bc847156c43642012daa3ba0cd35966be87939d7f34"
+        },
+        "server-trial.json": {
+          "bytes": 10574,
+          "sha256": "25271d2607c1149e9246bb6f9f6f14f8928f9c10caa47b622003a60946ed4041"
+        }
+      }
+    },
+    {
+      "id": "control-curve-29",
+      "accepted": false,
+      "raw_directory": "build/m11-localization/control-curve-29",
+      "server_status": "SERVER_EXIT_FAIL",
+      "probe_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK",
+      "server_exit": -11,
+      "wall_seconds": 52.28677983605303,
+      "episode": 874593080020097618,
+      "intervals": 1100,
+      "settlements": 1100,
+      "native_sha256": "34f6ac1c1bb9244459fefe62576840fea68e0c5383c17e0b36414e33d0800049",
+      "audit": {
+        "mode": "control",
+        "route": "curve",
+        "seed": 29,
+        "measurements": {
+          "imu_samples": 1100,
+          "gnss_samples": 110,
+          "imu_gap_ms": [
+            9.999999,
+            10.0
+          ],
+          "gnss_gap_ms": [
+            99.999997,
+            99.999998
+          ],
+          "imu_accel_startup_max_mps2": 2184367.0,
+          "gnss_antenna_error_p95_m": 0.20579306545715,
+          "stationary_accel_x_mean": -0.0012820703840321478,
+          "stationary_gyro_z_mean": 0.005131527800660799,
+          "acceleration_x_mean": 0.3324903811546392,
+          "gyro_project_turn_mean_rad_s": 0.004313015022455468,
+          "truth_turn_mean_rad_s": 0.004326478875252699,
+          "wheel_speed_error_p95_mps": 0.018977638483047565,
+          "gnss_forward_lever_m": 0.4
+        },
+        "checks": {
+          "cadence": true,
+          "gnss_projection": true,
+          "stationary_bias": true,
+          "positive_acceleration": true,
+          "wheel_speed": true,
+          "yaw_sign": true,
+          "cadence_and_horizon": true,
+          "pose_coverage": true,
+          "position_error": true,
+          "yaw_error": true,
+          "speed_error": true,
+          "controller_releases": true,
+          "estimated_pose_used": true,
+          "initial_route_gate": true,
+          "nominal_authority": true,
+          "route_progress": true,
+          "route_tracking": true,
+          "speed_reference": true
+        },
+        "completed": true,
+        "pose": {
+          "planned_releases": 440,
+          "valid_releases": 440,
+          "coverage": 1.0,
+          "position_p95_m": 0.05228634326754225,
+          "yaw_p95_deg": 0.4390156253686347,
+          "speed_p95_mps": 0.019740018276174442
+        },
+        "closed_loop": {
+          "used_estimates": 440,
+          "initial_cross_track_m": 0.002232830080358309,
+          "initial_progress_m": 0.010836014018457218,
+          "initial_heading_deg": 0.10407822426244913,
+          "progress_m": 11.4362098272901,
+          "cross_track_p95_m": 0.04159347232472278,
+          "max_cross_track_m": 0.04217707304026078,
+          "route_yaw_p95_deg": 0.5853122262186706,
+          "peak_speed_mps": 2.0401658630371093,
+          "plateau_speed_mae_mps": 0.026948310343424493
+        },
+        "passed": true
+      },
+      "files": {
+        "trial/localization-sensors.jsonl": {
+          "bytes": 472376,
+          "sha256": "e8c226b99b5eae2d180287806ee3d7c9341d05a92664cedd7e38e0eb641ec2ba"
+        },
+        "trial/trace.jsonl.gz": {
+          "bytes": 36681070,
+          "sha256": "8f67972915ed7ce45ca865bc3f19ddb10a703b427513f7d5eba3aecd54a01ba1"
+        },
+        "trial/localization-config.json": {
+          "bytes": 2424,
+          "sha256": "b524e697f3974f4b965f3080287a9daf6e98227f32a4edd81abd5ca8ea3c0d99"
+        },
+        "trial/result.json": {
+          "bytes": 29732,
+          "sha256": "d2bef517bc31997be073691ab093792f52145c260fac4d042abcbbed03bdcf12"
+        },
+        "runtime/client.log": {
+          "bytes": 19226,
+          "sha256": "388e5bbaab7f31d84114d90ddb2ad6cafbdc38dbe324d927ad1ca9c69510a2d3"
+        },
+        "runtime/server.log": {
+          "bytes": 242595,
+          "sha256": "5dee7215bc7160c05d6a913bca822d726a52afaafac9de1edf7b25d95d4d896e"
+        },
+        "server-trial.json": {
+          "bytes": 8694,
+          "sha256": "55d7afa627e9c644517a07bb5a5fbc62cbddb6e54faac254bd6ce9c5cd3517a5"
+        }
+      },
+      "work": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 1100,
+        "motor_work_j": [
+          0.0,
+          0.0,
+          1840.3321044044212,
+          1852.2000225985882
+        ],
+        "minimum_loaded_rear_mean_rad_s": 0.00011138174158986658,
+        "forward_ineligible": [],
+        "maximum_equation_residual_rad_s": 4.77569884971274e-07,
+        "rejected_corruptions": {
+          "missing_step": "complete substeps",
+          "duplicate_ordinal": "ordered unique substeps",
+          "missing_end": "whole invocation",
+          "overflow": "whole invocation",
+          "wrong_dt": "actual solver dt",
+          "torque": "applied torque binding",
+          "omega": "integrator equation",
+          "nonfinite": "finite complete wheel tuple",
+          "sum": "signed work sum",
+          "source": "solver identity",
+          "false_sleep": "complete substeps"
+        },
+        "ev_settlement_connected": true,
+        "independently_verified_settlements": 1100,
+        "max_abs_energy_balance_j": 1.2949385563842952e-08,
+        "rejected_energy_corruptions": {
+          "duplicate_energy_interval": "complete native energy coverage",
+          "missing_energy_interval": "complete native energy coverage",
+          "restamped_wheel": "original source and applied torque",
+          "predicted_work": "single EV basis",
+          "changed_work_total": "solver/EV work conservation",
+          "changed_SOC": "SOC/chemical energy",
+          "changed_loss": "independent energy ledger"
+        },
+        "native_actual_audit": {
+          "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+          "admission_profile": "whole-interval-v1",
+          "receipts": 1100,
+          "normal_intervals": 1019,
+          "empty_init_intervals": 4,
+          "max_whole_interval_source_age_ns": 20000000,
+          "min_command_expiry_margin_ns": 1,
+          "max_wheel_quantization_error_rad_s": 0.004998760223388743,
+          "torque_nm_range": [
+            -10.5,
+            250.8
+          ],
+          "final_forward_velocity_m_s": 2.001354064941406,
+          "interval_work_valid": true,
+          "protection_intervals": 0,
+          "normal_stop_intervals": 0
+        }
+      }
+    }
+  ]
+}

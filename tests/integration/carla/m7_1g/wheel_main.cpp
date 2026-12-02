@@ -45,6 +45,48 @@ public:
         return take()?Result::Line:Result::Wait;
     }
 };
+stratadrive::central::LocalizationFrame localization_input(const std::string& line,bool replay) {
+    using namespace stratadrive::central;
+    LocalizationFrame frame;
+    auto& stamp=frame.stamp;
+    std::istringstream input(line);
+    std::string op,extra;
+    unsigned imu=0,gnss=0,wheel=0;
+    double accel=0,gyro=0,x=0,y=0,speed=0;
+    if(!(input>>op>>stamp.epoch>>stamp.clock>>stamp.frame>>stamp.source_ns>>imu>>accel>>gyro>>gnss>>x>>y) ||
+        op!="LOC" || imu>1 || gnss>1 || (replay && (!(input>>wheel>>speed) || wheel>1)) || (input>>extra))
+        throw std::runtime_error("localization input layout");
+    if(imu)frame.imu=LocalizationImu{stamp,accel,gyro};
+    if(gnss)frame.gnss=LocalizationFix{stamp,x,y};
+    if(wheel)frame.wheel=LocalizationWheel{stamp,speed};
+    return frame;
+}
+
+void localization_output(const stratadrive::central::LocalizationSnapshot& q) {
+    std::cout<<"{\"epoch\":"<<q.stamp.epoch<<",\"clock\":"<<q.stamp.clock
+        <<",\"frame\":"<<q.stamp.frame<<",\"source_ns\":"<<q.stamp.source_ns
+        <<",\"status\":"<<static_cast<unsigned>(q.status)<<",\"reason\":"<<static_cast<unsigned>(q.reason)
+        <<",\"imu_ns\":"<<q.imu_ns<<",\"gnss_ns\":"<<q.gnss_ns<<",\"wheel_ns\":"<<q.wheel_ns
+        <<",\"yaw_rate_rad_s\":"<<q.yaw_rate_rad_s<<",\"state\":[";
+    for(std::size_t i=0;i<q.state.size();++i) {
+        if(i)std::cout<<',';
+        std::cout<<q.state[i];
+    }
+    std::cout<<"],\"covariance\":[";
+    for(std::size_t i=0;i<q.covariance.size();++i) {
+        if(i)std::cout<<',';
+        std::cout<<'[';
+        for(std::size_t j=0;j<q.covariance[i].size();++j) {
+            if(j)std::cout<<',';
+            std::cout<<q.covariance[i][j];
+        }
+        std::cout<<']';
+    }
+    std::cout<<"],\"gnss_nis\":";
+    if(q.gnss_nis)std::cout<<*q.gnss_nis;else std::cout<<"null";
+    std::cout<<'}';
+}
+
 void selection(const std::optional<stratadrive::central::PropulsionSelection>& s) {
     if(!s){std::cout<<"null";return;}
     std::cout<<"{\"epoch\":"<<s->epoch<<",\"request_sequence\":"<<s->request_sequence
@@ -72,6 +114,24 @@ int main(int argc,char** argv) {
     std::unique_ptr<WallExecutionWatch> wall_watch;
     std::string wall_path,response_path;
     try {
+        if(argc==4 && std::string(argv[1])=="--localization-replay") {
+            stratadrive::central::Localization filter({std::stod(argv[2]),std::stod(argv[3]),0});
+            std::string line;
+            bool initialized=false;
+            std::cout<<std::setprecision(17);
+            while(std::getline(std::cin,line)) {
+                const auto input=localization_input(line,true);
+                if(!initialized) {
+                    const auto& stamp=input.stamp;
+                    if(!filter.start_session(stamp.epoch,stamp.clock,stamp.source_ns))
+                        throw std::runtime_error("localization replay session");
+                    initialized=true;
+                }
+                localization_output(filter.step(input));
+                std::cout<<'\n';
+            }
+            return initialized?0:1;
+        }
         if(argc==3 && std::string(argv[1])=="--record-diagnostics") {
             namespace d=stratadrive::diagnostics;
             d::FileJournal::initialize(argv[2],9401,{},4);d::FileJournal journal(argv[2]);d::Recorder recorder(journal);
@@ -136,8 +196,8 @@ int main(int argc,char** argv) {
                 while(std::getline(file,row)) {
                     if(row.rfind("PROFILE ",0)==0) {
                         if(row.size()>3 && row.substr(row.size()-3)=="_AW") {antiwindup=true;row.resize(row.size()-3);}
-                        if(header || !points.empty() || (row!="PROFILE S01" && row!="PROFILE S03" && row!="PROFILE S03v2" && row!="PROFILE STOP30"))throw std::runtime_error("route profile header");
-                        header=true;profile=row=="PROFILE STOP30"?RouteProfile::Straight30Stop:row=="PROFILE S01"?RouteProfile::Straight30:row=="PROFILE S03v2"?RouteProfile::CombinedV2:RouteProfile::Combined;continue;
+                        if(header || !points.empty() || (row!="PROFILE S01" && row!="PROFILE S03" && row!="PROFILE S03v2" && row!="PROFILE STOP30" && row!="PROFILE M11"))throw std::runtime_error("route profile header");
+                        header=true;profile=row=="PROFILE M11"?RouteProfile::Localization:row=="PROFILE STOP30"?RouteProfile::Straight30Stop:row=="PROFILE S01"?RouteProfile::Straight30:row=="PROFILE S03v2"?RouteProfile::CombinedV2:RouteProfile::Combined;continue;
                     }
                     stratadrive::central::RoutePoint p{};std::string extra;std::istringstream input(row);
                     if(!(input>>p.x_m>>p.y_m) || (input>>extra) || points.size()>=2001)throw std::runtime_error("route row");
@@ -157,6 +217,18 @@ int main(int argc,char** argv) {
             }
             if(std::string(argv[arg])=="--speed-profile") {
                 const std::string v=argv[arg+1];
+                if(horizon_set && v.rfind("m11:",0)==0) {
+                    std::istringstream input(v.substr(4));
+                    std::string mode,extra;
+                    double curvature=0,yaw=0,lever=0;
+                    if(!(input>>mode>>curvature>>yaw>>lever) || (input>>extra) ||
+                        (mode!="sensors" && mode!="shadow" && mode!="control"))
+                        throw std::runtime_error("localization run profile");
+                    const auto config=mode=="sensors"?std::nullopt:
+                        std::optional<stratadrive::central::LocalizationConfig>{{yaw,lever,0}};
+                    rig.localization_profile(curvature,config,mode=="control");
+                    continue;
+                }
                 if(horizon_set && v.rfind("m10-pedestrian:",0)==0) {
                     std::size_t used=0;
                     const auto value=v.substr(std::string("m10-pedestrian:").size());
@@ -329,6 +401,10 @@ int main(int argc,char** argv) {
                 rig.pedestrian_frame(camera,barrier,state_wall);
                 continue;
             }
+            if(line.rfind("LOC ",0)==0) {
+                rig.localization_frame(localization_input(line,false));
+                continue;
+            }
             if(line.rfind("POSE ",0)==0) {
                 stratadrive::central::RoutePose pose{};std::uint32_t actor_id;std::string op,extra;std::istringstream input(line);
                 if(!(input>>op>>actor_id>>pose.epoch>>pose.sequence>>pose.source_ns>>pose.x_m>>pose.y_m>>pose.yaw_rad) || (input>>extra))throw std::runtime_error("invalid POSE");
@@ -416,6 +492,13 @@ int main(int argc,char** argv) {
                     <<",\"maximum_acceleration_mps2\":"<<f.maximum_acceleration_mps2<<",\"source_ns\":"<<f.oldest_source_ns<<",\"expiry_ns\":"<<f.expires_ns<<'}';}
                 else std::cout<<"null";
                 std::cout<<",\"fault_ns\":";if(s.fault)std::cout<<s.fault->detected_ns;else std::cout<<"null";std::cout<<'}';
+            }
+            if(r.localization) {
+                std::cout<<",\"localization\":";
+                localization_output(*r.localization);
+                std::cout<<",\"localization_control\":";
+                if(r.localization_control_source)std::cout<<*r.localization_control_source;else std::cout<<"null";
+                std::cout<<",\"localization_protection_ns\":"<<r.localization_protection_ns;
             }
             if(r.speed_control) {
                 const auto& s=*r.speed_control;

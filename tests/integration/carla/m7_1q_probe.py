@@ -52,6 +52,8 @@ def main():
     p.add_argument('--sampled-actual',action='store_true')
     p.add_argument('--supervised-speed',help='opt-in state supervisor/governor, fixed road load minimum:maximum in N')
     p.add_argument('--supervised-recovery',action='store_true')
+    from m11_localization import LocalizationSensors, profile_args, configure, native_profile, native_input
+    profile_args(p)
     a = p.parse_args()
     if a.parked_low_beams and not a.completed_visual:
         p.error("--parked-low-beams requires --completed-visual")
@@ -68,6 +70,7 @@ def main():
     require(a.speed_terminal=="none" or (a.speed_loop and a.fault=="none"),"terminal speed scope")
     from m8_route_contract import load_route, pose_from_snapshot
     route=load_route(a.route_profile) if a.route_profile else None
+    localization, route = configure(a, route)
     stop30=route is not None and route['schema']=='m8-normal-stop30-v1'
     require(a.diagnostic_fault is None or (stop30 and a.fault=='none' and a.speed_terminal=='none'),'diagnostic STOP30 scope')
     require(not (a.record_video or a.live_view) or stop30, 'video requires fixed STOP30 profile')
@@ -149,6 +152,7 @@ def main():
     raw = gzip.open(a.output/'trace.jsonl.gz','wt',compresslevel=1) if a.simulation_continuous else (a.output/'trace.jsonl').open('w')
     deferred_records = []
     native_stopped=False
+    loc_sensors=None
     report['compact_solver_work']=a.compact_work
 
     def case(name, ok, **kw):
@@ -200,6 +204,9 @@ def main():
             from completed_scene_sample import CompletedSceneSample
             visual=CompletedSceneSample(world,actor,carla,a.output,a.parked_low_beams)
         if route:world.tick()  # unbound initialization: obtain original actor snapshot before bind
+        if localization:
+            loc_sensors = LocalizationSensors(world, actor, localization, route['rear_axle_actor_m'],
+                                             route['points'][0], a.output)
         if capture: capture.attach(world,actor,carla)
         if simulation_camera_profile:
             from m10_simulation_camera import SimulationCamera
@@ -221,7 +228,9 @@ def main():
             measured=[sum(w['px_rest_actor_m'][j] for w in rear)/2 for j in range(3)]
             case('route_rear_axle_geometry',geometry['ok'] and geometry['geometry']['valid'] and all(abs(x-y)<.001 for x,y in zip(measured,route['rear_axle_actor_m'])))
             native_route=a.output/'route.txt'
-            native_route.write_text((('PROFILE '+route['scenario']+('v2' if route['schema']=='m8-reference-v2' else '')+('_AW' if a.propulsion_aware else '')+'\n') if stop30 or route['schema'].startswith('m8-reference-') else '')+''.join(f"{p['x']:.17g} {-p['y']:.17g}\n" for p in route['points']))
+            if localization:
+                report['execution_profile'] = localization['profile']['id']
+            native_route.write_text(('PROFILE M11\n' if localization else ('PROFILE '+route['scenario']+('v2' if route['schema']=='m8-reference-v2' else '')+('_AW' if a.propulsion_aware else '')+'\n') if stop30 or route['schema'].startswith('m8-reference-') else '')+''.join(f"{p['x']:.17g} {-p['y']:.17g}\n" for p in route['points']))
         case('compact_work_binding',binding.get('compact_solver_work',False)==a.compact_work)
         case('native_binding', binding['ok'] and binding['effort_profile'] == 'virtual-ev-v1-native-functional' and
              binding['model_sha256'] == model_hash and binding['application'] == '42' and binding['physics']['inputs_zero'])
@@ -244,7 +253,8 @@ def main():
         process = subprocess.Popen([str(a.native.resolve()), '--native-solver-work' if a.solver_work else '--native-actual-export','1','42','7',str(actor.id)]+(['--scenario',str(a.scenario)] if a.scenario else [])+
                                    (['--sim-horizon-ms',str(route['ticks']*10 if route else 60000)] if a.simulation_continuous else [])+
                                    (['--speed-profile',{'none':'v1','normal-stop':'v1-stop','input-loss':'v1-input-loss','stop-protection':'v1-stop-protection','pedestrian-simulation':f'm10-pedestrian:{perception.wall_enable}' if perception else ''}[a.speed_terminal]] if a.speed_loop else [])+
-                                   (['--route',str(native_route)] if route else [])+
+                                   (['--route',str(native_route)] if route and (not localization or localization['mode']=='control') else [])+
+                                   (['--speed-profile',native_profile(localization)] if localization else [])+
                                    (['--supervised-speed',a.supervised_speed] if a.supervised_speed else [])+
                                    (['--diagnostic-fault',a.diagnostic_fault] if a.diagnostic_fault is not None else [])+
                                    (['--admission-profile','sampled-actual-v1'] if a.sampled_actual else [])+
@@ -326,7 +336,13 @@ def main():
                     process.stdin.write(packet+'\n')
                     if i==200 and a.fault=='work-duplicate': process.stdin.write(packet+'\n')
                 record['wall_native_begin_ns']=time.monotonic_ns()
-                if route:
+                if loc_sensors:
+                    sample = loc_sensors.observe(frame, end, omega)
+                    if localization['mode'] != 'sensors':
+                        omit = a.localization_fault if 720 <= i < 770 else None
+                        record['localization_omission'] = omit
+                        process.stdin.write(native_input(sample, application, DOMAIN, omit=omit)+'\n')
+                if route and not localization:
                     require(state is not None,'route requires original ActorSnapshot')
                     pose=pose_from_snapshot(state.get_transform(),route,carla)
                     pose.update(actor=actor.id,epoch=42,frame=frame,source_ns=ns)
@@ -551,7 +567,12 @@ def main():
                 record['wall_end_ns']=time.monotonic_ns()
                 if a.compact_work:deferred_records.append(record)
                 else:raw.write(json.dumps(record,separators=(',',':'))+'\n');raw.flush()
-        if a.fault == 'none':
+        if a.localization_fault:
+            case('localization_fault_protected', count==a.ticks and settlements==count and
+                 native['admission']['protection'] and native['localization_protection_ns']>0)
+            case('localization_fault_stopped', abs(ph['body_forward_velocity_m_s'])<=.05)
+            report['status']='PASS_LOCALIZATION_PROTECTION'
+        elif a.fault == 'none':
             # Legacy driving scenarios have at least 300 normal intervals.
             # This fixture may complete early and then exclusively hold stop.
             nominal_coverage = normal > 0 and stopped > 0 if perception else normal > 300
@@ -561,7 +582,7 @@ def main():
             if a.solver_work: case('all_receipts_settled_once',settlements==count)
             if not a.simulation_continuous:
                 case('forward_motion_observed', ph['body_forward_velocity_m_s']>0, final_m_s=ph['body_forward_velocity_m_s'])
-            elif a.diagnostic_fault!='braking-timeout':
+            elif a.diagnostic_fault!='braking-timeout' and not localization:
                 case('continuous_final_wheel_stop',all(w['solver_omega_rad_s']==0 for w in ph['wheels']))
             rejected = rpc('stage', frame=str(frame+1))
             case('native_profile_rejects_synthetic_stage', not rejected['ok'] and rejected['latched'] and
@@ -672,6 +693,7 @@ def main():
                     closed=rpc('close')
                     case('rebound_ego_destroyed',closed['ok'] and not closed['registry_actor_present'])
                     bound,actor=False,None
+            if loc_sensors: loc_sensors.close()
             if capture: capture.destroy()
             if perception: perception.close()
             if process:
