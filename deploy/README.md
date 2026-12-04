@@ -2,9 +2,9 @@
 
 기준은 `962d2c3e`의 2K·10Hz Reference와 M11 simulation-time 기능 판정이다.
 M12-0 환경·배포 설계에 이어 M12-1 ARM64 native, GRU 및 D-FINE CUDA 실행을 검증했다.
-동일 입력의 NX D-FINE 단독 처리 p95는 297.02ms다. 분산 폐루프와 10Hz 성능 수용은
-후속 검증에 남아 있다.
-[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
+M12-1B MAXN에서 CUDA 전처리+ORT의 D-FINE 단독 처리 p95는 220.50ms였다.
+분산 폐루프와 10Hz 성능 수용은 후속 검증에 남아 있다.
+[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [M12-1B 최적화 실측](m12-1b-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
 
 ## Host와 Target의 책임
 

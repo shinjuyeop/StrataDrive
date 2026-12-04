@@ -18,7 +18,7 @@
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
 | M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
 | M11 | **M11 CLOSED — Simulation-time Functional Integration**. M11-1~5 기능 수용 완료. | [추정 pose](test-plan/evidence/m11_localization_v1/README.md) · [metric scene](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프](test-plan/evidence/m11_classical_v1/README.md) · [Learned 독립 평가·shadow](test-plan/evidence/m11_learned_v1/README.md) · [Learned 권한·보호](test-plan/evidence/m11_supervisor_v1/README.md) · [F04 최종 판정](test-plan/evidence/m11_following_v1/README.md) |
-| M12 | **M12-1 ARM64 native·모델 동등성 확인** · D-FINE 100ms 미달 · M12-2~5 OPEN | [M12-1 NX 실측](../deploy/m12-1-orin-nx.md) · [M12-0 네트워크·설계](../deploy/m12-0-orin-nx.md) |
+| M12 | **M12-1 ARM64 native·모델 동등성 확인** · M12-1B MAXN 인지·전송 최적화, 100ms·40ms 미달 · M12-2~5 OPEN | [M12-1B 최적화 실측](../deploy/m12-1b-orin-nx.md) · [M12-1 배포](../deploy/m12-1-orin-nx.md) |
 | M13 | PLANNED | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
@@ -78,8 +78,8 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 ## 다음 작업
 
 M12-2에서 검증된 Orin NX native·모델을 Host CARLA에 연결한다. 동일 2K·10Hz Reference의
-원본 기한과 권한을 사용해 분산 기능 경로를 검증한다. NX D-FINE 단독 p95 297.02ms와
-TCP/무손실 복원 prototype의 병목을 실시간 최적화 항목으로 관리한다. Wall-clock 정상 정차·
+원본 기한과 권한을 사용해 분산 기능 경로를 검증한다. MAXN의 검증된 단일 뷰 D-FINE은 CUDA 전처리+ORT에서 p95 220.50ms였다.
+GPU 추론과 1GbE 영상 전송·복원의 병목을 각각 관리한다. Wall-clock 정상 정차·
 인계·HV-off·Complete는 후속 수용 조건이다. Thor는 가용 이후 비교한다.
 [M12-1 실측 및 M12-2 잔여 작업](../deploy/m12-1-orin-nx.md#게이트와-재현)
 [200ms Host 프로파일과 실측](test-plan/evidence/m10_stop_closeout_v1/README.md)

@@ -4,7 +4,8 @@
 시뮬레이션 시간 기능 시험은 기준 판정을 재현하는 데 사용한다. 동일 장면·모델·설정으로 별도의
 wall-clock 측정을 수행하고 Thor를 사용할 수 있을 때 동일 조건을 재사용한다.
 [M12-0 Ethernet·clock 실측 및 예산](../deploy/m12-0-orin-nx.md#host-nx-network) ·
-[M12-1 동일 입력 Host–NX 단독·동시 성능](../deploy/m12-1-orin-nx.md#15w-성능)
+[M12-1 동일 입력 Host–NX 단독·동시 성능](../deploy/m12-1-orin-nx.md#15w-성능) ·
+[M12-1B MAXN 인지·무손실 전송](../deploy/m12-1b-orin-nx.md)
 
 | 측정 범위 | 남길 기록 |
 | --- | --- |

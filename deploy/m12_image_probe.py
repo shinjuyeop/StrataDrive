@@ -9,12 +9,14 @@ from pathlib import Path
 import resource
 import shutil
 import time
+import zlib
 
 from physical_ai.perception.async_native_2k_v1 import (
     BgraPacket, HEIGHT, PinnedNativeBackend, WIDTH,
 )
 from physical_ai.perception.camera_resolution_v1 import NativeFrame, decode
 from physical_ai.perception.contract import FrameIdentity
+from physical_ai.perception.yolox import iou
 import numpy as np
 import onnxruntime as ort
 from PIL import __version__ as pillow_version
@@ -56,8 +58,18 @@ def stage(args):
 
 
 def read_sample(folder, sample):
-    with gzip.open(folder / sample["file"], "rb") as file:
-        raw = file.read()
+    path = folder / sample["file"]
+    if sample.get("encoding") == "zlib-1":
+        packed = path.read_bytes()
+        if digest(packed) != sample["stored_sha256"]:
+            raise ValueError("stored sample integrity")
+        stream = zlib.decompressobj()
+        raw = stream.decompress(packed, HEIGHT * WIDTH * 4 + 1)
+        if not stream.eof or stream.unused_data or stream.unconsumed_tail:
+            raise ValueError("invalid zlib camera payload")
+    else:
+        with gzip.open(path, "rb") as file:
+            raw = file.read()
     if len(raw) != HEIGHT * WIDTH * 4 or digest(raw) != sample["sha256"]:
         raise ValueError("RGB sample integrity")
     return raw
@@ -180,6 +192,7 @@ def compare(args):
     peak = Counter()
     differences = []
     classes = Counter()
+    min_iou = 1.0
     for a, b in zip(host, target):
         keys = ("source", "trial", "frame", "rgb", "tensor", "target_sizes")
         if any(a[key] != b[key] for key in keys):
@@ -212,22 +225,31 @@ def compare(args):
             peak["final_rank_class_frames"] += 1
         for label, score, box in a["detections"]:
             classes[label] += 1
-            options = [(float(np.max(abs(np.asarray(box) - cand[2]))), abs(score - cand[1]), i)
-                       for i, cand in enumerate(other) if label == cand[0]]
+            options = [
+                (1 - float(iou(np.asarray(box), np.asarray([cand[2]]))[0]),
+                 float(np.max(abs(np.asarray(box) - cand[2]))), abs(score - cand[1]), i)
+                for i, cand in enumerate(other) if label == cand[0]
+            ]
             if not options:
                 failed = True
                 continue
-            box_error, score_error, match = min(options)
+            if args.min_iou:
+                iou_loss, box_error, score_error, match = min(options)
+            else:
+                iou_loss, box_error, score_error, match = min(options, key=lambda x: x[1:])
+            min_iou = min(min_iou, 1 - iou_loss)
             other.pop(match)
             peak["detection_box_px"] = max(peak["detection_box_px"], box_error)
             peak["detection_score"] = max(peak["detection_score"], score_error)
-            if box_error > args.box_atol or score_error > args.score_atol:
+            if (box_error > args.box_atol or score_error > args.score_atol
+                    or 1 - iou_loss < args.min_iou):
                 failed = True
         if failed:
             differences.append(dict(trial=a["trial"], frame=a["frame"],
                                     host_count=len(a["detections"]), target_count=len(b["detections"])))
     report = dict(frames=len(host), detections=sum(classes.values()), classes=dict(classes),
-                  metrics=dict(peak), differences=differences, passed=not differences)
+                  metrics={**peak, "matched_min_iou": min_iou},
+                  differences=differences, passed=not differences)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
     if differences:
@@ -256,6 +278,7 @@ def main():
         cmp.add_argument(name, type=Path)
     cmp.add_argument("--box-atol", type=float, default=0.05)
     cmp.add_argument("--score-atol", type=float, default=1e-4)
+    cmp.add_argument("--min-iou", type=float, default=0.0)
     cmp.set_defaults(action=compare)
     args = parser.parse_args()
     args.action(args)
