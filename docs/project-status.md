@@ -18,7 +18,8 @@
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
 | M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
 | M11 | **M11 CLOSED — Simulation-time Functional Integration**. M11-1~5 기능 수용 완료. | [추정 pose](test-plan/evidence/m11_localization_v1/README.md) · [metric scene](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프](test-plan/evidence/m11_classical_v1/README.md) · [Learned 독립 평가·shadow](test-plan/evidence/m11_learned_v1/README.md) · [Learned 권한·보호](test-plan/evidence/m11_supervisor_v1/README.md) · [F04 최종 판정](test-plan/evidence/m11_following_v1/README.md) |
-| M12–M13 | PLANNED / NOT RUN | [Pre-M12 정리 검증](test-plan/pre-m12-readiness.md) · [로드맵](roadmap.md) |
+| M12 | **M12-0 환경·배포 설계 완료** · M12-1~5 실행·수용 대기 | [Orin NX 및 네트워크 실측](../deploy/m12-0-orin-nx.md) · [Pre-M12 정리 검증](test-plan/pre-m12-readiness.md) |
+| M13 | PLANNED | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
 
@@ -76,9 +77,10 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 
 ## 다음 작업
 
-M12에서 Orin NX 단독에 동일 Reference를 우선 배포·측정한다. 2K·10Hz 인지에 연결된
-wall-clock 정상 물리 정차·인계·HV-off·Complete와 Learned 제어의 실제시간 동작을
-검증한다. Thor 독립 배포와 비교는 장비 사용 가능 이후 수행한다.
+M12-1에서 Orin NX native core, ARM64 GRU CPU ORT 1.23.2 및 CUDA 13.2용 D-FINE을
+검증한다. 그 뒤 동일 2K·10Hz Reference로 분산 폐루프를 연결하고, wall-clock 정상 물리
+정차·인계·HV-off·Complete와 Learned 제어를 검증한다. Thor는 장비 가용 이후 비교한다.
+[M12-1 착수 순서](../deploy/m12-0-orin-nx.md#m12-1-착수-순서)
 [200ms Host 프로파일과 실측](test-plan/evidence/m10_stop_closeout_v1/README.md)
 
 구체 산출물과 미결정 항목은 [로드맵](roadmap.md)과 [M12 실행 안내](../deploy/README.md)를 따른다.

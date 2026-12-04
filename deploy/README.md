@@ -1,22 +1,22 @@
 # M12 Orin NX 실행 준비
 
 기준은 `962d2c3e`의 2K·10Hz Reference와 M11 simulation-time 기능 판정이다.
-Orin NX부터 평가하고, 동일 자산과 측정 기준을 Thor 비교에 재사용한다.
-[프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
+M12-0에서 Orin NX 환경, Host Ethernet 실측과 배포 설계를 확정했다. M12-1은
+ARM64 native core·GRU와 D-FINE CUDA 실행 검증으로 시작한다.
+[Orin NX 실측·설계 및 착수 순서](m12-0-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
 
 ## Host와 Target의 책임
 
-| 경계 | 현재 검증된 경로 | M12에서 결정할 부분 |
+| 경계 | 현재 검증된 경로 | M12 배포 설계 |
 | --- | --- | --- |
-| 월드·센서·물리 | Host CARLA 0.9.16/UE 4.26에서 월드·센서·NoDrive solver를 소유한다. `m7_1o_run.py`가 서버·전용 실행 경로를 소유하고 `m7_1q_probe.py`가 원본 샘플, 준비·종료, Actual 적용과 영수증을 연결한다. | Host에 유지할 물리·센서 receiver와 네트워크 전송 주체를 고정한다. GT는 Host 평가에 둔다. |
-| 차량 SW | `central/`, `zone/`, `vecu/` 및 `interfaces/`가 상태·계획·권한·ECU 기능을 제공한다. `FunctionalRig`가 Host용 release, ECU 결합, 가상 전기 모델 및 NormalStop을 조정한다. | Orin NX의 프로세스 구성, clock owner, service lifecycle 및 기존 typed owner를 연결할 어댑터를 고정한다. |
+| 월드·센서·물리 | Host CARLA 0.9.16/UE 4.26에서 월드·센서·NoDrive solver를 소유한다. `m7_1o_run.py`가 서버·전용 실행 경로를 소유하고 `m7_1q_probe.py`가 원본 샘플, 준비·종료, Actual 적용과 영수증을 연결한다. | Host의 단일 Plant Adapter가 물리를 적용하고 센서 송신 및 독립 평가를 Host에 둔다. |
+| 차량 SW | `central/`, `zone/`, `vecu/` 및 `interfaces/`가 상태·계획·권한·ECU 기능을 제공한다. `FunctionalRig`가 Host용 release, ECU 결합, 가상 전기 모델 및 NormalStop을 조정한다. | Orin NX에 인지와 Central/Front/Rear·Leaf를 두고 가상 actuator·EV 정산은 Host 단일 native plant로 분리한다. |
 | 계획 수용 | Host `planner_fixture`는 원래 scene·pose·가용력과 예정 release를 받아 Classical/Learned 후보와 Supervisor를 호출한다. Controller·배분·보호는 기존 owner에 있다. | 같은 입력의 원래 sequence·capture·expiry를 유지하는 Target 연결을 검증한다. |
-| 전송·증거 | `wheel_main.cpp`는 Host subprocess IPC를 처리한다. `planning_trace.hpp`가 계획·선택·Controller 기록을 직렬화하고 독립 감사기가 CAN/P05 lineage, solver와 EV 정산을 검증한다. | 센서 스트림과 명령/Actual의 양방향 전송 경로, payload 크기·fragmentation·queue, PTP 또는 clock bridge, 드롭/재가동 시 보호를 설계한다. 기존 local fd, 파일, stdin, readiness 및 CARLA RPC 계약은 Host 실행 경계에 둔다. |
+| 전송·증거 | `wheel_main.cpp`는 Host subprocess IPC를 처리한다. `planning_trace.hpp`가 계획·선택·Controller 기록을 직렬화하고 독립 감사기가 CAN/P05 lineage, solver와 EV 정산을 검증한다. | 영상·제어/Actual·telemetry를 독립 연결로 운반한다. 1GbE의 첫 후보는 plane별 무손실 압축이며, 측정한 4-timestamp 교환을 바탕으로 clock bridge를 검증한다. |
 
-Target 실행 파일과 원격 센서 wire는 M12 설계 대상이다. Target bring-up에서는 소유권·시계·
-identity가 정합되고 INIT와 ZeroOff 증거가 충족될 때 기존 승인 흐름을 따른다. 통신은 이미 검증한
-Host vSomeIP 3.7.6 구성과 CAN/P05 경계를 출발점으로 삼는다. 대상 ABI, NIC/SocketCAN,
-네트워크 timeout·시각 오차 예산은 보드에서 확인한다. [아키텍처](../docs/architecture/README.md) · [인터페이스](../docs/interfaces/README.md)
+Target 실행·원격 wire 구현은 M12-1/2에서 진행한다. INIT와 ZeroOff 뒤 기존 승인 흐름을
+적용한다. NX 내부는 vSomeIP 3.7.6과 CAN/P05를 출발점으로 삼는다. 보드에서 SocketCAN/vCAN
+모듈을 확인했으며 실제 CAN/P05와 소스 기한의 종단 간 검증은 M12-2에서 진행한다. [아키텍처](../docs/architecture/README.md) · [인터페이스](../docs/interfaces/README.md)
 
 ## 빌드 선택
 
@@ -31,9 +31,8 @@ Host vSomeIP 3.7.6 구성과 CAN/P05 경계를 출발점으로 삼는다. 대상
 ARM64 Host cross build에서 compiler, C++ 표준 라이브러리, pthread와 Linux 사용자 공간
 헤더가 필요하다. ORT 활성 시 대상용 ORT **1.23.2** CPU 헤더·라이브러리와 OpenSSL Crypto,
 SOME/IP 활성 시 동일 대상의 vSomeIP·Boost 의존성을 준비한다. 현 Host 인지는 Python ORT
-1.23.2, NumPy 1.23.5, Pillow 11.3.0 및 CUDA provider로 검증했다. M12에서 JetPack/L4T,
-libc·libstdc++·CUDA/cuDNN·ORT 패키지를 같은 ABI로 확정하고 실제 provider와 동등성을 검증한다.
-[NVIDIA JetPack 문서](https://docs.nvidia.com/jetson/jetpack/index.html) · [ONNX Runtime 설치 및 CUDA 요구사항](https://onnxruntime.ai/docs/install/#requirements)
+1.23.2, NumPy 1.23.5, Pillow 11.3.0 및 CUDA provider로 검증했다. NX의 JetPack 7.2.1/CUDA
+13.2에서는 ARM64 CPU ORT 1.23.2와 별도의 ABI 호환 CUDA EP 후보를 사용한다. [ARM64·AI 런타임 선택](m12-0-orin-nx.md#arm64와-모델-배포)
 
 ## Reference 자산
 
@@ -82,5 +81,5 @@ Python 패키지 버전·CUDA provider 등록을 추가 확인한다.
    CPU/GPU·메모리·온도·클록·전력, P05/Actual·브레이크·정차·복구를 기록한다.
    [측정 범위](../benchmark/README.md)
 
-기존 계약의 시뮬레이션 결과와 별도로 정할 항목에는 Target transport, 실행 unit·서비스 종료
-정책, 전원 모드, GPU provider와 실제 JetPack ABI가 있다.
+보드의 현재 15W 전원 모드를 초기 계측 기준으로 사용한다. Target provider·모델 실행,
+네트워크 transport 및 서비스 종료는 [M12 단계별 종료 기준](m12-0-orin-nx.md#m12-단계별-구현과-종료-기준)에 따라 검증한다.

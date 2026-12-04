@@ -37,7 +37,7 @@ shadow를 완료했다. M11-5는 실제 Learned 사용, Classical 전환, 보호
 | TBD-02 | 차체·차륜 geometry, 단위·부호·actuation mapping / 모델·interface | M6 모델과 M7 V1 선택됨. 실제 차량 calibration·다른 blueprint는 후속 |
 | TBD-03 | actuator 응답·보호·저속 hold·물리 오차 / plant | M6 fixture·M7 가상 EV 범위 결정. OEM·전체 ODD 수용은 별도 |
 | TBD-04 | clock·freshness·job/monitor deadline·측정 / timing | M7 기능은 simulation domain 수용(ADR-0065). CARLA wall5-hv50-v1은 HV source30ms/dependency50ms 분리(ADR-0066);wheel/Actual·owner2ms/4ms·M6 유지. M10 HV50/cache 이후 진단은 ADR-0066을 명시적으로 선택; 기본 HV30ms와 과거 실패는 유지. 전체 wall 안정화는 기능 수용과 별도 |
-| TBD-05 | middleware·격리·bridge/discovery / 통신 | Host vSomeIP3.7.6 한정 사용; DDS 제어 gate CLOSED. Target은 배포 전 결정 |
+| TBD-05 | middleware·격리·bridge/discovery / 통신 | Host vSomeIP 3.7.6 검증, DDS 제어 gate CLOSED. NX는 같은 vSomeIP와 CAN/P05를 우선 검증하고 Host–NX는 독립 영상·제어/Actual·telemetry 연결을 사용한다. |
 | TBD-06 | 배분·충돌/가용성·local protection·DEGRADED / 차량 제어 | M4 component와 M8 고정 fixture의 회생/마찰 전환·차량 응답 검증. 전체 Reference·Target envelope는 후속 |
 | TBD-07 | CARLA/UE/client·map/route·tick·fidelity / simulation | 고정 source/Town03/V1의 simulation 기능 수용. 비영상 wall5ms는 제한 검증;영상·서버 종료·전체 renderer 안정성 OPEN; M8 고정 S01/S02/S03 경로 적합성 검증 |
 | TBD-08 | DTC code·debounce·persistence·clear / diagnostics | [계약](interfaces/diagnostics.md)과 실제 monitor·전달·유한 부하·simulation10ms 기능 [M9 기술 검증](test-plan/evidence/m9_followup/README.md) 완료; 학습자 최종 수용·wall/Target·무제한 보존 별도 |
@@ -57,7 +57,7 @@ M6에서 결정된 수치·소유권과 후속 gate의 상세 구분은 [M6 검�
 
 ## M12 검증 순서
 
-Orin NX의 기준 환경과 모델·센서 조건을 고정하고, Host/Target 분리 시 INIT·권한·Actual 흐름을
-확인한다. 이어 장면 유효성·정상 정차·보호 복구, wall-clock 지연·손실·장기 부하를 측정한다.
-동일 Reference 실측 이후 플랫폼 최적화와 정량 재검증을 진행한다.
-[배포·측정 안내](../deploy/README.md) · [기존 M10 원본](archive/m10-wall-clock-history.md)
+M12-0의 보드·네트워크 실측과 설계를 바탕으로 M12-1 native·모델 검증, M12-2 분산
+폐루프, M12-3 동일 2K·10Hz 실측, M12-4 병목 최적화, M12-5 실시간·고장 수용을 진행한다.
+15–20km/h 주행과 영상 주기 향상은 Reference 검증 이후 별도 조건으로 관리한다.
+[단계별 구현과 종료 기준](../deploy/m12-0-orin-nx.md#m12-단계별-구현과-종료-기준) · [배포·측정 안내](../deploy/README.md) · [기존 M10 원본](archive/m10-wall-clock-history.md)
