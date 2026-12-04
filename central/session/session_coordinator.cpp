@@ -41,9 +41,11 @@ bool SessionCoordinator::broadcast(Phase p) {
     }
     return true;
 }
-bool SessionCoordinator::begin(std::uint32_t epoch,std::uint64_t now) {
+bool SessionCoordinator::begin(std::uint32_t epoch,std::uint64_t now,std::optional<std::uint64_t> init_phase_10ms) {
+    if(init_phase_10ms && *init_phase_10ms>=10000000)return false;
     if(epoch==0 || epoch<=highest_epoch_ || transitioning(state_) || state_==State::Running || now<observed_ns_ ||
         now>std::numeric_limits<std::uint64_t>::max()-kPrepareBudgetNs) return false;
+    init_phase_10ms_=init_phase_10ms;prepare_release_.reset();
     first_fault_.reset(); success_.reset(); call_ns_=now; previous_ns_=observed_ns_;
     highest_epoch_=epoch; observed_ns_=now; accepted_={}; fault_=Fault::None;
     plan_={epoch,now,now+kPrepareBudgetNs,0,0}; state_=State::Preparing;
@@ -57,6 +59,13 @@ void SessionCoordinator::next_phase() {
         // potentially old start of the physical recovery/prepare phase.
         const auto remaining=plan_.prepare_deadline_ns-observed_ns_;
         if(remaining<=kInitLeadNs) { fail(Fault::Timeout); return; }
+        if(init_phase_10ms_ && !prepare_release_) {
+            const auto wait=(*init_phase_10ms_+10000000-observed_ns_%10000000)%10000000;
+            if(wait>=remaining-kInitLeadNs) { fail(Fault::Timeout); return; }
+            prepare_release_=observed_ns_+wait;
+        }
+        if(prepare_release_ && observed_ns_<*prepare_release_)return;
+        prepare_release_.reset();
         plan_.enable_ns=observed_ns_+kInitLeadNs;
         plan_.commit_deadline_ns=plan_.enable_ns+std::min(kInitWindowNs,remaining-kInitLeadNs);
         if(plan_.enable_ns>=plan_.commit_deadline_ns) { fail(Fault::Timeout); return; }
@@ -82,7 +91,7 @@ AckResult SessionCoordinator::receive(const Ack& ack,std::uint64_t now) {
     accepted_[index]=ack; next_phase();
     return state_==State::Failed?AckResult::Latched:AckResult::Accepted;
 }
-void SessionCoordinator::poll(std::uint64_t now) { observe(now); }
+void SessionCoordinator::poll(std::uint64_t now) { if(observe(now) && state_==State::Preparing && prepare_release_)next_phase(); }
 void SessionCoordinator::cancel(std::uint64_t now) { observe(now); fail(Fault::Cancelled); }
 void SessionCoordinator::continuity_lost(std::uint64_t now) { observe(now); fail(Fault::Continuity); }
 }  // namespace stratadrive::session

@@ -1,0 +1,400 @@
+// Exclusive Host response/EV owner. No coordinator, ECU actor or command generator.
+#include "plant_proof_wire.hpp"
+#include "actuator_electrical.hpp"
+#include "wall_journal.hpp"
+#include <atomic>
+#include <fcntl.h>
+#include <fstream>
+#include <iostream>
+#include <poll.h>
+#include <sys/mman.h>
+#include <thread>
+
+using namespace stratadrive;
+using namespace m12;
+namespace {
+struct SourceHistory {
+    struct Sample {
+        Time stamp = 0;
+        double value = 0;
+    };
+    using Cohort = std::array<Sample, 4>; // steering, brake, drive torque, rear wheel
+    std::array<Cohort, 128> sent{};
+    size_t cursor = 0;
+    void remember(const simulation::OwnerSensors &s) {
+        Cohort sample{};
+        if (s.angle)
+            sample[0] = {s.angle->source_time_ns, s.angle->angle_rad};
+        if (s.pressure)
+            sample[1] = {s.pressure->source_time_ns, s.pressure->pressure_pa};
+        if (s.torque)
+            sample[2] = {s.torque->source_time_ns, s.torque->torque_nm};
+        if (s.drive.wheel_speed)
+            sample[3] = {s.drive.wheel_speed->identity.source_time_ns, s.drive.wheel_speed->value};
+        sent[cursor++ % sent.size()] = sample;
+    }
+    template <class Frame> static std::optional<Frame> actual(const m7_native::SharedPacket &packet) {
+        const auto msg = remote::decode_owner_message(packet.bytes, packet.size);
+        const auto *feedback = msg ? std::get_if<transport::Feedback>(&msg->payload) : nullptr;
+        const auto *value = feedback ? std::get_if<Frame>(feedback) : nullptr;
+        return value ? std::optional<Frame>(*value) : std::nullopt;
+    }
+    std::optional<Time> original(const m7_native::SharedProof &p, int64_t lower, int64_t upper,
+                                 Time admitted) const {
+        const auto sf = actual<can::SteeringFrame>(p.actual[0]);
+        const auto bf = actual<can::BrakeFrame>(p.actual[1]);
+        const auto df = actual<can::DriveFrame>(p.actual[2]);
+        const auto s = sf ? can::decode_steering_frame(*sf) : std::nullopt;
+        const auto b = bf ? can::decode_brake_frame(*bf) : std::nullopt;
+        const auto d = df ? can::decode_drive_frame(*df) : std::nullopt;
+        if (!s || !s->angle_rad || !b || !b->pressure_pa || !d || !d->torque_nm || !d->wheel_speed)
+            return {};
+        const Cohort nx{{{s->source_time_ns, *s->angle_rad},
+                         {b->source_time_ns, *b->pressure_pa},
+                         {d->source_time_ns, *d->torque_nm},
+                         {d->wheel_speed->source_time_ns, d->wheel_speed->value_rad_s}}};
+        constexpr std::array<double, 4> quantum{.0001, 1000., .1, .01};
+        Time oldest = UINT64_MAX;
+        for (unsigned i = 0; i < nx.size(); ++i) {
+            const auto source = project(nx[i].stamp, -lower);
+            if (!std::any_of(sent.begin(), sent.end(), [&](const Cohort &row) {
+                    return row[i].stamp == source && std::abs(row[i].value - nx[i].value) <= .50000001 * quantum[i];
+                }))
+                return {};
+            oldest = std::min(oldest, source);
+        }
+        // Recover only this Host's own acquisition. Foreign command, lease,
+        // coil and other NX-origin timestamps continue to use both clock bounds.
+        if (project(project(oldest, lower), -upper) != admitted)
+            return {};
+        return oldest;
+    }
+};
+
+struct Link {
+    Stream stream;
+    Header scope;
+    uint64_t sent = 0, received = 0, ping_at = 0, last_frame = 0;
+    int64_t lower = INT64_MIN, upper = INT64_MAX;
+    Time at = 0;
+    unsigned samples = 0;
+    m7_native::SharedProof motion_state{};
+    OutputsArray outputs;
+    Time outputs_at = 0;
+    SourceHistory history;
+    std::ofstream clock_log;
+    // Bounded in-memory records; write the originals after leaving FIFO service.
+    WireLog evidence;
+    Link(int fd, Header h, const std::string &prefix)
+        : stream(fd), scope(h), clock_log(prefix + "-clock.csv"), evidence(prefix + "-wire.bin") {
+        clock_log << "a1,b2,b3,a4\n";
+    }
+    Encoder begin(Time kind) {
+        auto h = scope;
+        h.sequence = ++sent;
+        h.kind = kind;
+        Encoder e;
+        header(e, h);
+        return e;
+    }
+    void ping() {
+        auto e = begin(Ping);
+        ping_at = now();
+        e.integer(ping_at);
+        stream.send_record(e);
+    }
+    void poll(bool startup) {
+        for (unsigned i = 0; i < 32; ++i) {
+            auto b = stream.receive();
+            if (!b)
+                break;
+            const auto t = now();
+            Decoder d{*b};
+            Header h;
+            header(d, h);
+            demand(same_scope(scope, h) && h.sequence == ++received, "NX output session/order");
+            if (h.kind == Pong) {
+                Time a, b2, b3;
+                d.integer(a);
+                d.integer(b2);
+                d.integer(b3);
+                d.finish();
+                demand(a && a == ping_at && a <= t && b2 <= b3 && b3 - b2 <= t - a, "NX clock echo");
+                const auto lo = int64_t(b3) - int64_t(t), hi = int64_t(b2) - int64_t(a);
+                clock_log << a << ',' << b2 << ',' << b3 << ',' << t << '\n';
+                if (startup) {
+                    lower = std::max(lower, lo);
+                    upper = std::min(upper, hi);
+                    ++samples;
+                } else {
+                    demand(lo <= upper && lower <= hi, "inconsistent NX clock exchange");
+                    if (lo < lower || hi > upper) {
+                        // A slow exchange cannot renew the fixed bound.
+                        ping_at = 0;
+                        continue;
+                    }
+                }
+                at = t;
+                ping_at = 0;
+            } else {
+                demand(h.kind == Outputs, "NX response type");
+                m7_native::SharedProof p{};
+                OutputsArray o;
+                motion(d, p);
+                transfer(d, o);
+                d.finish();
+                demand(p.observed >= motion_state.observed && p.service <= 255 && p.credit_mask <= 255 &&
+                           p.release_mask <= 255 && p.normal <= 1,
+                       "NX proof metadata");
+                motion_state = p;
+                outputs = o;
+                outputs_at = t;
+                evidence.add(*b);
+            }
+        }
+    }
+    void calibrate() {
+        const auto until = now() + 1500000000;
+        while (samples < 8 || motion_state.service != 255) {
+            demand(now() < until, "eight live ECU services and clock bridge required");
+            if (!ping_at && samples < 8)
+                ping();
+            poll(true);
+            std::this_thread::sleep_for(std::chrono::microseconds(80));
+        }
+        demand(lower <= upper && upper - lower <= 2000000, "clock intersection");
+        lower -= 1000000;
+        upper += 1000000;
+    }
+    void actual(uint64_t frame, simulation::OwnerSensors s) {
+        history.remember(s);
+        auto e = begin(Actual);
+        auto lo = std::bit_cast<uint64_t>(lower), hi = std::bit_cast<uint64_t>(upper);
+        e.integer(frame);
+        e.integer(lo);
+        e.integer(hi);
+        e.integer(at);
+        transfer(e, s);
+        evidence.add(e.bytes);
+        stream.send_record(e);
+    }
+};
+m7_external::CarlaWork work(const m7_native::SharedReceipt &r) {
+    m7_external::CarlaWork c;
+    auto &w = c.work;
+    w.frame = r.frame;
+    w.begin = w.oldest = r.begin;
+    w.end = r.end;
+    w.torque = r.torque;
+    w.dt = r.dt;
+    w.sleeping = r.sleeping;
+    w.wheel = {r.wheel_begin, {7, static_cast<uint32_t>(r.frame - 1), r.begin}, r.begin};
+    std::copy_n(r.means, 320, w.rear_mean.begin());
+    c.applied = r.applied;
+    c.acquired_begin = r.acquired_begin;
+    c.acquired_end = r.acquired_end;
+    c.oldest = r.oldest;
+    c.coil_source = r.coil_source;
+    c.coils = {{bool(r.coils & 1), bool(r.coils & 2), bool(r.coils & 4)}, bool(r.coils & 8)};
+    demand(r.coils <= 15 && r.sleeping <= 1, "CARLA receipt flags");
+    return c;
+}
+void energy(m7_native::SharedProof &p, const m7_external::ElectricalAudit &a) {
+    p.energy_end = a.end;
+    p.total_mechanical = a.total_mechanical_j;
+    p.balance = a.balance_j;
+    p.soc = a.soc;
+    p.chemical = a.chemical_j;
+    p.motor_loss = a.motor_loss_j;
+    p.auxiliary = a.auxiliary_j;
+    p.ohmic = a.ohmic_j;
+    p.capacitor = a.capacitor_delta_j;
+    p.circuit = a.circuit_loss_j;
+}
+} // namespace
+int main(int argc, char **argv) try {
+    demand(argc == 6 && std::string(argv[4]) == "10" && std::string(argv[5]) == "30",
+           "remote wall profile requires 10ms/30ms");
+    const char *path = std::getenv("STRATADRIVE_REMOTE_PLANT_SOCKET");
+    demand(path, "Plant SSH forwarding path");
+    Header h;
+    Time model;
+    std::string start, run, line;
+    demand(bool(std::cin >> start >> h.actor >> model >> h.session >> h.generation >> run) && start == "START" &&
+               run.size() == 36 && model && h.actor && h.session && h.generation,
+           "CARLA binding");
+    std::getline(std::cin, line);
+    h.application = 1; // newly created persistent epoch store, exact ACK match required
+    auto addr = address(path);
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    demand(fd >= 0 && !connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)), "connect NX Plant");
+    const std::string prefix = argv[2];
+    std::copy(run.begin(), run.end(), h.run.begin());
+    pollfd incoming{fd, POLLIN, 0};
+    Link link(fd, h, prefix);
+    using namespace m7_native;
+    const auto size = sizeof(RemoteWallBridge);
+    fd = open(argv[1], O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    demand(fd >= 0 && !ftruncate(fd, size), "create remote CARLA bridge");
+    void *map = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    demand(map != MAP_FAILED, "map CARLA bridge");
+    auto &remote = *new (map) RemoteWallBridge{};
+    auto &ext = remote.local;
+    auto &b = ext.original;
+    b.actor = h.actor;
+    b.session = h.session;
+    b.generation = h.generation;
+    b.model_initial = model;
+    std::memcpy(b.run, run.c_str(), 37);
+    WallJournal journal(prefix + "-ev.sqlite", b);
+    link.calibrate();
+    remote.lower = link.lower;
+    remote.upper = link.upper;
+    remote.calibrated_at = link.at;
+    const auto initial = now() + 5000000;
+    b.signal = {wall_signal_magic, initial, h.application, 0};
+    m7_external::ActuatorElectrical plant(initial, h.application, m7_external::PlantExecution::CarlaObservedWork,
+                                          model);
+    SharedWriter<SharedProof> publisher;
+    SharedReader<SharedReceipt> reader;
+    SharedReader<WallApplied> applied_reader;
+    std::optional<m7_external::Wheel> wheel;
+    std::atomic<bool> done{false}, trip{false};
+    std::atomic<uint64_t> frames{0};
+    std::this_thread::sleep_until(std::chrono::steady_clock::time_point(std::chrono::nanoseconds(initial)));
+    std::cout << "{\"initial\":" << initial << ",\"bridge_bytes\":" << size
+              << ",\"model_step_ns\":10000000,\"hv_dependency_ns\":30000000,\"service_period_ns\":500000}"
+              << std::endl;
+    std::thread input([&] {
+        while (!done) {
+            pollfd p{STDIN_FILENO, POLLIN, 0};
+            if (::poll(&p, 1, 20) <= 0)
+                continue;
+            if (!std::getline(std::cin, line) || line == "STOP")
+                break;
+            if (line == "PROTECT") {
+                trip = true;
+                std::cout << "{\"requested\":true}" << std::endl;
+            } else if (line == "GET")
+                std::cout << "{\"owner\":\"OrinNX\",\"completed_physics\":" << frames.load() << "}" << std::endl;
+            else {
+                trip = true;
+                break;
+            }
+        }
+        done = true;
+    });
+    std::ofstream provenance(prefix + "-ev-sources.csv");
+    provenance << "frame,admitted_lower,matched_original,begin_wheel,coil,ev_dependency\n";
+    std::vector<std::array<Time, 6>> ev_sources;
+    ev_sources.reserve(4096);
+    std::string error;
+    try {
+        Time wake = initial, last_sensor = 0;
+        bool authorized_once = false;
+        while (!done) {
+            auto previous_outputs = link.outputs;
+            const auto previous_at = link.outputs_at;
+            link.poll(false);
+            SharedReceipt r;
+            WallApplied applied;
+            const bool pending = reader.read(b.receipt, r) && r.frame != link.last_frame;
+            auto t = now();
+            demand(t - initial < 19000000000, "remote Plant trial horizon");
+            if (!link.ping_at && t - link.at > 500000000)
+                link.ping();
+            __atomic_store_n(&remote.calibrated_at, link.at, __ATOMIC_RELEASE);
+            auto proof = link.motion_state;
+            const bool live = proof.release_mask == 255 && proof.credit_mask == 255 && proof.service == 255;
+            bool protect = (authorized_once && !live) || trip || wall_fault(&b.signal) ||
+                           __atomic_load_n(&b.server_trip, __ATOMIC_ACQUIRE) || !remote.valid(t);
+            if (protect)
+                wall_trip(&b.signal);
+            authorized_once |= live;
+            const auto released = live && !protect ? h.application : 0;
+            auto outputs = link.outputs;
+            project_outputs(outputs, -remote.upper);
+            project_outputs(previous_outputs, -remote.upper);
+            const auto grid = initial + (t - initial) / 1000000 * 1000000;
+            while (plant.last_success() < grid) {
+                const auto end = plant.last_success() + 1000000;
+                const OutputsArray empty{};
+                const auto &selected = !released                ? empty
+                                       : link.outputs_at <= end ? outputs
+                                       : previous_at <= end     ? previous_outputs
+                                                                : empty;
+                if (!plant.advance_actuators(end, wheel, selected, released, protect))
+                    throw std::runtime_error(plant.error());
+            }
+            const bool acquired = pending && r.acquired_end <= grid;
+            if (acquired) {
+                demand(applied_reader.read(ext.applied, applied) && applied.frame == r.frame &&
+                           applied.application == h.application,
+                       "CARLA applied physical identity");
+                demand(!link.last_frame || r.frame == link.last_frame + 1, "CARLA frame gap");
+                auto c = work(r);
+                const auto original = link.history.original(applied.proof, link.lower, link.upper, r.oldest);
+                if (original)
+                    c.oldest = *original;
+                // The interval-begin solver omega is held from the preceding
+                // completed CARLA frame, including during zero-effort INIT.
+                if (wheel)
+                    c.oldest = std::min(c.oldest, wheel->identity.source_time_ns);
+                demand(ev_sources.size() < ev_sources.capacity(), "EV source capture capacity");
+                ev_sources.push_back({r.frame, r.oldest, original.value_or(0),
+                                      wheel ? wheel->identity.source_time_ns : 0, c.coil_source,
+                                      std::min(c.oldest, c.coil_source ? c.coil_source : c.applied)});
+                if (!plant.settle_carla_frame(c))
+                    throw std::runtime_error(plant.error());
+                wheel = m7_external::Wheel{(r.omega[2] + r.omega[3]) * .5,
+                                           {7, static_cast<uint32_t>(r.frame), r.acquired_begin},
+                                           r.acquired_begin};
+                link.last_frame = r.frame;
+                ++frames;
+            }
+            if (plant.sensors() && wheel && plant.sensors()->source_ns > last_sensor) {
+                auto sensors = *plant.sensors();
+                sensors.drive.wheel_speed = wheel;
+                link.actual(link.last_frame, sensors);
+                last_sensor = sensors.source_ns;
+            }
+            energy(proof, plant.audit());
+            auto coils = plant.applied_coils();
+            proof.coils = coils.close.positive + 2 * coils.close.negative + 4 * coils.close.precharge +
+                          8 * coils.discharge_bus;
+            proof.coil_source = plant.applied_coil_source();
+            journal.observe(acquired ? &r : nullptr, acquired ? &applied : nullptr, proof);
+            __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
+            publisher.publish(b.proof, proof);
+            // Publish an arriving proof immediately even between actuator releases.
+            // The timeout still services the absolute model grid during link silence.
+            const auto before_wait = now();
+            wake = initial + ((before_wait - initial) / 500000 + 1) * 500000;
+            const timespec timeout{0, static_cast<long>(wake - before_wait)};
+            demand(ppoll(&incoming, 1, &timeout, nullptr) >= 0 || errno == EINTR, "Plant input poll");
+        }
+        link.stream.send_record(link.begin(End));
+    } catch (const std::exception &e) {
+        error = e.what();
+    }
+    wall_trip(&b.signal);
+    __atomic_store_n(&b.stop, 1ULL, __ATOMIC_RELEASE);
+    done = true;
+    input.join();
+    journal.finish();
+    __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
+    link.evidence.finish();
+    for (const auto &row : ev_sources)
+        provenance << row[0] << ',' << row[1] << ',' << row[2] << ',' << row[3] << ',' << row[4] << ',' << row[5]
+                   << '\n';
+    provenance.close();
+    demand(bool(provenance), "EV source capture write");
+    munmap(map, size);
+    if (!error.empty())
+        throw std::runtime_error(error);
+    return 0;
+} catch (const std::exception &e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}

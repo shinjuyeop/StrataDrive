@@ -1,5 +1,5 @@
 #pragma once
-#include "wall_rig.hpp"
+#include "drive_controller.hpp"
 #include <iomanip>
 #include <ostream>
 namespace stratadrive::m7_functional {

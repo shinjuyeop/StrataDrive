@@ -266,7 +266,11 @@ void AsyncLeafOwner::service_impl() {
     if(link_.failed() || link_.protection.pending(epoch_)) protect();
     for(std::size_t i=0;i<transport::kBudget;++i) { const auto r=link_.work.pop(); if(!r) break; handle(*r); }
     if(!early) s=sensors_.read();
-    const auto now=now_ns(); const auto period=leaf_==transport::Leaf::Bms?20000000ULL:10000000ULL;
+    const auto now=now_ns();
+    const bool motion=leaf_==transport::Leaf::Steering || leaf_==transport::Leaf::Brake || leaf_==transport::Leaf::Drive;
+    auto period=leaf_==transport::Leaf::Bms?20000000ULL:10000000ULL;
+    if(motion && config_.motion_release==MotionRelease::Wall5ms)period=5000000;
+    if(motion && config_.motion_release==MotionRelease::Wall2ms)period=2000000;
     if(now<last_body_) { protect(); return; }
     if(now<enable_+period)return;
     if(now>=next_body_ && !startup_.first_due_ns) {

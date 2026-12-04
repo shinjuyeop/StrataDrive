@@ -19,6 +19,29 @@ WallReceipt sample(unsigned i) {
     w.oldest=w.begin;w.dt=double(.01f*(1.f/320.f));w.wheel={0,{7,99+i,w.begin},w.begin};
     return {{99,w.frame,w.end,{0,0,0,0}},w,wall_domain};
 }
+TEST(M7WallAdmission, RemoteReceiptBoundsDoNotExtendExpiryOrRefreshProof) {
+    using namespace m7_native;
+    const Time low=start+10*ms, high=low+3*ms;
+    Input in;
+    in.service_mask=255;
+    Output out;
+    auto eligible=[&](Time observed) {
+        Admission gate(1,start,ClockPolicy::RemoteMonotonic);
+        in.observed=observed;
+        return gate.eligible(in,gate.received_clock(low,high,observed),out);
+    };
+    EXPECT_TRUE(eligible(low+2*ms));   // received before the physical decision
+    EXPECT_TRUE(eligible(high-4*ms));  // worst-case 4ms including clock width
+    EXPECT_FALSE(eligible(high-4*ms-1));
+    EXPECT_FALSE(eligible(high+1));
+    RemoteWallBridge bridge;
+    bridge.lower=-2*ms;
+    bridge.upper=ms;
+    bridge.calibrated_at=start;
+    EXPECT_TRUE(bridge.valid(start));
+    EXPECT_FALSE(bridge.valid(start+1000000000));
+    EXPECT_EQ(bridge.first_host(high+10*ms),high+10*ms-bridge.upper);
+}
 TEST(M7WallAdmission, NormalThenZeroTorqueProtectionWithoutInventingFreshWheel) {
     WallRig rig({1,42,7},99,start);m7_native::Admission gate(42,start,m7_native::ClockPolicy::HostMonotonic);
     unsigned normals=0,protected_frames=0;Time original_wheel=0;

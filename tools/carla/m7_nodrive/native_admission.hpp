@@ -41,6 +41,17 @@ struct Output {
 inline bool same(const Packet& a,const Packet& b) {
     return a && b && a->size==b->size && std::equal(a->bytes.begin(),a->bytes.begin()+a->size,b->bytes.begin());
 }
+// Scheduling hint only. A grant in flight may precede the first three
+// NormalPath Actuals. All authority is still checked at admission and apply.
+inline bool normal_grant_in_flight(const Packet& packet) {
+    if(!packet)return false;
+    const auto message=remote::decode_owner_message(packet->bytes.data(),packet->size);
+    const auto* request=message?std::get_if<transport::LeafRequest>(&message->payload):nullptr;
+    const auto* frame=request?std::get_if<can::BmsFrame>(&request->frame):nullptr;
+    const auto decoded=frame?can::decode_bms_frame(*frame):std::nullopt;
+    const auto* grant=decoded?std::get_if<can::BmsDriveGrant>(&decoded->content):nullptr;
+    return grant && grant->permission==can::BmsDrivePermission::AllowNormal;
+}
 // FunctionalSampledActual is an explicit simulation-only 10ms sample/hold
 // profile. Original normal command authority must be valid at the acquisition
 // barrier. Physical Actual/wheel/permission/credit still cover the whole step.
@@ -48,11 +59,20 @@ inline bool same(const Packet& a,const Packet& b) {
 // in Output and the native owners must detect it before the next barrier.
 // This profile supplies no command authority past expiry and no sub-10ms
 // physical-response claim. The default prospective-authority gate is unchanged.
-enum class ClockPolicy { Functional, HostMonotonic, FunctionalSampledActual, HostMonotonicStop };
+enum class ClockPolicy { Functional, HostMonotonic, FunctionalSampledActual, HostMonotonicStop, RemoteMonotonic };
 class Admission {
 public:
-    Admission(std::uint32_t application,Time initial,ClockPolicy clock=ClockPolicy::Functional,Time interval=step)
-        :application_(application),initial_(initial),grid_origin_(initial),requested_(initial+init_offset),clock_(clock),interval_(interval) {}
+    Admission(std::uint32_t application,Time initial,ClockPolicy clock=ClockPolicy::Functional,Time interval=step,Time uncertainty=0)
+        :application_(application),initial_(initial),grid_origin_(initial),requested_(initial+init_offset),clock_(clock),interval_(interval),uncertainty_(uncertainty) {}
+    // A received NX proof was assembled before this Host observation. Intersect
+    // that causal lower bound with the independent clock exchange. The latest
+    // possible NX time (and thus every prospective expiry) stays unchanged.
+    Time received_clock(Time earliest,Time latest,Time observed) {
+        if(clock_!=ClockPolicy::RemoteMonotonic)return earliest;
+        const Time lower=observed<=latest?std::max(earliest,observed):earliest;
+        uncertainty_=latest-lower;
+        return lower;
+    }
     // Explicit local higher-epoch handover, never a reset of a failed gate.
     // Only the last accepted protected/stationary barrier can be retired.
     bool reinitialize(std::uint32_t application,Time barrier) {
@@ -70,7 +90,7 @@ public:
     // Read-only scheduling eligibility. All receiver cursors and latches in the
     // real admission are untouched; the server still checks the final proof.
     bool eligible(const Input& in,Time now,Output& output,std::string* why=nullptr,Time reserve=0) const {
-        Admission copy(application_,initial_,clock_,interval_);copy.reserve_=reserve;
+        Admission copy(application_,initial_,clock_,interval_,uncertainty_);copy.reserve_=reserve;
         copy.grid_origin_=grid_origin_;copy.requested_=requested_;copy.last_=last_;copy.enable_=enable_;copy.protection_since_=protection_since_;copy.normal_observed_=normal_observed_;
         copy.stop_=stop_;copy.holding_=holding_;copy.stop_causal_=stop_causal_;copy.stop_observed_=stop_observed_;
         copy.started_=started_;copy.normal_=normal_;copy.error_=error_;copy.cached_=cached_;
@@ -81,11 +101,11 @@ public:
     }
     bool accept(const Input& in,Time now,Output& output) {
         if(!error_.empty())return false;
-        if((interval_!=step && (!wall() || interval_!=5000000)) || !application_ || !initial_ || reserve_>4000000 || now>UINT64_MAX-interval_-reserve_ || (wall()? (in.observed>now || now-in.observed>4000000):in.observed!=now) ||
+        if((interval_!=step && (!wall() || interval_!=5000000)) || !application_ || !initial_ || reserve_>4000000 || uncertainty_>4000000 || now>UINT64_MAX-interval_-reserve_-uncertainty_ || (wall()? (in.observed>now || now-in.observed+uncertainty_>4000000):in.observed!=now) ||
            now<initial_ || (last_ && (now<=last_ || (!wall() && (now-last_<step-999 || now-last_>step+999)))) ||
            in.service_mask!=255)return fail("native_clock_or_service");
         last_=now;
-        const Time end=now+interval_+reserve_;
+        const Time end=now+interval_+reserve_+uncertainty_;
         const bool empty=std::all_of(in.actual.begin(),in.actual.end(),[](const Packet& p){return !p;});
         if(empty) {
             if(started_ || normal_ || in.normal || in.protection_since || in.protection_selected_mask || now-initial_>=80000000)return fail("bootstrap_missing_actual");
@@ -184,6 +204,9 @@ public:
                !command(in.commands[2],2,*d,now,end,out))return false;
             if(!d->regen_capability || !covers(d->regen_capability->source_time_ns,now,end,age) ||
                !covers(d->regen_capability->input_time_ns,now,end,70000000))return fail("native_capability_interval");
+            if(clock_==ClockPolicy::RemoteMonotonic)
+                out.exclusive_expiry=std::min({out.exclusive_expiry,d->regen_capability->source_time_ns+age+1,
+                                                d->regen_capability->input_time_ns+Time(70000001)});
             out.oldest_dependency=std::min(out.oldest_dependency,d->regen_capability->input_time_ns);
             stop_causal_={s->causal_sequence,b->causal_sequence,d->causal_sequence};
             normal_=true;normal_observed_=now;
@@ -202,7 +225,7 @@ public:
     bool ingest(const Input& in,Time now) {
         if(!error_.empty())return false;
         if(!wall() || !started_ || in.enable!=enable_ || in.service_mask!=255 ||
-           in.observed>now || now-in.observed>4000000)return fail("native_ingress_context");
+           in.observed>now || now-in.observed+uncertainty_>4000000)return fail("native_ingress_context");
         for(unsigned i=0;i<8;++i)if(!same(in.release[i],release_[i]))return fail("native_ingress_session");
         can::SteeringFrame sf;can::BrakeFrame bf;can::DriveFrame df;
         if(!actual(in.actual[0],0,sf) || !actual(in.actual[1],1,bf) || !actual(in.actual[2],2,df))return false;
@@ -215,7 +238,7 @@ public:
         cached_=in.actual;return true;
     }
 private:
-    bool wall() const {return clock_==ClockPolicy::HostMonotonic || clock_==ClockPolicy::HostMonotonicStop;}
+    bool wall() const {return clock_==ClockPolicy::HostMonotonic || clock_==ClockPolicy::HostMonotonicStop || clock_==ClockPolicy::RemoteMonotonic;}
     bool fail(const char* why) {if(error_.empty())error_=why;return false;}
     bool covers(Time source,Time now,Time end,Time budget) const {
         return source>=enable_ && source<=now && end>=source && end-source<=budget;
@@ -234,7 +257,7 @@ private:
         if(!p){fail("native_owner_packet_missing");return {};}
         const auto m=remote::decode_owner_message(p->bytes.data(),p->size);
         if(!m){fail("native_owner_wire_decode_crc");return {};}
-        if(m->clock_domain!=(wall()?0x4d374d4f4e4f3031ULL:domain)) {fail("native_owner_clock_domain");return {};}
+        if(m->clock_domain!=(clock_==ClockPolicy::RemoteMonotonic?0x53444d4f4e4fULL:wall()?0x4d374d4f4e4f3031ULL:domain)) {fail("native_owner_clock_domain");return {};}
         if(m->from!=from || m->to!=to){fail("native_owner_route");return {};}
         if(!std::holds_alternative<T>(m->payload)){fail("native_owner_payload_type");return {};}
         return std::get<T>(m->payload);
@@ -315,11 +338,14 @@ private:
            !covers(message.source_time_ns,now,end,50000000) || !covers(grant.input_time_ns,now,end,70000000) ||
            !covers(q->parent->source_time_ns,now,end,50000000))return fail("native_permission_interval");
         out.oldest_dependency=std::min(out.oldest_dependency,grant.input_time_ns);
+        if(clock_==ClockPolicy::RemoteMonotonic)
+            out.exclusive_expiry=std::min({out.exclusive_expiry,q->parent->expires_at_ns,
+                message.source_time_ns+Time(50000001),grant.input_time_ns+Time(70000001),q->parent->source_time_ns+Time(50000001)});
         out.exclusive_expiry=std::min(out.exclusive_expiry,grant.expires_at_ns);return true;
     }
     std::uint32_t application_;Time initial_,grid_origin_,requested_,last_=0,enable_=0,protection_since_=0,normal_observed_=0;bool started_=false,normal_=false;
     StopLeaseState stop_;bool holding_=false;Time stop_observed_=0;std::array<std::uint32_t,3> stop_causal_{};
-    ClockPolicy clock_;Time interval_=step,reserve_=0;
+    ClockPolicy clock_;Time interval_=step,reserve_=0,uncertainty_=0;
     std::string error_;
     std::array<Packet,3> cached_;std::array<Packet,8> release_;Packet permission_packet_;
     std::optional<remote::RunLease> credit_;

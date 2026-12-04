@@ -6,6 +6,9 @@
 #include "owner_trace_file.hpp"
 #include "m4_owner_network.hpp"
 #include "energy_scenario.hpp"
+#include "role_proof.hpp"
+#include "speed_request.hpp"
+#include "../carla/m7_1f/native_export.hpp"
 #include "remote_leaf_endpoint.hpp"
 #include "remote_zone_endpoint.hpp"
 #include "run_lease_issuer.hpp"
@@ -23,6 +26,7 @@
 #include "owner_schedule.hpp"
 #include <string_view>
 
+namespace stratadrive::m12 { int run_carla_plant(const std::filesystem::path&,someip::test::FixtureSignals&); }
 namespace fs=std::filesystem;
 using namespace stratadrive;
 using namespace stratadrive::someip;
@@ -95,6 +99,32 @@ struct Owners final:session::CoordinatorPort {
     std::array<std::unique_ptr<simulation::RemoteLeafEndpoint>,5> remote_leaf;
     std::unique_ptr<simulation::RemoteZoneEndpoint> remote_zone;
     Transport& net;PlantIO io;
+    m12::RoleWriter proof{folder,remote?zi:7};
+    m7_functional::DeliveredCapture<transport::Feedback> captured;
+    central::SpeedRequest speed{.355};
+    uint64_t speed_slot=0;
+    std::optional<uint64_t> init_phase;
+
+    void capture_feedback() {
+        proof.state.enable=coordinator.plan().enable_ns;
+        if(!coordinator.run_enabled())return; // a snapshot services RX; INIT owns the receiver clock
+        const auto feedback=port.feedback();
+        const auto capture=[&](unsigned i,const auto& m) {
+            proof.state.actual[i]={};
+            if(!m)return;
+            auto f=captured.find([&](const auto& f){
+                auto meta=m12::metadata(f);
+                return f.index()==i && meta && meta->epoch==m->epoch && meta->sequence==m->sequence && meta->source_time_ns==m->source_time_ns;
+            });
+            if(!f)return;
+            proof.state.actual[i]=m12::packet({i<2?Role::FrontZone:Role::RearZone,Role::CentralIngress,kDomain,*f});
+            proof.state.causal[i]=m->causal_sequence;
+            proof.state.normal[i]=m->origin==can::ActuatorOrigin::NormalPath &&
+                (m->local_state==can::ActuatorLocalState::Normal || m->local_state==can::ActuatorLocalState::Degraded);
+        };
+        capture(0,feedback.front.steering_actual);capture(1,feedback.front.brake_actual);capture(2,feedback.rear.drive_actual);
+        proof.state.armed=core.decision().normal_armed;
+    }
     session::SessionCoordinator coordinator{*this};central::RunLeaseIssuer issuer{coordinator};
     struct Event {std::uint64_t ns;const char* name;std::uint32_t epoch;unsigned role;std::uint64_t value,deadline;};
     std::vector<Event> event_rows;bool event_overflow=false;Trace trace;
@@ -199,7 +229,13 @@ struct Owners final:session::CoordinatorPort {
     void event(const char* name,unsigned role,std::uint64_t value=0,std::uint64_t deadline=0){if(event_rows.size()<event_rows.capacity())event_rows.push_back({now(),name,epoch,role,value,deadline});else event_overflow=true;}
     std::uint64_t now_ns() noexcept override{return clock.now_ns();}
     bool quiesce_central() noexcept override {gate.close();core.request_protection(now());port.protect();return true;}
-    bool commit_central(central::CoordinatorSession s) noexcept override{return core.start_session(s);}
+    bool commit_central(central::CoordinatorSession s) noexcept override {
+        if(proof) {
+            port.require_remote_wheel_headroom();
+            if(!core.align_allocation_releases((s.enable_ns+3*kMs)%(10*kMs)))return false;
+        }
+        return core.start_session(s);
+    }
     void protect_central() noexcept override{gate.close();core.request_protection(now());port.protect();}
     bool send(const session::Control& c) noexcept override {
         event("session-send",static_cast<unsigned>(c.role),static_cast<unsigned>(c.phase),c.plan.commit_deadline_ns);
@@ -213,7 +249,7 @@ struct Owners final:session::CoordinatorPort {
             [&]{return session::EpochStore((folder/"epochs").string()).issue();});
         event("epoch-store-return",7,e);return e;
     }
-    void begin(std::uint32_t e){epoch=e;event("host-renewal-period",7,central::allocation_period(central::CommandRenewal::Host10ms),central::permission_support(central::CommandRenewal::Host10ms));check(coordinator.begin(e,now()),"real session begin");event("epoch-issued",7,e);}
+    void begin(std::uint32_t e){epoch=e;event("host-renewal-period",7,central::allocation_period(central::CommandRenewal::Host10ms),central::permission_support(central::CommandRenewal::Host10ms));check(coordinator.begin(e,now(),init_phase),"real session begin");event("epoch-issued",7,e);}
     std::array<std::uint64_t,5> physical_output_source{};
     void publish_physical_outputs() {
         for(unsigned i=0;i<5;++i)if(leaf[i])if(auto value=outputs[i].read())
@@ -243,7 +279,7 @@ struct Owners final:session::CoordinatorPort {
         const auto received=now();
         const auto result=coordinator.receive(a,received);
         event("session-ack",static_cast<unsigned>(a.role),static_cast<unsigned>(a.phase)*10+static_cast<unsigned>(result),a.plan.commit_deadline_ns);
-        if(a.phase==session::Phase::Release && a.accepted && result==session::AckResult::Accepted){release_acks|=1ULL<<static_cast<unsigned>(a.role);if(diagnostic_routes)diagnostic_routes->accepted_release(static_cast<unsigned>(a.role),a.plan.epoch,received);}
+        if(a.phase==session::Phase::Release && a.accepted && result==session::AckResult::Accepted){if(proof)proof.state.releases[static_cast<unsigned>(a.role)]=m12::packet({a.role,Role::CentralIngress,kDomain,a});release_acks|=1ULL<<static_cast<unsigned>(a.role);if(diagnostic_routes)diagnostic_routes->accepted_release(static_cast<unsigned>(a.role),a.plan.epoch,received);}
     }
     void receive(remote::OwnerMessage m) {
         if(remote) {
@@ -289,6 +325,7 @@ struct Owners final:session::CoordinatorPort {
                 const auto actual=can::decode_drive_frame(*frame);
                 if(actual && actual->regen_capability)event("wire-capability",7,actual->regen_capability->source_time_ns,actual->regen_capability->input_time_ns);
             }
+            if(proof && f->index()<3)captured.delivered(*f);
             ++actual_count;if(!zones[static_cast<unsigned>(m.from)].feedback.push(*f))fail("feedback-overflow");
         } else if(auto* a=std::get_if<remote::ProtectionAck>(&m.payload)) {
             const unsigned z=static_cast<unsigned>(m.from);
@@ -343,7 +380,8 @@ struct Owners final:session::CoordinatorPort {
         coordinator.poll(now());
         if(coordinator.run_enabled()) {
             const auto t=now();const auto plan=coordinator.plan();
-            if(!released){released=epoch;gate.release(epoch);next_management=plan.enable_ns+14*kMs;event("all-eight-released",7,release_acks);}
+            constexpr auto management_phase=4*kMs;
+            if(!released){released=epoch;gate.release(epoch);next_management=plan.enable_ns+10*kMs+management_phase;event("all-eight-released",7,release_acks);}
             if(!drop_lease && !stop_credit && gate.allows(epoch) && (!last_credit || t-last_credit>=10*kMs)) {
                 if(auto lease=issuer.issue(t)) {for(unsigned i=0;i<7;++i)if(is_remote(static_cast<Role>(i)))emit(remote::OwnerMessage{Role::CentralIngress,static_cast<Role>(i),kDomain,*lease});last_credit=t;last_lease_expiry=lease->expires_at_ns;event("credit-issued",7,lease->sequence,lease->expires_at_ns);}
             }
@@ -353,10 +391,31 @@ struct Owners final:session::CoordinatorPort {
                 check(accepted==central::CoordinatorReceive::Accepted,"normal stop request rejected");last_stop=t;
                 event("stop-root-issued",7,t,t+60*kMs);
             }
-            const auto slot=t>=plan.enable_ns+4*kMs?(t-plan.enable_ns-4*kMs)/(20*kMs)+1:0;
+            const auto slot=t>=plan.enable_ns+management_phase?(t-plan.enable_ns-management_phase)/(20*kMs)+1:0;
             if(!stop_requested && !freeze_normal && due && slot!=lifecycle_slot){lifecycle_slot=slot;core.receive_lifecycle({{epoch,root_seq++,t,t+60*kMs},can::BmsPowerAction::Enable},now());}
             const auto allocation_release=plan.enable_ns+((t-plan.enable_ns)/(10*kMs))*(10*kMs);
-            if(!stop_requested && !freeze_normal && core.decision().normal_armed && t>=core.next_allocation_ns() && vehicle_release!=allocation_release) {
+            if(proof && !stop_requested && !freeze_normal && core.decision().normal_armed) {
+                if(!speed_slot && t>=core.next_allocation_ns() && port.remote_inputs_ready(core.next_allocation_ns(),t)) {
+                    check(speed.start_session(epoch,plan.enable_ns),"initialize CARLA SpeedRequest");
+                    speed_slot=t;
+                }
+                if(speed_slot && t>=speed_slot) {
+                    const auto feedback=port.feedback();
+                    const auto permission=port.current_permission();
+                    const auto grant=permission?std::get_if<can::BmsDriveGrant>(&permission->message.content):nullptr;
+                    const bool allowed=core.decision().management.normal_allowed && grant &&
+                        permission->message.epoch==epoch && grant->permission==can::BmsDrivePermission::AllowNormal &&
+                        t<grant->expires_at_ns;
+                    if(t-speed_slot>=central::SpeedPI::kPeriodNs) {fail("carla-speed-missed-release");return;}
+                    const auto result=speed.step_derived(speed_slot,.5,feedback.rear.drive_actual,allowed);
+                    if(!result || core.receive_vehicle(result->request,t,result->input)!=central::CoordinatorReceive::Accepted) {
+                        fail("carla-speed-input");return;
+                    }
+                    event("carla-speed-request",7,result->input.source_time_ns,result->request.expires_at_ns);
+                    speed_slot+=central::SpeedPI::kPeriodNs;
+                }
+            }
+            if(!proof && !stop_requested && !freeze_normal && core.decision().normal_armed && t>=core.next_allocation_ns() && vehicle_release!=allocation_release) {
                 vehicle_release=allocation_release;
                 auto demand=someip::test::EnergyDemand{"fixed",.2,false};
                 if(service_extra_ns()) {
@@ -370,7 +429,7 @@ struct Owners final:session::CoordinatorPort {
                 }
                 core.receive_vehicle({epoch,vehicle_seq++,t,t+60*kMs,demand.acceleration,.02,0,demand.hold},now());
             }
-            if(due)next_management=plan.enable_ns+4*kMs+((t-plan.enable_ns-4*kMs)/(10*kMs)+1)*(10*kMs);
+            if(due)next_management=plan.enable_ns+management_phase+((t-plan.enable_ns-management_phase)/(10*kMs)+1)*(10*kMs);
             ingress_turn.drain(net,[this](const auto& message){receive(message);});
             const auto feedback=port.feedback();
             if(due && feedback.rear.power_status) {
@@ -568,7 +627,7 @@ int main(int argc,char** argv) {
             if(const auto* delay=std::getenv("STRATADRIVE_SIGNAL_WRITE_DELAY_MS");delay && path.filename()=="armed")
                 std::this_thread::sleep_for(std::chrono::milliseconds(std::stoul(delay)));
         },someip::test::fixture_observations(role));
-    if(role=="plant"){try{return plant(folder,signals);}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+    if(role=="plant"){try{return std::getenv("STRATADRIVE_CARLA_PLANT")?m12::run_carla_plant(folder,signals):plant(folder,signals);}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
     if(argc!=5)return 2;
     const Ecu ecu=role=="central"?Ecu::Central:role=="front"?Ecu::Front:Ecu::Rear;
     const bool remote=ecu!=Ecu::Central;const std::string test=argv[3],generation=argv[4],tag=role+"-"+generation;
@@ -604,6 +663,23 @@ int main(int argc,char** argv) {
             check(net.ready==net.ready_mask(),"bilateral readiness timeout");
             if(!remote && test=="central-rejoin" && generation=="2")check(signals.exists(folder/"rejoin-request"),"explicit new Central startup request missing");
             const auto issued_epoch=remote?0:owners->issue_epoch();
+            if(owners->proof) {
+                // Discover the real peers before starting CARLA. Wait outside
+                // the owner/watch generation while the engine warms up.
+                signals.mark(folder/(tag+".ready"));
+                const auto until=now()+600000*kMs;
+                while(now()<until) {
+                    owners->proof.publish(now(),0,false,false);
+                    auto sensor=owners->io.read_sensors();
+                    if(sensor && sensor->drive.hv && sensor->drive.wheel_speed) {
+                        owners->init_phase=(sensor->drive.wheel_speed->identity.source_time_ns+5000000)%10000000;
+                        break;
+                    }
+                    if(signals.exists(folder/("stop-"+role)))throw std::runtime_error("CARLA startup cancelled");
+                    std::this_thread::sleep_for(std::chrono::microseconds(250));
+                }
+                check(now()<until,"CARLA original sensor startup timeout");
+            }
             ready_ns=now();owners->start_watch();signals.mark(folder/(tag+".ready"));
             if(!remote && test=="invalid") {
                 const auto t=now();auto p=remote::encode_owner_message({Role::CentralIngress,Role::FrontZone,kDomain,
@@ -648,6 +724,11 @@ int main(int argc,char** argv) {
                 if(remote && test=="delay" && owners->remote_zone->expired>0)signals.mark(folder/"delay-drained");
                 if(remote && full && net.queued(0)==8)signals.mark(folder/"queue-full");
                 owners->step(fault_phase && test=="command-loss",fault_phase && test=="result-loss",fault_phase && test=="status-loss",fault_phase && test=="lease-loss",fault_phase && test=="socketcan-crc");
+                if(owners->proof) {
+                    if(remote)owners->proof.lease(owners->remote_zone->diagnostic_evidence().accepted);
+                    else owners->capture_feedback();
+                    owners->proof.publish(now(),owners->epoch,owners->epoch && owners->gate.allows(owners->epoch),owners->protected_ns || owners->process_failed);
+                }
                 if(!diagnostic_frozen)owners->sample_diagnostics();
                 if(service_mode && !remote && service){
                     owners->port.service();const auto observed=now();const auto& plan=owners->coordinator.plan();

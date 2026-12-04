@@ -1,0 +1,104 @@
+#pragma once
+#include "wall_bridge.hpp"
+#include "someip/owner_message_binding.hpp"
+#include <filesystem>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+namespace stratadrive::m12 {
+using Packet = m7_native::SharedPacket;
+using Role = session::Role;
+inline Packet packet(const remote::OwnerMessage &m) {
+    auto p = remote::encode_owner_message(m);
+    if (!p)
+        throw std::runtime_error("Plant original owner packet");
+    return m7_native::shared_packet(p);
+}
+struct Command {
+    uint32_t sequence = 0;
+    Packet raw;
+};
+struct RoleProof {
+    uint64_t serviced = 0, enable = 0, epoch = 0, allowed = 0, armed = 0, closed = 0;
+    Packet lease, permission;
+    std::array<Packet, 8> releases;
+    std::array<Packet, 3> actual;
+    std::array<uint32_t, 3> causal{};
+    std::array<bool, 3> normal{};
+    std::array<Command, 4> commands;
+    uint32_t latest_command=0;
+};
+using RoleChannels = std::array<m7_native::SharedLatest<RoleProof>, 8>;
+// Each role writes one exclusive channel. The Plant adapter is its sole reader.
+class ProofMap {
+    RoleChannels *data_;
+
+  public:
+    explicit ProofMap(const std::filesystem::path &folder, bool create = false) {
+        const int fd = open((folder / "sil-io" / "carla-proof").c_str(),
+                            O_RDWR | O_NOFOLLOW | O_CLOEXEC | (create ? O_CREAT | O_EXCL : 0), 0600);
+        if (fd < 0)
+            throw std::runtime_error("open CARLA proof mapping");
+        if (create && ftruncate(fd, sizeof(RoleChannels))) {
+            close(fd);
+            throw std::runtime_error("size proof mapping");
+        }
+        auto p = mmap(nullptr, sizeof(RoleChannels), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        close(fd);
+        if (p == MAP_FAILED)
+            throw std::runtime_error("map CARLA proof");
+        data_ = create ? new (p) RoleChannels{} : static_cast<RoleChannels *>(p);
+    }
+    ProofMap(const ProofMap &) = delete;
+    ~ProofMap() { munmap(data_, sizeof(RoleChannels)); }
+    auto &operator[](unsigned i) { return data_->at(i); }
+};
+class RoleWriter {
+    std::unique_ptr<ProofMap> mapping_;
+    m7_native::SharedWriter<RoleProof> writer_;
+    unsigned role_;
+
+  public:
+    RoleProof state{};
+    explicit RoleWriter(const std::filesystem::path &folder, unsigned role) : role_(role) {
+        if (std::getenv("STRATADRIVE_CARLA_PLANT"))
+            mapping_ = std::make_unique<ProofMap>(folder);
+    }
+    explicit operator bool() const { return bool(mapping_); }
+    void publish(uint64_t t, uint32_t epoch, bool allowed, bool fault) {
+        state.serviced = t;
+        state.epoch = epoch;
+        state.allowed = allowed;
+        state.closed = fault;
+        writer_.publish((*mapping_)[role_], state);
+    }
+    void lease(const std::optional<remote::RunLease> &l) {
+        if (l)
+            state.lease = packet({Role::CentralIngress, static_cast<Role>(role_), someip::kDomain, *l});
+        else
+            state.lease = {};
+    }
+};
+inline std::optional<can::ActuatorMetadata> metadata(const transport::Feedback &frame) {
+    return std::visit(
+        [](const auto &f) -> std::optional<can::ActuatorMetadata> {
+            using T = std::decay_t<decltype(f)>;
+            if constexpr (std::is_same_v<T, can::SteeringFrame>) {
+                if (auto m = can::decode_steering_frame(f))
+                    return can::ActuatorMetadata{m->sequence,        m->epoch,       m->source_time_ns,
+                                                 m->causal_sequence, m->local_state, m->origin};
+            }
+            if constexpr (std::is_same_v<T, can::BrakeFrame>) {
+                if (auto m = can::decode_brake_frame(f))
+                    return *m;
+            }
+            if constexpr (std::is_same_v<T, can::DriveFrame>) {
+                if (auto m = can::decode_drive_frame(f))
+                    return *m;
+            }
+            return {};
+        },
+        frame);
+}
+} // namespace stratadrive::m12

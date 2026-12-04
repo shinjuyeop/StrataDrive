@@ -1,0 +1,211 @@
+#include "fixture_signals.hpp"
+#include "plant_io.hpp"
+#include "native_execution_watch.hpp"
+#include "plant_proof_wire.hpp"
+#include "role_proof.hpp"
+#include <fstream>
+#include <thread>
+#include <sys/stat.h>
+
+namespace stratadrive::m12 {
+namespace fs = std::filesystem;
+int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signals) {
+    simulation::PlantIO io((folder / "sil-io/plant.bin").string(), true);
+    ProofMap roles(folder, true);
+    std::array<RoleProof, 8> state{};
+    std::array<Packet, 7> common_credit{};
+    std::array<Packet, 7> latest_credit{};
+    std::array<m7_native::SharedReader<RoleProof>, 8> readers{};
+    const auto addr = address((folder / "plant.sock").string());
+    int server = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    demand(server >= 0 && !bind(server, reinterpret_cast<const sockaddr *>(&addr), sizeof(addr)) &&
+               !listen(server, 1),
+           "CARLA Plant listen");
+    // The SSH forward runs as the fixture owner outside the vCAN namespace.
+    struct stat owner {};
+    demand(!stat(folder.c_str(), &owner) && !chown(addr.sun_path, owner.st_uid, owner.st_gid) &&
+               !chmod(addr.sun_path, 0600),
+           "private forwarded socket ownership");
+    signals.mark(folder / "plant-ready");
+    int client = -1;
+    while (!signals.exists(folder / "stop-plant") && client < 0) {
+        client = accept4(server, nullptr, nullptr, SOCK_CLOEXEC);
+        if (client < 0) {
+            demand(errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR, "CARLA accept");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    close(server);
+    demand(client >= 0, "CARLA stopped before connection");
+    Stream stream(client);
+    WireLog wire((folder / "carla-wire.bin").string());
+    Header scope;
+    uint64_t received = 0, sent = 0, next = 0, frames = 0, last_frame = 0, last_sensor = 0;
+    std::optional<simulation::OwnerSensors> latest;
+    std::ofstream audit(folder / "carla-sensors.csv");
+    audit << "received_ns,frame,host_source,nx_source,host_dependency,nx_dependency,lower_bits,upper_bits\n";
+    auto record = [&](Kind kind) {
+        Encoder e;
+        auto h = scope;
+        h.kind = kind;
+        h.sequence = ++sent;
+        header(e, h);
+        return e;
+    };
+    const auto origin = now();
+    std::atomic<bool> overrun{false};
+    simulation::NativeExecutionWatch watch((folder / "sil-io/watch-plant.bin").string(), 8, origin, 18000000000ULL,
+                                           true, [&](std::uint32_t) { overrun.store(true); });
+    watch.epoch(1);
+    simulation::NativeExecutionWatch::configure_thread(3, 19);
+    watch.owner_info.capture();
+    auto wake = origin;
+    bool ended = false;
+    while (!signals.exists(folder / "stop-plant") && !ended) {
+        const auto cpu = watch.m4_cpu();
+        auto job = watch.begin(wake);
+        if (overrun.load() || watch.faulted()) {
+            watch.finish(job, cpu);
+            watch.write((folder / "plant-1.native").string());
+            throw std::runtime_error("NX Plant watchdog");
+        }
+        for (unsigned n = 0; n < 16; ++n) {
+            auto raw = stream.receive();
+            if (!raw)
+                break;
+            Decoder d{*raw};
+            Header h;
+            header(d, h);
+            demand(h.sequence == ++received && h.magic == protocol && h.session && h.actor && h.generation &&
+                       h.application == 1,
+                   "CARLA input identity");
+            if (!scope.session) {
+                demand(h.kind == Ping, "CARLA handshake");
+                scope = h;
+            }
+            demand(same_scope(scope, h), "CARLA scope changed");
+            if (h.kind == Ping) {
+                uint64_t a;
+                d.integer(a);
+                d.finish();
+                auto b = now();
+                auto e = record(Pong);
+                e.integer(a);
+                e.integer(b);
+                auto c = now();
+                e.integer(c);
+                stream.send_record(e);
+            } else if (h.kind == Actual) {
+                wire.add(*raw);
+                uint64_t frame, lo, hi, at;
+                d.integer(frame);
+                d.integer(lo);
+                d.integer(hi);
+                d.integer(at);
+                simulation::OwnerSensors s;
+                transfer(d, s);
+                d.finish();
+                auto lower = std::bit_cast<int64_t>(lo), upper = std::bit_cast<int64_t>(hi);
+                const auto t = now();
+                demand(lower <= upper && project(at, lower) <= t && t - project(at, lower) < 1000000000 &&
+                           s.source_ns > last_sensor && project(s.source_ns, lower) <= t && frame >= last_frame,
+                       "CARLA clock or sensor order");
+                last_sensor = s.source_ns;
+                const auto dep = s.drive.hv ? s.drive.hv->input_time_ns : 0;
+                project_sensors(s, lower);
+                if (frame != last_frame) {
+                    ++frames;
+                    audit << t << ',' << frame << ',' << last_sensor << ',' << s.source_ns << ',' << dep << ','
+                          << (s.drive.hv ? s.drive.hv->input_time_ns : 0) << ',' << lo << ',' << hi << '\n';
+                }
+                last_frame = frame;
+                latest = s;
+            } else if (h.kind == End) {
+                d.finish();
+                ended = true;
+                break;
+            } else
+                throw std::runtime_error("unexpected CARLA record");
+        }
+        if (latest && io.write_sensors(*latest))
+            latest.reset();
+        const auto t = now();
+        if (scope.session && !ended && t >= next) {
+            m7_native::SharedProof p;
+            for (unsigned i = 0; i < 8; ++i)
+                readers[i].read(roles[i], state[i]);
+            p.observed = now();
+            for (unsigned i = 0; i < 8; ++i)
+                if (state[i].serviced) {
+                    const auto &s = state[i];
+                    if (s.serviced <= p.observed && p.observed - s.serviced < 4000000 && !s.closed)
+                        p.service |= 1U << i;
+                    if (s.epoch == scope.application && s.allowed)
+                        p.credit_mask |= 1U << i;
+                    if (i < 7)
+                        latest_credit[i] = s.lease;
+                }
+            // A newly issued lease reaches seven endpoints at different times.
+            // Keep the last mutually accepted generation until all switch. The
+            // admission still checks the original expiry and each live gate.
+            bool same_lease = true;
+            std::optional<remote::RunLease> cohort;
+            for (const auto &packet : latest_credit) {
+                auto m = remote::decode_owner_message(packet.bytes, packet.size);
+                auto lease = m ? std::get_if<remote::RunLease>(&m->payload) : nullptr;
+                if (!lease || (cohort && (lease->sequence != cohort->sequence ||
+                                          lease->source_time_ns != cohort->source_time_ns ||
+                                          lease->expires_at_ns != cohort->expires_at_ns ||
+                                          !session::same_plan(cohort->plan, lease->plan)))) {
+                    same_lease = false;
+                    break;
+                }
+                cohort = *lease;
+            }
+            if (same_lease)
+                common_credit = latest_credit;
+            std::copy(common_credit.begin(), common_credit.end(), p.credit);
+            const auto &c = state[7];
+            p.enable = c.enable;
+            p.normal = c.armed;
+            for (unsigned i = 0; i < 8; ++i) {
+                p.release[i] = c.releases[i];
+                if (p.release[i].size)
+                    p.release_mask |= 1U << i;
+            }
+            for (unsigned i = 0; i < 3; ++i) {
+                p.actual[i] = c.actual[i];
+                p.normal = p.normal && c.normal[i] && p.actual[i].size;
+                const auto &leaf=state[i+2];
+                // During arming this is only a scheduling hint. A NormalPath
+                // Actual always selects its own P05 causal sequence.
+                const auto seq=c.armed && !c.normal[i]?leaf.latest_command:c.causal[i];
+                const auto &cmd=leaf.commands[seq%leaf.commands.size()];
+                if(cmd.sequence==seq)
+                    p.commands[i] = cmd.raw;
+            }
+            p.permission = state[4].permission;
+            OutputsArray out;
+            for (unsigned i = 0; i < 5; ++i)
+                if (auto v = io.read_output(i); v && v->source_ns)
+                    out[i] = *v;
+            auto e = record(Outputs);
+            motion(e, p);
+            transfer(e, out);
+            wire.add(e.bytes);
+            stream.send_record(e);
+            next = t + 500000;
+        }
+        watch.finish(job, cpu);
+        wake = watch.next_wake(now());
+        simulation::runtime_support::sleep_until(wake);
+    }
+    watch.write((folder / "plant-1.native").string());
+    wire.finish();
+    audit.close();
+    demand(bool(audit), "CARLA acquisition evidence");
+    std::ofstream(folder / "plant.json") << "{\"model\":\"HostCARLA\",\"sensor_frames\":" << frames
+                                         << ",\"pass\":" << (frames && ended ? "true" : "false") << "}\n";
+    return frames && ended ? 0 : 1;
+}
+} // namespace stratadrive::m12

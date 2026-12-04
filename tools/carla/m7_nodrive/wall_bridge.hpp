@@ -60,6 +60,22 @@ struct WallRuntimeBridge {
     std::uint64_t version=2,bytes=sizeof(WallRuntimeBridge),durable_frame=0;
     SharedLatest<WallApplied> applied;
 };
+// M12 dedicated remote ECU ABI. Offset bounds are NX monotonic minus Host
+// monotonic. They are immutable for the binding. Only calibrated_at is renewed.
+struct RemoteWallBridge {
+    WallRuntimeBridge local{};
+    std::int64_t lower=0,upper=0;
+    std::uint64_t calibrated_at=0;
+    bool valid(Time host) const {
+        const auto at=__atomic_load_n(&calibrated_at,__ATOMIC_ACQUIRE);
+        return at && at<=host && host-at<1000000000 && lower<=upper &&
+               lower>=-INT64_MAX/2 && upper<=INT64_MAX/2 && upper-lower<=4000000 &&
+               host<INT64_MAX/2 && (lower>=0 || host>Time(-lower));
+    }
+    Time earliest(Time host) const {return Time(std::int64_t(host)+lower);}
+    Time first_host(Time nx) const {return Time(std::int64_t(nx)-upper);}
+    Time width() const {return Time(upper-lower);}
+};
 inline bool bridge_identity(const WallBridge& b,std::uint64_t application,std::uint64_t initial,
     std::uint64_t actor,std::uint64_t model,std::uint64_t session,std::uint64_t generation,const std::string& run,std::uint64_t step=10000000) {
     return run.size()==36 && b.signal.magic==wall_signal_magic && b.signal.initial==initial &&

@@ -1,6 +1,8 @@
 # M12-2R 독립 실제 시간 차량 Runtime
 
-기준 커밋은 `accc3029`이다. Orin NX에서 Central, Front Zone, Rear Zone, 조향, 제동, 구동, BMS, Power를 각각 별도 PID로 실행했다. 이 여덟 역할이 정상 명령을 주고받은 시험의 물리는 NX의 SimpleVehicle이다. Host CARLA에서는 바퀴 원본을 NX로 보내고 50Hz 제어 계산 결과를 돌려받았다. CARLA에 정상 명령을 적용한 소유자는 기존 Host M7 시험기다. 이 두 시험 사이에 남은 권한 연결 때문에 M12-2R은 **OPEN**이다.
+2026-12-04 후속 시험에서 NX 정상 명령이 같은 CARLA 차량을 실제로 구동했다. 정속·정차까지의 10ms 주행은 FAIL이다. [후속 시험과 종료 판정](#후속-종단-시험--2026-12-04)
+
+아래 선행 시험의 기준 커밋은 `accc3029`이다. Orin NX에서 Central, Front Zone, Rear Zone, 조향, 제동, 구동, BMS, Power를 각각 별도 PID로 실행했다. 이 여덟 역할이 정상 명령을 주고받은 시험의 물리는 NX의 SimpleVehicle이다. Host CARLA에서는 바퀴 원본을 NX로 보내고 50Hz 제어 계산 결과를 돌려받았다. CARLA에 정상 명령을 적용한 소유자는 기존 Host M7 시험기다. 이 두 시험 사이에 남은 권한 연결 때문에 M12-2R은 **OPEN**이다.
 
 ## 실행 경계
 
@@ -149,3 +151,91 @@ Host의 Git 제외 실험 루트는 `build/m12-2r-host/`다. Orin NX의 분리 E
 보드 빌드 및 실행에 사용한 소스 13개의 SHA-256을 Host에서 만든 목록과 원격에서 대조했다. ARM64 `someip_front_adapter` SHA-256은 `34789e19402727a92c954c8fb3636ead049723a79e7c98cd19f2ce47aee849c6`이다.
 
 M12-2B 전체와 M12-2R 전체는 **OPEN**이다. 실시간 자율주행 수용은 **FAIL**이다. M12-3의 정식 성능 판정은 10ms Host 물리에서 NX가 발행한 정상 명령을 적용하고 주행·보호를 통과한 뒤 시작한다.
+
+## 후속 종단 시험 — 2026-12-04
+
+기준 커밋은 `164048f5cf5cb4be771a97c93050bd0ca7128d79`이다. 격리된 vCAN과 실제 vSomeIP를 사용하는 ARM64 ECU 여덟 개를 Host CARLA 차량 하나에 연결했다. 아래 실측은 Town03_Opt, Lincoln MKZ, 10ms 물리, 320 solver bin, 기존 30ms HV 기한, MAXN 동적 클록 조건이다.
+
+### 실행 경로와 권한
+
+- Host 실행 파일 `m12_remote_wall_plant`에는 ECU나 정상 명령 발생기가 없다. Host는 CARLA 적용 receipt와 solver work를 읽고 기존 actuator response와 전기 모델을 전진시킨다. e01–e12의 actuator 시간 증분은 1ms 이내였다. e13부터 독립 1ms 절대 격자에서 그 시각까지 수신한 출력만 선택한다. 10ms 에너지 구간도 1ms로 나누어 적분한다. EV writer와 durable 표시에는 기존 SQLite WAL worker를 사용한다.
+- NX의 PlantIO adapter가 Host의 조향각·압력·토크·바퀴·전력·배터리 취득 자료를 공급한다. 각 Leaf가 실제로 수용한 요청과 Central receiver가 선택한 Actual의 원래 CAN FD/P05 바이트를 모은다. 일치하는 세션의 release ACK 8개와 7개 endpoint에서 수용된 같은 run credit 세대, BMS 허가, Power coil을 추적한다. 외부 wrapper는 기존 owner codec으로 직렬화하며 CAN payload, source와 expiry는 그대로 전달한다.
+- Host와 NX는 매 물리 tick의 완료를 기다리는 RPC 없이 전이중 SSH UNIX stream을 서비스한다. 양방향 레코드에 run UUID, 차량, generation, session, application, 증가 sequence가 있다. NX sensor view는 최초 Host 취득과 dependency를 고정 offset 하한으로 투영한다. UE 수용은 8회의 왕복 교집합에 양끝 1ms 여유를 둔 시계 구간을 사용한다. 수신 완료 사실은 NX 시각 하한을 좁힐 수 있다. expiry 검사는 물리 종료 시각의 상한을 쓴다. 해당 bound를 재확인할 수 없는 상태가 1초 지속되면 수용을 닫는다.
+- 시험 target은 NX Central의 0.5m/s 직선 SpeedPI이다. 계산 입력은 DriveReceiver가 수용한 wheel과 허가이며 정상 부모 요청과 파생 입력 시각을 함께 전달한다. 시험 초기화에는 새 epoch 저장소의 application 1만 허용한다. R4 재가입에는 별도 구현과 시험이 필요하다.
+- 원본은 Host `/d/shin/StrataDrive/build/m12-2r-cont`, NX `/home/jetson/stratadrive/m12-2r-164048f5/results`에 있다. 각 회차 이름이 일치한다. Host의 `trial/trace.jsonl`, `trial/events.json`, `trial/native-clock.csv`, `trial/native-wire.bin`, `trial/native-ev.sqlite*`와 NX의 `carla-wire.bin`, `traffic.pcap`, Leaf의 `*.carla-input.csv`, `*.transport.csv`, `*.watch.csv`를 함께 사용한다. 관리자 전용 epoch와 incident 원본은 보드에 둔다.
+
+### 실패 추적
+
+| 회차 | 확인한 현상과 변경 |
+|---|---|
+| e01 | 전용 NX socket 권한으로 SSH forwarding 실패. 새 socket만 fixture 소유자와 0600으로 설정했다. |
+| e02–e04 | e02에서 ACK 255 이후 proof 조립 시각과 역할 서비스 시각의 역전, e03에서 run credit 세대 교체 중 불일치를 추적했다. e04에서 원본 세 Actual을 첫 수용했다. bootstrap에서 보유한 이전 물리 바퀴를 EV dependency에 포함해 첫 nonempty 구간의 전력 dependency 역전을 수정했다. |
+| e05 | 50개 물리 구간 중 45개가 세 Actual을 수용했다. 정상 구동 0개, WAL 50개 대조. |
+| e06 | 81개 중 76개에서 세 Actual을 수용했다. ACK 255, Central 정상 arm과 속도 요청, NX Plant FIFO19와 독립 FIFO20 monitor를 확인했다. 첫 정상 명령의 prospective 검사에서 멈췄다. |
+| e07 | INIT 중 Host 격자 위상을 한 번에 이동시켜 reset evidence가 만료될 수 있는 구간을 확인했다. e08부터 전체 release 이후에만 다음 격자를 회당 최대 0.5ms 조정한다. |
+| e08 | 80개 중 75개에서 세 Actual을 수용했다. 마지막 frame 622에서 정상 grant span이 부족했고 이어서 wheel 검사와 Drive 보호가 발생했다. Drive가 보유한 HV는 399.979V, inverter ready였고 acquisition age는 17.339ms, dependency age는 **30.050ms**였다. 완료된 물리 구간에서 전체 4ms window를 가진 owner·monitor 기회에는 위반이 없었다. |
+| e09–e10 | 5ms actuator Leaf 서비스 시험에서 e09는 INIT에 실패했다. e10에서는 Initialize 송신과 enable 사이의 정확한 20ms 계약을 participant가 검사해 요청을 거부했다. phase 정렬을 실제 Prepare 종료 전으로 옮겨, 송신 이후 20ms를 복원했다. |
+| e11–e12 | e11에서 8개 ACK와 82개 물리 구간을 회복했다. e12에서 Central의 최초 INIT가 거부됐다. 증거 수집의 `port.feedback()` 호출 자체가 수신기 시계를 갱신하므로 e14부터 실제 run gate가 열려야 호출한다. |
+| e13 | 정확한 Host 1ms 격자와 정상 grant를 확인했다. 바퀴를 Central이 받았을 때 이미 8ms 이상 지난 구간에서 7ms 후보 선택 조건이 최초 요청을 막았다. 원래 30ms 이내에서 더 최신 바퀴를 기다리도록 10ms 후보 조건으로 조정했다. |
+| e14–e15 | e14는 85개 물리 구간, nonempty 80개, 수신된 정상 후보 32개였다. 독립 계산에서 10ms 물리와 2ms staging을 충족한 첫 후보가 생겼으나 직전 tick에서 이미 INIT를 선택했다. e15는 grant 수신만으로 INIT tick을 잠시 미뤄 다음 실제 바퀴도 늦어졌다. 88개 물리 구간, 정상 0개였다. |
+| e16 | 세 Leaf가 실제로 명령을 수용한 경우에만 첫 정상 Actual 도착을 최대 2.5ms 기다렸다. **115개 중 정상 적용 31개**, P05 Actual 수용 110개, 만료 적용 0개였다. 전진 속도 0.02103m/s, 구동 토크 147.8Nm, 정상 구간 수평 이동거리 1.27mm를 측정했다. 마지막에는 command span 부족 뒤 HV dependency가 30.086ms가 되어 보호됐다. |
+| e17–e18 | 2ms actuator Leaf body 회차의 정상 구간 3개, 0.5ms staging 여유 회차의 정상 구간 2개였다. 두 회차 모두 정상 구간 최대 토크는 0Nm였다. 기본값은 e16의 5ms actuator Leaf, 2ms staging 여유다. Power 10ms, BMS 20ms, Host 10ms 물리는 유지했다. |
+| e19–e20 | SpeedPI의 두 번째 이후 50Hz release를 allocation 준비 대기와 분리했다. e20에서 Host가 보낸 원래 조향각·압력·토크·바퀴를 NX P05 표본과 시각·값으로 모두 매칭한 구간은 82개였다. 그 구간의 EV dependency에는 실제 Host 원본 시각을 사용한다. 원본을 증명하지 못하면 종전 보수적 하한을 쓴다. e20에서는 HV dependency가 24.925ms였고 Central이 이전 명령의 support 만료로 먼저 보호됐다. |
+| e21 | 91개 중 정상 5개, 원본 시각 복원 86개, 정상 구간 최대 토크 0Nm였다. Drive HV dependency age는 30.038ms였다. |
+| e22–e23 | e22는 launcher 변수 초기화 오류로 NX 실행 전 종료됐다. Host가 멈춘 뒤 모듈 복원을 확인했다. e23에서 Central의 관리 위상을 enable +7.5ms, allocation을 +7ms로 옮겼다. 물리 85개, Actual 80개, 정상 0개였다. 296개 정상 후보 중 수신 시점에 다음 물리까지 원래 권한이 남은 후보는 없었고 Drive HV dependency age는 30.106ms였다. |
+| e24–e25 | 관리 위상 +4ms, allocation +3ms를 복원했다. Host 수신은 다음 0.5ms 서비스 시각 또는 NX 패킷 도착 중 먼저 일어난 때에 깨어난다. 89개 중 정상 2개, 91개 중 정상 4개였고 두 회차 모두 구동 토크는 0Nm였다. Drive 최초 fault는 upstream protection이었고 당시 HV dependency age는 각각 28.397ms와 24.732ms였다. |
+| e26 | Host·NX 소스 대조와 ARM64 재빌드 후 88개 중 정상 4개, 세 Actual 수용 및 원본 시각 복원 83개, 만료 적용 0개였다. 정상 구간 토크는 0Nm였다. Drive에서 upstream protection을 기록한 시점의 HV dependency age는 25.008ms였다. 완료 구간의 owner·monitor 기회 7,532건에서 4ms 위반은 0건이었다. |
+
+이전 Host 단독 `extended10/trial`의 81개 구간에서도 정상 적용은 0개였다. 해당 원본에서 첫 대기는 `native_command_interval_or_causal`, 다음은 `native_wheel_interval`이다. Drive의 마지막 held HV age는 30.927ms로, 취득 이후 20.919ms와 취득 당시의 선행 dependency 10.008ms를 합한 값이다. 앞선 `grid10`의 30.929ms와 각각 별도 회차로 보존한다. NX e08에서는 최초 정상 grant 기한, 물리 정체, held HV 만료 순서를 확인했다.
+
+e16의 마지막 frame 532에서 원본 HV는 399.939V였고 inverter ready였다. NX Power의 마지막 정상 release에서 취득 age는 8.664ms, dependency age는 20.484ms였다. BMS에서는 각각 8.741ms와 20.561ms였다. Drive의 다음 두 release에서 dependency age는 20.488ms, 25.531ms였고 첫 fault를 기록한 시점에는 30.086ms였다. 원래 취득 이후의 18.267ms와 취득 시 이미 있던 dependency 11.819ms의 합이다. 단계별로 `nx/carla-sensors.csv`, 각 Leaf의 `*.carla-input.csv`, `rear-1-drive.carla-drive-fault.json`에서 다시 계산할 수 있다.
+
+### 종료 판정
+
+| 항목 | 판정 | 후속 시험에서 확인한 범위 |
+|---|---|---|
+| R2 실제 비동기 Actuation/Actual | PASS | e16에서 동일 차량의 정상 구간 31개, 정상 구동 토크 147.8Nm, 물리 바퀴의 DriveReceiver 회신을 확인했다. 전 구간 115개의 solver·EV 정산이 일치했다. |
+| R3 AI 없는 기본 10ms 주행 | FAIL | 실제 전진은 0.02103m/s, 직선 목표는 0.5m/s다. 정속, 감속·정차, 곡선, 정차 인계·HV-off·Complete에 도달하지 못했다. 해당 단계의 추종 오차와 제동 응답은 미측정이다. |
+| R4 주행 중 고장·Host 독립 보호 | BLOCKED | 정상 주행이 중단됐다. 새 경로는 정상 권한을 닫는다. 링크가 끊긴 뒤에도 Host 독립 기계 제동으로 물리를 계속 전진시키는 연결과 전체 링크·프로세스·버스 고장별 정차 측정이 남았다. |
+| R4 분산 세션 재가입 | OPEN | 통합 fixture는 현재 새 epoch 저장소의 첫 세션만 수용한다. Zone 재시작 후 SourceProtection과 Central 재시작 후 수신 queue overflow의 종단 해결 및 재승인 실증이 남았다. |
+| R5 통합 GPU 부하, R6 지속 실행 | BLOCKED | R3 선행 조건 미충족. 이번 통합에서 M960 shadow, GUI 비교, 30초·5분·30분 지속 시험은 수행하지 않았다. |
+| R7 기존 기능·안전 회귀 | OPEN | native 112/112, 별도 관리 위상·admission 관련 21/21, M4 15/16. 알려진 `TransportTraceCorrelatesOriginalAuthorityWithoutChangingPhysicalResponse` 실패가 남았다. |
+| M12-3 정식 성능 수용 | BLOCKED | 같은 차량에서 R3 정상 주행과 R4 보호를 통과해야 한다. |
+
+e16에서 10ms 물리 tick 간격 p95는 10.523ms, 최대는 11.313ms였고 114개 간격 중 60개가 10ms를 넘었다. 격자 skip은 0개였다. apply에서 acquisition 종료까지 p95는 0.858ms였다. 진행 구간의 simulation/wall 비율은 1.0015×였다. 그 구간 안에서 완전한 4ms 관측 창을 가진 ECU 8개·Plant의 owner와 독립 monitor 기회 9,974건의 deadline 위반은 0건이었다. 정상 구간에서 측정한 3축 속력 최대 0.03670m/s에는 수직 움직임이 포함된다.
+
+원본 wire 변조, 네 시각의 순서 역전, coil 변조를 감사기가 모두 거부했다. Reference 원장의 복구·ACK 재시도 시험과 Python wire 4건을 통과했다. 기존 F01·F04 각 seed 11·29의 봉인 원본을 다시 감사해 7,200개 물리·EV 구간을 확인했다. 이번 후속 작업에서 네 Reference 주행을 새로 실행하지 않았다. SQLite WAL은 중단·중복·잠금의 보존 범위를 재시험했다. RAM에만 남은 마지막 receipt의 복구는 OPEN이다.
+
+M12-2R 전체는 OPEN이다. e16의 구동 토크와 이동을 마지막 빌드에서 반복해 내지는 못했다. e26의 다음 분석 지점은 마지막 수용 frame 515 전후다. 세 Leaf가 수용한 command와 그 부모의 기한, CAN Actual이 Central에 들어온 시각, 그 바이트가 Host에 도달한 시각을 `central-1.transport.csv`, `*.carla-input.csv`, `trial/native-wire.bin`에서 맞춰 다음 10ms 물리 종료 시각까지의 여유를 구한다. HV 최초 fault와 upstream 보호는 회차별로 분리해 확인할 수 있다.
+
+### 실행 식별과 원본
+
+| 파일 또는 확인 항목 | SHA-256 |
+|---|---|
+| e16 독립 재감사 `e16/final-audit.json` | `6f4441492f86d5cfa197de9dfa0948c98df98a1694b80f12c75d243172eb8d8b` |
+| e26 독립 감사 `e26/integrated-audit.json` | `ed9b796699de63239cc521de728d7a8fd8b6afdbfcb113264c34292287ba749b` |
+| e26 Host `m12_remote_wall_plant` | `570a22962fbfe880cf2f230516a87ac4ee91dd700009379146cd2ecb433fe2a9` |
+| e26 NX ARM64 `someip_front_adapter` | `84ae29087e7b3712c9ae933c4718bbf253e31fd59f9e86f962704336e27cda7c` |
+| Host·NX 빌드 의존 소스와 실행 스크립트 248개 목록 | `2389c4890ace0a2155e13c7ece181d75bca074fef10cabce4d80180021aef90e` |
+| e26 시험 UE 모듈 | `4cce485709ad6ad4bb6b5a098389805c44e6208e897b53843e4859385868d51a` |
+| 종료 후 복원한 기존 UE 모듈 | `099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134` |
+
+`assets-final.json`에서 D-FINE-M960, GRU 4202와 4204 decoder, 차량·경로 설정의 잠긴 SHA-256을 다시 확인했다. `nx-power-final.log`에 MAXN, `nx-dynamic-final.log`에 CPU schedutil과 GPU 클록 범위를 기록했다. `ctest-final112.log`, `ctest-phase.log`, `ctest-final-m4.log`, `archive-*.json`, `wal-recovery.json`이 회귀 기록이다. e22는 NX가 시작되기 전에 끝나 Host에만 기록이 있다.
+
+### 재현
+
+위의 기존 NX CMake 환경으로 `someip_front_adapter`를 빌드하고 Host의 `STRATADRIVE_M7_HOST_HARNESS=ON`, `STRATADRIVE_M12_WALL_RUNTIME=ON` 빌드에서 `m12_remote_wall_plant`를 선택한다. 새 NX 프로젝트의 `src`가 checkout, `build`가 ARM64 빌드이고 기존 M12-2 dependency prefix가 이웃 디렉터리에 있어야 한다. 전용 CARLA 모듈을 같은 소스에서 빌드한다. 전용 서버가 종료된 상태에서 모듈을 설치하고 시험 뒤 원래 모듈을 복원한다.
+
+```bash
+source build/m12-2-host/local.env
+cmake --build "$HOST_BUILD" --parallel 3 --target m12_remote_wall_plant
+export M12_REMOTE_PLANT="$HOST_BUILD/tests/integration/carla/m7_1g/m12_remote_wall_plant"
+module=(python3 tools/carla/m7_nodrive/build_endurance.py --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" --output "$NEW_MODULE")
+"${module[@]}"
+"${module[@]}" --install
+trap '"${module[@]}" --restore' EXIT
+bash deploy/m12_2r/run_integrated.sh orin stratadrive/m12-2r-164048f5 "$NEW_HOST_OUTPUT" "$NEW_NX_LABEL"
+python3 deploy/m12_2r/audit_integrated.py "$NEW_HOST_OUTPUT"
+```
+
+`audit_integrated.py`는 양쪽 기록을 바이트 단위로 대조하고 CARLA 원래 receipt, ACK·credit, P05 CRC, 실제 바퀴 계보, Power coil, solver·WAL을 확인한다. 정상 구간이 0이어도 물리 prefix의 일치 여부는 판정할 수 있다. active ratio는 첫 적용에서 마지막 취득까지의 구간 측정이다. `exits.json`에는 차량·NX 실행의 종료 코드를, 두 감사 JSON에는 완료된 물리와 원장 대조 결과를 각각 기록한다.

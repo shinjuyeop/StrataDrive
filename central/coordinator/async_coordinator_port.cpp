@@ -10,6 +10,17 @@ const can::BmsPhysicalRanges kRanges{{0,1000},{-3000,3000},{-50,150},100000};
 AsyncCoordinatorPort::AsyncCoordinatorPort(transport::Clock& clock,transport::RunGate& gate,transport::ZoneLink& front,transport::ZoneLink& rear,CommandRenewal renewal)
     :renewal_(renewal),clock_(clock),gate_(gate),links_{&front,&rear},status_({can::BmsFrameKind::PowerStatus,kRanges}),
     limits_({can::BmsFrameKind::PowerLimits,kRanges}),permission_({can::BmsFrameKind::DrivePermission,kRanges}) {}
+bool AsyncCoordinatorPort::remote_inputs_ready(std::uint64_t due,std::uint64_t now) {
+    if(!remote_wheel_headroom_)return true;
+    const auto drive=drive_.current_sample(now);
+    const auto permission=current_permission();
+    if(!drive || !drive->wheel_speed || !permission || permission->message.source_time_ns<due ||
+       !can::bms_permission_allows_normal(*permission))return false;
+    // Leave time for Zone/CAN delivery, the actuator body, receiver return
+    // and the complete upcoming 10 ms physical interval.
+    const auto t=drive->wheel_speed->source_time_ns;
+    return t<=now && now-t<=10000000;
+}
 bool AsyncCoordinatorPort::enable_wheel_renewal_wait() noexcept {
     if(session_.epoch || renewal_!=CommandRenewal::Host10ms)return false;
     wait_for_wheel_renewal_=true;
@@ -157,6 +168,12 @@ bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,s
         (!received || !can::bms_permission_allows_normal(*received) || received->message.epoch!=out.drive_permission.epoch ||
          received->message.sequence!=out.drive_permission.sequence ||
          received->message.source_time_ns!=out.drive_permission.source_time_ns)?4:0;
+    // Wait for a fresher wheel while the current command still covers the
+    // dispatch window. A new request can extend an older root even on the
+    // same wheel. The allocator derives its expiry from all original inputs.
+    if(reason==0 && normal && remote_wheel_headroom_ &&
+       (!command_expiry_ns_ || (command_expiry_ns_>now && command_expiry_ns_-now>5000000)) &&
+       !remote_inputs_ready(due_release,now))reason=5;
     constexpr std::uint64_t dispatch_reserve_ns=2000000;
     constexpr auto wheel_lifetime=feedback::FeedbackTiming{}.actual_source_age_ns+1;
     if(reason==0 && normal && wait_for_wheel_renewal_ && command_expiry_ns_>now &&

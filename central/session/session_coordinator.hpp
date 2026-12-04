@@ -24,7 +24,8 @@ enum class AckResult { Accepted, Unchanged, Rejected, Latched };
 class SessionCoordinator {
 public:
     explicit SessionCoordinator(CoordinatorPort& port):port_(port) {}
-    bool begin(std::uint32_t granted_epoch,std::uint64_t now_ns);
+    bool begin(std::uint32_t granted_epoch,std::uint64_t now_ns,
+               std::optional<std::uint64_t> init_phase_10ms=std::nullopt);
     AckResult receive(const Ack& ack,std::uint64_t now_ns);
     void poll(std::uint64_t now_ns);
     void cancel(std::uint64_t now_ns);
@@ -43,6 +44,7 @@ private:
     bool broadcast(Phase phase);
     void fail(Fault fault);
     void next_phase();
+    std::optional<std::uint64_t> init_phase_10ms_, prepare_release_;
     CoordinatorPort& port_;
     Plan plan_{};
     State state_{State::Quiet}; Fault fault_{Fault::None};

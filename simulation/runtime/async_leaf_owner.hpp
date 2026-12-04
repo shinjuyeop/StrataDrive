@@ -34,11 +34,15 @@ struct OwnerActuation {
 };
 using BmsGateChannel=runtime::LatestSnapshot<std::optional<power::BmsSafetyGate>>;
 enum class DriveSensorIngress { ControlTick, BeforeIo };
+enum class MotionRelease { Nominal10ms, Wall5ms, Wall2ms };
 struct LeafOwnerConfig {
     DriveSensorIngress drive_sensor_ingress{DriveSensorIngress::ControlTick};
     std::optional<std::uint64_t> hv_dependency_age_ns;
     std::size_t input_event_capacity{12000}; // finite harness budget, allocated before launch
     bool power_rejoin_open_command{false};
+    // Host/NX CARLA transport study. The canonical actuator controllers allow
+    // 1 ms service. Only the remote fixture opts into faster feedback.
+    MotionRelease motion_release{MotionRelease::Nominal10ms};
 };
 // Fixed owner-local startup observations; original times, no clock/authority changes.
 struct LeafStartupObservation {

@@ -1,0 +1,390 @@
+"""Compare original ARM64 Plant records to Host physics, solver work and settlement."""
+import argparse
+import binascii
+import csv
+import json
+import math
+from pathlib import Path
+import struct
+import sys
+
+from audit_wall import audit, require
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/integration/carla"))
+from audit_m7_1q_native import frame, wire
+
+DOMAIN = 0x53444D4F4E4F
+HEADER = struct.Struct(">7Q36Q")
+
+
+def records(path, binding):
+    last = {}
+    with path.open("rb") as stream:
+        while head := stream.read(16):
+            require(len(head) == 16, "truncated capture time or size")
+            stamp, size = struct.unpack("=QQ", head)
+            require(HEADER.size <= size <= 16384, "Plant record size")
+            raw = stream.read(size)
+            require(len(raw) == size, "truncated Plant record")
+            magic, kind, seq, session, actor, generation, epoch, *uuid = HEADER.unpack_from(raw)
+            require(magic == 0x4D313257414C4C01 and kind in (3, 4) and
+                    (session, actor, generation, epoch) == (int(binding["session"]), int(binding["actor"]),
+                    int(binding["physics"]["generation"]), int(binding["application"])) and
+                    bytes(uuid).decode("ascii") == binding["run"], "Plant session scope")
+            require(seq > last.get(kind, 0), "Plant sequence regression")
+            last[kind] = seq
+            yield (kind, seq), stamp, raw
+
+
+def proof_bytes(raw):
+    offset = HEADER.size
+    observed, enable, normal, service, credit, release = struct.unpack_from(">6Q", raw, offset)
+    offset += 48
+    packets = []
+    for _ in range(22):
+        size, = struct.unpack_from(">Q", raw, offset)
+        offset += 8
+        require(size <= 512 and offset + size <= len(raw), "owner proof size")
+        packets.append(raw[offset:offset + size].hex() or None)
+        offset += size
+    return observed, (enable, normal, service, credit, release), packets, offset
+
+
+def sent_observations(raw):
+    frame_no, low, _, _ = struct.unpack_from(">QqqQ", raw, HEADER.size)
+    offset = HEADER.size + 40  # includes original Plant service timestamp
+    samples = []
+    for _ in range(3):
+        present, = struct.unpack_from(">Q", raw, offset)
+        require(present in (0, 1), "sensor optional")
+        if present:
+            epoch, _, source, measured = struct.unpack_from(">QQQd", raw, offset+8)
+            require(epoch == 7, "Host actuator model epoch")
+            samples.append((source, measured))
+        else:
+            samples.append(None)
+        offset += 8 + 32*present
+    present, value, epoch, sequence, source, dependency = struct.unpack_from(">Qd4Q", raw, offset)
+    require(present == 1 and epoch == 7 and sequence == frame_no and source == dependency,
+            "outbound physical wheel identity")
+    samples.append((source, value))
+    offset += 48
+    hv_present, = struct.unpack_from(">Q", raw, offset)
+    hv = None
+    if hv_present:
+        _, _, _, epoch, _, acquired, oldest = struct.unpack_from(">d6Q", raw, offset+8)
+        require(epoch == 7 and oldest <= acquired, "HV original identity")
+        hv = acquired, oldest
+    return frame_no, samples, hv
+
+
+def coil_output(raw, offset):
+    words = iter(n for (n,) in struct.iter_unpack(">Q", raw[offset:]))
+    coil = None
+    for role in range(5):
+        if not next(words):
+            continue
+        epoch, source = next(words), next(words)
+        for actuator in range(4):
+            present = next(words)
+            require(present in (0, 1), "actuator optional")
+            if not present:
+                continue
+            if actuator in (0, 1):
+                for _ in range(3):
+                    next(words)
+            elif actuator == 2:
+                next(words)
+                next(words)
+                if next(words):
+                    next(words)
+                    next(words)
+                next(words)
+            else:
+                bits = [next(words) for _ in range(4)]
+                require(role == 4 and all(b in (0, 1) for b in bits), "NX Power coil output")
+                coil = epoch, source, sum(b << i for i, b in enumerate(bits))
+    require(next(words, None) is None, "unconsumed NX output")
+    return coil
+
+
+def nx_wire(data, source, target, tag):
+    return wire(data, source, target, tag, DOMAIN)
+
+
+def admitted(proof, original, stamp, end, epoch, wheel_history):
+    enable, normal, service, credit, release = original
+    require(service == 255 and credit == 255 and release == 255, "live eight-role selection")
+    plan = None
+    for role, packet in enumerate(proof["release"]):
+        r = nx_wire(packet, role, 7, 1)
+        who, phase = r.get("II")
+        candidate = r.get("IQQQQ")
+        ack, accepted = r.get("QB")
+        require((who, phase, accepted) == (role, 2, 1) and candidate[0] == epoch and
+                candidate[2] == candidate[1] + 2_000_000_000 and candidate[3] == enable and
+                candidate[4] == enable + 20_000_000 and enable <= ack < candidate[4] and
+                ack <= stamp and candidate[4] <= candidate[2] and plan in (None, candidate), "Release ACK")
+        plan = candidate
+    cohort = None
+    for role, packet in enumerate(proof["credit"]):
+        r = nx_wire(packet, 7, role, 2)
+        require(r.get("IQQQQ") == plan, "credit plan")
+        current = r.get("IQQ")
+        require(current[1] <= stamp and current[2] == current[1] + 60_000_000 and
+                current[2] > end and cohort in (None, current), "credit span")
+        cohort = current
+    actuals = []
+    for role, packet in enumerate(proof["actual"]):
+        r = nx_wire(packet, int(role == 2), 7, 9)
+        a = frame(r, role, True)
+        require(a["epoch"] == epoch and enable <= a["source"] <= stamp and
+                end - a["source"] <= 30_000_000, "P05 Actual span")
+        actuals.append(a)
+    drive = actuals[2]
+    require(drive["wheel_source"] in wheel_history and end - drive["wheel_source"] <= 30_000_000 and
+            abs(wheel_history[drive["wheel_source"]] - drive["wheel"]) <= .005000001, "physical wheel lineage")
+    if normal:
+        require(enable <= drive["capability_source"] <= stamp and
+                0 < drive["oldest"] <= drive["capability_source"] and
+                end - drive["capability_source"] <= 30_000_000 and end - drive["oldest"] <= 70_000_000,
+                "Drive capability interval")
+        q = nx_wire(proof["permission"], 1, 4, 5)
+        ep, _, _, _, op = q.get("IQQQI")
+        require((ep, op, q.get("B")) == (epoch, 0, 3), "grant route")
+        can_id, fd, flags, length = q.get("IBBB")
+        require((can_id, fd, length) == (0x194, 1, 64) and flags in (0, 4), "grant CAN FD envelope")
+        p = q.take(64)
+        require(binascii.crc_hqx(p[:29] + p[31:] + struct.pack("<H", 0x1204), 0xffff) ==
+                int.from_bytes(p[29:31], "little") and p[:4] == b'\x01\x00\x01\x01', "AllowNormal P05")
+        grant_epoch, source, causal = struct.unpack_from("<IQI", p, 8)
+        power, oldest, expiry = struct.unpack_from("<QQQ", p, 36)
+        require(q.get("BB") == (0, 1), "grant parent missing")
+        ep, seq, parent, parent_end = q.get("IIQQ")
+        require(ep == grant_epoch == epoch and seq == causal and parent <= source <= stamp and
+                oldest <= power <= source and end < min(expiry, parent_end) and end - source <= 50_000_000 and
+                end - parent <= 50_000_000 and end - oldest <= 70_000_000, "grant interval")
+        for role, a in enumerate(actuals):
+            r = nx_wire(proof["commands"][role], int(role == 2), role + 2, 5)
+            ep, _, _, _, op = r.get("IQQQI")
+            command = frame(r, role, False)
+            require(ep == epoch and op == 0 and r.get("B") == 1, "command context")
+            pe, seq, parent, deadline, *_ = r.get("IIQQdddB")
+            oldest, expiry = r.get("QQ")
+            require(a["state"] in (1, 2) and a["origin"] == 1 and a["causal"] == command["seq"] and
+                    command["causal"] == seq and pe == command["epoch"] == epoch and
+                    oldest <= parent <= command["source"] <= a["source"] and
+                    end < expiry <= min(deadline, parent + 30_000_001, command["source"] + 30_000_001,
+                                          oldest + 70_000_001), "command parent, P05 or expiry")
+    else:
+        require(all(a["origin"] == 0 and a["state"] == 0 for a in actuals) and drive["value"] == 0,
+                "non-driving INIT Actual")
+    return [a["value"] for a in actuals]
+
+
+def deadlines(folder, first, last):
+    result = {}
+    for path in sorted(folder.glob("*.watch.csv")):
+        counts = {}
+        with path.open() as stream:
+            for row in csv.DictReader(stream):
+                role, release, deadline, start, end = map(int, (row[k] for k in
+                    ("owner", "release", "deadline", "start", "end")))
+                if release < first or deadline > last:
+                    continue
+                require(deadline - release == 4_000_000, "watch deadline changed")
+                counts.setdefault(role, [0, 0])
+                counts[role][0] += 1
+                counts[role][1] += not (release <= start <= end <= deadline)
+        result[path.name] = counts
+    return result
+
+
+def drive_fault(folder):
+    path = folder / "rear-1-drive.carla-drive-fault.json"
+    if not path.is_file():
+        return None
+    fault = json.loads(path.read_text())
+    if not fault or not fault["held_hv"]:
+        return fault
+    hv = fault["held_hv"]
+    return dict(code=fault["fault"], observed_ns=fault["observed_ns"], held_hv=hv,
+                source_age_ms=(fault["observed_ns"]-hv["source_ns"])/1e6,
+                dependency_age_ms=(fault["observed_ns"]-hv["dependency_ns"])/1e6)
+
+
+def evaluate(run):
+    trial = run / "trial"
+    journal = audit(trial)
+    report = json.loads((trial / "result.json").read_text())
+    binding = report["binding"]
+    host = {}
+    received_at = {}
+    for key, t, raw in records(trial / "native-wire.bin", binding):
+        host[key] = raw
+        received_at[key] = t
+    nx = {key: raw for key, _, raw in records(run / "nx/carla-wire.bin", binding)}
+    # On peer shutdown there may be an in-flight tail. A received record always
+    # needs a matching original; an unreceived output cannot justify a tick.
+    for (kind, seq), raw in host.items():
+        if kind == 4:
+            require(nx.get((kind, seq)) == raw, "returned ARM64 output differs")
+    for (kind, seq), raw in nx.items():
+        if kind == 3:
+            require(host.get((kind, seq)) == raw, "received Host sensor differs")
+    wire_wheels = {}
+    observations = [{} for _ in range(4)]
+    hv_sources = {}
+    provenance_path = trial / "native-ev-sources.csv"
+    provenance = {}
+    if provenance_path.is_file():
+        with provenance_path.open() as stream:
+            for row in csv.DictReader(stream):
+                ident = int(row["frame"])
+                require(ident not in provenance, "duplicate EV provenance")
+                provenance[ident] = {k: int(v) for k,v in row.items()}
+    by_observed = {}
+    normal_records = []
+    coils = {}
+    bounds = set()
+    for (kind, seq), raw in host.items():
+        if kind == 4:
+            observed, flags, packets, offset = proof_bytes(raw)
+            coil = coil_output(raw, offset)
+            if coil:
+                epoch, source, bits = coil
+                require(coils.setdefault((epoch, source), (bits, received_at[kind, seq]))[0] == bits,
+                        "mutated NX Power output")
+            require(observed not in by_observed, "repeated proof assembly")
+            by_observed[observed] = flags, packets
+            if flags[1]:
+                normal_records.append((received_at[kind, seq], observed, flags, packets))
+        else:
+            _, low, high, _ = struct.unpack_from(">QqqQ", raw, HEADER.size)
+            bounds.add((low, high))
+            frame_no, values, hv = sent_observations(raw)
+            for role, sample in enumerate(values):
+                if sample:
+                    source, value = sample
+                    first = observations[role].setdefault(source, (value, received_at[kind, seq]))
+                    require(first[0] == value, "held physical source changed value")
+            source, value = values[3]
+            if hv:
+                require(hv_sources.setdefault(hv[0], hv[1]) == hv[1], "held HV dependency changed")
+            require(wire_wheels.setdefault(frame_no, (source, value)) == (source, value), "mutated held Host wheel")
+    require(len(bounds) == 1, "immutable projection")
+    low, high = bounds.pop()
+    with (trial / "native-clock.csv").open() as stream:
+        clocks = [tuple(map(int, row.values())) for row in csv.DictReader(stream)]
+    require(len(clocks) >= 8 and all(a <= d and b <= c and c-b <= d-a for a,b,c,d in clocks),
+            "invalid four-stamp clock evidence")
+    require(low == max(c-d for a,b,c,d in clocks[:8])-1_000_000 and
+            high == min(b-a for a,b,c,d in clocks[:8])+1_000_000, "clock bounds differ from ping capture")
+    wheel_history = {}
+    hardware = run / "nx"
+    pids = {json.loads((hardware / (name + ".runtime.json")).read_text())["pid"] for name in ("central", "front", "rear")}
+    for role in ("front-1-steering", "front-1-brake", "rear-1-drive", "rear-1-bms", "rear-1-power"):
+        pids.add(json.loads((hardware / (role + ".pid.json")).read_text())["pid"])
+    require(len(pids) == 8, "eight unique ECU processes")
+    normal = nonempty = 0
+    first_apply = None
+    previous_wheel = matched_sources = 0
+    peak_torque = peak_speed = peak_forward = 0.0
+    normal_displacement = 0.0
+    last = None
+    for line in (trial / "trace.jsonl").read_text().splitlines():
+        item = json.loads(line)
+        receipt = item["receipt"]
+        state = receipt["original_actual"]["native"]
+        out = receipt["original_actual"]["admitted_actual"]
+        observed = int(state["observed_ns"])
+        flags, packets = by_observed[observed]
+        require(flags == tuple(int(state[k]) for k in ("enable_ns", "normal", "service_mask", "credit_mask", "release_mask")) and
+                packets == [*state["actual"], *state["commands"], *state["release"], *state["credit"], state["permission"]],
+                "physics proof differs from ARM64 bytes")
+        stamp = int(receipt["wall_applied_ns"])
+        if first_apply is None:
+            first_apply = stamp
+        if "nx_apply_earliest_ns" in receipt:
+            require((int(receipt["nx_apply_earliest_ns"]), int(receipt["nx_apply_latest_ns"])) ==
+                    (stamp + low, stamp + high), "physics clock bounds")
+        coil_source = int(receipt["coil_source_ns"])
+        if coil_source:
+            coil = coils.get((int(binding["application"]), coil_source + high))
+            require(coil and coil[0] == int(receipt["coil_bits"]) and coil[1] <= stamp, "original NX coil selection")
+        if provenance_path.is_file():
+            row = provenance.pop(int(receipt["frame"]))
+            original = row["matched_original"]
+            admitted_lower = int(out["oldest_actuator_ns"]) or stamp
+            require((row["admitted_lower"], row["coil"], row["begin_wheel"]) ==
+                    (admitted_lower, coil_source, previous_wheel), "solver sensor or coil source")
+            if original:
+                actuators = [frame(nx_wire(p, int(i==2), 7, 9), i, True) for i,p in enumerate(state["actual"])]
+                values = [(a["source"]-low, a["value"]) for a in actuators]
+                values.append((actuators[2]["wheel_source"]-low, actuators[2]["wheel"]))
+                require(original == min(t for t,_ in values) == admitted_lower+high-low,
+                        "round-trip source recovery")
+                for role, (t, value) in enumerate(values):
+                    measured, sent = observations[role][t]
+                    require(sent <= stamp and abs(measured-value) <= (.0001,1000,.1,.01)[role]*.50000001,
+                            "original Host measurement does not match NX P05")
+                matched_sources += 1
+            effective = min(x for x in (original or admitted_lower, previous_wheel, coil_source or stamp) if x)
+            current_wheel = int(receipt["physics_acquisition_begin_ns"])
+            require(effective == row["ev_dependency"] and (int(receipt["frame"]) not in wire_wheels or
+                    hv_sources.get(current_wheel) == effective),
+                    "EV settlement to outbound HV lineage")
+            previous_wheel = current_wheel
+        require(observed <= stamp + high and stamp + high - observed <= 4_000_000, "proof worst-case age")
+        if not out["empty_init"]:
+            values = admitted(state, flags, max(stamp + low, observed), max(stamp + 10_000_000,
+                       int(receipt["physics_acquisition_end_ns"])) + high, int(binding["application"]), wheel_history)
+            require(all(math.isclose(v, out[k], rel_tol=0, abs_tol=1e-10)
+                        for v, k in zip(values, ("angle_rad", "pressure_pa", "torque_nm"))), "P05 actuator value")
+            nonempty += 1
+            normal += bool(state["normal"])
+        else:
+            require(not state["normal"] and not any(state["actual"]) and not out["torque_nm"], "bootstrap effort")
+        if state["normal"]:
+            peak_torque = max(peak_torque, abs(out["torque_nm"]))
+            peak_forward = max(peak_forward, abs(receipt["physics"]["body_forward_velocity_m_s"]))
+            before = item["physics"]["body_world_position_m"]
+            after = receipt["physics"]["body_world_position_m"]
+            normal_displacement += math.hypot(after[0]-before[0], after[1]-before[1])
+            peak_speed = max(peak_speed, math.sqrt(sum(v*v for v in receipt["physics"]["com_velocity_world_m_s"])))
+        wheels = receipt["physics"]["wheels"]
+        wheel_history[int(receipt["physics_acquisition_begin_ns"]) + low] = sum(w["solver_omega_rad_s"] for w in wheels[2:]) / 2
+        last = receipt["frame"]
+        if int(last) in wire_wheels:
+            require(wire_wheels[int(last)] == (int(receipt["physics_acquisition_begin_ns"]),
+                    sum(w["solver_omega_rad_s"] for w in wheels[2:])/2), "Host wire wheel differs from CARLA")
+    require(all(source+low in wheel_history for source, _ in wire_wheels.values()), "unknown outbound wheel source")
+    require(not provenance, "unmatched EV provenance")
+    # Counterfactual scheduling diagnostic at the Host receive timestamp. It
+    # never counts as a physical application, even when all original spans fit.
+    events = json.loads((trial / "events.json").read_text())
+    reserve = next(int(e["response"]["wall_preview_reserve_ns"]) for e in events if e["op"] == "wall_status")
+    first_candidate = None
+    for arrival, observed, flags, packets in normal_records:
+        proof = dict(actual=packets[:3], commands=packets[3:6], release=packets[6:14],
+                     credit=packets[14:21], permission=packets[21])
+        try:
+            admitted(proof, flags, max(observed, arrival+low), arrival+high+10_000_000+reserve,
+                     int(binding["application"]), wheel_history)
+        except ValueError:
+            continue
+        first_candidate = arrival
+        break
+    return dict(physics=journal, ecu_pids=sorted(pids), last_frame=last, nx_proofs_applied=nonempty, nx_normal_intervals=normal,
+                nx_received_sensor_records=sum(k[0] == 3 for k in nx), host_received_output_records=len(by_observed),
+                clock_width_ns=high-low, original_packet_comparison="PASS",
+                verified_source_recoveries=matched_sources, preview_reserve_ns=reserve, received_normal_cohorts=len(normal_records), first_candidate_host_receive_ns=first_candidate, max_normal_abs_torque_nm=peak_torque,
+                max_normal_speed_mps=peak_speed, max_abs_normal_forward_speed_mps=peak_forward,
+                normal_planar_distance_m=normal_displacement, first_drive_fault=drive_fault(run / "nx"),
+                watch_slots_inside_physics=deadlines(run / "nx", first_apply+high,
+                    int(receipt["physics_acquisition_end_ns"])+low))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    print(json.dumps(evaluate(parser.parse_args().run), indent=2))

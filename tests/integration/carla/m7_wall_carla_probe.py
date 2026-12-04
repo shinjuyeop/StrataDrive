@@ -73,9 +73,15 @@ def main():
             if a.wall_live_view:report['prebind_live_frames']=capture.viewer.frames_shown
             report['pre_init_warmup']={'ticks':a.warmup_ticks,'control_writes':0,'native_session_started':False,'observations':warm}
         if capture and not a.wall_live_view:capture.attach(world,actor,carla)
-        binding=rpc('bind',actor=str(actor.id),application='42',model_sha256=hashlib.sha256(a.model.read_bytes()).hexdigest())
+        binding=rpc('bind',actor=str(actor.id),application='1' if os.environ.get('STRATADRIVE_CARLA_PLANT')=='1' else '42',model_sha256=hashlib.sha256(a.model.read_bytes()).hexdigest())
         require(binding['ok'],'bind');bound=True;session=binding['session'];run=binding['run'];report['binding']=binding
         if a.m12_absolute_grid:require('wall_grid_skipped' in binding,'M12 absolute grid missing from server')
+        if os.environ.get('STRATADRIVE_CARLA_PLANT')=='1':
+            (a.output/'plant-request').touch(exist_ok=False)
+            deadline=time.monotonic()+20
+            while not (a.output/'plant-ready').is_file():
+                require(time.monotonic()<deadline,'NX ECU discovery timeout')
+                time.sleep(.02)
         model=int(binding['logical_begin_ns'])
         signal=(a.output/'wall-signal').resolve()
         stderr=(a.output/'native.stderr').open('w')
@@ -83,7 +89,9 @@ def main():
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
         started=native(f'START {actor.id} {model} {session} {binding["physics"]["generation"]} {run}');report['native_initial']=started
         require(rpc('wall_start',initial=str(started['initial']),signal_path=str(signal),limit=str(a.ticks))['ok'],'same host wall start')
-        report['wall_clock_contract']='host CLOCK_MONOTONIC acquisition; separate original CARLA model dt; no offset conversion'
+        report['wall_clock_contract']=('Host CLOCK_MONOTONIC acquisition, bounded NX CLOCK_MONOTONIC P05, separate CARLA model dt'
+            if os.environ.get('STRATADRIVE_CARLA_PLANT')=='1' else
+            'host CLOCK_MONOTONIC acquisition; separate original CARLA model dt; no offset conversion')
         fault_sent=False;writers_checked=False;deadline=time.monotonic()+18
         last_progress=time.monotonic();last_count=0
         while time.monotonic()<deadline:

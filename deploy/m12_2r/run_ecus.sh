@@ -11,10 +11,18 @@ lib=$(realpath "$2")
 mkdir -m 700 -- "$3"
 out=$(realpath "$3")
 case "$4" in normal|command-loss|central-stop|central-rejoin|restart-live|socketcan-crc|socketcan-bus-loss|owner-pause|monitor-overrun|leaf-stop) ;; *) exit 2;; esac
-args=(STRATADRIVE_THREE_ECU=1 STRATADRIVE_SIMPLE_VEHICLE=1 STRATADRIVE_SOMEIP_VCAN=1
+args=(STRATADRIVE_THREE_ECU=1 STRATADRIVE_SOMEIP_VCAN=1
       STRATADRIVE_PROCESS_LEAVES=1 STRATADRIVE_NATIVE_WATCH=1 STRATADRIVE_NATIVE_FIFO=1
       STRATADRIVE_NATIVE_TIMING=1 STRATADRIVE_NATIVE_DURATION_MS=2540 STRATADRIVE_AUX_IO_CPU=0
       "STRATADRIVE_SOMEIP_OBSERVATION_LIB=$lib")
+if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then
+    [[ $4 = normal ]] || exit 2
+    sha256sum "$binary" > "$out/adapter.sha256"
+    args+=(STRATADRIVE_CARLA_PLANT=1)
+    if [[ ${STRATADRIVE_CARLA_ACTUATOR_2MS:-0} = 1 ]]; then args+=(STRATADRIVE_CARLA_ACTUATOR_2MS=1); fi
+else
+    args+=(STRATADRIVE_SIMPLE_VEHICLE=1)
+fi
 if [[ ${STRATADRIVE_FAULT_REAR:-0} = 1 ]]; then args+=(STRATADRIVE_FAULT_REAR=1); fi
 if [[ -n ${STRATADRIVE_FAULT_LEAF:-} ]]; then args+=("STRATADRIVE_FAULT_LEAF=$STRATADRIVE_FAULT_LEAF"); fi
 sudo -n unshare -nm env "${args[@]}" python3 "$repo/tests/integration/someip/front_run.py" \

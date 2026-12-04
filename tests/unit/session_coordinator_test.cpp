@@ -132,6 +132,24 @@ TEST_F(ManagerTest, NearMaximumClockCannotWrapEnableOrDeadline) {
     while(now<end) { now+=std::min(kMs,end-now); manager.poll(now); }
     all(Phase::Prepare); EXPECT_EQ(manager.fault(),Fault::Timeout); EXPECT_EQ(port.commits,0U);
 }
+TEST_F(ManagerTest, OptionalInitPhaseKeepsOriginalPrepareAndCommitBudgets) {
+    EXPECT_FALSE(manager.begin(1,now,10*kMs));
+    ASSERT_TRUE(manager.begin(1,now,5*kMs));
+    const auto deadline=manager.plan().prepare_deadline_ns;
+    all(Phase::Prepare);
+    EXPECT_EQ(manager.state(),State::Preparing);
+    now+=5*kMs;
+    manager.poll(now);
+    EXPECT_EQ(manager.plan().enable_ns,kStart+kInitLeadNs+5*kMs);
+    EXPECT_EQ(port.sent.back().source_ns+kInitLeadNs,manager.plan().enable_ns);
+    EXPECT_EQ(manager.plan().prepare_deadline_ns,deadline);
+    EXPECT_EQ(manager.plan().commit_deadline_ns,manager.plan().enable_ns+kInitWindowNs);
+    now=manager.plan().enable_ns;
+    all(Phase::Initialize);
+    all(Phase::Release);
+    EXPECT_TRUE(manager.run_enabled());
+}
+
 TEST_F(ManagerTest, RunningNeedsExplicitCancellationBeforeNewGrant) {
     initialized(); all(Phase::Release); ASSERT_TRUE(manager.run_enabled()); EXPECT_FALSE(manager.begin(2,now));
     const auto old=ack(Role::FrontZone,Phase::Release); manager.cancel(now); ASSERT_TRUE(manager.begin(2,now));

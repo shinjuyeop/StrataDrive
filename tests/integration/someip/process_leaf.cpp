@@ -1,4 +1,6 @@
 #include "process_leaf.hpp"
+#include "../carla/m7_1g/wall_drive_fault_trace.hpp"
+#include "role_proof.hpp"
 #include "../runtime/leaf_can_bus.hpp"
 #include "m4_owner_network.hpp"
 #include "native_execution_watch.hpp"
@@ -311,6 +313,11 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     runtime::LatestSnapshot<OwnerActuation> output;
     LeafOwnerConfig config;
     config.power_rejoin_open_command = i == static_cast<unsigned>(transport::Leaf::Power);
+    m12::RoleWriter proof(folder,i+2);
+    if(proof && i<3)config.motion_release=std::getenv("STRATADRIVE_CARLA_ACTUATOR_2MS")?
+        MotionRelease::Wall2ms:MotionRelease::Wall5ms;
+    if(proof && i==2)config.drive_sensor_ingress=DriveSensorIngress::BeforeIo;
+    std::array<std::optional<remote::OwnerMessage>,32> recent_requests;
     AsyncLeafOwner actor(static_cast<transport::Leaf>(i), clock, gate, link, sensors, output, state.bms,
                          config);
     Trace trace(prefix + ".transport.csv", 65536);
@@ -360,6 +367,10 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
                                                        });
         watch->owner_info.capture();
     }
+    struct PhysicalInput {uint64_t release,source,battery,hv,oldest,wheel,coil;int fault;};
+    std::vector<PhysicalInput> physical;
+    if(proof)physical.reserve(2000);
+    uint64_t last_body=0;
     bool already_safe = false;
     std::string error;
     state.ready[i] = true;
@@ -383,6 +394,8 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
                     if (auto r = std::get_if<transport::LeafRequest>(&m->payload);
                         r && r->operation == transport::LeafOperation::Frame)
                         transport::trace(&trace, "socketcan-command-received", clock.now_ns(), i + 2, *r);
+                    if(proof)if(auto q=std::get_if<transport::LeafRequest>(&m->payload))
+                        recent_requests[q->token%recent_requests.size()]=*m;
                     if (auto reply = endpoint.receive(*m))
                         channel.send(*reply);
                 }
@@ -393,6 +406,26 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
                 auto report = endpoint.take_report();
                 if (!report)
                     break;
+                if(proof) {
+                    const auto& payload=std::get<transport::LeafReport>(report->payload);
+                    if(auto result=std::get_if<transport::LeafResult>(&payload);result && result->accepted) {
+                        const auto& original=recent_requests[result->token%recent_requests.size()];
+                        require(bool(original),"Plant accepted request missing");
+                        const auto& q=std::get<transport::LeafRequest>(original->payload);
+                        require(q.token==result->token && q.epoch==result->epoch,"Plant accepted request scope");
+                        if(q.command) {
+                            const auto m=m12::metadata(q.frame);
+                            require(bool(m),"Plant accepted command metadata");
+                            auto& commands = proof.state.commands;
+                            commands[m->sequence % commands.size()] = {m->sequence, m12::packet(*original)};
+                            proof.state.latest_command = m->sequence;
+                        }
+                        if(i==2)if(auto f=std::get_if<can::BmsFrame>(&q.frame)) {
+                            auto m=can::decode_bms_frame(*f);
+                            if(m && m->kind==can::BmsFrameKind::DrivePermission)proof.state.permission=m12::packet(*original);
+                        }
+                    }
+                }
                 if (!closed)
                     channel.send(*report);
             }
@@ -408,6 +441,19 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
         if (auto o = output.read(); o && o->source_ns != published && io.write_output(i, *o))
             published = o->source_ns;
         state.protection[i].selected.store(link.protection.selected.load());
+        if(proof) {
+            if(last_body!=actor.last_body_ns()) {
+                last_body=actor.last_body_ns();
+                auto s=sensors.read().value_or(OwnerSensors{});
+                auto o=output.read().value_or(OwnerActuation{});
+                require(physical.size()<physical.capacity(),"CARLA Leaf evidence capacity");
+                physical.push_back({last_body,s.source_ns,s.battery.batch.source_time_ns,
+                    s.drive.hv?s.drive.hv->identity.source_time_ns:0,s.drive.hv?s.drive.hv->input_time_ns:0,
+                    s.drive.wheel_speed?s.drive.wheel_speed->identity.source_time_ns:0,o.coils?o.source_ns:0,actor.fault_code()});
+            }
+            proof.lease(endpoint.diagnostic_evidence().accepted);
+            proof.publish(clock.now_ns(),actor.epoch(),gate.allows(actor.epoch()) && actor.epoch(),closed || actor.faulted());
+        }
         state.commands[i] = actor.received_commands();
         state.fault[i] = (std::uint64_t(actor.epoch()) << 32) | actor.fault_code();
         if (watch)
@@ -420,6 +466,15 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     // A retired Leaf must not monopolize its FIFO CPU while formatting evidence
     // for several thousand slots. Neighbouring owners can still have live jobs.
     NativeExecutionWatch::configure_thread(cpus[i], 0);
+    if(proof) {
+        if(auto drive=actor.drive_controller()) {
+            std::ofstream first(prefix+".carla-drive-fault.json");
+            m7_functional::write_drive_fault(first,drive->first_fault_observation());
+        }
+        std::ofstream log(prefix+".carla-input.csv");
+        log<<"release_ns,source,battery,hv,dependency,wheel,coil,fault\n";
+        for(const auto& r:physical)log<<r.release<<','<<r.source<<','<<r.battery<<','<<r.hv<<','<<r.oldest<<','<<r.wheel<<','<<r.coil<<','<<r.fault<<'\n';
+    }
     if (watch)
         watch->write(prefix);
     std::ofstream events(prefix + ".leaf-events.csv");

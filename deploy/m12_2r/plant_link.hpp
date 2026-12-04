@@ -1,0 +1,178 @@
+#pragma once
+#include "plant_wire.hpp"
+#include "owner_wire.hpp"
+#include <array>
+#include <chrono>
+#include <cstring>
+#include <fstream>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+namespace stratadrive::m12 {
+using namespace simulation::plant_wire;
+using Bytes = std::vector<std::uint8_t>;
+using Time = std::uint64_t;
+inline Time now() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+inline void demand(bool ok, const char *why) {
+    if (!ok)
+        throw std::runtime_error(why);
+}
+inline sockaddr_un address(const std::string &path) {
+    sockaddr_un a{};
+    a.sun_family = AF_UNIX;
+    demand(path.size() < sizeof(a.sun_path), "Plant socket path too long");
+    std::memcpy(a.sun_path, path.c_str(), path.size() + 1);
+    return a;
+}
+// One outstanding partial write and a bounded receive buffer. A stalled SSH
+// stream stops the run. An ECU or physics tick never waits for its response.
+class Stream {
+    int fd_;
+    Bytes pending_, input_;
+    std::size_t sent_ = 0;
+
+  public:
+    explicit Stream(int fd) : fd_(fd) {}
+    Stream(const Stream &) = delete;
+    ~Stream() { close(fd_); }
+    void flush() {
+        if (pending_.empty())
+            return;
+        auto n = send(fd_, pending_.data() + sent_, pending_.size() - sent_, MSG_DONTWAIT | MSG_NOSIGNAL);
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+            return;
+        demand(n > 0, "Plant stream write");
+        sent_ += n;
+        if (sent_ == pending_.size()) {
+            pending_.clear();
+            sent_ = 0;
+        }
+    }
+    void send_record(const Encoder &e) {
+        flush();
+        demand(pending_.empty() && !e.bytes.empty() && e.bytes.size() <= 16384, "Plant send capacity");
+        pending_ = {static_cast<uint8_t>(e.bytes.size() >> 8), static_cast<uint8_t>(e.bytes.size())};
+        pending_.insert(pending_.end(), e.bytes.begin(), e.bytes.end());
+        flush();
+    }
+    std::optional<Bytes> receive() {
+        auto complete = [&]() -> std::optional<Bytes> {
+            if (input_.size() < 2)
+                return {};
+            const size_t size = (unsigned(input_[0]) << 8) | input_[1];
+            demand(size && size <= 16384, "Plant record length");
+            if (input_.size() < size + 2)
+                return {};
+            Bytes body(input_.begin() + 2, input_.begin() + 2 + size);
+            input_.erase(input_.begin(), input_.begin() + 2 + size);
+            return body;
+        };
+        if (auto b = complete())
+            return b;
+        std::array<uint8_t, 16386> buffer;
+        auto n = recv(fd_, buffer.data(), buffer.size(), MSG_DONTWAIT);
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+            return {};
+        demand(n > 0, "Plant peer closed");
+        input_.insert(input_.end(), buffer.begin(), buffer.begin() + n);
+        return complete();
+    }
+};
+constexpr Time protocol = 0x4d313257414c4c01ULL;
+enum Kind : Time { Ping = 1, Pong, Actual, Outputs, End };
+class WireLog {
+    std::ofstream file_;
+    std::vector<std::pair<Time, Bytes>> rows_;
+
+  public:
+    explicit WireLog(const std::string &path) : file_(path, std::ios::binary) {
+        demand(bool(file_), "open Plant evidence");
+        rows_.reserve(50000);
+    }
+    void add(const Bytes &bytes) {
+        demand(rows_.size() < rows_.capacity(), "bounded Plant evidence");
+        rows_.emplace_back(now(), bytes);
+    }
+    void finish() {
+        for (const auto &[t, b] : rows_) {
+            const uint64_t n = b.size();
+            file_.write(reinterpret_cast<const char *>(&t), 8);
+            file_.write(reinterpret_cast<const char *>(&n), 8);
+            file_.write(reinterpret_cast<const char *>(b.data()), n);
+        }
+        rows_.clear();
+        file_.flush();
+        demand(bool(file_), "write Plant evidence");
+    }
+    ~WireLog() {
+        try {
+            finish();
+        } catch (...) {
+        }
+    }
+};
+struct Header {
+    Time magic = protocol, kind = 0, sequence = 0, session = 0, actor = 0, generation = 0, application = 0;
+    std::array<uint8_t, 36> run{};
+};
+template <class IO> void header(IO &io, Header &h) {
+    for (auto p : {&h.magic, &h.kind, &h.sequence, &h.session, &h.actor, &h.generation, &h.application})
+        io.integer(*p);
+    transfer(io, h.run);
+}
+inline bool same_scope(const Header &a, const Header &b) {
+    return b.magic == protocol && a.run == b.run && a.session == b.session && a.actor == b.actor &&
+           a.generation == b.generation && a.application == b.application;
+}
+inline Time project(Time t, std::int64_t offset) {
+    if (!t)
+        return 0;
+    demand(t <= INT64_MAX && offset != INT64_MIN &&
+               (offset >= 0 ? t <= Time(INT64_MAX - offset) : t > Time(-offset)),
+           "Plant clock range");
+    return static_cast<Time>(static_cast<int64_t>(t) + offset);
+}
+inline void project_sensors(simulation::OwnerSensors &s, int64_t offset) {
+    auto stamp = [&](Time &t) { t = project(t, offset); };
+    auto measure = [&](auto &m) {
+        if (m) {
+            stamp(m->identity.source_time_ns);
+            stamp(m->input_time_ns);
+        }
+    };
+    stamp(s.source_ns);
+    if (s.angle)
+        stamp(s.angle->source_time_ns);
+    if (s.pressure)
+        stamp(s.pressure->source_time_ns);
+    if (s.torque)
+        stamp(s.torque->source_time_ns);
+    measure(s.drive.wheel_speed);
+    measure(s.drive.hv);
+    measure(s.power);
+    stamp(s.battery.batch.source_time_ns);
+    measure(s.battery.soc);
+    measure(s.battery.electrical);
+    measure(s.battery.temperature);
+    measure(s.battery.cell_voltage);
+    measure(s.battery.cell_temperature);
+}
+using OutputsArray = std::array<std::optional<simulation::OwnerActuation>, 5>;
+inline void project_outputs(OutputsArray &outputs, int64_t offset) {
+    for (auto &o : outputs)
+        if (o) {
+            o->source_ns = project(o->source_ns, offset);
+            if (o->steering)
+                o->steering->issued_time_ns = project(o->steering->issued_time_ns, offset);
+            if (o->brake)
+                o->brake->issued_time_ns = project(o->brake->issued_time_ns, offset);
+            if (o->drive)
+                o->drive->issued_time_ns = project(o->drive->issued_time_ns, offset);
+        }
+}
+} // namespace stratadrive::m12
