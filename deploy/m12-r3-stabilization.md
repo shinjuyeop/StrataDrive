@@ -170,3 +170,28 @@ python3 deploy/m12_2r/endurance_metrics.py build/m12-stable/game-long01
 종료할 때 UE가 최종 폐쇄된 세션과 actor 제거를 확인해 종료 준비를 응답한다. launcher가 외부 CARLA probe의 실제 종료 코드 0과 run UUID를 확인하고 게임 thread를 원래 스케줄 정책으로 복귀시킨 다음 동일 UUID의 파일을 게시한다. UE의 game-thread ticker가 이 증거를 읽은 뒤 정상 엔진 종료를 요청한다. 실제 동일 프로세스의 반환값을 계속 검사한다. 이 모듈의 SHA-256은 `667b9dc305985ce8a8224b9711ab6436edb22709afeeeb8422dce51a8e8fce05`다.
 
 `closed-short01/02/03`은 모두 800개 정산, 실제 UE·Plant와 8개 ECU 정상 종료를 기록했다. 처음 두 회차의 fixture는 0, 셋째는 1이었다. 셋째 Central에서 3,175개 발행 중 End 시점 미결 4개 가운데 3개는 응답을 받았고 token 3175는 원래 기한 전 명시적으로 취소했다. 실제 최종 합계는 결과 3,174개와 취소 1개다. 기존 fixture의 `pending_cancelled==0` 검사가 이 회차를 거부했다. 원본 종료 코드는 보존했다. 새 CARLA 판정은 원래 (epoch, token, deadline)별 발행·결과·취소, End의 미결 건수와 Plant의 최종 durable frame을 대조한다. End 이후 추가 발행, 합의 전 취소, 중복, 미결, 만료는 각각 실패한다. 옛 `reader-short01`과 `game-long01`, 기록 삭제·중복·잘못된 token을 주입한 감사 입력이 모두 실패함을 확인했다. 수정 fixture의 새 `drain-short01`은 실제 UE·NX 종료 0으로 끝났다.
+
+## 개별 Leaf 재가입
+
+실제 NX의 독립 프로세스와 격리 vCAN으로 단일 Leaf마다 실행했다. Zone과 나머지 Leaf가 살아 있는 상태에서 죽은 자식의 pidfd 종료를 확인했다. Central 보호 및 물리 보호가 관측된 후 해당 Zone이 별도의 일반 우선순위 worker에서 자식 하나만 다시 시작했다. 교체 완료 상태는 새 epoch의 Prepare가 도착해야 열리고 기존 권한과 보호 latch는 유지한다. 생존 Leaf의 채널은 계속 소비하며 죽은 Leaf로 향하는 기존 work는 원래 token을 기록하고 폐기한다. 두 번째 Leaf까지 잃으면 단일 교체 계약으로 재승인할 수 없다.
+
+최초 `leaf-isolated-steering01`은 새 Steering 프로세스를 생성했으나 epoch 2 Prepare에서 Front 송신 lane 0, method 112가 포화됐다. 실패한 자식과 함께 생존 Brake 채널까지 소비를 중지해 둔 뒤 재개할 때 쌓인 메시지를 동시에 송신했다. lane 용량을 그대로 두고 생존 Leaf 소비를 계속하도록 수정했다. `steering02`의 교차 컴파일 진단 바이너리는 주입 전 Leaf event capacity로 실패했다. 이후 신규 검증은 실제 NX의 기존 C++ 툴체인으로 빌드했다. `steering03`은 이전 Zone 전체 교체용 감사에서 살아 있는 Front를 generation 2로 찾다가 실패했다. `bms04`는 실제 BMS의 송신 전용 CAN 상태 경로에 수신도 요구한 감사에서 실패했다. 최초 결과는 모두 원래 디렉터리에 있다.
+
+최종 `build-leaf-final`의 SHA-256은 `6e3c01856dc802e81d33e2a6702771081258529f844d5cfb8aa84200d05a8a9b`다. 다섯 회차 각각 실제 fixture 0, 교체된 PID와 동일한 생존 7개 PID, epoch 2 mask 255, 이전 세션 명령 거부 1건, 모든 actuator의 정상 명령 갱신, SimpleVehicle 정상 재주행 및 정차를 확인했다.
+
+| 원본 회차 | 교체된 ECU | 새 PID | 생존 PID 수 | native / actuator 갱신 / 물리 |
+|---|---|---:|---:|---|
+| leaf-isolated-steering06 | Steering | 239628 | 7 | PASS / PASS / PASS |
+| leaf-isolated-brake06 | Brake | 239872 | 7 | PASS / PASS / PASS |
+| leaf-isolated-drive06 | Drive | 240105 | 7 | PASS / PASS / PASS |
+| leaf-isolated-bms06 | BMS | 240393 | 7 | PASS / PASS / PASS |
+| leaf-isolated-power06 | Power | 240630 | 7 | PASS / PASS / PASS |
+
+재현 시 NX 프로젝트 디렉터리에서 시험할 Leaf 이름과 새 원본 경로를 지정한다.
+
+```bash
+STRATADRIVE_REJOIN_LEAF=steering bash src-leaf-final/deploy/m12_2r/run_ecus.sh \
+  build-leaf-final ../m12-2-60eeddcc/deps/install/lib results/NEW_LEAF_RUN restart-live
+```
+
+동일 CARLA actor의 종단 재가입에는 별도 증거가 필요하다. 현재 실행된 remote Plant는 binding의 application을 1로 고정하고 NX 수신기는 매 레코드에서 같은 scope를 검사한다. UE의 Host 독립 제동이 설정한 server_trip 역시 같은 application을 다시 열지 않는다. 기존 로컬 42→43 barrier는 Host monotonic과 로컬 보호 proof를 전제로 한다. 위의 5회와 Central/Zone 3회는 이 종단 인수 조건에서 제외했다.

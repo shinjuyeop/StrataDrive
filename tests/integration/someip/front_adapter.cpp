@@ -139,7 +139,8 @@ struct Owners final:session::CoordinatorPort {
     transport_test::LeafCanBus::Links zone_can;
     std::unique_ptr<transport_test::LeafCanBus> can_bus;
     std::unique_ptr<someip::test::ProcessLeaves> processes;
-    bool process_failed=false;
+    bool process_failed=false,replacement_started=false;
+    std::uint32_t retired_leaf_epoch=0;
     std::uint32_t epoch=0,root_seq=0,vehicle_seq=0;std::uint64_t released=0,next_management=0,last_credit=0,vehicle_release=0,lifecycle_slot=0;
     std::uint64_t armed_ns=0,protected_ns=0,selected_ns=0,last_lease_expiry=0,actual_count=0,result_count=0,accepted_results=0;
     std::uint64_t protection_token=0,release_acks=0;std::array<std::uint64_t,2> protection_sent{};bool stop_credit=false;
@@ -314,6 +315,13 @@ struct Owners final:session::CoordinatorPort {
         if(remote) {
             if(const auto* c=std::get_if<session::Control>(&m.payload)) {
                 event("control-received",static_cast<unsigned>(m.to),static_cast<unsigned>(c->phase),c->plan.epoch);
+                if(retired_leaf_epoch && process_failed && c->phase==session::Phase::Prepare &&
+                   c->plan.epoch>retired_leaf_epoch) {
+                    processes->resume_replacement();
+                    process_failed=false;
+                    event("replacement-prepare",zi,retired_leaf_epoch,c->plan.epoch);
+                    retired_leaf_epoch=0;
+                }
                 if(c->phase==session::Phase::Initialize){epoch=c->plan.epoch;pre_init_rejected=net.rejected;event("pre-init-binding-rejections",0,pre_init_rejected);}
             }
             if(m.to==static_cast<Role>(zi)) {
@@ -325,7 +333,7 @@ struct Owners final:session::CoordinatorPort {
                 emit(response);
             }
             else if(processes){
-                try{if(!process_failed)processes->receive(m);}
+                try{if(!process_failed || std::getenv("STRATADRIVE_REJOIN_LEAF"))processes->receive(m);}
                 catch(const std::exception& e){std::cerr<<e.what()<<'\n';process_failed=true;fail("process-leaf-channel-lost");}
             }else emit(remote_leaf[static_cast<unsigned>(m.to)-2]->receive(m));
         } else if(auto* a=std::get_if<session::Ack>(&m.payload))ack(*a);
@@ -375,7 +383,18 @@ struct Owners final:session::CoordinatorPort {
             emit(remote_zone->poll());
             if(can_bus && !can_bus->service(epoch,corrupt_can))fail("socketcan-transport-failed");
             if(processes)processes->observe_protection(leaves);
-            if(processes && !process_failed)try {
+            const auto replacement=std::getenv("STRATADRIVE_REJOIN_LEAF");
+            if(replacement && zi==fault_zone() && process_failed && protected_ns && !gate.allows(epoch)) {
+                if(!replacement_started && signals.exists(folder/"replace-dead-leaf")) {
+                    processes->replace_dead(folder,tag+"-replacement",replacement);
+                    replacement_started=true;
+                }
+                if(replacement_started && !retired_leaf_epoch && processes->replacement_ready()) {
+                    retired_leaf_epoch=epoch;
+                    signals.mark(folder/"replacement-ready");
+                }
+            }
+            if(processes && (!process_failed || std::getenv("STRATADRIVE_REJOIN_LEAF")))try {
                 processes->service(leaves,[this](const remote::OwnerMessage& message){emit(message);},corrupt_can);
             }catch(const std::exception& e){
                 std::cerr<<e.what()<<'\n';process_failed=true;fail("process-leaf-channel-lost");

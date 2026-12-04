@@ -18,6 +18,9 @@ class ProcessLeaves {
     void receive(const remote::OwnerMessage &message);
     void service(std::array<transport::LeafLink, 5> &links, const Emit &emit, bool corrupt);
     void quiesce();
+    void replace_dead(const std::filesystem::path &folder, const std::string &tag, const std::string &name);
+    bool replacement_ready();
+    void resume_replacement();
     void observe_protection(std::array<transport::LeafLink, 5> &links);
     void protect(std::uint32_t epoch);
     std::uint64_t fault(unsigned index) const;

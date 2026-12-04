@@ -44,6 +44,11 @@ if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then
     fi
     if [[ ${STRATADRIVE_CARLA_ACTUATOR_2MS:-0} = 1 ]]; then args+=(STRATADRIVE_CARLA_ACTUATOR_2MS=1); fi
 else
+    if [[ -n ${STRATADRIVE_REJOIN_LEAF:-} ]]; then
+        [[ $4 = restart-live && $STRATADRIVE_REJOIN_LEAF =~ ^(steering|brake|drive|bms|power)$ ]]
+        args+=("STRATADRIVE_REJOIN_LEAF=$STRATADRIVE_REJOIN_LEAF")
+        case $STRATADRIVE_REJOIN_LEAF in drive|bms|power) args+=(STRATADRIVE_FAULT_REAR=1);; esac
+    fi
     args+=(STRATADRIVE_SIMPLE_VEHICLE=1 STRATADRIVE_NATIVE_DURATION_MS=2540)
     if [[ ${STRATADRIVE_FAULT_REAR:-0} = 1 ]]; then args+=(STRATADRIVE_FAULT_REAR=1); fi
     if [[ -n ${STRATADRIVE_FAULT_LEAF:-} ]]; then args+=("STRATADRIVE_FAULT_LEAF=$STRATADRIVE_FAULT_LEAF"); fi

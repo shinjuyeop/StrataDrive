@@ -82,7 +82,10 @@ def inside(folder,binary,case):
     leaf=os.environ.get('STRATADRIVE_FAULT_LEAF','steering')
     if split and not (vcan and three):
         raise ValueError('process Leaves require three ECU namespaces and private vCAN')
-    if case=='leaf-stop':
+    replacing=case=='restart-live' and bool(os.environ.get('STRATADRIVE_REJOIN_LEAF'))
+    if replacing:
+        leaf=os.environ['STRATADRIVE_REJOIN_LEAF']
+    if case=='leaf-stop' or replacing:
         if not split or leaf not in ('steering','brake','drive','bms','power'):
             raise ValueError('invalid process Leaf fault target')
         target='front' if leaf in ('steering','brake') else 'rear'
@@ -243,7 +246,19 @@ def inside(folder,binary,case):
                     normal_prerequisite(folder,central)
                 (folder/'inject').write_text(str(time.monotonic_ns()))
                 if case=='model-delay':(folder/'inject-model-delay').touch()
-                if case=='leaf-stop':
+                if replacing:
+                    leaf_members={'steering':'front','brake':'front','drive':'rear','bms':'rear','power':'rear'}
+                    def survivor_pids():
+                        members={'central':central.pid,**{role:child.pid for role,child in peers.items()}}
+                        for name,zone in leaf_members.items():
+                            if name!=leaf:
+                                members[name]=json.loads((folder/f'{zone}-1-{name}.pid.json').read_text())['pid']
+                        for pid in members.values():
+                            if os.readlink(f'/proc/{pid}/exe')!=str(binary.resolve()):
+                                raise RuntimeError('surviving ECU identity changed')
+                        return members
+                    result['survivor_pids_before']=survivor_pids()
+                if case=='leaf-stop' or replacing:
                     info=json.loads((folder/f'{target}-1-{leaf}.pid.json').read_text())
                     pid=info['pid']
                     fd=os.pidfd_open(pid)
@@ -255,6 +270,9 @@ def inside(folder,binary,case):
                         result['injected_leaf']={'name':leaf,'pid':pid,'parent':parent,'ns':time.monotonic_ns()}
                         signal.pidfd_send_signal(fd,signal.SIGKILL)
                         result['injected_leaf']['returned_ns']=time.monotonic_ns()
+                        if replacing:
+                            dead=select.poll();dead.register(fd,select.POLLIN)
+                            if not dead.poll(2000):raise RuntimeError('previous Leaf still alive')
                     finally:
                         os.close(fd)
                 if case=='socketcan-bus-loss':
@@ -262,7 +280,22 @@ def inside(folder,binary,case):
                     result['bus_down_begin_ns']=time.monotonic_ns()
                     call(['ip','netns','exec',target,'ip','link','set',interface,'down'])
                     result['bus_down_end_ns']=time.monotonic_ns()
-                if case=='restart-live':
+                if replacing:
+                    pilot.wait_for(lambda:(folder/'central-protected').exists(),3)
+                    pilot.wait_for(lambda:(folder/'physical-protected').exists(),2)
+                    watch_snapshot('after-'+leaf+'-crash')
+                    (folder/'replace-dead-leaf').write_text('replace only the exited ECU behind the closed gate')
+                    pilot.wait_for(lambda:(folder/'replacement-ready').exists(),3)
+                    replacement=json.loads((folder/f'{target}-1-replacement-{leaf}.pid.json').read_text())
+                    if replacement['pid']==pid or os.readlink(f"/proc/{replacement['pid']}/exe")!=str(binary.resolve()):
+                        raise RuntimeError('replacement Leaf identity mismatch')
+                    result['replacement_leaf']=replacement
+                    (folder/'rejoin-request').write_text('explicit authorization to request a new epoch')
+                    pilot.wait_for(lambda:(folder/'rejoined').exists() or central.poll() is not None,5)
+                    if not (folder/'rejoined').exists():raise RuntimeError('replaced Leaf did not join new epoch')
+                    result['surviving_central_rejoined']=True
+                    result['survivor_pids_after']=survivor_pids()
+                elif case=='restart-live':
                     victim=peers[target]
                     result['injected_crash']={'role':target,'generation':1,'pid':victim.pid,'ns':time.monotonic_ns()}
                     result['survivor_pids_before']={'central':central.pid,**{r:p.pid for r,p in peers.items() if r!=target}}

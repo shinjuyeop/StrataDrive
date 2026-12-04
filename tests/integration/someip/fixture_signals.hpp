@@ -28,6 +28,7 @@ inline std::vector<std::string> fixture_observations(std::string_view role) {
         std::vector<std::string> names{"stop-"+std::string(role),"inject","full-pause-request",
                                           "service-freeze","service-fault-inject"};
         if(std::getenv("STRATADRIVE_CARLA_PLANT"))names.push_back("carla-plant-connected");
+        if(std::getenv("STRATADRIVE_REJOIN_LEAF"))names.push_back("replace-dead-leaf");
         return names;
     }
     throw std::invalid_argument("unknown fixture role");
@@ -67,7 +68,7 @@ public:
             "rejoin-request","rejoined","central-2-rejoined","control-established","carla-in-motion",
             "central-protected","front-protected","rear-protected","physical-protected",
             "diagnostics-settled","delay-drained","queue-full","full-pause-request","full-pause-ack",
-            "central.service-frozen","front.service-frozen","rear.service-frozen",
+            "replace-dead-leaf","replacement-ready","central.service-frozen","front.service-frozen","rear.service-frozen",
             tag+".started",tag+".ready",tag+".failed",tag+".quiesced"};
         for(const auto& name:names) {
             auto& s=slots_[count_++];s.path=folder/name;

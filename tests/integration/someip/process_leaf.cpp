@@ -8,10 +8,12 @@
 #include "plant_io.hpp"
 #include "remote_leaf_endpoint.hpp"
 #include "someip/owner_message_binding.hpp"
+#include <algorithm>
 #include <cerrno>
 #include <csignal>
 #include <cstring>
 #include <fstream>
+#include <future>
 #include <grp.h>
 #include <linux/can.h>
 #include <linux/capability.h>
@@ -227,53 +229,60 @@ struct ProcessLeaves::Impl {
     unsigned first, last;
     bool injected = false;
     std::array<Child, 5> children;
+    std::future<void> replacement;
+    unsigned unavailable_mask = 0;
+    unsigned replacing = 5;
     ~Impl() {
+        if (replacement.valid())
+            replacement.wait();
         for (auto &child : children)
             child.channel.reset();
     }
+    void spawn(const fs::path &folder, const std::string &tag, unsigned i) {
+        int ends[2];
+        require(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, ends) == 0,
+                "Leaf socketpair");
+        auto &child = children[i];
+        try {
+            child.channel = std::make_unique<Channel>(ends[0], i);
+        } catch (...) {
+            close(ends[0]);
+            close(ends[1]);
+            throw;
+        }
+        const auto id = std::to_string(i);
+        const char *args[] = {"m12-leaf",  "process-leaf", folder.c_str(),
+                              tag.c_str(), id.c_str(),     nullptr};
+        const int inherited = fcntl(common.fd, F_DUPFD_CLOEXEC, 5);
+        if (inherited < 0) {
+            close(ends[1]);
+            throw std::runtime_error("Leaf shared descriptor");
+        }
+        posix_spawn_file_actions_t actions;
+        int rc = posix_spawn_file_actions_init(&actions);
+        const bool initialized = !rc;
+        pid_t launched = -1;
+        if (!rc)
+            rc = posix_spawn_file_actions_adddup2(&actions, ends[1], kChannel);
+        if (!rc)
+            rc = posix_spawn_file_actions_adddup2(&actions, inherited, kShared);
+        if (!rc)
+            rc = posix_spawn_file_actions_addclosefrom_np(&actions, 5);
+        if (!rc)
+            rc = posix_spawn(&launched, "/proc/self/exe", &actions, nullptr, const_cast<char **>(args),
+                             environ);
+        if (initialized)
+            posix_spawn_file_actions_destroy(&actions);
+        close(inherited);
+        close(ends[1]);
+        if (rc)
+            throw std::system_error(rc, std::generic_category(), "Leaf spawn");
+        child.pid = launched;
+    }
     Impl(const fs::path &folder, const std::string &tag, unsigned z, transport::TransportTrace &sink)
         : trace(sink), first(z ? 2 : 0), last(z ? 5 : 2) {
-        for (unsigned i = first; i < last; ++i) {
-            int ends[2];
-            require(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, ends) == 0,
-                    "Leaf socketpair");
-            auto &child = children[i];
-            try {
-                child.channel = std::make_unique<Channel>(ends[0], i);
-            } catch (...) {
-                close(ends[0]);
-                close(ends[1]);
-                throw;
-            }
-            const auto id = std::to_string(i);
-            const char *args[] = {"m12-leaf",  "process-leaf", folder.c_str(),
-                                  tag.c_str(), id.c_str(),     nullptr};
-            const int inherited = fcntl(common.fd, F_DUPFD_CLOEXEC, 5);
-            if (inherited < 0) {
-                close(ends[1]);
-                throw std::runtime_error("Leaf shared descriptor");
-            }
-            posix_spawn_file_actions_t actions;
-            int rc = posix_spawn_file_actions_init(&actions);
-            const bool initialized = !rc;
-            pid_t launched = -1;
-            if (!rc)
-                rc = posix_spawn_file_actions_adddup2(&actions, ends[1], kChannel);
-            if (!rc)
-                rc = posix_spawn_file_actions_adddup2(&actions, inherited, kShared);
-            if (!rc)
-                rc = posix_spawn_file_actions_addclosefrom_np(&actions, 5);
-            if (!rc)
-                rc = posix_spawn(&launched, "/proc/self/exe", &actions, nullptr, const_cast<char **>(args),
-                                 environ);
-            if (initialized)
-                posix_spawn_file_actions_destroy(&actions);
-            close(inherited);
-            close(ends[1]);
-            if (rc)
-                throw std::system_error(rc, std::generic_category(), "Leaf spawn");
-            child.pid = launched;
-        }
+        for (unsigned i = first; i < last; ++i)
+            spawn(folder,tag,i);
         const auto until = runtime_support::now_ns() + 1000000000;
         for (unsigned i = first; i < last; ++i)
             while (!common.data->ready[i].load()) {
@@ -290,12 +299,72 @@ ProcessLeaves::ProcessLeaves(const fs::path &f, const std::string &t, unsigned z
                              transport::TransportTrace &trace)
     : impl_(std::make_unique<Impl>(f, t, z, trace)) {}
 ProcessLeaves::~ProcessLeaves() = default;
+void ProcessLeaves::replace_dead(const fs::path &folder, const std::string &tag, const std::string &name) {
+    const unsigned i = std::find(names + impl_->first, names + impl_->last, name) - names;
+    require(i < impl_->last && impl_->unavailable_mask == (1U << i) && !impl_->replacement.valid(),
+            "unowned or pending Leaf replacement");
+    impl_->replacing = i;
+    impl_->replacement = std::async(std::launch::async, [this, folder, tag, i] {
+        sched_param ordinary{};
+        require(!sched_setscheduler(0, SCHED_OTHER, &ordinary), "Leaf replacement worker scheduling");
+        auto &child = impl_->children[i];
+        int status;
+        const auto old = child.pid;
+        require(old > 0 && waitpid(old, &status, WNOHANG) == old && WIFSIGNALED(status),
+                "previous Leaf writer has not exited");
+        child.pid = -1;
+        child.channel.reset();
+        child.observer.reset();
+        impl_->common.data->ready[i] = false;
+        impl_->spawn(folder, tag, i);
+        auto until = runtime_support::now_ns() + 1000000000;
+        while (!impl_->common.data->ready[i].load()) {
+            require(runtime_support::now_ns() < until, "replacement Leaf readiness timeout");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        if (std::getenv("STRATADRIVE_NATIVE_WATCH"))
+            child.observer = std::make_unique<NativeMonitorObserver>(
+                (folder / "sil-io" / (tag + "-" + names[i] + ".watch")).string());
+    });
+}
+bool ProcessLeaves::replacement_ready() {
+    auto &work = impl_->replacement;
+    if (!work.valid() || work.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return false;
+    work.get();
+    return true;
+}
+void ProcessLeaves::resume_replacement() {
+    require(impl_->replacing < 5 && impl_->unavailable_mask == (1U << impl_->replacing),
+            "additional Leaf lost during replacement");
+    impl_->unavailable_mask = 0;
+    impl_->replacing = 5;
+}
 void ProcessLeaves::receive(const remote::OwnerMessage &m) {
     auto i = static_cast<unsigned>(m.to) - 2;
     require(i >= impl_->first && i < impl_->last, "wrong Leaf destination");
-    impl_->children[i].channel->send(m);
+    if (impl_->unavailable_mask & (1U << i)) {
+        transport::TransportTraceRow row;
+        row.stage = "retired-leaf-ingress";
+        row.time_ns = runtime_support::now_ns();
+        row.peer = i + 2;
+        if (const auto *control = std::get_if<session::Control>(&m.payload)) {
+            row.epoch = control->plan.epoch;
+            row.operation = static_cast<int>(control->phase);
+        }
+        impl_->trace.record(row);
+        return;
+    }
+    try {
+        impl_->children[i].channel->send(m);
+    } catch (...) {
+        impl_->unavailable_mask |= 1U << i;
+        throw;
+    }
 }
 void ProcessLeaves::quiesce() {
+    if (impl_->replacement.valid())
+        impl_->replacement.wait();
     for (auto &child : impl_->children)
         child.channel.reset();
 }
@@ -315,34 +384,44 @@ void ProcessLeaves::observe_protection(std::array<transport::LeafLink, 5> &links
 void ProcessLeaves::service(std::array<transport::LeafLink, 5> &links, const Emit &emit, bool corrupt) {
     for (unsigned i = impl_->first; i < impl_->last; ++i) {
         auto &link = links[i];
-        auto &ch = *impl_->children[i].channel;
-        auto &protection = impl_->common.data->protection[i];
-        if (auto &observer = impl_->children[i].observer)
-            protection.request(observer->poll(runtime_support::now_ns()));
-        for (unsigned j = 0; j < transport::kBudget; ++j) {
-            auto r = link.work.pop();
-            if (!r)
-                break;
-            const bool inject = corrupt && !impl_->injected && i == 0 && r->command.has_value();
-            if (inject)
-                transport::trace(&impl_->trace, "socketcan-crc-injected", runtime_support::now_ns(), i + 2,
-                                 *r);
-            const auto sent = runtime_support::now_ns();
-            ch.send({zone(i), role(i), kDomain, *r}, inject);
-            if (r->operation == transport::LeafOperation::Frame)
-                transport::trace(&impl_->trace, "socketcan-command-sent", sent, i + 2, *r);
-            impl_->injected |= inject;
+        if (impl_->unavailable_mask & (1U << i)) {
+            for(unsigned j=0;j<transport::kBudget;++j) {
+                auto retired=link.work.pop();
+                if(!retired)break;
+                transport::trace(&impl_->trace,"retired-leaf-request",runtime_support::now_ns(),i+2,*retired);
+            }
+            continue;
         }
-        for (unsigned j = 0; j < transport::kBudget; ++j) {
-            auto m = ch.receive();
-            if (!m)
-                break;
-            require(m->from == role(i) && m->clock_domain == kDomain, "wrong Leaf source");
-            if (auto report = std::get_if<transport::LeafReport>(&m->payload))
-                require(m->to == zone(i) && link.reports.push(*report), "Leaf report queue");
-            else
-                emit(*m);
-        }
+        try {
+            auto &ch = *impl_->children[i].channel;
+            auto &protection = impl_->common.data->protection[i];
+            if (auto &observer = impl_->children[i].observer)
+                protection.request(observer->poll(runtime_support::now_ns()));
+            for (unsigned j = 0; j < transport::kBudget; ++j) {
+                auto r = link.work.pop();
+                if (!r)
+                    break;
+                const bool inject = corrupt && !impl_->injected && i == 0 && r->command.has_value();
+                if (inject)
+                    transport::trace(&impl_->trace, "socketcan-crc-injected", runtime_support::now_ns(), i + 2,
+                                     *r);
+                const auto sent = runtime_support::now_ns();
+                ch.send({zone(i), role(i), kDomain, *r}, inject);
+                if (r->operation == transport::LeafOperation::Frame)
+                    transport::trace(&impl_->trace, "socketcan-command-sent", sent, i + 2, *r);
+                impl_->injected |= inject;
+            }
+            for (unsigned j = 0; j < transport::kBudget; ++j) {
+                auto m = ch.receive();
+                if (!m)
+                    break;
+                require(m->from == role(i) && m->clock_domain == kDomain, "wrong Leaf source");
+                if (auto report = std::get_if<transport::LeafReport>(&m->payload))
+                    require(m->to == zone(i) && link.reports.push(*report), "Leaf report queue");
+                else
+                    emit(*m);
+            }
+        } catch(...) {impl_->unavailable_mask |= 1U<<i; throw;}
     }
 }
 int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i) {

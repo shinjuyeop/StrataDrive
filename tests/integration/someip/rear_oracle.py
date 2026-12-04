@@ -124,8 +124,33 @@ def rear_oracle(folder,case,result,carla=False):
                 protected_actual=[p for p in physical if injection<=int(p['ns'])<=injection+100_000_000 and abs(float(p['torque']))<=1 and float(p['pressure'])>=100000]
                 require(bool(protected_actual),'original100ms response after Central crash missing')
             if case=='restart-live':
-                require(result.get('survivor_pids_before')==result.get('survivor_pids_after') and len(result.get('survivor_pids_before',{}))==2,'surviving ECU restarted')
-                out['renewal']=renewal_oracle(folder,three=True,epoch=c['epoch'],target=result['fault_target'])
+                replaced=result.get('replacement_leaf')
+                leaf=result.get('injected_leaf',{}).get('name') if replaced else None
+                before=result.get('survivor_pids_before',{})
+                after=result.get('survivor_pids_after')
+                require(before==after and len(before)==(7 if replaced else 2),'surviving ECU restarted')
+                if replaced:
+                    zone=result['fault_target']
+                    prefix=f'{zone}-1-replacement-{leaf}'
+                    info=json.loads((folder/(prefix+'.pid.json')).read_text())
+                    end=json.loads((folder/(prefix+'.end.json')).read_text())
+                    watch=json.loads((folder/(prefix+'.watch.json')).read_text())
+                    original=result['injected_leaf']
+                    require(set(before)=={'central','front','rear','steering','brake','drive','bms','power'}-{leaf}
+                            and len(set(before.values()))==7,'isolated surviving membership')
+                    require(info==replaced and info['pid']!=original['pid'] and info['parent']==original['parent']==before[zone]
+                            and info['pid'] not in before.values(),'replacement process identity')
+                    # The BMS samples the Plant battery and publishes CAN status. Its
+                    # power gate is shared with the Power actor in this fixture.
+                    input_ok=end['can_rx']==0 if leaf=='bms' else end['can_rx']>0
+                    if leaf=='bms':
+                        limits=rows('central-1-rejoined.transport.csv')
+                        require(any(row['event']=='permission-limit' and int(row['epoch'])==c['epoch']
+                                    for row in limits),'no new epoch BMS permission support')
+                    require(end['epoch']==c['epoch'] and end['can_tx']>0 and input_ok and not watch['fault_ns']
+                            and watch['owner']['tid']==info['pid'],'replacement CAN/epoch/watchdog')
+                out['renewal']=renewal_oracle(folder,three=True,epoch=c['epoch'],
+                    target=None if replaced else result['fault_target'],replaced_leaf=leaf)
                 require(out['renewal']['pass'],'new Epoch Leaf renewal: '+str(out['renewal']['errors']))
         else:
             injection=int((folder/'inject').read_text())

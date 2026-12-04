@@ -3,7 +3,7 @@ import csv
 from pathlib import Path
 
 
-def renewal_oracle(folder,three=False,epoch=None,target=None,central_prefix=None):
+def renewal_oracle(folder,three=False,epoch=None,target=None,central_prefix=None,replaced_leaf=None):
     folder=Path(folder)
     out={'pass':True,'errors':[],'leaves':[]}
     def require(ok,why):
@@ -20,8 +20,9 @@ def renewal_oracle(folder,three=False,epoch=None,target=None,central_prefix=None
             sent={(int(r['epoch']),int(r['payload_source'])):r for r in tx if int(r['peer'])==peer}
             prefix=role+('-2' if epoch and role==target else '-1')
             label={2:'steering',3:'brake',4:'drive'}[owner]
-            if (folder/f'{prefix}-{label}.pid.json').exists():
-                events=read(f'{prefix}-{label}.leaf-events.csv')
+            child_prefix=prefix+'-replacement' if replaced_leaf==label else prefix
+            if (folder/f'{child_prefix}-{label}.pid.json').exists():
+                events=read(f'{child_prefix}-{label}.leaf-events.csv')
             else:
                 events=read(prefix+'.leaf-events.csv')
             remote_rows=read(prefix+'.transport.csv') if three else []
