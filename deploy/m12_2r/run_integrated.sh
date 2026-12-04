@@ -11,6 +11,8 @@ export STRATADRIVE_M12_ENGINE_CLOSE=${STRATADRIVE_M12_ENGINE_CLOSE:-1}
 [[ $STRATADRIVE_M12_ENGINE_CLOSE = 0 || $STRATADRIVE_M12_ENGINE_CLOSE = 1 ]]
 game_priority=${STRATADRIVE_M12_GAME_PRIORITY:-0}
 [[ $game_priority = 0 || $game_priority = 10 ]]
+tunnel_priority=${STRATADRIVE_M12_TUNNEL_PRIORITY:-0}
+[[ $tunnel_priority = 0 || $tunnel_priority = 8 ]]
 fast=${STRATADRIVE_CARLA_ACTUATOR_2MS:-0}
 [[ $fast = 0 || $fast = 1 ]]
 [[ $peer =~ ^[a-zA-Z0-9_.-]+$ && $peer != -* && $nx =~ ^stratadrive/[a-zA-Z0-9_-]+$ && $label =~ ^[a-zA-Z0-9_-]+$ ]]
@@ -66,11 +68,27 @@ wire_socket=$STRATADRIVE_REMOTE_PLANT_SOCKET
 if ((delay_us)); then wire_socket=$socket_dir/upstream; fi
 export STRATADRIVE_CARLA_PLANT=1
 printf '%s\n' "$absolute/results/$label" >"$out/nx-path"
-ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -N -L "$wire_socket:$absolute/results/$label/plant.sock" "$peer" >"$out/tunnel.log" 2>&1 &
+forward=(ssh "${ssh_opts[@]}" -o ControlPath=none -o ExitOnForwardFailure=yes -N -L "$wire_socket:$absolute/results/$label/plant.sock" "$peer")
+if ((tunnel_priority)); then forward=(chrt -f "$tunnel_priority" "${forward[@]}"); fi
+"${forward[@]}" >"$out/tunnel.log" 2>&1 &
 tunnel=$!
 relay=
 cleanup(){ if [[ -n ${host_metrics:-} ]]; then kill "$host_metrics" 2>/dev/null || true; wait "$host_metrics" 2>/dev/null || true; fi; if [[ -n $relay ]]; then kill "$relay" 2>/dev/null || true; wait "$relay" 2>/dev/null || true; fi; kill "$tunnel" 2>/dev/null || true; wait "$tunnel" 2>/dev/null || true; rm -f "$STRATADRIVE_REMOTE_PLANT_SOCKET" "$wire_socket"; rmdir "$socket_dir"; }
 trap cleanup EXIT
+while [[ ! -S $wire_socket ]]; do kill -0 "$tunnel" || { wait "$tunnel"; exit 1; }; sleep .05; done
+python3 - "$out/tunnel-schedule.json" "$tunnel" "$tunnel_priority" <<'PY'
+import json
+import os
+import sys
+path, pid, requested = sys.argv[1:]
+pid, requested = int(pid), int(requested)
+policy = os.sched_getscheduler(pid)
+priority = os.sched_getparam(pid).sched_priority
+if priority != requested or policy != (os.SCHED_FIFO if requested else os.SCHED_OTHER):
+    raise RuntimeError("unexpected SSH forwarding process schedule")
+with open(path, "x") as stream:
+    json.dump(dict(pid=pid, policy=policy, priority=priority), stream)
+PY
 if ((stream)); then
     python3 "$repo/deploy/m12_2r/runtime_sample.py" "$out" "$((ticks/100+120))" &
     host_metrics=$!

@@ -81,14 +81,14 @@ def measure(run,target=.5):
         node=json.loads((run/"nx"/(name+"-1.json")).read_text())
         queues[name]={k:node[k] for k in ("rx_highwater","authority_highwater","sdk_evidence_highwater","overflow")}
     root=run.resolve()
-    raw_bytes=sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
-    for link in (root/"trial/native-ev.sqlite",root/"trial/native-wire.bin"):
-        if link.is_symlink():
-            target=link.resolve(strict=True)
-            if root not in target.parents:
-                raw_bytes+=target.stat().st_size
-                if target.name.endswith(".sqlite"):
-                    raw_bytes+=sum(p.stat().st_size for p in target.parent.glob(target.name+"-*") if p.is_file())
+    sqlite=(root/"trial/native-ev.sqlite").resolve(strict=True)
+    sizes={}
+    for paths in (root.rglob("*"), sqlite.parent.glob(sqlite.name+"-*")):
+        for path in paths:
+            if path.is_file():
+                stat=path.stat()
+                sizes[stat.st_dev,stat.st_ino]=stat.st_size
+    raw_bytes=sum(sizes.values())
     events=json.loads((run/"trial/events.json").read_text())
     stamps=[e["wall_ns"] for e in events if "wall_ns" in e]
     return dict(physics=joint["physics"],bind_to_close_ratio=joint["physics"]["frames"]*PERIOD/(max(stamps)-min(stamps)),

@@ -137,3 +137,26 @@ SimpleVehicle에서 기존 바이너리로 재시작한 `rejoin-physical-baselin
 `reader-short01`은 800개 물리/EV와 Complete 이후 EndAck까지 진행했지만 NX fixture 1을 기록했다. 마지막 sensor가 도착한 뒤 19.600ms 지나 End를 수신했고, 수신 이후에도 Central이 정차 갱신 token 3181을 발행해 만료됐다. Host가 마지막 예상 frame과 WAL durable frame을 직접 맞춘 즉시 End를 보내도록 변경했다. NX Plant는 동일한 frame과 count를 검증하고 EndAck 송신을 마친 뒤 실제 epoch를 공유 메모리에 게시한다. Central은 Complete와 해당 epoch의 종료를 확인한 owner turn에서 운용 발행을 마감한다. 정산 기록 내보내기와 probe의 GET 주기는 이 운용 종료 경계에서 독립적이다.
 
 `term-short01`은 307개 정상 구간 뒤 frame 914에서 보호로 전환했다. 들어온 proof 6706의 수용 여유는 0.926ms였고, 해당 부모로 도착한 다음 구간을 제때 stage하지 못했다. 이후 실험에서는 기존 wall 시험의 UE main thread FIFO 10과 idle wait를 사용했다. 허용된 기존 RT 한도 20, NX MAXN, 실제 expiry와 2ms staging을 유지했다. Host Plant의 FIFO 18이 더 높다. `STRATADRIVE_M12_GAME_PRIORITY=10`으로 이 배치를 지정할 수 있고, 실제 policy와 priority는 각 server-trial.json에 기록된다.
+
+## 최종 8초 반복과 전송 관측
+
+fifo-short02는 정상 정차와 NX 0 이후 UE가 SIGSEGV로 종료됐다. 게임 종료의 호출 경로는 `FPythonScriptPlugin::ShutdownPython → FPyReferenceCollector::PurgeUnrealGeneratedTypes → UEdGraphNode::AddReferencedObjects`였다. headless M12 게임을 시작할 때 사용하지 않는 에디터의 PythonScriptPlugin을 UE 명령행에서 비활성화했다. 외부 CARLA Python RPC, 물리, UE 자체 종료 및 최종 GC는 실제로 실행했다. 이전 스택은 `build/m12-stable/fifo-short02-stack.txt`, 변경 전후 실제 엔진 로그는 각 `runtime/server.log`다.
+
+| 회차 | target 대역 ms | 정상 / 정차 구간 | 실제 선택 여유 min / p1 / p5 / p50 (ms) | UE / NX |
+|---|---:|---:|---|---|
+| game-short01 | 660.003 | 476 / 243 | 1.105 / 1.109 / 1.119 / 2.119 | 0 / 0 |
+| game-short02 | 660.002 | 476 / 243 | 1.090 / 1.122 / 1.196 / 2.013 | 0 / 0 |
+| game-short03 | 660.025 | 476 / 244 | 1.075 / 1.153 / 1.164 / 2.038 | 0 / 0 |
+| game-delay01 | 649.996 | 477 / 243 | 0.617 / 1.002 / 1.015 / 1.858 | 0 / 0 |
+
+`game-short-campaign.json`은 서로 다른 run UUID와 동일한 engine·probe·Plant·adapter 및 실행 인자를 대조한다. 세 정상 회차의 2,400개 물리 구간과 네 번째 지연 회차의 800구간에서 skip·만료 적용·예상 밖 보호·watchdog 결손·overflow는 0이었다. 표 전체의 Host Plant는 `b6dd9437dcd2f4c8809757821f778c460fe475dbed3b7afc9a9572cc3b00f25c`, NX adapter는 `b08721ad5c34566a1da43e3ad6af742f4f34d982d2404b4511fa5913b74f1697`다. 지연 시험의 정상 Output 7,945개에서 실제 추가 지연은 min/p50/p99/max 0.258/0.570/0.806/1.463ms였다. 해당 회차의 원본 회수 후 launcher 파일 변경으로 마지막 shell 후처리가 중단됐다. 보존된 두 종료 코드와 원본으로 독립 stability 감사를 다시 실행했다.
+
+`game-long01`은 2,579개 정상 구간과 목표 대역 연속 14.400초 후 보호를 선택했다. 최초 거부는 물리 release가 도래하기 전의 ingress였다. proof 44605의 NX observed는 42991205031645ns이고 UE의 실제 ingress 시각은 Host 912751705384632ns이다. 보수적 NX 상한 42991209366025ns까지의 age 4.334380ms가 원래 4ms를 초과했다. 세 Actual 중 Steering·Brake가 새로 도착했고 Steering sequence는 7892→7893이었다. service·credit·release mask는 모두 255였고 clock 재확인은 169ms 전이었다. Host가 거부하기까지 proof가 wire에 도착한 뒤 약 1.13ms가 추가로 들었다. 다음 proof 44606은 거부 후 약 37µs 뒤 도착했다. 전체 4,900개 정산·만료 적용 0·skip 0·active ratio 1.000082×를 기록했고 UE 0, NX 1이었다. 첫 거부 후 shutdown에 진입한 NX의 감시 기록은 이후 Host 보호 구간 전체를 덮지 않는다. 최초 normal 실패 시점과 이 후속 coverage 실패를 모두 보존했다.
+
+`STRATADRIVE_M12_TUNNEL_PRIORITY=8`은 이 시험이 새로 만든 Host SSH forwarding 프로세스에 FIFO 8을 지정한다. 게임 thread 10, Host Plant 18 및 원래 NX 배치를 사용한다. 실제 PID·정책·우선순위는 회차의 `tunnel-schedule.json`에서 확인할 수 있다. 현재 상태와 추가 시험 결과는 아래 최종 판정에서 관리한다.
+
+```bash
+python3 deploy/m12_2r/audit_repeats.py build/m12-stable/game-short{01,02,03} --ticks 800 --plateau-ms 500
+python3 deploy/m12_2r/audit_stability.py build/m12-stable/game-delay01 --ticks 800 --plateau-ms 500
+python3 deploy/m12_2r/endurance_metrics.py build/m12-stable/game-long01
+```

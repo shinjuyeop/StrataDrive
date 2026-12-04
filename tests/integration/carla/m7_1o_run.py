@@ -254,6 +254,11 @@ def main(arguments=None, collection_server=None):
         argv.append("-StrataM7CompactWork")
     if a.m12_absolute_grid:
         argv.append("-StrataM12AbsoluteGrid")
+        if os.environ.get("STRATADRIVE_M12_ENGINE_CLOSE")=="1":
+            # The ECU fixture uses an external CARLA client. The embedded
+            # editor interpreter otherwise creates an unrelated graph/type
+            # purge in the process exit callback after the world is closed.
+            argv.append("-DisablePlugins=PythonScriptPlugin")
         if a.wall_server_priority:
             argv.append("-StrataM10IdleWait")
     if a.wall_native:
