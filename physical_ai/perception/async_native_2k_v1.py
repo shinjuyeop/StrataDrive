@@ -114,12 +114,14 @@ class NativeResult:
 class PinnedNativeBackend:
     """Initialize before enabling producers. No warmup or cold-call exclusion."""
 
-    def __init__(self, model, manifest, execution="cuda"):
+    def __init__(self, model, manifest, execution="cuda", *, ort_version="1.23.2", profile_prefix=None):
         from .contract import sha256_file
 
         if sha256_file(model) != MODEL_SHA256:
             raise ValueError("fixed2K/960 model required")
-        self.detector = NativeDetector(960, model, manifest, execution)
+        self.detector = NativeDetector(
+            960, model, manifest, execution, ort_version=ort_version, profile_prefix=profile_prefix,
+        )
 
     def infer(self, packet):
         import numpy as np

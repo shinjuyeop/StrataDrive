@@ -335,7 +335,7 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
 }
 
 void LearnedShadow::admit(std::uint64_t now,const LocalizationSnapshot* pose,const MetricScene* scene,
-        const AvailableForce* force) {
+        const AvailableForce* force,bool profile_following) {
     auto& s=*state_;
     if(!s.pending || now<s.pending->scheduled_ns) {
         std::lock_guard lock(s.mutex);
@@ -398,8 +398,12 @@ void LearnedShadow::admit(std::uint64_t now,const LocalizationSnapshot* pose,con
             s.conclude();return;
         }
     }
-    if(result->decoder==LearnedDecoder::Following && limits.reason==PlanReason::None && limits.moving_lead && !limits.stop)
+    if(result->decoder==LearnedDecoder::Following && limits.reason==PlanReason::None && limits.moving_lead && !limits.stop) {
+        const auto start=profile_following?Clock::now():Clock::time_point{};
         audit.following=shape_following_plan(p,input,limits,s.route);
+        if(profile_following)
+            audit.following_wall_ns=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
+    }
     s.approval=s.gate.evaluate(p,input,s.world,audit.gate_reason);
     if(!s.approval) audit.status=LearnedStatus::GateRejected;
     else if(!s.approval->usable(now,*pose,*force)) {

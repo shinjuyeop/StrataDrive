@@ -65,6 +65,7 @@ struct LearnedAudit {
         double neutral_v1_mps,neutral_v2_mps,neutral_goal_x_m,neutral_goal_y_m;
     };
     std::optional<Following> following;
+    std::optional<std::uint64_t> following_wall_ns;
 };
 
 struct LearnedCompletion {
@@ -82,7 +83,7 @@ public:
         const LocalizationSnapshot* capture,const AvailableForce*,const LocalizationImu*,
         LearnedTestFault=LearnedTestFault::None);
     void admit(std::uint64_t now,const LocalizationSnapshot* current,const MetricScene* scene,
-        const AvailableForce* force);
+        const AvailableForce* force,bool profile_following=false);
     const std::optional<LearnedAudit>& audit() const noexcept;
     const std::optional<ValidatedPlan>& approved() const noexcept;
     const std::optional<LearnedCompletion>& discarded_completion() const noexcept;

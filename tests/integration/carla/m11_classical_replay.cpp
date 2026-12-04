@@ -4,6 +4,7 @@
 #endif
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -77,6 +78,8 @@ int main(int argc,char** argv) {
         const MetricWorldModel world;
         PlanGate gate(route);
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+        PlanSupervisor replay_supervisor(route);
+        const bool profile_following=std::getenv("STRATADRIVE_REPLAY_PROFILE_FOLLOWING")!=nullptr;
         std::unique_ptr<LearnedShadow> shadow;
         std::string fault;
         if(argc==5) {
@@ -110,11 +113,20 @@ int main(int argc,char** argv) {
 #endif
             std::string extra;
             if(!in || in>>extra)throw std::runtime_error("classical replay input");
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+            std::optional<ValidatedPlan> classic;
+#endif
             if(flags==15) {
                 const PlanningInput data{audit.release_ns,*audit.pose,*audit.scene,*audit.capture_pose,*audit.force};
                 audit.candidate=planner.plan(data,world,++seq,audit.limits);
                 audit.reason=audit.limits.reason;
-                if(audit.candidate)gate.evaluate(*audit.candidate,data,world,audit.reason);
+                if(audit.candidate) {
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+                    if(profile_following)classic=gate.evaluate(*audit.candidate,data,world,audit.reason);
+                    else
+#endif
+                        gate.evaluate(*audit.candidate,data,world,audit.reason);
+                }
                 for(std::size_t i=0;i<audit.scene->count;++i)
                     audit.relative[i]=world.relative(*audit.scene,audit.scene->tracks[i],*audit.pose,audit.release_ns,true);
             }
@@ -128,8 +140,15 @@ int main(int argc,char** argv) {
                 if(pose && fault=="epoch")++pose->stamp.epoch;
                 if(pose && fault=="clock")++pose->stamp.clock;
                 if(scene && fault=="stale")scene->expires_ns=audit.release_ns+kPlanSlotNs;
-                shadow->admit(audit.release_ns+kPlanSlotNs+(fault=="late"),pose,scene,force);
-                if(const auto& result=shadow->audit())learned_trace(std::cout,*result);
+                shadow->admit(audit.release_ns+kPlanSlotNs+(fault=="late"),pose,scene,force,profile_following);
+                const PlanSupervisor* selection=nullptr;
+                if(profile_following && flags==15 && fault=="nominal") {
+                    const auto now=audit.release_ns+kPlanSlotNs;
+                    replay_supervisor.admit(audit.release_ns,now,std::move(classic),shadow->approved());
+                    replay_supervisor.select({now,*pose,*scene,*audit.capture_pose,*force},world);
+                    selection=&replay_supervisor;
+                }
+                if(const auto& result=shadow->audit())learned_trace(std::cout,*result,selection);
                 else throw std::runtime_error("missing learned replay result");
             } else
 #endif

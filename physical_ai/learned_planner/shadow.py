@@ -113,7 +113,7 @@ def audit(trial, model, binary=None):
                 head_examples=samples[:3], failures=sorted(samples,key=lambda row: row['fde_m'],reverse=True)[:5])
 
 
-def offline(trial, binary, manifest, fault, sources, releases):
+def replay_lines(sources, releases):
     lines = []
     for release in releases.values():
         pose = release['pose']
@@ -123,9 +123,13 @@ def offline(trial, binary, manifest, fault, sources, releases):
         else:
             values = [0]
         lines.append(replay_input(release)+' '+' '.join(map(str,values)))
+    return '\n'.join(lines)+'\n'
+
+
+def offline(trial, binary, manifest, fault, sources, releases):
     cap = read_json(trial/'metric-config.json')['classical']['speed_cap_mps']
     argv = [str(binary.resolve()), str(trial/'route.txt'), str(cap), str(manifest), fault]
-    run = subprocess.run(argv, input='\n'.join(lines)+'\n', text=True, capture_output=True, check=True)
+    run = subprocess.run(argv, input=replay_lines(sources, releases), text=True, capture_output=True, check=True)
     return [json.loads(line) for line in run.stdout.splitlines()]
 
 

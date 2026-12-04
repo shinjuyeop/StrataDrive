@@ -1,9 +1,10 @@
 # M12 Orin NX 실행 준비
 
 기준은 `962d2c3e`의 2K·10Hz Reference와 M11 simulation-time 기능 판정이다.
-M12-0에서 Orin NX 환경, Host Ethernet 실측과 배포 설계를 확정했다. M12-1은
-ARM64 native core·GRU와 D-FINE CUDA 실행 검증으로 시작한다.
-[Orin NX 실측·설계 및 착수 순서](m12-0-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
+M12-0 환경·배포 설계에 이어 M12-1 ARM64 native, GRU 및 D-FINE CUDA 실행을 검증했다.
+동일 입력의 NX D-FINE 단독 처리 p95는 297.02ms다. 분산 폐루프와 10Hz 성능 수용은
+후속 검증에 남아 있다.
+[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
 
 ## Host와 Target의 책임
 
@@ -14,7 +15,7 @@ ARM64 native core·GRU와 D-FINE CUDA 실행 검증으로 시작한다.
 | 계획 수용 | Host `planner_fixture`는 원래 scene·pose·가용력과 예정 release를 받아 Classical/Learned 후보와 Supervisor를 호출한다. Controller·배분·보호는 기존 owner에 있다. | 같은 입력의 원래 sequence·capture·expiry를 유지하는 Target 연결을 검증한다. |
 | 전송·증거 | `wheel_main.cpp`는 Host subprocess IPC를 처리한다. `planning_trace.hpp`가 계획·선택·Controller 기록을 직렬화하고 독립 감사기가 CAN/P05 lineage, solver와 EV 정산을 검증한다. | 영상·제어/Actual·telemetry를 독립 연결로 운반한다. 1GbE의 첫 후보는 plane별 무손실 압축이며, 측정한 4-timestamp 교환을 바탕으로 clock bridge를 검증한다. |
 
-Target 실행·원격 wire 구현은 M12-1/2에서 진행한다. INIT와 ZeroOff 뒤 기존 승인 흐름을
+Target native와 모델을 M12-1에서 검증했다. 원격 wire와 실제 프로세스 연결은 M12-2에서 진행한다. INIT와 ZeroOff 뒤 기존 승인 흐름을
 적용한다. NX 내부는 vSomeIP 3.7.6과 CAN/P05를 출발점으로 삼는다. 보드에서 SocketCAN/vCAN
 모듈을 확인했으며 실제 CAN/P05와 소스 기한의 종단 간 검증은 M12-2에서 진행한다. [아키텍처](../docs/architecture/README.md) · [인터페이스](../docs/interfaces/README.md)
 
@@ -32,7 +33,8 @@ ARM64 Host cross build에서 compiler, C++ 표준 라이브러리, pthread와 Li
 헤더가 필요하다. ORT 활성 시 대상용 ORT **1.23.2** CPU 헤더·라이브러리와 OpenSSL Crypto,
 SOME/IP 활성 시 동일 대상의 vSomeIP·Boost 의존성을 준비한다. 현 Host 인지는 Python ORT
 1.23.2, NumPy 1.23.5, Pillow 11.3.0 및 CUDA provider로 검증했다. NX의 JetPack 7.2.1/CUDA
-13.2에서는 ARM64 CPU ORT 1.23.2와 별도의 ABI 호환 CUDA EP 후보를 사용한다. [ARM64·AI 런타임 선택](m12-0-orin-nx.md#arm64와-모델-배포)
+13.2에서는 ARM64 CPU ORT 1.23.2와 ARM64 CUDA ORT 1.32.0을 검증했다.
+[ARM64·AI 의존성과 검증](m12-1-orin-nx.md#배포-및-설치)
 
 ## Reference 자산
 

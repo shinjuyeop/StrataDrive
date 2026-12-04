@@ -1,10 +1,12 @@
 #pragma once
 
 #include "learned_planner.hpp"
+#include "plan_supervisor.hpp"
 #include <ostream>
 
 namespace stratadrive::m7_functional {
-inline void learned_trace(std::ostream& out,const central::LearnedAudit& a) {
+inline void learned_trace(std::ostream& out,const central::LearnedAudit& a,
+        const central::PlanSupervisor* replay_supervisor=nullptr) {
     const auto array=[&](const auto& values) {
         out<<'[';
         bool comma=false;
@@ -15,6 +17,10 @@ inline void learned_trace(std::ostream& out,const central::LearnedAudit& a) {
        <<",\"scheduled_ns\":"<<a.scheduled_ns<<",\"admission_ns\":"<<a.admission_ns
        <<",\"expires_ns\":"<<a.expires_ns<<",\"wall_ns\":"<<a.wall_ns
        <<",\"status\":"<<unsigned(a.status)<<",\"gate_reason\":"<<unsigned(a.gate_reason);
+    if(a.following_wall_ns)out<<",\"following_wall_ns\":"<<*a.following_wall_ns;
+    if(replay_supervisor)
+        out<<",\"replay_selection\":["<<unsigned(replay_supervisor->authority())<<','
+           <<unsigned(replay_supervisor->reason())<<','<<replay_supervisor->recovery_count()<<']';
     if(a.row) {
         const auto& row=*a.row;
         out<<",\"row\":{\"ego\":";array(row.ego);

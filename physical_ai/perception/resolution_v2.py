@@ -37,7 +37,10 @@ def decode(raw):
 
 
 class ResolutionDetector:
-    def __init__(self, size, model, manifest, execution="cuda"):
+    def __init__(
+        self, size, model, manifest, execution="cuda", *,
+        ort_version="1.23.2", profile_prefix=None,
+    ):
         import onnxruntime as ort
 
         validate_size(size)
@@ -49,9 +52,12 @@ class ResolutionDetector:
         ):
             raise ValueError("resolution model identity")
         settings = execution_profile(execution)
-        if ort.__version__ != "1.23.2":
+        if ort.__version__ != ort_version:
             raise ValueError("pinned ORT")
         options = ort.SessionOptions()
+        if profile_prefix is not None:
+            options.enable_profiling = True
+            options.profile_file_prefix = str(profile_prefix)
         options.intra_op_num_threads, options.inter_op_num_threads = 4, 1
         passive=os.environ.get('STRATADRIVE_ORT_PASSIVE_THREADS')
         if passive is not None:
