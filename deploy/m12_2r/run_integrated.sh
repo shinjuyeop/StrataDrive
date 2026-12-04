@@ -11,17 +11,26 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -m700 -- "$3"
 out=$(realpath "$3")
 sha256sum "$M12_REMOTE_PLANT" > "$out/plant.sha256"
+delay_us=${STRATADRIVE_PROOF_DELAY_US:-0}
+[[ $delay_us =~ ^(0|[1-9][0-9]{0,3})$ && $delay_us -le 1000 ]]
 remote=$nx/results/$label
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes)
 absolute=$(ssh "${ssh_opts[@]}" "$peer" "cd $nx && test ! -e results/$label && pwd")
 socket_dir=$(mktemp -d)
 export STRATADRIVE_REMOTE_PLANT_SOCKET=$socket_dir/plant
+wire_socket=$STRATADRIVE_REMOTE_PLANT_SOCKET
+if ((delay_us)); then wire_socket=$socket_dir/upstream; fi
 export STRATADRIVE_CARLA_PLANT=1
 printf '%s\n' "$absolute/results/$label" >"$out/nx-path"
-ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -N -L "$STRATADRIVE_REMOTE_PLANT_SOCKET:$absolute/results/$label/plant.sock" "$peer" >"$out/tunnel.log" 2>&1 &
+ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -N -L "$wire_socket:$absolute/results/$label/plant.sock" "$peer" >"$out/tunnel.log" 2>&1 &
 tunnel=$!
-cleanup(){ kill "$tunnel" 2>/dev/null || true; wait "$tunnel" 2>/dev/null || true; rm -f "$STRATADRIVE_REMOTE_PLANT_SOCKET"; rmdir "$socket_dir"; }
+relay=
+cleanup(){ if [[ -n $relay ]]; then kill "$relay" 2>/dev/null || true; wait "$relay" 2>/dev/null || true; fi; kill "$tunnel" 2>/dev/null || true; wait "$tunnel" 2>/dev/null || true; rm -f "$STRATADRIVE_REMOTE_PLANT_SOCKET" "$wire_socket"; rmdir "$socket_dir"; }
 trap cleanup EXIT
+if ((delay_us)); then
+    python3 "$repo/deploy/m12_2r/proof_delay.py" "$STRATADRIVE_REMOTE_PLANT_SOCKET" "$wire_socket" "$delay_us" "$out/proof-delay.csv" >"$out/relay.log" 2>&1 &
+    relay=$!
+fi
 python3 "$repo/tests/integration/carla/m7_1o_run.py" --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" \
     --python "$CARLA_PY" --fixture "$CARLA_FIXTURE" --runtime "$out/runtime" --output "$out/trial" \
     --vehicle-substeps 320 --solver-work --compact-work --wall-native --m12-absolute-grid --held-steer-sleep \
@@ -45,4 +54,6 @@ printf '{"carla":%d,"nx":%d}\n' "$host_status" "$nx_status" >"$out/exits.json"
 rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclude=plant.sock "$peer:$remote/" "$out/nx/"
 python3 "$repo/deploy/m12_2r/audit_wall.py" "$out/trial" >"$out/journal-audit.json"
 python3 "$repo/deploy/m12_2r/audit_integrated.py" "$out" >"$out/integrated-audit.json"
+if [[ -n $relay ]]; then wait "$relay"; relay=; fi
+python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" >"$out/stability.json"
 (( host_status == 0 && nx_status == 0 ))
