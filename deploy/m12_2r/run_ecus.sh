@@ -18,12 +18,27 @@ args=(STRATADRIVE_THREE_ECU=1 STRATADRIVE_SOMEIP_VCAN=1
 if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then
     [[ $4 = normal ]] || exit 2
     sha256sum "$binary" > "$out/adapter.sha256"
-    args+=(STRATADRIVE_CARLA_PLANT=1 STRATADRIVE_NATIVE_DURATION_MS=8000)
+    duration=${STRATADRIVE_NATIVE_DURATION_MS:-8000}
+    plateau=${STRATADRIVE_PLATEAU_MS:-500}
+    [[ $duration =~ ^[1-9][0-9]{0,6}$ && $plateau =~ ^[1-9][0-9]{0,6}$ && $plateau -lt $duration ]]
+    args+=(STRATADRIVE_CARLA_PLANT=1 "STRATADRIVE_NATIVE_DURATION_MS=$duration" "STRATADRIVE_PLATEAU_MS=$plateau")
+    if [[ ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]]; then
+        # Disk writers remain SCHED_OTHER. On the dedicated SDK CPUs,
+        # service the actual SOME/IP sender and callbacks before formatting logs.
+        args+=(STRATADRIVE_CARLA_STREAM=1 STRATADRIVE_SDK_FIFO=1)
+    fi
     if [[ ${STRATADRIVE_CARLA_ACTUATOR_2MS:-0} = 1 ]]; then args+=(STRATADRIVE_CARLA_ACTUATOR_2MS=1); fi
 else
     args+=(STRATADRIVE_SIMPLE_VEHICLE=1 STRATADRIVE_NATIVE_DURATION_MS=2540)
 fi
 if [[ ${STRATADRIVE_FAULT_REAR:-0} = 1 ]]; then args+=(STRATADRIVE_FAULT_REAR=1); fi
 if [[ -n ${STRATADRIVE_FAULT_LEAF:-} ]]; then args+=("STRATADRIVE_FAULT_LEAF=$STRATADRIVE_FAULT_LEAF"); fi
+if [[ ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]]; then
+    python3 "$repo/deploy/m12_2r/runtime_sample.py" "$out" "$((duration/1000+15))" &
+    metrics=$!
+    tegrastats --interval 1000 >"$out/tegrastats.log" 2>&1 &
+    thermal=$!
+    trap 'kill "$thermal" "$metrics" 2>/dev/null || true; wait "$thermal" "$metrics" 2>/dev/null || true' EXIT
+fi
 sudo -n unshare -nm env "${args[@]}" python3 "$repo/tests/integration/someip/front_run.py" \
     --inside "$out" "$binary" "$4"

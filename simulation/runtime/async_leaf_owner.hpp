@@ -86,6 +86,7 @@ public:
     const vecu::DriveController* drive_controller() const { return std::get_if<vecu::DriveController>(&actor_); }
     const vecu::PowerController* power_controller() const { return std::get_if<vecu::PowerController>(&actor_); }
     const std::vector<M4Event>& input_events() const { return input_events_; } // joined only
+    void clear_captured_input_events() { input_events_.clear(); } // owner only, after evidence transfer
     bool input_event_capacity_exhausted() const { return input_events_.size()>=input_events_.capacity(); }
     void execution_deadline(bool enabled) { execution_deadline_=enabled; } // startup only
     bool set_power_release_phase(std::uint64_t phase_ns) noexcept;

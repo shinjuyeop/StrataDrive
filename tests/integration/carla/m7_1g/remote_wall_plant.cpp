@@ -315,6 +315,21 @@ int main(int argc, char **argv) try {
     ev_sources.reserve(4096);
     std::vector<WallBrakeSample> brake_samples;
     brake_samples.reserve(20000);
+    const bool streaming=std::getenv("STRATADRIVE_CARLA_STREAM")!=nullptr;
+    const auto horizon=streaming?(std::stoull(std::getenv("STRATADRIVE_NATIVE_DURATION_MS"))+10000)*1000000:19000000000ULL;
+    std::unique_ptr<runtime::AsyncEvidence<std::array<Time,6>>> ev_stream;
+    std::unique_ptr<runtime::AsyncEvidence<WallBrakeSample>> brake_stream;
+    std::ofstream brake_log(prefix+"-brake.csv");
+    brake_log<<"source,selected,application,coils,coil_source,angle,pressure\n"<<std::setprecision(17);
+    auto write_brake=[&](const WallBrakeSample& sample){
+        brake_log<<sample.source<<','<<sample.selected<<','<<sample.application<<','<<sample.coils<<','<<sample.coil_source<<','<<sample.angle<<','<<sample.pressure<<'\n';
+    };
+    auto write_ev=[&](const std::array<Time,6>& row){provenance<<row[0]<<','<<row[1]<<','<<row[2]<<','<<row[3]<<','<<row[4]<<','<<row[5]<<'\n';};
+    if(streaming) {
+        ev_stream=std::make_unique<runtime::AsyncEvidence<std::array<Time,6>>>(write_ev);
+        brake_stream=std::make_unique<runtime::AsyncEvidence<WallBrakeSample>>(write_brake);
+    }
+    Time last_brake_source=0;
     std::string error;
     try {
         Time wake = initial, last_sensor = 0;
@@ -334,7 +349,7 @@ int main(int argc, char **argv) try {
             WallApplied applied;
             const bool pending = reader.read(b.receipt, r) && r.frame != link.last_frame;
             auto t = now();
-            demand(t - initial < 19000000000, "remote Plant trial horizon");
+            demand(t - initial < horizon, "remote Plant trial horizon");
             if (connected && !link.ping_at && t - link.at > 500000000)
                 try { link.ping(); } catch (const std::exception& e) { disconnect(e); }
             __atomic_store_n(&remote.calibrated_at, link.at, __ATOMIC_RELEASE);
@@ -377,10 +392,11 @@ int main(int argc, char **argv) try {
                 // completed CARLA frame, including during zero-effort INIT.
                 if (wheel)
                     c.oldest = std::min(c.oldest, wheel->identity.source_time_ns);
-                demand(ev_sources.size() < ev_sources.capacity(), "EV source capture capacity");
-                ev_sources.push_back({r.frame, r.oldest, original.value_or(0),
+                const std::array<Time,6> ev_source{r.frame, r.oldest, original.value_or(0),
                                       wheel ? wheel->identity.source_time_ns : 0, c.coil_source,
-                                      std::min(c.oldest, c.coil_source ? c.coil_source : c.applied)});
+                                      std::min(c.oldest, c.coil_source ? c.coil_source : c.applied)};
+                if(ev_stream)demand(ev_stream->append(ev_source),"EV provenance writer full");
+                else{demand(ev_sources.size()<ev_sources.capacity(),"EV source capture capacity");ev_sources.push_back(ev_source);}
                 if (!plant.settle_carla_frame(c))
                     throw std::runtime_error(plant.error());
                 wheel = m7_external::Wheel{(r.omega[2] + r.omega[3]) * .5,
@@ -411,11 +427,13 @@ int main(int argc, char **argv) try {
                 const auto& s = *plant.sensors();
                 if (s.angle && s.pressure && s.angle->source_time_ns == s.pressure->source_time_ns &&
                     s.angle->source_time_ns > protection_time &&
-                    (brake_samples.empty() || s.angle->source_time_ns > brake_samples.back().source)) {
-                    demand(brake_samples.size() < brake_samples.capacity(), "local brake capture capacity");
-                    brake_samples.push_back({s.angle->source_time_ns, protection_time, h.application, proof.coils,
-                                             proof.coil_source, s.angle->angle_rad, s.pressure->pressure_pa});
-                    brake_writer.publish(remote.brake, brake_samples.back());
+                    s.angle->source_time_ns > last_brake_source) {
+                    WallBrakeSample sample{s.angle->source_time_ns, protection_time, h.application, proof.coils,
+                                             proof.coil_source, s.angle->angle_rad, s.pressure->pressure_pa};
+                    last_brake_source=sample.source;
+                    if(brake_stream)demand(brake_stream->append(sample),"brake evidence writer full");
+                    else{demand(brake_samples.size()<brake_samples.capacity(),"local brake capture capacity");brake_samples.push_back(sample);}
+                    brake_writer.publish(remote.brake,sample);
                 }
             }
             journal.observe(acquired ? &r : nullptr, acquired ? &applied : nullptr, proof);
@@ -469,16 +487,12 @@ int main(int argc, char **argv) try {
         fault.close();
         demand(bool(fault),"loss injection evidence");
     }
-    std::ofstream brake_log(prefix + "-brake.csv");
-    brake_log << "source,selected,application,coils,coil_source,angle,pressure\n" << std::setprecision(17);
-    for (const auto& sample : brake_samples)
-        brake_log << sample.source << ',' << sample.selected << ',' << sample.application << ',' << sample.coils
-                  << ',' << sample.coil_source << ',' << sample.angle << ',' << sample.pressure << '\n';
+    if(brake_stream)demand(brake_stream->finish(),"local brake stream drain");
+    if(ev_stream)demand(ev_stream->finish(),"EV source stream drain");
+    for(const auto& sample:brake_samples)write_brake(sample);
     brake_log.close();
-    demand(bool(brake_log), "local brake capture write");
-    for (const auto &row : ev_sources)
-        provenance << row[0] << ',' << row[1] << ',' << row[2] << ',' << row[3] << ',' << row[4] << ',' << row[5]
-                   << '\n';
+    demand(bool(brake_log),"local brake capture write");
+    for(const auto& row:ev_sources)write_ev(row);
     provenance.close();
     demand(bool(provenance), "EV source capture write");
     munmap(map, size);

@@ -17,6 +17,12 @@ DOMAIN = 0x53444D4F4E4F
 HEADER = struct.Struct(">7Q36Q")
 
 
+def trace_rows(path):
+    with path.open() as stream:
+        for line in stream:
+            yield json.loads(line)
+
+
 def records(path, binding):
     last = {}
     with path.open("rb") as stream:
@@ -305,8 +311,7 @@ def evaluate(run):
                 source = int(sample["source"])
                 require(source not in brake_samples, "duplicate local brake source")
                 brake_samples[source] = sample
-    for line in (trial / "trace.jsonl").read_text().splitlines():
-        item = json.loads(line)
+    for item in trace_rows(trial / "trace.jsonl"):
         receipt = item["receipt"]
         stamp = int(receipt["wall_applied_ns"])
         if first_apply is None:

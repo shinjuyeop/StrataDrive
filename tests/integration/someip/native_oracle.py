@@ -42,9 +42,22 @@ def native_oracle(folder,case,result,fifo):
         for role,cpu,priority in [('central',1,11),('front',2,18),('plant',3,19)]+([('rear',7,18)] if three else []):
             data=json.loads((folder/f'{role}.runtime.json').read_text());main=next(t for t in data['threads'] if t['tid']==data['pid'])
             require(main['affinity']==[cpu] and main['policy']==(1 if fifo else 0) and main['priority']==(priority if fifo else 0),'owner actual setup '+role)
-            # SDK threads were created before owner policy. Only explicit monitor
-            # TIDs may have FIFO20; no blanket promotion of dispatch/IO/sender.
-            require(all(t['policy']==0 and t['priority']==0 or t['tid']==data['pid'] or (t['priority']==20 and t['affinity']==[0]) for t in data['threads']),'unexpected SDK RT thread')
+            launch=json.loads((folder/f'{role}-1.command.json').read_text())
+            env=launch.get('env',{})
+            streaming=role!='plant' and env.get('STRATADRIVE_CARLA_STREAM')=='1' and env.get('STRATADRIVE_CARLA_PLANT')=='1'
+            if streaming:
+                require(launch['argv'][:3]==['chrt','--fifo','1'] and env.get('STRATADRIVE_SDK_FIFO')=='1','missing streaming SDK policy '+role)
+            sdk_cpu={'central':4,'front':5,'rear':6}.get(role)
+            prefix={'central':'1311','front':'1422','rear':'1522'}.get(role,'')
+            sdk_names={'sd_owner_tx','m_multicast','m_auxiliary',prefix+'_m_dispatch',prefix+'_io 0',prefix+'_io 1'}
+            def permitted(thread):
+                if thread['tid']==data['pid']:return True
+                if streaming and thread['name'] in sdk_names:
+                    return thread['policy']==1 and thread['priority']==1 and thread['affinity']==[sdk_cpu]
+                return (thread['policy']==0 and thread['priority']==0 or
+                        thread['policy']==1 and thread['priority']==20 and thread['affinity']==[0])
+            if streaming:require(sdk_names<={t['name'] for t in data['threads']},'missing streaming SDK thread '+role)
+            require(all(permitted(t) for t in data['threads']),'unexpected SDK RT thread '+role)
         if case in ('owner-pause','monitor-overrun'):
             front=next(r for r in out['processes'] if r['file']==target+'-1.native.watch.json')
             require(front['misses']>0,'missing intended missed/late slot')

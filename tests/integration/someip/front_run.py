@@ -343,7 +343,7 @@ def inside(folder,binary,case):
                     for r,p in peers.items():(folder/('stop-'+r)).touch();p.wait(timeout=3)
                     (folder/'stop-central').touch()
         if case in ('normal','late','invalid','restart-live','central-rejoin'):
-            pilot.wait_for(lambda:(folder/('central-2.quiesced' if case=='central-rejoin' else 'central-1.quiesced')).exists() or central.poll() is not None,13 if os.environ.get('STRATADRIVE_CARLA_PLANT') else 11 if os.environ.get('STRATADRIVE_ENERGY_CYCLE') else 8)
+            pilot.wait_for(lambda:(folder/('central-2.quiesced' if case=='central-rejoin' else 'central-1.quiesced')).exists() or central.poll() is not None,(int(os.environ.get('STRATADRIVE_NATIVE_DURATION_MS','8000'))/1000+5) if os.environ.get('STRATADRIVE_CARLA_PLANT') else 11 if os.environ.get('STRATADRIVE_ENERGY_CYCLE') else 8)
             if central.poll() is None:
                 if split:
                     for r in peers:(folder/('stop-'+r)).touch()

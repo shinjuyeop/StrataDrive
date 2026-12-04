@@ -203,6 +203,7 @@ def main():
     output[str(PLUGIN / "M7NoDrive/M7NoDriveModelConstants.h")] = generate()
     output[str(PLUGIN / "M7NoDrive/M7SolverTrace.h")] = (own / "M7SolverTrace.h").read_bytes()
     output[str(PLUGIN / "M7NoDrive/held_steer_sleep.hpp")] = (own / "held_steer_sleep.hpp").read_bytes()
+    output[str(PLUGIN / "M7NoDrive/ordered_spool.hpp")] = (own / "ordered_spool.hpp").read_bytes()
     output[str(PLUGIN / "M7NoDrive/solver_journal.hpp")] = (own / "solver_journal.hpp").read_bytes()
     output[str(PLUGIN / "M7NoDrive/wall_bridge.hpp")] = (own / "wall_bridge.hpp").read_bytes()
     output[str(PLUGIN / "M7NoDrive/wall_signal.hpp")] = (own / "wall_signal.hpp").read_bytes()

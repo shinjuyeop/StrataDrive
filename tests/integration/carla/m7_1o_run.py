@@ -538,7 +538,7 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
             cmd = [str(a.python), "-c", code, str(a.output), expected]
         report["probe_argv"] = cmd
         with (a.runtime/"client.log").open("w") as log:
-            proc = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=1200 if a.simulation_continuous else 300)
+            proc = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=max(300,a.ticks//4+120) if os.environ.get("STRATADRIVE_M12_EVIDENCE_DIR") else 1200 if a.simulation_continuous else 300)
         report["probe_exit"] = proc.returncode
         report["status"] = "COMPLETE_ISOLATED_RUN" if proc.returncode == 0 else "PROBE_FAIL"
         if a.native_fault=="client-loss":

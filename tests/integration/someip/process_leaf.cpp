@@ -406,7 +406,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     if (std::getenv("STRATADRIVE_NATIVE_WATCH")) {
         const auto path = (folder / "sil-io" / (tag + "-" + names[i] + ".watch")).string();
         NativeWatchChannel initialize(path, true);
-        watch = std::make_unique<NativeExecutionWatch>(path, i + 2, origin, 16000000000ULL, fifo(),
+        watch = std::make_unique<NativeExecutionWatch>(path, i + 2, origin, streaming_watch()?(std::stoull(std::getenv("STRATADRIVE_NATIVE_DURATION_MS"))+6000)*1000000:16000000000ULL, fifo(),
                                                        [&](std::uint32_t e) {
                                                            gate.close();
                                                            link.protection.request(e);
@@ -415,6 +415,15 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     }
     std::unique_ptr<PhysicalInputLog> physical;
     if(proof)physical=std::make_unique<PhysicalInputLog>(prefix+".carla-input.csv");
+    std::ofstream live_events;
+    std::unique_ptr<runtime::AsyncEvidence<M4Event>> event_sink;
+    auto format_event=[](std::ostream& out,const M4Event& e){
+        out<<e.time_ns<<','<<e.kind<<','<<e.owner<<','<<e.epoch<<','<<e.source_ns<<','<<e.deadline_ns<<','<<e.reference_ns<<','<<e.code<<'\n';
+    };
+    if(streaming_watch()){
+        live_events.open(prefix+".leaf-events.csv");live_events<<"ns,event,owner,epoch,source,deadline,value,detail\n";
+        event_sink=std::make_unique<runtime::AsyncEvidence<M4Event>>([&](const auto& e){format_event(live_events,e);});
+    }
     uint64_t last_body=0;
     bool already_safe = false, watched = false;
     std::string error;
@@ -511,6 +520,11 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
             proof.lease(endpoint.diagnostic_evidence().accepted);
             if(watched)proof.publish(clock.now_ns(),actor.epoch(),gate.allows(actor.epoch()) && actor.epoch(),closed || actor.faulted());
         }
+        if(event_sink){
+            require(!actor.input_event_capacity_exhausted(),"Leaf event batch capacity");
+            for(const auto& e:actor.input_events())require(event_sink->append(e),"Leaf event stream full");
+            actor.clear_captured_input_events();
+        }
         state.commands[i] = actor.received_commands();
         state.fault[i] = (std::uint64_t(actor.epoch()) << 32) | actor.fault_code();
         if (watch)
@@ -532,11 +546,13 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     }
     if (watch)
         watch->write(prefix);
-    std::ofstream events(prefix + ".leaf-events.csv");
-    events << "ns,event,owner,epoch,source,deadline,value,detail\n";
-    for (const auto &e : actor.input_events())
-        events << e.time_ns << ',' << e.kind << ',' << e.owner << ',' << e.epoch << ',' << e.source_ns << ','
-               << e.deadline_ns << ',' << e.reference_ns << ',' << e.code << '\n';
+    if(event_sink){
+        require(event_sink->finish(),"Leaf event drain");live_events.close();
+        require(bool(live_events) && trace.drain(),"Leaf trace write");
+    }else{
+        std::ofstream events(prefix+".leaf-events.csv");events<<"ns,event,owner,epoch,source,deadline,value,detail\n";
+        for(const auto& e:actor.input_events())format_event(events,e);
+    }
     require(!trace.overflow && !actor.input_event_capacity_exhausted(), "Leaf event capacity");
 
     std::ofstream f(prefix + ".end.json");

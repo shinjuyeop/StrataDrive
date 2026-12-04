@@ -3,6 +3,10 @@
 set -euo pipefail
 if (( $# != 4 )); then echo 'Usage: run_integrated.sh SSH_ALIAS NX_PROJECT NEW_HOST_OUTPUT NX_RUN_NAME' >&2; exit 2; fi
 peer=$1 nx=$2 label=$4
+ticks=${STRATADRIVE_WALL_TICKS:-800}
+plateau=${STRATADRIVE_PLATEAU_MS:-500}
+[[ $ticks =~ ^[1-9][0-9]{0,5}$ && $plateau =~ ^[1-9][0-9]{0,6}$ && $plateau -lt $((ticks*10)) ]]
+export STRATADRIVE_NATIVE_DURATION_MS=$((ticks*10))
 fast=${STRATADRIVE_CARLA_ACTUATOR_2MS:-0}
 [[ $fast = 0 || $fast = 1 ]]
 [[ $peer =~ ^[a-zA-Z0-9_.-]+$ && $peer != -* && $nx =~ ^stratadrive/[a-zA-Z0-9_-]+$ && $label =~ ^[a-zA-Z0-9_-]+$ ]]
@@ -15,6 +19,13 @@ fault=${STRATADRIVE_WALL_FAULT:-}
 case "$fault" in ""|actuation|actual|link) ;; *) exit 2;; esac
 delay_us=${STRATADRIVE_PROOF_DELAY_US:-0}
 [[ $delay_us =~ ^(0|[1-9][0-9]{0,3})$ && $delay_us -le 1000 ]]
+stream=${STRATADRIVE_CARLA_STREAM:-0}
+[[ $stream = 0 || $stream = 1 ]]
+if ((ticks>950 || stream)); then
+    stream=1
+    export STRATADRIVE_CARLA_STREAM=1 STRATADRIVE_M12_EVIDENCE_DIR="$out/engine-spool"
+    mkdir -m700 "$STRATADRIVE_M12_EVIDENCE_DIR"
+fi
 remote=$nx/results/$label
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes)
 absolute=$(ssh "${ssh_opts[@]}" "$peer" "cd $nx && test ! -e results/$label && pwd")
@@ -27,8 +38,12 @@ printf '%s\n' "$absolute/results/$label" >"$out/nx-path"
 ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -N -L "$wire_socket:$absolute/results/$label/plant.sock" "$peer" >"$out/tunnel.log" 2>&1 &
 tunnel=$!
 relay=
-cleanup(){ if [[ -n $relay ]]; then kill "$relay" 2>/dev/null || true; wait "$relay" 2>/dev/null || true; fi; kill "$tunnel" 2>/dev/null || true; wait "$tunnel" 2>/dev/null || true; rm -f "$STRATADRIVE_REMOTE_PLANT_SOCKET" "$wire_socket"; rmdir "$socket_dir"; }
+cleanup(){ if [[ -n ${host_metrics:-} ]]; then kill "$host_metrics" 2>/dev/null || true; wait "$host_metrics" 2>/dev/null || true; fi; if [[ -n $relay ]]; then kill "$relay" 2>/dev/null || true; wait "$relay" 2>/dev/null || true; fi; kill "$tunnel" 2>/dev/null || true; wait "$tunnel" 2>/dev/null || true; rm -f "$STRATADRIVE_REMOTE_PLANT_SOCKET" "$wire_socket"; rmdir "$socket_dir"; }
 trap cleanup EXIT
+if ((stream)); then
+    python3 "$repo/deploy/m12_2r/runtime_sample.py" "$out" "$((ticks/100+120))" &
+    host_metrics=$!
+fi
 if ((delay_us)); then
     python3 "$repo/deploy/m12_2r/proof_delay.py" "$STRATADRIVE_REMOTE_PLANT_SOCKET" "$wire_socket" "$delay_us" "$out/proof-delay.csv" >"$out/relay.log" 2>&1 &
     relay=$!
@@ -37,10 +52,10 @@ python3 "$repo/tests/integration/carla/m7_1o_run.py" --engine "$CARLA_ENGINE" --
     --python "$CARLA_PY" --fixture "$CARLA_FIXTURE" --runtime "$out/runtime" --output "$out/trial" \
     --vehicle-substeps 320 --solver-work --compact-work --wall-native --m12-absolute-grid --held-steer-sleep \
     --startup-seconds 600 --scenario "$repo/tests/integration/carla/scenarios/m7_integrated_v1.txt" \
-    --native-actual "$M12_REMOTE_PLANT" --wall-nullrhi --wall-inline-render --ticks 800 >"$out/carla.log" 2>&1 &
+    --native-actual "$M12_REMOTE_PLANT" --wall-nullrhi --wall-inline-render --ticks "$ticks" >"$out/carla.log" 2>&1 &
 carla=$!
 while [[ ! -f $out/trial/plant-request ]]; do kill -0 "$carla" || { wait "$carla"; exit 1; };sleep .1;done
-ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash src/deploy/m12_2r/run_ecus.sh build ../m12-2-60eeddcc/deps/install/lib results/$label normal" >"$out/nx.log" 2>&1 &
+ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash src/deploy/m12_2r/run_ecus.sh build ../m12-2-60eeddcc/deps/install/lib results/$label normal" >"$out/nx.log" 2>&1 &
 ecus=$!
 for _ in {1..80}; do
     if ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.ready && test -f $remote/front-1.ready && test -f $remote/rear-1.ready"; then
@@ -60,6 +75,6 @@ if [[ -n $relay ]]; then wait "$relay"; relay=; fi
 if [[ -n $fault ]]; then
     python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json"
 else
-    python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" >"$out/stability.json"
+    python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" --ticks "$ticks" --plateau-ms "$plateau" >"$out/stability.json"
 fi
 (( host_status == 0 && nx_status == 0 ))

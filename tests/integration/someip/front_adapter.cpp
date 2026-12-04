@@ -103,6 +103,7 @@ struct Owners final:session::CoordinatorPort {
     m7_functional::DeliveredCapture<transport::Feedback> captured;
     central::SpeedRequest speed{.355};
     uint64_t speed_slot=0, in_speed_band_since=0;
+    const std::uint64_t plateau_ns=std::getenv("STRATADRIVE_PLATEAU_MS")?std::stoull(std::getenv("STRATADRIVE_PLATEAU_MS"))*kMs:500*kMs;
     bool cruise_observed=false;
     std::optional<uint64_t> init_phase;
 
@@ -128,6 +129,9 @@ struct Owners final:session::CoordinatorPort {
     }
     session::SessionCoordinator coordinator{*this};central::RunLeaseIssuer issuer{coordinator};
     struct Event {std::uint64_t ns;const char* name;std::uint32_t epoch;unsigned role;std::uint64_t value,deadline;};
+    std::ofstream event_file;
+    std::unique_ptr<runtime::AsyncEvidence<Event>> event_stream;
+    void format_event(std::ostream& out,const Event& e){out<<e.ns<<','<<e.name<<','<<e.epoch<<','<<e.role<<','<<e.value<<','<<e.deadline<<'\n';}
     std::vector<Event> event_rows;bool event_overflow=false;Trace trace;
     transport_test::LeafCanBus::Links zone_can;
     std::unique_ptr<transport_test::LeafCanBus> can_bus;
@@ -187,11 +191,17 @@ struct Owners final:session::CoordinatorPort {
     }
 
         if(watch)watch->write((folder/(tag+".native")).string());
-        std::ofstream events(folder/(tag+".events.csv"));events<<"ns,event,epoch,role,value,deadline\n";
-        for(const auto& e:event_rows)events<<e.ns<<','<<e.name<<','<<e.epoch<<','<<e.role<<','<<e.value<<','<<e.deadline<<'\n';
+        if(event_stream)event_stream->finish();
+        else {
+            std::ofstream events(folder/(tag+".events.csv"));events<<"ns,event,epoch,role,value,deadline\n";
+            for(const auto& e:event_rows)format_event(events,e);
+        }
     }
     explicit Owners(someip::test::FixtureSignals& files,Ecu e,Transport& n,const fs::path& d,const std::string& label,someip::test::NativeDiagnosticRoutes* diagnostic=nullptr):signals(files),ecu(e),remote(e!=Ecu::Central),three(three_enabled()),zi(e==Ecu::Rear?1:0),folder(d),tag(label),net(n),io((d/"sil-io"/"plant.bin").string()),trace(d/(tag+".transport.csv"),energy_enabled() || std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536),diagnostic_routes(diagnostic) {
-        event_rows.reserve(std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536);if(energy_enabled() && !remote)energy_feedback.reserve(2000);
+        if(std::getenv("STRATADRIVE_CARLA_STREAM")){
+            event_file.open(folder/(tag+".events.csv"));event_file<<"ns,event,epoch,role,value,deadline\n";
+            event_stream=std::make_unique<runtime::AsyncEvidence<Event>>([this](const Event& e){format_event(event_file,e);});
+        } else event_rows.reserve(std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536);if(energy_enabled() && !remote)energy_feedback.reserve(2000);
         if(remote && std::getenv("STRATADRIVE_SOMEIP_VCAN")) {
             check(three,"SocketCAN profile requires separate Front and Rear Zones");
             if(std::getenv("STRATADRIVE_PROCESS_LEAVES")){
@@ -227,7 +237,8 @@ struct Owners final:session::CoordinatorPort {
     }
     std::uint64_t command_count() const {std::uint64_t n=0;for(unsigned i=0;i<5;++i)n+=leaf_commands(i);return n;}
 
-    void event(const char* name,unsigned role,std::uint64_t value=0,std::uint64_t deadline=0){if(event_rows.size()<event_rows.capacity())event_rows.push_back({now(),name,epoch,role,value,deadline});else event_overflow=true;}
+    void event(const char* name,unsigned role,std::uint64_t value=0,std::uint64_t deadline=0){Event e{now(),name,epoch,role,value,deadline};if(event_stream){if(!event_stream->append(e))event_overflow=true;}
+        else if(event_rows.size()<event_rows.capacity())event_rows.push_back(e);else event_overflow=true;}
     std::uint64_t now_ns() noexcept override{return clock.now_ns();}
     bool quiesce_central() noexcept override {gate.close();core.request_protection(now());port.protect();return true;}
     bool commit_central(central::CoordinatorSession s) noexcept override {
@@ -418,7 +429,7 @@ struct Owners final:session::CoordinatorPort {
                         std::abs(.355*drive->wheel_speed->value_rad_s-.5)<=.05;
                     if(!at_target)in_speed_band_since=0;
                     else if(!in_speed_band_since)in_speed_band_since=speed_slot;
-                    else if(!cruise_observed && speed_slot-in_speed_band_since>=500*kMs) {
+                    else if(!cruise_observed && speed_slot-in_speed_band_since>=plateau_ns) {
                         cruise_observed=true;
                         event("carla-target-held",7,in_speed_band_since,speed_slot);
                     }
@@ -941,6 +952,10 @@ int main(int argc,char** argv) {
         if(!diagnostic_routes->finish()){pass=false;if(error.empty())error="native diagnostic delivery failed";}
     }
     closing=now();net.stop();
+    if(owners && owners->event_stream){
+        const bool events_ok=owners->event_stream->finish();owners->event_file.flush();
+        if(!events_ok || !owners->event_file || !owners->trace.drain()){pass=false;error="stream evidence drain";}
+    }
     if(owners) {
         std::ofstream out(folder/(tag+".leaf-events.csv"));out<<"ns,event,owner,epoch,source,deadline,value,detail\n";
         for(const auto& leaf:owners->leaf)if(leaf)for(const auto& e:leaf->input_events())out<<e.time_ns<<','<<e.kind<<','<<e.owner<<','<<e.epoch<<','<<e.source_ns<<','<<e.deadline_ns<<','<<e.reference_ns<<','<<e.code<<'\n';
@@ -963,6 +978,6 @@ int main(int argc,char** argv) {
         <<",\"max_validated_wheel_speed\":"<<(owners?owners->max_validated_wheel_speed:0)<<",\"wheel_speed_samples\":"<<(owners?owners->wheel_speed_samples:0)
         <<",\"normal_stop_started\":"<<(owners?owners->stop_started:0)<<",\"normal_stop_complete\":"<<(owners?owners->stop_complete:0)
         <<",\"expired_rejected\":"<<(owners && remote?owners->remote_zone->expired:0)<<",\"rx_highwater\":"<<std::max(net.highwater[0].load(),net.highwater[2].load())<<",\"authority_highwater\":"<<std::max(net.highwater[1].load(),net.highwater[3].load())<<",\"max_owner_poll_gap_ns\":"<<(owners?owners->max_poll_gap:0)<<",\"stale_authority_rejected\":"<<net.stale_authority_rejected<<",\"binding_rejected\":"<<net.rejected<<",\"send_returned\":"<<net.send_returned
-        <<",\"authority_rejected\":"<<net.rx_rejected[1]<<",\"transition_discarded\":["<<net.transition_discarded[0]<<','<<net.transition_discarded[1]<<','<<net.transition_discarded[2]<<','<<net.transition_discarded[3]<<']'<<",\"rx_rejected\":"<<net.rx_rejected[0]<<",\"rx_overflow_ns\":"<<net.rx_overflow_ns<<",\"rx_overflow_token\":"<<net.rx_overflow_token<<",\"fifo_preserved\":"<<(net.fifo_preserved?"true":"false")<<",\"overflow_drained\":"<<net.drained_count<<",\"io_attempts\":"<<(owners?owners->io.attempts:0)<<",\"io_busy\":"<<(owners?owners->io.busy:0)<<",\"io_errors\":"<<(owners?owners->io.errors:0)<<",\"overflow\":"<<(net.overflow?"true":"false")<<",\"error\":\""<<error<<"\"}\n";
+        <<",\"authority_rejected\":"<<net.rx_rejected[1]<<",\"transition_discarded\":["<<net.transition_discarded[0]<<','<<net.transition_discarded[1]<<','<<net.transition_discarded[2]<<','<<net.transition_discarded[3]<<']'<<",\"rx_rejected\":"<<net.rx_rejected[0]<<",\"rx_overflow_ns\":"<<net.rx_overflow_ns<<",\"rx_overflow_token\":"<<net.rx_overflow_token<<",\"fifo_preserved\":"<<(net.fifo_preserved?"true":"false")<<",\"overflow_drained\":"<<net.drained_count<<",\"io_attempts\":"<<(owners?owners->io.attempts:0)<<",\"io_busy\":"<<(owners?owners->io.busy:0)<<",\"sdk_evidence_highwater\":"<<net.evidence_highwater()<<",\"io_errors\":"<<(owners?owners->io.errors:0)<<",\"overflow\":"<<(net.overflow?"true":"false")<<",\"error\":\""<<error<<"\"}\n";
     return pass?0:1;
 }

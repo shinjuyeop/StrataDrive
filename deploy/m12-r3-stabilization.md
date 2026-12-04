@@ -1,0 +1,76 @@
+# M12-2R R3 정상 종료, 갱신 여유 및 R4 주입 시험
+
+기준 커밋은 `38a70e7f`이다. 격리된 Host CARLA와 Orin NX의 8개 ECU를 사용했다. NX는 MAXN과 동적 클록을 유지했다. 아래의 정상 반복 판정은 0.5m/s 직선, 8초, GUI OFF에서 얻었다. 원래 r3j/k/l 및 M4 실패 기록은 유지한다.
+
+## 정상 정차부터 종료까지
+
+정상 정차 이후 Central은 정차 lease와 HV 차단을 유지한다. Zone과 Leaf는 새로운 구동을 발행하지 않고 실제 정차 선택과 상태를 계속 서비스한다. 마지막 물리 receipt와 EV 정산이 WAL에 기록된 뒤 Host는 frame·durable frame·count를 담은 End를 보낸다. NX는 자체 수신 frame과 개수를 대조한 뒤 EndAck를 반환한다. Supervisor는 그 이후에만 운용 종료를 요청한다. 수신자는 정상 권한을 닫은 뒤 bounded 큐를 계속 소비하며, transport join 후 evidence를 마감한다. watchdog은 첫 물리 release 이전부터 마지막 물리 acquisition까지 독립적으로 검사한다.
+
+| 회차 | 정상 구동 구간 | 정상 정차 유지 | Host 독립 보호 | 물리·solver·EV | Host CARLA / NX |
+|---|---:|---:|---:|---:|---|
+| r3j | 478 | 62 | 174 | 800 | 0 / 1 |
+| r3k | 478 | 60 | 178 | 800 | 0 / 1 |
+| r3l | 394 | 0 | 317 | 800 | 0 / 1 |
+| stable04 | 476 | 241 | 0 | 800 | 0 / 0 |
+| stable05 | 476 | 240 | 0 | 800 | 0 / 0 |
+| stable06 | 476 | 238 | 0 | 800 | 0 / 0 |
+| stable07-delay | 477 | 238 | 0 | 800 | 0 / 0 |
+
+stable04–06은 독립 세션이다. 세 회차에서 Host Plant와 ARM64 adapter 해시는 각각 `50ba999fd2f81623ebbf146ae193e74ba7e0397ad74254fced68cdf2e52f726d`, `71764feadad057ef96cf8b6c23ca0de43f39d9627a534f5da71c82f0333b1e33`이다. 원본 SDK 큐 용량은 lane당 8이다. 예상 밖 보호·만료 적용·overflow·skip은 0, 9개 프로세스 각각의 2ms owner/monitor 격자 누락과 4ms 위반도 0이었다. 각 회차는 660ms 동안 속도 대역을 유지했고, 최고 속도 0.49294–0.49303m/s, 최고 정상 토크 146.8Nm, active simulation/wall 1.00040–1.00047이었다. Complete 뒤 안전 정차 유지 시간은 각각 약 1.794, 1.812, 1.760초였다.
+
+## 명령 수용 시간
+
+r3l에서 NX 34597208648921ns에 발행된 권한의 최초 제한은 SteeringActual이었다. 원래 source 34597202651263ns의 30ms 경계가 grant 477과 세 actuator command 394에 전파됐다. proof 8128/8129/8130의 10ms 물리와 staging을 포함한 여유는 각각 −0.137/−0.820/−1.225ms였다. Central은 다음 grant를 기다린 뒤 새 wheel을 기다렸고, 다음 command를 34597215457981ns에 만들었다. Drive의 이후 HV dependency age 30.011ms는 별도 후속 관측이다.
+
+실제 새 바퀴 취득 때 Drive body를 실행하고 Power body를 연속 취득 사이에서 실행한다. 각 body는 원래 입력·부모·grant 유효기간과 P05를 검사한다. 5ms actuator 기본 작업, 50Hz Controller, 10ms 물리·320 bins, 1ms actuator, 2ms staging·4ms watchdog 및 30ms HV 제한을 유지했다. 전체 후보의 여유는 Host 도착 시점 기준이고, 선택 여유는 실제 stage 가능한 마지막 시각까지 소비된 시간을 뺀 보수적 하한이다.
+
+| 회차 | 전체 후보 min / p1 / p5 / p50 (ms) | 실제 선택 min / p1 / p5 / p50 (ms) |
+|---|---|---|
+| r3j | −7.420 / −6.419 / −5.412 / −0.861 | 2.005 / 2.071 / 2.098 / 3.369 |
+| r3k | −7.137 / −6.627 / −5.705 / −1.101 | 1.869 / 2.052 / 2.162 / 3.425 |
+| r3l | −300.021 / −258.036 / −88.233 / −2.204 | 0.652 / 1.205 / 1.811 / 2.199 |
+| stable04 | −7.404 / −6.898 / −5.799 / −0.747 | 1.705 / 1.808 / 1.835 / 3.453 |
+| stable05 | −8.050 / −7.120 / −6.005 / −0.675 | 1.694 / 1.711 / 1.727 / 3.419 |
+| stable06 | −7.735 / −6.913 / −5.648 / 0.002 | 2.341 / 2.349 / 2.359 / 3.456 |
+| stable07-delay | −9.014 / −7.790 / −6.575 / −1.549 | 1.413 / 1.725 / 1.821 / 2.873 |
+
+각 회차의 `*-margins.json`에는 전체 및 속도 대역·감속 histogram과 고정 gate에서 0/250/500/1000µs 지연 재생 결과가 있다. 실제 별도 지연 회차에서는 private relay가 정상 Output 7,944개를 지연시켰다. 설정 250µs, 실측 min 0.258, p50 0.585, p99 0.798, max 0.995ms였다. 짧은 profile에서 입증한 여유이며 장시간 및 미래 지연에 대한 보장 범위는 별도로 판정한다.
+
+## 실제 고장 주입
+
+각 회차는 정상 토크와 회전 중인 바퀴를 확인하고 한 종류의 장애를 발생시켰다. 주입 시 차체 속도는 약 0.178m/s였다. 시간은 실제 주입부터의 ms이다. Host 보호 판정은 전체 800개 물리/EV 구간, 실제 네 바퀴 토크, 1MPa 압력, 차체의 선·각속도 및 sleep, 마지막 100구간의 동일 위치·방향을 검사한다.
+
+| 회차 | 검출 | 권한 폐쇄·보호 선택 | 실제 토크 0 | 1MPa | 정지 | 판정 |
+|---|---:|---:|---:|---:|---:|---|
+| fault-link | 0.046 | 0.472 | 8.636 | 208.634 | 619.331 | PASS |
+| fault-actuation | 15.233 | 15.233 | 15.748 | 218.750 | 629.311 | PASS |
+| fault-actual | 9.385 | 9.385 | 9.987 | 218.993 | 619.586 | PASS |
+
+각 시험에서 최초 103개 정상 구간 이후 보호를 선택했다. 끊어진 정상 세션의 Host Plant/NX 종료 1과 독립 보호 물리 판정은 각각 기록했다. 정상 EndAck는 그 세션에서 성립하지 않았다.
+
+## 원본 및 재현
+
+Host 원본은 `/home/alswoghd/stratadrive-38a70e7f/<회차>/`, 작업 트리의 결과 인덱스는 `build/m12-stable/`이다. NX 원본은 `orin:/home/jetson/stratadrive/m12-2r-164048f5/results/<회차>/`에 있다. Host의 `trial/trace.jsonl`, `native-wire.bin`, `native-clock.csv`, `native-ev.sqlite`와 NX의 `carla-wire.bin`, `carla-sensors.csv`, 원래 SDK/P05 및 각 `*.watch.csv`를 대조한다. 원래 timing은 `build/m12-r3/`에 있다. 설치 및 복원 해시는 회차별로 기록했다. 복원 대상 SHA-256은 `099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134`이다.
+
+```bash
+source build/m12-2-host/local.env
+export M12_REMOTE_PLANT="$PWD/build/m12-2r-cont/native/tests/integration/carla/m7_1g/m12_remote_wall_plant"
+bash deploy/m12_2r/run_integrated.sh orin stratadrive/m12-2r-164048f5 "$NEW_HOST_OUTPUT" "$NEW_LABEL"
+python3 deploy/m12_2r/audit_stability.py build/m12-stable/stable04
+python3 deploy/m12_2r/audit_fault.py build/m12-stable/fault-actual
+python3 deploy/m12_2r/timing_contract.py "$NEW_TIMING_OUTPUT" build/m12-stable/stable04
+python3 deploy/m12_2r/release_margins.py build/m12-stable/stable04 "$NEW_TIMING_OUTPUT/stable04"
+```
+
+실행 전 `tools/carla/m7_nodrive/build_endurance.py`로 해당 시험 모듈을 빌드·설치하고 종료 시 같은 output으로 `--restore`를 실행한다. `build/m12-stable/run`, `run-long`에는 이 장비의 실제 설치·복원 명령과 경로가 있다. 독립 회차마다 새 출력 디렉터리를 쓴다.
+
+## 장시간 profile 및 회귀
+
+`STRATADRIVE_WALL_TICKS`와 `STRATADRIVE_PLATEAU_MS`로 물리 길이와 연속 정속 시간을 각각 지정한다. 950 ticks를 넘는 profile은 CARLA receipt·solver·P05 ingress, Host/NX wire, Leaf/SDK trace와 watchdog 원본을 bounded writer로 기록한다. 각 watchdog의 절대 slot과 4ms 기한은 계속 증가한다. ring에는 최근 완료 시각만 보관하고 원본 시작·종료·CPU·wake target은 별도 파일에 쓴다. 완료 시 디스크 오류·개수·순서를 검사한다. `resources.csv`, `nx/resources.csv`, `nx/tegrastats.log`는 프로세스별 CPU/RSS 및 보드 전력·온도를 담는다. NX의 일부 타 UID 프로세스는 쓰기 바이트를 열람할 수 없어 해당 열이 비어 있다.
+
+- spool-smoke-drive에서 UE 순차 기록과 800구간 재생을 확인했다.
+- plateau01은 456개 정상 구간 후 실패했다. SDK evidence producer가 선점된 뒤 오래된 reservation cursor에서 최신 read cursor를 빼면서 허위 포화를 보고했다. 실제 transport overflow 시각은 0이었다. cursor를 다시 읽고 원래 용량과 실제 포화 판정을 유지했다.
+- plateau02는 정상 구동 1,528구간, 최고 0.588m/s였다. 3,800개 구간 모두 물리/EV가 일치했지만 30초 정속에 실패했다. frame 2041의 proof 27084에 이어 proof 27104가 Host에 도착했을 때 원래 command·grant의 여유가 46.607µs뿐이었다. Front 명령 생성 이후 Rear 거래 발송까지 5.60ms가 걸렸고, 그 동안 실제 SDK 송수신과 원래 Front 성공 회신을 기다렸다. Host 독립 제동이 먼저 선택됐고 Front 보호 및 Drive code 14가 뒤따랐다. 당시 Drive HV dependency age는 24.810ms였다. 물리 주기 p50/p95/p99/max는 10.000/10.037/10.406/13.769ms, 물리 active ratio 1.000110이었다.
+- plateau03에서는 NX SDK CPU 4/5/6에서 기존 SDK FIFO 1 profile을 사용했다. evidence writer는 SCHED_OTHER, Leaf·owner·watchdog 우선순위는 기존 값이다. 시험 horizon을 49초로 잡아 기존 SpeedPI의 오버슈트와 안정화 및 정차를 포함했다. 4,277개 정상 구간, 541개 정상 정차 구간, 연속 대역 30.320초, 대역 MAE 0.00580m/s였다. 4,900개 정산과 EndAck가 일치했고 모든 프로세스가 0으로 종료했다. 당시 NX fixture는 원래 SCHED_OTHER 전용 배치 판정으로 1을 반환해 정식 3회에서 제외했다. 원래 result.json을 보존하고 후속 시험에서는 선언된 SDK 이름·정책·CPU 및 SCHED_OTHER writer를 검사한다.
+
+새 실제 Reference F01 seed 11은 `build/m12-stable/reference-f01/`에 있다. 1,300개 물리/solver/EV 구간, 130개 RGB 쌍 및 216/216 ARM64 replay를 확인했다. 별도 `archive-*.json` 4개는 기존 봉인 주행 7,200구간의 재감사다. 이전 short 빌드와 비교한 native 1,709/1,709, wire 4/4, M4 15/16에서 기존 실패는 `M4AsyncRuntime.TransportTraceCorrelatesOriginalAuthorityWithoutChangingPhysicalResponse`였다. 모델 해시는 `assets.json`, decoder 및 GRU 계약은 native 시험, Git LFS 추적 파일 수는 35다. `wal-regression.json`에서 header/receipt/settled 직후 강제 중단, duplicate, locked writer 및 clean drain 여섯 경계를 확인했다.

@@ -14,6 +14,23 @@ from m7_1p_bridge import require
 from m7_sensor_capture import Capture
 
 
+class ArrayFile:
+    """Append a JSON array without retaining a trial's observations in RAM."""
+    def __init__(self,path):
+        self.file=path.open('x')
+        self.file.write('[')
+        self.count=0
+
+    def append(self,row):
+        if self.count:self.file.write(',\n')
+        json.dump(row,self.file,separators=(',',':'))
+        self.count+=1
+
+    def close(self):
+        self.file.write(']\n')
+        self.file.close()
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--wall-live-view',action='store_true')
@@ -32,14 +49,20 @@ def main():
     if a.hv_dependency_ms==50 and (a.step_ms!=5 or a.cameras):p.error('HV50 requires noncamera wall5 profile')
     report={'status':'FAIL','scope':'dual-clock experiment; acceptance requires separate audit','fault':a.fault,'model_step_ns':a.step_ms*1000000}
     report['hv_dependency_ns']=a.hv_dependency_ms*1000000
-    rows=[];events=[];waits=[];process=actor=world=original=None;bound=False;session=run=None
+    streaming=bool(os.environ.get('STRATADRIVE_M12_EVIDENCE_DIR'))
+    trace_file=(a.output/'trace.jsonl').open('x') if streaming else None
+    captured=0
+    rows=[];events=ArrayFile(a.output/'events.json') if streaming else []
+    waits=ArrayFile(a.output/'native-waits.json') if streaming else []
+    process=actor=world=original=None;bound=False;session=run=None
     capture=Capture(a.output,live_view=a.wall_live_view) if a.cameras else None
     c=carla.Client('127.0.0.1',2200);c.set_timeout(10)
     def rpc(op,**kw):
         request=dict(op=op,**kw,owner_key=os.environ['STRATADRIVE_M7_OWNER_KEY'])
         if op not in ('bind','describe'):request.update(session=session,run=run)
         value=json.loads(c.m7_nodrive(json.dumps(request)))
-        events.append({'op':op,'wall_ns':time.monotonic_ns(),'response':value})
+        events.append({'op':op,'wall_ns':time.monotonic_ns(),'response':
+                       {'ok':value.get('ok'),'lookup':kw} if streaming and op in ('wall_ingress','wall_trace','solver_trace') else value})
         return value
     def native(line):
         require(process.poll() is None,'native exited')
@@ -92,7 +115,7 @@ def main():
         report['wall_clock_contract']=('Host CLOCK_MONOTONIC acquisition, bounded NX CLOCK_MONOTONIC P05, separate CARLA model dt'
             if os.environ.get('STRATADRIVE_CARLA_PLANT')=='1' else
             'host CLOCK_MONOTONIC acquisition; separate original CARLA model dt; no offset conversion')
-        fault_sent=False;writers_checked=False;deadline=time.monotonic()+18
+        fault_sent=False;writers_checked=False;deadline=time.monotonic()+max(18, a.ticks*a.step_ms/1000+10)
         last_progress=time.monotonic();last_count=0
         while time.monotonic()<deadline:
             status=rpc('wall_status');count=int(status['wall_frames'])
@@ -154,19 +177,25 @@ def main():
             try:
                 final=rpc('describe');count=int(final['wall_frames']);report['completed_physics']=count
                 if a.m12_absolute_grid:report['skipped_wall_releases']=int(final['wall_grid_skipped'])
-                ingress=[]
+                if streaming:require(rpc('wall_stream_finish')['ok'],'bounded engine evidence drain')
+                ingress=ArrayFile(a.output/'ingress.json') if streaming else []
                 for index in range(int(final.get('wall_ingress_count','0'))):
                     reply=rpc('wall_ingress',index=str(index));require(reply['ok'],'complete CAN ingress history')
                     ingress.append(reply)
-                (a.output/'ingress.json').write_text(json.dumps(ingress,indent=2)+'\n')
+                if streaming:ingress.close()
+                else:(a.output/'ingress.json').write_text(json.dumps(ingress,indent=2)+'\n')
                 previous=binding['physics']
                 for index in range(count):
                     reply=rpc('wall_trace',index=str(index));require(reply['ok'],'complete receipt history')
                     receipt=reply['receipt'];raw=rpc('solver_trace',ticket=receipt['ticket'])
                     require(raw['ok'],'complete solver history')
-                    rows.append({'index':index,'frame':int(receipt['frame'])-1,'physics':previous,
-                        'receipt':receipt,'raw_solver':raw,'settlement':reply.get('settlement')})
-                    if a.m12_absolute_grid:rows[-1]['storage_committed']=reply['storage_committed']
+                    entry={'index':index,'frame':int(receipt['frame'])-1,'physics':previous,
+                        'receipt':receipt,'raw_solver':raw,'settlement':reply.get('settlement')}
+                    if a.m12_absolute_grid:entry['storage_committed']=reply['storage_committed']
+                    if streaming:
+                        trace_file.write(json.dumps(entry,separators=(',',':'))+'\n')
+                        captured+=1
+                    else:rows.append(entry)
                     previous=receipt['physics']
                 before=rpc('describe')['frame'];paused=rpc('pause');time.sleep(.05);after=rpc('describe')
                 report['pause']={'stable':before==after['frame'],'clear':after['physics']['inputs_zero'],'latched':paused['latched']}
@@ -179,10 +208,13 @@ def main():
         if world and original and not bound:
             if actor:actor.destroy()
             world.apply_settings(original)
-        report['receipts']=sum('receipt' in r for r in rows)
-        (a.output/'native-waits.json').write_text(json.dumps(waits,indent=2)+'\n')
-        (a.output/'trace.jsonl').write_text(''.join(json.dumps(r,separators=(',',':'))+'\n' for r in rows))
-        (a.output/'events.json').write_text(json.dumps(events,indent=2)+'\n')
+        report['receipts']=captured if streaming else sum('receipt' in r for r in rows)
+        if streaming:
+            trace_file.close();events.close();waits.close()
+        else:
+            (a.output/'native-waits.json').write_text(json.dumps(waits,indent=2)+'\n')
+            (a.output/'trace.jsonl').write_text(''.join(json.dumps(r,separators=(',',':'))+'\n' for r in rows))
+            (a.output/'events.json').write_text(json.dumps(events,indent=2)+'\n')
         (a.output/'result.json').write_text(json.dumps(report,indent=2)+'\n')
     return 0 if report['status']=='EXECUTED_REQUIRES_AUDIT' else 1
 if __name__=='__main__':raise SystemExit(main())

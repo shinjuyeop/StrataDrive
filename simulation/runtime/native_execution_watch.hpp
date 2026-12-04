@@ -1,6 +1,7 @@
 #pragma once
 // Linux Host execution bridge. No scenario, fault injection or test verdict here.
 #include "m4_execution_watch.hpp"
+#include "rolling_execution_watch.hpp"
 #include "runtime_support.hpp"
 #include <atomic>
 #include <functional>
@@ -45,6 +46,21 @@ public:
     std::uint32_t poll(std::uint64_t now) {
         auto& s=channel_.get();const auto gen=s.generation.load(std::memory_order_acquire);
         if(!gen)return 0;
+        if(streaming_watch()){
+            if(gen!=generation_){generation_=gen;cursor_=0;}
+            const auto enable=s.enable.load(),stop=s.stop.load(),q=s.quiesced.load();
+            const auto until=q?std::min(now,q):now;
+            for(;;) {
+                const auto release=enable+cursor_*native_period;
+                if(release>=stop || release+native_deadline>until)break;
+                const auto finished=s.finished[cursor_++%kNativeWatchSlots].load(std::memory_order_acquire);
+                if(finished>=release && finished<=release+native_deadline)continue;
+                if(gen!=s.generation.load(std::memory_order_acquire))return 0;
+                if(!s.fault_ns.load()){s.fault_deadline=release+native_deadline;s.fault_ns=now;}
+                s.fault_epoch=s.epoch.load();break;
+            }
+            return s.fault_epoch.load();
+        }
         if(gen!=generation_) {
             const auto enable=s.enable.load(),stop=s.stop.load();
             if(stop<enable+20000000)return 0;
@@ -70,7 +86,8 @@ public:
     }
 };
 class NativeExecutionWatch {
-    NativeWatchChannel channel_;M4ExecutionWatch watch_;std::thread monitor_thread_;
+    NativeWatchChannel channel_;std::unique_ptr<M4ExecutionWatch> watch_;
+    std::unique_ptr<RollingJobs> owner_jobs_,monitor_jobs_;bool exported_=false;std::thread monitor_thread_;
     std::atomic<bool> done_{false},ready_{false};std::atomic<int> setup_error_{0};
     std::function<void(std::uint32_t)> protect_;
     std::function<void()> monitor_checkpoint_;
@@ -78,7 +95,13 @@ class NativeExecutionWatch {
 public:
     runtime_support::ThreadInfo monitor_info,owner_info;
     NativeExecutionWatch(const std::string& channel,std::size_t owner,std::uint64_t origin,std::uint64_t duration,bool fifo,std::function<void(std::uint32_t)> protect,std::function<void()> checkpoint={})
-      :channel_(channel),watch_(origin+100000000,origin+duration,(1U<<owner)|(1U<<9)),protect_(std::move(protect)),monitor_checkpoint_(std::move(checkpoint)),owner_(owner),origin_(origin),stop_(origin+duration),fifo_(fifo) {
+      :channel_(channel),protect_(std::move(protect)),monitor_checkpoint_(std::move(checkpoint)),owner_(owner),origin_(origin),stop_(origin+duration),fifo_(fifo) {
+        if(streaming_watch()) {
+            const auto path=std::filesystem::path(channel);
+            const auto prefix=(path.parent_path().parent_path()/(path.filename().string()+"-"+std::to_string(origin))).string();
+            owner_jobs_=std::make_unique<RollingJobs>(prefix+".owner",origin+100000000,stop_,owner);
+            monitor_jobs_=std::make_unique<RollingJobs>(prefix+".monitor",origin+100000000,stop_,9);
+        } else watch_=std::make_unique<M4ExecutionWatch>(origin+100000000,stop_,(1U<<owner)|(1U<<9));
         auto& s=channel_.get();s.generation=0;s.enable=origin+100000000;s.stop=stop_;s.quiesced=0;s.epoch=0;s.fault_epoch=0;s.fault_ns=0;s.fault_deadline=0;
         for(std::size_t i=0;i<kNativeWatchSlots;++i){s.finished[i]=0;s.detected[i]=0;}
         s.generation.store(origin,std::memory_order_release);
@@ -90,15 +113,22 @@ public:
             while(!done_.load()) {
                 runtime_support::sleep_until(release);if(done_)break;
                 const auto start=runtime_support::now_ns();const auto cpu=m4_cpu();
-                const auto job=watch_.begin_requested(9,start,true,release);
+                const auto job=watch_?watch_->begin_requested(9,start,true,release):monitor_jobs_->begin(start,release);
                 if(monitor_checkpoint_)monitor_checkpoint_();
-                for(const auto& fault:watch_.poll(9,runtime_support::now_ns()))if(fault) {
+                if(watch_)for(const auto& fault:watch_->poll(9,runtime_support::now_ns()))if(fault) {
                     auto& s=channel_.get();const auto e=s.epoch.load();
                     if(!s.fault_ns.load()){s.fault_deadline=fault->timing.deadline_ns;s.fault_ns=fault->timing.detected_ns;}
                     s.fault_epoch=e;protect_(e);
                 }
-                const auto end=runtime_support::now_ns();watch_.finish(9,job,end,m4_cpu()-cpu);
-                if(job)channel_.get().finished[*job].store(end,std::memory_order_release);
+                if(owner_jobs_) {
+                    const auto detected=runtime_support::now_ns(),deadline=owner_jobs_->miss(detected);
+                    if(deadline){auto& s=channel_.get();if(!s.fault_ns.load()){s.fault_deadline=deadline;s.fault_ns=detected;}
+                        s.fault_epoch=s.epoch.load();protect_(s.fault_epoch.load());}
+                }
+                const auto end=runtime_support::now_ns();
+                if(watch_)watch_->finish(9,job,end,m4_cpu()-cpu);
+                else monitor_jobs_->finish(job,end,m4_cpu()-cpu);
+                if(job)channel_.get().finished[*job%kNativeWatchSlots].store(end,std::memory_order_release);
                 release=M4ReleaseGrid{origin_,2000000}.after(end);
             }
         });
@@ -116,13 +146,15 @@ public:
     std::uint64_t next_wake(std::uint64_t now)const{return M4ReleaseGrid{origin_,200000}.after(now);}
     void epoch(std::uint32_t value){channel_.get().epoch=value;}
     bool faulted(){return channel_.get().fault_ns.load()!=0;}
-    std::optional<std::size_t> begin(std::uint64_t requested){return watch_.begin_requested(owner_,runtime_support::now_ns(),true,requested);}
-    void finish(std::optional<std::size_t> job,std::uint64_t cpu){watch_.finish(owner_,job,runtime_support::now_ns(),m4_cpu()-cpu);}
+    std::optional<std::size_t> begin(std::uint64_t requested){return watch_?watch_->begin_requested(owner_,runtime_support::now_ns(),true,requested):owner_jobs_->begin(runtime_support::now_ns(),requested);}
+    void finish(std::optional<std::size_t> job,std::uint64_t cpu){if(watch_)watch_->finish(owner_,job,runtime_support::now_ns(),m4_cpu()-cpu);else owner_jobs_->finish(job,runtime_support::now_ns(),m4_cpu()-cpu);}
     void stop(){if(!done_.exchange(true))channel_.get().quiesced=runtime_support::now_ns();if(monitor_thread_.joinable())monitor_thread_.join();}
     void write(const std::string& prefix) {
-        stop();std::ofstream out(prefix+".watch.csv");out<<"owner,slot,release,deadline,start,end,cpu,detected,requested\n";
-        for(auto r:watch_.rows()){if(r.owner==9)r.detected_ns=channel_.get().detected[r.slot].load();out<<r.owner<<','<<r.slot<<','<<r.release_ns<<','<<r.deadline_ns<<','<<r.start_ns<<','<<r.end_ns<<','<<r.cpu_ns<<','<<r.detected_ns<<','<<r.requested_wake_ns<<'\n';}
+        stop();if(exported_)return;std::ofstream out(prefix+".watch.csv");out<<"owner,slot,release,deadline,start,end,cpu,detected,requested\n";
+        if(owner_jobs_){auto& s=channel_.get();owner_jobs_->export_rows(out,s.quiesced,s.fault_deadline,s.fault_ns);monitor_jobs_->export_rows(out,s.quiesced,s.fault_deadline,s.fault_ns);}
+        if(watch_)for(auto r:watch_->rows()){if(r.owner==9)r.detected_ns=channel_.get().detected[r.slot].load();out<<r.owner<<','<<r.slot<<','<<r.release_ns<<','<<r.deadline_ns<<','<<r.start_ns<<','<<r.end_ns<<','<<r.cpu_ns<<','<<r.detected_ns<<','<<r.requested_wake_ns<<'\n';}
         std::ofstream info(prefix+".watch.json");auto& s=channel_.get();info<<"{\"origin\":"<<origin_<<",\"stop\":"<<stop_<<",\"quiesced\":"<<s.quiesced<<",\"fault_ns\":"<<s.fault_ns<<",\"fault_deadline\":"<<s.fault_deadline<<",\"fault_epoch\":"<<s.fault_epoch<<",\"monitor\":";monitor_info.write_json(info);info<<",\"owner\":";owner_info.write_json(info);info<<"}\n";
+        out.close();info.close();if(!out || !info)throw std::runtime_error("write native watchdog evidence");exported_=true;
     }
     ~NativeExecutionWatch(){stop();}
 };

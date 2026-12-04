@@ -1,5 +1,6 @@
 #pragma once
 #include "plant_wire.hpp"
+#include "../../interfaces/common/async_evidence.hpp"
 #include "owner_wire.hpp"
 #include <array>
 #include <chrono>
@@ -88,24 +89,31 @@ constexpr Time protocol = 0x4d313257414c4c01ULL;
 enum Kind : Time { Ping = 1, Pong, Actual, Outputs, End, EndAck };
 class WireLog {
     std::ofstream file_;
-    std::vector<std::pair<Time, Bytes>> rows_;
+    using Row=std::pair<Time,Bytes>;
+    std::vector<Row> rows_;
+    std::unique_ptr<runtime::AsyncEvidence<Row,512>> stream_;
+    void write(const Row& row) {
+        const auto& [t,b]=row;
+        const uint64_t n=b.size();
+        file_.write(reinterpret_cast<const char*>(&t),8);
+        file_.write(reinterpret_cast<const char*>(&n),8);
+        file_.write(reinterpret_cast<const char*>(b.data()),n);
+    }
 
   public:
     explicit WireLog(const std::string &path) : file_(path, std::ios::binary) {
         demand(bool(file_), "open Plant evidence");
-        rows_.reserve(50000);
+        if(std::getenv("STRATADRIVE_CARLA_STREAM"))stream_=std::make_unique<runtime::AsyncEvidence<Row,512>>([this](const Row& row){write(row);});
+        else rows_.reserve(50000);
     }
     void add(const Bytes &bytes) {
+        if(stream_){demand(stream_->append({now(),bytes}),"Plant wire writer full");return;}
         demand(rows_.size() < rows_.capacity(), "bounded Plant evidence");
         rows_.emplace_back(now(), bytes);
     }
     void finish() {
-        for (const auto &[t, b] : rows_) {
-            const uint64_t n = b.size();
-            file_.write(reinterpret_cast<const char *>(&t), 8);
-            file_.write(reinterpret_cast<const char *>(&n), 8);
-            file_.write(reinterpret_cast<const char *>(b.data()), n);
-        }
+        if(stream_)demand(stream_->finish(),"Plant wire drain");
+        for(const auto& row:rows_)write(row);
         rows_.clear();
         file_.flush();
         demand(bool(file_), "write Plant evidence");

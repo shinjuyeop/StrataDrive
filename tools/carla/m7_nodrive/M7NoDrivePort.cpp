@@ -36,6 +36,7 @@
 #include "wall_bridge.hpp"
 #include "held_steer_sleep.hpp"
 #include "solver_journal.hpp"
+#include "ordered_spool.hpp"
 #include "state_path_profile.hpp"
 #include "gc_profile.hpp"
 #pragma GCC visibility pop
@@ -57,6 +58,33 @@ struct WallIngressEntry {
   uint64 At=0,Observed=0,Enable=0;
   stratadrive::m7_native::SharedPacket Actual[3]{},Permission{};
   bool Accepted=false;
+};
+struct StreamingTrace {
+  using Spool=stratadrive::evidence::OrderedSpool;
+  using Solver=stratadrive::m7_native::SolverJournal<65536>::Entry;
+  Spool Receipt,Settlement,Ingress,Work;
+  uint64 FirstTicket=0,LastTicket=0,LastFrame=0;
+  explicit StreamingTrace(const std::string& dir):Receipt(dir+"/receipt"),Settlement(dir+"/settlement"),
+      Ingress(dir+"/ingress"),Work(dir+"/solver") {}
+  bool Healthy() const {return Receipt.ok() && Settlement.ok() && Ingress.ok() && Work.ok();}
+  bool Finish(){const bool a=Receipt.finish(),b=Settlement.finish(),c=Ingress.finish(),d=Work.finish();return a && b && c && d;}
+  bool AppendWork(uint64 Frame,uint64 Ticket,const M7SolverTrace& Trace) {
+    if(!Frame || !Ticket || Trace.abi!=2 || Trace.count>320 ||
+       (FirstTicket && (Ticket!=LastTicket+1 || Frame!=LastFrame+1)))return false;
+    if(!FirstTicket)FirstTicket=Ticket;
+    LastTicket=Ticket;LastFrame=Frame;
+    Solver Entry{Frame,Ticket,Trace};return Work.append(&Entry,sizeof(Entry));
+  }
+  template<typename T> static bool Pod(const Spool& File,uint64 Index,T& Value) {
+    std::string Data;
+    if(!File.read(Index,Data) || Data.size()!=sizeof(T))return false;
+    FMemory::Memcpy(&Value,Data.data(),sizeof(T));return true;
+  }
+  static Json ReadJson(const Spool& File,uint64 Index){
+    std::string Data;Json Value;
+    if(File.read(Index,Data))FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(UTF8_TO_TCHAR(Data.c_str()))),Value);
+    return Value;
+  }
 };
 struct State {
   TWeakObjectPtr<ACarlaWheeledVehicle> Actor;
@@ -99,6 +127,7 @@ struct State {
   double WheelBegin = 0;
   FString WallWait;
   TArray<Json> WallReceipts, WallSettlements;
+  std::unique_ptr<StreamingTrace> Spool;
   std::unique_ptr<WallIngressEntry[]> WallIngress;
   uint64 IngressCount=0,IngressCapacity=4096;
   stratadrive::m7_native::Input IngressProof;
@@ -516,6 +545,13 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     if(Endurance && ((Endurance!=6000 && Endurance!=60000) || !S.Wall || StepNs()!=5000000))
       return Encode(Response(false,TEXT("explicit_endurance_profile_required")));
     const bool RemoteWall=S.IndependentGrid && FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_CARLA_PLANT"))==TEXT("1");
+    S.Spool.reset();
+    const FString StreamDir=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_EVIDENCE_DIR"));
+    if(!StreamDir.IsEmpty()) {
+      if(!RemoteWall || Endurance || StepNs()!=10000000)return Encode(Response(false,TEXT("remote_wall_stream_profile")));
+      S.Spool.reset(new StreamingTrace(TCHAR_TO_UTF8(*StreamDir)));
+      if(!S.Spool->Healthy())return Encode(Response(false,TEXT("remote_trace_open")));
+    }
     S.StructuredState=RemoteWall || FParse::Param(FCommandLine::Get(),TEXT("StrataM10StructuredState"));
     if(S.StructuredState && !Endurance && !RemoteWall)return Encode(Response(false,TEXT("structured_state_requires_endurance")));
     S.DirectRequests=S.TextFallbackRequests=0;
@@ -539,12 +575,12 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     S.PathCount=0;S.PathCapacity=S.ProfilePath?Endurance:0;S.ActivePath={};S.PumpExit={};
     S.Paths.reset(S.ProfilePath?new stratadrive::m7_native::OwnerPath[S.PathCapacity]{}:nullptr);
     S.IngressCapacity=Endurance?uint64(Endurance)*5+4096:4096;
-    S.ProofReader={};S.ReceiptWriter={};S.WallWait.Empty();S.WallIngress.reset(S.Wall?new WallIngressEntry[S.IngressCapacity]{}:nullptr);S.IngressCount=0;S.IngressProof={};
+    S.ProofReader={};S.ReceiptWriter={};S.WallWait.Empty();S.WallIngress.reset(S.Wall && !S.Spool?new WallIngressEntry[S.IngressCapacity]{}:nullptr);S.IngressCount=0;S.IngressProof={};
     S.Work = NativeFlag && FParse::Param(FCommandLine::Get(), TEXT("StrataM7SolverWork"));
     const bool Compact = FParse::Param(FCommandLine::Get(), TEXT("StrataM7CompactWork"));
     if(S.Wall && (!S.Work || !Compact))return Encode(Response(false,TEXT("wall_requires_compact_solver_work")));
     if (Compact && !S.Work) return Encode(Response(false, TEXT("compact_requires_native_work")));
-    S.Journal.reset(Compact ? new stratadrive::m7_native::SolverJournal<65536>(Endurance?Endurance:1024) : nullptr);
+    S.Journal.reset(Compact && !S.Spool ? new stratadrive::m7_native::SolverJournal<65536>(Endurance?Endurance:1024) : nullptr);
     if(Endurance) {S.WallReceipts.Reserve(Endurance);S.WallSettlements.Reserve(Endurance);}
     S.AwaitSettlement = false; S.TotalMotorWork = 0;
     S.Application = static_cast<uint32>(Application);
@@ -575,7 +611,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     R->SetObjectField(TEXT("physics"), Physics());
     if (WalkerStop) R->SetStringField(TEXT("fixture_walker_stop_after"), Dec(WalkerStop));
     R->SetBoolField(TEXT("protected_hold_history_valid"), S.LastProtection);
-    R->SetBoolField(TEXT("compact_solver_work"), bool(S.Journal));
+    R->SetBoolField(TEXT("compact_solver_work"), bool(S.Journal) || bool(S.Spool));
     R->SetNumberField(TEXT("endurance_frames"),Endurance);
     R->SetNumberField(TEXT("ingress_capacity"),S.IngressCapacity);
     R->SetStringField(TEXT("logical_begin_ns"), Dec(Now(Episode)));
@@ -591,7 +627,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
   if (Op == TEXT("wall_start")) {
     uint64 Initial,Limit;FString Path;
     if(!S.Wall || S.Signal || S.Receipt.IsValid() || !Number(J,TEXT("limit"),Limit) || Limit<1 ||
-       (EnduranceFrames()?Limit!=EnduranceFrames():Limit>950) || !Number(J,TEXT("initial"),Initial) ||
+       (!S.Spool && (EnduranceFrames()?Limit!=EnduranceFrames():Limit>950)) || !Number(J,TEXT("initial"),Initial) ||
        !Text(J,TEXT("signal_path"),Path) || Initial>WallNow() || WallNow()-Initial>40000000)
       return Encode(Response(false,TEXT("wall_start_context")));
     const int Fd=open(TCHAR_TO_UTF8(*Path),O_RDWR|O_NOFOLLOW);
@@ -627,7 +663,9 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
   if(Op==TEXT("wall_ingress")) {
     uint64 Index;
     if(!S.Bridge || !Number(J,TEXT("index"),Index) || Index>=uint64(S.IngressCount))return Encode(Response(false,TEXT("wall_ingress_index")));
-    const auto& Saved=S.WallIngress[Index];
+    WallIngressEntry Item;
+    if(S.Spool && !StreamingTrace::Pod(S.Spool->Ingress,Index,Item))return Encode(Response(false,TEXT("stream_ingress_read")));
+    const auto& Saved=S.Spool?Item:S.WallIngress[Index];
     auto Entry=Object();Entry->SetStringField(TEXT("at_ns"),Dec(Saved.At));Entry->SetStringField(TEXT("observed_ns"),Dec(Saved.Observed));
     Entry->SetStringField(TEXT("enable_ns"),Dec(Saved.Enable));Entry->SetBoolField(TEXT("accepted"),Saved.Accepted);
     const auto Hex=[](const stratadrive::m7_native::SharedPacket& P)->TSharedPtr<FJsonValue> {
@@ -682,10 +720,17 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     Purge->SetArrayField(TEXT("cycles"),Purges);Profile->SetObjectField(TEXT("incremental_purge"),Purge);
     R->SetObjectField(TEXT("gc_profile"),Profile);return Encode(R);
   }
+  if(Op==TEXT("wall_stream_finish")){
+    if(!S.Spool || !S.Bridge || !__atomic_load_n(&S.Bridge->stop,__ATOMIC_ACQUIRE) || S.AwaitSettlement)
+      return Encode(Response(false,TEXT("stream_finish_context")));
+    return Encode(Response(S.Spool->Finish(),TEXT("stream_drain")));
+  }
   if(Op==TEXT("wall_trace")) {
     uint64 Index;
-    if(!S.Bridge || !Number(J,TEXT("index"),Index) || Index>=uint64(S.WallReceipts.Num()))return Encode(Response(false,TEXT("wall_trace_index")));
-    auto R=Response(true,TEXT("immutable_wall_receipt"));R->SetObjectField(TEXT("receipt"),S.WallReceipts[Index]);
+    if(!S.Bridge || !Number(J,TEXT("index"),Index) || Index>=S.WallFrames)return Encode(Response(false,TEXT("wall_trace_index")));
+    const Json Receipt=S.Spool?StreamingTrace::ReadJson(S.Spool->Receipt,Index):S.WallReceipts[Index];
+    if(!Receipt.IsValid())return Encode(Response(false,TEXT("stream_receipt_read")));
+    auto R=Response(true,TEXT("immutable_wall_receipt"));R->SetObjectField(TEXT("receipt"),Receipt);
     if(S.ProfilePath) {
       if(Index>=S.PathCount)return Encode(Response(false,TEXT("state_path_missing")));
       // Formatting occurs only when retained receipts are queried, after the
@@ -735,9 +780,14 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     }
     if(S.RuntimeBridge) {
       uint64 Frame;
-      if(!Number(S.WallReceipts[Index],TEXT("frame"),Frame))return Encode(Response(false,TEXT("wall_frame_identity")));
+      if(!Number(Receipt,TEXT("frame"),Frame))return Encode(Response(false,TEXT("wall_frame_identity")));
       const uint64 Durable=__atomic_load_n(&S.RuntimeBridge->durable_frame,__ATOMIC_ACQUIRE);
       R->SetBoolField(TEXT("storage_committed"),Durable && Frame<=Durable);
+    }
+    if(S.Spool) {
+      const auto Ack=StreamingTrace::ReadJson(S.Spool->Settlement,Index);
+      if(!Ack.IsValid())return Encode(Response(false,TEXT("stream_settlement_read")));
+      R->SetObjectField(TEXT("settlement"),Ack);return Encode(R);
     }
     if(Index<uint64(S.WallSettlements.Num()))R->SetObjectField(TEXT("settlement"),S.WallSettlements[Index]);return Encode(R);
   }
@@ -748,8 +798,10 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
   }
   if (Op == TEXT("solver_trace")) {
     uint64 Ticket;
-    if (!S.Journal || !Number(J, TEXT("ticket"), Ticket)) return Encode(Response(false, TEXT("trace_ticket")));
-    const auto* Entry = S.Journal->find(Ticket);
+    if ((!S.Journal && !S.Spool) || !Number(J, TEXT("ticket"), Ticket)) return Encode(Response(false, TEXT("trace_ticket")));
+    StreamingTrace::Solver Stored;
+    const auto* Entry=S.Spool?(Ticket>=S.Spool->FirstTicket &&
+        StreamingTrace::Pod(S.Spool->Work,Ticket-S.Spool->FirstTicket,Stored) && Stored.ticket==Ticket?&Stored:nullptr):S.Journal->find(Ticket);
     if (!Entry) return Encode(Response(false, TEXT("trace_missing")));
     Json Trace;
     FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(UM7NoDriveMovement::SolverTraceSteps(Entry->trace)), Trace);
@@ -1109,7 +1161,9 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
     Ack->SetNumberField(TEXT("soc"),Shared.soc);Ack->SetNumberField(TEXT("chemical_j"),Shared.chemical);Ack->SetNumberField(TEXT("motor_loss_j"),Shared.motor_loss);
     Ack->SetNumberField(TEXT("auxiliary_j"),Shared.auxiliary);Ack->SetNumberField(TEXT("ohmic_j"),Shared.ohmic);
     Ack->SetNumberField(TEXT("capacitor_delta_j"),Shared.capacitor);Ack->SetNumberField(TEXT("circuit_loss_j"),Shared.circuit);
-    S.WallSettlements.Add(Ack);S.AwaitSettlement=false;
+    if(S.Spool){const auto Data=Encode(Ack);if(!S.Spool->Settlement.append(Data.data(),Data.size())){Latch(TEXT("wall_settlement_stream_full"));return false;}}
+    else S.WallSettlements.Add(Ack);
+    S.AwaitSettlement=false;
   }
   if(__atomic_load_n(&S.Bridge->stop,__ATOMIC_ACQUIRE) || S.WallFrames>=S.WallLimit)return PumpWaiting(PumpReason::Stopped);
   if(S.RemoteBridge && (wall_fault(S.Signal) || __atomic_load_n(&S.Bridge->server_trip,__ATOMIC_ACQUIRE)))return StageWallBrake(Episode);
@@ -1123,15 +1177,16 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
     Changed=Changed || bool(Native.permission)!=bool(S.IngressProof.permission) ||
       (Native.permission && !same(Native.permission,S.IngressProof.permission));
     if(Changed) {
-      if(S.IngressCount>=S.IngressCapacity){Latch(TEXT("wall_ingress_full"));return PumpWaiting(PumpReason::Invalid);}
+      if(!S.Spool && S.IngressCount>=S.IngressCapacity){Latch(TEXT("wall_ingress_full"));return PumpWaiting(PumpReason::Invalid);}
       const uint64 Received=WallNow();
       if(S.RemoteBridge && !S.RemoteBridge->valid(Received))return PumpWaiting(PumpReason::Ineligible,"remote_clock_expired");
       const bool Accepted=S.NativeGate->ingest(Native,S.RemoteBridge?S.NativeGate->received_clock(S.RemoteBridge->earliest(Received),S.RemoteBridge->earliest(Received)+S.RemoteBridge->width(),Native.observed):Received);
       // Preallocated POD journal: no JSON/hex work on the receive deadline.
-      auto& Entry=S.WallIngress[S.IngressCount++];Entry.At=Received;Entry.Observed=Native.observed;
+      WallIngressEntry Row;auto& Entry=S.Spool?Row:S.WallIngress[S.IngressCount];++S.IngressCount;Entry.At=Received;Entry.Observed=Native.observed;
       Entry.Enable=Native.enable;Entry.Accepted=Accepted;
       for(unsigned I=0;I<3;++I)Entry.Actual[I]=Shared.actual[I];
       Entry.Permission=Shared.permission;S.IngressProof=Native;
+      if(S.Spool && !S.Spool->Ingress.append(&Entry,sizeof Entry)){Latch(TEXT("wall_ingress_stream_full"));return false;}
       if(!Accepted){if(S.RemoteBridge && S.WallNormal)return StageWallBrake(Episode);Latch(UTF8_TO_TCHAR(S.NativeGate->error().c_str()));return PumpWaiting(PumpReason::Invalid);}
     }
   }
@@ -1329,8 +1384,9 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     if(S.ProfilePath)S.ActivePath.mark(PathPhase::WorkBegin);
     Json Work;
     M7SolverTrace Saved{};
-    if(S.StructuredState)Work=M10StructuredJson::Compatible(S.Movement->FinishSolverWorkObject(WorkValid,S.Journal ? &Saved : nullptr));
-    else FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(S.Movement->FinishSolverWork(WorkValid, S.Journal ? &Saved : nullptr)), Work);
+    if(S.StructuredState)Work=M10StructuredJson::Compatible(S.Movement->FinishSolverWorkObject(WorkValid,(S.Journal || S.Spool) ? &Saved : nullptr));
+    else FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(S.Movement->FinishSolverWork(WorkValid, (S.Journal || S.Spool) ? &Saved : nullptr)), Work);
+    if(WorkValid && S.Spool && !S.Spool->AppendWork(Frame,S.Ticket,Saved)){Latch(TEXT("wall_solver_stream_rejected"));return;}
     if (WorkValid && S.Journal && !S.Journal->append(Frame, S.Ticket, Saved)) { Latch(TEXT("solver_journal_rejected")); return; }
     R->SetObjectField(TEXT("solver_work"), Work);
     if (WorkValid) {
@@ -1365,7 +1421,9 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     const bool Expired=Completed.acquired_end>=S.WallExpiry;
     R->SetBoolField(TEXT("wall_authority_expired_during_physics"),Expired);
     if(Expired)__atomic_store_n(&S.Bridge->server_trip,1ULL,__ATOMIC_RELEASE);
-    S.WallReceipts.Add(R);++S.WallFrames;
+    if(S.Spool){const auto Data=Encode(R);if(!S.Spool->Receipt.append(Data.data(),Data.size())){Latch(TEXT("wall_receipt_stream_full"));return;}}
+    else S.WallReceipts.Add(R);
+    ++S.WallFrames;
     S.WallNormal+=Admitted->GetBoolField(TEXT("normal"))?1:0;S.WallProtected+=Admitted->GetBoolField(TEXT("protection"))?1:0;if(S.IndependentGrid) {
       // Reserve one future release. A missed slot never causes a burst of physics ticks.
       const uint64 CompletedAt=WallNow();

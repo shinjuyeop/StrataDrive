@@ -52,9 +52,13 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
         header(e, h);
         return e;
     };
+    std::vector<std::unique_ptr<simulation::NativeMonitorObserver>> observers;
+    if(simulation::streaming_watch())
+        for(const auto name:{"central","front","rear","plant"})observers.emplace_back(new simulation::NativeMonitorObserver(
+            (folder/"sil-io"/(std::string("watch-")+name+".bin")).string()));
     const auto origin = now();
     std::atomic<bool> overrun{false};
-    simulation::NativeExecutionWatch watch((folder / "sil-io/watch-plant.bin").string(), 8, origin, 18000000000ULL,
+    simulation::NativeExecutionWatch watch((folder / "sil-io/watch-plant.bin").string(), 8, origin, simulation::streaming_watch()?(std::stoull(std::getenv("STRATADRIVE_NATIVE_DURATION_MS"))+6000)*1000000:18000000000ULL,
                                            true, [&](std::uint32_t) { overrun.store(true); });
     watch.epoch(1);
     simulation::NativeExecutionWatch::configure_thread(3, 19);
@@ -65,6 +69,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
     while (!signals.exists(folder / "stop-plant") && !ended) {
         const auto cpu = watch.m4_cpu();
         auto job = watch.begin(wake);
+        for(const auto& peer:observers)if(peer->poll(now()))overrun=true;
         if (overrun.load() || watch.faulted()) {
             watch.finish(job, cpu);
             watch.write((folder / "plant-1.native").string());
