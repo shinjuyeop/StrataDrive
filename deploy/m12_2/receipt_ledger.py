@@ -8,11 +8,14 @@ import tempfile
 import time
 
 
-def _publish(directory, destination, payload):
+def _publish(directory, destination, payload, *, measure=False):
+    begin = time.monotonic_ns() if measure else 0
     with tempfile.NamedTemporaryFile(dir=directory) as tmp:
         tmp.write(payload)
         tmp.flush()
+        before_file = time.monotonic_ns() if measure else 0
         os.fsync(tmp.fileno())
+        after_file = time.monotonic_ns() if measure else 0
         try:
             os.link(tmp.name, destination)
         except FileExistsError:
@@ -20,16 +23,23 @@ def _publish(directory, destination, payload):
                 raise ValueError("conflicting CARLA receipt")
         fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
         try:
+            before_directory = time.monotonic_ns() if measure else 0
             os.fsync(fd)
+            after_directory = time.monotonic_ns() if measure else 0
         finally:
             os.close(fd)
+    if measure:
+        return dict(total_ns=time.monotonic_ns() - begin,
+                    file_fsync_ns=after_file - before_file,
+                    directory_fsync_ns=after_directory - before_directory)
 
 
-def intent(directory, frame, ticket, begin):
-    _publish(directory, directory / f"intent-{frame}.bin", struct.pack(">QQ", int(ticket), begin))
+def intent(directory, frame, ticket, begin, *, measure=False):
+    return _publish(directory, directory / f"intent-{frame}.bin", struct.pack(">QQ", int(ticket), begin),
+                    measure=measure)
 
 
-def record(directory, receipt, begin, wheel, admission, compact, f32):
+def record(directory, receipt, begin, wheel, admission, compact, f32, *, measure=False):
     work = receipt["solver_work"]
     sleeping = bool(work["sleeping"])
     means = (work["rear_mean_rad_s"] if compact else
@@ -45,7 +55,7 @@ def record(directory, receipt, begin, wheel, admission, compact, f32):
     # The CARLA ticket is retained separately from the canonical Plant RPC work.
     payload += struct.pack(">Q", int(receipt["ticket"]))
     destination = directory / f"receipt-{frame}.work"
-    _publish(directory, destination, payload)
+    return _publish(directory, destination, payload, measure=measure)
 
 
 def wait_boundary(directory, frame, source):

@@ -75,6 +75,13 @@ if [[ ${STRATADRIVE_M12_HOST_RECOVERY:-0} = 1 ]]; then
     export STRATADRIVE_M12_HOST_PLANT_BINARY="$plant_host"
     mkdir -- "$STRATADRIVE_M12_LATCH_DIR"
 fi
+if [[ ${STRATADRIVE_M12_HOST_PROTECT:-0} = 1 ]]; then
+    [[ $stream = 1 && -z ${STRATADRIVE_M12_ARCHIVE:-} && $active = 0 ]]
+    export STRATADRIVE_M12_PROTECT_DIR="$output/host-protection"
+    mkdir -- "$STRATADRIVE_M12_PROTECT_DIR"
+    STRATADRIVE_M12_PROTECT_KEY=$(python3 -c 'from secrets import token_hex; print(token_hex(32))')
+    export STRATADRIVE_M12_PROTECT_KEY
+fi
 python3 deploy/m12_2/plant_host.py "$plant" "$plant_host" >"$output/plant.log" 2>&1 &
 pids+=("$!")
 ssh "${ssh_options[@]}" -N -R "127.0.0.1:$plant:127.0.0.1:$plant" "$host" >"$output/plant-ssh.log" 2>&1 &
@@ -92,9 +99,25 @@ ssh "${ssh_options[@]}" "$host" "cd $nx && grep -q '^ready$' results/$run.run"
 ssh "${ssh_options[@]}" "$host" "cd $nx && timeout 31m tail -n +1 -F results/$run/telemetry.jsonl" \
   >"$output/telemetry.jsonl" 2>"$output/telemetry-ssh.log" &
 pids+=("$!")
+if [[ ${STRATADRIVE_M12_HOST_PROTECT:-0} = 1 ]]; then
+    python3 - "$STRATADRIVE_M12_PROTECT_DIR/fixture-links.json" "${pids[@]:1}" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+path, *pids = sys.argv[1:]
+links = {}
+for name, pid in zip(("actual", "vision", "control", "telemetry"), pids, strict=True):
+    stat = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    links[name] = [int(pid), stat[19]]
+Path(path).write_text(json.dumps(links))
+PY
+fi
 if [[ -n ${STRATADRIVE_M12_ARCHIVE:-} ]]; then
+    replay_args=()
+    if [[ ${STRATADRIVE_M12_REPLAY_DIAGNOSTIC:-0} = 1 ]]; then replay_args+=(--diagnose); fi
     PYTHONPATH="$repo/tests/integration/carla:$PYTHONPATH" python3 deploy/m12_2/replay_closed_loop.py \
-      "$STRATADRIVE_M12_ARCHIVE" "$output" --intervals "${STRATADRIVE_M12_REPLAY_INTERVALS:-200}"
+      "$STRATADRIVE_M12_ARCHIVE" "$output" --intervals "${STRATADRIVE_M12_REPLAY_INTERVALS:-200}" "${replay_args[@]}"
     wait "${pids[0]}"
     # The archive intentionally closes the control lane at a completed barrier.
     if wait "${pids[3]}"; then
@@ -106,4 +129,9 @@ fi
 python3 tests/integration/carla/m7_1o_run.py   --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" --python "$CARLA_PY" --fixture "$CARLA_FIXTURE"   --runtime "$output/runtime" --output "$output/trial" --native-actual "$ctl_host"   --startup-seconds "$startup" --vehicle-substeps 320 --solver-work --held-steer-sleep   --simulation-continuous --cameras --ticks "$ticks" --route-profile tests/integration/carla/scenarios/m8_curve30_v1.json   --localization profiles/m11-localization-v1.json control straight "$seed"   --classical profiles/m11-classical-v1.json --metric-camera profiles/m11-metric-world-v1.json "$case_name"   "$DFINE_REFERENCE/models/dfine-960.onnx" "$DFINE_REFERENCE/models.json"   --learned-control "${HOST_LEARNED_MANIFEST:?}" --learned-fault "${M12_LEARNED_FAULT:-none}" --rpc-port "$base_port"
 # CARLA's only writer has completed cleanup. Verify the plant and target owners.
 wait "${pids[0]}"
+if [[ ${STRATADRIVE_M12_HOST_PROTECT:-0} = 1 && ${STRATADRIVE_M12_CUT_AFTER:-0} != 0 ]] && \
+    python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "PASS_HOST_LOCAL_PROTECTION")' "$output/trial/result.json"; then
+    wait "${pids[3]}" || true
+    exit 0
+fi
 wait "${pids[3]}"

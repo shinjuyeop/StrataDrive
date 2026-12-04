@@ -3,10 +3,33 @@ import json
 import os
 from pathlib import Path
 import shlex
+import signal
 import sys
+import time
 
 from replay import connect
 from wire import DOMAIN, Session, fixed_json, parse_json
+
+
+def sever_tunnels(mode):
+    guard = Path(os.environ["STRATADRIVE_M12_PROTECT_DIR"])
+    links = json.loads((guard / "fixture-links.json").read_text())
+    severed = []
+    for lane in links if mode == "all" else ("actual",):
+        pid, started = links[lane]
+        try:
+            pidfd = os.pidfd_open(pid)
+            try:
+                stat = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+                if stat[19] != started:
+                    raise ValueError("fixture SSH process identity")
+                signal.pidfd_send_signal(pidfd, signal.SIGTERM)
+            finally:
+                os.close(pidfd)
+        except (FileNotFoundError, ProcessLookupError):
+            pass
+        severed.append(lane)
+    (guard / "severed-links.json").write_text(json.dumps(severed))
 
 
 def main(config_file, argv):
@@ -35,6 +58,13 @@ def main(config_file, argv):
                   loc_profile=options["--speed-profile"], route=Path(options["--route"]).read_text(),
                   model_sha256=local["model_sha256"], fault=learned_fault)
     cut = int(os.environ.get("STRATADRIVE_M12_CUT_AFTER", "0"))
+    mode = os.environ.get("STRATADRIVE_M12_CUT_LANES", "control")
+    if mode not in ("control", "actual", "all", "central") or (
+        mode != "control" and (not cut or not os.environ.get("STRATADRIVE_M12_PROTECT_DIR"))
+    ):
+        raise ValueError("independent fault fixture requires a declared cut")
+    if mode == "central":
+        config["fixture_stop_native_after"] = cut
     if cut and not 150 <= cut < config["ticks"]:
         raise ValueError("control disconnect must be at a completed driving barrier")
     with connect(local["control_port"]) as stream:
@@ -64,10 +94,16 @@ def main(config_file, argv):
             frame, source = int(values[5]), int(values[10])
             metadata = dict(frame=frame, source_ns=source, clock=DOMAIN, authority="simulation-functional")
             if cut and count == cut:
-                print(f"Injected control disconnect before frame {frame}, previous completed barriers {count}",
+                print(f"Injected {mode} loss before frame {frame}, previous completed barriers {count}",
                       file=sys.stderr, flush=True)
-                session.close()
-                return
+                if guard := os.environ.get("STRATADRIVE_M12_PROTECT_DIR"):
+                    (Path(guard) / "fault.json").write_text(json.dumps(dict(
+                        mode=mode, frame=frame, last_completed=count, wall_ns=time.monotonic_ns())))
+                if mode in ("actual", "all"):
+                    sever_tunnels(mode)
+                if mode in ("control", "all"):
+                    session.close()
+                    return
             session.send("input", metadata, fixed_json(dict(lines=lines, pair=pair)))
             header, payload = session.receive({"actual"})
             if any(header[k] != metadata[k] for k in ("frame", "source_ns", "clock")) or header["application"] != 42:

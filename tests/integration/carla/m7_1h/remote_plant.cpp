@@ -172,7 +172,9 @@ std::vector<std::uint8_t> read_record(const fs::path& path) {
     return bytes;
 }
 
-void persist(const fs::path& path,std::span<const std::uint8_t> bytes) {
+struct SyncTiming {Clock::duration file{},directory{};};
+void persist(const fs::path& path,std::span<const std::uint8_t> bytes,
+             SyncTiming* timing=nullptr,bool sync_directory=true) {
     const auto check_existing=[&] {
         if(!std::ranges::equal(read_record(path),bytes))
             throw std::runtime_error("conflicting durable plant record");
@@ -188,16 +190,22 @@ void persist(const fs::path& path,std::span<const std::uint8_t> bytes) {
             if(n<=0)throw std::runtime_error("plant record write");
             remaining=remaining.subspan(n);
         }
+        const auto file_started=timing?Clock::now():Clock::time_point{};
         if(::fsync(fd))throw std::runtime_error("plant record fsync");
+        if(timing)timing->file=Clock::now()-file_started;
         if(::link(temporary.c_str(),path.c_str())) {
             if(errno!=EEXIST)throw std::runtime_error("plant record publish");
             check_existing();
         }
-        const auto dir=::open(path.parent_path().c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
-        if(dir<0)throw std::runtime_error("plant directory open");
-        const auto synced=::fsync(dir);
-        ::close(dir);
-        if(synced)throw std::runtime_error("plant directory fsync");
+        if(sync_directory) {
+            const auto dir=::open(path.parent_path().c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+            if(dir<0)throw std::runtime_error("plant directory open");
+            const auto dir_started=timing?Clock::now():Clock::time_point{};
+            const auto synced=::fsync(dir);
+            if(timing)timing->directory=Clock::now()-dir_started;
+            ::close(dir);
+            if(synced)throw std::runtime_error("plant directory fsync");
+        }
     } catch(...) {
         ::close(fd);::unlink(temporary.c_str());throw;
     }
@@ -255,11 +263,11 @@ public:
             throw std::runtime_error("completed CARLA receipt conflicts with advance intent");
         return entry;
     }
-    void commit(const LedgerEntry& entry) const {
+    void commit(const LedgerEntry& entry,SyncTiming* timing=nullptr) const {
         auto bytes=encode(entry);
-        persist(energy_path(entry.receipt.work.frame,".commit"),bytes);
+        persist(energy_path(entry.receipt.work.frame,".commit"),bytes,timing);
     }
-    void acknowledge(const LedgerEntry& entry) const {
+    void acknowledge(const LedgerEntry& entry,SyncTiming* timing=nullptr) const {
         const auto& work=entry.receipt.work;
         std::ostringstream out;
         out<<std::setprecision(17)<<"{\"frame\":"<<work.frame<<",\"end_ns\":\""<<work.end
@@ -267,7 +275,7 @@ public:
            <<entry.audit.total_mechanical_j<<",\"balance_j\":"<<entry.audit.balance_j
            <<",\"soc\":"<<entry.audit.soc<<"}\n";
         auto text=out.str();
-        persist(energy_path(work.frame,".ack"),{reinterpret_cast<const std::uint8_t*>(text.data()),text.size()});
+        persist(energy_path(work.frame,".ack"),{reinterpret_cast<const std::uint8_t*>(text.data()),text.size()},timing);
     }
     std::vector<std::uint64_t> receipts() const {
         auto frames=record_frames("receipt-",".work");
@@ -460,7 +468,7 @@ private:
     const bool merge_begin_=std::getenv("STRATADRIVE_M12_MERGE_BEGIN")!=nullptr;
     std::optional<SolverWork> first_work_;
 };
-constexpr std::uint64_t stream_version=0x4d31325055420101ULL;
+constexpr std::uint64_t stream_version=0x4d31325055420102ULL;
 constexpr Time millisecond=1'000'000;
 
 struct Start {std::uint64_t version=stream_version;Time source=0;std::uint32_t application=0;};
@@ -473,6 +481,22 @@ struct Publication {
     Outputs outputs{};
 };
 auto fields(Publication& x) {return std::tie(x.frame,x.source,x.release,x.protection,x.outputs);}
+
+struct StepInput {
+    std::optional<Wheel> wheel;
+    Outputs outputs{};
+    std::uint32_t release=0;
+    bool protection=false;
+};
+auto fields(StepInput& x) {return std::tie(x.wheel,x.outputs,x.release,x.protection);}
+enum class ProgressKind : std::uint8_t { Revise, Seal };
+struct Progress {
+    ProgressKind kind{};
+    std::uint64_t frame=0;
+    Time source=0;
+    StepInput input{};
+};
+auto fields(Progress& x) {return std::tie(x.kind,x.frame,x.source,x.input);}
 
 struct PlantBatch {
     SolverWork work{};
@@ -521,35 +545,44 @@ public:
         io_.join();
     }
     void complete_boundary(Time frame,Time now,const Outputs& outputs,std::uint32_t release,bool protection) override {
-        {
-            std::lock_guard lock(mutex_);
-            if(outgoing_ || incoming_ || !failure_.empty())
-                throw std::runtime_error(failure_.empty()?"Host plant publication overrun":failure_);
-            outgoing_=Publication{frame,now,release,protection,outputs};
-        }
-        changed_.notify_one();
+        expected_={std::nullopt,outputs,release,protection};
+        publish(encode(Publication{frame,now,release,protection,outputs}));
     }
     bool begin_work_frame(const SolverWork& work) override {
         if(current_ || work.begin!=state_.electrical)return reject("plant begin out of order");
-        std::unique_lock lock(mutex_);
-        if(!changed_.wait_for(lock,std::chrono::seconds(5),[&]{return incoming_ || !failure_.empty();}))
-            return reject("original Host plant state did not arrive at simulator boundary");
-        if(!incoming_)return reject(failure_.c_str());
-        if(encode(incoming_->work)!=encode(work))return reject("Host plant batch differs from verified physics receipt");
-        current_=std::exchange(incoming_,std::nullopt);
+        auto batch=decode_batch(take());
+        if(encode(batch.work)!=encode(work))return reject("Host plant batch differs from verified physics receipt");
+        current_=std::move(batch);
+        expected_.wheel=work.wheel;
         cursor_=0;
         return true;
     }
-    bool step(Time now,const std::optional<Wheel>&,const Outputs&,std::uint32_t,bool) override {
+    bool step(Time now,const std::optional<Wheel>& wheel,const Outputs& outputs,std::uint32_t release,bool protect) override {
         if(!current_ || cursor_==current_->samples.size() || current_->samples[cursor_].last!=now)
             return reject("missing or mismatched Host sample on native 1ms grid");
+        const StepInput original{wheel,outputs,release,protect};
+        if(encode(original)!=encode(expected_)) {
+            publish(encode(Progress{ProgressKind::Revise,current_->work.frame,now,original}));
+            auto revised=decode_batch(take());
+            if(encode(revised.work)!=encode(current_->work) || revised.samples.size()!=current_->samples.size())
+                return reject("Host revision work identity changed");
+            for(std::size_t sample=0;sample<cursor_;++sample)
+                if(encode(revised.samples[sample])!=encode(current_->samples[sample]))
+                    return reject("Host revision changed already consumed Actual");
+            if(revised.samples[cursor_].last!=now)return reject("Host revision step identity changed");
+            current_=std::move(revised);
+            expected_=original;
+        }
         state_=current_->samples[cursor_++];
         return true;
     }
     bool finish_work_frame(Time end) override {
         if(!current_ || cursor_!=current_->samples.size() || current_->work.end!=end)
             return reject("Host work coverage at committed boundary");
-        state_=current_->settled;
+        publish(encode(Progress{ProgressKind::Seal,current_->work.frame,end,{}}));
+        const auto committed=decode<State>(take());
+        if(encode(committed)!=encode(current_->settled))return reject("Host committed state differs from consumed inputs");
+        state_=committed;
         current_.reset();
         return true;
     }
@@ -557,26 +590,39 @@ public:
     void abort_work_frame() override {current_.reset();}
 private:
     bool reject(const char* error) {error_=error;return false;}
+    void publish(std::vector<std::uint8_t> record) {
+        {
+            std::lock_guard lock(mutex_);
+            if(outgoing_ || incoming_ || !failure_.empty())
+                throw std::runtime_error(failure_.empty()?"Host plant publication overrun":failure_);
+            outgoing_=std::move(record);
+        }
+        changed_.notify_one();
+    }
+    std::vector<std::uint8_t> take() {
+        std::unique_lock lock(mutex_);
+        if(!changed_.wait_for(lock,std::chrono::seconds(5),[&]{return incoming_ || !failure_.empty();}))
+            throw std::runtime_error("original Host plant state did not arrive");
+        if(!incoming_)throw std::runtime_error(failure_);
+        return std::move(*std::exchange(incoming_,std::nullopt));
+    }
     void exchange(Time start,std::uint32_t application) try {
         auto bytes=encode(Start{stream_version,start,application});
         channel_.send(bytes);
         for(;;) {
-            Publication job;
+            std::vector<std::uint8_t> record;
             {
                 std::unique_lock lock(mutex_);
                 changed_.wait(lock,[&]{return outgoing_ || stopping_;});
                 if(stopping_)return;
-                job=*outgoing_;
-                outgoing_.reset();
+                record=std::move(*std::exchange(outgoing_,std::nullopt));
             }
-            bytes=encode(job);
-            channel_.send(bytes);
-            auto batch=decode_batch(channel_.receive(true));
-            if(batch.work.frame!=job.frame || batch.work.begin!=job.source)
-                throw std::runtime_error("Host batch application/frame mismatch");
+            channel_.send(record);
+            auto response=channel_.receive(true);
+            if(response.empty())throw std::runtime_error("Host plant disconnected");
             {
                 std::lock_guard lock(mutex_);
-                incoming_=std::move(batch);
+                incoming_=std::move(response);
             }
             changed_.notify_one();
         }
@@ -592,8 +638,9 @@ private:
     std::condition_variable changed_;
     bool stopping_=false;
     std::string failure_;
-    std::optional<Publication> outgoing_;
-    std::optional<PlantBatch> incoming_,current_;
+    std::optional<std::vector<std::uint8_t>> outgoing_,incoming_;
+    std::optional<PlantBatch> current_;
+    StepInput expected_{};
     std::size_t cursor_=0;
     std::thread io_;
 };
@@ -601,6 +648,65 @@ private:
 State current_state(const ActuatorElectrical& plant) {
     return {plant.ok(),plant.last_success(),plant.electrical_time(),plant.electrical_acquisition(),
             plant.applied_coil_source(),plant.applied_coils(),plant.audit(),plant.sensors()};
+}
+
+bool wait_file(const fs::path& path,Clock::time_point deadline) {
+    while(!fs::exists(path)) {
+        if(Clock::now()>=deadline)return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return true;
+}
+
+// The original Plant stays alive after the target socket is retired. The local
+// CARLA owner can only request a protected interval and furnish its receipt.
+void run_host_protection(ActuatorElectrical& plant,const WorkLedger& ledger,
+                         const fs::path& directory,const fs::path& guard,std::uint64_t frame) {
+    if(!frame)return;
+    for(unsigned i=0;i<300;++i,++frame) {
+        const auto request=guard/("request-"+std::to_string(frame)+".bin");
+        const auto deadline=Clock::now()+std::chrono::seconds(12);
+        while(!fs::exists(request)) {
+            if(fs::exists(guard/"complete"))return;
+            if(Clock::now()>=deadline)throw std::runtime_error("local protective interval request timed out");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        const auto bytes=read_record(request);
+        Decoder input{bytes};
+        Time requested_frame=0,begin=0;
+        transfer(input,requested_frame);
+        transfer(input,begin);
+        input.finish();
+        const auto& sensors=plant.sensors();
+        if(requested_frame!=frame || begin!=plant.electrical_time() || !sensors || !sensors->angle ||
+           !sensors->pressure || !sensors->torque || sensors->source_ns!=plant.last_success() ||
+           sensors->source_ns>begin || begin-sensors->source_ns>=millisecond)
+            throw std::runtime_error("local protective sample scope");
+        std::ostringstream out;
+        out<<std::setprecision(17)<<"{\"frame\":"<<frame<<",\"begin_ns\":"<<begin
+           <<",\"sample_ns\":"<<sensors->source_ns<<",\"angle_rad\":"<<sensors->angle->angle_rad
+           <<",\"pressure_pa\":"<<sensors->pressure->pressure_pa<<",\"motor_actual_nm\":"<<sensors->torque->torque_nm<<"}\n";
+        const auto sample=out.str();
+        persist(guard/("sample-"+std::to_string(frame)+".json"),
+                {reinterpret_cast<const std::uint8_t*>(sample.data()),sample.size()});
+        if(!wait_file(directory/("receipt-"+std::to_string(frame)+".work"),
+                      Clock::now()+std::chrono::seconds(5)))
+            throw std::runtime_error("protected CARLA advance has no verified receipt");
+        const auto receipt=ledger.receipt(frame);
+        const auto coils=plant.applied_coils();
+        if(receipt.work.begin!=begin || receipt.work.torque!=0 || !plant.begin_work_frame(receipt.work))
+            throw std::runtime_error("local protective solver work binding");
+        for(auto step=plant.last_success()+millisecond;step<=receipt.work.end;step+=millisecond)
+            if(!plant.step(step,receipt.work.wheel,{},0,true))
+                throw std::runtime_error("local protective actuator: "+plant.error());
+        if(!plant.finish_work_frame(receipt.work.end))
+            throw std::runtime_error("local protective settlement: "+plant.error());
+        const LedgerEntry entry{receipt,coils,plant.applied_coils(),plant.audit()};
+        ledger.commit(entry);
+        plant.commit_work_frame();
+        ledger.acknowledge(entry);
+    }
+    throw std::runtime_error("local protective interval limit");
 }
 
 // A published Actuation cannot grant CARLA authority. The existing gate still
@@ -616,11 +722,22 @@ void stream_host(int descriptor,const fs::path& directory) {
     ActuatorElectrical plant(init.source,init.application,PlantExecution::CoupledLatchedWork);
     std::ofstream timing(directory.parent_path()/"plant-stream.csv");
     if(!timing)throw std::runtime_error("open plant stream trace");
-    timing<<"frame,samples,prepare_ns,settle_ns,persist_ns\n";
+    timing<<"frame,samples,prepare_ns,settle_ns,persist_ns,revisions,"
+          <<"boundary_file_fsync_ns,boundary_directory_fsync_ns,commit_file_fsync_ns,"
+          <<"commit_directory_fsync_ns,ack_file_fsync_ns,ack_directory_fsync_ns\n";
+    const auto* guard=std::getenv("STRATADRIVE_M12_PROTECT_DIR");
+    const auto* grouped=std::getenv("STRATADRIVE_M12_GROUP_BOUNDARY_SYNC");
+    const bool group_boundary=grouped && std::string_view(grouped)=="1";
     std::uint64_t previous=0;
     for(;;) {
-        auto record=channel.receive(true);
-        if(record.empty())return;
+        std::vector<std::uint8_t> record;
+        try {
+            record=channel.receive(true);
+        } catch(const std::runtime_error&) {
+            if(!guard)throw;
+            break;
+        }
+        if(record.empty())break;
         const auto job=decode<Publication>(record);
         if(!job.frame || job.frame>UINT32_MAX || (previous && job.frame!=previous+1) ||
            job.source!=plant.electrical_time() || (job.release && job.release!=init.application))
@@ -636,49 +753,114 @@ void stream_host(int descriptor,const fs::path& directory) {
         auto coils=before;
         transfer(boundary,recorded);
         transfer(boundary,coils);
-        persist(directory/("boundary-"+std::to_string(job.frame)+".bin"),boundary.bytes);
-        const auto wait=Clock::now()+std::chrono::seconds(5);
+        SyncTiming boundary_sync,commit_sync,ack_sync;
+        // The CARLA owner fsyncs the intent in this same directory before it
+        // can advance. That barrier can also persist the already linked name.
+        persist(directory/("boundary-"+std::to_string(job.frame)+".bin"),boundary.bytes,
+                &boundary_sync,!group_boundary);
+        const auto wait=Clock::now()+std::chrono::seconds(guard?12:5);
         const auto name=directory/("receipt-"+std::to_string(job.frame)+".work");
         const auto intent=directory/("intent-"+std::to_string(job.frame)+".bin");
+        bool retired_without_intent=false;
         while(!fs::exists(name)) {
-            if(channel.peer_closed() && !fs::exists(intent))return;
+            // A valid normal advance may be staged before the target disappears.
+            // Only its local writer can retire the frame without an intent.
+            if(!fs::exists(intent) && ((!guard && channel.peer_closed()) ||
+               (guard && fs::exists(fs::path(guard)/("request-"+std::to_string(job.frame)+".bin"))))) {
+                retired_without_intent=true;
+                break;
+            }
             if(Clock::now()>=wait)throw std::runtime_error("CARLA did not publish completed solver work");
             std::this_thread::sleep_for(std::chrono::microseconds(500));
         }
+        if(retired_without_intent)break;
         auto receipt=ledger.receipt(job.frame);
-        if(receipt.work.begin!=job.source || !plant.begin_work_frame(receipt.work))
-            throw std::runtime_error("stream plant receipt binding: "+plant.error());
-        const auto started=Clock::now();
-        Encoder output;
-        transfer(output,receipt.work);
-        auto terminal=receipt.work.end;
+        if(receipt.work.begin!=job.source)throw std::runtime_error("stream plant receipt binding");
+        const auto terminal=receipt.work.end;
         const auto first=plant.last_success()+millisecond;
         std::uint64_t count=terminal<first?0:(terminal-first)/millisecond+1;
         if(count<9 || count>11)throw std::runtime_error("stream plant integration grid");
-        transfer(output,count);
-        for(auto step=first;step<=terminal;step+=millisecond) {
-            if(!plant.step(step,receipt.work.wheel,job.outputs,job.release,job.protection))
-                throw std::runtime_error("stream plant response: "+plant.error());
+        Clock::duration prepare{},settle{};
+        std::vector<Progress> revisions;
+        bool sealed=false;
+        // The sample window is conditional on unchanged original input. The
+        // target admits each sample only after checking that exact step input.
+        // A changed output rewinds this candidate, never a durable commit.
+        for(;;) {
+            const auto started=Clock::now();
+            if(!plant.begin_work_frame(receipt.work))
+                throw std::runtime_error("stream plant begin: "+plant.error());
+            Encoder output;
+            transfer(output,receipt.work);
+            transfer(output,count);
+            StepInput held{receipt.work.wheel,job.outputs,job.release,job.protection};
+            auto change=revisions.begin();
+            for(auto step=first;step<=terminal;step+=millisecond) {
+                if(change!=revisions.end() && change->source==step)held=(change++)->input;
+                if(!plant.step(step,held.wheel,held.outputs,held.release,held.protection))
+                    throw std::runtime_error("stream plant response: "+plant.error());
+                auto state=current_state(plant);
+                transfer(output,state);
+            }
+            const auto integrated=Clock::now();
+            prepare+=integrated-started;
+            if(!plant.finish_work_frame(terminal))
+                throw std::runtime_error("stream plant finish: "+plant.error());
+            settle+=Clock::now()-integrated;
             auto state=current_state(plant);
             transfer(output,state);
+            if(channel.peer_closed())break;
+            std::vector<std::uint8_t> reply;
+            try {
+                channel.send(output.bytes);
+                reply=channel.receive(true);
+            } catch(const std::runtime_error&) {
+                if(!guard && !channel.peer_closed())throw;
+                break;
+            }
+            if(reply.empty())break;
+            auto progress=decode<Progress>(reply);
+            if(progress.frame!=job.frame)throw std::runtime_error("stream plant progress frame");
+            if(progress.kind==ProgressKind::Seal && progress.source==terminal) {
+                sealed=true;
+                break;
+            }
+            if(progress.kind!=ProgressKind::Revise || progress.source<first || progress.source>terminal ||
+               (progress.source-first)%millisecond || (!revisions.empty() && progress.source<=revisions.back().source))
+                throw std::runtime_error("stream plant revision order");
+            revisions.push_back(std::move(progress));
+            plant.rollback_pending_work();
         }
-        const auto integrated=Clock::now();
-        if(!plant.finish_work_frame(terminal))throw std::runtime_error("stream plant finish: "+plant.error());
+        if(!sealed && !guard) {
+            // Original completed physics still settles with its original coil
+            // boundary. No candidate actuator sample survives a disconnect.
+            plant.rollback_pending_work();
+            if(!plant.settle_latched_work(receipt.work,before))
+                throw std::runtime_error("stream terminal energy: "+plant.error());
+        }
         const auto settled=Clock::now();
         const LedgerEntry entry{receipt,before,plant.applied_coils(),plant.audit()};
-        ledger.commit(entry);
+        ledger.commit(entry,&commit_sync);
         plant.commit_work_frame();
-        ledger.acknowledge(entry);
-        auto state=current_state(plant);
-        transfer(output,state);
+        ledger.acknowledge(entry,&ack_sync);
         const auto persisted=Clock::now();
-        const auto ns=[](auto a,auto b){return std::chrono::duration_cast<std::chrono::nanoseconds>(b-a).count();};
-        timing<<job.frame<<','<<count<<','<<ns(started,integrated)<<','<<ns(integrated,settled)
-            <<','<<ns(settled,persisted)<<'\n';
-        if(channel.peer_closed())return;
-        channel.send(output.bytes);
+        const auto ns=[](auto duration){return std::chrono::duration_cast<std::chrono::nanoseconds>(duration).count();};
+        timing<<job.frame<<','<<count<<','<<ns(prepare)<<','<<ns(settle)<<','
+            <<ns(persisted-settled)<<','<<revisions.size()<<','<<ns(boundary_sync.file)<<','
+            <<ns(boundary_sync.directory)<<','<<ns(commit_sync.file)<<','<<ns(commit_sync.directory)
+            <<','<<ns(ack_sync.file)<<','<<ns(ack_sync.directory)<<'\n';
         previous=job.frame;
+        if(!sealed || channel.peer_closed())break;
+        auto confirmation=encode(current_state(plant));
+        try {
+            channel.send(confirmation);
+        } catch(const std::runtime_error&) {
+            if(!guard)throw;
+            break;
+        }
     }
+    channel.interrupt();
+    if(guard)run_host_protection(plant,ledger,directory,fs::path(guard),previous?previous+1:0);
 }
 
 }

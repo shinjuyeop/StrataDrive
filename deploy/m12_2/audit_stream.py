@@ -57,6 +57,16 @@ def coverage(run, trace):
     }
     for name in ("prepare_ns", "settle_ns", "persist_ns"):
         result[name.removesuffix("_ns") + "_ms"] = milliseconds(int(r[name]) for r in timings)
+    if "revisions" in timings[0]:
+        result["actuation_revisions"] = sum(int(r["revisions"]) for r in timings)
+    for name in timings[0]:
+        if name.endswith("_fsync_ns"):
+            result[name.removesuffix("_ns") + "_ms"] = milliseconds(int(r[name]) for r in timings)
+    for name in ("intent_io", "receipt_io"):
+        samples = [r[name] for r in trace if name in r]
+        if samples:
+            result[name + "_ms"] = {k.removesuffix("_ns"): milliseconds(r[k] for r in samples)
+                                     for k in samples[0]}
     result["host_actuation_ready_ms"] = milliseconds(
         r["host_actuation_ready_ns"] for r in trace if "host_actuation_ready_ns" in r)
     result["physical_advance_ms"] = milliseconds(
@@ -197,7 +207,7 @@ def main():
     trial = args.run / "trial"
     trace = []
     fields = ("wall_begin_ns", "wall_end_ns", "host_actuation_ready_ns",
-              "wall_receipt_ns", "wall_advance_begin_ns")
+              "wall_receipt_ns", "wall_advance_begin_ns", "intent_io", "receipt_io")
     for row in rows(trial / "trace.jsonl.gz"):
         entry = {field: row[field] for field in fields if field in row}
         if row.get("receipt"):

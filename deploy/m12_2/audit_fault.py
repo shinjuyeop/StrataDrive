@@ -16,6 +16,8 @@ def cut(trial, count, require_ev_ledger=False):
     cases = {c["name"]: c["status"] for c in report["cases"]}
     items = list(trace(trial))
     accepted = [r for r in items if "receipt" in r]
+    if not accepted:
+        return dict(passed=False, receipts=0, reason="no completed CARLA interval", cleanup=cases)
     last = accepted[-1]["receipt"]
     closed = items[-1]
     good = (len(accepted) == report["receipts"] == count and report["normal_intervals"] > 0
@@ -92,15 +94,90 @@ def camera_shadow(trial):
                 normal_intervals=report["normal_intervals"], refused_frame=stopped, vision=count)
 
 
+def host_protection(trial):
+    from audit_m7_1r_work import validate
+
+    report = json.loads((trial / "result.json").read_text())
+    fault = json.loads((trial.parent / "host-protection/fault.json").read_text())
+    if fault["mode"] in ("actual", "all"):
+        ended = json.loads((trial.parent / "host-protection/severed-links.json").read_text())
+        expected = {"actual", "vision", "control", "telemetry"} if fault["mode"] == "all" else {"actual"}
+        if set(ended) != expected:
+            raise ValueError("fault scope differs from the declared SSH connections")
+    with (trial / "host-protection.jsonl").open() as stream:
+        protected = list(map(json.loads, stream))
+    normal = [row for row in trace(trial) if row.get("receipt")]
+    last = normal[-1]
+    authority = last["receipt"]["original_actual"]
+    retired = authority["native"]["observed_ns"], authority["admitted_actual"]["exclusive_expiry_ns"]
+    initial = last["receipt"]["physics"]["body_forward_velocity_m_s"]
+    if initial <= .2 or not authority["admitted_actual"]["normal"]:
+        raise ValueError("protective test did not start in normal motion")
+    previous = last
+    frames = {row["receipt"]["frame"] for row in normal}
+    for row in protected:
+        r = row["receipt"]
+        act = r["original_actual"]["admitted_actual"]
+        if (
+            r["source_identity"] != "host-local-protective-actuator-response"
+            or "native" in r["original_actual"]
+            or any(r[key] != last["receipt"][key] for key in ("run", "session", "actor", "application",
+                                                             "physics_generation"))
+            or int(r["frame"]) != int(previous["receipt"]["frame"]) + 1
+            or act["normal"] or not act["protection"] or act["torque_nm"] != 0
+            or (act["retired_source_ns"], act["retired_expiry_ns"]) != retired
+            or not 0 <= int(r["logical_begin_ns"]) - int(act["oldest_actuator_ns"]) < 1_000_000
+            or row["ev_ack"]["ticket"] != r["ticket"]
+            or row["ev_ack"]["frame"] != int(r["frame"])
+        ):
+            raise ValueError("independent protective authority or solver receipt mismatch")
+        validate(row, previous)
+        frames.add(r["frame"])
+        previous = row
+    brake = next(r for r in protected if applied(r)["pressure_pa"] >= 1_000_000)
+    first = protected[0]
+    stop = protected[-1]
+    finished_ns = int(stop["ev_ack"]["end_ns"])
+    result = report["host_local_protection"]
+    ledger = trial.parent / "ev-ledger"
+    commits = {path.stem.split("-")[1] for path in ledger.glob("ev-*.commit")}
+    passed = (
+        report["status"] == "PASS_HOST_LOCAL_PROTECTION"
+        and len(normal) == fault["last_completed"] == report["settlements"]
+        and fault["frame"] == int(last["receipt"]["frame"])
+        and fault["frame"] + 1 == int(first["receipt"]["frame"]) == result["first"]["frame"]
+        and len(protected) == result["settled"]
+        and first["retired_normal_rejected"] == "native_profile_required"
+        and result["detected_wall_ns"] >= fault["wall_ns"]
+        and finished_ns >= int(retired[1])
+        and commits == frames
+        and len(protected) >= 10
+        and all(abs(r["receipt"]["physics"]["body_forward_velocity_m_s"]) <= .05 for r in protected[-10:])
+    )
+    return dict(passed=passed, fault=fault["mode"], completed_before_loss=len(normal),
+                protected_settlements=len(protected), initial_speed_mps=initial,
+                final_speed_mps=stop["receipt"]["physics"]["body_forward_velocity_m_s"],
+                detection_wall_ms=(result["detected_wall_ns"] - fault["wall_ns"]) / 1e6,
+                first_protection_wall_ms=(result["first"]["wall_ns"] - fault["wall_ns"]) / 1e6,
+                first_zero_drive_receipt_wall_ms=(first["observed_wall_ns"] - fault["wall_ns"]) / 1e6,
+                full_brake_receipt_wall_ms=(brake["observed_wall_ns"] - fault["wall_ns"]) / 1e6,
+                stop_with_hold_wall_ms=(stop["observed_wall_ns"] - fault["wall_ns"]) / 1e6,
+                full_brake_logical_ms=(int(brake["receipt"]["logical_begin_ns"])
+                                       - int(first["receipt"]["logical_begin_ns"])) / 1e6,
+                stop_with_hold_logical_ms=(finished_ns - int(first["receipt"]["logical_begin_ns"])) / 1e6)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("case", choices=("control-cut", "camera-loss", "camera-shadow"))
+    p.add_argument("case", choices=("control-cut", "camera-loss", "camera-shadow", "host-protection"))
     p.add_argument("trial", type=Path)
     p.add_argument("--count", type=int, default=200)
     p.add_argument("--require-ev-ledger", action="store_true")
     args = p.parse_args()
     if args.case == "control-cut":
         result = cut(args.trial, args.count, args.require_ev_ledger)
+    elif args.case == "host-protection":
+        result = host_protection(args.trial)
     else:
         audit = camera_loss if args.case == "camera-loss" else camera_shadow
         result = audit(args.trial)

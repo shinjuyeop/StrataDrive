@@ -22,18 +22,30 @@ def entries(path):
         return [json.loads(line) for line in stream]
 
 
+def snapshot(native):
+    return {key: native[key] for key in (
+        "sensor_wheel", "returned_wheel", "localization", "classical", "classical_control", "learned_shadow",
+        "plan_request", "plan_supervisor", "speed_control", "speed_selection", "lateral_control",
+        "allocation_selection", "native_export",
+        "admission", "electrical_steps", "settlement",
+    ) if key in native}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--intervals", type=int, default=200)
+    parser.add_argument("--diagnose", action="store_true",
+                        help="record differences while replaying original physics as fixed input")
     args = parser.parse_args()
-    if not 1 <= args.intervals <= 200:
-        parser.error("archive replay accepts 1..200 completed intervals per trial")
+    if not 1 <= args.intervals <= 500:
+        parser.error("archive replay accepts 1..500 completed intervals per trial")
     trial = args.archive
     bridge = json.loads(Path(os.environ["STRATADRIVE_M12_BRIDGE"]).read_text())
     ledger = os.environ.get("STRATADRIVE_M12_LATCH_DIR")
     directory = Path(ledger) if ledger else None
+    measure_ledger = os.environ.get("STRATADRIVE_M12_LEDGER_TIMING") == "1"
     shadow = os.environ.get("STRATADRIVE_M12_ASYNC_CAMERA") == "1"
     if directory and shadow:
         parser.error("shadow vision cannot validate archived active admission for recovery")
@@ -55,6 +67,7 @@ def main():
     previous = None
     with (ExitStack() as stack, connect(bridge["control_port"]) as ctrl,
           (args.output / "archive-replay.jsonl").open("x") as evidence):
+        diagnostics = stack.enter_context((args.output / "archive-diagnostics.jsonl").open("x")) if args.diagnose else None
         control = Session(ctrl, bridge["run"], "control", 5)
         if shadow:
             worker = AsyncCamera(os.environ["STRATADRIVE_M12_BRIDGE"], args.output, replayed=True)
@@ -100,18 +113,30 @@ def main():
             validate_work(row, previous)
             previous = row
             receipt = row["receipt"]
+            matches = result["admission"] == row["native"]["admission"]
+            if diagnostics is not None:
+                diagnostics.write(json.dumps(dict(frame=frame, source_ns=source, original=snapshot(row["native"]),
+                                                  replayed=snapshot(result)), separators=(",", ":")) + "\n")
+                diagnostics.flush()
+            io_timing = {}
             if directory:
-                if result["admission"] != row["native"]["admission"]:
+                if not matches and not args.diagnose:
                     raise ValueError(f"archived replay admission changed at frame {frame}")
+                waiting_at = time.monotonic_ns()
                 if os.environ.get("STRATADRIVE_M12_STREAM_PLANT") == "1":
                     receipt_ledger.wait_boundary(directory, frame+1, source)
-                receipt_ledger.intent(directory, frame+1, receipt["ticket"], source)
-                receipt_ledger.record(directory, receipt, source, (float(wheel[-2])+float(wheel[-1]))/2,
-                                      row["native"]["admission"], False, f32)
+                boundary_wait_ns = time.monotonic_ns() - waiting_at
+                intent_io = receipt_ledger.intent(directory, frame+1, receipt["ticket"], source,
+                                                  measure=measure_ledger)
+                receipt_io = receipt_ledger.record(directory, receipt, source, (float(wheel[-2])+float(wheel[-1]))/2,
+                                                   row["native"]["admission"], False, f32, measure=measure_ledger)
+                if measure_ledger:
+                    io_timing = dict(intent_io=intent_io, receipt_io=receipt_io, boundary_wait_ns=boundary_wait_ns,
+                                     archive_interval_wall_ns=time.monotonic_ns() - begin)
             evidence.write(json.dumps(dict(frame=frame, source_ns=source, control_rtt_ns=elapsed,
                                            target_native_ns=header["target_native_ns"],
                                            normal=result["admission"]["normal"],
-                                           matches_archive=result["admission"] == row["native"]["admission"])) + "\n")
+                                           matches_archive=matches, **io_timing)) + "\n")
             evidence.flush()
         # Retire before the next WORK transmission, like the original control cut.
         if shadow:

@@ -172,7 +172,7 @@ def serve(args, channel, slot, root, evidence):
             pipe_write(process.stdin, ("METRIC_INIT " + " ".join(map(str, (*owner, config["wall_enable"]))) + "\n").encode())
             previous = None
             channel.send("actual", dict(status="READY", authority="none"), b"{}")
-            for _ in range(config["ticks"] + 1):
+            for index in range(config["ticks"] + 1):
                 header, body = channel.receive({"input"})
                 started = monotonic()
                 frame, source = header["frame"], header["source_ns"]
@@ -181,6 +181,9 @@ def serve(args, channel, slot, root, evidence):
                     raise ValueError("native barrier clock/authority")
                 lines = value["lines"]
                 validate_inputs(lines, owner, frame, source, previous)
+                if config.get("fixture_stop_native_after") == index and 150 <= index < config["ticks"]:
+                    process.kill()
+                    raise RuntimeError("declared native control process termination")
                 pair = value.get("pair")
                 if pair:
                     if slot is None:

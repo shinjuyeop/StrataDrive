@@ -192,6 +192,7 @@ def main():
     work_sum = [0.,0.,0.,0.]
     ineligible = []
     recovery_dir = os.getenv("STRATADRIVE_M12_LATCH_DIR")
+    measure_ledger = os.getenv("STRATADRIVE_M12_LEDGER_TIMING") == "1"
     streamed_plant = os.getenv("STRATADRIVE_M12_STREAM_PLANT") == "1"
     sim_step_wall_ms = int(os.getenv("STRATADRIVE_M12_SIM_STEP_WALL_MS", "0"))
     require(not sim_step_wall_ms or (streamed_plant and 10<=sim_step_wall_ms<=250),
@@ -200,6 +201,8 @@ def main():
     if sim_step_wall_ms:
         report['simulation_pacing_ms']=sim_step_wall_ms
     recovery_receipt = None
+    protection_dir = os.getenv("STRATADRIVE_M12_PROTECT_DIR")
+    control_lost_ns = None
     if recovery_dir:
         import receipt_ledger
         recovery_dir = Path(recovery_dir)
@@ -224,7 +227,7 @@ def main():
         req['owner_key'] = key
         result = json.loads(client.m7_nodrive(json.dumps(req)))
         if record:
-            events.append(dict(request={k:v for k,v in req.items() if k != 'owner_key'}, response=result))
+            events.append(dict(request={k:v for k,v in req.items() if k not in ('owner_key','protect_key')}, response=result))
         return result
 
     try:
@@ -440,10 +443,18 @@ def main():
                             record['camera_input'] = camera
                             process.stdin.write(camera['native_input']+'\n')
                 process.stdin.write(line+'\n');process.stdin.flush()
-                require(bool(select.select([process.stdout],[],[],10)[0]), 'native reply timeout')
+                readable = bool(select.select([process.stdout],[],[],10)[0])
+                if protection_dir and not readable:
+                    control_lost_ns = time.monotonic_ns()
+                    process.stdin.close()
+                require(readable, 'native reply timeout')
                 reply_line = process.stdout.readline()
+                if protection_dir and not reply_line:
+                    control_lost_ns = time.monotonic_ns()
                 require(bool(reply_line), 'native barrier connection closed before proof')
                 native = json.loads(reply_line)
+                if protection_dir and native.get('next_frame') is None:
+                    control_lost_ns = time.monotonic_ns()
                 record['native'] = native
                 if collector and 'diagnostics' in native:
                     for event in native['diagnostics']['events']:
@@ -600,7 +611,9 @@ def main():
                     record['protection_request']=dict(kind='trusted local safety selection; no brake value',
                         source_ns=ns,frame=frame,wall_sent_ns=time.monotonic_ns())
                 if recovery_dir:
-                    receipt_ledger.intent(recovery_dir, frame + 1, staged['ticket'], ns)
+                    timing = receipt_ledger.intent(recovery_dir, frame + 1, staged['ticket'], ns, measure=measure_ledger)
+                    if timing is not None:
+                        record['intent_io'] = timing
                 if sim_step_wall_ms:
                     remaining=next_advance_ns-time.monotonic_ns()
                     if remaining>0:
@@ -650,8 +663,10 @@ def main():
                     require(abs(w['set_drive_nm']-(applied['torque_nm']/2 if j>=2 else 0)) <= 1e-5, 'Actual drive mapping')
                     require(abs(w['set_friction_nm']-applied['pressure_pa']*.001/4) <= 1e-5, 'Actual brake mapping')
                 if recovery_dir:
-                    receipt_ledger.record(recovery_dir, receipt, ns, history[ns],
-                                          native['admission'], a.compact_work, f32)
+                    timing = receipt_ledger.record(recovery_dir, receipt, ns, history[ns],
+                                                   native['admission'], a.compact_work, f32, measure=measure_ledger)
+                    if timing is not None:
+                        record['receipt_io'] = timing
                     recovery_receipt = receipt
                 count += 1;normal += applied['normal'];empty += applied['empty_init']
                 if perception or a.classical: stopped += applied.get('normal_stop', False)
@@ -753,6 +768,14 @@ def main():
                 report['host_terminal_settlement'] = ack
             except Exception:
                 report['host_terminal_settlement_error'] = traceback.format_exc()
+        if protection_dir and control_lost_ns and recovery_receipt and count==settlements:
+            try:
+                from host_protection import run as local_protection
+                report['host_local_protection'] = local_protection(
+                    Path(protection_dir), recovery_dir, recovery_receipt, rpc, a.output, control_lost_ns)
+                report['status'] = 'PASS_HOST_LOCAL_PROTECTION'
+            except Exception:
+                report['host_local_protection_error'] = traceback.format_exc()
         for ep in (link_sender,link_receiver):
             if ep is not None: ep.close()
         if a.compact_work:
@@ -826,7 +849,8 @@ def main():
                 process.stdin.close()
                 report['native_exit'] = process.wait(timeout=10)
                 process.stdout.close()
-                if report['status'].startswith('PASS'): case('native_expected_exit', report['native_exit']==(2 if a.fault=='wall-gap' else 1 if a.fault in ('work-missing','work-duplicate','pose-stale') else 0))
+                if report['status'].startswith('PASS') and not report.get('host_local_protection'):
+                    case('native_expected_exit', report['native_exit']==(2 if a.fault=='wall-gap' else 1 if a.fault in ('work-missing','work-duplicate','pose-stale') else 0))
             if collector:
                 collector.stdin.close();report['diagnostic_collector_exit']=collector.wait(timeout=10);collector.stdout.close()
                 report['diagnostic_events_committed']=diagnostic_count

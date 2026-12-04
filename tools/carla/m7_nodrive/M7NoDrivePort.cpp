@@ -69,6 +69,8 @@ struct State {
   uint64 PhysicsGeneration = 0;
   double SimBegin = 0;
   bool V1 = false, Native = false, Work = false, SampledActual = false;
+  bool HostProtection = false;
+  uint64 RetiredSource = 0, RetiredExpiry = 0;
   bool DiagnosticLoad = false;
   FVector DiagnosticForce = FVector::ZeroVector;
   std::unique_ptr<stratadrive::m7_native::SolverJournal<65536>> Journal;
@@ -486,6 +488,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     S.Movement = Movement;
     S.V1 = V1Flag || NativeFlag;
     S.Native = NativeFlag;
+    S.HostProtection=false;S.RetiredSource=S.RetiredExpiry=0;
     S.SampledActual = SampledActual;
     S.Wall = NativeFlag && FParse::Param(FCommandLine::Get(),TEXT("StrataM7WallNative"));
     S.CloseSignal();S.WallProof=S.WallExpiry=S.AppliedWall=0;S.WallProtection=false;
@@ -811,6 +814,67 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     R->SetStringField(TEXT("barrier_ns"),Dec(Barrier));
     return Encode(R);
   }
+  if (Op == TEXT("stage_host_protection") || (S.HostProtection && Op == TEXT("advance"))) {
+    const auto ProtectionKey=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_PROTECT_KEY"));
+    FString PresentedProtection;
+    if(ProtectionKey.Len()!=64 || !Text(J,TEXT("protect_key"),PresentedProtection) ||
+       PresentedProtection!=ProtectionKey)
+      return Encode(Response(false,TEXT("host_protection_authority")));
+  }
+  if (Op == TEXT("stage_host_protection")) {
+    uint64 Frame,Source,Application,PreviousSource,PreviousExpiry;
+    double Angle=0,Pressure=0;
+    const auto Begin=Now(Episode);
+    if(!S.Native || !S.Work || S.Wall || S.SampledActual || S.AwaitSettlement || S.InFlight ||
+       S.Staged || S.Queued || !S.Receipt.IsValid() || S.NextTicket==MAX_uint64 ||
+       !Number(J,TEXT("frame"),Frame) || Frame!=FCarlaEngine::GetFrameCounter()+1 ||
+       !Number(J,TEXT("application"),Application) || Application!=S.Application ||
+       !Number(J,TEXT("sample_ns"),Source) || Source>Begin || Begin-Source>=1000000 ||
+       !Number(J,TEXT("retired_source_ns"),PreviousSource) ||
+       !Number(J,TEXT("retired_expiry_ns"),PreviousExpiry) ||
+       !J->TryGetNumberField(TEXT("angle_rad"),Angle) || !FMath::IsFinite(Angle) ||
+       !J->TryGetNumberField(TEXT("pressure_pa"),Pressure) || !FMath::IsFinite(Pressure))
+      return Encode(Response(false,TEXT("host_protection_scope")));
+    if (!S.HostProtection) {
+      const Json *Prior=nullptr,*Native=nullptr,*Admitted=nullptr;
+      uint64 Observed=0,Expiry=0;
+      bool Normal=false;
+      if(!S.NativeGate || !S.Receipt->TryGetObjectField(TEXT("original_actual"),Prior) ||
+         !(*Prior)->TryGetObjectField(TEXT("native"),Native) ||
+         !(*Prior)->TryGetObjectField(TEXT("admitted_actual"),Admitted) ||
+         !(*Admitted)->TryGetBoolField(TEXT("normal"),Normal) || !Normal ||
+         !Number(*Native,TEXT("observed_ns"),Observed) || Observed!=PreviousSource ||
+         !Number(*Admitted,TEXT("exclusive_expiry_ns"),Expiry) || Expiry!=PreviousExpiry)
+        return Encode(Response(false,TEXT("host_protection_requires_original_normal_receipt")));
+      S.HostProtection=true;
+      S.RetiredSource=Observed;S.RetiredExpiry=Expiry;
+      S.NativeGate.reset();
+    }
+    if(PreviousSource!=S.RetiredSource || PreviousExpiry!=S.RetiredExpiry)
+      return Encode(Response(false,TEXT("host_protection_retired_scope")));
+    FM7WheelEffort Effort;
+    if(!S.Movement->PrepareV1(Angle,0,Pressure,Effort)) {
+      Latch(TEXT("host_protection_effort"));return Encode(Response(false,S.Reason));
+    }
+    S.Frame=Frame;S.Begin=Begin;S.SimBegin=Episode.GetElapsedGameTime();
+    S.Ticket=++S.NextTicket;S.Effort=Effort;S.DiagnosticLoad=false;
+    S.ProtectionEffort=Pressure>=1000000;
+    S.Pending=Object();
+    auto Applied=Object();
+    Applied->SetBoolField(TEXT("empty_init"),false);
+    Applied->SetBoolField(TEXT("normal"),false);
+    Applied->SetBoolField(TEXT("protection"),true);
+    Applied->SetNumberField(TEXT("angle_rad"),Angle);
+    Applied->SetNumberField(TEXT("pressure_pa"),Pressure);
+    Applied->SetNumberField(TEXT("torque_nm"),0);
+    Applied->SetStringField(TEXT("oldest_actuator_ns"),Dec(Source));
+    Applied->SetStringField(TEXT("retired_source_ns"),Dec(S.RetiredSource));
+    Applied->SetStringField(TEXT("retired_expiry_ns"),Dec(S.RetiredExpiry));
+    S.Pending->SetObjectField(TEXT("admitted_actual"),Applied);
+    S.Staged=true;
+    auto R=Response(true,TEXT("staged_local_protection_not_applied"));
+    R->SetStringField(TEXT("ticket"),Dec(S.Ticket));return Encode(R);
+  }
   if (Op == TEXT("stage_native")) {
     uint64 Frame;
     if (!S.Native || !S.NativeGate) return Encode(Response(false, TEXT("native_profile_required")));
@@ -1117,7 +1181,8 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
   R->SetStringField(TEXT("actor"), Dec(S.ActorId));
   R->SetStringField(TEXT("physics_generation"), Dec(S.PhysicsGeneration));
   R->SetStringField(TEXT("clock_domain"), S.Native ? TEXT("m7-native-simulation-elapsed") : TEXT("m7-zero-probe-logical-frame"));
-  R->SetStringField(TEXT("source_identity"), S.Native ? TEXT("native-eight-role-CAN-P05-Actual; authenticated-local-owner") : TEXT("synthetic-steering/brake/drive-CAN-P05-fixture; NOT native authority"));
+  R->SetStringField(TEXT("source_identity"), S.HostProtection ? TEXT("host-local-protective-actuator-response") :
+                    (S.Native ? TEXT("native-eight-role-CAN-P05-Actual; authenticated-local-owner") : TEXT("synthetic-steering/brake/drive-CAN-P05-fixture; NOT native authority")));
   R->SetStringField(TEXT("ticket"), Dec(S.Ticket));
   R->SetStringField(TEXT("frame"), Dec(Frame));
   R->SetStringField(TEXT("logical_begin_ns"), Dec(S.Begin));

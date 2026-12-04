@@ -6,11 +6,13 @@ from pathlib import Path
 import socket
 import struct
 import subprocess
+import time
 
 import receipt_ledger
 
 
 PROTOCOL = 0x4D3132504C414E31
+STREAM_PROTOCOL = 0x4D31325055420102
 FRAME = 101
 BEGIN = 1_000_000_000
 END = BEGIN + 10_000_000
@@ -156,6 +158,40 @@ def check_carla_ack():
     print("CARLA ACK readback did not repeat applied settlement")
 
 
+def check_late_stream_receipt(binary, output):
+    folder = output / "stream-disconnected-before-intent"
+    guard = folder / "protection"
+    guard.mkdir(parents=True)
+    peer, child = socket.socketpair()
+    with peer, child, (folder / "owner.log").open("x") as log:
+        process = subprocess.Popen(
+            [binary, str(child.fileno())], pass_fds=(child.fileno(),), stderr=log,
+            env=dict(os.environ, STRATADRIVE_M12_LATCH_DIR=str(folder),
+                     STRATADRIVE_M12_STREAM_PLANT="1", STRATADRIVE_M12_PROTECT_DIR=str(guard)),
+        )
+        with process:
+            child.close()
+            try:
+                for record in (pack(STREAM_PROTOCOL, BEGIN, 42), pack(FRAME, BEGIN, 0, 0, *([0] * 5))):
+                    peer.sendall(pack(len(record)) + record)
+                receipt_ledger.wait_boundary(folder, FRAME, BEGIN)
+                peer.close()
+                # A staged valid interval may still receive its intent and
+                # original physical receipt after the peer closes.
+                time.sleep(.05)
+                prepare(folder, completed=True)
+                identity = dict(ticket="1", frame=str(FRAME), simulation_end_seconds=1.01)
+                ack = receipt_ledger.wait_ack(folder, identity)
+                assert ack["frame"] == FRAME and process.poll() is None
+                (guard / "complete").touch()
+                assert process.wait(timeout=3) == 0
+                assert receipt_ledger.recover_ack(folder, binary, identity) == ack
+            finally:
+                if process.poll() is None:
+                    process.kill()
+    print("late streamed receipt after link closure committed exactly once")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
@@ -166,6 +202,7 @@ def main():
                  "fault-after-durable-commit", "network-ack-lost"):
         run(args.binary.resolve(), args.output, case)
     check_carla_ack()
+    check_late_stream_receipt(args.binary.resolve(), args.output)
 
 
 if __name__ == "__main__":
