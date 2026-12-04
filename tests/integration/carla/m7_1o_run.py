@@ -145,8 +145,11 @@ def main(arguments=None, collection_server=None):
         except ValueError as e:p.error(str(e))
     if a.route_profile and not (a.simulation_continuous and not a.speed_loop and not a.scenario and a.ticks==route_definition["ticks"] and a.native_fault in ("none","snapshot","work-missing","pose-stale")):
         p.error("route requires its frozen tick count and simulation profile")
-    if a.route_startup_seconds!=180 and not (a.route_profile or a.speed_loop):p.error("extended startup requires a route or speed simulation profile")
-    if a.route_startup_seconds==1200 and not a.classical_collection:p.error("1200s startup is limited to registered collection")
+    if a.route_startup_seconds!=180 and not (a.route_profile or a.speed_loop or a.wall_native):
+        p.error("extended startup requires a route, speed or wall-native simulation profile")
+    distributed = os.environ.get("STRATADRIVE_M12_BRIDGE") and a.learned_control
+    if a.route_startup_seconds==1200 and not (a.classical_collection or distributed):
+        p.error("1200s startup requires registered collection or distributed learned simulation")
     if a.native_fault=="pose-stale" and not a.route_profile:p.error("pose fault requires route")
     if a.speed_loop and not (a.simulation_continuous and not a.scenario and a.ticks==(900 if a.m10_functional_camera else 6000 if a.supervised_recovery else 4000) and a.native_fault in ("none","snapshot","work-missing")):
         p.error("speed loop requires 4000-tick functional simulation profile without fixed requests")

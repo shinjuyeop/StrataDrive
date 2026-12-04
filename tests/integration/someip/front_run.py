@@ -26,7 +26,7 @@ from physical_response import contract
 
 ROOT=pilot.ROOT
 HERE=Path(__file__).resolve()
-CASES=('normal','late','ready-timeout','invalid','delay','command-loss','result-loss','status-loss','lease-loss','overflow','close-full','restart-live','central-rejoin','central-stop','owner-pause','monitor-overrun','model-delay')
+CASES=('normal','late','ready-timeout','invalid','delay','command-loss','result-loss','status-loss','lease-loss','overflow','close-full','restart-live','central-rejoin','central-stop','owner-pause','monitor-overrun','model-delay','socketcan-crc','socketcan-bus-loss')
 
 def config(role,generation=1,three=False):
     if not 1<=generation<=16:raise ValueError('Host test transport identity generation must be in 1..16; no client-ID reuse')
@@ -75,8 +75,13 @@ def inside(folder,binary,case):
     procs=[];streams=[];capture=None;loads=[];observation_captures=[]
     observing=bool(os.environ.get('STRATADRIVE_SDK_OBSERVATION'))
     three=bool(os.environ.get('STRATADRIVE_THREE_ECU'));target='central' if case=='central-rejoin' else 'rear' if os.environ.get('STRATADRIVE_FAULT_REAR') else 'front'
+    vcan=bool(os.environ.get('STRATADRIVE_SOMEIP_VCAN'))
+    if case in ('socketcan-crc','socketcan-bus-loss') and not vcan:
+        raise ValueError('CAN fault injection requires the private SocketCAN profile')
+    if vcan and not three:
+        raise ValueError("SocketCAN requires three separate ECU namespaces")
     peers={};peer_roles=('front','rear') if three else ('front',)
-    result={'case':case,'three_ecu':three,'fault_target':target,'pass':False,'processes':[],'forced_cleanup':[],
+    result={'case':case,'three_ecu':three,'vcan':vcan,'fault_target':target,'pass':False,'processes':[],'forced_cleanup':[],
             'energy_cycle':os.environ.get('STRATADRIVE_ENERGY_CYCLE'),'clock_sample':{'monotonic_ns':time.monotonic_ns(),'wall_ns':time.time_ns(),'utc_offset_s':datetime.now().astimezone().utcoffset().total_seconds()}}
     service_profile=bool(os.environ.get('STRATADRIVE_DIAGNOSTIC_SERVICE'))
     if service_profile:
@@ -103,7 +108,12 @@ def inside(folder,binary,case):
         prefix=folder/f'{role}-{generation}'
         env=dict(os.environ,LD_LIBRARY_PATH=os.environ.get('STRATADRIVE_SOMEIP_OBSERVATION_LIB',str(binary.parents[4]/'install/lib')),ASAN_OPTIONS='halt_on_error=1:detect_leaks=1',UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1',TSAN_OPTIONS='halt_on_error=0:exitcode=66')
         if observing and role!='plant':env['STRATADRIVE_SDK_TRACE']=str(prefix)+'.sdk-internal.csv'
-        if role=='plant':cmd=['taskset','-c',('14' if three else '6') if os.environ.get('STRATADRIVE_NATIVE_WATCH') else '3',str(binary),role,str(folder)]
+        if role=='plant':
+            plant_cpu='14' if three else '6'
+            if vcan and int(plant_cpu) not in os.sched_getaffinity(0):
+                plant_cpu='3'
+            cmd=['taskset','-c',plant_cpu if os.environ.get('STRATADRIVE_NATIVE_WATCH') else '3',
+                 str(binary),role,str(folder)]
         else:
             cfg=folder/f'{role}.config.json';pilot.save(cfg,config(role,generation,three))
             env.update(VSOMEIP_CONFIGURATION=str(cfg),VSOMEIP_APPLICATION_NAME=role)
@@ -158,6 +168,12 @@ def inside(folder,binary,case):
                 call(['ip','link','set',dev,'netns',role])
                 for args in (['link','set','lo','up'],['addr','add',address,'dev',dev],['link','set',dev,'up'],['route','add','224.0.0.0/4','dev',dev]):call(['ip','netns','exec',role,'ip',*args])
                 (folder/f'{role}.network.txt').write_text(call(['ip','netns','exec',role,'ip','-details','addr']))
+        if vcan:
+            for role in peer_roles:
+                ip=['ip','netns','exec',role,'ip','link']
+                call([*ip,'add','sdleaf','type','vcan'])
+                call([*ip,'set','sdleaf','mtu','72','up'])
+                (folder/f'{role}.vcan.txt').write_text(call([*ip,'show','sdleaf']))
         caperr=(folder/'capture.stderr').open('w');streams.append(caperr)
         capture=subprocess.Popen(['ip','netns','exec','central',*(['taskset','-c','0'] if observing or service_profile else []),sys.executable,str(pilot.HERE),'--capture',str(folder),*(['--kernel-timestamps'] if observing else [])],stdout=subprocess.DEVNULL,stderr=caperr)
         pilot.wait_for(lambda:(folder/'capture.ready').exists())
@@ -206,6 +222,8 @@ def inside(folder,binary,case):
                     normal_prerequisite(folder,central)
                 (folder/'inject').write_text(str(time.monotonic_ns()))
                 if case=='model-delay':(folder/'inject-model-delay').touch()
+                if case=='socketcan-bus-loss':
+                    call(['ip','netns','exec',target,'ip','link','set','sdleaf','down'])
                 if case=='restart-live':
                     victim=peers[target]
                     result['injected_crash']={'role':target,'generation':1,'pid':victim.pid,'ns':time.monotonic_ns()}
@@ -390,6 +408,27 @@ def inside(folder,binary,case):
         if case=='central-rejoin':result['pass']=result['pass'] and result.get('central_rejoined',False) and c.get('epoch')==(3 if service_profile else 2) and result.get('survivor_pids_before')==result.get('survivor_pids_after')
         if case=='delay':result['pass']=result['pass'] and f.get('expired_rejected',0)>0
         if case=='model-delay':result['pass']=result['pass'] and any(r.get('expected_model_failure') for r in result['processes']) and f.get('pre_shutdown_protection',0)>0 and c.get('pre_shutdown_protection',0)>0
+        if case=='socketcan-bus-loss':
+            import csv
+            with (folder/(target+'-1.transport.csv')).open() as stream:
+                failures=[int(e['ns']) for e in csv.DictReader(stream) if e['event']=='socketcan-link-failed']
+            injected=int((folder/'inject').read_text())
+            result['socketcan_bus_loss']={'pass':len(failures)==1 and failures[0]>=injected,'detected_ns':failures}
+            result['pass']=result['pass'] and result['socketcan_bus_loss']['pass']
+        if case=='socketcan-crc':
+            import csv
+            with (folder/'front-1.transport.csv').open() as stream:
+                transport=list(csv.DictReader(stream))
+            injected=[e for e in transport if e['event']=='socketcan-crc-injected']
+            stages={e['event']:e for e in transport if len(injected)==1 and
+                    e['epoch']==injected[0]['epoch'] and e['token']==injected[0]['token'] and
+                    e['original_source']==injected[0]['original_source'] and
+                    (e['event']!='leaf-completed' or e['decision']=='-1')}
+            causal=('socketcan-crc-injected','socketcan-command-sent','socketcan-command-received','leaf-completed')
+            accepted=all(name in stages for name in causal)
+            times=[int(stages[name]['ns']) for name in causal] if accepted else []
+            result['socketcan_crc']={'pass':accepted and times==sorted(times),'edge_ns':dict(zip(causal,times))}
+            result['pass']=result['pass'] and result['socketcan_crc']['pass']
         if case=='central-stop':result['pass']=result['pass'] and f.get('pre_shutdown_protection',0)>0 and f.get('selected_ns',0)>0
         watch_snapshot('final')
         if (folder/'sil-io/plant.bin').exists():
@@ -415,7 +454,8 @@ def inside(folder,binary,case):
             result['pass']=result['pass'] and result['rear']['pass']
         if os.environ.get('STRATADRIVE_SIMPLE_VEHICLE'):
             from vehicle_oracle import vehicle_oracle
-            result['vehicle']=vehicle_oracle(folder,case)
+            result['vehicle']=vehicle_oracle(folder,case,
+                crash_ns=result.get('injected_crash',{}).get('ns') if vcan and case=='central-stop' else None)
             result['pass']=result['pass'] and result['vehicle']['pass']
         if os.environ.get('STRATADRIVE_ENERGY_CYCLE'):
             from energy_oracle import energy_oracle

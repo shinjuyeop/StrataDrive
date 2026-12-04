@@ -5,6 +5,7 @@
 #include "ev_power_model.hpp"
 #include "steering_response.hpp"
 #include "solver_work.hpp"
+#include <iosfwd>
 #include <memory>
 #include <string>
 
@@ -16,7 +17,7 @@ struct ElectricalAudit {
     double wheel_rad_s=0,torque_nm=0,mechanical_j=0,total_mechanical_j=0,soc=0,balance_j=0;
     double motor_loss_j=0,auxiliary_j=0,ohmic_j=0,capacitor_delta_j=0,circuit_loss_j=0,chemical_j=0;
 };
-enum class PlantExecution { Zoh, CoupledObservedWork, DeferredObservedWork, CarlaObservedWork };
+enum class PlantExecution { Zoh, CoupledObservedWork, DeferredObservedWork, CarlaObservedWork, CoupledLatchedWork };
 // Two explicit coordinates, never an offset conversion. `work` retains CARLA
 // model time and raw solver dt. The other times are original host acquisitions.
 // The coil witness is sampled by the one response owner before physics starts.
@@ -54,6 +55,7 @@ public:
 };
 std::unique_ptr<PlantPort> attach_remote_plant(int descriptor,Time start,std::uint32_t application);
 void serve_remote_plant(int descriptor);
+void audit_latched_plant(const char* directory,std::ostream& output);
 // Separate M7 test owner: actuator response + circuit/battery, NO motion model.
 // Values reuse the named M6 functional fixture, not CARLA/OEM calibration.
 // Legacy mode uses beginning-speed ZOH prediction. Both observed-work modes
@@ -78,6 +80,10 @@ public:
     const std::string& error() const {return error_.empty()?electrical_error_:error_;}
     Time last_success() const;
     bool begin_work_frame(const SolverWork& work);
+    // Energy-only settlement of original completed physics. Uses the coils
+    // fixed at the physical boundary, with no synthetic actuator samples.
+    bool settle_latched_work(const SolverWork&,const power::CoilCommand&);
+    void rollback_pending_work();
     bool finish_work_frame(Time end);
     void commit_work_frame();
     void abort_work_frame();
@@ -110,6 +116,7 @@ private:
     struct State;
     bool fail(const char* reason);
     bool settle(State& candidate,Time end,const power::CoilCommand& coils);
+    bool settle_latched_energy(const SolverWork&,const power::CoilCommand&);
     bool advance_response(State& candidate,Time now,const std::optional<Wheel>& wheel,
         const std::array<std::optional<simulation::OwnerActuation>,5>& outputs,
         std::uint32_t released,bool protect,simulation::OwnerSensors& measured);
@@ -123,7 +130,7 @@ private:
     std::string error_;
     std::string electrical_error_;
     bool deferred_=false,protection_latched_=false,terminal_=false;
-    bool carla_=false;
+    bool carla_=false,latched_=false;
     std::uint32_t pending_release_=0;
     Time carla_step_=10000000;
     Time acquired_=0,dependency_=0,last_applied_=0;

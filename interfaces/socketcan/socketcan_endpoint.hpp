@@ -22,7 +22,10 @@ struct ReceivedFrame {
     // SO_RXQ_OVFL: 이 socket에서 누적된 kernel RX drop 수. 0도 유효하다.
     std::uint32_t dropped_frames{0};
 };
-struct EndpointOptions { std::optional<int> receive_buffer_bytes; };
+struct EndpointOptions {
+    std::optional<int> receive_buffer_bytes;
+    bool receive_all=false; // multi-ID vCAN segments, TX-only remains the default
+};
 
 // 실패는 exception, 빈 nonblocking RX queue는 nullopt. 소유 thread 한 개에서 사용한다.
 class Endpoint {

@@ -1,5 +1,6 @@
 """Own the sole actuator/electrical model on the CARLA machine."""
 import argparse
+import os
 from pathlib import Path
 import signal
 import socket
@@ -17,7 +18,7 @@ def main():
 
     signal.signal(signal.SIGTERM, stop)
     with socket.create_server(("127.0.0.1", args.port), backlog=1) as listener:
-        listener.settimeout(660)
+        listener.settimeout(int(os.environ.get("STRATADRIVE_M12_STARTUP_SECONDS", "600")) + 60)
         print("ready", flush=True)
         connection, _ = listener.accept()
         with connection:

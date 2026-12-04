@@ -1,24 +1,69 @@
 #include "actuator_electrical.hpp"
+#include <algorithm>
 #include <bit>
+#include <charconv>
 #include <cerrno>
 #include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fcntl.h>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
 #include <limits>
 #include <poll.h>
 #include <span>
+#include <sstream>
 #include <stdexcept>
+#include <sys/file.h>
 #include <sys/socket.h>
 #include <tuple>
 #include <type_traits>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace stratadrive::m7_external {
 namespace {
+namespace fs=std::filesystem;
 using Clock = std::chrono::steady_clock;
 using Outputs = PlantPort::Outputs;
 constexpr std::uint64_t protocol = 0x4d3132504c414e31ULL;
 constexpr std::size_t capacity = 8192;
-enum class Operation : std::uint8_t { Init=1, Begin, Step, Finish, Commit, Abort };
+enum class Operation : std::uint8_t { Init=1, Begin, Step, Finish, Commit, Abort, BeginStep };
+
+class RpcTrace {
+public:
+    explicit RpcTrace(const char* variable):path_(std::getenv(variable)) {
+        if(path_)rows_.reserve(65536);
+    }
+    ~RpcTrace() {
+        if(!path_)return;
+        try {
+            std::ofstream out(path_);
+            out.exceptions(std::ios::failbit|std::ios::badbit);
+            out<<"seq,op,active_ns,total_ns\n";
+            for(const auto& row:rows_)
+                out<<row.sequence<<','<<unsigned(row.op)<<','<<row.active<<','<<row.total<<'\n';
+            if(dropped_)std::cerr<<"plant RPC trace dropped "<<dropped_<<" rows\n";
+        } catch(const std::exception& e) {
+            std::cerr<<"plant RPC trace: "<<e.what()<<'\n';
+        }
+    }
+    Clock::time_point stamp() const {return path_?Clock::now():Clock::time_point{};}
+    void record(std::uint64_t seq,Operation op,Clock::time_point start,Clock::time_point active) {
+        if(!path_)return;
+        if(rows_.size()==rows_.capacity()){++dropped_;return;}
+        using Ns=std::chrono::nanoseconds;
+        rows_.push_back({seq,op,std::chrono::duration_cast<Ns>(active-start).count(),
+            std::chrono::duration_cast<Ns>(Clock::now()-start).count()});
+    }
+private:
+    struct Row {std::uint64_t sequence;Operation op;std::int64_t active,total;};
+    const char* path_;
+    std::vector<Row> rows_;
+    std::size_t dropped_=0;
+};
 
 auto fields(battery::ModelIdentity& x) { return std::tie(x.epoch,x.sequence,x.source_time_ns); }
 auto fields(battery::ElectricalPair& x) { return std::tie(x.voltage_v,x.current_a); }
@@ -62,7 +107,7 @@ struct State {
 auto fields(State& x) { return std::tie(x.ok,x.last,x.electrical,x.acquisition,x.coil_source,x.coils,x.audit,x.sensors); }
 
 template<class T> constexpr unsigned enum_bound() {
-    if constexpr (std::is_same_v<T,Operation>) return unsigned(Operation::Abort)+1;
+    if constexpr (std::is_same_v<T,Operation>) return unsigned(Operation::BeginStep)+1;
     if constexpr (std::is_same_v<T,brake::ActuationMode>) return 3;
     return 2;
 }
@@ -111,6 +156,159 @@ struct Decoder {
         bytes=bytes.subspan(8);
     }
     void finish() const { if(!bytes.empty())throw std::runtime_error("extra plant bytes"); }
+};
+
+std::vector<std::uint8_t> read_record(const fs::path& path) {
+    std::ifstream input(path,std::ios::binary);
+    if(!input)throw std::runtime_error("missing durable plant record: "+path.filename().string());
+    std::vector<std::uint8_t> bytes(capacity+1);
+    input.read(reinterpret_cast<char*>(bytes.data()),bytes.size());
+    if(input.bad() || input.gcount()>static_cast<std::streamsize>(capacity))
+        throw std::runtime_error("invalid durable plant record size");
+    bytes.resize(input.gcount());
+    return bytes;
+}
+
+void persist(const fs::path& path,std::span<const std::uint8_t> bytes) {
+    const auto check_existing=[&] {
+        if(!std::ranges::equal(read_record(path),bytes))
+            throw std::runtime_error("conflicting durable plant record");
+    };
+    auto temporary=path.string()+".XXXXXX";
+    const auto fd=::mkstemp(temporary.data());
+    if(fd<0)throw std::runtime_error("plant record temporary file");
+    try {
+        auto remaining=bytes;
+        while(!remaining.empty()) {
+            const auto n=::write(fd,remaining.data(),remaining.size());
+            if(n<0 && errno==EINTR)continue;
+            if(n<=0)throw std::runtime_error("plant record write");
+            remaining=remaining.subspan(n);
+        }
+        if(::fsync(fd))throw std::runtime_error("plant record fsync");
+        if(::link(temporary.c_str(),path.c_str())) {
+            if(errno!=EEXIST)throw std::runtime_error("plant record publish");
+            check_existing();
+        }
+        const auto dir=::open(path.parent_path().c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+        if(dir<0)throw std::runtime_error("plant directory open");
+        const auto synced=::fsync(dir);
+        ::close(dir);
+        if(synced)throw std::runtime_error("plant directory fsync");
+    } catch(...) {
+        ::close(fd);::unlink(temporary.c_str());throw;
+    }
+    ::close(fd);::unlink(temporary.c_str());
+}
+
+struct CompletedWork {SolverWork work{};std::uint64_t ticket=0;};
+auto fields(CompletedWork& x) {return std::tie(x.work,x.ticket);}
+struct LedgerEntry {CompletedWork receipt;power::CoilCommand before{},after{};ElectricalAudit audit;};
+auto fields(LedgerEntry& x) { return std::tie(x.receipt,x.before,x.after,x.audit); }
+
+template<class T> std::vector<std::uint8_t> encode(T value) {
+    Encoder encoder;
+    transfer(encoder,value);
+    return std::move(encoder.bytes);
+}
+template<class T> T decode(const std::vector<std::uint8_t>& bytes) {
+    Decoder decoder{bytes};
+    T entry{};
+    transfer(decoder,entry);
+    decoder.finish();
+    return entry;
+}
+
+class LedgerLock {
+public:
+    explicit LedgerLock(const fs::path& directory) {
+        fd_=::open((directory/"ledger.lock").c_str(),O_CREAT|O_RDWR|O_CLOEXEC,0600);
+        if(fd_<0 || ::flock(fd_,LOCK_EX|LOCK_NB)) {
+            if(fd_>=0)::close(fd_);
+            throw std::runtime_error("Host EV ledger owner unavailable");
+        }
+    }
+    LedgerLock(const LedgerLock&)=delete;
+    LedgerLock& operator=(const LedgerLock&)=delete;
+    ~LedgerLock(){::close(fd_);}
+private:
+    int fd_;
+};
+
+class WorkLedger {
+public:
+    explicit WorkLedger(const fs::path& directory):directory_(directory),lock_(directory) {}
+    CompletedWork receipt(std::uint64_t frame) const {
+        auto entry=decode<CompletedWork>(read_record(work_path(frame)));
+        if(entry.work.frame!=frame || !entry.work.valid() || !entry.ticket)
+            throw std::runtime_error("durable CARLA receipt identity");
+        const auto raw=read_record(directory_/("intent-"+std::to_string(frame)+".bin"));
+        Decoder intent{raw};
+        std::uint64_t ticket=0,begin=0;
+        transfer(intent,ticket);
+        transfer(intent,begin);
+        intent.finish();
+        if(ticket!=entry.ticket || begin!=entry.work.begin)
+            throw std::runtime_error("completed CARLA receipt conflicts with advance intent");
+        return entry;
+    }
+    void commit(const LedgerEntry& entry) const {
+        auto bytes=encode(entry);
+        persist(energy_path(entry.receipt.work.frame,".commit"),bytes);
+    }
+    void acknowledge(const LedgerEntry& entry) const {
+        const auto& work=entry.receipt.work;
+        std::ostringstream out;
+        out<<std::setprecision(17)<<"{\"frame\":"<<work.frame<<",\"end_ns\":\""<<work.end
+           <<"\",\"ticket\":\""<<entry.receipt.ticket<<"\",\"total_mechanical_j\":"
+           <<entry.audit.total_mechanical_j<<",\"balance_j\":"<<entry.audit.balance_j
+           <<",\"soc\":"<<entry.audit.soc<<"}\n";
+        auto text=out.str();
+        persist(energy_path(work.frame,".ack"),{reinterpret_cast<const std::uint8_t*>(text.data()),text.size()});
+    }
+    std::vector<std::uint64_t> receipts() const {
+        auto frames=record_frames("receipt-",".work");
+        const auto intents=record_frames("intent-",".bin");
+        const auto commits=record_frames("ev-",".commit");
+        if(!std::ranges::includes(intents,frames) || !std::ranges::includes(frames,commits))
+            throw std::runtime_error("advance, receipt or EV commit proof is missing");
+        return frames;
+    }
+    bool unresolved() const {
+        return record_frames("intent-",".bin")!=record_frames("receipt-",".work");
+    }
+    std::optional<LedgerEntry> committed(std::uint64_t frame) const {
+        const auto path=energy_path(frame,".commit");
+        if(!fs::exists(path))return std::nullopt;
+        auto entry=decode<LedgerEntry>(read_record(path));
+        if(encode(entry.receipt)!=encode(receipt(frame)))
+            throw std::runtime_error("durable energy commit does not match receipt");
+        return entry;
+    }
+private:
+    std::vector<std::uint64_t> record_frames(std::string_view prefix,std::string_view suffix) const {
+        std::vector<std::uint64_t> frames;
+        for(const auto& path:fs::directory_iterator(directory_)) {
+            const auto name=path.path().filename().string();
+            if(!name.starts_with(prefix) || !name.ends_with(suffix) || name.size()<=prefix.size()+suffix.size())continue;
+            const auto number=std::string_view(name).substr(prefix.size(),name.size()-prefix.size()-suffix.size());
+            std::uint64_t frame=0;
+            const auto [end,error]=std::from_chars(number.data(),number.data()+number.size(),frame);
+            if(error!=std::errc{} || end!=number.data()+number.size() || !frame || !path.is_regular_file())
+                throw std::runtime_error("invalid durable plant record name or type");
+            frames.push_back(frame);
+        }
+        std::ranges::sort(frames);
+        const auto adjacent=std::adjacent_find(frames.begin(),frames.end(),[](auto a,auto b){return b!=a+1;});
+        if(adjacent!=frames.end())throw std::runtime_error("incomplete durable CARLA work sequence");
+        return frames;
+    }
+    fs::path work_path(std::uint64_t frame) const {return directory_/("receipt-"+std::to_string(frame)+".work");}
+    fs::path energy_path(std::uint64_t frame,const char* suffix) const {
+        return directory_/("ev-"+std::to_string(frame)+suffix);
+    }
+    fs::path directory_;
+    LedgerLock lock_;
 };
 
 class Channel {
@@ -174,6 +372,8 @@ public:
         if(!request(Operation::Init,start,application))throw std::runtime_error(error_);
     }
     bool step(Time now,const std::optional<Wheel>& wheel,const Outputs& outputs,std::uint32_t application,bool protect) override {
+        if(auto first=std::exchange(first_work_,std::nullopt))
+            return request(Operation::BeginStep,*first,now,wheel,outputs,application,protect);
         return request(Operation::Step,now,wheel,outputs,application,protect);
     }
     const std::optional<simulation::OwnerSensors>& sensors() const override { return state_.sensors; }
@@ -181,12 +381,22 @@ public:
     bool ok() const override { return state_.ok && error_.empty(); }
     const std::string& error() const override { return error_; }
     Time last_success() const override { return state_.last; }
-    bool begin_work_frame(const SolverWork& work) override { return request(Operation::Begin,work); }
-    bool finish_work_frame(Time end) override { return request(Operation::Finish,end); }
+    bool begin_work_frame(const SolverWork& work) override {
+        if(!merge_begin_)return request(Operation::Begin,work);
+        if(first_work_ || !ok() || !work.valid() || work.begin!=state_.electrical)return false;
+        first_work_=work;
+        return true;
+    }
+    bool finish_work_frame(Time end) override {
+        if(auto first=std::exchange(first_work_,std::nullopt);first && !request(Operation::Begin,*first))
+            return false;
+        return request(Operation::Finish,end);
+    }
     void commit_work_frame() override {
         if(!request(Operation::Commit))throw std::runtime_error(error_);
     }
     void abort_work_frame() override {
+        first_work_.reset();
         if(error_.empty())request(Operation::Abort);
     }
     Time electrical_time() const override { return state_.electrical; }
@@ -210,13 +420,16 @@ private:
             transfer(request,sequence);
             transfer(request,op);
             (transfer(request,fields_of_request),...);
+            const auto begin=trace_.stamp();
             channel_.send(request.bytes);
             auto response=channel_.receive();
+            const auto received=trace_.stamp();
             Decoder reader{response};
             std::uint64_t reply=0;
             transfer(reader,reply);
             transfer(reader,state_);
             reader.finish();
+            trace_.record(sequence,op,begin,received);
             if(reply!=sequence || !state_.ok)throw std::runtime_error("Host plant rejected the transaction");
             return true;
         } catch(const std::exception& e) {
@@ -226,8 +439,11 @@ private:
         }
     }
     Channel channel_;
+    RpcTrace trace_{"STRATADRIVE_M12_PLANT_NX_TRACE"};
     State state_{};
     std::uint64_t sequence_=0;
+    const bool merge_begin_=std::getenv("STRATADRIVE_M12_MERGE_BEGIN")!=nullptr;
+    std::optional<SolverWork> first_work_;
     std::string error_;
 };
 }
@@ -238,7 +454,47 @@ std::unique_ptr<PlantPort> attach_remote_plant(int descriptor,Time start,std::ui
 
 void serve_remote_plant(int descriptor) {
     Channel channel(descriptor);
+    RpcTrace trace{"STRATADRIVE_M12_PLANT_HOST_TRACE"};
     std::unique_ptr<ActuatorElectrical> plant;
+    std::optional<WorkLedger> ledger;
+    if(const auto* directory=std::getenv("STRATADRIVE_M12_LATCH_DIR")) {
+        ledger.emplace(directory);
+        if(!ledger->receipts().empty() || ledger->unresolved())throw std::runtime_error("live plant requires a new receipt ledger");
+    }
+    std::uint64_t crash_ticket=0;
+    if(const auto* value=std::getenv("STRATADRIVE_M12_CRASH_BEFORE_COMMIT_TICKET")) {
+        const std::string_view input(value);
+        const auto [end,error]=std::from_chars(input.data(),input.data()+input.size(),crash_ticket);
+        if(!ledger || !crash_ticket || error!=std::errc{} || end!=input.data()+input.size())
+            throw std::runtime_error("commit fault requires a valid ticket and the test ledger");
+    }
+    std::optional<LedgerEntry> pending;
+    std::uint64_t committed_frame=0;
+    bool initial_commit=false;
+    const auto begin_work=[&](const SolverWork& work) {
+        if(ledger) {
+            auto receipt=ledger->receipt(work.frame);
+            if(encode(receipt.work)!=encode(work))throw std::runtime_error("NX work differs from durable Host receipt");
+            pending=LedgerEntry{receipt,plant->applied_coils(),{},{}};
+        }
+        return plant->begin_work_frame(work);
+    };
+    const auto terminal_settlement=[&] {
+        if(!plant)return;
+        if(!ledger){plant->abort_work_frame();return;}
+        plant->rollback_pending_work();
+        const auto frames=ledger->receipts();
+        if(frames.empty() || frames.back()==committed_frame)return;
+        if(committed_frame ? frames.back()!=committed_frame+1 : frames.size()!=1)
+            throw std::runtime_error("terminal settlement needs every original solver receipt");
+        auto receipt=ledger->receipt(frames.back());
+        const auto coils=plant->applied_coils();
+        if(!plant->settle_latched_work(receipt.work,coils))
+            throw std::runtime_error("terminal solver work rejected");
+        LedgerEntry entry{receipt,coils,coils,plant->audit()};
+        ledger->commit(entry);
+        ledger->acknowledge(entry);
+    };
     std::uint64_t expected=1;
     try {
         for(;;) {
@@ -252,6 +508,7 @@ void serve_remote_plant(int descriptor) {
             transfer(reader,op);
             if(version!=protocol || sequence!=expected++ || (!plant && op!=Operation::Init)
                     || (plant && op==Operation::Init))throw std::runtime_error("plant transaction identity");
+            const auto begin=trace.stamp();
             bool ok=false;
             switch(op) {
             case Operation::Init: {
@@ -261,7 +518,8 @@ void serve_remote_plant(int descriptor) {
                 transfer(reader,application);
                 reader.finish();
                 if(!start || application!=42)throw std::runtime_error("plant INIT identity");
-                plant=std::make_unique<ActuatorElectrical>(start,application,true);
+                plant=std::make_unique<ActuatorElectrical>(start,application,
+                    ledger?PlantExecution::CoupledLatchedWork:PlantExecution::CoupledObservedWork);
                 ok=true;
                 break;
             }
@@ -269,10 +527,16 @@ void serve_remote_plant(int descriptor) {
                 SolverWork work{};
                 transfer(reader,work);
                 reader.finish();
-                ok=plant->begin_work_frame(work);
+                ok=begin_work(work);
                 break;
             }
+            case Operation::BeginStep:
             case Operation::Step: {
+                std::optional<SolverWork> first;
+                if(op==Operation::BeginStep) {
+                    first.emplace();
+                    transfer(reader,*first);
+                }
                 Time now=0;
                 std::optional<Wheel> wheel;
                 PlantPort::Outputs outputs{};
@@ -284,7 +548,7 @@ void serve_remote_plant(int descriptor) {
                 transfer(reader,application);
                 transfer(reader,protect);
                 reader.finish();
-                ok=plant->step(now,wheel,outputs,application,protect);
+                ok=(!first || begin_work(*first)) && plant->step(now,wheel,outputs,application,protect);
                 break;
             }
             case Operation::Finish: {
@@ -296,28 +560,93 @@ void serve_remote_plant(int descriptor) {
             }
             case Operation::Commit:
                 reader.finish();
+                if(ledger && !pending && !committed_frame && !initial_commit) {
+                    // Its initial observation has no preceding physics interval.
+                    initial_commit=true;
+                    ok=true;
+                    break;
+                }
+                if(ledger) {
+                    if(!pending || plant->electrical_time()!=pending->receipt.work.end)
+                        throw std::runtime_error("uncompleted plant commit");
+                    pending->after=plant->applied_coils();
+                    pending->audit=plant->audit();
+                    // Test-only power-loss boundary: no destructor or ACK.
+                    if(pending->receipt.ticket==crash_ticket)::_exit(79);
+                    ledger->commit(*pending);
+                    committed_frame=pending->receipt.work.frame;
+                }
                 plant->commit_work_frame();
+                if(ledger) {
+                    ledger->acknowledge(*pending);
+                    pending.reset();
+                }
                 ok=true;
                 break;
             case Operation::Abort:
                 reader.finish();
-                plant->abort_work_frame();
+                if(ledger)plant->rollback_pending_work();
+                else plant->abort_work_frame();
                 ok=true;
                 break;
             default: throw std::runtime_error("unknown plant operation");
             }
+            const auto computed=trace.stamp();
             State state{ok,plant->last_success(),plant->electrical_time(),plant->electrical_acquisition(),
                 plant->applied_coil_source(),plant->applied_coils(),plant->audit(),plant->sensors()};
             Encoder response;
             transfer(response,sequence);
             transfer(response,state);
             channel.send(response.bytes);
+            trace.record(sequence,op,begin,computed);
             if(!ok)throw std::runtime_error(plant->error());
         }
     } catch(...) {
-        if(plant)plant->abort_work_frame();
+        terminal_settlement();
         throw;
     }
-    if(plant)plant->abort_work_frame();
+    terminal_settlement();
+}
+// Offline energy reconstruction. No actuator output, CARLA advance or new session.
+void audit_latched_plant(const char* directory,std::ostream& output) {
+    const WorkLedger ledger(directory);
+    const auto frames=ledger.receipts();
+    std::unique_ptr<ActuatorElectrical> plant;
+    power::CoilCommand coils{};
+    std::size_t commits=0;
+    for(auto frame:frames) {
+        const auto receipt=ledger.receipt(frame);
+        if(!plant)plant=std::make_unique<ActuatorElectrical>(
+            receipt.work.begin,42,PlantExecution::CoupledLatchedWork);
+        auto entry=ledger.committed(frame);
+        if(!entry && frame!=frames.back())throw std::runtime_error("durable EV commit gap");
+        if(entry && encode(entry->before)!=encode(coils))
+            throw std::runtime_error("durable EV coil boundary mismatch");
+        if(!plant->settle_latched_work(receipt.work,coils))
+            throw std::runtime_error("durable EV work replay rejected");
+        if(entry) {
+            // Live and replay audit metadata can cover different final sub-intervals.
+            // Compare cumulative energy and SOC, with unchanged summation tolerance.
+            const auto compare=[](double a,double b){return std::abs(a-b)<=1e-12*(1+std::abs(b));};
+            auto saved=entry->audit;
+            const auto actual=plant->audit();
+            if(!compare(saved.total_mechanical_j,actual.total_mechanical_j) ||
+               !compare(saved.soc,actual.soc) || !compare(saved.balance_j,actual.balance_j) ||
+               !compare(saved.motor_loss_j,actual.motor_loss_j) || !compare(saved.auxiliary_j,actual.auxiliary_j) ||
+               !compare(saved.ohmic_j,actual.ohmic_j) || !compare(saved.capacitor_delta_j,actual.capacitor_delta_j) ||
+               !compare(saved.circuit_loss_j,actual.circuit_loss_j) || !compare(saved.chemical_j,actual.chemical_j))
+                throw std::runtime_error("durable EV energy or SOC diverged at frame "+std::to_string(frame));
+            coils=entry->after;
+        } else {
+            entry=LedgerEntry{receipt,coils,coils,plant->audit()};
+            ledger.commit(*entry);
+        }
+        ledger.acknowledge(*entry);
+        ++commits;
+    }
+    const bool unresolved=ledger.unresolved();
+    output<<"{\"receipts\":"<<frames.size()<<",\"commits\":"<<commits
+          <<",\"unresolved_advance\":"<<(unresolved?"true":"false")<<"}\n";
+    if(unresolved)throw std::runtime_error("CARLA advance has no verified solver receipt");
 }
 } // namespace stratadrive::m7_external

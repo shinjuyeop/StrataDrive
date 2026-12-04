@@ -132,6 +132,11 @@ def serve(args, channel, slot, root, evidence):
             args.output / "native.stderr").open("x") as stderr, (args.output / "telemetry.jsonl").open("x") as telemetry:
         plant.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         env = dict(os.environ, STRATADRIVE_M12_PLANT_FD=str(plant.fileno()))
+        env.pop("STRATADRIVE_M12_MERGE_BEGIN", None)
+        if os.environ.get("STRATADRIVE_M12_MERGE_BEGIN") == "1":
+            env["STRATADRIVE_M12_MERGE_BEGIN"] = "1"
+        if os.environ.get("STRATADRIVE_M12_TRACE_PLANT") == "1":
+            env["STRATADRIVE_M12_PLANT_NX_TRACE"] = str(args.output / "plant-rpc-nx.csv")
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
                                    pass_fds=(plant.fileno(),), env=env, bufsize=0)
         # The child alone owns its authenticated plant stream.
@@ -151,6 +156,8 @@ def serve(args, channel, slot, root, evidence):
                 validate_inputs(lines, owner, frame, source, previous)
                 pair = value.get("pair")
                 if pair:
+                    if slot is None:
+                        raise ValueError("shadow vision cannot supply native planning input")
                     record = slot.take(pair["frame"], pair["rgb_sha256"], pair["depth_sha256"])
                     stamp = record[0]
                     if binding(stamp)[:4] != owner or stamp.barrier_frame != frame:

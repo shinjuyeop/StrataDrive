@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 from threading import Event
+import os
 import socket
 import tempfile
 import traceback
@@ -16,7 +17,7 @@ from wire import Session
 
 def listener(port):
     sock = socket.create_server(("127.0.0.1", port), backlog=1)
-    sock.settimeout(660)
+    sock.settimeout(int(os.environ.get("STRATADRIVE_M12_STARTUP_SECONDS", "600")) + 60)
     return sock
 
 
@@ -39,7 +40,8 @@ def main():
     args.output.mkdir()
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(dir="/dev/shm", prefix="stratadrive-m12-")))
-        slot = VisionSlot()
+        shadow = os.environ.get("STRATADRIVE_M12_ASYNC_CAMERA") == "1"
+        slot = None if shadow else VisionSlot()
         vision = stack.enter_context(listener(args.vision_port))
         owner = stack.enter_context(listener(args.control_port))
         pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
@@ -51,7 +53,7 @@ def main():
                 worker.warm(args.warmup_images)
                 warmed.set()
                 serve(vision, args, "vision", lambda channel, evidence:
-                      worker.serve(channel, args.codec, evidence, 310, slot))
+                      worker.serve(channel, args.codec, evidence, 310, slot, live_shadow=shadow))
             finally:
                 worker.close()
 

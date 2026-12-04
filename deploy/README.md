@@ -6,9 +6,11 @@ M12-1C에서 실제 CARLA 센서와 1GbE 전송을 비교했다. Nano와 Small�
 p95는 100ms 이내였으며, 960×576 무손실 전송은 시험 장면에서 40ms 이내였다.
 기존 독립 검출 품질 게이트를 적용해 승인된 실시간 프로파일은 없다. M12-2에서는
 원본 2K·10Hz CUDA+ORT를 NX에서 실행하고 Host CARLA의 단일 plant와 연결했다.
-F01·F04 simulation-time 주행과 정산을 통과했다. 실제 SOME/IP·SocketCAN의
-폐루프 안 배치, 단절 시 최종 work 정산 및 wall-clock 수용은 OPEN이다.
-[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [M12-1B 최적화 실측](m12-1b-orin-nx.md) · [M12-1C 후보 평가](m12-1c-orin-nx.md) · [M12-2 분산 기능 실측](m12-2-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
+F01·F04 simulation-time 주행과 정산을 통과했다.
+M12-2B에서 Host 원장으로 실제 CARLA 단절 뒤 완료 work 200/200을 정산했다.
+ARM64 SOME/IP·SocketCAN bench 및 M960 동시 M4 주기를 검증했다. CARLA 안의
+실제 ECU 통신, 독립 Actuation/Actual과 wall-clock 수용은 OPEN이다.
+[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [M12-1B 최적화 실측](m12-1b-orin-nx.md) · [M12-1C 후보 평가](m12-1c-orin-nx.md) · [M12-2 분산 기능 실측](m12-2-orin-nx.md) · [M12-2B 정산·분산 Runtime](m12-2b-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
 
 ## Host와 Target의 책임
 

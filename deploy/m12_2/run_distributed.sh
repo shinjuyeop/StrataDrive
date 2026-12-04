@@ -41,13 +41,28 @@ cleanup() {
     done
 }
 trap cleanup EXIT
+profile=${STRATADRIVE_M12_TRACE_PLANT:-0}
+shadow=${STRATADRIVE_M12_ASYNC_CAMERA:-0}
+merge=${STRATADRIVE_M12_MERGE_BEGIN:-0}
+[[ $shadow = 0 || $shadow = 1 ]]
+[[ $merge = 0 || $merge = 1 ]]
+startup=${STRATADRIVE_M12_STARTUP_SECONDS:-600}
+[[ $startup = 600 || $startup = 1200 ]]
+export STRATADRIVE_M12_STARTUP_SECONDS="$startup"
+[[ $profile = 0 || $profile = 1 ]]
+if [[ $profile = 1 ]]; then export STRATADRIVE_M12_PLANT_HOST_TRACE="$output/plant-rpc-host.csv"; fi
+if [[ ${STRATADRIVE_M12_HOST_RECOVERY:-0} = 1 ]]; then
+    export STRATADRIVE_M12_LATCH_DIR="$output/ev-ledger"
+    export STRATADRIVE_M12_HOST_PLANT_BINARY="$plant_host"
+    mkdir -- "$STRATADRIVE_M12_LATCH_DIR"
+fi
 python3 deploy/m12_2/plant_host.py "$plant" "$plant_host" >"$output/plant.log" 2>&1 &
 pids+=("$!")
 ssh "${ssh_options[@]}" -N -R "127.0.0.1:$plant:127.0.0.1:$plant" "$host" >"$output/plant-ssh.log" 2>&1 &
 pids+=("$!")
 ssh "${ssh_options[@]}" -N -L "127.0.0.1:$vision:127.0.0.1:$vision" "$host" >"$output/vision-ssh.log" 2>&1 &
 pids+=("$!")
-ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; timeout 32m bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
+ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STARTUP_SECONDS=$startup; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; timeout 32m bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
 pids+=("$!")
 for _ in {1..80}; do
     if ssh "${ssh_options[@]}" "$host" "cd $nx && grep -q '^ready$' results/$run.run" 2>/dev/null; then break; fi
@@ -58,7 +73,18 @@ ssh "${ssh_options[@]}" "$host" "cd $nx && grep -q '^ready$' results/$run.run"
 ssh "${ssh_options[@]}" "$host" "cd $nx && timeout 31m tail -n +1 -F results/$run/telemetry.jsonl" \
   >"$output/telemetry.jsonl" 2>"$output/telemetry-ssh.log" &
 pids+=("$!")
-python3 tests/integration/carla/m7_1o_run.py   --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" --python "$CARLA_PY" --fixture "$CARLA_FIXTURE"   --runtime "$output/runtime" --output "$output/trial" --native-actual "$ctl_host"   --startup-seconds 600 --vehicle-substeps 320 --solver-work --held-steer-sleep   --simulation-continuous --cameras --ticks "$ticks" --route-profile tests/integration/carla/scenarios/m8_curve30_v1.json   --localization profiles/m11-localization-v1.json control straight "$seed"   --classical profiles/m11-classical-v1.json --metric-camera profiles/m11-metric-world-v1.json "$case_name"   "$DFINE_REFERENCE/models/dfine-960.onnx" "$DFINE_REFERENCE/models.json"   --learned-control "${HOST_LEARNED_MANIFEST:?}" --learned-fault "${M12_LEARNED_FAULT:-none}" --rpc-port "$base_port"
+if [[ -n ${STRATADRIVE_M12_ARCHIVE:-} ]]; then
+    PYTHONPATH="$repo/tests/integration/carla:$PYTHONPATH" python3 deploy/m12_2/replay_closed_loop.py \
+      "$STRATADRIVE_M12_ARCHIVE" "$output" --intervals "${STRATADRIVE_M12_REPLAY_INTERVALS:-200}"
+    wait "${pids[0]}"
+    # The archive intentionally closes the control lane at a completed barrier.
+    if wait "${pids[3]}"; then
+        echo "expected the archive's intentional target disconnect" >&2
+        exit 1
+    fi
+    exit 0
+fi
+python3 tests/integration/carla/m7_1o_run.py   --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" --python "$CARLA_PY" --fixture "$CARLA_FIXTURE"   --runtime "$output/runtime" --output "$output/trial" --native-actual "$ctl_host"   --startup-seconds "$startup" --vehicle-substeps 320 --solver-work --held-steer-sleep   --simulation-continuous --cameras --ticks "$ticks" --route-profile tests/integration/carla/scenarios/m8_curve30_v1.json   --localization profiles/m11-localization-v1.json control straight "$seed"   --classical profiles/m11-classical-v1.json --metric-camera profiles/m11-metric-world-v1.json "$case_name"   "$DFINE_REFERENCE/models/dfine-960.onnx" "$DFINE_REFERENCE/models.json"   --learned-control "${HOST_LEARNED_MANIFEST:?}" --learned-fault "${M12_LEARNED_FAULT:-none}" --rpc-port "$base_port"
 # CARLA's only writer has completed cleanup. Verify the plant and target owners.
 wait "${pids[0]}"
 wait "${pids[3]}"

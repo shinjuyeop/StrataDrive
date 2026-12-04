@@ -5,6 +5,10 @@
 
 int main(int argc,char** argv) {
     try {
+        if(argc==3 && std::string_view(argv[1])=="--recover-ledger") {
+            stratadrive::m7_external::audit_latched_plant(argv[2],std::cout);
+            return 0;
+        }
         if(argc!=2)throw std::runtime_error("expected connected plant descriptor");
         const std::string_view text(argv[1]);
         int fd=-1;

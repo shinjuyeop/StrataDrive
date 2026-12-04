@@ -13,7 +13,7 @@ from vision import hash_bytes, sample_clock, send_capture
 from wire import Capture, ClockBounds, PERCEPTION_AGE_NS, Session
 
 
-def records(folder, count):
+def records(folder, count, *, select_frames=None):
     config = json.loads((folder / "metric-config.json").read_text())
     with (folder / "metric-pairs.jsonl").open() as stream:
         rows = [row for line in stream if "rgb" in (row := json.loads(line)) and "depth" in row]
@@ -22,6 +22,8 @@ def records(folder, count):
     indices = [len(rows) // 2] if count == 1 else [i * (len(rows) - 1) // (count - 1) for i in range(count)]
     for idx in indices:
         row = rows[idx]
+        if select_frames is not None and row["frame"] not in select_frames:
+            continue
         stamp = Capture(config["episode"], config["ego"], row["rgb_sensor"], row["depth_sensor"],
                         row["frame"], row["source_ns"], row["barrier_frame"], row["barrier_source_ns"],
                         row["source_ns"] + PERCEPTION_AGE_NS, row["rgb_wall_ns"], row["depth_wall_ns"],

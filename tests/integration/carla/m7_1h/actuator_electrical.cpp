@@ -22,6 +22,7 @@ struct ActuatorElectrical::State {
     bool solver_work=false;
     Time last_work_frame=0;
     std::optional<SolverWork> work;
+    power::CoilCommand work_coils{};
     State(Time start,std::uint32_t application,Time model_start=0):initial(start),last(start),maximum_application(application) {
         motor.begin(7,start);
         if(!start || !application || !angle.begin(start) || !pressure.begin(start) ||
@@ -33,7 +34,7 @@ ActuatorElectrical::ActuatorElectrical(Time start,std::uint32_t app,bool work)
 ActuatorElectrical::ActuatorElectrical(Time start,std::uint32_t app,PlantExecution execution,Time model_start,Time model_step)
     :state_(std::make_unique<State>(start,app,model_start)),
      deferred_(execution==PlantExecution::DeferredObservedWork || execution==PlantExecution::CarlaObservedWork),
-     carla_(execution==PlantExecution::CarlaObservedWork),carla_step_(model_step) {
+     carla_(execution==PlantExecution::CarlaObservedWork),latched_(execution==PlantExecution::CoupledLatchedWork),carla_step_(model_step) {
     if(carla_!=bool(model_start))throw std::invalid_argument("explicit CARLA model origin required");
     if(model_step!=10000000 && (!carla_ || model_step!=5000000))throw std::invalid_argument("unsupported CARLA model step");
     state_->solver_work=execution!=PlantExecution::Zoh;
@@ -68,17 +69,22 @@ void ActuatorElectrical::commit_work_frame() {
 }
 bool ActuatorElectrical::begin_work_frame(const SolverWork& work) {
     if(deferred_)return fail_electrical("M7 deferred mode requires complete settlement");
-    if(!ok())return false;
+    if(!ok() || terminal_)return false;
     if(!state_->solver_work || checkpoint_ || state_->work || !work.valid() || work.begin!=electrical_time() ||
        (state_->last_work_frame && work.frame!=state_->last_work_frame+1))return fail("M7 solver work frame binding/completeness");
     checkpoint_=std::make_unique<State>(*state_);
     checkpoint_audit_=audit_;
     state_->work=work;
+    state_->work_coils=state_->coils;
     return true;
 }
+void ActuatorElectrical::rollback_pending_work() {
+    if(checkpoint_) {state_=std::move(checkpoint_);audit_=checkpoint_audit_;sensors_.reset();}
+}
+
 void ActuatorElectrical::abort_work_frame() {
     if(deferred_){fail_electrical("M7 deferred response cannot be rolled back");return;}
-    if(checkpoint_) {state_=std::move(checkpoint_);audit_=checkpoint_audit_;}
+    rollback_pending_work();
     fail("M7 solver work frame aborted");
 }
 bool ActuatorElectrical::settle(State& s,Time end,const power::CoilCommand& coils) {
@@ -127,7 +133,7 @@ bool ActuatorElectrical::finish_work_frame(Time end) {
     if(!ok() || !checkpoint_ || !state_->work || state_->work->end!=end) {abort_work_frame();return false;}
     auto next=std::make_unique<State>(*state_);
     const auto begin=next->electrical.diagnostic_state().identity.source_time_ns;
-    if(begin<end && !settle(*next,end,next->coils)) {abort_work_frame();return false;}
+    if(begin<end && !settle(*next,end,latched_?next->work_coils:next->coils)) {abort_work_frame();return false;}
     if(begin>end) {abort_work_frame();return false;}
     const auto& energy=next->electrical.diagnostic_state();
     const auto& w=*next->work;
@@ -228,7 +234,7 @@ bool ActuatorElectrical::advance_response(State& s,Time now,const std::optional<
 bool ActuatorElectrical::step(Time now,const std::optional<Wheel>& wheel,
     const std::array<std::optional<OwnerActuation>,5>& outputs,std::uint32_t released,bool protect) {
     if(deferred_)return fail_electrical("M7 deferred mode cannot use coupled step");
-    if(!ok())return false;
+    if(!ok() || terminal_)return false;
     if(now<=state_->last || now-state_->last>ms)return fail("M7 physical interval must be (0,1ms]");
     if(!wheel || !std::isfinite(wheel->value) || wheel->value<0 || wheel->value>100)return fail("M7 wheel unavailable/value");
     // Candidate actuator, circuit, battery, output cursors and observations all
@@ -245,7 +251,7 @@ bool ActuatorElectrical::step(Time now,const std::optional<Wheel>& wheel,
         battery::ModelMeasurement<EvElectricalEnvironment>{{.25,enabled},id,s.last}};
     const auto energy_begin=s.electrical.diagnostic_state().identity.source_time_ns;
     if(s.solver_work) {
-        if(!settle(s,now,s.coils))return false;
+        if(!settle(s,now,latched_?s.work_coils:s.coils))return false;
     } else {
         const auto result=s.electrical.step({s.last,now,input,s.coils});
         if(result.fault!=EvPowerFault::None)return fail("M7 EV input/interval/energy rejection");
@@ -361,14 +367,32 @@ bool ActuatorElectrical::settle_carla_frame(const CarlaWork& frame) {
        frame.oldest<state_->initial || frame.oldest>frame.applied ||
        frame.coil_source>frame.applied || (frame.coil_source && frame.coil_source<state_->initial))
         return fail_electrical("CARLA model/wall provenance");
-    // Coils are latched for this MODEL interval, exactly like the CARLA Actual
-    // effort. This is not a backwards hold over an arbitrary wall interval.
+    if(!settle_latched_energy(work,frame.coils))return false;
+    acquired_=frame.acquired_begin;dependency_=std::min(frame.oldest,frame.coil_source?frame.coil_source:frame.applied);
+    last_applied_=frame.applied;
+    if(sensors_)capture_electrical(*state_,*sensors_);
+    return true;
+}
+
+bool ActuatorElectrical::settle_latched_work(const SolverWork& work,const power::CoilCommand& coils) {
+    if(!latched_ || !ok() || checkpoint_ || state_->work || !work.valid() ||
+       Time(work.wheel.identity.sequence)+1!=work.frame || work.begin!=electrical_time() ||
+       (state_->last_work_frame && work.frame!=state_->last_work_frame+1))return false;
+    const auto ok=settle_latched_energy(work,coils);
+    if(ok)terminal_=true;
+    return ok;
+}
+
+bool ActuatorElectrical::settle_latched_energy(const SolverWork& work,const power::CoilCommand& coils) {
     auto candidate=std::make_unique<State>(*state_);
     candidate->work=work;
     const auto before=candidate->electrical.diagnostic_state().mechanical_j;
     for(auto cursor=work.begin;cursor<work.end;) {
-        const auto end=std::min(cursor+ms,work.end);
-        if(!settle(*candidate,end,frame.coils))return false;
+        // Coupled runs split at the original native 1ms grid, then at the
+        // CARLA interval end. CARLA timestamps can be a few ns off that grid.
+        const auto phase=latched_?(cursor-candidate->initial)%ms:0;
+        const auto end=std::min(cursor+ms-phase,work.end);
+        if(!settle(*candidate,end,coils))return false;
         cursor=end;
     }
     const auto& energy=candidate->electrical.diagnostic_state();
@@ -382,9 +406,6 @@ bool ActuatorElectrical::settle_carla_frame(const CarlaWork& frame) {
     audit.chemical_j=battery.initial_energy_j-battery.energy_j;
     candidate->last_work_frame=work.frame;candidate->work.reset();
     state_=std::move(candidate);audit_=audit;
-    acquired_=frame.acquired_begin;dependency_=std::min(frame.oldest,frame.coil_source?frame.coil_source:frame.applied);
-    last_applied_=frame.applied;
-    if(sensors_)capture_electrical(*state_,*sensors_);
     return true;
 }
 } // namespace stratadrive::m7_external

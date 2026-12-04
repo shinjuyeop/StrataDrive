@@ -191,6 +191,13 @@ def main():
     count = normal = empty = stopped = 0
     work_sum = [0.,0.,0.,0.]
     ineligible = []
+    recovery_dir = os.getenv("STRATADRIVE_M12_LATCH_DIR")
+    recovery_receipt = None
+    if recovery_dir:
+        import receipt_ledger
+        recovery_dir = Path(recovery_dir)
+        require(a.solver_work and a.fault == 'none' and not a.supervised_recovery,
+                'Host recovery uses a single solver-work session')
     settlements = 0
     stopped_frame = None
     raw = gzip.open(a.output/'trace.jsonl.gz','wt',compresslevel=1) if a.simulation_continuous else (a.output/'trace.jsonl').open('w')
@@ -524,6 +531,9 @@ def main():
                     report['wall_runtime_accepted']=False
                     report['physical_protection_braking_accepted']=False
                     break
+                if metric_camera and metric_camera.shadow_camera and native['admission']['normal']:
+                    report['shadow_normal_authority_refused_at_frame'] = frame
+                    raise RuntimeError('shadow camera cannot authorize a normal CARLA interval')
                 proof = copy.deepcopy(native['native_export'])
                 for k in ('service_mask','credit_mask','release_mask'):
                     proof[k] = str(native[k])
@@ -578,6 +588,8 @@ def main():
                     process.stdin.write('PROTECT\n');process.stdin.flush()
                     record['protection_request']=dict(kind='trusted local safety selection; no brake value',
                         source_ns=ns,frame=frame,wall_sent_ns=time.monotonic_ns())
+                if recovery_dir:
+                    receipt_ledger.intent(recovery_dir, frame + 1, staged['ticket'], ns)
                 record['wall_advance_begin_ns']=time.monotonic_ns()
                 queued = rpc('advance', record=False, ticket=staged['ticket'])
                 require(queued['ok'], 'advance not accepted; never retry')
@@ -621,6 +633,10 @@ def main():
                 for j,w in enumerate(receipt['physics']['wheels']):
                     require(abs(w['set_drive_nm']-(applied['torque_nm']/2 if j>=2 else 0)) <= 1e-5, 'Actual drive mapping')
                     require(abs(w['set_friction_nm']-applied['pressure_pa']*.001/4) <= 1e-5, 'Actual brake mapping')
+                if recovery_dir:
+                    receipt_ledger.record(recovery_dir, receipt, ns, history[ns],
+                                          native['admission'], a.compact_work, f32)
+                    recovery_receipt = receipt
                 count += 1;normal += applied['normal'];empty += applied['empty_init']
                 if perception or a.classical: stopped += applied.get('normal_stop', False)
                 previous_snapshot = snapshot
@@ -699,6 +715,28 @@ def main():
         if a.fault == 'snapshot' and count==200 and 'snapshot missing/skipped' in report['error']:
             report['status'] = 'PASS_EXPECTED_SNAPSHOT_STOP'
     finally:
+        if recovery_dir and recovery_receipt and settlements < count:
+            try:
+                try:
+                    ack = receipt_ledger.wait_ack(recovery_dir, recovery_receipt)
+                except TimeoutError:
+                    # Release the original Host owner before its journal is
+                    # reopened. CARLA cannot advance while this probe unwinds.
+                    if process and process.poll() is None:
+                        process.stdin.close()
+                        try:
+                            process.wait(timeout=6)
+                        except subprocess.TimeoutExpired:
+                            process.terminate()
+                            process.wait(timeout=3)
+                    ack = receipt_ledger.recover_ack(
+                        recovery_dir, os.environ['STRATADRIVE_M12_HOST_PLANT_BINARY'], recovery_receipt)
+                    report['host_terminal_settlement_reopened_ledger'] = True
+                receipt_ledger.acknowledge_carla(rpc, recovery_receipt, ack)
+                settlements += 1
+                report['host_terminal_settlement'] = ack
+            except Exception:
+                report['host_terminal_settlement_error'] = traceback.format_exc()
         for ep in (link_sender,link_receiver):
             if ep is not None: ep.close()
         if a.compact_work:

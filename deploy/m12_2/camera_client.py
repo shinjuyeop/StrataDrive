@@ -52,3 +52,74 @@ class RemoteCamera:
             if self.socket is not None:
                 self.socket.close()
             self.codec.__exit__()
+
+
+class ShadowCamera:
+    """Run the existing vision lane in a bounded worker without control authority."""
+
+    def __init__(self, configuration, output, *, replayed=False):
+        from threading import Condition, Thread
+
+        self.configuration = configuration
+        self.replayed = replayed
+        self.condition = Condition()
+        self.pending = None
+        self.closed = False
+        self.error = None
+        self.offered = 0
+        self.replaced = 0
+        self.completed = 0
+        self.log = output / "vision-shadow.jsonl"
+        self.thread = Thread(target=self._run, name="m12-camera-latest")
+        self.thread.start()
+
+    def infer(self, row, meta, rgb, depth):
+        with self.condition:
+            self.offered += 1
+            if self.closed or self.error:
+                return [], {"shadow": "unavailable"}, None
+            if self.pending is not None:
+                self.replaced += 1
+            self.pending = monotonic(), (dict(row), meta, rgb, depth)
+            self.condition.notify()
+        return [], {"shadow": "offered", "authority": "none"}, None
+
+    def _run(self):
+        started = None
+        with self.log.open("x") as log:
+            try:
+                started = RemoteCamera(self.configuration)
+                while True:
+                    with self.condition:
+                        self.condition.wait_for(lambda: self.pending is not None or self.closed)
+                        if self.pending is None:
+                            return
+                        (offered_ns, item), self.pending = self.pending, None
+                    detections, row, _ = started.infer(*item)
+                    row["detections"] = detections
+                    row["authority"] = "none"
+                    finished = monotonic()
+                    row["host_offer_to_result_ns"] = finished - offered_ns
+                    if not self.replayed:
+                        row["host_age_ns"] = finished - min(item[0]["rgb_wall_ns"], item[0]["depth_wall_ns"])
+                    log.write(json.dumps(row, separators=(",", ":")) + "\n")
+                    log.flush()
+                    self.completed += 1
+            except (EOFError, OSError, ValueError, RuntimeError) as exc:
+                with self.condition:
+                    self.error = str(exc)
+            finally:
+                if started is not None:
+                    try:
+                        started.close()
+                    except (EOFError, OSError, ValueError, RuntimeError) as exc:
+                        with self.condition:
+                            self.error = self.error or str(exc)
+                log.write(json.dumps(dict(offered=self.offered, replaced=self.replaced, completed=self.completed,
+                                          error=self.error, authority="none")) + "\n")
+
+    def close(self):
+        with self.condition:
+            self.closed = True
+            self.condition.notify()
+        self.thread.join()

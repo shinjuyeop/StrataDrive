@@ -11,7 +11,7 @@ def trace(trial):
             yield json.loads(line)
 
 
-def cut(trial, count):
+def cut(trial, count, require_ev_ledger=False):
     report = json.loads((trial / "result.json").read_text())
     cases = {c["name"]: c["status"] for c in report["cases"]}
     items = list(trace(trial))
@@ -22,10 +22,19 @@ def cut(trial, count):
             and not closed.get("receipt") and closed["frame"] == int(last["frame"])
             and all(cases.get(name) == "PASS" for name in
                     ("containment_pause_clear_no_tick", "latched_no_resume", "reset_requires_new_init")))
+    ack = report.get("host_terminal_settlement")
+    if require_ev_ledger:
+        witnesses = {path.name for path in (trial.parent / "ev-ledger").glob("ev-*.commit")}
+        expected = {f"ev-{item['receipt']['frame']}.commit" for item in accepted}
+        good = (good and ack is not None and
+                ack["frame"] == int(last["frame"]) and ack["ticket"] == last["ticket"] and
+                ack["end_ns"] == str(int(last["simulation_end_seconds"] * 1e9 + .5)) and
+                report["settlements"] == count and witnesses == expected and
+                not report.get("host_terminal_settlement_error"))
     return dict(passed=good, receipts=len(accepted), last_completed_frame=int(last["frame"]),
                 first_frame_without_new_permit=closed["frame"],
                 normal_intervals=report["normal_intervals"],
-                unsettled=report["receipts"] - report["settlements"], cleanup=cases)
+                unsettled=report["receipts"] - report["settlements"], host_terminal_settlement=ack, cleanup=cases)
 
 
 def applied(row):
@@ -63,13 +72,38 @@ def camera_loss(trial):
                 first_protection_pa=feedback["pressure_pa"], causal_brake_ms=brake_ms, final_speed_mps=final_speed)
 
 
+def camera_shadow(trial):
+    report = json.loads((trial / "result.json").read_text())
+    cases = {case["name"]: case["status"] for case in report["cases"]}
+    rows = list(trace(trial))
+    last = rows[-1]
+    with (trial / "vision-shadow.jsonl").open() as stream:
+        results = [json.loads(line) for line in stream]
+    count = results[-1]
+    stopped = report.get("shadow_normal_authority_refused_at_frame")
+    passed = (report["receipts"] == report["settlements"] > 0 and report["normal_intervals"] == 0
+              and stopped == last["frame"] and last["native"]["admission"]["normal"]
+              and "receipt" not in last and "staged" not in last
+              and all(case in cases and cases[case] == "PASS" for case in
+                      ("containment_pause_clear_no_tick", "latched_no_resume", "reset_requires_new_init"))
+              and count["completed"] == len(results) - 1 > 0 and count["error"] is None
+              and all(row["authority"] == "none" for row in results))
+    return dict(passed=passed, receipts=report["receipts"], settlements=report["settlements"],
+                normal_intervals=report["normal_intervals"], refused_frame=stopped, vision=count)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("case", choices=("control-cut", "camera-loss"))
+    p.add_argument("case", choices=("control-cut", "camera-loss", "camera-shadow"))
     p.add_argument("trial", type=Path)
     p.add_argument("--count", type=int, default=200)
+    p.add_argument("--require-ev-ledger", action="store_true")
     args = p.parse_args()
-    result = cut(args.trial, args.count) if args.case == "control-cut" else camera_loss(args.trial)
+    if args.case == "control-cut":
+        result = cut(args.trial, args.count, args.require_ev_ledger)
+    else:
+        audit = camera_loss if args.case == "camera-loss" else camera_shadow
+        result = audit(args.trial)
     print(json.dumps(result, indent=2))
     return 0 if result["passed"] else 2
 

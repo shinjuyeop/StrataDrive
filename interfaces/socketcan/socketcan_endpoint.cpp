@@ -51,10 +51,13 @@ Endpoint::Endpoint(const std::string& interface_name, std::optional<std::uint16_
         if (options.receive_buffer_bytes) {
             option(fd_, SOL_SOCKET, SO_RCVBUF, &*options.receive_buffer_bytes, sizeof(int));
         }
+        if (receive_id && options.receive_all) {
+            throw std::invalid_argument("SocketCAN receive-all and ID filter are mutually exclusive");
+        }
         if (receive_id) {
             const can_filter filter{*receive_id, CAN_SFF_MASK};
             option(fd_, SOL_CAN_RAW, CAN_RAW_FILTER, &filter, sizeof(filter));
-        } else {
+        } else if (!options.receive_all) {
             option(fd_, SOL_CAN_RAW, CAN_RAW_FILTER, nullptr, 0);
         }
         ifreq request{};

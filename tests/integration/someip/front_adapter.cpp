@@ -10,6 +10,7 @@
 #include "epoch_store.hpp"
 #include "bootstrap_journal.hpp"
 #include "native_execution_watch.hpp"
+#include "leaf_can_bus.hpp"
 #include "native_diagnostic_routes.hpp"
 #include "native_continuity_service.hpp"
 #include <filesystem>
@@ -101,6 +102,8 @@ struct Owners final:session::CoordinatorPort {
     session::SessionCoordinator coordinator{*this};central::RunLeaseIssuer issuer{coordinator};
     struct Event {std::uint64_t ns;const char* name;std::uint32_t epoch;unsigned role;std::uint64_t value,deadline;};
     std::vector<Event> event_rows;bool event_overflow=false;Trace trace;
+    someip::test::LeafCanBus::Links zone_can;
+    std::unique_ptr<someip::test::LeafCanBus> can_bus;
     std::uint32_t epoch=0,root_seq=0,vehicle_seq=0;std::uint64_t released=0,next_management=0,last_credit=0,vehicle_release=0,lifecycle_slot=0;
     std::uint64_t armed_ns=0,protected_ns=0,selected_ns=0,last_lease_expiry=0,actual_count=0,result_count=0,accepted_results=0;
     std::uint64_t protection_token=0,release_acks=0;std::array<std::uint64_t,2> protection_sent{};bool stop_credit=false;
@@ -157,7 +160,13 @@ struct Owners final:session::CoordinatorPort {
     }
     explicit Owners(someip::test::FixtureSignals& files,Ecu e,Transport& n,const fs::path& d,const std::string& label,someip::test::NativeDiagnosticRoutes* diagnostic=nullptr):signals(files),ecu(e),remote(e!=Ecu::Central),three(three_enabled()),zi(e==Ecu::Rear?1:0),folder(d),tag(label),net(n),io((d/"sil-io"/"plant.bin").string()),trace(d/(tag+".transport.csv")),diagnostic_routes(diagnostic) {
         event_rows.reserve(std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536);if(energy_enabled() && !remote)energy_feedback.reserve(2000);
-        std::array<transport::LeafLink*,5> ptr{};for(unsigned i=0;i<5;++i)ptr[i]=&leaves[i];
+        if(remote && std::getenv("STRATADRIVE_SOMEIP_VCAN")) {
+            check(three,"SocketCAN profile requires separate Front and Rear Zones");
+            can_bus=std::make_unique<someip::test::LeafCanBus>("sdleaf",zone_can,leaves,
+                zi?2:0,zi?5:2,trace);
+        }
+        std::array<transport::LeafLink*,5> ptr{};
+        for(unsigned i=0;i<5;++i)ptr[i]=can_bus?&zone_can[i]:&leaves[i];
         if(remote || !three) {
             const unsigned z=remote?zi:1;
             zone[z]=std::make_unique<zone::AsyncZoneOwner>(z==0?zone::ZoneScope::Front:zone::ZoneScope::Rear,clock,gate,zones[z],ptr);
@@ -277,7 +286,7 @@ struct Owners final:session::CoordinatorPort {
             }
         }
     }
-    void step(bool drop_commands=false,bool drop_results=false,bool drop_status=false,bool drop_lease=false) {
+    void step(bool drop_commands=false,bool drop_results=false,bool drop_status=false,bool drop_lease=false,bool corrupt_can=false) {
         const auto observed=now();if(last_step)max_poll_gap=std::max(max_poll_gap,observed-last_step);last_step=observed;
         physical_io();
         someip::test::IngressTurn ingress_turn;
@@ -286,7 +295,10 @@ struct Owners final:session::CoordinatorPort {
         if(net.overflow)fail("transport-overflow");
         if(remote) {
             // This priority path remains active even when normal receive consumption stops.
-            emit(remote_zone->poll());for(auto& e:remote_leaf)if(e)emit(e->poll());
+            emit(remote_zone->poll());
+            if(can_bus && !can_bus->service(epoch,corrupt_can))fail("socketcan-transport-failed");
+            for(auto& e:remote_leaf)if(e)emit(e->poll());
+            if(can_bus && !can_bus->service(epoch,corrupt_can))fail("socketcan-transport-failed");
             publish_physical_outputs(); // publish this turn before sleeping for ingress
             if(zone[zi]->faulted() && !protected_ns){protected_ns=now();event("local-protection-service",zi,observed,protected_ns);event("local-protection",zi,remote_zone->lease_fault(),remote_zone->last_lease_expiry);
                 for(unsigned i=0;i<5;++i)if(leaf[i])event("leaf-first-fault",i+2,leaf[i]->fault_code());}
@@ -611,7 +623,7 @@ int main(int argc,char** argv) {
                 }
                 if(remote && test=="delay" && owners->remote_zone->expired>0)signals.mark(folder/"delay-drained");
                 if(remote && full && net.queued(0)==8)signals.mark(folder/"queue-full");
-                owners->step(fault_phase && test=="command-loss",fault_phase && test=="result-loss",fault_phase && test=="status-loss",fault_phase && test=="lease-loss");
+                owners->step(fault_phase && test=="command-loss",fault_phase && test=="result-loss",fault_phase && test=="status-loss",fault_phase && test=="lease-loss",fault_phase && test=="socketcan-crc");
                 if(!diagnostic_frozen)owners->sample_diagnostics();
                 if(service_mode && !remote && service){
                     owners->port.service();const auto observed=now();const auto& plan=owners->coordinator.plan();

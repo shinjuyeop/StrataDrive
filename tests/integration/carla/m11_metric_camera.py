@@ -90,12 +90,16 @@ class MetricCamera:
         from physical_ai.perception.contract import sha256_file
         self.profile, self.case, model, manifest, self.classical = config
         self.remote = None
+        self.shadow_camera = os.environ.get("STRATADRIVE_M12_ASYNC_CAMERA") == "1"
         if os.environ.get("STRATADRIVE_M12_BRIDGE"):
-            from camera_client import RemoteCamera
+            from camera_client import RemoteCamera, ShadowCamera
 
             if self.case == "plane":
                 raise ValueError("distributed metric camera requires the driving fixture")
-            self.remote = RemoteCamera(os.environ["STRATADRIVE_M12_BRIDGE"])
+            bridge = os.environ["STRATADRIVE_M12_BRIDGE"]
+            self.remote = ShadowCamera(bridge, output) if self.shadow_camera else RemoteCamera(bridge)
+        elif self.shadow_camera:
+            raise ValueError("shadow camera requires the distributed runner")
         self.backend = PinnedNativeBackend(model, manifest) if self.case != 'plane' and not self.remote else None
         self.condition = Condition()
         self.output = output
@@ -113,7 +117,7 @@ class MetricCamera:
         self.log = (output/'metric-pairs.jsonl').open('x')
         self.gt = (output/'metric-gt.jsonl').open('x')
         self.gt_physics = (output/'classical-target-gt.jsonl').open('x') if self.classical else None
-        self.meta = dict(profile=self.profile, case=self.case, model_sha256=sha256_file(model),
+        self.meta = dict(profile=self.profile, case=self.case, remote_shadow=self.shadow_camera, model_sha256=sha256_file(model),
                          model_manifest_sha256=sha256_file(manifest), wall_enable_ns=self.wall_enable_ns)
 
     def attach(self, world, ego, spawn, carla):
@@ -218,12 +222,13 @@ class MetricCamera:
         exposure = frame-self.profile['delivery_lag_frames']
         with self.condition:
             if self.first is None:
-                if frame > self.binding_frame+20:
+                if not self.shadow_camera and frame > self.binding_frame+20:
                     raise RuntimeError('initial RGB phase missing')
                 return
             if exposure < self.first or (exposure-self.first)%self.profile['physics_frames_per_exposure']:
                 return
-            self.condition.wait_for(lambda: all(exposure in q for q in self.images.values()), timeout=10)
+            if not self.shadow_camera:
+                self.condition.wait_for(lambda: all(exposure in q for q in self.images.values()), timeout=10)
             pair = {}
             for kind, channel in self.images.items():
                 for old in [past for past in channel if past < exposure]:
@@ -253,7 +258,7 @@ class MetricCamera:
         row['rgb_sensor'], row['depth_sensor'] = self.sensors['rgb'].id, self.sensors['depth'].id
         row['revision'] = self.profile['calibration_revision']
         row['detections'] = []
-        stored = self.case != 'plane' or self.pairs in (19, 29, 39)
+        stored = not self.shadow_camera and (self.case != 'plane' or self.pairs in (19, 29, 39))
         if stored:
             for kind, (image, _) in pair.items():
                 raw = bytes(image.raw_data)

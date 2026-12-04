@@ -66,7 +66,7 @@ class VisionWorker:
     def close(self):
         self.prepare.close()
 
-    def serve(self, channel, library, evidence, count, slot=None):
+    def serve(self, channel, library, evidence, count, slot=None, *, live_shadow=False):
         from m12_1b_perception import infer
         from physical_ai.perception.async_native_2k_v1 import BgraPacket
         from physical_ai.perception.contract import FrameIdentity
@@ -77,7 +77,7 @@ class VisionWorker:
                 begin = monotonic()
                 header, raw = channel.receive({"capture", "camera-gap", "end"})
                 if header["kind"] == "end":
-                    if slot is None:
+                    if slot is None and not live_shadow:
                         raise ValueError("early vision end")
                     return
                 received = monotonic()
@@ -90,7 +90,7 @@ class VisionWorker:
                     raise ValueError("capture replay, order or owner change")
                 previous = stamp
                 if header["kind"] == "camera-gap":
-                    if slot is None:
+                    if slot is None and not live_shadow:
                         raise ValueError("camera gap outside a live simulation")
                     evidence.write(json.dumps(dict(capture=asdict(stamp), outcome="no-image")) + "\n")
                     evidence.flush()
