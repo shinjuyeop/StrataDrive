@@ -61,7 +61,7 @@ bool AsyncLeafOwner::initialize(const session::Plan& plan) noexcept {
         }
         startup_={};startup_.epoch=plan.epoch;startup_.enable_ns=plan.enable_ns;startup_.initialized_ns=now_ns();startup_dependencies_ready_=false;
         epoch_=plan.epoch; enable_=last_body_=plan.enable_ns; started_=false;
-        serviced_command_source_=serviced_sensor_source_=0;
+        serviced_command_source_=serviced_sensor_source_=serviced_wheel_source_=0;
         command_expiry_ns_=command_source_ns_=0; expiry_reported_=false; prepared_epoch_=0; traced_command_.reset();
         accepted_command_.reset(); expiry_observation_.reset(); command_success_.reset();
         protection_selected_.reset(); native_input_omitted_=false;
@@ -299,7 +299,10 @@ void AsyncLeafOwner::service_impl() {
     // Service a newly accepted command on an actual subsequent sensor capture.
     // The ordinary absolute grid remains active during silence and protection.
     const bool event_mode = config_.service_new_motion_command && motion;
-    const bool new_input = event_mode && started_ && command_source_ns_ != serviced_command_source_ &&
+    const auto wheel_source = leaf_ == transport::Leaf::Drive && s && s->drive.wheel_speed
+        ? s->drive.wheel_speed->identity.source_time_ns : 0;
+    const bool new_input = event_mode && started_ && command_source_ns_ &&
+        (command_source_ns_ != serviced_command_source_ || wheel_source > serviced_wheel_source_) &&
         s && s->source_ns >= command_source_ns_ && s->source_ns > serviced_sensor_source_ &&
         gate_.allows(epoch_) && now < command_expiry_ns_ && !faulted();
     if(now < next_body_ && !new_input)return;
@@ -312,6 +315,7 @@ void AsyncLeafOwner::service_impl() {
     }
     if(event_mode && s) {
         serviced_sensor_source_=s->source_ns;
+        serviced_wheel_source_=wheel_source;
         if(s->source_ns>=command_source_ns_)serviced_command_source_=command_source_ns_;
     }
     started_=true; last_body_=now;

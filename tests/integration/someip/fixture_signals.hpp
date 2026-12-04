@@ -8,6 +8,7 @@
 #include <fstream>
 #include <functional>
 #include <stdexcept>
+#include <cstdlib>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -17,10 +18,18 @@ namespace stratadrive::someip::test {
 // known marker. Reading an unobserved name fails instead of returning stale data.
 inline std::vector<std::string> fixture_observations(std::string_view role) {
     if(role=="plant")return {"stop-plant","inject-model-delay","inject","service-stop-ready"};
-    if(role=="central")return {"stop-central","inject","rejoin-request","service-collector-freeze",
+    if(role=="central"){
+        std::vector<std::string> names{"stop-central","inject","rejoin-request","service-collector-freeze",
                               "full-pause-ack","front-protected","queue-full","service-epoch-request"};
-    if(role=="front" || role=="rear")return {"stop-"+std::string(role),"inject","full-pause-request",
+        if(std::getenv("STRATADRIVE_CARLA_PLANT"))names.insert(names.end(),{"carla-plant-ended","carla-plant-connected"});
+        return names;
+    }
+    if(role=="front" || role=="rear"){
+        std::vector<std::string> names{"stop-"+std::string(role),"inject","full-pause-request",
                                           "service-freeze","service-fault-inject"};
+        if(std::getenv("STRATADRIVE_CARLA_PLANT"))names.push_back("carla-plant-connected");
+        return names;
+    }
     throw std::invalid_argument("unknown fixture role");
 }
 // Orchestration only: these files never grant control authority or prove a DTC.
@@ -52,7 +61,7 @@ public:
                    std::function<void()> configure={},Hook before_write={},
                    const std::vector<std::string>& observed={}) {
         std::vector<std::string> names{
-            "armed","plant-ready","stop-plant","stop-central","stop-front","stop-rear",
+            "armed","plant-ready","carla-plant-connected","carla-plant-ended","stop-plant","stop-central","stop-front","stop-rear",
             "inject","inject-model-delay","service-stop-ready","service-fault-inject",
             "service-freeze","service-collector-freeze","service-epoch-ready","service-epoch-request",
             "rejoin-request","rejoined","central-2-rejoined","control-established",

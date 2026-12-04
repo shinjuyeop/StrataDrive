@@ -40,6 +40,7 @@ class Stream {
     explicit Stream(int fd) : fd_(fd) {}
     Stream(const Stream &) = delete;
     ~Stream() { close(fd_); }
+    bool flushed() const { return pending_.empty(); }
     void flush() {
         if (pending_.empty())
             return;
@@ -84,7 +85,7 @@ class Stream {
     }
 };
 constexpr Time protocol = 0x4d313257414c4c01ULL;
-enum Kind : Time { Ping = 1, Pong, Actual, Outputs, End };
+enum Kind : Time { Ping = 1, Pong, Actual, Outputs, End, EndAck };
 class WireLog {
     std::ofstream file_;
     std::vector<std::pair<Time, Bytes>> rows_;

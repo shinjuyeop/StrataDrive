@@ -112,7 +112,7 @@ private:
     Actor actor_; std::uint32_t epoch_{0},quiesced_{0}; std::uint64_t enable_{0},last_body_{0},next_body_{0}; bool started_{false}; std::size_t commands_{0};
     can::BmsTxState bms_tx_{can::BmsFrameKind::PowerLimits},power_tx_{can::BmsFrameKind::PowerStatus};
     std::vector<M4Event> input_events_;
-    std::uint64_t serviced_command_source_=0, serviced_sensor_source_=0;
+    std::uint64_t serviced_command_source_=0, serviced_sensor_source_=0, serviced_wheel_source_=0;
     std::uint64_t command_expiry_ns_{0},command_source_ns_{0}; bool expiry_reported_{false};
     std::uint32_t prepared_epoch_{0};
     bool native_input_omitted_{false};

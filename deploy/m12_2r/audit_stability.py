@@ -1,0 +1,106 @@
+"""Joint CARLA/NX normal-run verdict, including both ends of every watchdog grid."""
+
+import argparse
+import csv
+import json
+from pathlib import Path
+
+
+def load(path):
+    return json.loads(path.read_text())
+
+
+def check_run(run, ticks, plateau_ms):
+    nx, trial = run / "nx", run / "trial"
+    report = load(trial / "result.json")
+    audit = load(run / "integrated-audit.json")
+    gateway = load(nx / "central-1.json")
+    plant = load(nx / "plant.json")
+    errors = []
+
+    def check(condition, name):
+        if not condition:
+            errors.append(name)
+
+    check(load(run / "exits.json") == {"carla": 0, "nx": 0}, "CARLA/NX exit")
+    check(load(nx / "result.json")["pass"], "NX fixture")
+    check(report.get("native_exit") == 0 and not report.get("native_forced_stop"), "Host Plant exit")
+    check(report["completed_physics"] == audit["physics"]["frames"] == ticks, "full physical horizon")
+    check(audit["physics"]["journal"] == "PASS" and audit["physics"]["expired"] == 0, "EV/WAL/original expiry")
+    check(report.get("skipped_wall_releases") == 0, "physical grid")
+    check(audit["host_brake_frames"] == 0, "unexpected Host protection")
+    check(gateway["normal_stop_complete"] > gateway["normal_stop_started"] > gateway["armed_ns"] > 0, "NormalStop")
+    ack_file = trial / "native-end.csv"
+    ack = list(csv.DictReader(ack_file.open())) if ack_file.exists() else []
+    check(len(ack) == 1 and int(ack[0]["frame"]) == int(ack[0]["durable"]) == plant["durable_frame"]
+          == plant["last_frame"] == int(audit["last_frame"]) and int(ack[0]["count"]) == plant["sensor_frames"] == ticks
+          and int(ack[0]["ack_ns"]) >= int(ack[0]["sent_ns"]) > 0, "matching final settlement and EndAck")
+    band_start = longest = hold_count = 0
+    phase = "init"
+    with (trial / "trace.jsonl").open() as stream:
+        for line in stream:
+            r = json.loads(line)["receipt"]
+            actual = r["original_actual"]["admitted_actual"]
+            t = int(r["wall_applied_ns"])
+            if actual["normal"]:
+                check(phase != "hold", "normal drive after handoff")
+                phase = "drive"
+                speed = r["physics"]["body_forward_velocity_m_s"]
+                if 0.45 <= speed <= 0.55:
+                    band_start = band_start or t
+                    longest = max(longest, t - band_start)
+                else:
+                    band_start = 0
+            elif actual["normal_stop"]:
+                check(phase != "init", "hold without drive")
+                phase = "hold"
+                hold_count += 1
+                check(abs(actual["torque_nm"]) <= 0.1 and actual["pressure_pa"] >= 100000 and
+                      all(abs(w["solver_omega_rad_s"]) <= 0.01 for w in r["physics"]["wheels"]) and
+                      abs(r["physics"]["body_forward_velocity_m_s"]) <= 0.01, "physical stationary hold")
+                if int(r["nx_apply_earliest_ns"]) >= gateway["normal_stop_complete"]:
+                    check(int(r["coil_bits"]) & 7 == 0, "HV contactors after Complete")
+            else:
+                check(phase == "init" and not actual["protection"] and actual["torque_nm"] == 0, "gap after first normal command")
+    check(longest >= plateau_ms * 1000000 and phase == "hold" and hold_count > 0, "plateau and terminal hold")
+    # Empty bootstrap receipts may not contain remote admission clock bounds.
+    with (nx / "carla-sensors.csv").open() as stream:
+        sensor = next(csv.DictReader(stream))
+    def signed(bits):
+        value = int(bits)
+        return value - (1 << 64) if value >= (1 << 63) else value
+    with (trial / "trace.jsonl").open() as stream:
+        first = int(json.loads(next(stream))["receipt"]["wall_applied_ns"]) + signed(sensor["lower_bits"])
+    last = int(r["physics_acquisition_end_ns"]) + signed(sensor["upper_bits"])
+    coverage = {}
+    for path in sorted(nx.glob("*.watch.csv")):
+        data = load(path.with_suffix(".json"))
+        grid = data["origin"] + 100000000
+        with path.open() as stream:
+            by_owner = {}
+            for row in csv.DictReader(stream):
+                release, deadline, start, end = (int(row[k]) for k in ("release", "deadline", "start", "end"))
+                if first <= release and deadline <= last:
+                    by_owner.setdefault(int(row["owner"]), []).append(release)
+                    check(deadline - release == 4000000 and release <= start <= end <= deadline, "4ms " + path.name)
+        n = max(0, (first - grid + 1999999) // 2000000)
+        expected = list(range(grid + n * 2000000, last - 4000000 + 1, 2000000))
+        check(grid <= first and data["quiesced"] >= last and data["stop"] >= last and not data["fault_ns"],
+              "watch span " + path.name)
+        check(len(by_owner) == 2 and 9 in by_owner and bool(expected)
+              and all(releases == expected for releases in by_owner.values()), "watch slots " + path.name)
+        coverage[path.name] = {who: len(releases) for who, releases in by_owner.items()}
+    check(len(coverage) == 9, "nine guarded processes")
+    return dict(passed=not errors, errors=sorted(set(errors)), normal=audit["nx_normal_intervals"],
+                stationary=hold_count, body_band_ms=longest / 1e6, watch_slots=coverage)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("run", type=Path)
+    p.add_argument("--ticks", type=int, default=800)
+    p.add_argument("--plateau-ms", type=int, default=500)
+    a = p.parse_args()
+    result = check_run(a.run, a.ticks, a.plateau_ms)
+    print(json.dumps(result, indent=2))
+    raise SystemExit(0 if result["passed"] else 1)

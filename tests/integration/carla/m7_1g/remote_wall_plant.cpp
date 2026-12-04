@@ -76,6 +76,7 @@ struct Link {
     Stream stream;
     Header scope;
     uint64_t sent = 0, received = 0, ping_at = 0, last_frame = 0;
+    Time end_count = 0, end_sent = 0, end_ack = 0;
     int64_t lower = INT64_MIN, upper = INT64_MAX;
     Time at = 0;
     unsigned samples = 0;
@@ -137,6 +138,16 @@ struct Link {
                 }
                 at = t;
                 ping_at = 0;
+            } else if (h.kind == EndAck) {
+                Time frame, durable, count;
+                d.integer(frame);
+                d.integer(durable);
+                d.integer(count);
+                d.finish();
+                demand(end_sent && !end_ack && frame == last_frame && durable == frame && count == end_count,
+                       "NX terminal receipt mismatch");
+                end_ack = t;
+                return;
             } else {
                 demand(h.kind == Outputs, "NX response type");
                 m7_native::SharedProof p{};
@@ -397,7 +408,30 @@ int main(int argc, char **argv) try {
             const timespec timeout{0, static_cast<long>(wake - before_wait)};
             demand(ppoll(&incoming, connected ? 1 : 0, &timeout, nullptr) >= 0 || errno == EINTR, "Plant input poll");
         }
-        if (connected) link.stream.send_record(link.begin(End));
+        demand(connected, "Host finished physics after link loss");
+        const auto until = now() + 500000000;
+        while (journal.durable_frame() != link.last_frame && now() < until)
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+        link.end_count = frames.load();
+        demand(link.end_count && journal.durable_frame() == link.last_frame, "final EV settlement not durable");
+        auto end = link.begin(End);
+        end.integer(link.last_frame);
+        auto durable = journal.durable_frame();
+        end.integer(durable);
+        end.integer(link.end_count);
+        link.end_sent = now();
+        link.stream.send_record(end);
+        while (!link.end_ack && now() < until) {
+            link.stream.flush();
+            link.poll(false);
+            if (!link.end_ack) std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }
+        demand(link.end_ack, "NX terminal acknowledgement timeout");
+        std::ofstream closing(prefix + "-end.csv");
+        closing << "frame,durable,count,sent_ns,ack_ns\n" << link.last_frame << ',' << journal.durable_frame()
+                << ',' << link.end_count << ',' << link.end_sent << ',' << link.end_ack << '\n';
+        closing.close();
+        demand(bool(closing), "terminal receipt evidence");
     } catch (const std::exception &e) {
         error = e.what();
         std::cerr << "Plant service stopped: " << error << '\n';

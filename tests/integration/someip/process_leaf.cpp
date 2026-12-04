@@ -40,6 +40,51 @@ void require(bool ok, const char *message) {
         throw std::runtime_error(message);
 }
 
+struct PhysicalInput {uint64_t release,source,battery,hv,oldest,wheel,coil;int fault;};
+
+// One owner and one file writer. A slow disk fails the trial at the original
+// release, while normal formatting and file IO never run on the FIFO owner.
+class PhysicalInputLog {
+    std::array<PhysicalInput,256> rows_{};
+    std::atomic<uint64_t> produced_{0}, consumed_{0};
+    std::atomic<bool> stopping_{false}, failed_{false};
+    std::thread writer_;
+public:
+    explicit PhysicalInputLog(const std::string& path) : writer_([this,path] {
+        try {
+            NativeExecutionWatch::configure_thread(0,0);
+            std::ofstream file(path);
+            file.exceptions(std::ios::failbit | std::ios::badbit);
+            file<<"release_ns,source,battery,hv,dependency,wheel,coil,fault\n";
+            uint64_t read=0;
+            for (;;) {
+                const bool closing=stopping_.load();
+                const auto available=produced_.load(std::memory_order_acquire);
+                while(read<available) {
+                    const auto& r=rows_[read % rows_.size()];
+                    file<<r.release<<','<<r.source<<','<<r.battery<<','<<r.hv<<','<<r.oldest<<','<<r.wheel<<','<<r.coil<<','<<r.fault<<'\n';
+                    consumed_.store(++read,std::memory_order_release);
+                }
+                if(closing)break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+            file.close();
+        } catch(...) {failed_=true;}
+    }) {}
+    void append(PhysicalInput row) {
+        auto write=produced_.load(std::memory_order_relaxed);
+        require(!failed_ && write-consumed_.load(std::memory_order_acquire)<rows_.size(),"CARLA Leaf evidence writer failed or full");
+        rows_[write % rows_.size()]=row;
+        produced_.store(write+1,std::memory_order_release);
+    }
+    void drain() {
+        stopping_=true;
+        writer_.join();
+        require(!failed_ && consumed_==produced_.load(),"CARLA Leaf evidence drain");
+    }
+    ~PhysicalInputLog() {stopping_=true;if(writer_.joinable())writer_.join();}
+};
+
 struct Common {
     BmsGateChannel bms;
     std::array<transport::Protection, 5> protection;
@@ -368,23 +413,29 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
                                                        });
         watch->owner_info.capture();
     }
-    struct PhysicalInput {uint64_t release,source,battery,hv,oldest,wheel,coil;int fault;};
-    std::vector<PhysicalInput> physical;
-    if(proof)physical.reserve(2000);
+    std::unique_ptr<PhysicalInputLog> physical;
+    if(proof)physical=std::make_unique<PhysicalInputLog>(prefix+".carla-input.csv");
     uint64_t last_body=0;
-    bool already_safe = false;
+    bool already_safe = false, watched = false;
     std::string error;
     state.ready[i] = true;
     while (!closed || (!already_safe && clock.now_ns() - closed < 500000000)) {
         const auto cpu = watch ? watch->m4_cpu() : 0;
         const auto job = watch ? watch->begin(wake) : std::nullopt;
+        watched |= job.has_value();
         if (watch) {
             watch->epoch(actor.epoch());
             if (watch->faulted())
                 link.protection.request(actor.epoch());
         }
-        if (auto s = io.read_sensors())
+        if (auto s = io.read_sensors()) {
             sensors.publish(*s);
+            // Run the original 10 ms Power job between physical acquisitions.
+            // Its new coil output must reach the Host before the next stage.
+            if (proof && i==4 && !actor.epoch() && s->drive.wheel_speed)
+                require(actor.set_power_release_phase((s->drive.wheel_speed->identity.source_time_ns+5000000)%10000000),
+                        "CARLA Power startup phase");
+        }
         link.protection.request(state.protection[i].requested.load());
         try {
             if (!closed)
@@ -453,13 +504,12 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
                 last_body=actor.last_body_ns();
                 auto s=sensors.read().value_or(OwnerSensors{});
                 auto o=output.read().value_or(OwnerActuation{});
-                require(physical.size()<physical.capacity(),"CARLA Leaf evidence capacity");
-                physical.push_back({last_body,s.source_ns,s.battery.batch.source_time_ns,
+                physical->append({last_body,s.source_ns,s.battery.batch.source_time_ns,
                     s.drive.hv?s.drive.hv->identity.source_time_ns:0,s.drive.hv?s.drive.hv->input_time_ns:0,
                     s.drive.wheel_speed?s.drive.wheel_speed->identity.source_time_ns:0,o.coils?o.source_ns:0,actor.fault_code()});
             }
             proof.lease(endpoint.diagnostic_evidence().accepted);
-            proof.publish(clock.now_ns(),actor.epoch(),gate.allows(actor.epoch()) && actor.epoch(),closed || actor.faulted());
+            if(watched)proof.publish(clock.now_ns(),actor.epoch(),gate.allows(actor.epoch()) && actor.epoch(),closed || actor.faulted());
         }
         state.commands[i] = actor.received_commands();
         state.fault[i] = (std::uint64_t(actor.epoch()) << 32) | actor.fault_code();
@@ -478,9 +528,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
             std::ofstream first(prefix+".carla-drive-fault.json");
             m7_functional::write_drive_fault(first,drive->first_fault_observation());
         }
-        std::ofstream log(prefix+".carla-input.csv");
-        log<<"release_ns,source,battery,hv,dependency,wheel,coil,fault\n";
-        for(const auto& r:physical)log<<r.release<<','<<r.source<<','<<r.battery<<','<<r.hv<<','<<r.oldest<<','<<r.wheel<<','<<r.coil<<','<<r.fault<<'\n';
+        physical->drain();
     }
     if (watch)
         watch->write(prefix);

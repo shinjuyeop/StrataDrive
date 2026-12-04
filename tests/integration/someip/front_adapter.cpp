@@ -676,23 +676,36 @@ int main(int argc,char** argv) {
             if(!remote && test=="central-rejoin" && generation=="2")check(signals.exists(folder/"rejoin-request"),"explicit new Central startup request missing");
             const auto issued_epoch=remote?0:owners->issue_epoch();
             if(owners->proof) {
-                // Discover the real peers before starting CARLA. Wait outside
-                // the owner/watch generation while the engine warms up.
+                // The socket can calibrate before any CARLA physics. Start the
+                // owner grid there and report service only after its first slot.
                 signals.mark(folder/(tag+".ready"));
                 const auto until=now()+600000*kMs;
+                while(!signals.exists(folder/"carla-plant-connected")) {
+                    check(now()<until && !signals.exists(folder/("stop-"+role)),"CARLA clock startup cancelled");
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                }
+                owners->start_watch();
+                check(bool(owners->watch),"CARLA requires guarded owners");
+                auto startup_wake=owners->watch->next_wake(now());
+                bool watched=false;
                 while(now()<until) {
-                    owners->proof.publish(now(),0,false,false);
+                    simulation::runtime_support::sleep_until(startup_wake);
+                    NativeIteration iteration(owners->watch.get(),startup_wake);
+                    watched |= iteration.job.has_value();
+                    check(!owners->watch->faulted(),"CARLA startup watchdog");
+                    if(watched)owners->proof.publish(now(),0,false,false);
                     auto sensor=owners->io.read_sensors();
                     if(sensor && sensor->drive.hv && sensor->drive.wheel_speed) {
                         owners->init_phase=(sensor->drive.wheel_speed->identity.source_time_ns+5000000)%10000000;
                         break;
                     }
                     if(signals.exists(folder/("stop-"+role)))throw std::runtime_error("CARLA startup cancelled");
-                    std::this_thread::sleep_for(std::chrono::microseconds(250));
+                    iteration.finish();
+                    startup_wake=owners->watch->next_wake(now());
                 }
                 check(now()<until,"CARLA original sensor startup timeout");
             }
-            ready_ns=now();owners->start_watch();signals.mark(folder/(tag+".ready"));
+            ready_ns=now();if(!owners->watch)owners->start_watch();signals.mark(folder/(tag+".ready"));
             if(!remote && test=="invalid") {
                 const auto t=now();auto p=remote::encode_owner_message({Role::CentralIngress,Role::FrontZone,kDomain,
                     session::Control{Role::FrontZone,session::Phase::Prepare,{999,t,t+2'000*kMs,0,0},t}});
@@ -711,7 +724,7 @@ int main(int argc,char** argv) {
             std::uint64_t injected_ns=0,paused_until=0,full_sent=0;bool overflow_probe=false;
             std::optional<transport::ZoneRequest> prior_request;
             std::uint64_t requested_wake=owners->watch?owners->watch->next_wake(now()):now();bool native_injected=false;
-            while(!signals.exists(folder/("stop-"+role)) && now()-ready_ns<(energy_enabled()?13000:9000)*kMs+service_extra_ns()) {
+            while(!signals.exists(folder/("stop-"+role)) && now()-ready_ns<(owners->proof ? run_duration()+5000*kMs : (energy_enabled()?13000:9000)*kMs)+service_extra_ns()) {
                 if(owners->watch)simulation::runtime_support::sleep_until(requested_wake);
                 NativeIteration iteration(owners->watch.get(),requested_wake);
                 const auto t=now();check(!signals.failed(),"fixture signal IO failed");
@@ -842,7 +855,7 @@ int main(int argc,char** argv) {
                                 net.end_quiescent_transition();owners->event("ingress-transition-end",7,fresh_epoch);owners->begin(fresh_epoch);service_startup_requested=false;
                             }
                         }else if(!service_mode){owners->freeze_normal=true;owners->fail("service-entry");service_mode=true;signals.mark(folder/"service-stop-ready");}
-                    }else {pass=true;break;}
+                    }else if(!owners->proof || signals.exists(folder/"carla-plant-ended")){pass=true;break;}
                 }
                 if(!remote && three_enabled() && owners->stop_started && !owners->stop_complete && now()-owners->stop_started>2500*kMs)throw std::runtime_error("normal stop completion missing");
                 if(!remote && owners->protected_ns && healthy_case && !service_mode && !service_startup_requested)throw std::runtime_error("normal owner selected protection");
@@ -904,11 +917,6 @@ int main(int argc,char** argv) {
     // and SDK teardown are outside the guarded owner lifetime.
     if(owners && owners->watch)owners->watch->stop();
     if(owners && owners->processes)owners->processes->quiesce();
-    if(owners) {
-        std::ofstream out(folder/(tag+".leaf-events.csv"));out<<"ns,event,owner,epoch,source,deadline,value,detail\n";
-        for(const auto& leaf:owners->leaf)if(leaf)for(const auto& e:leaf->input_events())out<<e.time_ns<<','<<e.kind<<','<<e.owner<<','<<e.epoch<<','<<e.source_ns<<','<<e.deadline_ns<<','<<e.reference_ns<<','<<e.code<<'\n';
-    }
-    if(owners && owners->watch)owners->watch->write((folder/(tag+".native")).string());
     if(owners && !remote && (pass || service_profile) && test!="ready-timeout" && (test=="normal" || test=="late" || test=="invalid" || test=="restart-live" || test=="central-rejoin")) {
         // Already protected/quiesced; retain the receive endpoint for the peer's
         // final evidence. This handshake never extends a live command deadline.
@@ -933,6 +941,12 @@ int main(int argc,char** argv) {
         if(!diagnostic_routes->finish()){pass=false;if(error.empty())error="native diagnostic delivery failed";}
     }
     closing=now();net.stop();
+    if(owners) {
+        std::ofstream out(folder/(tag+".leaf-events.csv"));out<<"ns,event,owner,epoch,source,deadline,value,detail\n";
+        for(const auto& leaf:owners->leaf)if(leaf)for(const auto& e:leaf->input_events())out<<e.time_ns<<','<<e.kind<<','<<e.owner<<','<<e.epoch<<','<<e.source_ns<<','<<e.deadline_ns<<','<<e.reference_ns<<','<<e.code<<'\n';
+    }
+    if(owners && owners->watch)owners->watch->write((folder/(tag+".native")).string());
+
     if(!net.trace_ok()){pass=false;if(error.empty())error="SDK timing trace incomplete";}
     signals.finish();if(signals.failed()){pass=false;if(error.empty())error="fixture signal IO failed";}
     std::ofstream summary(folder/(tag+".json"));

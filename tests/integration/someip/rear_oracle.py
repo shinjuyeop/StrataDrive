@@ -14,7 +14,7 @@ def expected_paused_overflow(case,role,target,summary,watch,injection):
             and injection<=watch.get('fault_ns',0)<=summary.get('rx_overflow_ns',0)
             and summary.get('authority_highwater')==8 and summary.get('authority_rejected',0)>0)
 
-def rear_oracle(folder,case,result):
+def rear_oracle(folder,case,result,carla=False):
     folder=Path(folder);out={'pass':True,'errors':[]}
     def require(ok,why):
         if not ok:out['pass']=False;out['errors'].append(why)
@@ -36,7 +36,20 @@ def rear_oracle(folder,case,result):
                 expected=expected_paused_overflow(case,role,result['fault_target'],s,watch,int((folder/'inject').read_text()))
                 if expected:out['expected_paused_consumer_overflow']={'role':role,'fault_ns':watch['fault_ns'],'overflow_ns':s['rx_overflow_ns'],'authority_rejected':s['authority_rejected']}
             require((not s.get('overflow') or expected) and s.get('rx_highwater',9)<=8 and s.get('authority_highwater',9)<=8,'unexpected overflow '+role)
-        physical=rows('physical.csv')
+        if carla:
+            plant=live['plant']
+            sensors=rows('carla-sensors.csv')
+            end=plant['end_received_ns']
+            require(case=='normal' and plant['model']=='HostCARLA' and plant['pass'] is True,'CARLA Plant closure')
+            require(plant['sensor_frames']==len(sensors) and plant['durable_frame']==plant['last_frame']==int(sensors[-1]['frame']),'final durable frame')
+            require(int((folder/'carla-plant-ended').read_text())==end and
+                    live['central']['normal_stop_complete']<end<=live['central']['protected_ns'],'terminal hold to agreed end')
+            require(all(int(b['frame'])==int(a['frame'])+1 for a,b in zip(sensors,sensors[1:])),'physical sensor frame gap')
+            physical=[dict(ns=s['received_ns'],torque=s['torque_nm'],pressure=s['pressure_pa'],bus=s['bus_v'])
+                      for s in sensors if s['torque_nm'] and s['pressure_pa'] and s['bus_v']]
+            out['durable_frame']=plant['durable_frame']
+        else:
+            physical=rows('physical.csv')
         injection=int((folder/'inject').read_text()) if (folder/'inject').exists() else 0
         before=[r for r in physical if not injection or int(r['ns'])<injection]
         require(len(physical)>10 and any(float(r['torque'])>1 and float(r['pressure'])<1 for r in before),'no actual normal Drive/brake model response before injection')
@@ -94,5 +107,5 @@ def rear_oracle(folder,case,result):
                 expiry=[e for e in events if e['event']=='command-expired' and int(e['ns'])>=injection]
                 require(bool(expiry) and all(int(e['ns'])>=int(e['deadline']) for e in expiry),'original command expiry not observed')
                 out['expired_commands']=expiry
-    except (OSError,KeyError,ValueError,TypeError) as e:require(False,'missing three-ECU evidence: '+str(e))
+    except (OSError,KeyError,ValueError,TypeError,IndexError) as e:require(False,'missing three-ECU evidence: '+str(e))
     return out

@@ -220,6 +220,8 @@ def inside(folder,binary,case):
             front=peers['front']
             pilot.wait_for(lambda:(folder/'central-1.ready').exists() or central.poll() is not None)
             if central.poll() is not None:raise RuntimeError('Central failed before ready')
+            if os.environ.get('STRATADRIVE_CARLA_PLANT'):
+                pilot.wait_for(lambda:(folder/'armed').exists() or central.poll() is not None,8)
             snapshot('central',central);snapshot('plant',plant)
             for peer_role,peer in peers.items():snapshot(peer_role,peer)
             if case not in ('normal','late'):
@@ -341,7 +343,7 @@ def inside(folder,binary,case):
                     for r,p in peers.items():(folder/('stop-'+r)).touch();p.wait(timeout=3)
                     (folder/'stop-central').touch()
         if case in ('normal','late','invalid','restart-live','central-rejoin'):
-            pilot.wait_for(lambda:(folder/('central-2.quiesced' if case=='central-rejoin' else 'central-1.quiesced')).exists() or central.poll() is not None,11 if os.environ.get('STRATADRIVE_ENERGY_CYCLE') else 8)
+            pilot.wait_for(lambda:(folder/('central-2.quiesced' if case=='central-rejoin' else 'central-1.quiesced')).exists() or central.poll() is not None,13 if os.environ.get('STRATADRIVE_CARLA_PLANT') else 11 if os.environ.get('STRATADRIVE_ENERGY_CYCLE') else 8)
             if central.poll() is None:
                 if split:
                     for r in peers:(folder/('stop-'+r)).touch()
@@ -515,7 +517,7 @@ def inside(folder,binary,case):
             result['pass']=result['pass'] and result['renewal']['pass']
         if three:
             from rear_oracle import rear_oracle
-            result['rear']=rear_oracle(folder,case,result)
+            result['rear']=rear_oracle(folder,case,result,carla=bool(os.environ.get('STRATADRIVE_CARLA_PLANT')))
             result['pass']=result['pass'] and result['rear']['pass']
         if os.environ.get('STRATADRIVE_SIMPLE_VEHICLE'):
             from vehicle_oracle import vehicle_oracle

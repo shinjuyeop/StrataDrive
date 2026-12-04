@@ -43,7 +43,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
     uint64_t received = 0, sent = 0, next = 0, frames = 0, last_frame = 0, last_sensor = 0;
     std::optional<simulation::OwnerSensors> latest;
     std::ofstream audit(folder / "carla-sensors.csv");
-    audit << "received_ns,frame,host_source,nx_source,host_dependency,nx_dependency,lower_bits,upper_bits\n";
+    audit << "received_ns,frame,host_source,nx_source,host_dependency,nx_dependency,lower_bits,upper_bits,torque_nm,pressure_pa,bus_v\n";
     auto record = [&](Kind kind) {
         Encoder e;
         auto h = scope;
@@ -61,6 +61,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
     watch.owner_info.capture();
     auto wake = origin;
     bool ended = false;
+    Time durable = 0, end_received = 0;
     while (!signals.exists(folder / "stop-plant") && !ended) {
         const auto cpu = watch.m4_cpu();
         auto job = watch.begin(wake);
@@ -82,6 +83,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
             if (!scope.session) {
                 demand(h.kind == Ping, "CARLA handshake");
                 scope = h;
+                signals.mark(folder / "carla-plant-connected");
             }
             demand(same_scope(scope, h), "CARLA scope changed");
             if (h.kind == Ping) {
@@ -116,12 +118,30 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 if (frame != last_frame) {
                     ++frames;
                     audit << t << ',' << frame << ',' << last_sensor << ',' << s.source_ns << ',' << dep << ','
-                          << (s.drive.hv ? s.drive.hv->input_time_ns : 0) << ',' << lo << ',' << hi << '\n';
+                          << (s.drive.hv ? s.drive.hv->input_time_ns : 0) << ',' << lo << ',' << hi << ',';
+                    if (s.torque) audit << s.torque->torque_nm;
+                    audit << ',';
+                    if (s.pressure) audit << s.pressure->pressure_pa;
+                    audit << ',';
+                    if (s.power && s.power->bus_voltage_v) audit << *s.power->bus_voltage_v;
+                    audit << '\n';
                 }
                 last_frame = frame;
                 latest = s;
             } else if (h.kind == End) {
+                Time frame, count;
+                d.integer(frame);
+                d.integer(durable);
+                d.integer(count);
                 d.finish();
+                demand(frame && frame == last_frame && durable == frame && count == frames,
+                       "Host final durable frame/count mismatch");
+                end_received = now();
+                auto ack = record(EndAck);
+                ack.integer(frame);
+                ack.integer(durable);
+                ack.integer(count);
+                stream.send_record(ack);
                 ended = true;
                 break;
             } else
@@ -204,12 +224,19 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
         wake = watch.next_wake(now());
         simulation::runtime_support::sleep_until(wake);
     }
+    if (ended) {
+        const auto until = now() + 4000000;
+        while (!stream.flushed() && now() < until) stream.flush();
+        demand(stream.flushed(), "terminal acknowledgement send deadline");
+        signals.mark(folder / "carla-plant-ended", end_received);
+    }
     watch.write((folder / "plant-1.native").string());
     wire.finish();
     audit.close();
     demand(bool(audit), "CARLA acquisition evidence");
     std::ofstream(folder / "plant.json") << "{\"model\":\"HostCARLA\",\"sensor_frames\":" << frames
-                                         << ",\"pass\":" << (frames && ended ? "true" : "false") << "}\n";
+                                         << ",\"end_received_ns\":" << end_received << ",\"last_frame\":" << last_frame
+                                         << ",\"durable_frame\":" << durable << ",\"pass\":" << (frames && ended ? "true" : "false") << "}\n";
     return frames && ended ? 0 : 1;
 }
 } // namespace stratadrive::m12
