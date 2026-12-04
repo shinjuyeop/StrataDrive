@@ -11,6 +11,8 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -m700 -- "$3"
 out=$(realpath "$3")
 sha256sum "$M12_REMOTE_PLANT" > "$out/plant.sha256"
+fault=${STRATADRIVE_WALL_FAULT:-}
+case "$fault" in ""|actuation|actual|link) ;; *) exit 2;; esac
 delay_us=${STRATADRIVE_PROOF_DELAY_US:-0}
 [[ $delay_us =~ ^(0|[1-9][0-9]{0,3})$ && $delay_us -le 1000 ]]
 remote=$nx/results/$label
@@ -55,5 +57,9 @@ rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclu
 python3 "$repo/deploy/m12_2r/audit_wall.py" "$out/trial" >"$out/journal-audit.json"
 python3 "$repo/deploy/m12_2r/audit_integrated.py" "$out" >"$out/integrated-audit.json"
 if [[ -n $relay ]]; then wait "$relay"; relay=; fi
-python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" >"$out/stability.json"
+if [[ -n $fault ]]; then
+    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json"
+else
+    python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" >"$out/stability.json"
+fi
 (( host_status == 0 && nx_status == 0 ))

@@ -82,7 +82,8 @@ struct Link {
     unsigned samples = 0;
     m7_native::SharedProof motion_state{};
     OutputsArray outputs;
-    Time outputs_at = 0;
+    Time outputs_at = 0, received_observed = 0;
+    bool discard_outputs = false;
     SourceHistory history;
     std::ofstream clock_log;
     // Bounded in-memory records; write the originals after leaving FIFO service.
@@ -155,13 +156,16 @@ struct Link {
                 motion(d, p);
                 transfer(d, o);
                 d.finish();
-                demand(p.observed >= motion_state.observed && p.service <= 255 && p.credit_mask <= 255 &&
+                demand(p.observed >= received_observed && p.service <= 255 && p.credit_mask <= 255 &&
                            p.release_mask <= 255 && p.normal <= 1,
                        "NX proof metadata");
-                motion_state = p;
-                outputs = o;
-                outputs_at = t;
+                received_observed = p.observed;
                 evidence.add(*b);
+                if (!discard_outputs) {
+                    motion_state = p;
+                    outputs = o;
+                    outputs_at = t;
+                }
             }
         }
     }
@@ -244,6 +248,13 @@ int main(int argc, char **argv) try {
     std::copy(run.begin(), run.end(), h.run.begin());
     pollfd incoming{fd, POLLIN, 0};
     Link link(fd, h, prefix);
+    const int plant_socket = fd;
+    const char *injection_env = std::getenv("STRATADRIVE_WALL_FAULT");
+    const std::string injection = injection_env ? injection_env : "";
+    demand(injection.empty() || injection=="actuation" || injection=="actual" || injection=="link",
+           "unknown private Plant fault");
+    Time injected_at=0, injected_frame=0, detected_at=0;
+    bool discard_actual=false;
     using namespace m7_native;
     const auto size = sizeof(RemoteWallBridge);
     fd = open(argv[1], O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
@@ -310,6 +321,7 @@ int main(int argc, char **argv) try {
         bool authorized_once = false, connected = true;
         Time protection_time = 0;
         auto disconnect = [&](const std::exception& failure) {
+            if (!detected_at) detected_at=now();
             connected = false;
             trip = true;
             std::cerr << "terminal link loss: " << failure.what() << '\n';
@@ -332,6 +344,7 @@ int main(int argc, char **argv) try {
                            __atomic_load_n(&b.server_trip, __ATOMIC_ACQUIRE) || !remote.valid(t);
             if (protect) {
                 if (!protection_time) protection_time = t;
+                if (!detected_at) detected_at=t;
                 wall_trip(&b.signal);
             }
             authorized_once |= live;
@@ -375,11 +388,18 @@ int main(int argc, char **argv) try {
                                            r.acquired_begin};
                 link.last_frame = r.frame;
                 ++frames;
+                if (!injection.empty() && !injected_at && applied.proof.normal && r.torque>10 && wheel->value>0.5) {
+                    injected_at=now();
+                    injected_frame=r.frame;
+                    if (injection=="actuation") link.discard_outputs=true;
+                    else if (injection=="actual") discard_actual=true;
+                    else demand(!shutdown(plant_socket, SHUT_RDWR),"disconnect private Plant stream");
+                }
             }
             if (plant.sensors() && wheel && plant.sensors()->source_ns > last_sensor) {
                 auto sensors = *plant.sensors();
                 sensors.drive.wheel_speed = wheel;
-                if (connected) try { link.actual(link.last_frame, sensors); } catch (const std::exception& e) { disconnect(e); }
+                if (connected && !discard_actual) try { link.actual(link.last_frame, sensors); } catch (const std::exception& e) { disconnect(e); }
                 last_sensor = sensors.source_ns;
             }
             energy(proof, plant.audit());
@@ -443,6 +463,12 @@ int main(int argc, char **argv) try {
     journal.finish();
     __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
     link.evidence.finish();
+    if (!injection.empty()) {
+        std::ofstream fault(prefix+"-injection.csv");
+        fault<<"fault,frame,injected_ns,detected_ns\n"<<injection<<','<<injected_frame<<','<<injected_at<<','<<detected_at<<'\n';
+        fault.close();
+        demand(bool(fault),"loss injection evidence");
+    }
     std::ofstream brake_log(prefix + "-brake.csv");
     brake_log << "source,selected,application,coils,coil_source,angle,pressure\n" << std::setprecision(17);
     for (const auto& sample : brake_samples)
