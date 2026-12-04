@@ -84,3 +84,28 @@ guard01에서 기계식 디스크에 WAL까지 둔 경우 Host writer가 정체�
 guard02와 guard03은 수정된 동일 바이너리로 각각 정상 4,279/4,277구간, 정차 535/540구간, 연속 대역 30.320/30.320초, 4,900/4,900 정산, 양단 0 종료 및 EndAck를 확인했다. guard03에서는 물리 종료·원본 회수 후 실행 중 수정된 shell 파일의 읽기 위치가 바뀌어 후처리가 중단됐다. 보존된 원본에 같은 세 독립 auditor를 다시 실행해 판정을 복원했다. guard02의 실제 선택 여유 min/p1/p5/p50은 1.800/1.904/1.927/3.471ms였다. 전 후보의 같은 값은 −8.713/−6.709/−5.887/−0.546ms다. 각 회차별 전체 분포와 원래 Actual·command age, tick, CPU·RSS·큐·온도·전력·기록량은 `build/m12-stable/guard0*-metrics.json`에 있다. guard와 component 원본은 `build/m12-stable/raw/<회차>`, SQLite는 `/home/alswoghd/stratadrive-38a70e7f/wal/<회차>`에 있다.
 
 격리된 fixture가 생성한 Central, Front, Rear 프로세스를 각각 실제 주행 중 종료했다. Host 검출/네 바퀴 토크 0/1MPa/실제 정지까지 걸린 시간의 보수적 상한(ms)은 Central 5.768/6.077/214.873/625.468, Front 5.716/6.371/215.442/616.070, Rear 4.668/7.933/207.933/618.567이다. 각 주입의 NX 시작·반환 시간과 clock 양끝을 사용했다. 3개 시험 각각 800개 물리·EV 구간과 마지막 100구간의 차체·네 바퀴 정차 유지를 독립 검사했다.
+
+## R4 주행 중 고장 14개 독립 회차
+
+실제 주행 중 각 고장마다 새 actor와 NX 세션을 시작했다. 아래 시간은 주입부터의 보수적 상한(ms)이다. 각 원본의 JSON에는 두 시계의 범위, 실제 선택·제동·정지 시각이 있다.
+
+| 원본 회차 | 검출 | 토크 0 | 1MPa | 정지 | 보호 구간 | 판정 |
+|---|---:|---:|---:|---:|---:|---|
+| fault-link | 0.046 | 8.636 | 208.634 | 619.331 | 614 | PASS |
+| fault-actuation | 15.233 | 15.748 | 218.750 | 629.311 | 613 | PASS |
+| fault-actual | 9.385 | 9.987 | 218.993 | 619.586 | 613 | PASS |
+| component-central-stop | 5.768 | 6.077 | 214.873 | 625.468 | 612 | PASS |
+| component-front-stop | 5.716 | 6.371 | 215.442 | 616.070 | 614 | PASS |
+| component-rear-stop | 4.668 | 7.933 | 207.933 | 618.567 | 615 | PASS |
+| component-steering-stop | 5.707 | 5.907 | 215.627 | 616.193 | 614 | PASS |
+| component-brake-stop | 5.604 | 14.483 | 214.512 | 625.079 | 614 | PASS |
+| component-drive-stop | 5.869 | 6.659 | 215.765 | 616.471 | 616 | PASS |
+| component-bms-stop | 5.174 | 5.990 | 215.950 | 616.534 | 615 | PASS |
+| component-power-stop | 5.681 | 6.285 | 206.296 | 616.891 | 614 | PASS |
+| component-service-withdraw | 11.266 | 15.487 | 215.485 | 626.287 | 613 | PASS |
+| component-socketcan-crc | 2.433 | 6.169 | 206.168 | 616.808 | 614 | PASS |
+| component-socketcan-bus-loss | 11.324 | 15.687 | 215.686 | 626.412 | 612 | PASS |
+
+SocketCAN 두 회차의 초기 clock-only 판정은 FAIL이었다. clock 범위가 실제 검출과 겹쳤다. CRC는 같은 epoch·token·원본 source의 송신→Leaf 수신→거부, bus loss는 격리된 vCAN down 완료를 확인했다. 직전 정상 mask와 Steering 서비스 bit가 떨어진 첫 NX 패킷을 Host 수신 원본과 바이트 단위로 대조했다. CRC 패킷 3310은 NX 거부 뒤 생성돼 Host 검출 666ns 전에 도착했다. bus loss 패킷 3345는 down 반환 뒤 생성돼 검출 952ns 전에 도착했다. 두 회차 모두 최초 주입 가능 시각부터의 최대 지연을 사용했다. 원래 판정과 재감사는 각 원본의 `fault-audit-clock-only.json`, `fault-audit-causal.json`이다.
+
+M12-2B의 기존 독립 보호 원본 host-safety-all/actual/control/central은 네 회차 모두 재감사에 통과했다. 결과는 `build/m12-stable/archive-2b-*.json`이다.

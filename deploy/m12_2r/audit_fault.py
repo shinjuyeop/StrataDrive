@@ -4,11 +4,35 @@ import csv
 import json
 from pathlib import Path
 
+from audit_integrated import proof_bytes, records
+
+
+def bus_detection(run, rejected_or_down, detected):
+    """Order the real bus event and Host selection using a shared original packet."""
+    binding=json.loads((run/"trial/result.json").read_text())["binding"]
+    previous=None
+    last=None
+    for key,arrival,raw in records(run/"trial/native-wire.bin",binding):
+        if key[0]!=4:continue
+        if arrival>detected:break
+        previous,last=last,(key,arrival,raw)
+    if not previous or not last:return None
+    observed,flags,_,_=proof_bytes(last[2])
+    previous_flags=proof_bytes(previous[2])[1]
+    # The steering service/credit bit falls immediately after a healthy packet.
+    if previous_flags[2:]!=(255,255,255) or flags[2]&4 or observed<rejected_or_down:return None
+    for key,_,raw in records(run/"nx/carla-wire.bin",binding):
+        if key==last[0] and raw==last[2]:
+            return dict(sequence=key[1],nx_action_completed_ns=rejected_or_down,nx_observed_ns=observed,
+                        host_packet_received_ns=last[1],host_detected_ns=detected)
+    return None
+
 
 def component_injection(run, rows):
     nx=run/"nx"
     fixture=json.loads((nx/"result.json").read_text())
     case=fixture["case"]
+    causal_after=None
     if case in ("central-stop","zone-stop","leaf-stop"):
         action=fixture["injected_leaf" if case=="leaf-stop" else "injected_crash"]
         begin,end=action["ns"],action["returned_ns"]
@@ -16,6 +40,8 @@ def component_injection(run, rows):
     elif case=="socketcan-bus-loss":
         name=case
         begin,end=fixture["bus_down_begin_ns"],fixture["bus_down_end_ns"]
+        if not fixture["socketcan_bus_loss"]["pass"]:raise ValueError("missing actual SocketCAN loss")
+        causal_after=end
     elif case=="socketcan-crc":
         with (nx/"front-1.transport.csv").open() as f:
             trace=list(csv.DictReader(f))
@@ -23,6 +49,13 @@ def component_injection(run, rows):
         begin=int(injected["ns"])
         end=next(int(r["ns"]) for r in trace if r["event"]=="socketcan-command-sent"
                  and (r["peer"],r["token"])==(injected["peer"],injected["token"]))
+        with (nx/"front-1-steering.transport.csv").open() as f:
+            leaf=[r for r in csv.DictReader(f) if (r["epoch"],r["token"],r["original_source"])==
+                  (injected["epoch"],injected["token"],injected["original_source"])]
+        received,=[int(r["ns"]) for r in leaf if r["event"]=="socketcan-command-received"]
+        rejected,=[int(r["ns"]) for r in leaf if r["event"]=="leaf-completed" and r["decision"]=="-1"]
+        if not end<=received<=rejected:raise ValueError("missing causal Leaf rejection")
+        causal_after=rejected
         name=case
     elif case=="service-withdraw":
         with (nx/"front-1.events.csv").open() as f:
@@ -40,7 +73,9 @@ def component_injection(run, rows):
     if earliest-int(motion["physics_acquisition_end_ns"])>20000000:raise ValueError("no recent physical receipt at injection")
     with (run/"trial/native-detection.csv").open() as f:
         event,=csv.DictReader(f)
-    return name,earliest,latest,int(event["detected_host_ns"]),motion
+    detected=int(event["detected_host_ns"])
+    chain=bus_detection(run,causal_after,detected) if causal_after is not None else None
+    return name,earliest,latest,detected,motion,chain
 
 
 def audit(run):
@@ -50,6 +85,7 @@ def audit(run):
     limits=json.loads((Path(__file__).resolve().parents[2]/"profiles/m6_sil_response_v1.json").read_text())
     with (trial/"trace.jsonl").open() as stream:
         rows=[json.loads(line)["receipt"] for line in stream]
+    chain=None
     if (trial/"native-injection.csv").exists():
         with (trial/"native-injection.csv").open() as f:
             rec,=csv.DictReader(f)
@@ -58,7 +94,7 @@ def audit(run):
         detected=int(rec["detected_ns"])
         motion=next(r for r in rows if int(r["frame"])==int(rec["frame"]))
     else:
-        name,injected,latest,detected,motion=component_injection(run,rows)
+        name,injected,latest,detected,motion,chain=component_injection(run,rows)
     local=[r for r in rows if "host_protection_selected_ns" in r["original_actual"]]
     if not local:raise ValueError("no Host protective physics")
     selected=int(local[0]["original_actual"]["host_protection_selected_ns"])
@@ -74,7 +110,8 @@ def audit(run):
     tail=local[-100:]
     checks=dict(moving=motion["original_actual"]["admitted_actual"]["normal"] and
                 motion["original_actual"]["admitted_actual"]["torque_nm"]>10 and motion["physics"]["body_forward_velocity_m_s"]>0.05,
-                detected=latest<=detected<=injected+limits["loss_detection_ns"],
+                detected=injected<=detected<=injected+limits["loss_detection_ns"] and
+                         (bool(chain) if name.startswith("socketcan-") else latest<=detected),
                 selected=0<=selected-detected<=limits["local_selection_ns"],
                 response=selected<=torque<=pressure<=selected+limits["selection_to_observed_complete_ns"],
                 latched=len(local)==int(rows[-1]["frame"])-int(local[0]["frame"])+1 and all(zero(r) for r in local),
@@ -84,7 +121,7 @@ def audit(run):
                 ev=joint["physics"]["journal"]=="PASS" and joint["physics"]["expired"]==0,
                 authority=joint["original_packet_comparison"]=="PASS" and joint["nx_normal_intervals"]>=50)
     return dict(passed=all(checks.values()),fault=name,checks=checks,physical_speed_mps=motion["physics"]["body_forward_velocity_m_s"],
-                injection_latest_host_ns=latest,
+                causal_bus_observation=chain,injection_latest_host_ns=latest,
                 injection_ns=injected,detection_ns=detected,authority_closed_and_protect_selected_ns=selected,
                 first_zero_wheel_torque_ns=torque,first_1mpa_at_zero_ns=pressure,first_stopped_ns=first_stop,
                 protected_physics=len(local),stationary_physics=sum(stopped(r) for r in local),
