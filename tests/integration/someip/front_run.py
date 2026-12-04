@@ -226,6 +226,8 @@ def inside(folder,binary,case):
             for peer_role,peer in peers.items():snapshot(peer_role,peer)
             if case not in ('normal','late'):
                 pilot.wait_for(lambda:normal_prerequisite(folder,central))
+                if os.environ.get('STRATADRIVE_CARLA_COMPONENT_FAULT'):
+                    pilot.wait_for(lambda:normal_prerequisite(folder,central) and (folder/'carla-in-motion').exists(),4)
                 if os.environ.get('STRATADRIVE_NATIVE_TIMING') and case in ('owner-pause','monitor-overrun'):
                     inject_at=int((folder/'central-1.ready').read_text())+1_200_000_000
                     while time.monotonic_ns()<inject_at:
@@ -252,11 +254,14 @@ def inside(folder,binary,case):
                             raise RuntimeError('Leaf process ownership changed before injection')
                         result['injected_leaf']={'name':leaf,'pid':pid,'parent':parent,'ns':time.monotonic_ns()}
                         signal.pidfd_send_signal(fd,signal.SIGKILL)
+                        result['injected_leaf']['returned_ns']=time.monotonic_ns()
                     finally:
                         os.close(fd)
                 if case=='socketcan-bus-loss':
                     interface=('sdleaf0' if target=='front' else 'sdleaf2') if split else 'sdleaf'
+                    result['bus_down_begin_ns']=time.monotonic_ns()
                     call(['ip','netns','exec',target,'ip','link','set',interface,'down'])
+                    result['bus_down_end_ns']=time.monotonic_ns()
                 if case=='restart-live':
                     victim=peers[target]
                     result['injected_crash']={'role':target,'generation':1,'pid':victim.pid,'ns':time.monotonic_ns()}
@@ -321,11 +326,21 @@ def inside(folder,binary,case):
                         result['service']=run_service(folder,central)
                 elif case=='central-stop':
                     result['injected_crash']={'role':'central','generation':1,'pid':central.pid,'ns':time.monotonic_ns()}
-                    central.kill();central.wait(timeout=2)
+                    central.kill()
+                    result['injected_crash']['returned_ns']=time.monotonic_ns()
+                    central.wait(timeout=2)
                     for r,p in peers.items():
                         pilot.wait_for(lambda r=r,p=p:(folder/(r+'-protected')).exists() or p.poll() is not None,3)
                         if not (folder/(r+'-protected')).exists():raise RuntimeError(r+' independent protection missing')
                     if three:pilot.wait_for(lambda:(folder/'physical-protected').exists(),1)
+                elif case=='zone-stop' and os.environ.get('STRATADRIVE_CARLA_COMPONENT_FAULT'):
+                    victim=peers[target]
+                    result['injected_crash']={'role':target,'generation':1,'pid':victim.pid,'ns':time.monotonic_ns()}
+                    victim.kill()
+                    result['injected_crash']['returned_ns']=time.monotonic_ns()
+                    victim.wait(timeout=2)
+                    pilot.wait_for(lambda:(folder/'physical-protected').exists() or plant.poll() is not None,2)
+                    (folder/'stop-central').touch()
                 elif case=='close-full':
                     pilot.wait_for(lambda:(folder/'queue-full').exists() or central.poll() is not None,3)
                     if not (folder/'queue-full').exists():raise RuntimeError('queue never full')

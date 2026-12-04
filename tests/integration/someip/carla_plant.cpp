@@ -64,7 +64,8 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
     simulation::NativeExecutionWatch::configure_thread(3, 19);
     watch.owner_info.capture();
     auto wake = origin;
-    bool ended = false;
+    bool ended = false, in_motion = false;
+    const bool fault_trial = std::getenv("STRATADRIVE_CARLA_COMPONENT_FAULT") != nullptr;
     Time durable = 0, end_received = 0;
     while (!signals.exists(folder / "stop-plant") && !ended) {
         const auto cpu = watch.m4_cpu();
@@ -120,6 +121,14 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 last_sensor = s.source_ns;
                 const auto dep = s.drive.hv ? s.drive.hv->input_time_ns : 0;
                 project_sensors(s, lower);
+                if (fault_trial && !in_motion && s.torque && s.torque->torque_nm>10 &&
+                    s.drive.wheel_speed && s.drive.wheel_speed->value>0.5) {
+                    in_motion=true;
+                    signals.mark(folder/"carla-in-motion");
+                }
+                if (fault_trial && in_motion && s.pressure && s.pressure->pressure_pa>=1000000 &&
+                    s.torque && std::abs(s.torque->torque_nm)<=1)
+                    signals.mark(folder/"physical-protected");
                 if (frame != last_frame) {
                     ++frames;
                     audit << t << ',' << frame << ',' << last_sensor << ',' << s.source_ns << ',' << dep << ','

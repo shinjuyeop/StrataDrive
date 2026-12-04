@@ -2,6 +2,8 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
+#include <cstring>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -10,6 +12,10 @@
 #include <utility>
 
 namespace stratadrive::runtime {
+inline bool carla_streaming_enabled() {
+    const auto* value=std::getenv("STRATADRIVE_CARLA_STREAM");
+    return value && std::strcmp(value,"1")==0;
+}
 // Bounded multi-producer evidence lane. Reservation order is the file order.
 // Producers never wait for slow formatting or a descheduled earlier producer.
 template<class Row, std::size_t Capacity=1024> class AsyncEvidence {

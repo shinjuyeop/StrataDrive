@@ -270,7 +270,9 @@ int main(int argc, char **argv) try {
     b.generation = h.generation;
     b.model_initial = model;
     std::memcpy(b.run, run.c_str(), 37);
-    WallJournal journal(prefix + "-ev.sqlite", b);
+    const auto wal_file=std::getenv("STRATADRIVE_M12_WAL_FILE");
+    WallJournal journal(wal_file?std::string(wal_file):prefix+"-ev.sqlite", b);
+    if(wal_file)demand(!symlink(wal_file,(prefix+"-ev.sqlite").c_str()),"link to durable trial WAL");
     link.calibrate();
     remote.lower = link.lower;
     remote.upper = link.upper;
@@ -315,7 +317,7 @@ int main(int argc, char **argv) try {
     ev_sources.reserve(4096);
     std::vector<WallBrakeSample> brake_samples;
     brake_samples.reserve(20000);
-    const bool streaming=std::getenv("STRATADRIVE_CARLA_STREAM")!=nullptr;
+    const bool streaming=runtime::carla_streaming_enabled();
     const auto horizon=streaming?(std::stoull(std::getenv("STRATADRIVE_NATIVE_DURATION_MS"))+10000)*1000000:19000000000ULL;
     std::unique_ptr<runtime::AsyncEvidence<std::array<Time,6>>> ev_stream;
     std::unique_ptr<runtime::AsyncEvidence<WallBrakeSample>> brake_stream;
@@ -481,6 +483,12 @@ int main(int argc, char **argv) try {
     journal.finish();
     __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
     link.evidence.finish();
+    if (detected_at) {
+        std::ofstream detection(prefix+"-detection.csv");
+        detection<<"detected_host_ns\n"<<detected_at<<'\n';
+        detection.close();
+        demand(bool(detection),"Host detection evidence");
+    }
     if (!injection.empty()) {
         std::ofstream fault(prefix+"-injection.csv");
         fault<<"fault,frame,injected_ns,detected_ns\n"<<injection<<','<<injected_frame<<','<<injected_at<<','<<detected_at<<'\n';

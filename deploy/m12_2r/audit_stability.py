@@ -15,7 +15,7 @@ def check_run(run, ticks, plateau_ms):
     report = load(trial / "result.json")
     audit = load(run / "integrated-audit.json")
     gateway = load(nx / "central-1.json")
-    plant = load(nx / "plant.json")
+    plant = load(nx / "plant.json") if (nx/"plant.json").is_file() else {}
     errors = []
 
     def check(condition, name):
@@ -32,7 +32,7 @@ def check_run(run, ticks, plateau_ms):
     check(gateway["normal_stop_complete"] > gateway["normal_stop_started"] > gateway["armed_ns"] > 0, "NormalStop")
     ack_file = trial / "native-end.csv"
     ack = list(csv.DictReader(ack_file.open())) if ack_file.exists() else []
-    check(len(ack) == 1 and int(ack[0]["frame"]) == int(ack[0]["durable"]) == plant["durable_frame"]
+    check(bool(plant) and len(ack) == 1 and int(ack[0]["frame"]) == int(ack[0]["durable"]) == plant["durable_frame"]
           == plant["last_frame"] == int(audit["last_frame"]) and int(ack[0]["count"]) == plant["sensor_frames"] == ticks
           and int(ack[0]["ack_ns"]) >= int(ack[0]["sent_ns"]) > 0, "matching final settlement and EndAck")
     band_start = longest = hold_count = 0

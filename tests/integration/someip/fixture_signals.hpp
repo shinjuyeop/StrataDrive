@@ -64,7 +64,7 @@ public:
             "armed","plant-ready","carla-plant-connected","carla-plant-ended","stop-plant","stop-central","stop-front","stop-rear",
             "inject","inject-model-delay","service-stop-ready","service-fault-inject",
             "service-freeze","service-collector-freeze","service-epoch-ready","service-epoch-request",
-            "rejoin-request","rejoined","central-2-rejoined","control-established",
+            "rejoin-request","rejoined","central-2-rejoined","control-established","carla-in-motion",
             "central-protected","front-protected","rear-protected","physical-protected",
             "diagnostics-settled","delay-drained","queue-full","full-pause-request","full-pause-ack",
             "central.service-frozen","front.service-frozen","rear.service-frozen",

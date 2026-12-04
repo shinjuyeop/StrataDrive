@@ -9,6 +9,7 @@ import re
 
 from release_margins import distribution
 from timing_contract import packet_limits, PERIOD
+from audit_integrated import records, proof_bytes
 
 
 def resources(path):
@@ -57,6 +58,17 @@ def measure(run):
                 actual_age.extend(high-c["actual_nx"] for c in commands)
                 command_age.extend(high-c["command_nx"] for c in commands)
     if len(current)>len(best):best=current
+    with (run/"nx/carla-sensors.csv").open() as sensors:
+        upper=int(next(csv.DictReader(sensors))["upper_bits"])
+        if upper>=1<<63:upper-=1<<64
+    binding=json.loads((run/"trial/result.json").read_text())["binding"]
+    candidate_margins=[]
+    for (kind,_),arrival,raw in records(run/"trial/native-wire.bin",binding):
+        if kind!=4:continue
+        _,flags,packets,_=proof_bytes(raw)
+        if flags[1]:
+            _,limits,*_=packet_limits(tuple(packets))
+            candidate_margins.append(min(limits.values())-1-arrival-upper-PERIOD-reserve)
     temp=defaultdict(list)
     with (run/"nx/tegrastats.log").open() as stats:
         for line in stats:
@@ -68,7 +80,13 @@ def measure(run):
     for name in ("central","front","rear"):
         node=json.loads((run/"nx"/(name+"-1.json")).read_text())
         queues[name]={k:node[k] for k in ("rx_highwater","authority_highwater","sdk_evidence_highwater","overflow")}
-    def bytes_in_tree(path):return sum(p.stat().st_size for p in path.rglob("*") if p.is_file() and not p.is_symlink())
+    root=run.resolve()
+    raw_bytes=sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
+    trial_wal=root/"trial/native-ev.sqlite"
+    if trial_wal.is_symlink():
+        wal=trial_wal.resolve(strict=True)
+        if root not in wal.parents:
+            raw_bytes+=sum(p.stat().st_size for p in wal.parent.glob(wal.name+"*") if p.is_file())
     events=json.loads((run/"trial/events.json").read_text())
     stamps=[e["wall_ns"] for e in events if "wall_ns" in e]
     return dict(physics=joint["physics"],bind_to_close_ratio=joint["physics"]["frames"]*PERIOD/(max(stamps)-min(stamps)),
@@ -76,11 +94,12 @@ def measure(run):
                 band_s=(best[-1][0]-best[0][0])/1e9 if best else 0,
                 band_mae_mps=mean(x[1] for x in best) if best else None,
                 band_max_error_mps=max((x[1] for x in best),default=None),
+                received_candidate_span=distribution(candidate_margins),
                 selected_stage_lower_bound=distribution(margins),actual_age_upper=distribution(actual_age),
                 command_age_upper=distribution(command_age),queues=queues,
                 host=resources(run/"resources.csv"),nx=resources(run/"nx/resources.csv"),
                 nx_thermal={k:dict(mean=mean(v),max=max(v)) for k,v in temp.items()},
-                raw_bytes=bytes_in_tree(run.resolve()))
+                raw_bytes=raw_bytes)
 
 
 if __name__=="__main__":

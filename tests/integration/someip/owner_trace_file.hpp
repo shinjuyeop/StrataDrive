@@ -18,7 +18,7 @@ struct Trace final : transport::TransportTrace {
     }
     Trace(const std::filesystem::path &path, std::size_t capacity) : out(path) {
         out<<"event,ns,peer,epoch,token,sent,deadline,operation,decision,source,original_source,inner_deadline,payload_source\n";
-        if(std::getenv("STRATADRIVE_CARLA_STREAM"))
+        if(runtime::carla_streaming_enabled())
             stream=std::make_unique<runtime::AsyncEvidence<transport::TransportTraceRow,2048>>([this](const auto& r){format(r);});
         else rows.reserve(capacity);
     }

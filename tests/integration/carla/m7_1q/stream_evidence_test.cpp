@@ -40,6 +40,8 @@ TEST(StreamEvidence, WatchdogRejectsMissingSlotAfterRingWrapAndExportsOriginalTi
     constexpr std::uint64_t origin=1000000000;
     constexpr std::size_t count=520, missing=511;
     RollingJobs jobs(std::string(folder.path)+"/watch",origin,origin+count*native_period,3);
+    EXPECT_EQ(jobs.next_wake(origin+1900000,origin+2000000),origin);
+    EXPECT_EQ(jobs.next_wake(origin+2000000,origin+2200000),origin+2200000);
     std::vector<std::uint64_t> misses;
     for (std::size_t n=0;n<count;++n) {
         const auto release=origin+n*native_period;

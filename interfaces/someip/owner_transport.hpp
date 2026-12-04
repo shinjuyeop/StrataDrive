@@ -67,11 +67,17 @@ public:
     std::uint64_t stop_return_ns=0,join_return_ns=0;
     Transport(bool front,const std::string& trace):Transport(front?Ecu::Front:Ecu::Central,false,trace) {}
     explicit Transport(Ecu ecu,bool three,const std::string& trace,std::size_t trace_capacity=131072,
-                       std::uint64_t domain=kDomain,std::function<std::uint64_t()> source_clock=now):ecu_(ecu),three_(three),app_(vsomeip::runtime::get()->create_application(ecu==Ecu::Central?"central":ecu==Ecu::Front?"front":"rear")),trace_(trace),timing_(std::getenv("STRATADRIVE_CARLA_STREAM")?0:trace_capacity),domain_(domain),source_clock_(std::move(source_clock)) {
+                       std::uint64_t domain=kDomain,std::function<std::uint64_t()> source_clock=now):ecu_(ecu),three_(three),app_(vsomeip::runtime::get()->create_application(ecu==Ecu::Central?"central":ecu==Ecu::Front?"front":"rear")),trace_(trace),timing_(runtime::carla_streaming_enabled()?0:trace_capacity),domain_(domain),source_clock_(std::move(source_clock)) {
         trace_<<"ns,event,lane,method,bytes,crc,cpu_ns,owner_epoch,owner_token,owner_sender,owner_receiver\n";
-        if(std::getenv("STRATADRIVE_CARLA_STREAM"))timing_file_=std::make_unique<runtime::AsyncEvidence<TimingRow,4096>>([this](const TimingRow& r){format_timing(r);});
+        if(runtime::carla_streaming_enabled())timing_file_=std::make_unique<runtime::AsyncEvidence<TimingRow,4096>>([this](const TimingRow& r){format_timing(r);});
     }
     unsigned channels() const {return ecu_==Ecu::Central && three_?4:2;}
+#ifdef STRATADRIVE_SOMEIP_TEST_HOOKS
+    void withdraw_front_data_service() {
+        check(ecu_==Ecu::Front && three_,"withdrawal requires fixture Front");
+        app_->stop_offer_service(local(0),1,1,0);
+    }
+#endif
     unsigned ready_mask() const {return (1U<<channels())-1;}
     void outbound_full(unsigned lane,unsigned method) {
         if(!tx_overflow_ns.load()){tx_overflow_lane=lane;tx_overflow_method=method;tx_overflow_ns=now();}

@@ -122,7 +122,8 @@ public:
                 }
                 if(owner_jobs_) {
                     const auto detected=runtime_support::now_ns(),deadline=owner_jobs_->miss(detected);
-                    if(deadline){auto& s=channel_.get();if(!s.fault_ns.load()){s.fault_deadline=deadline;s.fault_ns=detected;}
+                    if(deadline || !owner_jobs_->spool.ok() || !monitor_jobs_->spool.ok()){
+                        auto& s=channel_.get();if(!s.fault_ns.load()){s.fault_deadline=deadline;s.fault_ns=detected;}
                         s.fault_epoch=s.epoch.load();protect_(s.fault_epoch.load());}
                 }
                 const auto end=runtime_support::now_ns();
@@ -143,7 +144,10 @@ public:
         if(actual.policy!=(priority?SCHED_FIFO:SCHED_OTHER) || actual.priority!=priority || actual.allowed_cpus!=std::vector<int>{cpu})throw std::runtime_error("native setup readback mismatch");
     }
     static std::uint64_t m4_cpu(){timespec t{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t);return std::uint64_t(t.tv_sec)*1000000000+t.tv_nsec;}
-    std::uint64_t next_wake(std::uint64_t now)const{return M4ReleaseGrid{origin_,200000}.after(now);}
+    std::uint64_t next_wake(std::uint64_t now)const {
+        const auto poll=M4ReleaseGrid{origin_,200000}.after(now);
+        return owner_jobs_?owner_jobs_->next_wake(now,poll):poll;
+    }
     void epoch(std::uint32_t value){channel_.get().epoch=value;}
     bool faulted(){return channel_.get().fault_ns.load()!=0;}
     std::optional<std::size_t> begin(std::uint64_t requested){return watch_?watch_->begin_requested(owner_,runtime_support::now_ns(),true,requested):owner_jobs_->begin(runtime_support::now_ns(),requested);}

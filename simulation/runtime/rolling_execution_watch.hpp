@@ -1,5 +1,6 @@
 #pragma once
 #include "m4_execution_watch.hpp"
+#include "../../interfaces/common/async_evidence.hpp"
 #include "../../tools/carla/m7_nodrive/ordered_spool.hpp"
 #include <atomic>
 #include <cstring>
@@ -12,7 +13,7 @@ namespace stratadrive::simulation {
 // Slot numbers and original wake targets never wrap. Only completed timestamps
 // wrap in memory. A timestamp outside the requested slot cannot satisfy it.
 inline constexpr std::uint64_t native_period=2000000, native_deadline=4000000;
-inline bool streaming_watch(){return std::getenv("STRATADRIVE_CARLA_STREAM")!=nullptr;}
+inline bool streaming_watch(){return runtime::carla_streaming_enabled();}
 struct RollingJobs {
     evidence::OrderedSpool spool;
     std::array<std::atomic<std::uint64_t>,256> finished{};
@@ -24,6 +25,14 @@ struct RollingJobs {
         spool(path,0644),origin(enable),stop(until),role(owner) {
         for(auto& t:finished)t=0;
         if(!spool.ok())throw std::runtime_error("open rolling watchdog evidence");
+    }
+    std::uint64_t next_wake(std::uint64_t now,std::uint64_t poll) const {
+        const auto due=origin+next*native_period;
+        // This absolute release was scheduled at INIT. If a preceding IO
+        // turn finishes within its window, run a separate body immediately.
+        // Once that window is gone, leave the absent slot for the monitor.
+        if(due<stop && now<due+native_period)return std::min(due,poll);
+        return poll;
     }
     std::optional<std::size_t> begin(std::uint64_t now,std::uint64_t requested) {
         if(!requested || requested>now)throw std::invalid_argument("invalid native wake target");
@@ -39,8 +48,7 @@ struct RollingJobs {
         if(!slot)return;
         current.end_ns=now;current.cpu_ns=cpu;
         finished[*slot%finished.size()].store(now,std::memory_order_release);
-        if(!spool.append(&current,sizeof current))throw std::runtime_error("rolling watchdog evidence full");
-        ++written;
+        if(spool.append(&current,sizeof current))++written;
     }
     std::uint64_t miss(std::uint64_t now) {
         for(;;) {

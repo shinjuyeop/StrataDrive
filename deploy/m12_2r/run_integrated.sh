@@ -14,9 +14,24 @@ fast=${STRATADRIVE_CARLA_ACTUATOR_2MS:-0}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -m700 -- "$3"
 out=$(realpath "$3")
+unset STRATADRIVE_M12_WAL_FILE
+if [[ -n ${STRATADRIVE_M12_WAL_ROOT:-} ]]; then
+    wal_dir=$(realpath -e -- "$STRATADRIVE_M12_WAL_ROOT")/$label
+    mkdir -m700 -- "$wal_dir"
+    export STRATADRIVE_M12_WAL_FILE=$wal_dir/native-ev.sqlite
+fi
 sha256sum "$M12_REMOTE_PLANT" > "$out/plant.sha256"
 fault=${STRATADRIVE_WALL_FAULT:-}
 case "$fault" in ""|actuation|actual|link) ;; *) exit 2;; esac
+component=${STRATADRIVE_CARLA_COMPONENT_FAULT:-}
+case "$component" in ""|central-stop|front-stop|rear-stop|steering-stop|brake-stop|drive-stop|bms-stop|power-stop|service-withdraw|socketcan-crc|socketcan-bus-loss) ;; *) exit 2;; esac
+[[ -z $component || ( -z $fault && $ticks = 800 ) ]]
+nxcase=normal
+case "$component" in
+    front-stop|rear-stop) nxcase=zone-stop ;;
+    steering-stop|brake-stop|drive-stop|bms-stop|power-stop) nxcase=leaf-stop ;;
+    ?*) nxcase=$component ;;
+esac
 delay_us=${STRATADRIVE_PROOF_DELAY_US:-0}
 [[ $delay_us =~ ^(0|[1-9][0-9]{0,3})$ && $delay_us -le 1000 ]]
 stream=${STRATADRIVE_CARLA_STREAM:-0}
@@ -55,7 +70,7 @@ python3 "$repo/tests/integration/carla/m7_1o_run.py" --engine "$CARLA_ENGINE" --
     --native-actual "$M12_REMOTE_PLANT" --wall-nullrhi --wall-inline-render --ticks "$ticks" >"$out/carla.log" 2>&1 &
 carla=$!
 while [[ ! -f $out/trial/plant-request ]]; do kill -0 "$carla" || { wait "$carla"; exit 1; };sleep .1;done
-ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash src/deploy/m12_2r/run_ecus.sh build ../m12-2-60eeddcc/deps/install/lib results/$label normal" >"$out/nx.log" 2>&1 &
+ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash src/deploy/m12_2r/run_ecus.sh build ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
 ecus=$!
 for _ in {1..80}; do
     if ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.ready && test -f $remote/front-1.ready && test -f $remote/rear-1.ready"; then
@@ -72,8 +87,10 @@ rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclu
 python3 "$repo/deploy/m12_2r/audit_wall.py" "$out/trial" >"$out/journal-audit.json"
 python3 "$repo/deploy/m12_2r/audit_integrated.py" "$out" >"$out/integrated-audit.json"
 if [[ -n $relay ]]; then wait "$relay"; relay=; fi
-if [[ -n $fault ]]; then
+if [[ -n $fault || -n $component ]]; then
     python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json"
+    (( host_status == 0 ))
+    exit
 else
     python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" --ticks "$ticks" --plateau-ms "$plateau" >"$out/stability.json"
 fi

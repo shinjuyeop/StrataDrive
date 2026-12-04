@@ -103,7 +103,7 @@ class WireLog {
   public:
     explicit WireLog(const std::string &path) : file_(path, std::ios::binary) {
         demand(bool(file_), "open Plant evidence");
-        if(std::getenv("STRATADRIVE_CARLA_STREAM"))stream_=std::make_unique<runtime::AsyncEvidence<Row,512>>([this](const Row& row){write(row);});
+        if(runtime::carla_streaming_enabled())stream_=std::make_unique<runtime::AsyncEvidence<Row,512>>([this](const Row& row){write(row);});
         else rows_.reserve(50000);
     }
     void add(const Bytes &bytes) {

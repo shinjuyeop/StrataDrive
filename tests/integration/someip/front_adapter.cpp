@@ -198,7 +198,7 @@ struct Owners final:session::CoordinatorPort {
         }
     }
     explicit Owners(someip::test::FixtureSignals& files,Ecu e,Transport& n,const fs::path& d,const std::string& label,someip::test::NativeDiagnosticRoutes* diagnostic=nullptr):signals(files),ecu(e),remote(e!=Ecu::Central),three(three_enabled()),zi(e==Ecu::Rear?1:0),folder(d),tag(label),net(n),io((d/"sil-io"/"plant.bin").string()),trace(d/(tag+".transport.csv"),energy_enabled() || std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536),diagnostic_routes(diagnostic) {
-        if(std::getenv("STRATADRIVE_CARLA_STREAM")){
+        if(runtime::carla_streaming_enabled()){
             event_file.open(folder/(tag+".events.csv"));event_file<<"ns,event,epoch,role,value,deadline\n";
             event_stream=std::make_unique<runtime::AsyncEvidence<Event>>([this](const Event& e){format_event(event_file,e);});
         } else event_rows.reserve(std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536);if(energy_enabled() && !remote)energy_feedback.reserve(2000);
@@ -744,6 +744,11 @@ int main(int argc,char** argv) {
                     if(test=="owner-pause")simulation::runtime_support::sleep_until(t+200*kMs);else owners->monitor_delay=6*kMs;
                 }
                 const bool fault_phase=signals.exists(folder/"inject");
+                if(fault_phase && !injected && test=="service-withdraw" && role=="front" && owners->proof) {
+                    owners->event("service-withdraw-begin",0);
+                    net.withdraw_front_data_service();
+                    owners->event("service-withdraw-return",0);
+                }
                 if(t>=probe_due){net.probe_peer();probe_due=t+50*kMs;}
                 if(fault_phase && !injected){owners->event("injection",remote?0:7);injected=true;injected_ns=t;paused_until=(remote && test=="delay")?0:t+30*kMs;}
                 if(remote && fault_phase && test=="delay" && !paused_until && net.queued(0)>0){paused_until=t+30*kMs;owners->event("consumer-paused",0,net.queued(0),paused_until);}
