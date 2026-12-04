@@ -10,7 +10,7 @@ def load(path):
     return json.loads(path.read_text())
 
 
-def check_run(run, ticks, plateau_ms):
+def check_run(run, ticks, plateau_ms,target_mps=.5):
     nx, trial = run / "nx", run / "trial"
     report = load(trial / "result.json")
     audit = load(run / "integrated-audit.json")
@@ -23,6 +23,13 @@ def check_run(run, ticks, plateau_ms):
             errors.append(name)
 
     check(load(run / "exits.json") == {"carla": 0, "nx": 0}, "CARLA/NX exit")
+    server=load(run/"server-trial.json")
+    close=report.get("engine_close") or {}
+    check(close.get("ok") is True and close.get("reason")=="game_thread_exit_requested" and
+          close.get("latched_reason")=="closed" and int(close.get("wall_frames",0))==ticks and
+          server.get("probe_exit")==0 and server.get("server_exit")==0 and
+          server.get("stop_requested")=="closed-session game thread exit" and
+          not server.get("forced_stop"),"clean engine process exit")
     check(load(nx / "result.json")["pass"], "NX fixture")
     check(report.get("native_exit") == 0 and not report.get("native_forced_stop"), "Host Plant exit")
     check(report["completed_physics"] == audit["physics"]["frames"] == ticks, "full physical horizon")
@@ -46,7 +53,7 @@ def check_run(run, ticks, plateau_ms):
                 check(phase != "hold", "normal drive after handoff")
                 phase = "drive"
                 speed = r["physics"]["body_forward_velocity_m_s"]
-                if 0.45 <= speed <= 0.55:
+                if abs(speed-target_mps)<=.05:
                     band_start = band_start or t
                     longest = max(longest, t - band_start)
                 else:
@@ -100,7 +107,8 @@ if __name__ == "__main__":
     p.add_argument("run", type=Path)
     p.add_argument("--ticks", type=int, default=800)
     p.add_argument("--plateau-ms", type=int, default=500)
+    p.add_argument("--target-mps",type=float,choices=(.5,1.,2.),default=.5)
     a = p.parse_args()
-    result = check_run(a.run, a.ticks, a.plateau_ms)
+    result = check_run(a.run, a.ticks, a.plateau_ms,a.target_mps)
     print(json.dumps(result, indent=2))
     raise SystemExit(0 if result["passed"] else 1)

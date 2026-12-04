@@ -66,7 +66,11 @@ bool AsyncLeafOwner::initialize(const session::Plan& plan) noexcept {
         accepted_command_.reset(); expiry_observation_.reset(); command_success_.reset();
         protection_selected_.reset(); native_input_omitted_=false;
         next_body_=enable_+(leaf_==transport::Leaf::Bms?20000000ULL:10000000ULL);
-        if(power_release_phase_) {
+        // The remote bridge slews its grid to the accepted application enable
+        // plus 0.5 ms. Schedule Power at the midpoint before the next frame.
+        if(leaf_==transport::Leaf::Power && config_.power_between_remote_releases)
+            next_body_+=5500000;
+        else if(power_release_phase_) {
             constexpr std::uint64_t period=10000000;
             next_body_+=(*power_release_phase_+period-next_body_%period)%period;
         }
@@ -301,10 +305,14 @@ void AsyncLeafOwner::service_impl() {
     const bool event_mode = config_.service_new_motion_command && motion;
     const auto wheel_source = leaf_ == transport::Leaf::Drive && s && s->drive.wheel_speed
         ? s->drive.wheel_speed->identity.source_time_ns : 0;
-    const bool new_input = event_mode && started_ && command_source_ns_ &&
-        (command_source_ns_ != serviced_command_source_ || wheel_source > serviced_wheel_source_) &&
-        s && s->source_ns >= command_source_ns_ && s->source_ns > serviced_sensor_source_ &&
-        gate_.allows(epoch_) && now < command_expiry_ns_ && !faulted();
+    // Precharge still needs a current, genuinely acquired wheel Actual. Before
+    // the first command the controller remains in its non-driving startup state.
+    const bool current_command=command_source_ns_ && now<command_expiry_ns_;
+    const bool command_changed=current_command && command_source_ns_!=serviced_command_source_;
+    const bool wheel_changed=wheel_source>serviced_wheel_source_ && (!command_source_ns_ || current_command);
+    const bool new_input=event_mode && started_ && (command_changed || wheel_changed) &&
+        s && s->source_ns>=command_source_ns_ && s->source_ns>serviced_sensor_source_ &&
+        gate_.allows(epoch_) && !faulted();
     if(now < next_body_ && !new_input)return;
     if(event_mode && started_ && now-last_body_ < 1000000)return;
     if(now >= next_body_) {

@@ -114,6 +114,8 @@ struct State {
   stratadrive::m7_native::SharedReader<stratadrive::m7_native::SharedProof> ProofReader;
   stratadrive::m7_native::SharedWriter<stratadrive::m7_native::SharedReceipt> ReceiptWriter;
   stratadrive::m7_native::SharedProof AppliedProof;
+  stratadrive::m7_native::RouteWallBridge* RouteBridge = nullptr;
+  stratadrive::m7_native::SharedWriter<stratadrive::m7_native::PhysicalRoutePose> PoseWriter;
   stratadrive::m7_native::RemoteWallBridge* RemoteBridge = nullptr;
   stratadrive::m7_native::WallRuntimeBridge* RuntimeBridge = nullptr;
   stratadrive::m7_native::SharedWriter<stratadrive::m7_native::WallApplied> AppliedWriter;
@@ -145,7 +147,7 @@ struct State {
   stratadrive::m7_native::OwnerPath ActivePath;
   stratadrive::m7_native::OwnerStamp PumpExit;
   std::unique_ptr<stratadrive::m7_native::OwnerPath[]> Paths;
-  void CloseSignal() {if(Signal){munmap(const_cast<stratadrive::m7_native::WallSignal*>(Signal),RemoteBridge?sizeof(*RemoteBridge):RuntimeBridge?sizeof(*RuntimeBridge):Bridge?sizeof(*Bridge):sizeof(*Signal));Signal=nullptr;Bridge=nullptr;RuntimeBridge=nullptr;RemoteBridge=nullptr;}}
+  void CloseSignal() {if(Signal){munmap(const_cast<stratadrive::m7_native::WallSignal*>(Signal),RouteBridge?sizeof(*RouteBridge):RemoteBridge?sizeof(*RemoteBridge):RuntimeBridge?sizeof(*RuntimeBridge):Bridge?sizeof(*Bridge):sizeof(*Signal));Signal=nullptr;Bridge=nullptr;RuntimeBridge=nullptr;RemoteBridge=nullptr;RouteBridge=nullptr;}}
   ~State() {CloseSignal();}
   FM7WheelEffort Effort, LastEffort;
   bool ProtectionEffort = false, LastProtection = false, KeptSteerSleep = false;
@@ -498,6 +500,22 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
   FString Presented;
   if (Key.Len() < 32 || !Text(J, TEXT("owner_key"), Presented) || Presented != Key)
     return Encode(Response(false, TEXT("owner")));
+  if (Op == TEXT("wall_closed_exit")) {
+    uint64 Session;FString Run;
+    if(FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_ENGINE_CLOSE"))!=TEXT("1") ||
+       !S.Wall || !S.IndependentGrid || !S.Session || !S.WallLimit || S.WallFrames!=S.WallLimit ||
+       S.AwaitSettlement || S.Locked || S.Signal || S.Actor.IsValid() || !S.Latched ||
+       !Number(J,TEXT("session"),Session) || Session!=S.Session || !Text(J,TEXT("run"),Run) || Run!=S.Run)
+      return Encode(Response(false,TEXT("remote_wall_close_incomplete")));
+    // All evidence has been exported and the actor destroyed. The dedicated
+    // editor process performs its final GC on the game thread before exiting.
+    auto* Parallel=IConsoleManager::Get().FindConsoleVariable(TEXT("gc.AllowParallelGC"));
+    if(!Parallel)return Encode(Response(false,TEXT("shutdown_gc_unavailable")));
+    Parallel->Set(0,ECVF_SetByCode);
+    if(Parallel->GetInt()!=0)return Encode(Response(false,TEXT("shutdown_gc_policy")));
+    RequestEngineExit(TEXT("Completed owned CARLA wall session"));
+    return Encode(Response(true,TEXT("game_thread_exit_requested")));
+  }
   if (Op == TEXT("bind")) {
     uint64 Id, Application = 0;
     if (NativeFlag && (!Number(J, TEXT("application"), Application) || !Application || Application > MAX_uint32))
@@ -634,7 +652,8 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     struct stat Info{};
     if(Fd<0)return Encode(Response(false,TEXT("wall_signal_open")));
     const bool Remote=S.IndependentGrid && FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_CARLA_PLANT"))==TEXT("1");
-    const size_t MapSize=Remote?sizeof(stratadrive::m7_native::RemoteWallBridge):S.IndependentGrid?sizeof(stratadrive::m7_native::WallRuntimeBridge):sizeof(stratadrive::m7_native::WallBridge);
+    const bool Route=Remote && !FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_ROUTE")).IsEmpty();
+    const size_t MapSize=Route?sizeof(stratadrive::m7_native::RouteWallBridge):Remote?sizeof(stratadrive::m7_native::RemoteWallBridge):S.IndependentGrid?sizeof(stratadrive::m7_native::WallRuntimeBridge):sizeof(stratadrive::m7_native::WallBridge);
     if(fstat(Fd,&Info) || !S_ISREG(Info.st_mode) || Info.st_uid!=getuid() || Info.st_size!=static_cast<off_t>(MapSize)) {
       close(Fd);return Encode(Response(false,TEXT("wall_signal_file")));
     }
@@ -643,6 +662,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     S.Bridge=static_cast<stratadrive::m7_native::WallBridge*>(M);S.Signal=&S.Bridge->signal;
     if(S.IndependentGrid) {
       S.RuntimeBridge=static_cast<stratadrive::m7_native::WallRuntimeBridge*>(M);
+      if(Route){S.RouteBridge=static_cast<stratadrive::m7_native::RouteWallBridge*>(M);S.PoseWriter={};}
       if(Remote)S.RemoteBridge=static_cast<stratadrive::m7_native::RemoteWallBridge*>(M);
       if((Remote && !S.RemoteBridge->valid(WallNow())) || S.RuntimeBridge->version!=2 || S.RuntimeBridge->bytes!=sizeof(*S.RuntimeBridge)){S.CloseSignal();return Encode(Response(false,TEXT("runtime_proof_abi")));}
       S.AppliedWriter={};S.BrakeReader={};
@@ -1356,6 +1376,18 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
   const bool BeginOk = clock_gettime(CLOCK_MONOTONIC, &SampleBegin) == 0;
   if(S.ProfilePath)S.ActivePath.acquisition(PathPhase::AcquiredBegin,uint64(SampleBegin.tv_sec)*1000000000+uint64(SampleBegin.tv_nsec));
   R->SetObjectField(TEXT("physics"), Physics());
+  stratadrive::m7_native::PhysicalRoutePose RoutePose;
+  if(S.RouteBridge) {
+    const auto Transform=S.Actor->GetActorTransform();
+    const auto Rear=Transform.TransformPosition(FVector(-138.86322021484376f,.0000076293945f,35.95409393310547f));
+    RoutePose.frame=Frame;
+    RoutePose.source_ns=uint64(SampleBegin.tv_sec)*1000000000+uint64(SampleBegin.tv_nsec);
+    RoutePose.x_m=Rear.X*.01;RoutePose.y_m=-Rear.Y*.01;
+    RoutePose.yaw_rad=-FMath::DegreesToRadians(Transform.Rotator().Yaw);
+    R->SetNumberField(TEXT("rear_axle_x_m"),RoutePose.x_m);
+    R->SetNumberField(TEXT("rear_axle_y_m"),RoutePose.y_m);
+    R->SetNumberField(TEXT("rear_axle_yaw_rad"),RoutePose.yaw_rad);
+  }
   const bool EndOk = clock_gettime(CLOCK_MONOTONIC, &SampleEnd) == 0;
   if(S.ProfilePath)S.ActivePath.acquisition(PathPhase::AcquiredEnd,uint64(SampleEnd.tv_sec)*1000000000+uint64(SampleEnd.tv_nsec));
   if (!BeginOk || !EndOk) { Latch(TEXT("acquisition_clock")); return; }
@@ -1449,6 +1481,7 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
       Applied.angle=Admitted->GetNumberField(TEXT("angle_rad"));Applied.pressure=Admitted->GetNumberField(TEXT("pressure_pa"));
       S.AppliedWriter.publish(S.RuntimeBridge->applied,Applied);
     }
+    if(S.RouteBridge)S.PoseWriter.publish(S.RouteBridge->pose,RoutePose);
     S.ReceiptWriter.publish(S.Bridge->receipt,Completed);
     if(S.ProfilePath)S.ActivePath.mark(PathPhase::PublishEnd);
   }

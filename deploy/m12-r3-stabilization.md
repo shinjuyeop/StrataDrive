@@ -6,7 +6,7 @@
 
 정상 정차 이후 Central은 정차 lease와 HV 차단을 유지한다. Zone과 Leaf는 새로운 구동을 발행하지 않고 실제 정차 선택과 상태를 계속 서비스한다. 마지막 물리 receipt와 EV 정산이 WAL에 기록된 뒤 Host는 frame·durable frame·count를 담은 End를 보낸다. NX는 자체 수신 frame과 개수를 대조한 뒤 EndAck를 반환한다. Supervisor는 그 이후에만 운용 종료를 요청한다. 수신자는 정상 권한을 닫은 뒤 bounded 큐를 계속 소비하며, transport join 후 evidence를 마감한다. watchdog은 첫 물리 release 이전부터 마지막 물리 acquisition까지 독립적으로 검사한다.
 
-| 회차 | 정상 구동 구간 | 정상 정차 유지 | Host 독립 보호 | 물리·solver·EV | Host CARLA / NX |
+| 회차 | 정상 구동 구간 | 정상 정차 유지 | Host 독립 보호 | 물리·solver·EV | Host launcher / NX fixture |
 |---|---:|---:|---:|---:|---|
 | r3j | 478 | 62 | 174 | 800 | 0 / 1 |
 | r3k | 478 | 60 | 178 | 800 | 1 / 1 |
@@ -71,17 +71,17 @@ python3 deploy/m12_2r/release_margins.py build/m12-stable/stable04 "$NEW_TIMING_
 - spool-smoke-drive에서 UE 순차 기록과 800구간 재생을 확인했다.
 - plateau01은 456개 정상 구간 후 실패했다. SDK evidence producer가 선점된 뒤 오래된 reservation cursor에서 최신 read cursor를 빼면서 허위 포화를 보고했다. 실제 transport overflow 시각은 0이었다. cursor를 다시 읽고 원래 용량과 실제 포화 판정을 유지했다.
 - plateau02는 정상 구동 1,528구간, 최고 0.588m/s였다. 3,800개 구간 모두 물리/EV가 일치했지만 30초 정속에 실패했다. frame 2041의 proof 27084에 이어 proof 27104가 Host에 도착했을 때 원래 command·grant의 여유가 46.607µs뿐이었다. Front 명령 생성 이후 Rear 거래 발송까지 5.60ms가 걸렸고, 그 동안 실제 SDK 송수신과 원래 Front 성공 회신을 기다렸다. Host 독립 제동이 먼저 선택됐고 Front 보호 및 Drive code 14가 뒤따랐다. 당시 Drive HV dependency age는 24.810ms였다. 물리 주기 p50/p95/p99/max는 10.000/10.037/10.406/13.769ms, 물리 active ratio 1.000110이었다.
-- plateau03에서는 NX SDK CPU 4/5/6에서 기존 SDK FIFO 1 profile을 사용했다. evidence writer는 SCHED_OTHER, Leaf·owner·watchdog 우선순위는 기존 값이다. 시험 horizon을 49초로 잡아 기존 SpeedPI의 오버슈트와 안정화 및 정차를 포함했다. 4,277개 정상 구간, 541개 정상 정차 구간, 연속 대역 30.320초, 대역 MAE 0.00580m/s였다. 4,900개 정산과 EndAck가 일치했고 모든 프로세스가 0으로 종료했다. 당시 NX fixture는 원래 SCHED_OTHER 전용 배치 판정으로 1을 반환해 정식 3회에서 제외했다. 원래 result.json을 보존하고 후속 시험에서는 선언된 SDK 이름·정책·CPU 및 SCHED_OTHER writer를 검사한다.
+- plateau03에서는 NX SDK CPU 4/5/6에서 기존 SDK FIFO 1 profile을 사용했다. evidence writer는 SCHED_OTHER, Leaf·owner·watchdog 우선순위는 기존 값이다. 시험 horizon을 49초로 잡아 기존 SpeedPI의 오버슈트와 안정화 및 정차를 포함했다. 4,277개 정상 구간, 541개 정상 정차 구간, 연속 대역 30.320초, 대역 MAE 0.00580m/s였다. 4,900개 정산과 EndAck가 일치했고 기록된 ECU 프로세스가 0으로 종료했다. 당시 NX fixture는 원래 SCHED_OTHER 전용 배치 판정으로 1을 반환해 정식 3회에서 제외했다. 원래 result.json을 보존하고 후속 시험에서는 선언된 SDK 이름·정책·CPU 및 SCHED_OTHER writer를 검사한다.
 
 새 실제 Reference F01 seed 11은 `build/m12-stable/reference-f01/`에 있다. 1,300개 물리/solver/EV 구간, 130개 RGB 쌍 및 216/216 ARM64 replay를 확인했다. 별도 `archive-*.json` 4개는 기존 봉인 주행 7,200구간의 재감사다. 이전 short 빌드와 비교한 native 1,709/1,709, wire 4/4, M4 15/16에서 기존 실패는 `M4AsyncRuntime.TransportTraceCorrelatesOriginalAuthorityWithoutChangingPhysicalResponse`였다. 모델 해시는 `assets.json`, decoder 및 GRU 계약은 native 시험, Git LFS 추적 파일 수는 35다. `wal-regression.json`에서 header/receipt/settled 직후 강제 중단, duplicate, locked writer 및 clean drain 여섯 경계를 확인했다.
 
-plateau04는 보드 fixture와 Host가 모두 0으로 종료한 정식 30초 PASS 회차다. 정상 4,280, 정차 533, 대역 30.320초, MAE 0.00579m/s, 최대 대역 오차 0.04996m/s였다. tick p99 10.392ms, max 11.873ms이며 정상 stage 여유 하한의 최소는 0.735ms였다. bind부터 원본 export 및 close까지의 비율은 0.310×다. plateau04의 Host에서는 회귀 실행 일부가 겹쳤다. `plateau04-metrics.json`에는 각 프로세스의 CPU/RSS, 3개 SDK high-water, 원래 command와 Actual age 및 온도·전력이 있다.
+plateau04는 보드 fixture와 Host가 모두 0으로 종료한 초기 launcher 기준의 30초 성공 회차다. 정상 4,280, 정차 533, 대역 30.320초, MAE 0.00579m/s, 최대 대역 오차 0.04996m/s였다. tick p99 10.392ms, max 11.873ms이며 정상 stage 여유 하한의 최소는 0.735ms였다. bind부터 원본 export 및 close까지의 비율은 0.310×다. plateau04의 Host에서는 회귀 실행 일부가 겹쳤다. `plateau04-metrics.json`에는 각 프로세스의 CPU/RSS, 3개 SDK high-water, 원래 command와 Actual age 및 온도·전력이 있다.
 
 plateau05에서는 Rear owner slot 18426(NX release 39342276494204ns)에 실행 기록이 없었다. 직전 기록의 요청은 그 직전 slot의 +0.6ms였고 다음 기록은 slot 18427이었다. 39342280494204ns의 독립 watchdog 기한을 12.365µs 지난 시각에 고장을 검출했다. 같은 구간의 monitor 및 다른 ECU는 동작했다. 3,601개 정상 구간 뒤 Host가 보호로 전환했고 총 4,900개의 EV 정산을 마쳤다. 후속 rolling scheduler는 이전 I/O turn이 현재 2ms window 안에서 끝나면 INIT 때 선언한 해당 release에 별도의 실제 body를 실행한다. 이미 지나간 window는 결손으로 남긴다. ring wrap·결손·원본 timestamp 회귀 시험이 이 경계를 검증한다.
 
 guard01에서 기계식 디스크에 WAL까지 둔 경우 Host writer가 정체돼 1,567번째 물리 구간에서 중단됐다. SQLite의 drained=0을 확인했으며 완료로 집계하지 않았다. 이후 `STRATADRIVE_M12_WAL_ROOT`로 새 회차의 WAL을 전용 NVMe 디렉터리에 두고 대용량 원본 export는 별도의 디스크에 보존한다. `trial/native-ev.sqlite` 링크와 WAL 디렉터리가 동일한 DB를 가리킨다. SDK와 actuator 큐 용량은 그대로다.
 
-guard02와 guard03은 수정된 동일 바이너리로 각각 정상 4,279/4,277구간, 정차 535/540구간, 연속 대역 30.320/30.320초, 4,900/4,900 정산, 양단 0 종료 및 EndAck를 확인했다. guard03에서는 물리 종료·원본 회수 후 실행 중 수정된 shell 파일의 읽기 위치가 바뀌어 후처리가 중단됐다. 보존된 원본에 같은 세 독립 auditor를 다시 실행해 판정을 복원했다. guard02의 실제 선택 여유 min/p1/p5/p50은 1.800/1.904/1.927/3.471ms였다. 전 후보의 같은 값은 −8.713/−6.709/−5.887/−0.546ms다. 각 회차별 전체 분포와 원래 Actual·command age, tick, CPU·RSS·큐·온도·전력·기록량은 `build/m12-stable/guard0*-metrics.json`에 있다. guard와 component 원본은 `build/m12-stable/raw/<회차>`, SQLite는 `/home/alswoghd/stratadrive-38a70e7f/wal/<회차>`에 있다.
+guard02와 guard03은 수정된 동일 바이너리로 각각 정상 4,279/4,277구간, 정차 535/540구간, 연속 대역 30.320/30.320초, 4,900/4,900 정산, launcher와 NX fixture 0 및 EndAck를 확인했다. guard03에서는 물리 종료·원본 회수 후 실행 중 수정된 shell 파일의 읽기 위치가 바뀌어 후처리가 중단됐다. 보존된 원본에 같은 세 독립 auditor를 다시 실행해 판정을 복원했다. guard02의 실제 선택 여유 min/p1/p5/p50은 1.800/1.904/1.927/3.471ms였다. 전 후보의 같은 값은 −8.713/−6.709/−5.887/−0.546ms다. 각 회차별 전체 분포와 원래 Actual·command age, tick, CPU·RSS·큐·온도·전력·기록량은 `build/m12-stable/guard0*-metrics.json`에 있다. guard와 component 원본은 `build/m12-stable/raw/<회차>`, SQLite는 `/home/alswoghd/stratadrive-38a70e7f/wal/<회차>`에 있다.
 
 격리된 fixture가 생성한 Central, Front, Rear 프로세스를 각각 실제 주행 중 종료했다. Host 검출/네 바퀴 토크 0/1MPa/실제 정지까지 걸린 시간의 보수적 상한(ms)은 Central 5.768/6.077/214.873/625.468, Front 5.716/6.371/215.442/616.070, Rear 4.668/7.933/207.933/618.567이다. 각 주입의 NX 시작·반환 시간과 clock 양끝을 사용했다. 3개 시험 각각 800개 물리·EV 구간과 마지막 100구간의 차체·네 바퀴 정차 유지를 독립 검사했다.
 
@@ -109,3 +109,19 @@ guard02와 guard03은 수정된 동일 바이너리로 각각 정상 4,279/4,277
 SocketCAN 두 회차의 초기 clock-only 판정은 FAIL이었다. clock 범위가 실제 검출과 겹쳤다. CRC는 같은 epoch·token·원본 source의 송신→Leaf 수신→거부, bus loss는 격리된 vCAN down 완료를 확인했다. 직전 정상 mask와 Steering 서비스 bit가 떨어진 첫 NX 패킷을 Host 수신 원본과 바이트 단위로 대조했다. CRC 패킷 3310은 NX 거부 뒤 생성돼 Host 검출 666ns 전에 도착했다. bus loss 패킷 3345는 down 반환 뒤 생성돼 검출 952ns 전에 도착했다. 두 회차 모두 최초 주입 가능 시각부터의 최대 지연을 사용했다. 원래 판정과 재감사는 각 원본의 `fault-audit-clock-only.json`, `fault-audit-causal.json`이다.
 
 M12-2B의 기존 독립 보호 원본 host-safety-all/actual/control/central은 네 회차 모두 재감사에 통과했다. 결과는 `build/m12-stable/archive-2b-*.json`이다.
+
+## 엔진 프로세스 종료 및 동일 빌드의 재검증
+
+기존 stable04–06의 launcher는 정상 probe 뒤 자신이 소유한 UE 프로세스에 SIGINT를 보냈고, UE의 반환값 130을 launcher 0으로 변환했다. renew-short01은 정상 476구간 및 정차 242구간, NX 0을 기록했으나 UE의 최종 병렬 GC에서 SIGSEGV가 발생했다. 따라서 옛 launcher의 0은 UE 정상 종료 판정에 사용할 수 없다. 새 서버는 최종 settlement, 잠금 해제, actor 제거 및 동일 session/run을 검사한다. 닫힌 세션에서 game thread가 병렬 GC를 해제하고 자체 엔진 종료를 요청한다. launcher와 독립 auditor는 인증된 응답, 마지막 frame 수, 실제 엔진·probe 0과 signal fallback 유무를 확인한다.
+
+guard04는 기계식 디스크의 bounded wire writer가 포화돼 3,114개 정상 구간 후 보호로 전환했다. 원본 wire와 WAL은 현재 새 회차별 NVMe에 순차 기록한다. guard-short03의 Drive HV dependency는 30.043ms였고 phase-short03은 첫 정상 명령 전 precharge에서 30.090ms였다. Power의 10ms 위상을 실제 INIT enable에 맞추고, 첫 명령을 기다리는 Drive에도 새 물리 wheel이 도착하면 원래 controller body를 실행하도록 했다.
+
+| 회차 | 정상 구간 | 정차 유지 | 속도 대역 | 엔진 / NX | 결과 |
+|---|---:|---:|---:|---|---|
+| qualified-short01 | 477 | 241 | 660.010ms | 0 / 0 | PASS |
+| qualified-short02 | 476 | 241 | 660.006ms | 0 / 0 | PASS |
+| qualified-short03 | 477 | 241 | 659.992ms | 0 / 0 | PASS |
+
+세 회차의 UE 모듈은 `8502a5985d0b5af32e1baff8b70e9ffe6412b5a8a20fecb5b073491c8a224634`, Host Plant는 `964f89f157d95c77457934d83e54d2e06044cb9ab5c54e0e6ff1116e18fc5ab4`, NX 어댑터는 `02dd41a3df8f0d23dd346e1f7546b5e2cca74b4f67a362965c031e37a4b117eb`이다. 각 800구간의 320-bin solver와 EV 정산, 9개 프로세스의 전체 2ms release와 4ms watchdog을 감사했다. 예상 밖 보호·만료 적용·skip·queue overflow는 모두 0이다.
+
+qualified-long01은 같은 바이너리에서 265개 정상 구간 뒤 보호로 전환했다. frame 768 취득 뒤 proof 6009의 도착 시점 잔여 여유는 0.052314ms, 다음 proof 6011은 −1.159780ms였다. 최초 제한은 세 명령의 원래 50Hz 부모였다. 보호 선택은 Host 911408982093131ns, 그 뒤 Drive HV dependency는 30.143ms였고 실제 다음 wheel 패킷은 Drive 고장 관측 뒤 0.088ms에 NX에 도착했다. 4,900개 물리·solver·EV는 모두 진행했고 NX 종료는 1이다. 원본은 `build/m12-stable/qualified-long01`에 있다.

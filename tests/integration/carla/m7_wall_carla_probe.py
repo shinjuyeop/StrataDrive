@@ -33,6 +33,7 @@ class ArrayFile:
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--wall-route-profile',type=Path)
     p.add_argument('--wall-live-view',action='store_true')
     p.add_argument('--m12-absolute-grid',action='store_true')
     p.add_argument('--output',type=Path,required=True)
@@ -73,14 +74,27 @@ def main():
     try:
         report['versions']=[c.get_client_version(),c.get_server_version()]
         require(report['versions']==['294096e-dirty']*2,'versions')
-        world=c.get_world();require(world.get_map().name.endswith('/Town03_Opt'),'map')
+        from m8_route_contract import wall_route
+        route=wall_route(a.wall_route_profile) if a.wall_route_profile else None
+        world=c.get_world()
+        require(world.get_map().name.endswith('/'+(route['map'] if route else 'Town03_Opt')),'map')
         require(not list(world.get_actors().filter('vehicle.*')),'dedicated world')
         original=world.get_settings();settings=world.get_settings()
         settings.synchronous_mode=True;settings.fixed_delta_seconds=a.step_ms/1000;settings.no_rendering_mode=not a.cameras
         settings.substepping=True;settings.max_substep_delta_time=.01;settings.max_substeps=10
         world.apply_settings(settings);world.tick()
         bp=world.get_blueprint_library().find('vehicle.lincoln.mkz_2020');bp.set_attribute('role_name','m7_wall_actual')
-        actor=world.spawn_actor(bp,world.get_map().get_spawn_points()[0]);world.set_weather(carla.WeatherParameters.ClearNoon)
+        spawn=world.get_map().get_spawn_points()[0]
+        if route:
+            require(hashlib.sha256(world.get_map().to_opendrive().encode()).hexdigest()==route['xodr_sha256'],'frozen M8 OpenDRIVE')
+            first=route['points'][0]
+            spawn=carla.Transform(carla.Location(x=first['x'],y=first['y'],z=first['z']+.3),
+                                  carla.Rotation(yaw=first['yaw'],pitch=first['pitch']))
+            shift=spawn.transform(carla.Location(x=route['rear_axle_actor_m'][0],y=route['rear_axle_actor_m'][1],z=0))
+            spawn.location.x+=first['x']-shift.x
+            spawn.location.y+=first['y']-shift.y
+            report['route']={k:route[k] for k in ('map','xodr_sha256','original_sha256','start_index')}
+        actor=world.spawn_actor(bp,spawn);world.set_weather(carla.WeatherParameters.ClearNoon)
         if a.wall_live_view:
             capture.attach(world,actor,carla)
             capture.viewer.root.title('StrataDrive M12 wall | CARLA')
@@ -199,7 +213,9 @@ def main():
                     previous=receipt['physics']
                 before=rpc('describe')['frame'];paused=rpc('pause');time.sleep(.05);after=rpc('describe')
                 report['pause']={'stable':before==after['frame'],'clear':after['physics']['inputs_zero'],'latched':paused['latched']}
-                report['reset']=rpc('reset');report['close']=rpc('close');bound=False;actor=None
+                report['reset']=rpc('reset');report['close']=rpc('close')
+                require(report['reset']['ok'] and report['close']['ok'] and not report['close']['registry_actor_present'],'closed actor')
+                bound=False;actor=None
             except Exception:report['cleanup_error']=traceback.format_exc()
         if capture:
             try:capture.stop();capture.destroy()
@@ -208,6 +224,11 @@ def main():
         if world and original and not bound:
             if actor:actor.destroy()
             world.apply_settings(original)
+        if os.environ.get('STRATADRIVE_M12_ENGINE_CLOSE')=='1' and not bound and report.get('close',{}).get('ok'):
+            try:
+                report['engine_close']=rpc('wall_closed_exit')
+                require(report['engine_close']['ok'],'engine close acknowledgement')
+            except Exception:report['engine_close_error']=traceback.format_exc();report['status']='FAIL'
         report['receipts']=captured if streaming else sum('receipt' in r for r in rows)
         if streaming:
             trace_file.close();events.close();waits.close()

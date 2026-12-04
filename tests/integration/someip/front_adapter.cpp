@@ -23,6 +23,7 @@
 #include <iostream>
 #include <map>
 #include "fixture_signals.hpp"
+#include "pure_pursuit.hpp"
 #include "owner_schedule.hpp"
 #include <string_view>
 
@@ -102,6 +103,8 @@ struct Owners final:session::CoordinatorPort {
     m12::RoleWriter proof{folder,remote?zi:7};
     m7_functional::DeliveredCapture<transport::Feedback> captured;
     central::SpeedRequest speed{.355};
+    std::unique_ptr<central::PurePursuit> pursuit;
+    double target_mps=.5;
     uint64_t speed_slot=0, in_speed_band_since=0;
     const std::uint64_t plateau_ns=std::getenv("STRATADRIVE_PLATEAU_MS")?std::stoull(std::getenv("STRATADRIVE_PLATEAU_MS"))*kMs:500*kMs;
     bool cruise_observed=false;
@@ -198,6 +201,20 @@ struct Owners final:session::CoordinatorPort {
         }
     }
     explicit Owners(someip::test::FixtureSignals& files,Ecu e,Transport& n,const fs::path& d,const std::string& label,someip::test::NativeDiagnosticRoutes* diagnostic=nullptr):signals(files),ecu(e),remote(e!=Ecu::Central),three(three_enabled()),zi(e==Ecu::Rear?1:0),folder(d),tag(label),net(n),io((d/"sil-io"/"plant.bin").string()),trace(d/(tag+".transport.csv"),energy_enabled() || std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536),diagnostic_routes(diagnostic) {
+        if(proof && !remote){
+            if(const auto target=std::getenv("STRATADRIVE_TARGET_MPS")) {
+                target_mps=std::stod(target);
+                check(target_mps==.5 || target_mps==1. || target_mps==2.,"CARLA speed outside declared ODD");
+            }
+            if(std::getenv("STRATADRIVE_M12_ROUTE")){
+                std::ifstream file(folder/"route-points.txt");
+                std::vector<central::RoutePoint> points;
+                double x,y;
+                while(file>>x>>y)points.push_back({x,y});
+                check(file.eof() && points.size()>=2,"frozen route input");
+                pursuit=std::make_unique<central::PurePursuit>(std::move(points),2.860470886230469);
+            }
+        }
         if(runtime::carla_streaming_enabled()){
             event_file.open(folder/(tag+".events.csv"));event_file<<"ns,event,epoch,role,value,deadline\n";
             event_stream=std::make_unique<runtime::AsyncEvidence<Event>>([this](const Event& e){format_event(event_file,e);});
@@ -409,6 +426,7 @@ struct Owners final:session::CoordinatorPort {
             if(proof && !stop_requested && !freeze_normal && core.decision().normal_armed) {
                 if(!speed_slot && t>=core.next_allocation_ns() && port.remote_inputs_ready(core.next_allocation_ns(),t)) {
                     check(speed.start_session(epoch,plan.enable_ns),"initialize CARLA SpeedRequest");
+                    if(pursuit)check(pursuit->start_session(epoch,plan.enable_ns),"initialize CARLA PurePursuit");
                     speed_slot=t;
                 }
                 if(speed_slot && t>=speed_slot) {
@@ -419,14 +437,27 @@ struct Owners final:session::CoordinatorPort {
                         permission->message.epoch==epoch && grant->permission==can::BmsDrivePermission::AllowNormal &&
                         t<grant->expires_at_ns;
                     if(t-speed_slot>=central::SpeedPI::kPeriodNs) {fail("carla-speed-missed-release");return;}
-                    const auto result=speed.step_derived(speed_slot,.5,feedback.rear.drive_actual,allowed);
+                    auto result=speed.step_derived(speed_slot,target_mps,feedback.rear.drive_actual,allowed);
+                    if(result && pursuit){
+                        const auto pose=proof.route_pose();
+                        const auto& drive=feedback.rear.drive_actual;
+                        if(!pose || !drive || !drive->wheel_speed || !allowed){fail("carla-route-input");return;}
+                        central::RoutePose input{epoch,pose->frame,pose->source_ns,pose->x_m,pose->y_m,pose->yaw_rad};
+                        const auto lateral=pursuit->step(speed_slot,input,.355*drive->wheel_speed->value_rad_s);
+                        if(!lateral){fail("carla-route-rejected");return;}
+                        result->request.curvature_inv_m=lateral->curvature_inv_m;
+                        result->input.source_time_ns=std::min(result->input.source_time_ns,input.source_ns);
+                        result->input.expires_at_ns=std::min(result->input.expires_at_ns,input.source_ns+60*kMs+1);
+                        result->request.expires_at_ns=std::min(result->request.expires_at_ns,result->input.expires_at_ns);
+                        event("carla-route-source",7,input.sequence,input.source_ns);
+                    }
                     if(!result || core.receive_vehicle(result->request,t,result->input)!=central::CoordinatorReceive::Accepted) {
                         fail("carla-speed-input");return;
                     }
                     event("carla-speed-request",7,result->input.source_time_ns,result->request.expires_at_ns);
                     const auto& drive=feedback.rear.drive_actual;
                     const bool at_target=allowed && drive && drive->wheel_speed &&
-                        std::abs(.355*drive->wheel_speed->value_rad_s-.5)<=.05;
+                        std::abs(.355*drive->wheel_speed->value_rad_s-target_mps)<=.05;
                     if(!at_target)in_speed_band_since=0;
                     else if(!in_speed_band_since)in_speed_band_since=speed_slot;
                     else if(!cruise_observed && speed_slot-in_speed_band_since>=plateau_ns) {

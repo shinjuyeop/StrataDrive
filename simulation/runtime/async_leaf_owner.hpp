@@ -40,6 +40,7 @@ struct LeafOwnerConfig {
     std::optional<std::uint64_t> hv_dependency_age_ns;
     std::size_t input_event_capacity{12000}; // finite harness budget, allocated before launch
     bool power_rejoin_open_command{false};
+    bool power_between_remote_releases{false};
     // Host/NX CARLA transport study. The canonical actuator controllers allow
     // 1 ms service. Only the remote fixture opts into faster feedback.
     bool service_new_motion_command = false;

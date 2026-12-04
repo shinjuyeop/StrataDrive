@@ -361,6 +361,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     m12::RoleWriter proof(folder,i+2);
     if(proof && i<3)config.motion_release=std::getenv("STRATADRIVE_CARLA_ACTUATOR_2MS")?
         MotionRelease::Wall2ms:MotionRelease::Wall5ms;
+    if(proof && i==4)config.power_between_remote_releases=true;
     if(proof && i<3)config.service_new_motion_command=true;
     if(proof && i==2)config.drive_sensor_ingress=DriveSensorIngress::BeforeIo;
     std::array<std::optional<remote::OwnerMessage>,32> recent_requests;
@@ -437,14 +438,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
             if (watch->faulted())
                 link.protection.request(actor.epoch());
         }
-        if (auto s = io.read_sensors()) {
-            sensors.publish(*s);
-            // Run the original 10 ms Power job between physical acquisitions.
-            // Its new coil output must reach the Host before the next stage.
-            if (proof && i==4 && !actor.epoch() && s->drive.wheel_speed)
-                require(actor.set_power_release_phase((s->drive.wheel_speed->identity.source_time_ns+5000000)%10000000),
-                        "CARLA Power startup phase");
-        }
+        if (auto s = io.read_sensors()) sensors.publish(*s);
         link.protection.request(state.protection[i].requested.load());
         try {
             if (!closed)

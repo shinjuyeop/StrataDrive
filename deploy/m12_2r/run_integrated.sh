@@ -7,6 +7,8 @@ ticks=${STRATADRIVE_WALL_TICKS:-800}
 plateau=${STRATADRIVE_PLATEAU_MS:-500}
 [[ $ticks =~ ^[1-9][0-9]{0,5}$ && $plateau =~ ^[1-9][0-9]{0,6}$ && $plateau -lt $((ticks*10)) ]]
 export STRATADRIVE_NATIVE_DURATION_MS=$((ticks*10))
+export STRATADRIVE_M12_ENGINE_CLOSE=${STRATADRIVE_M12_ENGINE_CLOSE:-1}
+[[ $STRATADRIVE_M12_ENGINE_CLOSE = 0 || $STRATADRIVE_M12_ENGINE_CLOSE = 1 ]]
 fast=${STRATADRIVE_CARLA_ACTUATOR_2MS:-0}
 [[ $fast = 0 || $fast = 1 ]]
 [[ $peer =~ ^[a-zA-Z0-9_.-]+$ && $peer != -* && $nx =~ ^stratadrive/[a-zA-Z0-9_-]+$ && $label =~ ^[a-zA-Z0-9_-]+$ ]]
@@ -34,6 +36,18 @@ case "$component" in
 esac
 delay_us=${STRATADRIVE_PROOF_DELAY_US:-0}
 [[ $delay_us =~ ^(0|[1-9][0-9]{0,3})$ && $delay_us -le 1000 ]]
+route=${STRATADRIVE_M12_ROUTE:-}
+route_args=()
+if [[ -z $route ]]; then unset STRATADRIVE_M12_ROUTE; fi
+speed=${STRATADRIVE_TARGET_MPS:-0.5}
+case "$route" in ""|curve|straight) ;; *) exit 2;; esac
+case "$speed:$route" in 0.5:*|1.0:curve|1.0:straight|2.0:curve|2.0:straight) ;; *) exit 2;; esac
+nxbuild=${STRATADRIVE_M12_NX_BUILD:-build}
+[[ $nxbuild =~ ^build(-[a-zA-Z0-9_-]+)?$ ]]
+if [[ -n $route ]]; then
+    route_args=(--wall-route-profile "$repo/tests/integration/carla/scenarios/m8_${route}30_v1.json")
+    [[ -z $fault && -z $component ]]
+fi
 stream=${STRATADRIVE_CARLA_STREAM:-0}
 [[ $stream = 0 || $stream = 1 ]]
 if ((ticks>950 || stream)); then
@@ -67,10 +81,15 @@ python3 "$repo/tests/integration/carla/m7_1o_run.py" --engine "$CARLA_ENGINE" --
     --python "$CARLA_PY" --fixture "$CARLA_FIXTURE" --runtime "$out/runtime" --output "$out/trial" \
     --vehicle-substeps 320 --solver-work --compact-work --wall-native --m12-absolute-grid --held-steer-sleep \
     --startup-seconds 600 --scenario "$repo/tests/integration/carla/scenarios/m7_integrated_v1.txt" \
-    --native-actual "$M12_REMOTE_PLANT" --wall-nullrhi --wall-inline-render --ticks "$ticks" >"$out/carla.log" 2>&1 &
+    "${route_args[@]}" --native-actual "$M12_REMOTE_PLANT" --wall-nullrhi --wall-inline-render --ticks "$ticks" >"$out/carla.log" 2>&1 &
 carla=$!
 while [[ ! -f $out/trial/plant-request ]]; do kill -0 "$carla" || { wait "$carla"; exit 1; };sleep .1;done
-ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash src/deploy/m12_2r/run_ecus.sh build ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
+# Place the bounded high-rate wire capture beside the WAL before native startup.
+# The probe waits at plant-request until all 8 roles have been launched.
+if ((stream)) && [[ -n ${wal_dir:-} ]]; then
+    ln -s -- "$wal_dir/native-wire.bin" "$out/trial/native-wire.bin"
+fi
+ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash src/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
 ecus=$!
 for _ in {1..80}; do
     if ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.ready && test -f $remote/front-1.ready && test -f $remote/rear-1.ready"; then
@@ -92,6 +111,9 @@ if [[ -n $fault || -n $component ]]; then
     (( host_status == 0 ))
     exit
 else
-    python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" --ticks "$ticks" --plateau-ms "$plateau" >"$out/stability.json"
+    python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" --ticks "$ticks" --plateau-ms "$plateau" --target-mps "$speed" >"$out/stability.json"
+fi
+if [[ -n $route ]]; then
+    python3 "$repo/deploy/m12_2r/audit_route.py" "$out" "${route_args[1]}" "$speed" >"$out/route-audit.json"
 fi
 (( host_status == 0 && nx_status == 0 ))

@@ -182,7 +182,7 @@ struct Link {
         lower -= 1000000;
         upper += 1000000;
     }
-    void actual(uint64_t frame, simulation::OwnerSensors s) {
+    void actual(uint64_t frame, simulation::OwnerSensors s, const m7_native::PhysicalRoutePose *pose) {
         history.remember(s);
         auto e = begin(Actual);
         auto lo = std::bit_cast<uint64_t>(lower), hi = std::bit_cast<uint64_t>(upper);
@@ -191,6 +191,11 @@ struct Link {
         e.integer(hi);
         e.integer(at);
         transfer(e, s);
+        if(pose) {
+            auto p=*pose;
+            e.integer(p.frame);e.integer(p.source_ns);
+            transfer(e,p.x_m);transfer(e,p.y_m);transfer(e,p.yaw_rad);
+        }
         evidence.add(e.bytes);
         stream.send_record(e);
     }
@@ -256,13 +261,17 @@ int main(int argc, char **argv) try {
     Time injected_at=0, injected_frame=0, detected_at=0;
     bool discard_actual=false;
     using namespace m7_native;
-    const auto size = sizeof(RemoteWallBridge);
+    const bool route=std::getenv("STRATADRIVE_M12_ROUTE")!=nullptr;
+    const auto size = route?sizeof(RouteWallBridge):sizeof(RemoteWallBridge);
     fd = open(argv[1], O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
     demand(fd >= 0 && !ftruncate(fd, size), "create remote CARLA bridge");
     void *map = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
     demand(map != MAP_FAILED, "map CARLA bridge");
-    auto &remote = *new (map) RemoteWallBridge{};
+    auto *route_bridge=route?new (map) RouteWallBridge{}:nullptr;
+    auto &remote = route_bridge?route_bridge->original:*new (map) RemoteWallBridge{};
+    SharedReader<PhysicalRoutePose> pose_reader;
+    PhysicalRoutePose physical_pose;
     auto &ext = remote.local;
     auto &b = ext.original;
     b.actor = h.actor;
@@ -386,6 +395,9 @@ int main(int argc, char **argv) try {
                            applied.application == h.application,
                        "CARLA applied physical identity");
                 demand(!link.last_frame || r.frame == link.last_frame + 1, "CARLA frame gap");
+                if(route_bridge)
+                    demand(pose_reader.read(route_bridge->pose,physical_pose) && physical_pose.frame==r.frame &&
+                           physical_pose.source_ns==r.acquired_begin,"CARLA rear axle frame/source mismatch");
                 auto c = work(r);
                 const auto original = link.history.original(applied.proof, link.lower, link.upper, r.oldest);
                 if (original)
@@ -417,7 +429,7 @@ int main(int argc, char **argv) try {
             if (plant.sensors() && wheel && plant.sensors()->source_ns > last_sensor) {
                 auto sensors = *plant.sensors();
                 sensors.drive.wheel_speed = wheel;
-                if (connected && !discard_actual) try { link.actual(link.last_frame, sensors); } catch (const std::exception& e) { disconnect(e); }
+                if (connected && !discard_actual) try { link.actual(link.last_frame, sensors, route_bridge?&physical_pose:nullptr); } catch (const std::exception& e) { disconnect(e); }
                 last_sensor = sensors.source_ns;
             }
             energy(proof, plant.audit());

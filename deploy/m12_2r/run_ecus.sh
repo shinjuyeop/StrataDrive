@@ -25,6 +25,13 @@ if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then
         *) exit 2;;
     esac
     if [[ -n $component ]]; then args+=("STRATADRIVE_CARLA_COMPONENT_FAULT=$component"); fi
+    if [[ -n ${STRATADRIVE_M12_ROUTE:-} ]]; then
+        case "$STRATADRIVE_M12_ROUTE" in curve|straight) ;; *) exit 2;; esac
+        case "${STRATADRIVE_TARGET_MPS:-}" in 0.5|1.0|2.0) ;; *) exit 2;; esac
+        profiles="$repo/tests/integration/carla"
+        python3 "$profiles/m8_route_contract.py" "$profiles/scenarios/m8_${STRATADRIVE_M12_ROUTE}30_v1.json" "$out/route-points.txt"
+        args+=("STRATADRIVE_M12_ROUTE=$STRATADRIVE_M12_ROUTE" "STRATADRIVE_TARGET_MPS=$STRATADRIVE_TARGET_MPS")
+    fi
     sha256sum "$binary" > "$out/adapter.sha256"
     duration=${STRATADRIVE_NATIVE_DURATION_MS:-8000}
     plateau=${STRATADRIVE_PLATEAU_MS:-500}

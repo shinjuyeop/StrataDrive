@@ -89,6 +89,7 @@ def main(arguments=None, collection_server=None):
     p.add_argument("--wall-inline-render",action="store_true",help="experimental owned server render scheduling; budgets unchanged")
     p.add_argument("--scenario", type=Path)
     p.add_argument("--route-profile", type=Path)
+    p.add_argument("--wall-route-profile",type=Path)
     p.add_argument("--propulsion-aware", action="store_true")
     p.add_argument("--route-startup-seconds","--startup-seconds",dest="route_startup_seconds",type=int,choices=(180,600,1200),default=180)
     p.add_argument("--cameras", action="store_true")
@@ -193,7 +194,12 @@ def main(arguments=None, collection_server=None):
     if a.native_actual and (a.zero or a.response_fixture or a.native_wheel_bridge or a.flag_check or a.vehicle_substeps != 320):
         p.error("native Actual requires exclusive vehicle320 profile")
     root = Path(__file__).resolve().parents[3]
-    map_name = route_definition["map"] if route_definition else "Town03_Opt"
+    if a.wall_route_profile:
+        from m8_route_contract import wall_route
+        if not (a.m12_absolute_grid and os.environ.get("STRATADRIVE_CARLA_PLANT")=="1" and not a.route_profile):
+            p.error("wall route requires the distributed CARLA wall profile")
+        map_name=wall_route(a.wall_route_profile)["map"]
+    else:map_name = route_definition["map"] if route_definition else "Town03_Opt"
     walker = a.classical and a.metric_camera[1] == "f03-pedestrian"
     recipe = (a.engine,a.source,a.rpc_port,map_name,bool(walker),a.vehicle_substeps)
     previous_episode = None
@@ -329,6 +335,11 @@ def main(arguments=None, collection_server=None):
             report["executed_artifact_sha256"][str(destination)] = sha(destination)
             report["native_source_snapshots"][str(profile)] = str(destination)
             a.localization[0] = str(snapshot / profile.name)
+        if a.wall_route_profile:
+            dest=snapshot/a.wall_route_profile.name
+            shutil.copy2(a.wall_route_profile,dest)
+            report["executed_artifact_sha256"][str(dest)]=sha(dest)
+            a.wall_route_profile=dest
         if a.route_profile:
             dest=snapshot/a.route_profile.name
             shutil.copy2(a.route_profile,dest)
@@ -478,6 +489,7 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
             cmd = [str(a.python),str(a.runtime/"probe/m7_wall_carla_probe.py"),"--native",str(a.native_actual),
                    "--model",str(root/"tools/carla/m7_nodrive/virtual_ev_v1.json"),"--output",str(a.output),
                    "--scenario",str(a.scenario),"--ticks",str(a.ticks),"--fault",a.native_fault,"--warmup-ticks",str(a.wall_warmup_ticks),"--step-ms",str(a.wall_step_ms),"--hv-dependency-ms",str(a.wall_hv_dependency_ms)]
+            if a.wall_route_profile:cmd += ["--wall-route-profile",str(a.wall_route_profile)]
             if a.wall_live_view:cmd += ["--wall-live-view"]
             if a.m12_absolute_grid:cmd += ["--m12-absolute-grid"]
             if a.cameras:cmd += ["--cameras"]
@@ -563,6 +575,13 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
         if server is not None:
             if collection_server and collection_server.process is server:
                 collection_server.process=collection_server.episode=None
+            closed_exit=False
+            if a.wall_native and env.get("STRATADRIVE_M12_ENGINE_CLOSE")=="1" and (a.output/"result.json").is_file():
+                closed_exit=json.loads((a.output/"result.json").read_text()).get("engine_close",{}).get("ok") is True
+            if closed_exit:
+                report["stop_requested"]="closed-session game thread exit"
+                try:server.wait(timeout=30)
+                except subprocess.TimeoutExpired:report["forced_stop"]="game thread exit timeout"
             if server.poll() is None:
                 report["stop_requested"] = "SIGINT to owned process group after probe"
                 report["stop_requested_monotonic_ns"]=time.monotonic_ns()
@@ -591,7 +610,8 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
                     server.wait(timeout=10)
             report["exit_observed_monotonic_ns"]=time.monotonic_ns()
             report["server_exit"] = server.returncode
-            if server.returncode != 130 or "forced_stop" in report:
+            require_clean=a.wall_native and env.get("STRATADRIVE_M12_ENGINE_CLOSE")=="1"
+            if (require_clean and not closed_exit) or server.returncode != (0 if closed_exit else 130) or "forced_stop" in report:
                 report["status"] = "SERVER_EXIT_FAIL"
         report["elapsed_wall_seconds"] = time.monotonic()-started
         report["logs"] = {}

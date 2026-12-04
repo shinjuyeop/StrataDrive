@@ -81,6 +81,16 @@ struct RemoteWallBridge {
     Time first_host(Time nx) const {return Time(std::int64_t(nx)-upper);}
     Time width() const {return Time(upper-lower);}
 };
+// Extended only for the M8 route fixture. Coordinates use x-forward/y-left
+// and the frozen Lincoln rear-axle centre. Time is the original acquisition.
+struct PhysicalRoutePose {
+    Time frame=0,source_ns=0;
+    double x_m=0,y_m=0,yaw_rad=0;
+};
+struct RouteWallBridge {
+    RemoteWallBridge original{};
+    SharedLatest<PhysicalRoutePose> pose;
+};
 inline bool bridge_identity(const WallBridge& b,std::uint64_t application,std::uint64_t initial,
     std::uint64_t actor,std::uint64_t model,std::uint64_t session,std::uint64_t generation,const std::string& run,std::uint64_t step=10000000) {
     return run.size()==36 && b.signal.magic==wall_signal_magic && b.signal.initial==initial &&

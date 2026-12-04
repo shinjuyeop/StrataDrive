@@ -33,8 +33,9 @@ def main(a):
         assert sha(replacement)==(baseline if a.restore else m['module_sha256'])
         temp=Path(str(installed)+'.endurance-new');shutil.copy2(replacement,temp);stopped();temp.replace(installed)
         print(json.dumps(dict(installed=not a.restore,restored=a.restore,sha256=sha(installed))));return
-    assert sha(installed)==baseline
-    out.mkdir(parents=True,exist_ok=False);shutil.copy2(installed,out/'original.so')
+    original_module=a.baseline_copy or installed
+    if sha(original_module)!=baseline:raise ValueError('baseline module hash')
+    out.mkdir(parents=True,exist_ok=False);shutil.copy2(original_module,out/'original.so')
     external=plugin/'Source/Carla/M7NoDrive'
     # Stage every member of the movement's unity with one canonical class header.
     # The new methods are nonvirtual, with no layout/reflection/property change;
@@ -107,5 +108,6 @@ def main(a):
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for name in ('engine','source','output'):p.add_argument('--'+name,type=Path,required=True)
+    p.add_argument('--baseline-copy',type=Path,help='verified original for isolated compilation during another trial')
     g=p.add_mutually_exclusive_group();g.add_argument('--install',action='store_true');g.add_argument('--restore',action='store_true')
     main(p.parse_args())

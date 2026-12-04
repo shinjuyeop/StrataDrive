@@ -69,3 +69,24 @@ def pose_from_snapshot(transform, route, carla):
     rear = transform.transform(carla.Location(x=x,y=y,z=z))
     yaw = -math.radians(transform.rotation.yaw)
     return dict(x_m=rear.x,y_m=-rear.y,yaw_rad=math.atan2(math.sin(yaw),math.cos(yaw)))
+
+
+def wall_route(path):
+    """Select a fixed contiguous sector of the frozen M8 route for low-speed wall runs."""
+    digest=hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    sectors={'d21f0bf96b7572373995e95bb8ad6bd2f2902c2d63a75ee6ce1a073f93e1ee1c':160,
+             'd4a00933dacfabc7574a1737b2e602b57fed19eb16f5ec8b0a900af61c84e533':0}
+    first=sectors[digest]
+    route=load_route(path)
+    return dict(route,points=route['points'][first:],start_index=first,original_sha256=digest)
+
+
+if __name__=='__main__':
+    import argparse
+    p=argparse.ArgumentParser(description='Export frozen M8 rear-axle waypoints for the NX controller')
+    p.add_argument('profile',type=Path)
+    p.add_argument('destination',type=Path)
+    args=p.parse_args()
+    with args.destination.open('x') as output:
+        for point in wall_route(args.profile)['points']:
+            print(point['x'],-point['y'],file=output)

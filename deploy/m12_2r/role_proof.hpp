@@ -29,7 +29,10 @@ struct RoleProof {
     std::array<Command, 4> commands;
     uint32_t latest_command=0;
 };
-using RoleChannels = std::array<m7_native::SharedLatest<RoleProof>, 8>;
+struct RoleChannels {
+    std::array<m7_native::SharedLatest<RoleProof>,8> roles;
+    m7_native::SharedLatest<m7_native::PhysicalRoutePose> pose; // Plant writes, Central reads
+};
 // Each role writes one exclusive channel. The Plant adapter is its sole reader.
 class ProofMap {
     RoleChannels *data_;
@@ -50,13 +53,15 @@ class ProofMap {
             throw std::runtime_error("map CARLA proof");
         data_ = create ? new (p) RoleChannels{} : static_cast<RoleChannels *>(p);
     }
+    auto &pose_channel() { return data_->pose; }
     ProofMap(const ProofMap &) = delete;
     ~ProofMap() { munmap(data_, sizeof(RoleChannels)); }
-    auto &operator[](unsigned i) { return data_->at(i); }
+    auto &operator[](unsigned i) { return data_->roles.at(i); }
 };
 class RoleWriter {
     std::unique_ptr<ProofMap> mapping_;
     m7_native::SharedWriter<RoleProof> writer_;
+    m7_native::SharedReader<m7_native::PhysicalRoutePose> pose_reader_;
     unsigned role_;
 
   public:
@@ -64,6 +69,11 @@ class RoleWriter {
     explicit RoleWriter(const std::filesystem::path &folder, unsigned role) : role_(role) {
         if (std::getenv("STRATADRIVE_CARLA_PLANT"))
             mapping_ = std::make_unique<ProofMap>(folder);
+    }
+    std::optional<m7_native::PhysicalRoutePose> route_pose() {
+        m7_native::PhysicalRoutePose value;
+        if(!mapping_ || role_!=7 || !pose_reader_.read(mapping_->pose_channel(),value))return {};
+        return value;
     }
     explicit operator bool() const { return bool(mapping_); }
     void publish(uint64_t t, uint32_t epoch, bool allowed, bool fault) {

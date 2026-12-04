@@ -138,3 +138,5 @@ ctest --test-dir build/m12-2b-host/native -R '^M4AsyncRuntime\.' --output-on-fai
 ```
 
 재생에는 Python 3·Matplotlib가 필요하다. 새 결과는 `build/m12-r3/baseline-report/`, `launch-report/`, `stop-report/`에 있다. 각각의 admission-margin.png는 전체 시간축, last-admission.png는 마지막 정상 수용 후보 전후 35ms다. 최종 분석 도구는 proof.csv에 실제 stage의 NX gate 시각과 시계 하한이 수신으로 좁혀진 경우의 Host stage 구간도 출력한다. 이 열을 포함한 재생은 `build/m12-r3/stage-baseline/`과 `stage-final/`에 있다. 각 회차의 CSV·JSON, trial/trace.jsonl, native-wire.bin, native-ev.sqlite, native-brake.csv, NX carla-wire.bin·P05·SDK·watch에서 수치를 추적할 수 있다. 실제 분산 Reference 실행과 ARM64 replay·stream·solver 감사 명령은 `build/m12-r3/reference-nvme`에 있다.
+
+후속 정상 종료·장시간 반복 및 실제 고장 주입 원본과 판정은 [R3 안정화 보고서](m12-r3-stabilization.md)에 있다.

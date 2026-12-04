@@ -29,7 +29,7 @@ def resources(path):
     return result
 
 
-def measure(run):
+def measure(run,target=.5):
     joint=json.loads((run/"integrated-audit.json").read_text())
     reserve=joint["preview_reserve_ns"]
     if reserve!=2000000:raise ValueError("unexpected staging reserve")
@@ -40,8 +40,8 @@ def measure(run):
             a=r["original_actual"]["admitted_actual"]
             t=int(r["wall_applied_ns"])
             speed=r["physics"]["body_forward_velocity_m_s"]
-            if a["normal"] and abs(speed-.5)<=.05:
-                current.append((t,abs(speed-.5)))
+            if a["normal"] and abs(speed-target)<=.05:
+                current.append((t,abs(speed-target)))
             else:
                 if len(current)>len(best):best=current
                 current=[]
@@ -82,11 +82,13 @@ def measure(run):
         queues[name]={k:node[k] for k in ("rx_highwater","authority_highwater","sdk_evidence_highwater","overflow")}
     root=run.resolve()
     raw_bytes=sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
-    trial_wal=root/"trial/native-ev.sqlite"
-    if trial_wal.is_symlink():
-        wal=trial_wal.resolve(strict=True)
-        if root not in wal.parents:
-            raw_bytes+=sum(p.stat().st_size for p in wal.parent.glob(wal.name+"*") if p.is_file())
+    for link in (root/"trial/native-ev.sqlite",root/"trial/native-wire.bin"):
+        if link.is_symlink():
+            target=link.resolve(strict=True)
+            if root not in target.parents:
+                raw_bytes+=target.stat().st_size
+                if target.name.endswith(".sqlite"):
+                    raw_bytes+=sum(p.stat().st_size for p in target.parent.glob(target.name+"-*") if p.is_file())
     events=json.loads((run/"trial/events.json").read_text())
     stamps=[e["wall_ns"] for e in events if "wall_ns" in e]
     return dict(physics=joint["physics"],bind_to_close_ratio=joint["physics"]["frames"]*PERIOD/(max(stamps)-min(stamps)),
@@ -105,4 +107,6 @@ def measure(run):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("run",type=Path)
-    print(json.dumps(measure(p.parse_args().run),indent=2))
+    p.add_argument("--target-mps",type=float,choices=(.5,1.,2.),default=.5)
+    args=p.parse_args()
+    print(json.dumps(measure(args.run,args.target_mps),indent=2))

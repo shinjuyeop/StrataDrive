@@ -39,6 +39,8 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
     demand(client >= 0, "CARLA stopped before connection");
     Stream stream(client);
     WireLog wire((folder / "carla-wire.bin").string());
+    const bool route=std::getenv("STRATADRIVE_M12_ROUTE")!=nullptr;
+    m7_native::SharedWriter<m7_native::PhysicalRoutePose> pose_writer;
     Header scope;
     uint64_t received = 0, sent = 0, next = 0, frames = 0, last_frame = 0, last_sensor = 0;
     std::optional<simulation::OwnerSensors> latest;
@@ -112,6 +114,13 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 d.integer(at);
                 simulation::OwnerSensors s;
                 transfer(d, s);
+                m7_native::PhysicalRoutePose pose;
+                if(route) {
+                    d.integer(pose.frame);d.integer(pose.source_ns);
+                    transfer(d,pose.x_m);transfer(d,pose.y_m);transfer(d,pose.yaw_rad);
+                    demand(s.drive.wheel_speed && pose.frame==frame && pose.source_ns==s.drive.wheel_speed->identity.source_time_ns,
+                           "route pose and physical wheel acquisition disagree");
+                }
                 d.finish();
                 auto lower = std::bit_cast<int64_t>(lo), upper = std::bit_cast<int64_t>(hi);
                 const auto t = now();
@@ -130,6 +139,10 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                     s.torque && std::abs(s.torque->torque_nm)<=1)
                     signals.mark(folder/"physical-protected");
                 if (frame != last_frame) {
+                    if(route) {
+                        pose.source_ns=project(pose.source_ns,lower);
+                        pose_writer.publish(roles.pose_channel(),pose);
+                    }
                     ++frames;
                     audit << t << ',' << frame << ',' << last_sensor << ',' << s.source_ns << ',' << dep << ','
                           << (s.drive.hv ? s.drive.hv->input_time_ns : 0) << ',' << lo << ',' << hi << ',';
