@@ -160,3 +160,13 @@ python3 deploy/m12_2r/audit_repeats.py build/m12-stable/game-short{01,02,03} --t
 python3 deploy/m12_2r/audit_stability.py build/m12-stable/game-delay01 --ticks 800 --plateau-ms 500
 python3 deploy/m12_2r/endurance_metrics.py build/m12-stable/game-long01
 ```
+
+## Host 클라이언트 종료와 실제 terminal drain
+
+`forward-long01`에서 Host forwarding FIFO 8을 확인했다. 실제 30.319973초 대역, 4,277개 정상 및 541개 정차, MAE 0.005794m/s, 최대 대역 오차 0.049961m/s, 4,900개 EV/solver, UE·NX 0이다. 최고 속도와 정속 대역 오차는 별개다. 선택 여유 최소 0.075557ms, 전체 후보 min/p1/p5/p50은 −8.252/−6.881/−6.153/−1.396ms였다. 4,899개 tick 간격의 p50/p95/p99/max는 9.999/11.573/11.983/12.465ms, bind부터 원본 내보내기를 포함한 종료까지는 0.3145×였다. 전체 분포 및 CPU·온도·전력은 `forward-long01-metrics.json`에 있다.
+
+`forward-short02`는 정상 476구간, 정차 243구간, Plant·NX·probe 0 이후 UE 종료 −11을 기록했다. Python 플러그인이 비활성인 상태였다. 실제 코어에서 `FEngineLoop::AppPreExit → GLargeThreadPool->Destroy → FSafeRecyclableEvent::Trigger`를 확인했다. 원본 스택은 `forward-short02-core.txt`다. `ansi-short01`은 UE의 진단용 libc allocator로 구별했다. UE는 0으로 종료했으나 NX Plant watchdog, 1개 물리 skip과 보호가 발생했다. 원래 시계·watchdog 기준으로 실패다.
+
+종료할 때 UE가 최종 폐쇄된 세션과 actor 제거를 확인해 종료 준비를 응답한다. launcher가 외부 CARLA probe의 실제 종료 코드 0과 run UUID를 확인하고 게임 thread를 원래 스케줄 정책으로 복귀시킨 다음 동일 UUID의 파일을 게시한다. UE의 game-thread ticker가 이 증거를 읽은 뒤 정상 엔진 종료를 요청한다. 실제 동일 프로세스의 반환값을 계속 검사한다. 이 모듈의 SHA-256은 `667b9dc305985ce8a8224b9711ab6436edb22709afeeeb8422dce51a8e8fce05`다.
+
+`closed-short01/02/03`은 모두 800개 정산, 실제 UE·Plant와 8개 ECU 정상 종료를 기록했다. 처음 두 회차의 fixture는 0, 셋째는 1이었다. 셋째 Central에서 3,175개 발행 중 End 시점 미결 4개 가운데 3개는 응답을 받았고 token 3175는 원래 기한 전 명시적으로 취소했다. 실제 최종 합계는 결과 3,174개와 취소 1개다. 기존 fixture의 `pending_cancelled==0` 검사가 이 회차를 거부했다. 원본 종료 코드는 보존했다. 새 CARLA 판정은 원래 (epoch, token, deadline)별 발행·결과·취소, End의 미결 건수와 Plant의 최종 durable frame을 대조한다. End 이후 추가 발행, 합의 전 취소, 중복, 미결, 만료는 각각 실패한다. 옛 `reader-short01`과 `game-long01`, 기록 삭제·중복·잘못된 token을 주입한 감사 입력이 모두 실패함을 확인했다. 수정 fixture의 새 `drain-short01`은 실제 UE·NX 종료 0으로 끝났다.

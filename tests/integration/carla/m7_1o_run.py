@@ -259,6 +259,8 @@ def main(arguments=None, collection_server=None):
             # editor interpreter otherwise creates an unrelated graph/type
             # purge in the process exit callback after the world is closed.
             argv.append("-DisablePlugins=PythonScriptPlugin")
+            if os.environ.get("STRATADRIVE_M12_ANSI_ALLOCATOR")=="1":
+                argv.append("-ansimalloc")
         if a.wall_server_priority:
             argv.append("-StrataM10IdleWait")
     if a.wall_native:
@@ -280,6 +282,10 @@ def main(arguments=None, collection_server=None):
     argv += ["-log", "-stdout", "-FullStdOutLogOutput"]
     env = (collection_server.environment if previous_episode is not None else
            dict(os.environ, STRATADRIVE_M7_OWNER_KEY=secrets.token_hex(32)))
+    if a.m12_absolute_grid and env.get("STRATADRIVE_M12_ENGINE_CLOSE")=="1":
+        release=(a.runtime/"closed-session.release").resolve()
+        if release.exists():raise RuntimeError("closed session marker already exists")
+        env["STRATADRIVE_M12_CLOSE_GATE"]=str(release)
     if a.rpc_nodelay:
         if not a.rpc_nodelay.is_file():raise FileNotFoundError(a.rpc_nodelay)
         if env.get("LD_PRELOAD"):raise RuntimeError("refuse to replace existing LD_PRELOAD")
@@ -471,9 +477,10 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
             if not a.wall_native:raise RuntimeError("game thread priority is limited to the wall experiment")
             tid=server.pid
             before=os.sched_getscheduler(tid)
+            before_priority=os.sched_getparam(tid).sched_priority
             name=Path(f"/proc/{tid}/task/{tid}/comm").read_text().strip()
             os.sched_setscheduler(tid,os.SCHED_FIFO,os.sched_param(a.wall_server_priority))
-            report["game_thread_schedule"]={"tid":tid,"name":name,"before_policy":before,
+            report["game_thread_schedule"]={"tid":tid,"name":name,"before_policy":before,"before_priority":before_priority,
                 "policy":os.sched_getscheduler(tid),"priority":os.sched_getparam(tid).sched_priority,
                 "scope":"owned existing main thread only; child worker policies unchanged"}
         probe = "m7_1k_server_probe.py" if a.zero else "m7_1m_effort.py"
@@ -584,7 +591,21 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
                 collection_server.process=collection_server.episode=None
             closed_exit=False
             if a.wall_native and env.get("STRATADRIVE_M12_ENGINE_CLOSE")=="1" and (a.output/"result.json").is_file():
-                closed_exit=json.loads((a.output/"result.json").read_text()).get("engine_close",{}).get("ok") is True
+                trial=json.loads((a.output/"result.json").read_text())
+                close=trial.get("engine_close") or {}
+                closed_exit=close.get("ok") is True
+                if closed_exit and close.get("reason")=="closed_session_exit_armed":
+                    closed_exit=False
+                    if (report.get("probe_exit")==0 and server.poll() is None and
+                        close.get("run")==trial["binding"]["run"]):
+                        if a.wall_server_priority:
+                            os.sched_setscheduler(server.pid,before,os.sched_param(before_priority))
+                            report["game_thread_teardown"]={"policy":os.sched_getscheduler(server.pid),
+                                "priority":os.sched_getparam(server.pid).sched_priority}
+                        with release.open("x") as marker:
+                            marker.write(close["run"])
+                        report["closed_client_run"]=close["run"]
+                        closed_exit=True
             if closed_exit:
                 report["stop_requested"]="closed-session game thread exit"
                 try:server.wait(timeout=30)

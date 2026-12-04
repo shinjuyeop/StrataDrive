@@ -14,6 +14,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/CoreDelegates.h"
+#include "Misc/FileHelper.h"
+#include "Containers/Ticker.h"
 #include "Components/PrimitiveComponent.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/IConsoleManager.h"
@@ -513,8 +515,15 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     if(!Parallel)return Encode(Response(false,TEXT("shutdown_gc_unavailable")));
     Parallel->Set(0,ECVF_SetByCode);
     if(Parallel->GetInt()!=0)return Encode(Response(false,TEXT("shutdown_gc_policy")));
-    RequestEngineExit(TEXT("Completed owned CARLA wall session"));
-    return Encode(Response(true,TEXT("game_thread_exit_requested")));
+    const FString Release=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_CLOSE_GATE"));
+    if(Release.IsEmpty())return Encode(Response(false,TEXT("shutdown_release_path_missing")));
+    FTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Release,Run](float) {
+      FString CompletedRun;
+      if(!FFileHelper::LoadFileToString(CompletedRun,*Release) || CompletedRun!=Run)return true;
+      RequestEngineExit(TEXT("Completed owned CARLA wall session after client exit"));
+      return false;
+    }),.02f);
+    return Encode(Response(true,TEXT("closed_session_exit_armed")));
   }
   if (Op == TEXT("bind")) {
     uint64 Id, Application = 0;

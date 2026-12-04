@@ -461,7 +461,12 @@ def inside(folder,binary,case):
         except (OSError,ValueError):result['pass']=False
         summaries={r['role']:r.get('summary',{}) for r in result['processes'] if not r.get('expected_abrupt_stop') and (case not in ('close-full','overflow') or r['generation']==1)}
         f=summaries.get('front',{});c=summaries.get('central',{})
-        if case in ('normal','late','invalid','restart-live','central-rejoin'):result['pass']=result['pass'] and (c.get('pre_shutdown_protection',0)>=c.get('normal_stop_complete',0)>0 if service_profile else c.get('pre_shutdown_protection')==0) and c.get('pending_cancelled')==0 and c.get('release_ack_mask')==255 and f.get('pre_shutdown_protection',0)>=c.get('protected_ns',0) and f.get('steering_applied',0)>=10 and f.get('brake_applied',0)>=10
+        retired=c.get('pending_cancelled')==0
+        if case=='normal' and os.environ.get('STRATADRIVE_CARLA_PLANT'):
+            from rear_oracle import carla_terminal_drain
+            result['terminal_drain']=carla_terminal_drain(folder,c)
+            retired=result['terminal_drain']['pass']
+        if case in ('normal','late','invalid','restart-live','central-rejoin'):result['pass']=result['pass'] and (c.get('pre_shutdown_protection',0)>=c.get('normal_stop_complete',0)>0 if service_profile else c.get('pre_shutdown_protection')==0) and retired and c.get('release_ack_mask')==255 and f.get('pre_shutdown_protection',0)>=c.get('protected_ns',0) and f.get('steering_applied',0)>=10 and f.get('brake_applied',0)>=10
         if case=='close-full':
             from native_oracle import close_full_oracle
             result['close_full']=close_full_oracle(folder,f,c,result)

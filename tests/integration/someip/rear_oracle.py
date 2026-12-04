@@ -7,6 +7,49 @@ from pathlib import Path
 from renewal_oracle import renewal_oracle
 
 
+def carla_terminal_drain(folder, central):
+    """Match every issued token exactly once through the negotiated Plant End."""
+    pending = {}
+    issued = set()
+    end = None
+    cancelled = completed = outstanding = 0
+    try:
+        plant = json.loads((folder/'plant.json').read_text())
+        if not (plant['pass'] and plant['last_frame'] == plant['durable_frame'] and plant['sensor_frames'] > 0):
+            raise ValueError('incomplete Plant End')
+        with (folder/'central-1.events.csv').open() as stream:
+            for row in csv.DictReader(stream):
+                event = row['event']
+                t, value, deadline = (int(row[k]) for k in ('ns','value','deadline'))
+                token = (int(row['epoch']), value)
+                if event == 'command-enqueue':
+                    if end is not None or token in issued or t >= deadline:
+                        raise ValueError('late or duplicate issuance')
+                    issued.add(token)
+                    pending[token] = deadline
+                elif event == 'durable-plant-end':
+                    if end is not None or not (0 < plant['end_received_ns'] <= t and
+                            0 < central['normal_stop_complete'] < t and value == len(pending)):
+                        raise ValueError('incorrect outstanding count or End boundary')
+                    end, outstanding = t, value
+                elif event in ('result','cancelled-on-protection'):
+                    if pending.pop(token, None) != deadline or t >= deadline:
+                        raise ValueError('unknown, expired or already retired token')
+                    if event == 'cancelled-on-protection':
+                        if end is None or not end <= central['protected_ns'] <= t:
+                            raise ValueError('cancellation before terminal protection')
+                        cancelled += 1
+                    else:
+                        completed += 1
+        if (not issued or pending or end is None or cancelled != central['pending_cancelled'] or
+                central['pending_expired'] or central['pre_shutdown_protection']):
+            raise ValueError('incomplete terminal accounting')
+    except (OSError, ValueError, KeyError) as error:
+        return {'pass': False, 'error': str(error)}
+    return {'pass': True, 'issued': len(issued), 'completed': completed, 'cancelled': cancelled,
+            'pending_at_end': outstanding, 'end_ns': end}
+
+
 def expected_paused_overflow(case,role,target,summary,watch,injection):
     # Only saturation caused by the declared stopped consumer, after an independently
     # detected deadline fault. This is a fault outcome, never normal availability.
@@ -58,7 +101,9 @@ def rear_oracle(folder,case,result,carla=False):
             c=live['central'];f=live['front'];r=live['rear']
             require(c.get('release_ack_mask')==255 and c.get('armed_ns',0)>0,'missing real eight-participant release/arm')
             require(c.get('normal_stop_complete',0)>c.get('normal_stop_started',0)>c.get('armed_ns',0),'normal stop did not complete')
-            require((c.get('pre_shutdown_protection',0)>=c['normal_stop_complete'] if result.get('service') else c.get('pre_shutdown_protection')==0) and c.get('pending_cancelled')==0 and c.get('pending_expired')==0,'normal command/protection failure')
+            retired = (carla_terminal_drain(folder,c)['pass'] if carla and case=='normal'
+                       else c.get('pending_cancelled')==0)
+            require((c.get('pre_shutdown_protection',0)>=c['normal_stop_complete'] if result.get('service') else c.get('pre_shutdown_protection')==0) and retired and c.get('pending_expired')==0,'normal command/protection failure')
             for role,s in [('front',f),('rear',r)]:
                 require(s.get('pre_shutdown_protection',0)>=c.get('protected_ns',0),'premature protection '+role)
             require(r.get('drive_applied',0)>=10,'missing actual Drive commands')

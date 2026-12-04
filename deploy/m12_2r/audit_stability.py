@@ -25,7 +25,15 @@ def check_run(run, ticks, plateau_ms,target_mps=.5):
     check(load(run / "exits.json") == {"carla": 0, "nx": 0}, "CARLA/NX exit")
     server=load(run/"server-trial.json")
     close=report.get("engine_close") or {}
-    check(close.get("ok") is True and close.get("reason")=="game_thread_exit_requested" and
+    deferred=close.get("reason")=="closed_session_exit_armed"
+    if deferred:
+        marker=run/"runtime/closed-session.release"
+        check(server.get("closed_client_run")==close.get("run")==report["binding"]["run"] and
+              marker.is_file() and marker.read_text()==close["run"],"closed client session identity")
+        if server.get("game_thread_schedule"):
+            check(server.get("game_thread_teardown")=={"policy":server["game_thread_schedule"]["before_policy"],
+                  "priority":server["game_thread_schedule"].get("before_priority",0)},"released game thread schedule")
+    check(close.get("ok") is True and (deferred or close.get("reason")=="game_thread_exit_requested") and
           close.get("latched_reason")=="closed" and int(close.get("wall_frames",0))==ticks and
           server.get("probe_exit")==0 and server.get("server_exit")==0 and
           server.get("stop_requested")=="closed-session game thread exit" and
