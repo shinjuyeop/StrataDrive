@@ -11,6 +11,7 @@ import sys
 from audit_wall import audit, require
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/integration/carla"))
 from audit_m7_1q_native import frame, wire
+from m8_stop_wire import stop_selection
 
 DOMAIN = 0x53444D4F4E4F
 HEADER = struct.Struct(">7Q36Q")
@@ -175,6 +176,8 @@ def admitted(proof, original, stamp, end, epoch, wheel_history):
                     oldest <= parent <= command["source"] <= a["source"] and
                     end < expiry <= min(deadline, parent + 30_000_001, command["source"] + 30_000_001,
                                           oldest + 70_000_001), "command parent, P05 or expiry")
+    elif proof.get("stop_requests"):
+        stop_selection(proof, actuals, stamp, application=epoch, end=end, decode=nx_wire)
     else:
         require(all(a["origin"] == 0 and a["state"] == 0 for a in actuals) and drive["value"] == 0,
                 "non-driving INIT Actual")
@@ -285,25 +288,62 @@ def evaluate(run):
     for role in ("front-1-steering", "front-1-brake", "rear-1-drive", "rear-1-bms", "rear-1-power"):
         pids.add(json.loads((hardware / (role + ".pid.json")).read_text())["pid"])
     require(len(pids) == 8, "eight unique ECU processes")
-    normal = nonempty = 0
+    normal = nonempty = stationary = 0
+    last_causal = last_lease = None
     first_apply = None
     previous_wheel = matched_sources = 0
     peak_torque = peak_speed = peak_forward = 0.0
     normal_displacement = 0.0
     last = None
+    local_frames = 0
+    terminal_selection = None
+    brake_samples = {}
+    brake_path = trial / "native-brake.csv"
+    if brake_path.exists():
+        with brake_path.open() as stream:
+            for sample in csv.DictReader(stream):
+                source = int(sample["source"])
+                require(source not in brake_samples, "duplicate local brake source")
+                brake_samples[source] = sample
     for line in (trial / "trace.jsonl").read_text().splitlines():
         item = json.loads(line)
         receipt = item["receipt"]
-        state = receipt["original_actual"]["native"]
+        stamp = int(receipt["wall_applied_ns"])
+        if first_apply is None:
+            first_apply = stamp
         out = receipt["original_actual"]["admitted_actual"]
+        if "host_protection_selected_ns" in receipt["original_actual"]:
+            sample = brake_samples[int(out["oldest_actuator_ns"])]
+            selection = int(sample["selected"])
+            require(terminal_selection in (None, selection), "terminal selection changed")
+            terminal_selection = selection
+            require(int(sample["selected"]) == int(receipt["original_actual"]["host_protection_selected_ns"]) and
+                    int(sample["application"]) == int(binding["application"]) and
+                    (float(sample["angle"]), float(sample["pressure"]), int(sample["coils"]), int(sample["coil_source"])) ==
+                    (out["angle_rad"], out["pressure_pa"], int(receipt["coil_bits"]), int(receipt["coil_source_ns"])),
+                    "independent Host response differs")
+            current = int(receipt["physics_acquisition_begin_ns"])
+            row = provenance.pop(int(receipt["frame"]))
+            require(row["matched_original"] == 0 and row["admitted_lower"] == int(sample["source"]) and
+                    row["begin_wheel"] == previous_wheel and row["coil"] == int(sample["coil_source"]) and
+                    row["ev_dependency"] == min(x for x in (row["admitted_lower"], row["begin_wheel"],
+                    row["coil"] or int(receipt["wall_applied_ns"])) if x), "local brake EV ancestry")
+            previous_wheel = current
+            wheels = receipt["physics"]["wheels"]
+            wheel_history[current+low] = sum(w["solver_omega_rad_s"] for w in wheels[2:])/2
+            if int(receipt["frame"]) in wire_wheels:
+                require(wire_wheels[int(receipt["frame"])] == (current, wheel_history[current+low]) and
+                        hv_sources.get(current) == row["ev_dependency"], "local brake outbound Actual")
+            last = receipt["frame"]
+            local_frames += 1
+            continue
+        require(not local_frames, "normal authority after terminal brake")
+        state = receipt["original_actual"]["native"]
         observed = int(state["observed_ns"])
         flags, packets = by_observed[observed]
         require(flags == tuple(int(state[k]) for k in ("enable_ns", "normal", "service_mask", "credit_mask", "release_mask")) and
                 packets == [*state["actual"], *state["commands"], *state["release"], *state["credit"], state["permission"]],
                 "physics proof differs from ARM64 bytes")
-        stamp = int(receipt["wall_applied_ns"])
-        if first_apply is None:
-            first_apply = stamp
         if "nx_apply_earliest_ns" in receipt:
             require((int(receipt["nx_apply_earliest_ns"]), int(receipt["nx_apply_latest_ns"])) ==
                     (stamp + low, stamp + high), "physics clock bounds")
@@ -342,6 +382,24 @@ def evaluate(run):
                         for v, k in zip(values, ("angle_rad", "pressure_pa", "torque_nm"))), "P05 actuator value")
             nonempty += 1
             normal += bool(state["normal"])
+            holding = bool(state.get("stop_requests"))
+            require(holding == out["normal_stop"], "stationary proof selection")
+            if state["normal"] or holding:
+                actuals = [frame(nx_wire(p, int(i==2), 7, 9), i, True) for i,p in enumerate(state["actual"])]
+                if holding:
+                    for slot, req, ack in zip(state["commands"], state["stop_requests"], state["stop_results"]):
+                        q, a = bytes.fromhex(req), bytes.fromhex(ack)
+                        require(bytes.fromhex(slot) == b"STP1"+struct.pack(">HH",len(q),len(a))+q+a,
+                                "stationary selection differs from owner packets")
+                    require(last_causal is not None, "no prior normal authority")
+                    last_lease = stop_selection(state, actuals, max(stamp+low,observed), last_lease, last_causal,
+                                                application=int(binding["application"]),
+                                                end=max(stamp+10_000_000,int(receipt["physics_acquisition_end_ns"]))+high,
+                                                decode=nx_wire)
+                    stationary += 1
+                else:
+                    require(last_lease is None, "normal actuation after stationary selection")
+                    last_causal = [a["causal"] for a in actuals]
         else:
             require(not state["normal"] and not any(state["actual"]) and not out["torque_nm"], "bootstrap effort")
         if state["normal"]:
@@ -374,7 +432,7 @@ def evaluate(run):
             continue
         first_candidate = arrival
         break
-    return dict(physics=journal, ecu_pids=sorted(pids), last_frame=last, nx_proofs_applied=nonempty, nx_normal_intervals=normal,
+    return dict(physics=journal, host_brake_frames=local_frames, ecu_pids=sorted(pids), last_frame=last, nx_proofs_applied=nonempty, nx_normal_intervals=normal, nx_stationary_intervals=stationary,
                 nx_received_sensor_records=sum(k[0] == 3 for k in nx), host_received_output_records=len(by_observed),
                 clock_width_ns=high-low, original_packet_comparison="PASS",
                 verified_source_recoveries=matched_sources, preview_reserve_ns=reserve, received_normal_cohorts=len(normal_records), first_candidate_host_receive_ns=first_candidate, max_normal_abs_torque_nm=peak_torque,

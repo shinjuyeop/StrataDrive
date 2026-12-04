@@ -174,6 +174,12 @@ bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,s
     if(reason==0 && normal && remote_wheel_headroom_ &&
        (!command_expiry_ns_ || (command_expiry_ns_>now && command_expiry_ns_-now>5000000)) &&
        !remote_inputs_ready(due_release,now))reason=5;
+    // Keep a due allocator pending when the scheduled controller is about to
+    // replace its root. Never extend the command already held by the Zones.
+    if(reason==0 && normal && remote_wheel_headroom_ && next_controller_release_ &&
+       (next_controller_release_<=now || next_controller_release_-now<=2000000) &&
+       command_expiry_ns_>std::max(now,next_controller_release_) &&
+       command_expiry_ns_-std::max(now,next_controller_release_)>5000000)reason=6;
     constexpr std::uint64_t dispatch_reserve_ns=2000000;
     constexpr auto wheel_lifetime=feedback::FeedbackTiming{}.actual_source_age_ns+1;
     if(reason==0 && normal && wait_for_wheel_renewal_ && command_expiry_ns_>now &&

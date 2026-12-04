@@ -316,6 +316,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     m12::RoleWriter proof(folder,i+2);
     if(proof && i<3)config.motion_release=std::getenv("STRATADRIVE_CARLA_ACTUATOR_2MS")?
         MotionRelease::Wall2ms:MotionRelease::Wall5ms;
+    if(proof && i<3)config.service_new_motion_command=true;
     if(proof && i==2)config.drive_sensor_ingress=DriveSensorIngress::BeforeIo;
     std::array<std::optional<remote::OwnerMessage>,32> recent_requests;
     AsyncLeafOwner actor(static_cast<transport::Leaf>(i), clock, gate, link, sensors, output, state.bms,
@@ -413,6 +414,12 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
                         require(bool(original),"Plant accepted request missing");
                         const auto& q=std::get<transport::LeafRequest>(original->payload);
                         require(q.token==result->token && q.epoch==result->epoch,"Plant accepted request scope");
+                        if(i<3 && q.operation==transport::LeafOperation::Stop) {
+                            require(q.lease && result->operation==q.operation &&
+                                    m7_native::pack_remote_stop(m12::packet(*original),m12::packet(*report),
+                                                               proof.state.stationary_selection),
+                                    "Plant original stationary selection");
+                        }
                         if(q.command) {
                             const auto m=m12::metadata(q.frame);
                             require(bool(m),"Plant accepted command metadata");

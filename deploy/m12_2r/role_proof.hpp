@@ -21,7 +21,7 @@ struct Command {
 };
 struct RoleProof {
     uint64_t serviced = 0, enable = 0, epoch = 0, allowed = 0, armed = 0, closed = 0;
-    Packet lease, permission;
+    Packet lease, permission, stationary_selection;
     std::array<Packet, 8> releases;
     std::array<Packet, 3> actual;
     std::array<uint32_t, 3> causal{};

@@ -239,3 +239,5 @@ python3 deploy/m12_2r/audit_integrated.py "$NEW_HOST_OUTPUT"
 ```
 
 `audit_integrated.py`는 양쪽 기록을 바이트 단위로 대조하고 CARLA 원래 receipt, ACK·credit, P05 CRC, 실제 바퀴 계보, Power coil, solver·WAL을 확인한다. 정상 구간이 0이어도 물리 prefix의 일치 여부는 판정할 수 있다. active ratio는 첫 적용에서 마지막 취득까지의 구간 측정이다. `exits.json`에는 차량·NX 실행의 종료 코드를, 두 감사 JSON에는 완료된 물리와 원장 대조 결과를 각각 기록한다.
+
+2026-12-04 R3 후속 빌드는 0.5m/s 목표 대역을 세 번 재현하고 두 번 정상 정지 인계·HV-off까지 마쳤다. 세 번째 회차는 감속 중 명령 기한으로 Host가 독립 제동을 선택했다. R2는 PASS, R3는 FAIL이다. [R3 시간 계약·반복 실측·재현](m12-r3-timing.md)

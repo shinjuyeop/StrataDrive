@@ -23,7 +23,7 @@ def distribution(values, limit):
 
 
 def check_applied(row, receipt):
-    state = receipt["original_actual"]["native"]
+    state = receipt["original_actual"].get("native")
     admitted = receipt["original_actual"]["admitted_actual"]
     require((row["ticket"], row["application"], row["angle"], row["pressure"]) ==
             (int(receipt["ticket"]), int(receipt["application"]), admitted["angle_rad"], admitted["pressure_pa"]),
@@ -31,6 +31,17 @@ def check_applied(row, receipt):
     require((row["acquired_end"] >= row["expiry"]) == receipt["wall_authority_expired_during_physics"],
             "authority expiry differs")
     proof = row["proof"]
+    if state is None:
+        selected = int(receipt["original_actual"]["host_protection_selected_ns"])
+        source = row["oldest"]
+        require(receipt["source_identity"] == "host-local-protective-actuator-response" and
+                admitted["protection"] and not admitted["normal"] and row["torque"] == 0 and
+                0 < selected <= source <= row["applied"] and row["applied"] - source <= 4_000_000 and
+                row["expiry"] == source + 30_000_001 and row["applied"] + 10_000_000 < row["expiry"],
+                "local brake authority")
+        require(struct.unpack_from("=8Q", proof) == (source, 0, selected, 0, 0, 0, 0, 0) and
+                not any(proof[64:64 + 22*520]), "remote authority present in local brake receipt")
+        return
     names = ("observed_ns", "enable_ns", "protection_since_ns", "normal", "protection_selected_mask",
              "service_mask", "credit_mask", "release_mask")
     require(struct.unpack_from("=8Q", proof) == tuple(int(state[name]) for name in names), "authority masks")

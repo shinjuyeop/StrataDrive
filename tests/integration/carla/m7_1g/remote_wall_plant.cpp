@@ -5,6 +5,7 @@
 #include <atomic>
 #include <fcntl.h>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <poll.h>
 #include <sys/mman.h>
@@ -257,6 +258,7 @@ int main(int argc, char **argv) try {
     m7_external::ActuatorElectrical plant(initial, h.application, m7_external::PlantExecution::CarlaObservedWork,
                                           model);
     SharedWriter<SharedProof> publisher;
+    SharedWriter<WallBrakeSample> brake_writer;
     SharedReader<SharedReceipt> reader;
     SharedReader<WallApplied> applied_reader;
     std::optional<m7_external::Wheel> wheel;
@@ -289,28 +291,38 @@ int main(int argc, char **argv) try {
     provenance << "frame,admitted_lower,matched_original,begin_wheel,coil,ev_dependency\n";
     std::vector<std::array<Time, 6>> ev_sources;
     ev_sources.reserve(4096);
+    std::vector<WallBrakeSample> brake_samples;
+    brake_samples.reserve(20000);
     std::string error;
     try {
         Time wake = initial, last_sensor = 0;
-        bool authorized_once = false;
+        bool authorized_once = false, connected = true;
+        Time protection_time = 0;
+        auto disconnect = [&](const std::exception& failure) {
+            connected = false;
+            trip = true;
+            std::cerr << "terminal link loss: " << failure.what() << '\n';
+        };
         while (!done) {
             auto previous_outputs = link.outputs;
             const auto previous_at = link.outputs_at;
-            link.poll(false);
+            if (connected) try { link.poll(false); } catch (const std::exception& e) { disconnect(e); }
             SharedReceipt r;
             WallApplied applied;
             const bool pending = reader.read(b.receipt, r) && r.frame != link.last_frame;
             auto t = now();
             demand(t - initial < 19000000000, "remote Plant trial horizon");
-            if (!link.ping_at && t - link.at > 500000000)
-                link.ping();
+            if (connected && !link.ping_at && t - link.at > 500000000)
+                try { link.ping(); } catch (const std::exception& e) { disconnect(e); }
             __atomic_store_n(&remote.calibrated_at, link.at, __ATOMIC_RELEASE);
             auto proof = link.motion_state;
             const bool live = proof.release_mask == 255 && proof.credit_mask == 255 && proof.service == 255;
             bool protect = (authorized_once && !live) || trip || wall_fault(&b.signal) ||
                            __atomic_load_n(&b.server_trip, __ATOMIC_ACQUIRE) || !remote.valid(t);
-            if (protect)
+            if (protect) {
+                if (!protection_time) protection_time = t;
                 wall_trip(&b.signal);
+            }
             authorized_once |= live;
             const auto released = live && !protect ? h.application : 0;
             auto outputs = link.outputs;
@@ -324,7 +336,7 @@ int main(int argc, char **argv) try {
                                        : link.outputs_at <= end ? outputs
                                        : previous_at <= end     ? previous_outputs
                                                                 : empty;
-                if (!plant.advance_actuators(end, wheel, selected, released, protect))
+                if (!plant.advance_actuators(end, wheel, selected, released, protect && end >= protection_time))
                     throw std::runtime_error(plant.error());
             }
             const bool acquired = pending && r.acquired_end <= grid;
@@ -356,7 +368,7 @@ int main(int argc, char **argv) try {
             if (plant.sensors() && wheel && plant.sensors()->source_ns > last_sensor) {
                 auto sensors = *plant.sensors();
                 sensors.drive.wheel_speed = wheel;
-                link.actual(link.last_frame, sensors);
+                if (connected) try { link.actual(link.last_frame, sensors); } catch (const std::exception& e) { disconnect(e); }
                 last_sensor = sensors.source_ns;
             }
             energy(proof, plant.audit());
@@ -364,6 +376,17 @@ int main(int argc, char **argv) try {
             proof.coils = coils.close.positive + 2 * coils.close.negative + 4 * coils.close.precharge +
                           8 * coils.discharge_bus;
             proof.coil_source = plant.applied_coil_source();
+            if (protect && plant.sensors()) {
+                const auto& s = *plant.sensors();
+                if (s.angle && s.pressure && s.angle->source_time_ns == s.pressure->source_time_ns &&
+                    s.angle->source_time_ns > protection_time &&
+                    (brake_samples.empty() || s.angle->source_time_ns > brake_samples.back().source)) {
+                    demand(brake_samples.size() < brake_samples.capacity(), "local brake capture capacity");
+                    brake_samples.push_back({s.angle->source_time_ns, protection_time, h.application, proof.coils,
+                                             proof.coil_source, s.angle->angle_rad, s.pressure->pressure_pa});
+                    brake_writer.publish(remote.brake, brake_samples.back());
+                }
+            }
             journal.observe(acquired ? &r : nullptr, acquired ? &applied : nullptr, proof);
             __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
             publisher.publish(b.proof, proof);
@@ -372,11 +395,12 @@ int main(int argc, char **argv) try {
             const auto before_wait = now();
             wake = initial + ((before_wait - initial) / 500000 + 1) * 500000;
             const timespec timeout{0, static_cast<long>(wake - before_wait)};
-            demand(ppoll(&incoming, 1, &timeout, nullptr) >= 0 || errno == EINTR, "Plant input poll");
+            demand(ppoll(&incoming, connected ? 1 : 0, &timeout, nullptr) >= 0 || errno == EINTR, "Plant input poll");
         }
-        link.stream.send_record(link.begin(End));
+        if (connected) link.stream.send_record(link.begin(End));
     } catch (const std::exception &e) {
         error = e.what();
+        std::cerr << "Plant service stopped: " << error << '\n';
     }
     wall_trip(&b.signal);
     __atomic_store_n(&b.stop, 1ULL, __ATOMIC_RELEASE);
@@ -385,6 +409,13 @@ int main(int argc, char **argv) try {
     journal.finish();
     __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
     link.evidence.finish();
+    std::ofstream brake_log(prefix + "-brake.csv");
+    brake_log << "source,selected,application,coils,coil_source,angle,pressure\n" << std::setprecision(17);
+    for (const auto& sample : brake_samples)
+        brake_log << sample.source << ',' << sample.selected << ',' << sample.application << ',' << sample.coils
+                  << ',' << sample.coil_source << ',' << sample.angle << ',' << sample.pressure << '\n';
+    brake_log.close();
+    demand(bool(brake_log), "local brake capture write");
     for (const auto &row : ev_sources)
         provenance << row[0] << ',' << row[1] << ',' << row[2] << ',' << row[3] << ',' << row[4] << ',' << row[5]
                    << '\n';

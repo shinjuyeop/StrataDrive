@@ -62,10 +62,15 @@ struct WallRuntimeBridge {
 };
 // M12 dedicated remote ECU ABI. Offset bounds are NX monotonic minus Host
 // monotonic. They are immutable for the binding. Only calibrated_at is renewed.
+struct WallBrakeSample {
+    Time source=0, selected=0, application=0, coils=0, coil_source=0;
+    double angle=0, pressure=0;
+};
 struct RemoteWallBridge {
     WallRuntimeBridge local{};
     std::int64_t lower=0,upper=0;
     std::uint64_t calibrated_at=0;
+    SharedLatest<WallBrakeSample> brake;
     bool valid(Time host) const {
         const auto at=__atomic_load_n(&calibrated_at,__ATOMIC_ACQUIRE);
         return at && at<=host && host-at<1000000000 && lower<=upper &&
@@ -92,6 +97,34 @@ inline bool restore(const SharedPacket& in,Packet& out) {
     if(in.size>512)return false;
     if(!in.size){out.reset();return true;}
     remote::OwnerPacket p;p.size=in.size;std::memcpy(p.bytes.data(),in.bytes,in.size);out=p;return true;
+}
+// The remote fixed-size receipt has three mutually exclusive actuator slots.
+// A stationary selection stores the original request and its owner's accepted
+// result together. Both embedded owner envelopes retain their own CRC.
+inline bool pack_remote_stop(const SharedPacket& request,const SharedPacket& result,SharedPacket& out) {
+    if(!request.size || request.size>512 || !result.size || result.size>512 ||
+       8+request.size+result.size>sizeof(out.bytes))return false;
+    out={};std::memcpy(out.bytes,"STP1",4);
+    out.bytes[4]=request.size>>8;out.bytes[5]=request.size&255;
+    out.bytes[6]=result.size>>8;out.bytes[7]=result.size&255;
+    std::memcpy(out.bytes+8,request.bytes,request.size);
+    std::memcpy(out.bytes+8+request.size,result.bytes,result.size);
+    out.size=8+request.size+result.size;return true;
+}
+inline bool restore_remote_stop(Input& in) {
+    for(unsigned i=0;i<3;++i) {
+        const auto& slot=in.commands[i];
+        if(!slot || slot->size<4 || std::memcmp(slot->bytes.data(),"STP1",4))continue;
+        if(in.normal || slot->size<8)return false;
+        const auto* bytes=slot->bytes.data();
+        const unsigned q=(unsigned(bytes[4])<<8)|bytes[5], r=(unsigned(bytes[6])<<8)|bytes[7];
+        if(!q || !r || 8+q+r!=slot->size)return false;
+        remote::OwnerPacket request{},result{};
+        request.size=q;result.size=r;
+        std::memcpy(request.bytes.data(),bytes+8,q);std::memcpy(result.bytes.data(),bytes+8+q,r);
+        in.stop_requests[i]=request;in.stop_results[i]=result;
+    }
+    return true;
 }
 inline bool restore(const SharedProof& s,Input& out) {
     if(s.normal>1 || s.selected>255 || s.service>255 || s.credit_mask>255 || s.release_mask>255 || s.coils>15)return false;

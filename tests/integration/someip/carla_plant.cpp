@@ -184,6 +184,10 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 if(cmd.sequence==seq)
                     p.commands[i] = cmd.raw;
             }
+            if(!p.normal && state[2].stationary_selection.size && state[3].stationary_selection.size &&
+               state[4].stationary_selection.size) {
+                for(unsigned i=0;i<3;++i)p.commands[i]=state[i+2].stationary_selection;
+            }
             p.permission = state[4].permission;
             OutputsArray out;
             for (unsigned i = 0; i < 5; ++i)

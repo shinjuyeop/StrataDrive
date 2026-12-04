@@ -92,6 +92,7 @@ struct State {
   bool IndependentGrid = false;
   uint64 SkippedReleases = 0;
   uint64 RemoteGridPhase = 0;
+  stratadrive::m7_native::SharedReader<stratadrive::m7_native::WallBrakeSample> BrakeReader;
   bool RemotePhaseKnown = false;
   uint64 NextDue = 0, WallFrames = 0, WallLimit = 0, GapUntil = 0, WallNormal=0, WallProtected=0;
   uint64 RpcBegin=0,MaxRpc=0,LastPump=0,MaxPumpGap=0;
@@ -348,6 +349,10 @@ Json NativeRequest(const stratadrive::m7_native::Input& Native,uint64 Frame,uint
   Proof->SetStringField(TEXT("service_mask"),Dec(Native.service_mask));Proof->SetStringField(TEXT("credit_mask"),Dec(Native.credit_mask));
   Proof->SetStringField(TEXT("release_mask"),Dec(Native.release_mask));
   Proof->SetArrayField(TEXT("actual"),Packets(Native.actual));Proof->SetArrayField(TEXT("commands"),Packets(Native.commands));
+  if(Native.stop_requests[0]) {
+    Proof->SetArrayField(TEXT("stop_requests"),Packets(Native.stop_requests));
+    Proof->SetArrayField(TEXT("stop_results"),Packets(Native.stop_results));
+  }
   Proof->SetArrayField(TEXT("release"),Packets(Native.release));Proof->SetArrayField(TEXT("credit"),Packets(Native.credit));
   Proof->SetField(TEXT("permission"),PacketJson(Native.permission));
   auto RequestJson=Object();RequestJson->SetStringField(TEXT("op"),TEXT("stage_native"));RequestJson->SetStringField(TEXT("frame"),Dec(Frame));
@@ -370,6 +375,10 @@ uint64 InternalRequestBound(const stratadrive::m7_native::Input& Native,const FS
   for(const auto& P:Native.commands)Add(P);
   for(const auto& P:Native.release)Add(P);
   for(const auto& P:Native.credit)Add(P);
+  if(Native.stop_requests[0]) {
+    for(const auto& P:Native.stop_requests)Add(P);
+    for(const auto& P:Native.stop_results)Add(P);
+  }
   Add(Native.permission);
   return Bound;
 }
@@ -600,7 +609,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       S.RuntimeBridge=static_cast<stratadrive::m7_native::WallRuntimeBridge*>(M);
       if(Remote)S.RemoteBridge=static_cast<stratadrive::m7_native::RemoteWallBridge*>(M);
       if((Remote && !S.RemoteBridge->valid(WallNow())) || S.RuntimeBridge->version!=2 || S.RuntimeBridge->bytes!=sizeof(*S.RuntimeBridge)){S.CloseSignal();return Encode(Response(false,TEXT("runtime_proof_abi")));}
-      S.AppliedWriter={};
+      S.AppliedWriter={};S.BrakeReader={};
     }
     if(!stratadrive::m7_native::bridge_identity(*S.Bridge,S.Application,Initial,S.ActorId,Now(Episode),
        S.Session,S.PhysicsGeneration,TCHAR_TO_UTF8(*S.Run),StepNs())) {
@@ -1049,6 +1058,39 @@ static bool PumpWaiting(stratadrive::m7_native::PumpReason Why,const char* Detai
   if(S.ProfilePath && S.Bridge)S.ActivePath.wait.reason(Why,Detail);
   return false;
 }
+// Terminal local authority. The native Plant owns the response model and UE
+// owns the only physical writer. A lost network can never rearm this scope.
+static bool StageWallBrake(UCarlaEpisode& Episode) {
+  using namespace stratadrive::m7_native;
+  __atomic_store_n(&S.Bridge->server_trip,1ULL,__ATOMIC_RELEASE);
+  const uint64 At=WallNow();
+  if(At<S.NextDue)return PumpWaiting(PumpReason::NotDue);
+  WallBrakeSample Sample;
+  if(!S.BrakeReader.read(S.RemoteBridge->brake,Sample) || !Sample.selected ||
+     Sample.application!=S.Application || Sample.source<Sample.selected || Sample.source>At ||
+     At-Sample.source>4000000)return PumpWaiting(PumpReason::Protection);
+  FM7WheelEffort Effort;
+  if(S.NextTicket==MAX_uint64 || !S.Movement.IsValid() ||
+     !S.Movement->PrepareV1(Sample.angle,0,Sample.pressure,Effort)) {
+    Latch(TEXT("local_brake_geometry"));return PumpWaiting(PumpReason::Invalid);
+  }
+  S.HostProtection=true;S.WallProtection=true;S.WallProof=Sample.source;
+  S.WallExpiry=Sample.source+30000001;S.AppliedProof={};
+  S.AppliedProof.observed=Sample.source;S.AppliedProof.protection_since=Sample.selected;
+  S.AppliedProof.coils=Sample.coils;S.AppliedProof.coil_source=Sample.coil_source;
+  S.Frame=FCarlaEngine::GetFrameCounter()+1;S.Begin=Now(Episode);S.SimBegin=Episode.GetElapsedGameTime();
+  S.Ticket=++S.NextTicket;S.Effort=Effort;S.DiagnosticLoad=false;
+  S.ProtectionEffort=Sample.pressure>=1000000;
+  S.Pending=Object();
+  auto A=Object();A->SetBoolField(TEXT("normal"),false);A->SetBoolField(TEXT("empty_init"),false);
+  A->SetBoolField(TEXT("normal_stop"),false);A->SetBoolField(TEXT("protection"),true);
+  A->SetNumberField(TEXT("torque_nm"),0);A->SetNumberField(TEXT("angle_rad"),Sample.angle);
+  A->SetNumberField(TEXT("pressure_pa"),Sample.pressure);A->SetStringField(TEXT("oldest_actuator_ns"),Dec(Sample.source));
+  A->SetStringField(TEXT("oldest_dependency_ns"),Dec(Sample.source));A->SetStringField(TEXT("exclusive_expiry_ns"),Dec(S.WallExpiry));
+  S.Pending->SetObjectField(TEXT("admitted_actual"),A);
+  S.Pending->SetStringField(TEXT("host_protection_selected_ns"),Dec(Sample.selected));
+  S.Staged=S.Queued=true;return true;
+}
 static bool PumpWallReady(UCarlaEpisode& Episode) {
   using namespace stratadrive::m7_native;
   if(S.Bridge){const uint64 Now=WallNow();if(S.LastPump) {
@@ -1070,8 +1112,9 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
     S.WallSettlements.Add(Ack);S.AwaitSettlement=false;
   }
   if(__atomic_load_n(&S.Bridge->stop,__ATOMIC_ACQUIRE) || S.WallFrames>=S.WallLimit)return PumpWaiting(PumpReason::Stopped);
+  if(S.RemoteBridge && (wall_fault(S.Signal) || __atomic_load_n(&S.Bridge->server_trip,__ATOMIC_ACQUIRE)))return StageWallBrake(Episode);
   Input Native;Output Actual;std::string Why;
-  if(!restore(Shared,Native)){Latch(TEXT("shared_proof_format"));return PumpWaiting(PumpReason::Invalid);}
+  if(!restore(Shared,Native) || (S.RemoteBridge && !restore_remote_stop(Native))){Latch(TEXT("shared_proof_format"));return PumpWaiting(PumpReason::Invalid);}
   if(S.NativeGate->started()) {
     // Ingress is not conditional on a physics release, authority preview or
     // GapUntil. Counter/timeout validation must observe real delivered traffic.
@@ -1089,7 +1132,7 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
       Entry.Enable=Native.enable;Entry.Accepted=Accepted;
       for(unsigned I=0;I<3;++I)Entry.Actual[I]=Shared.actual[I];
       Entry.Permission=Shared.permission;S.IngressProof=Native;
-      if(!Accepted){Latch(UTF8_TO_TCHAR(S.NativeGate->error().c_str()));return PumpWaiting(PumpReason::Invalid);}
+      if(!Accepted){if(S.RemoteBridge && S.WallNormal)return StageWallBrake(Episode);Latch(UTF8_TO_TCHAR(S.NativeGate->error().c_str()));return PumpWaiting(PumpReason::Invalid);}
     }
   }
   // Ingress advances the canonical receiver clock to Received. A timestamp
@@ -1103,7 +1146,14 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
   // Eligibility does not consume a receiver or turn a rejected candidate into
   // a permission. The selected proof is checked again by the original gate.
   if(S.RemoteBridge && !S.RemoteBridge->valid(Now))return PumpWaiting(PumpReason::Ineligible,"remote_clock_expired");
-  if(!S.NativeGate->eligible(Native,S.RemoteBridge?S.NativeGate->received_clock(S.RemoteBridge->earliest(Now),S.RemoteBridge->earliest(Now)+S.RemoteBridge->width(),Native.observed):Now,Actual,&Why,stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview))){S.WallWait=UTF8_TO_TCHAR(Why.c_str());return PumpWaiting(PumpReason::Ineligible,Why.c_str());}
+  if(!S.NativeGate->eligible(Native,S.RemoteBridge?S.NativeGate->received_clock(S.RemoteBridge->earliest(Now),S.RemoteBridge->earliest(Now)+S.RemoteBridge->width(),Native.observed):Now,Actual,&Why,stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview))){S.WallWait=UTF8_TO_TCHAR(Why.c_str());if(S.RemoteBridge && S.WallNormal) {
+      // NextDue is the earliest release, not a guarantee of a new proof.
+      // Wait only inside this slot and only while previous authority is live.
+      // No tick is staged here. All spans are rechecked on a later receipt.
+      const auto Cutoff=std::min<uint64>(S.NextDue+StepNs(),S.WallExpiry);
+      if(Now>=Cutoff)return StageWallBrake(Episode);
+    }
+    return PumpWaiting(PumpReason::Ineligible,Why.c_str());}
   if(S.ProfilePath){S.ActivePath.mark(PathPhase::Admitted);S.ActivePath.proof_observed=Native.observed;++S.ActivePath.admission_attempts;}
   const FString OwnerKey=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M7_OWNER_KEY"));
   const auto RequestJson=NativeRequest(Native,FCarlaEngine::GetFrameCounter()+1,S.Session,S.Run,OwnerKey);
@@ -1172,7 +1222,7 @@ bool BeforeTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
   }
   if(S.Wall) {
     const uint64 Now=WallNow();
-    if(!S.Signal || (S.RemoteBridge && !S.RemoteBridge->valid(Now)) || !Now || Now<S.WallProof || Now-S.WallProof>4000000 ||
+    if(!S.Signal || (S.RemoteBridge && !S.HostProtection && !S.RemoteBridge->valid(Now)) || !Now || Now<S.WallProof || Now-S.WallProof>4000000 ||
        Now+StepNs()>=S.WallExpiry || ((stratadrive::m7_native::wall_fault(S.Signal) ||
        __atomic_load_n(&S.Bridge->server_trip,__ATOMIC_ACQUIRE)) && !S.WallProtection)) {
       S.Staged=S.Queued=false;S.Pending.Reset();S.Reason=TEXT("wall_prephysics_contained");return false;
@@ -1234,7 +1284,7 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
   R->SetObjectField(TEXT("original_actual"), S.Pending);
   if(S.Wall) {
     R->SetStringField(TEXT("native_clock_domain"),S.RemoteBridge?TEXT("NX_CLOCK_MONOTONIC_original_P05"):TEXT("host_CLOCK_MONOTONIC; separate_CARLA_model_time"));
-    if(S.RemoteBridge) {
+    if(S.RemoteBridge && !S.HostProtection) {
       R->SetStringField(TEXT("nx_apply_earliest_ns"),Dec(S.RemoteBridge->earliest(S.AppliedWall)));
       R->SetStringField(TEXT("nx_apply_latest_ns"),Dec(S.RemoteBridge->earliest(S.AppliedWall)+S.RemoteBridge->width()));
     }

@@ -61,6 +61,7 @@ bool AsyncLeafOwner::initialize(const session::Plan& plan) noexcept {
         }
         startup_={};startup_.epoch=plan.epoch;startup_.enable_ns=plan.enable_ns;startup_.initialized_ns=now_ns();startup_dependencies_ready_=false;
         epoch_=plan.epoch; enable_=last_body_=plan.enable_ns; started_=false;
+        serviced_command_source_=serviced_sensor_source_=0;
         command_expiry_ns_=command_source_ns_=0; expiry_reported_=false; prepared_epoch_=0; traced_command_.reset();
         accepted_command_.reset(); expiry_observation_.reset(); command_success_.reset();
         protection_selected_.reset(); native_input_omitted_=false;
@@ -295,9 +296,26 @@ void AsyncLeafOwner::service_impl() {
             if(now-enable_>30000000)protect();
         } else startup_dependencies_ready_=true;
     }
-    if(now<next_body_)return;
-    started_=true; last_body_=now; next_body_+=((now-next_body_)/period+1)*period;
-    body_release_=next_body_-period; body_deadline_=body_release_+(leaf_==transport::Leaf::Bms?8000000ULL:5000000ULL);
+    // Service a newly accepted command on an actual subsequent sensor capture.
+    // The ordinary absolute grid remains active during silence and protection.
+    const bool event_mode = config_.service_new_motion_command && motion;
+    const bool new_input = event_mode && started_ && command_source_ns_ != serviced_command_source_ &&
+        s && s->source_ns >= command_source_ns_ && s->source_ns > serviced_sensor_source_ &&
+        gate_.allows(epoch_) && now < command_expiry_ns_ && !faulted();
+    if(now < next_body_ && !new_input)return;
+    if(event_mode && started_ && now-last_body_ < 1000000)return;
+    if(now >= next_body_) {
+        next_body_+=((now-next_body_)/period+1)*period;
+        body_release_=next_body_-period;
+    } else {
+        body_release_=now;
+    }
+    if(event_mode && s) {
+        serviced_sensor_source_=s->source_ns;
+        if(s->source_ns>=command_source_ns_)serviced_command_source_=command_source_ns_;
+    }
+    started_=true; last_body_=now;
+    body_deadline_=body_release_+(leaf_==transport::Leaf::Bms?8000000ULL:5000000ULL);
     if(execution_deadline_ && now>=body_deadline_) {
         if(input_events_.size()<input_events_.capacity()) input_events_.push_back({now,"control-late-start",static_cast<std::size_t>(leaf_)+2,epoch_,body_release_,body_deadline_,now,1});
         protect(); return;

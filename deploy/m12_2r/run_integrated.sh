@@ -26,7 +26,7 @@ python3 "$repo/tests/integration/carla/m7_1o_run.py" --engine "$CARLA_ENGINE" --
     --python "$CARLA_PY" --fixture "$CARLA_FIXTURE" --runtime "$out/runtime" --output "$out/trial" \
     --vehicle-substeps 320 --solver-work --compact-work --wall-native --m12-absolute-grid --held-steer-sleep \
     --startup-seconds 600 --scenario "$repo/tests/integration/carla/scenarios/m7_integrated_v1.txt" \
-    --native-actual "$M12_REMOTE_PLANT" --wall-nullrhi --wall-inline-render --ticks 400 >"$out/carla.log" 2>&1 &
+    --native-actual "$M12_REMOTE_PLANT" --wall-nullrhi --wall-inline-render --ticks 800 >"$out/carla.log" 2>&1 &
 carla=$!
 while [[ ! -f $out/trial/plant-request ]]; do kill -0 "$carla" || { wait "$carla"; exit 1; };sleep .1;done
 ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash src/deploy/m12_2r/run_ecus.sh build ../m12-2-60eeddcc/deps/install/lib results/$label normal" >"$out/nx.log" 2>&1 &

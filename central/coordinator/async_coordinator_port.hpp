@@ -17,6 +17,7 @@ public:
     AsyncCoordinatorPort(transport::Clock& clock,transport::RunGate& gate,transport::ZoneLink& front,transport::ZoneLink& rear,CommandRenewal renewal=CommandRenewal::Legacy20ms);
     bool enable_wheel_renewal_wait() noexcept;
     void require_remote_wheel_headroom() { remote_wheel_headroom_=true; }
+    void next_controller_release(std::uint64_t release) { next_controller_release_=release; }
     bool remote_inputs_ready(std::uint64_t due,std::uint64_t now);
     bool initialize(CoordinatorSession session);
     void service();
@@ -63,6 +64,7 @@ private:
     void receive(std::size_t zone,const transport::Feedback& value);
     void fail(AsyncTransportFault fault = AsyncTransportFault::Send,const Pending* pending=nullptr);
     const CommandRenewal renewal_;
+    std::uint64_t next_controller_release_=0;
     bool wait_for_wheel_renewal_{false},remote_wheel_headroom_{false};
     transport::Clock& clock_; transport::RunGate& gate_;
     std::array<transport::ZoneLink*,2> links_;

@@ -102,7 +102,8 @@ struct Owners final:session::CoordinatorPort {
     m12::RoleWriter proof{folder,remote?zi:7};
     m7_functional::DeliveredCapture<transport::Feedback> captured;
     central::SpeedRequest speed{.355};
-    uint64_t speed_slot=0;
+    uint64_t speed_slot=0, in_speed_band_since=0;
+    bool cruise_observed=false;
     std::optional<uint64_t> init_phase;
 
     void capture_feedback() {
@@ -412,7 +413,17 @@ struct Owners final:session::CoordinatorPort {
                         fail("carla-speed-input");return;
                     }
                     event("carla-speed-request",7,result->input.source_time_ns,result->request.expires_at_ns);
+                    const auto& drive=feedback.rear.drive_actual;
+                    const bool at_target=allowed && drive && drive->wheel_speed &&
+                        std::abs(.355*drive->wheel_speed->value_rad_s-.5)<=.05;
+                    if(!at_target)in_speed_band_since=0;
+                    else if(!in_speed_band_since)in_speed_band_since=speed_slot;
+                    else if(!cruise_observed && speed_slot-in_speed_band_since>=500*kMs) {
+                        cruise_observed=true;
+                        event("carla-target-held",7,in_speed_band_since,speed_slot);
+                    }
                     speed_slot+=central::SpeedPI::kPeriodNs;
+                    port.next_controller_release(speed_slot);
                 }
             }
             if(!proof && !stop_requested && !freeze_normal && core.decision().normal_armed && t>=core.next_allocation_ns() && vehicle_release!=allocation_release) {
@@ -502,6 +513,7 @@ struct Owners final:session::CoordinatorPort {
     void event_first_fault(){if(!protected_ns){
         const auto decision=core.decision();
         event("central-fault",7,static_cast<unsigned>(decision.fault),static_cast<unsigned>(port.fault()));
+        if(std::getenv("STRATADRIVE_CARLA_PLANT"))event("central-stop-fault",7,static_cast<unsigned>(decision.stop.fault),static_cast<unsigned>(decision.stop.state));
         if(processes || std::getenv("STRATADRIVE_PROCESS_LEAVES"))event("central-management-fault",7,static_cast<unsigned>(decision.management.fault),static_cast<unsigned>(decision.management.state));
         event("central-allocation-fault",7,static_cast<unsigned>(decision.allocation.fault),static_cast<unsigned>(decision.allocation.state));
     }}
@@ -798,13 +810,13 @@ int main(int argc,char** argv) {
                 if(!remote && owners->port.completed_batches()>=10 && owners->pending.empty() && (!three_enabled() || owners->observed_normal_response()))signals.mark(folder/"control-established");
                 if(!remote && test=="central-rejoin" && generation=="2" && owners->armed_ns && owners->release_acks==255 && owners->port.completed_batches()>=10 && !rejoined){signals.mark(folder/"central-2-rejoined");rejoined=true;}
                 const bool healthy_case=test=="normal" || test=="late" || test=="invalid" || (test=="restart-live" && rejoined) || (test=="central-rejoin" && generation=="2");
-                if(!remote && healthy_case && !service_mode && !service_startup_requested && owners->armed_ns && now()-owners->armed_ns>=service_hold_ns() && (!owners->watch || now()-ready_ns>=run_duration()) && (!energy_enabled() || now()-owners->armed_ns>=5000*kMs) && owners->pending.empty()) {
+                if(!remote && healthy_case && !service_mode && !service_startup_requested && owners->armed_ns && now()-owners->armed_ns>=service_hold_ns() && (owners->proof ? owners->cruise_observed : (!owners->watch || now()-ready_ns>=run_duration())) && (!energy_enabled() || now()-owners->armed_ns>=5000*kMs) && owners->pending.empty()) {
                     check(owners->release_acks==255 && owners->port.completed_batches()>=10 && owners->accepted_results>=20 && owners->actual_count>=20,"normal real control coverage");
                     check(!owners->protected_ns && owners->core.decision().fault==central::CoordinatorFault::None,"normal control fault");
                     if(test=="invalid")check(invalid_sent && owners->diagnostic_rejected==2,"invalid replay evidence");
                     if(test=="restart-live")check(invalid_sent && owners->diagnostic_rejected==1,"prior session rejection missing");
                     if(!three_enabled()){pass=true;break;}
-                    if(!owners->stop_requested){owners->stop_requested=true;owners->stop_started=now();owners->event("normal-stop-requested",7);
+                    if(!owners->stop_requested){owners->stop_requested=true;owners->port.next_controller_release(0);owners->stop_started=now();owners->event("normal-stop-requested",7);
                         if(owners->epoch==3 && service_fault("stop-request-loss"))owners->event("service-stop-renewal-omitted",7);
                     }
                 }

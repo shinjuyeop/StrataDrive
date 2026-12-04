@@ -19,6 +19,27 @@ WallReceipt sample(unsigned i) {
     w.oldest=w.begin;w.dt=double(.01f*(1.f/320.f));w.wheel={0,{7,99+i,w.begin},w.begin};
     return {{99,w.frame,w.end,{0,0,0,0}},w,wall_domain};
 }
+TEST(M7WallAdmission, RemoteStationarySlotPreservesBothPacketsAndRejectsInvalidLengths) {
+    using namespace m7_native;
+    SharedPacket request{}, result{}, slot{};
+    request.size=2;request.bytes[0]=0x98;request.bytes[1]=0x17;
+    result.size=1;result.bytes[0]=0xb2;
+    ASSERT_TRUE(pack_remote_stop(request,result,slot));
+    Input in;
+    ASSERT_TRUE(restore(slot,in.commands[0]));
+    ASSERT_TRUE(restore_remote_stop(in));
+    EXPECT_EQ(shared_packet(in.stop_requests[0]).size,request.size);
+    EXPECT_EQ(shared_packet(in.stop_results[0]).size,result.size);
+    EXPECT_EQ(std::memcmp(in.stop_requests[0]->bytes.data(),request.bytes,request.size),0);
+    EXPECT_EQ(in.stop_results[0]->bytes[0],result.bytes[0]);
+    in.normal=true;
+    EXPECT_FALSE(restore_remote_stop(in));
+    in.normal=false;
+    in.commands[0]->bytes[5]++;
+    EXPECT_FALSE(restore_remote_stop(in));
+    request.size=512;
+    EXPECT_FALSE(pack_remote_stop(request,result,slot));
+}
 TEST(M7WallAdmission, RemoteReceiptBoundsDoNotExtendExpiryOrRefreshProof) {
     using namespace m7_native;
     const Time low=start+10*ms, high=low+3*ms;
