@@ -13,20 +13,29 @@
 #include <vector>
 
 namespace {
-constexpr int width = 2560, height = 1536, output = 960, precision = 22;
+#ifndef STRATA_CAMERA_WIDTH
+#define STRATA_CAMERA_WIDTH 2560
+#define STRATA_CAMERA_HEIGHT 1536
+#define STRATA_MODEL_SIZE 960
+#endif
+constexpr int width = STRATA_CAMERA_WIDTH, height = STRATA_CAMERA_HEIGHT;
+constexpr int output = STRATA_MODEL_SIZE, precision = 22;
+constexpr int max_input = std::max(width, height);
+constexpr int max_stride = 2 * std::max(1, (max_input + output - 1) / output) + 1;
 struct Axis {
   int stride;
   std::array<int, output> begin{}, count{};
   std::vector<int> weights;
   explicit Axis(int input) {
     const double scale = static_cast<double>(input) / output;
-    stride = static_cast<int>(std::ceil(scale)) * 2 + 1;
+    const double radius = std::max(1.0, scale);
+    stride = static_cast<int>(std::ceil(radius)) * 2 + 1;
     weights.resize(output * stride);
     std::vector<double> coefficients(stride);
     for (int xx = 0; xx < output; ++xx) {
-      const double center = (xx + 0.5) * scale, ss = 1.0 / scale;
-      begin[xx] = std::max(0, static_cast<int>(center - scale + 0.5));
-      count[xx] = std::min(input, static_cast<int>(center + scale + 0.5)) - begin[xx];
+      const double center = (xx + 0.5) * scale, ss = 1.0 / radius;
+      begin[xx] = std::max(0, static_cast<int>(center - radius + 0.5));
+      count[xx] = std::min(input, static_cast<int>(center + radius + 0.5)) - begin[xx];
       double total = 0;
       for (int x = 0; x < count[xx]; ++x) {
         double distance = std::abs((x + begin[xx] - center + 0.5) * ss);
@@ -50,7 +59,7 @@ struct Axis {
 namespace {
 struct FlatAxis {
   int stride;
-  int begin[output], count[output], weights[output*7];
+  int begin[output], count[output], weights[output * max_stride];
 };
 FlatAxis flatten(const Axis& axis) {
   FlatAxis flat{};flat.stride=axis.stride;
@@ -85,8 +94,15 @@ __global__ void vertical_pass(const unsigned char* scratch,unsigned char* result
   for(int y=0;y<axis->count[yy];++y)sum+=scratch[(y+axis->begin[yy])*output*3+xx]*k[y];
   result[index]=round_pixel(sum);
 }
+__global__ void normalize_nchw(const unsigned char* rgb, float* tensor) {
+  const int index = blockIdx.x * blockDim.x + threadIdx.x;
+  if (index >= output * output * 3) return;
+  const int pixel = index / 3, channel = index % 3;
+  tensor[channel * output * output + pixel] = __fdiv_rn(static_cast<float>(rgb[index]), 255.0f);
+}
 struct Workspace {
   unsigned char *source=nullptr,*scratch=nullptr,*result=nullptr,*host_source=nullptr,*host_result=nullptr;
+  float* tensor = nullptr;
   FlatAxis *horizontal=nullptr,*vertical=nullptr;
   cudaStream_t stream=nullptr;cudaEvent_t done=nullptr;
   bool failed=false;
@@ -94,7 +110,7 @@ struct Workspace {
     if(stream)cudaStreamSynchronize(stream);
     if(done)cudaEventDestroy(done);
     for(void* p:{static_cast<void*>(source),static_cast<void*>(scratch),static_cast<void*>(result),
-                 static_cast<void*>(horizontal),static_cast<void*>(vertical)})if(p)cudaFree(p);
+                 static_cast<void*>(horizontal),static_cast<void*>(vertical), static_cast<void*>(tensor)})if(p)cudaFree(p);
     if(host_source)cudaFreeHost(host_source);
     if(host_result)cudaFreeHost(host_result);
     if(stream)cudaStreamDestroy(stream);
@@ -115,13 +131,17 @@ int initialize(Workspace& w) {
   CUDA_CHECK(cudaMemcpy(w.vertical,&v,sizeof(v),cudaMemcpyHostToDevice));
   return 0;
 }
-int run(Workspace& w,const unsigned char* source,unsigned char* result) {
+int resize(Workspace& w, const unsigned char* source) {
   std::memcpy(w.host_source,source,source_bytes);
   CUDA_CHECK(cudaMemcpyAsync(w.source,w.host_source,source_bytes,cudaMemcpyHostToDevice,w.stream));
   horizontal_pass<<<(output*height+255)/256,256,0,w.stream>>>(w.source,w.scratch,w.horizontal);
   CUDA_CHECK(cudaGetLastError());
   vertical_pass<<<(output*output*3+255)/256,256,0,w.stream>>>(w.scratch,w.result,w.vertical);
   CUDA_CHECK(cudaGetLastError());
+  return 0;
+}
+int run(Workspace& w,const unsigned char* source,unsigned char* result) {
+  CUDA_CHECK(resize(w, source));
   CUDA_CHECK(cudaMemcpyAsync(w.host_result,w.result,result_bytes,cudaMemcpyDeviceToHost,w.stream));
   CUDA_CHECK(cudaEventRecord(w.done,w.stream));CUDA_CHECK(cudaEventSynchronize(w.done));
   std::memcpy(result,w.host_result,result_bytes);
@@ -143,3 +163,30 @@ extern "C" int strata_cuda_resize(void* handle,const unsigned char* source,size_
   return code;
 }
 extern "C" void strata_cuda_resize_destroy(void* handle) noexcept {delete static_cast<Workspace*>(handle);}
+
+extern "C" int strata_cuda_resize_dimensions(int* dimensions) noexcept {
+  if (!dimensions) return 10001;
+  dimensions[0] = width;
+  dimensions[1] = height;
+  dimensions[2] = output;
+  return 0;
+}
+extern "C" int strata_cuda_resize_tensor(void* handle, const unsigned char* source,
+                                         size_t length, void** output_tensor) noexcept {
+  if (!handle || !source || length != source_bytes || !output_tensor) return 10001;
+  auto& w = *static_cast<Workspace*>(handle);
+  if (w.failed) return 10003;
+  if (!w.tensor) CUDA_CHECK(cudaMalloc(&w.tensor, result_bytes * sizeof(float)));
+  const auto run_tensor = [&]() {
+    CUDA_CHECK(resize(w, source));
+    normalize_nchw<<<(result_bytes + 255) / 256, 256, 0, w.stream>>>(w.result, w.tensor);
+    CUDA_CHECK(cudaGetLastError());
+    CUDA_CHECK(cudaEventRecord(w.done, w.stream));
+    CUDA_CHECK(cudaEventSynchronize(w.done));
+    return 0;
+  };
+  const int code = run_tensor();
+  if (code) { w.failed = true; return code; }
+  *output_tensor = w.tensor;
+  return 0;
+}

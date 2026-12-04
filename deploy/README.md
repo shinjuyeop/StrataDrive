@@ -2,9 +2,11 @@
 
 기준은 `962d2c3e`의 2K·10Hz Reference와 M11 simulation-time 기능 판정이다.
 M12-0 환경·배포 설계에 이어 M12-1 ARM64 native, GRU 및 D-FINE CUDA 실행을 검증했다.
-M12-1B MAXN에서 CUDA 전처리+ORT의 D-FINE 단독 처리 p95는 220.50ms였다.
-분산 폐루프와 10Hz 성능 수용은 후속 검증에 남아 있다.
-[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [M12-1B 최적화 실측](m12-1b-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
+M12-1C에서 실제 CARLA 센서와 1GbE 전송을 비교했다. Nano와 Small의 NX 인지
+p95는 100ms 이내였으며, 960×576 무손실 전송은 시험 장면에서 40ms 이내였다.
+기존 독립 검출 품질 게이트를 적용해 승인된 실시간 프로파일은 없다. M12-2는
+검증된 원본 2K·10Hz CUDA+ORT 경로에서 분산 기능 연결을 시작한다.
+[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [M12-1B 최적화 실측](m12-1b-orin-nx.md) · [M12-1C 후보 평가](m12-1c-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
 
 ## Host와 Target의 책임
 

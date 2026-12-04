@@ -10,7 +10,12 @@
 #endif
 
 namespace {
-constexpr std::size_t width = 2560, height = 1536, channels = 4;
+#ifndef STRATA_CAMERA_WIDTH
+#define STRATA_CAMERA_WIDTH 2560
+#define STRATA_CAMERA_HEIGHT 1536
+#endif
+constexpr std::size_t width = STRATA_CAMERA_WIDTH, height = STRATA_CAMERA_HEIGHT, channels = 4;
+static_assert(width % 16 == 0 && height > 0, "codec shape must support full SIMD blocks");
 constexpr std::size_t bytes = width * height * channels;
 
 void planar_delta(const std::uint8_t* packed, std::uint8_t* planes, bool chroma) {
@@ -131,3 +136,5 @@ extern "C" int strata_zstd_decompress(void* instance, int delta, const void* inp
     if (delta) restore(decoded, output, delta == 2);
     return 0;
 }
+
+extern "C" std::size_t strata_zstd_frame_bytes() noexcept { return bytes; }

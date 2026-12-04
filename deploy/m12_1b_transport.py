@@ -14,7 +14,6 @@ import time
 
 BYTES = 2560 * 1536 * 4
 HEADER = struct.Struct("!IQQQII32s32s")
-MAX_WIRE = BYTES + 100_000
 
 
 def now():
@@ -22,8 +21,13 @@ def now():
 
 
 class Codec:
-    def __init__(self, library):
+    def __init__(self, library, size=BYTES):
         self.lib = c.CDLL(str(library.resolve()))
+        if size != BYTES or hasattr(self.lib, "strata_zstd_frame_bytes"):
+            self.lib.strata_zstd_frame_bytes.restype = c.c_size_t
+            if self.lib.strata_zstd_frame_bytes() != size:
+                raise ValueError("codec frame size mismatch")
+        self.size = size
         self.lib.strata_zstd_create.restype = c.c_void_p
         self.lib.strata_zstd_destroy.argtypes = [c.c_void_p]
         self.lib.strata_zstd_bound.restype = c.c_size_t
@@ -37,7 +41,7 @@ class Codec:
         self.context = self.lib.strata_zstd_create()
         if not self.context:
             raise RuntimeError("codec context allocation")
-        self.output = c.create_string_buffer(BYTES)
+        self.output = c.create_string_buffer(size)
         self.packed = c.create_string_buffer(self.lib.strata_zstd_bound())
 
     def __enter__(self):
@@ -47,6 +51,8 @@ class Codec:
         self.lib.strata_zstd_destroy(self.context)
 
     def compress(self, mode, data):
+        if mode == 3:
+            return data
         used = self.lib.strata_zstd_compress(self.context, mode, 1, data, len(data),
                                              self.packed, len(self.packed))
         if not used:
@@ -55,7 +61,13 @@ class Codec:
 
     def decompress(self, mode, source, length, sha):
         a = now()
-        code = self.lib.strata_zstd_decompress(self.context, mode, source, length, self.output, BYTES)
+        if mode == 3:
+            if length != self.size:
+                raise ValueError("raw wire size mismatch")
+            c.memmove(self.output, source, length)
+            code = 0
+        else:
+            code = self.lib.strata_zstd_decompress(self.context, mode, source, length, self.output, self.size)
         b = now()
         data = memoryview(self.output)
         if code or hashlib.sha256(data).digest() != sha:
@@ -63,7 +75,7 @@ class Codec:
         return b - a
 
 
-def archive(trials, count):
+def archive(trials, count, width=2560, height=1536):
     for path in trials:
         with (path / "metric-pairs.jsonl").open() as stream:
             valid = [row for line in stream if "rgb" in (row := json.loads(line)) and "depth" in row]
@@ -77,23 +89,28 @@ def archive(trials, count):
                 path_to_raw = path / entry["path"]
                 raw = gzip.decompress(path_to_raw.read_bytes())
                 sha = bytes.fromhex(entry["sha256"])
-                if len(raw) != BYTES or hashlib.sha256(raw).digest() != sha:
+                if ((entry.get("width", 2560), entry.get("height", 1536)) != (width, height)
+                        or len(raw) != width * height * 4 or hashlib.sha256(raw).digest() != sha):
                     raise ValueError(f"bad archived {kind}: {path_to_raw}")
                 pair.append((raw, sha))
-            yield path.parent.name, row["rgb"]["frame"], row["rgb"]["source_ns"], pair
+            yield path.parent.name, row["rgb"]["frame"], row["rgb"]["source_ns"], pair, None
 
 
 def send(args):
     if args.frames <= 0:
         raise ValueError("at least one archived pair per trial is required")
+    send_pairs(args, archive(args.trials, args.frames, args.width, args.height))
+
+
+def send_pairs(args, pairs):
     rows = []
-    with Codec(args.library) as codec, socket.create_connection(
+    with Codec(args.library, args.width * args.height * 4) as codec, socket.create_connection(
             (args.target, args.port), source_address=(args.bind, 0), timeout=15) as conn, conn.makefile("rb") as reply:
-        for seq, (trial, frame, source_ns, pair) in enumerate(archive(args.trials, args.frames), 1):
+        for seq, (trial, frame, source_ns, pair, local_capture) in enumerate(pairs, 1):
             start = now()
             rgb = codec.compress(args.mode, pair[0][0])
             rgb_done = now()
-            depth = codec.compress(min(args.mode, 1), pair[1][0])
+            depth = codec.compress(depth_mode(args.mode), pair[1][0])
             ready = now()
             conn.sendall(HEADER.pack(args.mode, seq, frame, source_ns, len(rgb), len(depth), pair[0][1], pair[1][1]))
             conn.sendall(rgb)
@@ -103,23 +120,61 @@ def send(args):
             ack = now()
             if (msg["seq"], msg["frame"], msg["source_ns"]) != (seq, frame, source_ns):
                 raise ValueError("ack identity")
+            capture = {} if local_capture is None else {
+                "host_tick_ns": local_capture[0],
+                "host_callback_ns": local_capture[1],
+                "tick_to_verified_ack_ns": ack - local_capture[0],
+                "callback_to_verified_ack_ns": ack - local_capture[1],
+                "capture_tick_to_callback_ns": local_capture[1] - local_capture[0],
+            }
             rows.append(dict(trial=trial, mode=args.mode, rgb_bytes=len(rgb),
                              depth_bytes=len(depth), compress_ns=[rgb_done-start, ready-rgb_done],
                              send_ns=sent-ready, send_to_verified_ack_ns=ack-ready,
-                             start_to_ack_ns=ack-start, **msg))
+                             start_to_ack_ns=ack-start, **capture, **msg))
         conn.shutdown(socket.SHUT_WR)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
 
 
+def depth_mode(mode):
+    return 1 if mode == 2 else mode
+
+
 def receive(args):
-    if args.model and (args.manifest is None or args.resize is None):
+    candidate = args.candidate_size is not None
+    if candidate and (not args.model or not args.resize or not args.model_sha256 or not args.resize_sha256):
+        raise ValueError("candidate requires pinned model and CUDA library")
+    if args.model and not candidate and (args.manifest is None or args.resize is None):
         raise ValueError("paired inference requires the manifest and pinned resize library")
+    if args.model and not candidate and (args.width, args.height) != (2560, 1536):
+        raise ValueError("the legacy inference receiver requires 2K")
     detector = prepare = None
+    size = args.width * args.height * 4
+    limit = size + 100_000
     with ExitStack() as stack:
-        rgb = stack.enter_context(Codec(args.library))
-        depth = stack.enter_context(Codec(args.library))
+        rgb = stack.enter_context(Codec(args.library, size))
+        depth = stack.enter_context(Codec(args.library, size))
         pool = stack.enter_context(ThreadPoolExecutor(max_workers=2))
-        if args.model:
+        if candidate:
+            from m12_1c_perception import ProfileDetector, resize_archived
+            from m12_image_probe import read_sample
+
+            args.size = args.candidate_size
+            args.library, args.library_sha256 = args.resize, args.resize_sha256
+            args.mode, args.sha256 = "binding", args.model_sha256
+            args.profile, args.preload, args.image_health = False, False, True
+            args.engine_sha256 = None
+            if args.engine:
+                raise ValueError("the candidate receiver uses CUDA ORT")
+            detector = ProfileDetector(args, stack)
+            if args.warmup_samples:
+                samples = json.loads((args.warmup_samples / "samples.json").read_text())
+                if not samples:
+                    raise ValueError("warmup sample required")
+                raw = read_sample(args.warmup_samples, samples[0])
+                image = resize_archived(raw, (args.width, args.height))
+                for _ in range(12):
+                    detector.infer(image)
+        elif args.model:
             from m12_1b_perception import infer
             from physical_ai.perception.async_native_2k_v1 import BgraPacket, PinnedNativeBackend
             from physical_ai.perception.contract import FrameIdentity, sha256_file
@@ -131,10 +186,10 @@ def receive(args):
                 detector = stack.enter_context(TensorRtDfine(args.engine, sha256_file(args.engine)))
             else:
                 detector = PinnedNativeBackend(args.model, args.manifest, ort_version="1.32.0").detector
-        rgb_wire = bytearray(MAX_WIRE)
-        depth_wire = bytearray(MAX_WIRE)
-        rgb_ptr = (c.c_ubyte * MAX_WIRE).from_buffer(rgb_wire)
-        depth_ptr = (c.c_ubyte * MAX_WIRE).from_buffer(depth_wire)
+        rgb_wire = bytearray(limit)
+        depth_wire = bytearray(limit)
+        rgb_ptr = (c.c_ubyte * limit).from_buffer(rgb_wire)
+        depth_ptr = (c.c_ubyte * limit).from_buffer(depth_wire)
         server = stack.enter_context(socket.create_server((args.bind, args.port), backlog=1))
         server.settimeout(10)
         print("ready", flush=True)
@@ -146,8 +201,8 @@ def receive(args):
             expected = 1
             while header := stream.read(HEADER.size):
                 mode, seq, frame, source_ns, rgb_size, depth_size, rgb_sha, depth_sha = HEADER.unpack(header)
-                if not (seq == expected and mode in (0, 1, 2) and
-                        0 < rgb_size <= MAX_WIRE and 0 < depth_size <= MAX_WIRE):
+                if not (seq == expected and mode in (0, 1, 2, 3) and
+                        0 < rgb_size <= limit and 0 < depth_size <= limit):
                     raise ValueError("invalid transport frame")
                 expected += 1
                 start = now()
@@ -158,12 +213,14 @@ def receive(args):
                 if stream.readinto(memoryview(depth_wire)[:depth_size]) != depth_size:
                     raise EOFError("partial Depth")
                 depth_received = now()
-                second = pool.submit(depth.decompress, min(mode, 1), depth_ptr, depth_size, depth_sha)
+                second = pool.submit(depth.decompress, depth_mode(mode), depth_ptr, depth_size, depth_sha)
                 codec_ns = [first.result(), second.result()]
                 ready = now()
                 result = dict(seq=seq, frame=frame, source_ns=source_ns, rx_ns=[rgb_received-start, depth_received-rgb_received],
                               restore_ns=codec_ns, rx_to_pair_ns=ready-start)
-                if detector is not None:
+                if candidate:
+                    result["inference_stages_ns"] = detector.infer(bytes(rgb.output))[1]
+                elif detector is not None:
                     packet = BgraPacket(FrameIdentity(42, 1, frame, source_ns), bytes(rgb.output), ready)
                     result["inference_stages_ns"] = infer(prepare, detector, packet)
                 conn.sendall((json.dumps(result)+"\n").encode())
@@ -178,16 +235,24 @@ def main():
         p.add_argument("bind")
         p.add_argument("target")
         p.add_argument("port", type=int)
+        p.add_argument("--width", type=int, default=2560)
+        p.add_argument("--height", type=int, default=1536)
         if name == "send":
             p.add_argument("output", type=Path)
             p.add_argument("trials", nargs="+", type=Path)
-            p.add_argument("--mode", type=int, choices=(0, 1, 2), default=1)
+            p.add_argument("--mode", type=int, choices=(0, 1, 2, 3), default=1)
             p.add_argument("--frames", type=int, default=3)
         else:
+            p.add_argument("--candidate-size", type=int)
+            p.add_argument("--warmup-samples", type=Path)
+            p.add_argument("--model-sha256")
+            p.add_argument("--resize-sha256")
             for item in ("model", "manifest", "engine", "resize"):
                 p.add_argument(f"--{item}", type=Path)
         p.set_defaults(action=action)
     args = cli.parse_args()
+    if not (1 <= args.width <= 2560 and 1 <= args.height <= 1536):
+        cli.error("invalid camera dimensions")
     args.action(args)
 
 

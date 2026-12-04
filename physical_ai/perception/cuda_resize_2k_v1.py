@@ -27,7 +27,7 @@ class CudaResize:
         if value != 0:
             raise ValueError('CUDA resize has no CPU resize workers')
 
-    def __init__(self, library, digest):
+    def __init__(self, library, digest, *, dimensions=None):
         path = Path(library).resolve()
         if sha256_file(path) != digest:
             raise ValueError('pinned CUDA resize library required')
@@ -51,13 +51,27 @@ class CudaResize:
         self.destroy = self.library.strata_cuda_resize_destroy
         self.destroy.argtypes = [ctypes.c_void_p]
         self.destroy.restype = None
-        self.output = np.empty((960, 960, 3), np.uint8)
+        width, height, size = dimensions or (2560, 1536, 960)
+        self.input_bytes = width * height * 4
+        self.tensor = None
+        if dimensions is not None:
+            query = self.library.strata_cuda_resize_dimensions
+            query.argtypes = [ctypes.POINTER(ctypes.c_int)]
+            query.restype = ctypes.c_int
+            actual = (ctypes.c_int * 3)()
+            if query(actual) or tuple(actual) != dimensions:
+                raise ValueError('CUDA resize library dimensions mismatch')
+            self.tensor = self.library.strata_cuda_resize_tensor
+            self.tensor.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+                                    ctypes.POINTER(ctypes.c_void_p)]
+            self.tensor.restype = ctypes.c_int
+        self.output = np.empty((size, size, 3), np.uint8)
         code = self.create(ctypes.byref(self.handle))
         if code:
             raise RuntimeError(f'CUDA resize creation failed: {code}')
 
-    def resize(self, raw):
-        if type(raw) is not bytes or len(raw) != 2560 * 1536 * 4:
+    def _run(self, raw, device):
+        if type(raw) is not bytes or len(raw) != self.input_bytes:
             raise ValueError('exact immutable native BGRA required')
         with self.lock:
             owner = threading.get_ident()
@@ -68,14 +82,27 @@ class CudaResize:
                 raise ValueError('single synchronous CUDA resize owner')
             if not self.handle.value or self.failed:
                 raise RuntimeError('closed or failed CUDA resize workspace')
-            code = self.call(self.handle, ctypes.c_char_p(raw), len(raw),
-                             self.output.ctypes.data, self.output.nbytes)
+            if device:
+                if self.tensor is None:
+                    raise ValueError('device tensor requires explicit dimensions')
+                result = ctypes.c_void_p()
+                code = self.tensor(self.handle, ctypes.c_char_p(raw), len(raw), ctypes.byref(result))
+            else:
+                code = self.call(self.handle, ctypes.c_char_p(raw), len(raw),
+                                 self.output.ctypes.data, self.output.nbytes)
             if code:
                 self.failed = True
                 self.metadata['failures'] += 1
                 raise RuntimeError(f'CUDA resize failed: {code}')
             self.metadata['calls'] += 1
-            return self.output
+            return result.value if device else self.output
+
+    def resize(self, raw):
+        return self._run(raw, False)
+
+    def device_tensor(self, raw):
+        """Borrow the synchronized CUDA pointer until the next resize or close."""
+        return self._run(raw, True)
 
     def close(self):
         # A close from another thread waits until the synchronous call completes;

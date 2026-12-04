@@ -1,0 +1,31 @@
+{
+  "schema": "stratadrive-nx-perception-study-v1",
+  "status": "evaluation-only",
+  "camera": {
+    "rate_hz": 10,
+    "horizontal_fov_degrees": 90,
+    "rgb_format": "BGRA8",
+    "depth_format": "CARLA 24-bit axial metric depth in BGRA8",
+    "calibration": "fx=fy=width/(2*tan(fov/2)); cx=width/2; cy=height/2; pixel centers x+0.5,y+0.5",
+    "reference_mount": "profiles/m11-metric-world-v1.json"
+  },
+  "models": {
+    "M960": {"size": 960, "sha256": "b865ac0f2597afd6fcb9e887ed7738e98e7690ecb4d5cebf42724a3e6b384884"},
+    "M640": {"size": 640, "sha256": "40097ba600ba21b94c673a76ff602ece600392fc1d9641576ff66bfa0300e1c2"},
+    "N640": {"size": 640, "sha256": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863"},
+    "S640": {"size": 640, "sha256": "ae33188c124491c366244d2c3bc03f3b8a6731d0ba23314d640917f7706aac5c"}
+  },
+  "candidates": {
+    "A0": {"camera": [2560, 1536], "model": "M960"},
+    "A1": {"camera": [1280, 768], "model": "M960"},
+    "A2": {"camera": [2560, 1536], "model": "M640"},
+    "A3": {"camera": [1280, 768], "model": "M640"},
+    "A4": {"camera": [1600, 960], "model": "M640"},
+    "A5-N": {"camera": [1280, 768], "model": "N640"},
+    "A5-S": {"camera": [1280, 768], "model": "S640"},
+    "A6-N": {"camera": [960, 576], "model": "N640"}
+  },
+  "preprocessing": "RGB, Pillow-equivalent bilinear square resize, FP32 /255, fixed batch 1",
+  "postprocessing": "M10 D-FINE six-class mapping and sealed resolution_car_v1 thresholds",
+  "goals_ms": {"transport_p95": 40, "perception_p95": 100, "acquisition_to_result_deadline": 100}
+}

@@ -56,7 +56,7 @@ class ResizeFeed:
 class TensorRtDfine(ExitStack):
     """Run a verified engine with pinned host I/O and one private CUDA stream."""
 
-    def __init__(self, path, digest):
+    def __init__(self, path, digest, *, image_size=960):
         import tensorrt as trt
         from cuda.bindings import runtime as cu
 
@@ -73,15 +73,16 @@ class TensorRtDfine(ExitStack):
         self.context = self.engine.create_execution_context()
         if self.context is None:
             raise RuntimeError("TensorRT execution context")
+        self.tensors = dict(TENSORS, images=((1, 3, image_size, image_size), np.float32))
         names = {self.engine.get_tensor_name(i) for i in range(self.engine.num_io_tensors)}
-        if names != TENSORS.keys():
+        if names != self.tensors.keys():
             raise ValueError(f"unexpected TensorRT I/O names: {names}")
         self.host = {}
         self.device = {}
         try:
             self.stream = self.checked(cu.cudaStreamCreate())
             self.callback(lambda: self.checked(cu.cudaStreamDestroy(self.stream)))
-            for key, (shape, dtype) in TENSORS.items():
+            for key, (shape, dtype) in self.tensors.items():
                 mode = trt.TensorIOMode.INPUT if key in INPUTS else trt.TensorIOMode.OUTPUT
                 if (tuple(self.engine.get_tensor_shape(key)) != shape
                         or trt.nptype(self.engine.get_tensor_dtype(key)) != dtype
@@ -113,7 +114,7 @@ class TensorRtDfine(ExitStack):
         cu = self.cu
         try:
             for key in INPUTS:
-                shape, dtype = TENSORS[key]
+                shape, dtype = self.tensors[key]
                 if feed[key].shape != shape or feed[key].dtype != dtype:
                     raise ValueError(f"unexpected input tensor: {key}")
                 a = self.host[key]

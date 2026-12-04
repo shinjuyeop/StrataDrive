@@ -45,7 +45,7 @@ def infer(prepare, detector, packet, capture_outputs=False):
     )
 
 
-def pace(prepare, detector, fixed, count):
+def pace(infer_payload, fixed, count):
     """Test-only source clock. One active and one latest pending capture."""
     condition = threading.Condition()
     pending = None
@@ -83,8 +83,7 @@ def pace(prepare, detector, fixed, count):
         if acquired >= capture + PERIOD_NS:
             counters["stale_before_inference"] += 1
             continue
-        packet = BgraPacket(FrameIdentity(42, 1, idx + 1, capture), fixed[idx % len(fixed)], acquired)
-        timing = infer(prepare, detector, packet)
+        timing = infer_payload(idx, capture, acquired, fixed[idx % len(fixed)])
         end = time.monotonic_ns()
         outcome = "in_time" if end < capture + PERIOD_NS else "late"
         counters[outcome] += 1
@@ -157,7 +156,11 @@ def run(args):
             runtime["deadline_misses"] = sum(stage[-1] >= PERIOD_NS for stage in stages)
             runtime["throughput_hz"] = args.repeat / ((time.monotonic_ns() - start) / 1e9)
         if args.paced:
-            results["paced"] = pace(prepare, detector, [packet.bgra for packet in fixed], args.paced)
+            def infer_payload(idx, capture, acquired, bgra):
+                packet = BgraPacket(FrameIdentity(42, 1, idx + 1, capture), bgra, acquired)
+                return infer(prepare, detector, packet)
+
+            results["paced"] = pace(infer_payload, [packet.bgra for packet in fixed], args.paced)
         runtime["cuda"] = cuda_resources()
         runtime["rss_kib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     args.output.write_text(json.dumps(results, allow_nan=False) + "\n")

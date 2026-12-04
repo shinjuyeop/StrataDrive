@@ -5,7 +5,9 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from physical_ai.perception.model_diagnostics_v1 import strict_matching
+import numpy as np
+
+from physical_ai.perception.model_diagnostics_v1 import overlaps, strict_matching
 
 
 def sites():
@@ -54,24 +56,40 @@ def score(host, target, output):
             expected[(name, image["frame"])] = (image, truth, scene)
 
     def evaluate(path):
-        rows, matched = [], {}
+        rows, matched, ious, corner_errors = [], {}, [], []
         index = set()
-        for prediction in read(path)["frames"]:
+        result = read(path)
+        width, height, _ = result.get("runtime", {}).get("dimensions", (2560, 1536, 960))
+        if min(width, height) <= 0:
+            raise ValueError("invalid candidate dimensions")
+        scale = (width / 640, height / 384) * 2
+        for prediction in result["frames"]:
             identity = (prediction["trial"], prediction["frame"])
             image, gt, scene = expected[identity]
             if (identity in index or image["rgb_raw"]["sha256"] != prediction["source"]
                     or image["rgb_sha256"] != prediction["rgb"]):
                 raise ValueError("prediction source integrity")
             index.add(identity)
-            detections = [dict(class_id=c, score=s, box=[x / 4 for x in b])
+            detections = [dict(class_id=c, score=s, box=[x / factor for x, factor in zip(b, scale, strict=True)])
                           for c, s, b in prediction["detections"]]
             rows.append((scene, gt, detections, True, False, None))
-            _, _, match = strict_matching(detections, gt["objects"])
+            _, assigned, match = strict_matching(detections, gt["objects"])
+            for prediction_index, object_index in assigned.items():
+                if object_index is None:
+                    continue
+                box = detections[prediction_index]["box"]
+                truth = gt["objects"][object_index]
+                ious.append(float(overlaps(box, [truth])[0]))
+                corner_errors.append(float(np.mean(np.abs(np.asarray(box) - truth["box"]))))
             matched[identity] = {i: gt["objects"][i]["class_id"] for i in match}
         if index != expected.keys():
             raise ValueError("quality comparison needs all registered frames")
         report = quality(rows)
         del report["records"], report["admitted_micro"]
+        if ious:
+            report["matched_boxes"] = dict(count=len(ious), median_iou=float(np.median(ious)),
+                                           p05_iou=float(np.percentile(ious, 5)),
+                                           p95_mean_corner_error_640_px=float(np.percentile(corner_errors, 95)))
         return report, matched
 
     baseline, original = evaluate(host)
