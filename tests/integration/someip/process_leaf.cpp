@@ -388,18 +388,10 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
             "Leaf capability restriction");
 
     constexpr std::array<int, 5> cpus{4, 5, 4, 5, 6};
-    NativeExecutionWatch::configure_thread(cpus[i], fifo() ? 17 : 0);
-    simulation::runtime_support::ThreadInfo placement;
-    placement.capture();
-    {
-        std::ofstream f(prefix + ".pid.json");
-        f << "{\"pid\":" << getpid() << ",\"parent\":" << getppid()
-          << ",\"fixture_uid_matches\":" << (geteuid() == owner.st_uid ? "true" : "false")
-          << ",\"no_new_privs\":" << prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) << ",\"runtime\":";
-        placement.write_json(f);
-        f << "}";
-        require(static_cast<bool>(f), "Leaf process evidence");
-    }
+    // A replacement shares the physical CPU with a surviving Leaf. Allocate
+    // its watchdog and evidence storage at ordinary priority before entering
+    // the owner's FIFO schedule and announcing readiness.
+    NativeExecutionWatch::configure_thread(cpus[i], 0);
     auto origin = clock.now_ns();
     auto wake = origin;
     std::uint64_t published = 0, closed = 0;
@@ -412,7 +404,6 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
                                                            gate.close();
                                                            link.protection.request(e);
                                                        });
-        watch->owner_info.capture();
     }
     std::unique_ptr<PhysicalInputLog> physical;
     if(proof)physical=std::make_unique<PhysicalInputLog>(prefix+".carla-input.csv");
@@ -428,6 +419,19 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     uint64_t last_body=0;
     bool already_safe = false, watched = false;
     std::string error;
+    NativeExecutionWatch::configure_thread(cpus[i], fifo() ? 17 : 0);
+    simulation::runtime_support::ThreadInfo placement;
+    placement.capture();
+    {
+        std::ofstream f(prefix + ".pid.json");
+        f << "{\"pid\":" << getpid() << ",\"parent\":" << getppid()
+          << ",\"fixture_uid_matches\":" << (geteuid() == owner.st_uid ? "true" : "false")
+          << ",\"no_new_privs\":" << prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) << ",\"runtime\":";
+        placement.write_json(f);
+        f << "}";
+        require(static_cast<bool>(f), "Leaf process evidence");
+    }
+    if (watch) watch->owner_info=placement;
     state.ready[i] = true;
     while (!closed || (!already_safe && clock.now_ns() - closed < 500000000)) {
         const auto cpu = watch ? watch->m4_cpu() : 0;
@@ -523,7 +527,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
         state.fault[i] = (std::uint64_t(actor.epoch()) << 32) | actor.fault_code();
         if (watch)
             watch->finish(job, cpu);
-        wake = M4ReleaseGrid{origin, 200000}.after(clock.now_ns());
+        wake = watch ? watch->next_wake(clock.now_ns()) : M4ReleaseGrid{origin, 200000}.after(clock.now_ns());
         runtime_support::sleep_until(wake);
     }
     if (watch)

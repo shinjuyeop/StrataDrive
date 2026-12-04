@@ -131,10 +131,22 @@ def main():
             'host CLOCK_MONOTONIC acquisition; separate original CARLA model dt; no offset conversion')
         fault_sent=False;writers_checked=False;deadline=time.monotonic()+max(18, a.ticks*a.step_ms/1000+10)
         last_progress=time.monotonic();last_count=0
+        # The remote native reader counts real settled CARLA receipts. During
+        # headless operation it can observe progress without synchronous UE RPC
+        # on the game thread. The final status and stall/latch checks stay live.
+        observe_native=(a.m12_absolute_grid and a.step_ms==10 and not capture and
+                        a.fault=='none' and os.environ.get('STRATADRIVE_CARLA_PLANT')=='1')
+        if observe_native:rpc('wall_status')
         while time.monotonic()<deadline:
-            status=rpc('wall_status');count=int(status['wall_frames'])
             r=native('GET');report['last_native']=r
             events.append({'op':'native_get','wall_ns':time.monotonic_ns(),'response':r})
+            if observe_native:
+                count=r['completed_physics']
+                if count!=last_count:last_progress=time.monotonic();last_count=count
+                if count<a.ticks and time.monotonic()-last_progress<.6:
+                    time.sleep(.05)
+                    continue
+            status=rpc('wall_status');count=int(status['wall_frames'])
             if a.wall_live_view and count!=last_count:
                 snapshot=world.get_snapshot()
                 velocity=snapshot.find(actor.id).get_velocity()

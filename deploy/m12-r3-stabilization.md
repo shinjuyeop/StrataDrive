@@ -125,3 +125,15 @@ guard04는 기계식 디스크의 bounded wire writer가 포화돼 3,114개 정�
 세 회차의 UE 모듈은 `8502a5985d0b5af32e1baff8b70e9ffe6412b5a8a20fecb5b073491c8a224634`, Host Plant는 `964f89f157d95c77457934d83e54d2e06044cb9ab5c54e0e6ff1116e18fc5ab4`, NX 어댑터는 `02dd41a3df8f0d23dd346e1f7546b5e2cca74b4f67a362965c031e37a4b117eb`이다. 각 800구간의 320-bin solver와 EV 정산, 9개 프로세스의 전체 2ms release와 4ms watchdog을 감사했다. 예상 밖 보호·만료 적용·skip·queue overflow는 모두 0이다.
 
 qualified-long01은 같은 바이너리에서 265개 정상 구간 뒤 보호로 전환했다. frame 768 취득 뒤 proof 6009의 도착 시점 잔여 여유는 0.052314ms, 다음 proof 6011은 −1.159780ms였다. 최초 제한은 세 명령의 원래 50Hz 부모였다. 보호 선택은 Host 911408982093131ns, 그 뒤 Drive HV dependency는 30.143ms였고 실제 다음 wheel 패킷은 Drive 고장 관측 뒤 0.088ms에 NX에 도착했다. 4,900개 물리·solver·EV는 모두 진행했고 NX 종료는 1이다. 원본은 `build/m12-stable/qualified-long01`에 있다.
+
+## 실제 NX 세션 재가입 및 종료 경계 후속 시험
+
+SimpleVehicle에서 기존 바이너리로 재시작한 `rejoin-physical-baseline-central`은 통과했다. Front/Rear 재시작 회차는 모든 새 epoch ACK 뒤 SourceProtection으로 실패했다. 기존 Drive와 Brake의 감시 원본에는 각각 slot 980과 964의 실제 실행 결손이 있다. 새 Front Steering의 FIFO 17 초기화는 기존 Drive의 slot 시작 0.680ms 전, 새 Rear BMS의 초기화는 기존 Brake의 slot 시작 1.129ms 전에 같은 CPU에서 시작됐다. 기존 monitor job은 양쪽에서 정상 실행됐다. 새 Leaf가 기록용 메모리 및 watchdog을 할당할 때는 SCHED_OTHER를 사용하고, ready 직전에 원래 CPU의 FIFO 17로 전환한다.
+
+수정 바이너리의 `rejoin-setup-central`, `rejoin-setup-front`, `rejoin-setup-rear` 모두 새 실제 NX SimpleVehicle 주행, 정상 정차 및 native oracle을 통과했다. Zone 두 회차에서 생존 PID 유지, 이전 Leaf의 실제 종료, epoch 2의 release mask 255, 이전 명령의 명시적 거부 각 1건을 확인했다. CARLA Host의 application 전환과 단일 Leaf 재가입은 별도 종단 조건이다.
+
+`reader-long01`에서는 headless 관찰자가 Host Plant의 실제 정산 수를 읽었다. 실제 속도 대역 30.320초, MAE 0.005785m/s, 정상 4,277구간·정차 542구간, EV 4,900/4,900, 실제 UE와 NX 종료 0이었다. 전체 bind→close 비율은 0.2944×, tick p50/p95/p99/max는 10.000/10.963/11.344/11.688ms였다. 원본 크기는 1.99GB, NX 입력 전력 평균/최대 8.94/9.35W, CPU 최고 59.66°C였다. CPU·RSS·Actual age·전 후보 분포는 `reader-long01-metrics.json`에 있다.
+
+`reader-short01`은 800개 물리/EV와 Complete 이후 EndAck까지 진행했지만 NX fixture 1을 기록했다. 마지막 sensor가 도착한 뒤 19.600ms 지나 End를 수신했고, 수신 이후에도 Central이 정차 갱신 token 3181을 발행해 만료됐다. Host가 마지막 예상 frame과 WAL durable frame을 직접 맞춘 즉시 End를 보내도록 변경했다. NX Plant는 동일한 frame과 count를 검증하고 EndAck 송신을 마친 뒤 실제 epoch를 공유 메모리에 게시한다. Central은 Complete와 해당 epoch의 종료를 확인한 owner turn에서 운용 발행을 마감한다. 정산 기록 내보내기와 probe의 GET 주기는 이 운용 종료 경계에서 독립적이다.
+
+`term-short01`은 307개 정상 구간 뒤 frame 914에서 보호로 전환했다. 들어온 proof 6706의 수용 여유는 0.926ms였고, 해당 부모로 도착한 다음 구간을 제때 stage하지 못했다. 이후 실험에서는 기존 wall 시험의 UE main thread FIFO 10과 idle wait를 사용했다. 허용된 기존 RT 한도 20, NX MAXN, 실제 expiry와 2ms staging을 유지했다. Host Plant의 FIFO 18이 더 높다. `STRATADRIVE_M12_GAME_PRIORITY=10`으로 이 배치를 지정할 수 있고, 실제 policy와 priority는 각 server-trial.json에 기록된다.

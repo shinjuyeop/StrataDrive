@@ -1,6 +1,7 @@
 #pragma once
 #include "wall_bridge.hpp"
 #include "someip/owner_message_binding.hpp"
+#include <atomic>
 #include <filesystem>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -32,6 +33,7 @@ struct RoleProof {
 struct RoleChannels {
     std::array<m7_native::SharedLatest<RoleProof>,8> roles;
     m7_native::SharedLatest<m7_native::PhysicalRoutePose> pose; // Plant writes, Central reads
+    std::atomic<std::uint64_t> ended_epoch{0}; // published once after the validated EndAck flush
 };
 // Each role writes one exclusive channel. The Plant adapter is its sole reader.
 class ProofMap {
@@ -54,6 +56,7 @@ class ProofMap {
         data_ = create ? new (p) RoleChannels{} : static_cast<RoleChannels *>(p);
     }
     auto &pose_channel() { return data_->pose; }
+    auto &ended_epoch() { return data_->ended_epoch; }
     ProofMap(const ProofMap &) = delete;
     ~ProofMap() { munmap(data_, sizeof(RoleChannels)); }
     auto &operator[](unsigned i) { return data_->roles.at(i); }
@@ -76,6 +79,9 @@ class RoleWriter {
         return value;
     }
     explicit operator bool() const { return bool(mapping_); }
+    bool ended(std::uint32_t epoch) const {
+        return mapping_ && epoch && mapping_->ended_epoch().load(std::memory_order_acquire)==epoch;
+    }
     void publish(uint64_t t, uint32_t epoch, bool allowed, bool fault) {
         state.serviced = t;
         state.epoch = epoch;

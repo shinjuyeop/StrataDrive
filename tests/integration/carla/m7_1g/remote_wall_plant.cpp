@@ -297,6 +297,9 @@ int main(int argc, char **argv) try {
     std::optional<m7_external::Wheel> wheel;
     std::atomic<bool> done{false}, trip{false};
     std::atomic<uint64_t> frames{0};
+    const auto duration_ms=std::getenv("STRATADRIVE_NATIVE_DURATION_MS");
+    const Time expected_frames=duration_ms?std::stoull(duration_ms)/10:800;
+    demand(expected_frames>0,"empty remote physical horizon");
     std::this_thread::sleep_until(std::chrono::steady_clock::time_point(std::chrono::nanoseconds(initial)));
     std::cout << "{\"initial\":" << initial << ",\"bridge_bytes\":" << size
               << ",\"model_step_ns\":10000000,\"hv_dependency_ns\":30000000,\"service_period_ns\":500000}"
@@ -453,6 +456,8 @@ int main(int argc, char **argv) try {
             journal.observe(acquired ? &r : nullptr, acquired ? &applied : nullptr, proof);
             __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
             publisher.publish(b.proof, proof);
+            if(connected && frames.load()==expected_frames &&
+               journal.durable_frame()==link.last_frame)break;
             // Publish an arriving proof immediately even between actuator releases.
             // The timeout still services the absolute model grid during link silence.
             const auto before_wait = now();
@@ -465,7 +470,8 @@ int main(int argc, char **argv) try {
         while (journal.durable_frame() != link.last_frame && now() < until)
             std::this_thread::sleep_for(std::chrono::microseconds(100));
         link.end_count = frames.load();
-        demand(link.end_count && journal.durable_frame() == link.last_frame, "final EV settlement not durable");
+        demand(link.end_count==expected_frames && journal.durable_frame()==link.last_frame,
+               "incomplete physical horizon or final settlement");
         auto end = link.begin(End);
         end.integer(link.last_frame);
         auto durable = journal.durable_frame();
@@ -484,6 +490,11 @@ int main(int argc, char **argv) try {
                 << ',' << link.end_count << ',' << link.end_sent << ',' << link.end_ack << '\n';
         closing.close();
         demand(bool(closing), "terminal receipt evidence");
+        // The UE reader may still be acknowledging the final published energy
+        // or exporting its status. The completed handshake is independent of GET.
+        const auto reader_deadline=now()+3000000000ULL;
+        while(!done && now()<reader_deadline)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        demand(done,"terminal observer did not close");
     } catch (const std::exception &e) {
         error = e.what();
         std::cerr << "Plant service stopped: " << error << '\n';

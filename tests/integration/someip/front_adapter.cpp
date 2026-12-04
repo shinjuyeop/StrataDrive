@@ -770,6 +770,14 @@ int main(int argc,char** argv) {
                 if(owners->watch)simulation::runtime_support::sleep_until(requested_wake);
                 NativeIteration iteration(owners->watch.get(),requested_wake);
                 const auto t=now();check(!signals.failed(),"fixture signal IO failed");
+                if(!remote && owners->stop_complete && owners->proof.ended(owners->epoch)) {
+                    check(!owners->protected_ns && !net.overflow &&
+                          (!owners->watch || !owners->watch->faulted()) && owners->core.decision().fault==central::CoordinatorFault::None,
+                          "fault before durable Plant End");
+                    owners->event("durable-plant-end",7,owners->pending.size());
+                    pass=true;
+                    break;
+                }
                 if(remote && owners->zi==fault_zone() && owners->watch && !native_injected && signals.exists(folder/"inject") && (test=="owner-pause" || test=="monitor-overrun")) {
                     native_injected=true;owners->event("native-injection",0,test=="owner-pause"?200*kMs:6*kMs);
                     if(test=="owner-pause")simulation::runtime_support::sleep_until(t+200*kMs);else owners->monitor_delay=6*kMs;

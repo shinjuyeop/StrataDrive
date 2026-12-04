@@ -254,6 +254,8 @@ def main(arguments=None, collection_server=None):
         argv.append("-StrataM7CompactWork")
     if a.m12_absolute_grid:
         argv.append("-StrataM12AbsoluteGrid")
+        if a.wall_server_priority:
+            argv.append("-StrataM10IdleWait")
     if a.wall_native:
         argv.append("-StrataM7WallNative")
     if a.diagnostic_fault=="braking-timeout":argv.append("-StrataM9ExternalLoad")

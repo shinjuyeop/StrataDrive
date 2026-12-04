@@ -9,6 +9,8 @@ plateau=${STRATADRIVE_PLATEAU_MS:-500}
 export STRATADRIVE_NATIVE_DURATION_MS=$((ticks*10))
 export STRATADRIVE_M12_ENGINE_CLOSE=${STRATADRIVE_M12_ENGINE_CLOSE:-1}
 [[ $STRATADRIVE_M12_ENGINE_CLOSE = 0 || $STRATADRIVE_M12_ENGINE_CLOSE = 1 ]]
+game_priority=${STRATADRIVE_M12_GAME_PRIORITY:-0}
+[[ $game_priority = 0 || $game_priority = 10 ]]
 fast=${STRATADRIVE_CARLA_ACTUATOR_2MS:-0}
 [[ $fast = 0 || $fast = 1 ]]
 [[ $peer =~ ^[a-zA-Z0-9_.-]+$ && $peer != -* && $nx =~ ^stratadrive/[a-zA-Z0-9_-]+$ && $label =~ ^[a-zA-Z0-9_-]+$ ]]
@@ -79,7 +81,7 @@ if ((delay_us)); then
 fi
 python3 "$repo/tests/integration/carla/m7_1o_run.py" --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" \
     --python "$CARLA_PY" --fixture "$CARLA_FIXTURE" --runtime "$out/runtime" --output "$out/trial" \
-    --vehicle-substeps 320 --solver-work --compact-work --wall-native --m12-absolute-grid --held-steer-sleep \
+    --vehicle-substeps 320 --solver-work --compact-work --wall-native --m12-absolute-grid --held-steer-sleep --wall-server-priority "$game_priority" \
     --startup-seconds 600 --scenario "$repo/tests/integration/carla/scenarios/m7_integrated_v1.txt" \
     "${route_args[@]}" --native-actual "$M12_REMOTE_PLANT" --wall-nullrhi --wall-inline-render --ticks "$ticks" >"$out/carla.log" 2>&1 &
 carla=$!

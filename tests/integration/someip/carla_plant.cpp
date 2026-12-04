@@ -255,6 +255,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
         const auto until = now() + 4000000;
         while (!stream.flushed() && now() < until) stream.flush();
         demand(stream.flushed(), "terminal acknowledgement send deadline");
+        roles.ended_epoch().store(scope.application,std::memory_order_release);
         signals.mark(folder / "carla-plant-ended", end_received);
     }
     watch.write((folder / "plant-1.native").string());
