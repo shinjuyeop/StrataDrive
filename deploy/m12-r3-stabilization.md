@@ -2,6 +2,92 @@
 
 기준 커밋은 `38a70e7f`이다. 격리된 Host CARLA와 Orin NX의 8개 ECU를 사용했다. NX는 MAXN과 동적 클록을 유지했다. 아래의 정상 반복 판정은 0.5m/s 직선, 8초, GUI OFF에서 얻었다. 원래 r3j/k/l 및 M4 실패 기록은 유지한다.
 
+## 최종 인수 판정
+
+**R2 PASS, R3 FAIL.** 정상 운용 바이너리의 8초 주행과 종단 종료는 3/3이었다. Leaf 재가입 변경까지 포함한 최종 NX 바이너리에서는 첫 8초 회차가 통과했고 두 번째 회차가 구동 전 Power 서비스 연속성을 잃었다. 정상 운용 바이너리의 30초 정속도 첫 회에 성공한 뒤 두 번째 회차의 정상 주행 중 보호로 전환됐다.
+
+| 항목 | 판정 | 실제 시험 범위와 결과 |
+|---|---|---|
+| S1 정상 종료 및 큐 | PASS | 정상 Complete 도달 후 `drain-short01–03` 및 최종 NX의 `m12final-short01`에서 8개 ECU와 Plant, UE, NX fixture 정상 종료. End/EndAck·마지막 durable frame 일치, 미결 token 대조, overflow 0 |
+| S2 명령 갱신 강건성 | FAIL | 정상 단기 3회와 추가 지연 단기 1회 성공. 장시간 frame 3524의 첫 유효 후보가 원래 구간 수용 기한을 0.439ms 넘김 |
+| S3 8초 정상 주행 3/3 | FAIL | 정상 운용 바이너리 `b08721ad`에서 3/3. 최종 재가입 포함 바이너리 `6e3c0185`의 첫 회 통과, 둘째 회 Power 서비스 상실 및 watchdog 결손. 최종 동일 빌드 3/3 미달 |
+| S4 30초 정속 3/3 | FAIL | `drain-long01` 연속 30.320초 및 정상 정차. `drain-long02` 연속 17.300초에서 중단. 이 원인에 대한 변경 없이 셋째 회차를 반복하지 않았다 |
+| S4 곡선 및 2m/s | BLOCKED | 기존 M8 경로·제어기 입력과 감사기는 준비됨. 30초 직선 3/3 선행 조건 미충족 |
+| S4 5분 지속 실행 | BLOCKED | 30초 반복 및 기본 곡선 통과 필요 |
+| R4 주행 중 고장 보호 | PASS | 14개 독립 CARLA 회차. 실제 구동 중 주입부터 네 바퀴·차체 정지와 100개 물리 구간 유지, 각 회차 800개 정산 |
+| R4 전체 분산 재가입 | OPEN | 실제 NX에서 Central·두 Zone·다섯 Leaf 교체를 SimpleVehicle로 검증. 보호 후 동일 CARLA actor의 새 application, 8-role 재승인 및 정상 재주행 미실증 |
+| R5 GPU 동시 부하 | BLOCKED | R3 및 R4 종단 재가입 선행 조건 미충족. M960 shadow와 GUI 동시 부하 미실행 |
+| R6 지속 실행 | BLOCKED | 5분 종단 운용 미실행 |
+| R7 기능·안전 회귀 | PASS | 기준 대비 신규 실패 0. native 1,711/1,711, wire 4/4, WAL 6/6, M4 15/16의 기존 실패 1건 유지 |
+| M12-3 정식 착수 | BLOCKED | R3 장시간 반복 및 R4 전체 재가입 인수 필요 |
+
+### 동일 장비에서 측정한 정상 운용
+
+표의 여유는 ms 단위의 min/p1/p5/p50이다. 전체 정상 후보는 Host 수신 시각의 span을 사용한다. 실제 선택 하한은 선택한 권한에 대해 수신 이후 stage까지의 시간을 반영한다. 짧은 회차의 운용·감속별 분포와 지연 재생 결과는 `drain-short*-margins.json`, `drain-delay01-margins.json`에 있다. 음수 후보도 전체 분포에 포함한다.
+
+| 회차 | 정상 / 정차 유지 구간 | 연속 목표 대역 | 전체 정상 후보 여유 | 실제 선택 여유 하한 | 실제 UE / NX |
+|---|---:|---:|---|---|---|
+| drain-short01 | 476 / 243 | 0.659923s | −7.888 / −6.566 / −5.713 / −1.211 | 1.504 / 1.557 / 1.585 / 2.066 | 0 / 0 |
+| drain-short02 | 476 / 244 | 0.659997s | −7.482 / −6.415 / −5.493 / −1.006 | 1.046 / 1.111 / 1.140 / 2.138 | 0 / 0 |
+| drain-short03 | 476 / 242 | 0.660000s | −7.267 / −6.257 / −5.318 / −0.757 | 0.948 / 0.988 / 0.994 / 2.204 | 0 / 0 |
+| drain-delay01 | 478 / 240 | 0.659997s | −8.503 / −7.260 / −6.691 / −2.093 | 0.713 / 0.734 / 0.792 / 1.840 | 0 / 0 |
+| drain-long01 | 4,278 / 540 | 30.320005s | −8.027 / −6.936 / −5.886 / −1.141 | 1.049 / 1.146 / 1.174 / 2.088 | 0 / 0 |
+| m12final-short01 | 477 / 241 | 0.650000s | −7.500 / −6.967 / −6.216 / −1.506 | 1.523 / 1.530 / 1.540 / 2.075 | 0 / 0 |
+| m12final-short02 | 0 / 0 | 0s | 정상 후보 없음 | 정상 선택 없음 | −11 / 1 |
+
+`drain-short03`의 실제 선택 하한 min/p50은 가속 304개에서 0.948/1.005ms, 목표 부근 48개에서 0.983/1.001ms, 감속 124개에서 2.009/2.211ms였다. 같은 기록의 release를 고정해 전달만 0/250/500/1,000µs 늦춘 재생에서는 476개 중 476/475/475/454개가 후보를 보유했다. 아래의 실제 지연 주입은 새 폐루프에서 별도로 측정했다.
+
+기존 r3j/k/l의 NX fixture는 3회 모두 1이었고 r3l은 감속 중 보호로 넘어갔다. 새 8초 회차의 최고 차체 전진 속도는 0.49294–0.49296m/s, 정상 최대 토크는 146.8Nm, 물리 진행 중 simulation/wall은 1.00023–1.00045배였다. 0.5m/s 목표 대역에 머문 시간은 기존과 같은 약 660ms다. `drain-delay01`은 정상 Output 7,961개에 250µs 지연을 요청했고, relay가 측정한 실제 지연의 min/p50/p99/max는 0.258/0.596/0.778/1.200ms였다. 이 회차의 800개 전 구간에서 예상 밖 보호가 0이었다.
+
+성공한 장시간 회차의 정속 MAE는 0.005788m/s, 대역 내 최대 절대 오차는 0.049964m/s였다. 가속 시 최고 속도 0.587784m/s에는 17.56% 오버슈트가 포함된다. 실제 4,899개 tick 간격의 p50/p95/p99/max는 10.000/10.946/11.403/11.809ms, 10ms 초과 간격은 2,361개였다. 절대 격자 skip은 0이었다. 물리 진행 중 1.00007배, bind부터 원본 내보내기·종료까지 포함하면 0.29856배였다. 실제 선택된 원래 command age의 p50/max는 6.804/7.581ms, Actual age는 6.723/6.875ms였다.
+
+중앙/Front/Rear의 일반 RX high-water는 3/2/3, authority high-water는 4/3/4로 lane 용량은 8이었다. 한 코어를 100%로 본 평균 CPU 사용률은 UE 21.9%, Host Plant 8.4%, NX Central 58.3%, Front 41.2%, Rear 34.6%, Plant 26.3%, Steering 14.6%, Brake 14.6%, Drive 17.0%, BMS 13.2%, Power 12.7%였다. Host UE RSS 증가량은 19,529,728바이트, Plant는 1,310,720바이트였다. NX 각 프로세스 RSS 증가량은 131,072–786,432바이트, 수집 원본은 2,001,036,343바이트였다. NX 최고 CPU/GPU 온도는 60.0/57.875°C, 입력 전력 평균/최고는 8.962/9.432W였다. 프로세스별 표본과 큐별 최대치는 `drain-long01-metrics.json`에 있다.
+
+### 두 번째 장시간 회차의 최초 실패
+
+`drain-long02`의 마지막 정상 frame은 3523, 첫 보호 frame은 3524였다. 정상 2,869개 구간, 목표 대역 연속 17.300초를 기록했다. 단일 epoch의 원본 token 13030에 대해 Central의 grant 생성에서 SDK send-begin까지 1.327ms, Rear SDK rx-enter까지 3.079ms, Rear Zone 수신까지 3.232ms, Central 결과 수신까지 3.966ms가 걸렸다. 새 할당은 일치하는 실제 grant 회신을 받은 뒤 생성됐다. 이 중 Central SDK 송신 큐 등록부터 send-begin까지는 1.312ms였다. 당시 같은 송신기에서 7개 role credit을 발행했다. 송신 스레드의 선점 주체는 이 기록으로 식별할 수 없다.
+
+원래 50Hz 부모 1434를 참조한 세 actuator 명령 2869의 생성은 NX 45100688535836ns였다. proof 49440은 세 Actual 모두 취득이 명령 생성보다 0.660ms 앞섰고, proof 49441에는 Brake의 이전 취득이 남았다. 도착 시 시간 여유는 각각 +0.704/+0.172ms였으나 P05 인과 조건을 충족하지 못했다. 세 Actual이 명령 이후 실제 취득을 참조한 첫 proof 49442는 Host 914861206763578ns에 도착했다. 부모의 원래 30ms 기한이 세 명령에 전파돼 물리 10ms, staging 2ms, clock 상한을 적용한 여유는 −0.439ms였다. 직전 적용 권한은 Host 914861209185888ns에 만료됐고, 독립 보호 선택은 914861209597994ns였다. 다음 부모 1435를 가리키는 첫 Front command는 보호 선택 6.146ms 후 도착했다. 세 Leaf가 일치했을 때에는 이미 서비스와 credit mask가 떨어졌다.
+
+NX Drive fault는 Host 보호보다 8.527–10.948ms 늦었다. 이후 Plant 연결이 끊겼고, 정상 horizon 4,900개 중 엔진 receipt·solver 3,440개, 엔진 settlement 및 SQLite receipt·settlement 각 3,439개를 보존했다. SQLite `drained=0`, UE 종료 130, NX fixture 1이었다. Host bounded WAL producer의 64-entry 큐가 가득 찼고 writer 자체 예외는 관측되지 않았다. 마지막 WAL 실패와 주행 중 최초 권한 상실은 약 490개 frame 떨어져 있다. 장치 자체의 I/O 지연과 writer 스케줄 지연을 나누는 자료는 없다. 중단으로 최종 trace export가 비어 있어 최초 실패 재현에는 원래 엔진 spool, 양단 wire, 실제 제동 CSV, 읽기 전용 WAL을 사용한다.
+
+### 최종 재가입 바이너리의 정상 주행 재검증
+
+두 회차 모두 `STRATADRIVE_M12_NX_BUILD=build-leaf-final`, 동일 UE·Plant, 같은 800 tick 및 500ms 정속 요청으로 실행했다. 첫 회는 800개 전 구간을 정산하고 모든 운용 감시 및 terminal drain을 통과했다. 둘째 회에서 실제 NX proof 1278의 초기화 완료 mask는 255였고 service mask는 255에서 191로 바뀌었다. 정상 구동에 진입하기 전 Power(bit 6)가 빠졌다. 이 패킷의 NX 조립 시각은 46228054553224ns였고 Host는 실제 수신 약 1µs 뒤인 915988558161104ns에 보호를 선택했다. 이전 정상 주행의 부모 command span 부족과 다른 경로다.
+
+Power owner의 slot 462는 NX 46228049087116ns에 끝났다. slot 463에는 요청·실행 기록이 없고 4ms deadline은 46228054980430ns, 독립 monitor의 검출 시각은 46228055273925ns였다. 다음 실제 실행 기록은 slot 465에서 시작한다. 이후 Rear watchdog도 결손을 기록했다. 호스트의 추가 부하나 특정 선점 스레드가 원인이었다고 판정할 scheduler trace는 없다. 구동 전 보호 이후에도 CARLA 물리·320-bin solver·EV는 800/800, 격자 skip·만료 적용은 0이었다. NX fixture는 1, UE는 종료 시 `FQueuedThreadPoolBase::Destroy → FSafeRecyclableEvent::Trigger`에서 SIGSEGV(−11)였다. `trial/native-detection.csv`, 양측 wire, `nx/rear-1-power.watch.csv`, `nx/rear-1-power.watch.json`, `runtime/server.log`에 원본이 있다. 정상 Complete에 도달한 첫 회차와 이 실패 회차를 모두 보존했다.
+
+### 최종 원본 및 재현
+
+| 자료 | 위치 |
+|---|---|
+| 최신 Host 실제 회차 | `/d/shin/StrataDrive/build/m12-stable/raw/` 아래 `drain-short01–03`, `drain-delay01`, `drain-long01–02`, `m12final-short01–02` |
+| Host NVMe의 회차별 WAL | `/home/alswoghd/stratadrive-38a70e7f/wal/<회차>/native-ev.sqlite` |
+| NX 실제 회차 | `orin:/home/jetson/stratadrive/m12-2r-164048f5/results/<회차>/` |
+| 회귀·재가입·고장 원본 색인 | `/d/shin/StrataDrive/build/m12-stable/` 아래의 `reference-f01`, `fault-*`, `component-*`, `rejoin-setup-*`, `leaf-isolated-*06` |
+| r3j/k/l 보존 원본 | `/home/alswoghd/stratadrive-r3-38d34401/`, 저장소 내 색인 `build/m12-r3/` |
+
+종단 정상 회차의 UE 모듈은 `667b9dc305985ce8a8224b9711ab6436edb22709afeeeb8422dce51a8e8fce05`, Host Plant는 `b6dd9437dcd2f4c8809757821f778c460fe475dbed3b7afc9a9572cc3b00f25c`, NX adapter는 `b08721ad5c34566a1da43e3ad6af742f4f34d982d2404b4511fa5913b74f1697`이다. 개별 Leaf 재가입에 사용한 NX 바이너리는 별도이며 해시는 아래 재가입 표에 있다. 마지막 회차 후 설치된 UE 모듈을 직접 해시해 원본 `099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134`와 대조했다. 마지막 확인 시 Host NVMe 여유는 8.7GiB, /d 15GiB, /e 70GiB, NX 56GiB였다. 보드에서 직접 읽은 MAXN, CPU schedutil, GPU governor 및 306–918MHz 설정 범위는 `verified-nx-power.txt`에 있다.
+
+아래 명령은 저장소 루트에서 실행한다. 실제 실행에는 이 장비에 보존된 launcher가 시험용 모듈 설치·복원과 새 회차 디렉터리 생성을 맡는다. 각 실행은 새 이름을 사용한다. 장시간 회차는 4,900 tick의 전체 horizon 중 30초를 정속에 할당한다.
+
+```bash
+export STRATADRIVE_M12_GAME_PRIORITY=10 STRATADRIVE_M12_TUNNEL_PRIORITY=8
+export STRATADRIVE_M12_WAL_ROOT=/home/alswoghd/stratadrive-38a70e7f/wal
+STRATADRIVE_WALL_TICKS=800 STRATADRIVE_PLATEAU_MS=500 bash build/m12-stable/run-deferred NEW_SHORT
+STRATADRIVE_WALL_TICKS=4900 STRATADRIVE_PLATEAU_MS=30000 bash build/m12-stable/run-deferred NEW_LONG
+STRATADRIVE_PROOF_DELAY_US=250 STRATADRIVE_WALL_TICKS=800 STRATADRIVE_PLATEAU_MS=500 bash build/m12-stable/run-deferred NEW_DELAY
+STRATADRIVE_M12_NX_BUILD=build-leaf-final STRATADRIVE_WALL_TICKS=800 STRATADRIVE_PLATEAU_MS=500 bash build/m12-stable/run-deferred NEW_FINAL_SHORT
+python3 deploy/m12_2r/audit_repeats.py build/m12-stable/drain-short{01,02,03} --ticks 800 --plateau-ms 500
+python3 deploy/m12_2r/audit_stability.py build/m12-stable/drain-long01 --ticks 4900 --plateau-ms 30000
+python3 deploy/m12_2r/endurance_metrics.py build/m12-stable/drain-long01
+python3 deploy/m12_2r/inspect_interrupted_release.py build/m12-stable/drain-long02
+```
+
+R4의 14개 보존 원본을 현재 `audit_fault.py`로 다시 감사한 전체 결과는 `build/m12-stable/verification-r4-moving.json`에 있다. 주입 시점의 최저 차체 전진 속도는 0.1760m/s였다.
+
+최종 회귀 로그는 `verification-native.log`, `verification-m4.log`, `verification-wire.log`, `verification-wal.json`이다. 기존 M4 실패 이름은 `M4AsyncRuntime.TransportTraceCorrelatesOriginalAuthorityWithoutChangingPhysicalResponse`다. 새 실제 Reference F01은 1,300구간 및 ARM64 216/216을 기록했다. 기존 M11 F04 4204 seed 11·29는 `/e/StrataDrive-m11-5-following/f04-{11,29}-4204`의 봉인 원본을 다시 감사해 각각 2,301 frames와 native replay 일치 416개를 확인했다. 기존 Reference 4회와 M12-2B 보호 4회도 봉인 원본을 재감사했다. M960·GRU 해시, 4202/4204 decoder 및 Git LFS 35개를 확인했다. 사용자 작업 파일의 SHA-256은 `docs/test-plan/artifact-storage.md`가 `05c4077c4a5e40d6ea5fa2dce1cb8c778f0c0cab1f6ba60f7786bab82dad9caf`, `tools/m10_quality_shadow_trial.py`가 `24ed2eed3893996a952f8a968ebb9abbf744cd12be617762acad1b9f662e00ad`다.
+
 ## 정상 정차부터 종료까지
 
 정상 정차 이후 Central은 정차 lease와 HV 차단을 유지한다. Zone과 Leaf는 새로운 구동을 발행하지 않고 실제 정차 선택과 상태를 계속 서비스한다. 마지막 물리 receipt와 EV 정산이 WAL에 기록된 뒤 Host는 frame·durable frame·count를 담은 End를 보낸다. NX는 자체 수신 frame과 개수를 대조한 뒤 EndAck를 반환한다. Supervisor는 그 이후에만 운용 종료를 요청한다. 수신자는 정상 권한을 닫은 뒤 bounded 큐를 계속 소비하며, transport join 후 evidence를 마감한다. watchdog은 첫 물리 release 이전부터 마지막 물리 acquisition까지 독립적으로 검사한다.

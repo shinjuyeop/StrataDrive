@@ -1,0 +1,145 @@
+"""Inspect the first Host brake in an interrupted streaming trial from the original spools."""
+import argparse
+import csv
+import json
+from pathlib import Path
+import sqlite3
+import struct
+
+from audit_integrated import HEADER, admitted, proof_bytes, records, sent_observations
+from timing_contract import MS, PERIOD, packet_limits
+
+
+def receipts(directory, binding):
+    with (directory / "receipt.idx").open("rb") as index, (directory / "receipt").open("rb") as data:
+        previous = int(binding["frame"])
+        while entry := index.read(16):
+            offset, size = struct.unpack("=QQ", entry)
+            if offset != data.tell() or not 0 < size <= 1048576:
+                raise ValueError("receipt index")
+            row = json.loads(data.read(size))
+            if (any(row[k] != binding[k] for k in ("run", "actor", "session"))
+                    or row["physics_generation"] != binding["physics"]["generation"]
+                    or int(row["frame"]) != previous + 1):
+                raise ValueError("receipt scope or frame")
+            yield row
+            previous += 1
+
+
+def wire_window(path, binding, wanted):
+    result = {}
+    for (kind, seq), _, raw in records(path, binding):
+        if kind == 4 and seq in wanted:
+            result[seq] = raw
+            if len(result) == len(wanted):
+                break
+    return result
+
+
+def inspect(run, target_mps):
+    trial, spool = run / "trial", run / "engine-spool"
+    binding = json.loads((trial / "result.json").read_text())["binding"]
+    reserve = int(binding["wall_preview_reserve_ns"])
+    if reserve != 2 * MS or int(binding["model_step_ns"]) != PERIOD:
+        raise ValueError("unexpected timing contract")
+    with (trial / "native-brake.csv").open() as stream:
+        trip = int(next(csv.DictReader(stream))["selected"])
+    last_normal = first_brake = None
+    count = normal = 0
+    band_start = None
+    longest = 0
+    for row in receipts(spool, binding):
+        count += 1
+        actual = row["original_actual"]
+        stamp = int(row["wall_applied_ns"])
+        if actual["admitted_actual"]["normal"]:
+            if first_brake is not None:
+                raise ValueError("normal authority reopened")
+            last_normal = row
+            normal += 1
+            if abs(row["physics"]["body_forward_velocity_m_s"] - target_mps) <= 0.05:
+                if band_start is None:
+                    band_start = stamp
+                longest = max(longest, stamp - band_start)
+                continue
+        if "host_protection_selected_ns" in actual and first_brake is None:
+            if int(actual["host_protection_selected_ns"]) != trip:
+                raise ValueError("Plant and engine protection times disagree")
+            first_brake = row
+        band_start = None
+    if not last_normal or not first_brake:
+        raise ValueError("missing normal or protected physical evidence")
+    candidates, wheels = [], {}
+    bounds = None
+    for (kind, seq), arrival, raw in records(trial / "native-wire.bin", binding):
+        if arrival > trip + PERIOD:
+            break
+        if kind == 3:
+            _, lo, hi, _ = struct.unpack_from(">QqqQ", raw, HEADER.size)
+            if bounds is not None and bounds != (lo, hi):
+                raise ValueError("fixed clock bounds changed")
+            bounds = lo, hi
+            _, values, _ = sent_observations(raw)
+            when, value = values[3]
+            wheels[when + lo] = value
+            continue
+        if arrival < trip - PERIOD:
+            continue
+        observed, flags, packets, _ = proof_bytes(raw)
+        if not flags[1]:
+            continue
+        if bounds is None:
+            raise ValueError("missing original clock bounds")
+        lo, hi = bounds
+        commands, limits, _, _ = packet_limits(tuple(packets))
+        expiry = min(limits.values())
+        shape = dict(actual=packets[:3], commands=packets[3:6], release=packets[6:14],
+                     credit=packets[14:21], permission=packets[-1])
+        at = max(arrival + lo, observed)
+        reason = None
+        try:
+            admitted(shape, flags, at, at, int(binding["application"]), wheels)
+            if observed > arrival + hi or arrival + hi - observed > 4 * MS:
+                reason = "observation outside clock or age bound"
+        except ValueError as error:
+            reason = str(error)
+        candidates.append(dict(sequence=seq, arrival_host_ns=arrival, observed_nx_ns=observed,
+                               masks=flags[2:], source_valid=reason is None, reason=reason,
+                               span_at_arrival_ns=expiry - 1 - hi - arrival - PERIOD - reserve,
+                               limiting=[k for k, v in limits.items() if v == expiry],
+                               commands=commands))
+    # Attest the bytes of each candidate against the independently captured NX transmission.
+    wanted = {c["sequence"] for c in candidates}
+    if not wanted or bounds is None:
+        raise ValueError("missing normal proofs around first protection")
+    board = wire_window(run / "nx/carla-wire.bin", binding, wanted)
+    if set(board) != wanted or board != wire_window(trial / "native-wire.bin", binding, wanted):
+        raise ValueError("missing or differing NX capture")
+    db = (trial / "native-ev.sqlite").resolve().as_uri() + "?mode=ro"
+    with sqlite3.connect(db, uri=True) as connection:
+        db_scope = connection.execute("SELECT run,actor,session,generation,drained FROM session").fetchone()
+        if db_scope[:4] != (binding["run"], int(binding["actor"]), int(binding["session"]),
+                            int(binding["physics"]["generation"])):
+            raise ValueError("WAL scope")
+        wal = dict(drained=bool(db_scope[-1]),
+                   receipts=connection.execute("SELECT count(*) FROM receipt").fetchone()[0],
+                   settlements=connection.execute("SELECT count(*) FROM settlement").fetchone()[0])
+    lo, hi = bounds
+    result = dict(run=binding["run"], host_brake_ns=trip, nx_brake_bounds_ns=[trip + lo, trip + hi],
+                  last_normal_frame=int(last_normal["frame"]), first_protected_frame=int(first_brake["frame"]),
+                  last_applied_expiry_host_ns=int(last_normal["original_actual"]["admitted_actual"]["exclusive_expiry_ns"]),
+                  engine_receipts=count, normal_intervals=normal, target_mps=target_mps, longest_normal_band_ns=longest,
+                  wal=wal, candidates=candidates)
+    fault = run / "nx/rear-1-drive.carla-drive-fault.json"
+    if fault.is_file():
+        observed = json.loads(fault.read_text())["observed_ns"]
+        result["drive_fault_after_host_brake_bounds_ns"] = [observed - trip - hi, observed - trip - lo]
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    parser.add_argument("--target-mps", type=float, choices=(0.5, 1.0, 2.0), default=0.5)
+    args = parser.parse_args()
+    print(json.dumps(inspect(args.run, args.target_mps), indent=2))
