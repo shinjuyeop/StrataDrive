@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Offline CARLA functional fixture only. Three independent SSH connections:
+# Host->NX control and vision, NX->Host typed actuator/electrical plant.
+set -euo pipefail
+if (( $# != 6 )); then
+    echo "Usage: $0 SSH_ALIAS NX_ROOT NEW_OUTPUT F01_OR_F04 SEED PORT_BASE" >&2
+    exit 2
+fi
+host=$1 nx=$2 output=$3 case_name=$4 seed=$5 base_port=$6
+[[ $host =~ ^[a-zA-Z0-9_.-]+$ && $host != -* && $nx =~ ^stratadrive/[a-zA-Z0-9_.-]+$ ]]
+[[ $seed = 11 || $seed = 29 ]]
+[[ $base_port =~ ^[1-9][0-9]{3,4}$ && $base_port -le 65522 ]]
+case "$case_name" in f01) ticks=1300;; f04) ticks=2300;; *) exit 2;; esac
+: "${CARLA_ENGINE:?}" "${CARLA_SOURCE:?}" "${CARLA_PY:?}" "${CARLA_FIXTURE:?}" "${DFINE_REFERENCE:?}" "${HOST_BUILD:?}" "${HOST_CODEC:?}"
+control=$((base_port+10)) vision=$((base_port+11)) plant=$((base_port+12))
+mkdir -- "$output"
+output=$(realpath -- "$output")
+repo=$(pwd)
+run=$(python3 -c 'from secrets import token_hex; print(token_hex(16))')
+ssh_options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=5 -o ControlMaster=no)
+ctl_host="$HOST_BUILD/tests/integration/carla/m7_1g/m7_wheel_shadow"
+plant_host="$HOST_BUILD/tests/integration/carla/m7_1h/m12_plant_owner"
+binary=$(ssh "${ssh_options[@]}" "$host" "cd $nx && sha256sum build/native/tests/integration/carla/m7_1g/m7_wheel_shadow" | cut -d' ' -f1)
+digest=b865ac0f2597afd6fcb9e887ed7738e98e7690ecb4d5cebf42724a3e6b384884
+[[ $(sha256sum "$DFINE_REFERENCE/models/dfine-960.onnx" | cut -d' ' -f1) = "$digest" ]]
+umask 077
+export PYTHONPATH="$repo:$repo/deploy:$repo/deploy/m12_2${PYTHONPATH:+:$PYTHONPATH}"
+export STRATADRIVE_M12_BRIDGE="$output/bridge.json"
+python3 - "$STRATADRIVE_M12_BRIDGE" "$run" "$control" "$vision" "$HOST_CODEC" "$repo/deploy/m12_2/proxy.py" "$binary" "$digest" <<'PY'
+import json,sys
+from pathlib import Path
+out, run, control, vision, codec, proxy, binary, model = sys.argv[1:]
+Path(out).write_text(json.dumps(dict(run=run,control_port=int(control),vision_port=int(vision),
+    codec=str(Path(codec).resolve()),proxy=proxy,target_binary_sha256=binary,model_sha256=model))+"\n")
+PY
+pids=()
+cleanup() {
+    for pid in "${pids[@]}"; do
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    done
+}
+trap cleanup EXIT
+python3 deploy/m12_2/plant_host.py "$plant" "$plant_host" >"$output/plant.log" 2>&1 &
+pids+=("$!")
+ssh "${ssh_options[@]}" -N -R "127.0.0.1:$plant:127.0.0.1:$plant" "$host" >"$output/plant-ssh.log" 2>&1 &
+pids+=("$!")
+ssh "${ssh_options[@]}" -N -L "127.0.0.1:$vision:127.0.0.1:$vision" "$host" >"$output/vision-ssh.log" 2>&1 &
+pids+=("$!")
+ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; timeout 32m bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
+pids+=("$!")
+for _ in {1..80}; do
+    if ssh "${ssh_options[@]}" "$host" "cd $nx && grep -q '^ready$' results/$run.run" 2>/dev/null; then break; fi
+    sleep .25
+done
+grep -q '^ready$' "$output/plant.log"
+ssh "${ssh_options[@]}" "$host" "cd $nx && grep -q '^ready$' results/$run.run"
+ssh "${ssh_options[@]}" "$host" "cd $nx && timeout 31m tail -n +1 -F results/$run/telemetry.jsonl" \
+  >"$output/telemetry.jsonl" 2>"$output/telemetry-ssh.log" &
+pids+=("$!")
+python3 tests/integration/carla/m7_1o_run.py   --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" --python "$CARLA_PY" --fixture "$CARLA_FIXTURE"   --runtime "$output/runtime" --output "$output/trial" --native-actual "$ctl_host"   --startup-seconds 600 --vehicle-substeps 320 --solver-work --held-steer-sleep   --simulation-continuous --cameras --ticks "$ticks" --route-profile tests/integration/carla/scenarios/m8_curve30_v1.json   --localization profiles/m11-localization-v1.json control straight "$seed"   --classical profiles/m11-classical-v1.json --metric-camera profiles/m11-metric-world-v1.json "$case_name"   "$DFINE_REFERENCE/models/dfine-960.onnx" "$DFINE_REFERENCE/models.json"   --learned-control "${HOST_LEARNED_MANIFEST:?}" --learned-fault "${M12_LEARNED_FAULT:-none}" --rpc-port "$base_port"
+# CARLA's only writer has completed cleanup. Verify the plant and target owners.
+wait "${pids[0]}"
+wait "${pids[3]}"

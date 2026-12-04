@@ -1,0 +1,85 @@
+"""Own one NX simulation-time experiment with independent control and vision lanes."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
+from threading import Event
+import socket
+import tempfile
+import traceback
+
+import control
+from slot import VisionSlot
+from vision import VisionWorker
+from wire import Session
+
+
+def listener(port):
+    sock = socket.create_server(("127.0.0.1", port), backlog=1)
+    sock.settimeout(660)
+    return sock
+
+
+def serve(sock, args, lane, worker):
+    connection, _ = sock.accept()
+    with connection, (args.output / (lane + ".jsonl")).open("x") as stream:
+        connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        worker(Session(connection, args.run, lane, timeout_s=5), stream)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run")
+    parser.add_argument("--warmup-images", required=True, type=Path)
+    for name in ("control_port", "vision_port", "plant_port"):
+        parser.add_argument(name, type=int)
+    for item in ("native", "learned", "model", "manifest", "resize", "codec", "output"):
+        parser.add_argument(f"--{item}", required=True, type=Path)
+    args = parser.parse_args()
+    args.output.mkdir()
+    with ExitStack() as stack:
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory(dir="/dev/shm", prefix="stratadrive-m12-")))
+        slot = VisionSlot()
+        vision = stack.enter_context(listener(args.vision_port))
+        owner = stack.enter_context(listener(args.control_port))
+        pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+        warmed = Event()
+
+        def camera():
+            worker = VisionWorker(args.model, args.manifest, args.resize, args.output / "cuda-first-frame")
+            try:
+                worker.warm(args.warmup_images)
+                warmed.set()
+                serve(vision, args, "vision", lambda channel, evidence:
+                      worker.serve(channel, args.codec, evidence, 310, slot))
+            finally:
+                worker.close()
+
+        future = pool.submit(camera)
+
+        def log_failure(task):
+            error = task.exception()
+            if error is not None:
+                traceback.print_exception(error)
+
+        future.add_done_callback(log_failure)
+        if not warmed.wait(timeout=10):
+            if future.done():
+                future.result()
+            raise TimeoutError("M960 warmup did not complete")
+        print("ready", flush=True)
+        try:
+            serve(owner, args, "control", lambda channel, evidence: control.serve(args, channel, slot, root, evidence))
+        finally:
+            if not future.done():
+                # Successful Host completion sends an explicit video end. On
+                # early control failure close the owned listener as well.
+                try:
+                    vision.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+        future.result(timeout=8)
+
+
+if __name__ == "__main__":
+    main()

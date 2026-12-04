@@ -1,0 +1,41 @@
+"""Own the sole actuator/electrical model on the CARLA machine."""
+import argparse
+from pathlib import Path
+import signal
+import socket
+import subprocess
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("port", type=int)
+    parser.add_argument("native", type=Path)
+    args = parser.parse_args()
+
+    def stop(_signal, _frame):
+        raise SystemExit(143)
+
+    signal.signal(signal.SIGTERM, stop)
+    with socket.create_server(("127.0.0.1", args.port), backlog=1) as listener:
+        listener.settimeout(660)
+        print("ready", flush=True)
+        connection, _ = listener.accept()
+        with connection:
+            connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            process = subprocess.Popen([str(args.native), str(connection.fileno())],
+                                       pass_fds=(connection.fileno(),))
+            connection.close()
+            try:
+                return process.wait(timeout=1600)
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=3)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

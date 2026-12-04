@@ -25,17 +25,46 @@ struct CarlaWork {
     Time applied=0, acquired_begin=0, acquired_end=0, oldest=0, coil_source=0;
     power::CoilCommand coils{};
 };
+// The simulation-time rig calls this typed port at the same native service
+// boundaries for the local fixture and the single remote plant owner.
+class PlantPort {
+public:
+    virtual ~PlantPort() = default;
+    using Outputs = std::array<std::optional<simulation::OwnerActuation>,5>;
+    virtual bool step(Time,const std::optional<Wheel>&,const Outputs&,std::uint32_t,bool)=0;
+    virtual const std::optional<simulation::OwnerSensors>& sensors() const=0;
+    virtual const ElectricalAudit& audit() const=0;
+    virtual bool ok() const=0;
+    virtual const std::string& error() const=0;
+    virtual Time last_success() const=0;
+    virtual bool begin_work_frame(const SolverWork&)=0;
+    virtual bool finish_work_frame(Time)=0;
+    virtual void commit_work_frame()=0;
+    virtual void abort_work_frame()=0;
+    virtual Time electrical_time() const=0;
+    virtual Time electrical_acquisition() const=0;
+    virtual Time applied_coil_source() const=0;
+    virtual power::CoilCommand applied_coils() const=0;
+    virtual bool advance_actuators(Time,const std::optional<Wheel>&,const Outputs&,std::uint32_t,bool)=0;
+    virtual bool settle_observed_frame(const SolverWork&)=0;
+    virtual bool settle_carla_frame(const CarlaWork&)=0;
+    virtual bool prepare_wall_rejoin(std::uint32_t,std::uint32_t)=0;
+    virtual bool electrical_ok() const=0;
+    virtual bool begin_terminal_response()=0;
+};
+std::unique_ptr<PlantPort> attach_remote_plant(int descriptor,Time start,std::uint32_t application);
+void serve_remote_plant(int descriptor);
 // Separate M7 test owner: actuator response + circuit/battery, NO motion model.
 // Values reuse the named M6 functional fixture, not CARLA/OEM calibration.
 // Legacy mode uses beginning-speed ZOH prediction. Both observed-work modes
 // use one EvPowerModel and no ZOH. Deferred mode has separate response/energy
 // cursors and historical coils; all public operations still have ONE mutation
 // owner. An IO thread must hand off receipts, never mutate this model directly.
-class ActuatorElectrical {
+class ActuatorElectrical final : public PlantPort {
 public:
     ActuatorElectrical(Time start,std::uint32_t first_application,bool solver_work=false);
     ActuatorElectrical(Time start,std::uint32_t first_application,PlantExecution execution,Time model_start=0,Time model_step=10000000);
-    ~ActuatorElectrical();
+    ~ActuatorElectrical() override;
     ActuatorElectrical(const ActuatorElectrical&)=delete;
     ActuatorElectrical& operator=(const ActuatorElectrical&)=delete;
     // wheel must be an acquisition at/before the interval BEGIN. End samples

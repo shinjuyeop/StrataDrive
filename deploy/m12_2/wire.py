@@ -1,0 +1,189 @@
+"""Bounded M12-2 records for authenticated point-to-point test channels."""
+import hashlib
+import hmac
+import json
+import re
+import socket
+import struct
+import time
+from dataclasses import dataclass
+
+PREFIX = struct.Struct("!4sII")
+MAGIC = b"SD12"
+MAX_HEADER = 4096
+MAX_IMAGE_PAIR = 2 * (2560 * 1536 * 4 + 100_000)
+DOMAIN = 0x4D3746554E435449
+PERCEPTION_AGE_NS = 100_000_000
+RUN_ID = re.compile(r"[0-9a-f]{32}\Z")
+KINDS = {
+    "clock": {"ping": 0, "pong": 0},
+    "vision": {"capture": MAX_IMAGE_PAIR, "detection": 32768, "camera-gap": 0, "gap-ack": 0, "end": 0},
+    "control": {"init": 65536, "input": 65536, "actual": 262144, "end": 0},
+    "telemetry": {"observation": 262144},
+}
+
+
+def monotonic():
+    return time.monotonic_ns()
+
+
+def read_exact(sock, count, deadline):
+    data = bytearray(count)
+    view = memoryview(data)
+    used = 0
+    while used < count:
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise TimeoutError("record receive deadline")
+        sock.settimeout(remaining / 1e9)
+        step = sock.recv_into(view[used:])
+        if not step:
+            raise EOFError("truncated or closed record")
+        used += step
+    return data
+
+
+def fixed_json(value):
+    return json.dumps(value, separators=(",", ":"), allow_nan=False, sort_keys=True).encode()
+
+
+def parse_json(value):
+    def fields(pairs):
+        out = {}
+        for name, field in pairs:
+            if name in out:
+                raise ValueError("duplicate JSON field")
+            out[name] = field
+        return out
+
+    def reject(number):
+        raise ValueError(f"nonfinite JSON value {number}")
+
+    return json.loads(value, object_pairs_hook=fields, parse_constant=reject)
+
+
+@dataclass(frozen=True)
+class ClockBounds:
+    lower_ns: int
+    upper_ns: int
+
+    @classmethod
+    def exchange(cls, a1, b2, b3, a4):
+        if not (0 < a1 <= a4 and 0 < b2 <= b3):
+            raise ValueError("clock exchange sequence")
+        lower, upper = b3 - a4, b2 - a1
+        if lower > upper:
+            raise ValueError("clock exchange causality")
+        return cls(lower, upper)
+
+    @property
+    def width_ns(self):
+        return self.upper_ns - self.lower_ns
+
+    def target_age_interval(self, source_host_ns, target_now_ns):
+        return (target_now_ns - source_host_ns - self.upper_ns,
+                target_now_ns - source_host_ns - self.lower_ns)
+
+
+class Session:
+    """One connection per lane, strict sequence, one-use session identity.
+
+    These records run inside authenticated SSH forwarding bound to loopback.
+    Independent SSH processes preserve the distinct TCP congestion domains.
+    """
+    def __init__(self, sock, run, lane, timeout_s=3):
+        if not RUN_ID.fullmatch(run) or lane not in KINDS or not .1 <= timeout_s <= 10:
+            raise ValueError("invalid session configuration")
+        self.sock = sock
+        self.run = run
+        self.lane = lane
+        self.timeout = timeout_s
+        self.sent = self.received = 0
+        self.failed = False
+
+    def close(self):
+        self.failed = True
+        self.sock.close()
+
+    def send(self, kind, fields, payload=b""):
+        if self.failed:
+            raise RuntimeError("closed session")
+        try:
+            cap = KINDS[self.lane][kind]
+            if len(payload) > cap or any(key in fields for key in ("lane", "run", "seq", "kind", "sha256")):
+                raise ValueError("record type, payload or reserved fields")
+            header = fixed_json(dict(fields, lane=self.lane, run=self.run, seq=self.sent + 1,
+                                     kind=kind, sha256=hashlib.sha256(payload).hexdigest()))
+            if len(header) > MAX_HEADER:
+                raise ValueError("record header bound")
+            deadline = monotonic() + int(self.timeout * 1e9)
+            prefix = PREFIX.pack(MAGIC, len(header), len(payload)) + header
+            parts = (prefix + payload,) if len(payload) <= 65536 else (prefix, payload)
+            for part in parts:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("record send deadline")
+                self.sock.settimeout(remaining / 1e9)
+                self.sock.sendall(part)
+            self.sent += 1
+        except Exception:
+            self.close()
+            raise
+
+    def receive(self, kinds):
+        if self.failed:
+            raise RuntimeError("closed session")
+        try:
+            deadline = monotonic() + int(self.timeout * 1e9)
+            magic, size, length = PREFIX.unpack(read_exact(self.sock, PREFIX.size, deadline))
+            if magic != MAGIC or not 0 < size <= MAX_HEADER or length > max(KINDS[self.lane].values()):
+                raise ValueError("record header or length")
+            header = parse_json(read_exact(self.sock, size, deadline))
+            if not isinstance(header, dict):
+                raise ValueError("record metadata required")
+            kind = header.get("kind")
+            if (kind not in kinds or kind not in KINDS[self.lane] or length > KINDS[self.lane][kind]
+                    or header.get("run") != self.run or header.get("lane") != self.lane
+                    or type(header.get("seq")) is not int or header["seq"] != self.received + 1
+                    or not isinstance(header.get("sha256"), str)):
+                raise ValueError("record type, epoch, sequence or lane")
+            body = read_exact(self.sock, length, deadline)
+            if not hmac.compare_digest(header["sha256"], hashlib.sha256(body).hexdigest()):
+                raise ValueError("record payload integrity")
+            self.received += 1
+            return header, body
+        except Exception:
+            self.close()
+            raise
+
+
+@dataclass(frozen=True)
+class Capture:
+    episode: int
+    actor: int
+    rgb_sensor: int
+    depth_sensor: int
+    frame: int
+    source_ns: int
+    barrier_frame: int
+    barrier_ns: int
+    expires_ns: int
+    rgb_host_ns: int
+    depth_host_ns: int
+    revision: int = 1
+    clock: int = DOMAIN
+    authority: str = "sensor-only"
+
+    def validate(self):
+        for name in ("episode", "actor", "rgb_sensor", "depth_sensor", "frame", "source_ns",
+                     "barrier_frame", "barrier_ns", "expires_ns", "rgb_host_ns", "depth_host_ns"):
+            field = getattr(self, name)
+            if type(field) is not int or not 0 < field < 1 << 64:
+                raise ValueError(f"invalid capture {name}")
+        if (self.rgb_sensor == self.depth_sensor or self.clock != DOMAIN or self.revision != 1
+                or self.authority != "sensor-only" or self.barrier_frame != self.frame + 4
+                or not 39_999_000 <= self.barrier_ns - self.source_ns <= 40_001_000
+                or self.expires_ns != self.source_ns + PERCEPTION_AGE_NS):
+            raise ValueError("capture geometry, phase, time or authority")
+        if self.barrier_ns >= self.expires_ns:
+            raise ValueError("stale capture")

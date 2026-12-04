@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 from threading import Condition
 import time
@@ -88,7 +89,14 @@ class MetricCamera:
         from physical_ai.perception.async_native_2k_v1 import PinnedNativeBackend
         from physical_ai.perception.contract import sha256_file
         self.profile, self.case, model, manifest, self.classical = config
-        self.backend = PinnedNativeBackend(model, manifest) if self.case != 'plane' else None
+        self.remote = None
+        if os.environ.get("STRATADRIVE_M12_BRIDGE"):
+            from camera_client import RemoteCamera
+
+            if self.case == "plane":
+                raise ValueError("distributed metric camera requires the driving fixture")
+            self.remote = RemoteCamera(os.environ["STRATADRIVE_M12_BRIDGE"])
+        self.backend = PinnedNativeBackend(model, manifest) if self.case != 'plane' and not self.remote else None
         self.condition = Condition()
         self.output = output
         self.binding_frame = binding_frame
@@ -259,12 +267,18 @@ class MetricCamera:
             identity = FrameIdentity(42, DOMAIN, exposure, row['source_ns'], 1, row['revision'])
             result = self.backend.infer(BgraPacket(identity, bytes(rgb.raw_data), rgb_wall))
             row['detections'] = [asdict(d) for d in result.detections]
+        reference = None
+        if self.remote:
+            row['detections'], row['distributed_camera'], reference = self.remote.infer(
+                row, self.meta, bytes(rgb.raw_data), bytes(depth.raw_data))
         row['completed_wall_ns'] = time.monotonic_ns()
         self.log.write(json.dumps(row, separators=(',', ':'))+'\n')
         self.gt.write(json.dumps(dict(frame=exposure, rgb_pose=pose(rgb.transform), depth_pose=pose(depth.transform),
             targets=targets, plane=self._plane_hits(depth) if self.case == 'plane' and stored else []),
             separators=(',', ':'))+'\n')
         self.pairs += 1
+        if self.remote:
+            return 'M12_PAIR ' + json.dumps(reference, separators=(',', ':')) + '\n' if reference else None
         if self.classical:
             (self.output/'live-depth.bgra').write_bytes(depth.raw_data)
             return pair_fields(row,self.meta).decode()
@@ -277,6 +291,8 @@ class MetricCamera:
         for target in self.targets.values():
             if target.is_alive:
                 target.destroy()
+        if self.remote:
+            self.remote.close()
         self.log.close()
         self.gt.close()
         if self.gt_physics:

@@ -16,6 +16,7 @@ import select
 import signal
 import socket
 import subprocess
+import sys
 import time
 import traceback
 
@@ -310,6 +311,13 @@ def main():
         command = native_command(a, actor.id, route, native_route, localization,
                                  metric_camera.classical if metric_camera else None,
                                  perception.wall_enable if perception else None, link_args)
+        if os.environ.get('STRATADRIVE_M12_BRIDGE'):
+            if not (a.classical and a.simulation_continuous and a.solver_work and a.learned_control) or link_args:
+                raise ValueError('distributed fixture requires the M11 learned simulation route')
+            bridge = json.loads(Path(os.environ['STRATADRIVE_M12_BRIDGE']).read_text())
+            report['runtime_location'] = 'NX: authenticated distributed barrier'
+            report['target_binary_sha256'] = bridge['target_binary_sha256']
+            command = [sys.executable, bridge['proxy'], *command]
         process = subprocess.Popen(command, pass_fds=(link_receiver.fileno(),) if link_receiver else (), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, text=True)
         if a.classical:
             sensors = metric_camera.sensors
@@ -419,7 +427,9 @@ def main():
                             process.stdin.write(camera['native_input']+'\n')
                 process.stdin.write(line+'\n');process.stdin.flush()
                 require(bool(select.select([process.stdout],[],[],10)[0]), 'native reply timeout')
-                native = json.loads(process.stdout.readline())
+                reply_line = process.stdout.readline()
+                require(bool(reply_line), 'native barrier connection closed before proof')
+                native = json.loads(reply_line)
                 record['native'] = native
                 if collector and 'diagnostics' in native:
                     for event in native['diagnostics']['events']:

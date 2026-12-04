@@ -180,7 +180,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     // simple_vehicle=false: no vehicle motion integration. Wheel=0 is explicitly
     // the stationary native fixture, never attributed to CARLA measurement.
     std::unique_ptr<simulation::m4_detail::PhysicalOwner> physical;
-    std::unique_ptr<m7_external::ActuatorElectrical> external;
+    std::unique_ptr<m7_external::PlantPort> external;
     std::deque<WheelSample> wheel_history;
     std::array<m7_external::ElectricalAudit,12> electrical_steps{};
     unsigned electrical_count=0;
@@ -215,7 +215,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::array<DeliveredCapture<transport::LeafReport>,5> result_capture;
     std::array<std::optional<session::Ack>,8> release_acks;
 
-    Native(Scope s,Time initial,PlantMode mode,bool exporting,bool wall=false,Time model_initial=0,Time horizon=10000,Time model_step=10000000,Time hv_dependency_ns=30000000,bool speed=false,const std::vector<central::RoutePoint>& route={},RouteProfile route_profile=RouteProfile::Curve30,bool external_aw=false,std::optional<central::RoadLoadBounds> load=std::nullopt):scope(s),domain(wall?wall_domain:m7_functional::domain),wall_mode(wall),horizon_ms(horizon),start(initial),next_io(initial),next_physical(initial),stop_settings(stop_configuration(route_profile)),core(port,{true,central::CommandRenewal::Host10ms},allocation(speed),stop_settings),speed_request(.355,external_aw),antiwindup(external_aw || bool(load)),speed_enabled(speed),route_speed(route_profile),export_actual(exporting) {
+    Native(Scope s,Time initial,PlantMode mode,bool exporting,bool wall=false,Time model_initial=0,Time horizon=10000,Time model_step=10000000,Time hv_dependency_ns=30000000,bool speed=false,const std::vector<central::RoutePoint>& route={},RouteProfile route_profile=RouteProfile::Curve30,bool external_aw=false,std::optional<central::RoadLoadBounds> load=std::nullopt,int plant_fd=-1):scope(s),domain(wall?wall_domain:m7_functional::domain),wall_mode(wall),horizon_ms(horizon),start(initial),next_io(initial),next_physical(initial),stop_settings(stop_configuration(route_profile)),core(port,{true,central::CommandRenewal::Host10ms},allocation(speed),stop_settings),speed_request(.355,external_aw),antiwindup(external_aw || bool(load)),speed_enabled(speed),route_speed(route_profile),export_actual(exporting) {
         if(!route.empty())pursuit=std::make_unique<central::PurePursuit>(route,2.860470886230469);
         clock.logical=initial;
         if(load) {
@@ -229,7 +229,10 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
             for(unsigned i=0;i<2;++i)zones[i].feedback.delivery(&feedback_capture[i]);
             for(unsigned i=0;i<5;++i) {leaves[i].work.delivery(&command_capture[i]);leaves[i].reports.delivery(&result_capture[i]);}
         }
-        if(wall)external=std::make_unique<m7_external::ActuatorElectrical>(initial,s.application,model_initial?m7_external::PlantExecution::CarlaObservedWork:m7_external::PlantExecution::DeferredObservedWork,model_initial,model_step);
+        if(plant_fd>=0) {
+            require(!wall && mode==PlantMode::ExternalSolverWork,"distributed plant requires simulation solver work");
+            external=m7_external::attach_remote_plant(plant_fd,initial,s.application);
+        } else if(wall)external=std::make_unique<m7_external::ActuatorElectrical>(initial,s.application,model_initial?m7_external::PlantExecution::CarlaObservedWork:m7_external::PlantExecution::DeferredObservedWork,model_initial,model_step);
         else if(mode!=PlantMode::StationaryFixture)external=std::make_unique<m7_external::ActuatorElectrical>(initial,s.application,mode==PlantMode::ExternalSolverWork);
         else physical=std::make_unique<simulation::m4_detail::PhysicalOwner>(clock,gates[7],fixture_sensors,outputs,start,events,override_signal,s.application,false);
         std::array<transport::LeafLink*,5> ptr{};for(unsigned i=0;i<5;++i)ptr[i]=&leaves[i];
@@ -949,7 +952,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     }
 };
 
-FunctionalRig::FunctionalRig(Scope scope,std::uint32_t actor,PlantMode mode,bool exporting,Time horizon):scope_(scope),clock_(scope),wheel_actor_(actor),plant_mode_(mode),export_actual_(exporting),horizon_ms_(horizon) {
+FunctionalRig::FunctionalRig(Scope scope,std::uint32_t actor,PlantMode mode,bool exporting,Time horizon,int plant_fd):scope_(scope),clock_(scope),wheel_actor_(actor),plant_mode_(mode),export_actual_(exporting),horizon_ms_(horizon),plant_fd_(plant_fd) {
     // Native PhysicalOwner's immutable fixture epoch is 7. Do not pretend a
     // packet can choose a new physical plant identity or an axle calibration.
     require(!actor || scope.plant==7,"wheel fixture plant binding");
@@ -983,7 +986,7 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
         }
         const bool initial=!native_;
         require(plant_mode_==PlantMode::ExternalSolverWork ? (initial?!work_:bool(work_)) : !work_,"missing/unexpected solver work");
-        if(!native_){native_=std::make_unique<Native>(scope_,now,plant_mode_,export_actual_,false,0,horizon_ms_,10000000,30000000,speed_profile_,route_,route_profile_,antiwindup_,road_load_);
+        if(!native_){native_=std::make_unique<Native>(scope_,now,plant_mode_,export_actual_,false,0,horizon_ms_,10000000,30000000,speed_profile_,route_,route_profile_,antiwindup_,road_load_,plant_fd_);
             native_->localization_curvature=localization_curvature_;
             native_->localization_closed_loop=localization_closed_loop_;
             if(localization_)

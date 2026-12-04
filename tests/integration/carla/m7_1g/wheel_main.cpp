@@ -8,6 +8,7 @@
 #include "diagnostics_journal.hpp"
 #include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <poll.h>
 #include <unistd.h>
 #include <iomanip>
@@ -146,8 +147,15 @@ int main(int argc,char** argv) {
             horizon_set=true;
         }
         if(horizon_set && argc>16)throw std::runtime_error("simulation horizon option bound");
+        int plant_fd=-1;
+        if(const char* value=std::getenv("STRATADRIVE_M12_PLANT_FD")) {
+            std::string_view text(value);
+            const auto [end,error]=std::from_chars(text.data(),text.data()+text.size(),plant_fd);
+            if(error!=std::errc{} || end!=text.data()+text.size() || plant_fd<3 || !solver_work || !horizon_set)
+                throw std::runtime_error("distributed plant requires bounded simulation solver work");
+        }
         FunctionalRig rig({run,static_cast<std::uint32_t>(app),static_cast<std::uint32_t>(plant)},static_cast<std::uint32_t>(actor),
-            solver_work?PlantMode::ExternalSolverWork:(external?PlantMode::ExternalWheelZoh:PlantMode::StationaryFixture),exporting,horizon);
+            solver_work?PlantMode::ExternalSolverWork:(external?PlantMode::ExternalWheelZoh:PlantMode::StationaryFixture),exporting,horizon,plant_fd);
         std::unique_ptr<stratadrive::central::PerceptionIpcShadow> perception_link;
         std::string metric_depth_path;
         PlanningTrace planning_trace;

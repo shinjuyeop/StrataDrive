@@ -4,9 +4,11 @@
 M12-0 환경·배포 설계에 이어 M12-1 ARM64 native, GRU 및 D-FINE CUDA 실행을 검증했다.
 M12-1C에서 실제 CARLA 센서와 1GbE 전송을 비교했다. Nano와 Small의 NX 인지
 p95는 100ms 이내였으며, 960×576 무손실 전송은 시험 장면에서 40ms 이내였다.
-기존 독립 검출 품질 게이트를 적용해 승인된 실시간 프로파일은 없다. M12-2는
-검증된 원본 2K·10Hz CUDA+ORT 경로에서 분산 기능 연결을 시작한다.
-[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [M12-1B 최적화 실측](m12-1b-orin-nx.md) · [M12-1C 후보 평가](m12-1c-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
+기존 독립 검출 품질 게이트를 적용해 승인된 실시간 프로파일은 없다. M12-2에서는
+원본 2K·10Hz CUDA+ORT를 NX에서 실행하고 Host CARLA의 단일 plant와 연결했다.
+F01·F04 simulation-time 주행과 정산을 통과했다. 실제 SOME/IP·SocketCAN의
+폐루프 안 배치, 단절 시 최종 work 정산 및 wall-clock 수용은 OPEN이다.
+[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [M12-1B 최적화 실측](m12-1b-orin-nx.md) · [M12-1C 후보 평가](m12-1c-orin-nx.md) · [M12-2 분산 기능 실측](m12-2-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
 
 ## Host와 Target의 책임
 
@@ -17,9 +19,10 @@ p95는 100ms 이내였으며, 960×576 무손실 전송은 시험 장면에서 4
 | 계획 수용 | Host `planner_fixture`는 원래 scene·pose·가용력과 예정 release를 받아 Classical/Learned 후보와 Supervisor를 호출한다. Controller·배분·보호는 기존 owner에 있다. | 같은 입력의 원래 sequence·capture·expiry를 유지하는 Target 연결을 검증한다. |
 | 전송·증거 | `wheel_main.cpp`는 Host subprocess IPC를 처리한다. `planning_trace.hpp`가 계획·선택·Controller 기록을 직렬화하고 독립 감사기가 CAN/P05 lineage, solver와 EV 정산을 검증한다. | 영상·제어/Actual·telemetry를 독립 연결로 운반한다. 1GbE의 첫 후보는 plane별 무손실 압축이며, 측정한 4-timestamp 교환을 바탕으로 clock bridge를 검증한다. |
 
-Target native와 모델을 M12-1에서 검증했다. 원격 wire와 실제 프로세스 연결은 M12-2에서 진행한다. INIT와 ZeroOff 뒤 기존 승인 흐름을
-적용한다. NX 내부는 vSomeIP 3.7.6과 CAN/P05를 출발점으로 삼는다. 보드에서 SocketCAN/vCAN
-모듈을 확인했으며 실제 CAN/P05와 소스 기한의 종단 간 검증은 M12-2에서 진행한다. [아키텍처](../docs/architecture/README.md) · [인터페이스](../docs/interfaces/README.md)
+M12-2의 분산 기능 경로는 원래 INIT와 ZeroOff, 이후 승인 흐름을 사용한다. NX의
+vSomeIP 3.7.6·SocketCAN/vCAN은 기존 프로세스 fixture에서 별도 검증했다.
+CARLA 폐루프는 기존 로컬 8-role/P05 경로를 사용하며 실제 vSomeIP·SocketCAN
+프로세스를 통과하는 종단 간 검증은 OPEN이다. [아키텍처](../docs/architecture/README.md) · [인터페이스](../docs/interfaces/README.md)
 
 ## 빌드 선택
 
