@@ -5,6 +5,9 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <filesystem>
 #include <fcntl.h>
 #include <fstream>
@@ -313,17 +316,22 @@ private:
 
 class Channel {
 public:
-    explicit Channel(int fd):fd_(fd) {
+    explicit Channel(int fd,std::size_t limit=capacity):fd_(fd),limit_(limit) {
         if(fd_<3)throw std::runtime_error("dedicated plant socket required");
     }
     Channel(const Channel&)=delete;
     Channel& operator=(const Channel&)=delete;
     ~Channel() { close(); }
     void close() noexcept { if(fd_>=0) {::close(fd_);fd_=-1;} }
+    void interrupt() noexcept {::shutdown(fd_,SHUT_RDWR);}
+    bool peer_closed() const noexcept {
+        pollfd p{fd_,POLLRDHUP,0};
+        return ::poll(&p,1,0)>0 && (p.revents&(POLLRDHUP|POLLERR|POLLHUP));
+    }
     void send(std::vector<std::uint8_t>& bytes) {
         auto deadline=Clock::now()+std::chrono::seconds(3);
         std::uint64_t size=bytes.size();
-        if(size==0 || size>capacity)throw std::runtime_error("invalid plant send size");
+        if(size==0 || size>limit_)throw std::runtime_error("invalid plant send size");
         Encoder record;
         record.bytes.reserve(8+bytes.size());
         record.integer(size);
@@ -338,7 +346,7 @@ public:
         Decoder header{prefix};
         std::uint64_t size=0;
         header.integer(size);
-        if(size==0 || size>capacity)throw std::runtime_error("invalid plant receive size");
+        if(size==0 || size>limit_)throw std::runtime_error("invalid plant receive size");
         std::vector<std::uint8_t> bytes(size);
         move(bytes,deadline,false);
         return bytes;
@@ -364,9 +372,32 @@ private:
         return true;
     }
     int fd_;
+    const std::size_t limit_;
 };
 
-class RemotePlant final: public PlantPort {
+class RemoteStatePort:public PlantPort {
+public:
+    const std::optional<simulation::OwnerSensors>& sensors() const override { return state_.sensors; }
+    const ElectricalAudit& audit() const override { return state_.audit; }
+    bool ok() const override { return state_.ok && error_.empty(); }
+    const std::string& error() const override { return error_; }
+    Time last_success() const override { return state_.last; }
+    Time electrical_time() const override { return state_.electrical; }
+    Time electrical_acquisition() const override { return state_.acquisition; }
+    Time applied_coil_source() const override { return state_.coil_source; }
+    power::CoilCommand applied_coils() const override { return state_.coils; }
+    bool advance_actuators(Time,const std::optional<Wheel>&,const Outputs&,std::uint32_t,bool) override { return false; }
+    bool settle_observed_frame(const SolverWork&) override { return false; }
+    bool settle_carla_frame(const CarlaWork&) override { return false; }
+    bool prepare_wall_rejoin(std::uint32_t,std::uint32_t) override { return false; }
+    bool electrical_ok() const override { return ok(); }
+    bool begin_terminal_response() override { return false; }
+protected:
+    State state_{};
+    std::string error_;
+};
+
+class RemotePlant final: public RemoteStatePort {
 public:
     RemotePlant(int descriptor,Time start,std::uint32_t application):channel_(descriptor) {
         if(!request(Operation::Init,start,application))throw std::runtime_error(error_);
@@ -376,11 +407,6 @@ public:
             return request(Operation::BeginStep,*first,now,wheel,outputs,application,protect);
         return request(Operation::Step,now,wheel,outputs,application,protect);
     }
-    const std::optional<simulation::OwnerSensors>& sensors() const override { return state_.sensors; }
-    const ElectricalAudit& audit() const override { return state_.audit; }
-    bool ok() const override { return state_.ok && error_.empty(); }
-    const std::string& error() const override { return error_; }
-    Time last_success() const override { return state_.last; }
     bool begin_work_frame(const SolverWork& work) override {
         if(!merge_begin_)return request(Operation::Begin,work);
         if(first_work_ || !ok() || !work.valid() || work.begin!=state_.electrical)return false;
@@ -399,16 +425,6 @@ public:
         first_work_.reset();
         if(error_.empty())request(Operation::Abort);
     }
-    Time electrical_time() const override { return state_.electrical; }
-    Time electrical_acquisition() const override { return state_.acquisition; }
-    Time applied_coil_source() const override { return state_.coil_source; }
-    power::CoilCommand applied_coils() const override { return state_.coils; }
-    bool advance_actuators(Time,const std::optional<Wheel>&,const Outputs&,std::uint32_t,bool) override { return false; }
-    bool settle_observed_frame(const SolverWork&) override { return false; }
-    bool settle_carla_frame(const CarlaWork&) override { return false; }
-    bool prepare_wall_rejoin(std::uint32_t,std::uint32_t) override { return false; }
-    bool electrical_ok() const override { return ok(); }
-    bool begin_terminal_response() override { return false; }
 private:
     template<class... T> bool request(Operation op,T... fields_of_request) {
         if(!error_.empty())return false;
@@ -440,19 +456,246 @@ private:
     }
     Channel channel_;
     RpcTrace trace_{"STRATADRIVE_M12_PLANT_NX_TRACE"};
-    State state_{};
     std::uint64_t sequence_=0;
     const bool merge_begin_=std::getenv("STRATADRIVE_M12_MERGE_BEGIN")!=nullptr;
     std::optional<SolverWork> first_work_;
-    std::string error_;
 };
+constexpr std::uint64_t stream_version=0x4d31325055420101ULL;
+constexpr Time millisecond=1'000'000;
+
+struct Start {std::uint64_t version=stream_version;Time source=0;std::uint32_t application=0;};
+auto fields(Start& x) {return std::tie(x.version,x.source,x.application);}
+struct Publication {
+    std::uint64_t frame=0;
+    Time source=0;
+    std::uint32_t release=0;
+    bool protection=false;
+    Outputs outputs{};
+};
+auto fields(Publication& x) {return std::tie(x.frame,x.source,x.release,x.protection,x.outputs);}
+
+struct PlantBatch {
+    SolverWork work{};
+    std::vector<State> samples;
+    State settled{};
+};
+PlantBatch decode_batch(const std::vector<std::uint8_t>& bytes) {
+    Decoder input{bytes};
+    PlantBatch batch;
+    std::uint64_t count=0;
+    transfer(input,batch.work);
+    transfer(input,count);
+    if(!batch.work.valid() || count<9 || count>11)throw std::runtime_error("Host plant sample coverage");
+    batch.samples.resize(count);
+    Time prior=batch.work.begin;
+    for(auto& sample:batch.samples) {
+        transfer(input,sample);
+        if(!sample.ok || !sample.sensors || sample.sensors->source_ns!=sample.last ||
+           sample.last<=prior || sample.last>batch.work.end || sample.electrical!=sample.last)
+            throw std::runtime_error("Host plant sample provenance");
+        prior=sample.last;
+    }
+    transfer(input,batch.settled);
+    input.finish();
+    if(!batch.settled.ok || batch.settled.last!=prior || batch.settled.electrical!=batch.work.end ||
+       batch.settled.audit.end!=batch.work.end)
+        throw std::runtime_error("Host plant settlement provenance");
+    return batch;
+}
+
+// The simulator offers one completed interval at a time. This rendezvous is
+// outside the ECU scheduler. Each Step only consumes a pre-existing sample.
+class StreamPlant final: public RemoteStatePort {
+public:
+    StreamPlant(int descriptor,Time start,std::uint32_t application)
+        :channel_(descriptor,65536) {
+        state_={};state_.ok=true;state_.last=state_.electrical=start;
+        io_=std::thread([this,start,application]{exchange(start,application);});
+    }
+    ~StreamPlant() override {
+        {
+            std::lock_guard lock(mutex_);stopping_=true;
+        }
+        changed_.notify_all();
+        channel_.interrupt();
+        io_.join();
+    }
+    void complete_boundary(Time frame,Time now,const Outputs& outputs,std::uint32_t release,bool protection) override {
+        {
+            std::lock_guard lock(mutex_);
+            if(outgoing_ || incoming_ || !failure_.empty())
+                throw std::runtime_error(failure_.empty()?"Host plant publication overrun":failure_);
+            outgoing_=Publication{frame,now,release,protection,outputs};
+        }
+        changed_.notify_one();
+    }
+    bool begin_work_frame(const SolverWork& work) override {
+        if(current_ || work.begin!=state_.electrical)return reject("plant begin out of order");
+        std::unique_lock lock(mutex_);
+        if(!changed_.wait_for(lock,std::chrono::seconds(5),[&]{return incoming_ || !failure_.empty();}))
+            return reject("original Host plant state did not arrive at simulator boundary");
+        if(!incoming_)return reject(failure_.c_str());
+        if(encode(incoming_->work)!=encode(work))return reject("Host plant batch differs from verified physics receipt");
+        current_=std::exchange(incoming_,std::nullopt);
+        cursor_=0;
+        return true;
+    }
+    bool step(Time now,const std::optional<Wheel>&,const Outputs&,std::uint32_t,bool) override {
+        if(!current_ || cursor_==current_->samples.size() || current_->samples[cursor_].last!=now)
+            return reject("missing or mismatched Host sample on native 1ms grid");
+        state_=current_->samples[cursor_++];
+        return true;
+    }
+    bool finish_work_frame(Time end) override {
+        if(!current_ || cursor_!=current_->samples.size() || current_->work.end!=end)
+            return reject("Host work coverage at committed boundary");
+        state_=current_->settled;
+        current_.reset();
+        return true;
+    }
+    void commit_work_frame() override {throw std::logic_error("stream plant requires original boundary publication");}
+    void abort_work_frame() override {current_.reset();}
+private:
+    bool reject(const char* error) {error_=error;return false;}
+    void exchange(Time start,std::uint32_t application) try {
+        auto bytes=encode(Start{stream_version,start,application});
+        channel_.send(bytes);
+        for(;;) {
+            Publication job;
+            {
+                std::unique_lock lock(mutex_);
+                changed_.wait(lock,[&]{return outgoing_ || stopping_;});
+                if(stopping_)return;
+                job=*outgoing_;
+                outgoing_.reset();
+            }
+            bytes=encode(job);
+            channel_.send(bytes);
+            auto batch=decode_batch(channel_.receive(true));
+            if(batch.work.frame!=job.frame || batch.work.begin!=job.source)
+                throw std::runtime_error("Host batch application/frame mismatch");
+            {
+                std::lock_guard lock(mutex_);
+                incoming_=std::move(batch);
+            }
+            changed_.notify_one();
+        }
+    } catch(const std::exception& e) {
+        {
+            std::lock_guard lock(mutex_);
+            failure_=e.what();
+        }
+        changed_.notify_one();
+    }
+    Channel channel_;
+    std::mutex mutex_;
+    std::condition_variable changed_;
+    bool stopping_=false;
+    std::string failure_;
+    std::optional<Publication> outgoing_;
+    std::optional<PlantBatch> incoming_,current_;
+    std::size_t cursor_=0;
+    std::thread io_;
+};
+
+State current_state(const ActuatorElectrical& plant) {
+    return {plant.ok(),plant.last_success(),plant.electrical_time(),plant.electrical_acquisition(),
+            plant.applied_coil_source(),plant.applied_coils(),plant.audit(),plant.sensors()};
+}
+
+// A published Actuation cannot grant CARLA authority. The existing gate still
+// validates P05 proof and original deadlines before starting each physical tick.
+void stream_host(int descriptor,const fs::path& directory) {
+    Channel channel(descriptor,65536);
+    WorkLedger ledger(directory);
+    if(!ledger.receipts().empty() || ledger.unresolved())
+        throw std::runtime_error("stream plant requires a new ledger");
+    const auto init=decode<Start>(channel.receive());
+    if(init.version!=stream_version || !init.source || init.application!=42)
+        throw std::runtime_error("invalid stream plant INIT");
+    ActuatorElectrical plant(init.source,init.application,PlantExecution::CoupledLatchedWork);
+    std::ofstream timing(directory.parent_path()/"plant-stream.csv");
+    if(!timing)throw std::runtime_error("open plant stream trace");
+    timing<<"frame,samples,prepare_ns,settle_ns,persist_ns\n";
+    std::uint64_t previous=0;
+    for(;;) {
+        auto record=channel.receive(true);
+        if(record.empty())return;
+        const auto job=decode<Publication>(record);
+        if(!job.frame || job.frame>UINT32_MAX || (previous && job.frame!=previous+1) ||
+           job.source!=plant.electrical_time() || (job.release && job.release!=init.application))
+            throw std::runtime_error("invalid stream plant actuation scope");
+        for(const auto& out:job.outputs)if(out && (out->epoch!=init.application ||
+            !out->source_ns || out->source_ns>job.source))
+            throw std::runtime_error("invalid stream original source");
+        const auto before=plant.applied_coils();
+        // Immutable boundary: source/epoch, original actuator selections and
+        // coil state are durable before the CARLA writer stages this interval.
+        Encoder boundary;
+        auto recorded=job;
+        auto coils=before;
+        transfer(boundary,recorded);
+        transfer(boundary,coils);
+        persist(directory/("boundary-"+std::to_string(job.frame)+".bin"),boundary.bytes);
+        const auto wait=Clock::now()+std::chrono::seconds(5);
+        const auto name=directory/("receipt-"+std::to_string(job.frame)+".work");
+        const auto intent=directory/("intent-"+std::to_string(job.frame)+".bin");
+        while(!fs::exists(name)) {
+            if(channel.peer_closed() && !fs::exists(intent))return;
+            if(Clock::now()>=wait)throw std::runtime_error("CARLA did not publish completed solver work");
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+        auto receipt=ledger.receipt(job.frame);
+        if(receipt.work.begin!=job.source || !plant.begin_work_frame(receipt.work))
+            throw std::runtime_error("stream plant receipt binding: "+plant.error());
+        const auto started=Clock::now();
+        Encoder output;
+        transfer(output,receipt.work);
+        auto terminal=receipt.work.end;
+        const auto first=plant.last_success()+millisecond;
+        std::uint64_t count=terminal<first?0:(terminal-first)/millisecond+1;
+        if(count<9 || count>11)throw std::runtime_error("stream plant integration grid");
+        transfer(output,count);
+        for(auto step=first;step<=terminal;step+=millisecond) {
+            if(!plant.step(step,receipt.work.wheel,job.outputs,job.release,job.protection))
+                throw std::runtime_error("stream plant response: "+plant.error());
+            auto state=current_state(plant);
+            transfer(output,state);
+        }
+        const auto integrated=Clock::now();
+        if(!plant.finish_work_frame(terminal))throw std::runtime_error("stream plant finish: "+plant.error());
+        const auto settled=Clock::now();
+        const LedgerEntry entry{receipt,before,plant.applied_coils(),plant.audit()};
+        ledger.commit(entry);
+        plant.commit_work_frame();
+        ledger.acknowledge(entry);
+        auto state=current_state(plant);
+        transfer(output,state);
+        const auto persisted=Clock::now();
+        const auto ns=[](auto a,auto b){return std::chrono::duration_cast<std::chrono::nanoseconds>(b-a).count();};
+        timing<<job.frame<<','<<count<<','<<ns(started,integrated)<<','<<ns(integrated,settled)
+            <<','<<ns(settled,persisted)<<'\n';
+        if(channel.peer_closed())return;
+        channel.send(output.bytes);
+        previous=job.frame;
+    }
+}
+
 }
 
 std::unique_ptr<PlantPort> attach_remote_plant(int descriptor,Time start,std::uint32_t application) {
+    if(std::getenv("STRATADRIVE_M12_STREAM_PLANT"))
+        return std::make_unique<StreamPlant>(descriptor,start,application);
     return std::make_unique<RemotePlant>(descriptor,start,application);
 }
 
 void serve_remote_plant(int descriptor) {
+    if(std::getenv("STRATADRIVE_M12_STREAM_PLANT")) {
+        const auto* directory=std::getenv("STRATADRIVE_M12_LATCH_DIR");
+        if(!directory)throw std::runtime_error("stream plant requires a Host work ledger");
+        stream_host(descriptor,directory);
+        return;
+    }
     Channel channel(descriptor);
     RpcTrace trace{"STRATADRIVE_M12_PLANT_HOST_TRACE"};
     std::unique_ptr<ActuatorElectrical> plant;

@@ -18,7 +18,7 @@
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
 | M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
 | M11 | **M11 CLOSED — Simulation-time Functional Integration**. M11-1~5 기능 수용 완료. | [추정 pose](test-plan/evidence/m11_localization_v1/README.md) · [metric scene](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프](test-plan/evidence/m11_classical_v1/README.md) · [Learned 독립 평가·shadow](test-plan/evidence/m11_learned_v1/README.md) · [Learned 권한·보호](test-plan/evidence/m11_supervisor_v1/README.md) · [F04 최종 판정](test-plan/evidence/m11_following_v1/README.md) |
-| M12 | **M12-1 ARM64 native·모델 동등성 확인** · M12-2 NX/Host F01·F04 simulation-time 분산 주행 확인, M12-2B Host 단절 정산과 ARM64 통신 bench 확인, CARLA 종단 ECU 통신·분산 wall runtime OPEN · M12-3~5 OPEN | [M12-2 분산 기능 실측](../deploy/m12-2-orin-nx.md) · [M12-2B 재현과 판정](../deploy/m12-2b-orin-nx.md) · [M12-1 배포](../deploy/m12-1-orin-nx.md) |
+| M12 | **M12-1 ARM64 native·모델 동등성 확인** · M12-2 NX/Host F01·F04 simulation-time 분산 주행 확인 · M12-2B Plant 스트림과 ARM64 통신 통합 시험 · 별도 ECU 프로세스·분산 wall runtime OPEN · M12-3~5 OPEN | [M12-2 분산 기능 실측](../deploy/m12-2-orin-nx.md) · [M12-2B 후속 비동기 CARLA 통합](../deploy/m12-2b-continuation-orin-nx.md) · [M12-1 배포](../deploy/m12-1-orin-nx.md) |
 | M13 | PLANNED | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
@@ -78,13 +78,14 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 ## 다음 작업
 
 M12-2에서 Orin NX native·모델과 Host CARLA를 연결해 동일 2K·10Hz Reference의
-F01·F04를 simulation-time에서 검증했다. M12-2B의 Host 단절 시험에서 완료
-work 200/200이 정산됐다. 실제 SOME/IP·SocketCAN을 연결한 ARM64 bench와
-CARLA의 전체 8-role 분산 재가입을 구분한다. CARLA 종단 Actuation/Actual의
-비동기화 및 wall-clock 수용은 남아 있다. M12-3에서 단일 실행과 GUI
+F01·F04를 simulation-time에서 검증했다. M12-2B에서 CARLA의 1ms Plant
+호출을 스트림으로 교체했으며, 실제 ARM64 SocketCAN을 통해 구동과 상태
+피드백을 확인했다. M960 active 결과가 원래 유효기간 안에 Planner에 도달한
+경로와 만료로 인한 보호를 관찰했다. Host의 독립 보호 권한, 분리 ECU
+재가입 및 wall-clock 수용은 남아 있다. M12-3에서 단일 실행과 GUI
 on/off를 구분해 각 장비 단계 지연과 1GbE 전송을 측정한다. Wall-clock 정상 정차·
 인계·HV-off·Complete는 후속 수용 조건이다. Thor는 가용 이후 비교한다.
-[M12-2 실측과 재현](../deploy/m12-2-orin-nx.md)
+[M12-2B 후속 실측과 재현](../deploy/m12-2b-continuation-orin-nx.md)
 [200ms Host 프로파일과 실측](test-plan/evidence/m10_stop_closeout_v1/README.md)
 
 구체 산출물과 미결정 항목은 [로드맵](roadmap.md)과 [M12 실행 안내](../deploy/README.md)를 따른다.

@@ -48,6 +48,22 @@ def record(directory, receipt, begin, wheel, admission, compact, f32):
     _publish(directory, destination, payload)
 
 
+def wait_boundary(directory, frame, source):
+    path = directory / f"boundary-{frame}.bin"
+    deadline = time.monotonic() + 2
+    while True:
+        try:
+            payload = path.read_bytes()
+        except FileNotFoundError:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Host did not receive Actuation for frame {frame}") from None
+            time.sleep(.001)
+            continue
+        if len(payload) < 32 or struct.unpack_from(">QQ", payload) != (frame, source):
+            raise ValueError("Host Actuation boundary identity")
+        return
+
+
 def wait_ack(directory: Path, receipt, timeout=4):
     frame = int(receipt["frame"])
     path = directory / f"ev-{frame}.ack"

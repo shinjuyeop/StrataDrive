@@ -9,6 +9,12 @@
 #include "native_diagnostics.hpp"
 #include "owner_diagnostics.hpp"
 #include "diagnostic_response.hpp"
+#include "../../runtime/leaf_can_bus.hpp"
+#ifdef STRATADRIVE_M7_SOMEIP
+#include "sim_someip.hpp"
+#endif
+#include <cstdlib>
+#include <fstream>
 #include <deque>
 #include <functional>
 #include <ostream>
@@ -34,6 +40,28 @@ double speed_target(Time elapsed) {
     return 0;
 }
 void require(bool value,const char* why) {if(!value)throw std::runtime_error(why);}
+class CanEvidence final:public transport::TransportTrace {
+public:
+    explicit CanEvidence(const char* path):out_(path) {
+        if(!out_)throw std::runtime_error("open native SocketCAN evidence");
+        rows_.reserve(65'536);
+    }
+    void record(transport::TransportTraceRow row) noexcept override {
+        if(rows_.size()==rows_.capacity())overflow_=true;
+        else rows_.push_back(row);
+    }
+    ~CanEvidence() override {
+        out_<<"stage,wall_ns,role,epoch,token,send_ns,deadline_ns,original_source_ns,outcome\n";
+        for(const auto& row:rows_)out_<<row.stage<<','<<row.time_ns<<','<<row.peer<<','<<row.epoch<<','
+            <<row.token<<','<<row.sent_ns<<','<<row.deadline_ns<<','<<row.original_source_ns<<','<<row.outcome<<'\n';
+        if(overflow_)out_<<"overflow,0,0,0,0,0,0,0,-1\n";
+    }
+private:
+    std::ofstream out_;
+    std::vector<transport::TransportTraceRow> rows_;
+    bool overflow_=false;
+};
+
 template<class T> class OmitDelivery final:public session::MailboxDelivery<T> {
 public:
     const Time& trigger;const DiagnosticFault& fault;std::uint64_t count=0;
@@ -130,6 +158,10 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::array<simulation::m4_detail::TransportTraceLog,3> stop_transport;
     std::array<transport::RunGate,8> gates;
     std::array<transport::ZoneLink,2> zones;
+#ifdef STRATADRIVE_M7_SOMEIP
+    std::array<transport::ZoneLink,2> wire_zones;
+    std::unique_ptr<SimSomeIp> someip;
+#endif
     std::array<transport::LeafLink,5> leaves;
     std::array<runtime::LatestSnapshot<simulation::OwnerSensors>,8> sensors;
     std::array<runtime::LatestSnapshot<simulation::OwnerSensors>,8> fixture_sensors;
@@ -168,6 +200,9 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::deque<central::RoutePose> pending_poses;
     std::optional<central::RoutePose> pose;
     std::optional<central::PursuitOutput> lateral_audit;
+    transport_test::LeafCanBus::Links can_zone;
+    std::unique_ptr<CanEvidence> can_evidence;
+    std::array<std::unique_ptr<transport_test::LeafCanBus>,2> can_bus;
     std::array<std::unique_ptr<zone::AsyncZoneOwner>,2> zone;
     std::array<std::unique_ptr<simulation::m4_detail::ZoneSession>,2> zone_sessions;
     std::array<std::unique_ptr<simulation::AsyncLeafOwner>,5> leaf;
@@ -235,9 +270,32 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         } else if(wall)external=std::make_unique<m7_external::ActuatorElectrical>(initial,s.application,model_initial?m7_external::PlantExecution::CarlaObservedWork:m7_external::PlantExecution::DeferredObservedWork,model_initial,model_step);
         else if(mode!=PlantMode::StationaryFixture)external=std::make_unique<m7_external::ActuatorElectrical>(initial,s.application,mode==PlantMode::ExternalSolverWork);
         else physical=std::make_unique<simulation::m4_detail::PhysicalOwner>(clock,gates[7],fixture_sensors,outputs,start,events,override_signal,s.application,false);
-        std::array<transport::LeafLink*,5> ptr{};for(unsigned i=0;i<5;++i)ptr[i]=&leaves[i];
+        const auto* front_can=std::getenv("STRATADRIVE_M12_FRONT_CAN");
+        const auto* rear_can=std::getenv("STRATADRIVE_M12_REAR_CAN");
+        if(front_can || rear_can) {
+            const auto* trace=std::getenv("STRATADRIVE_M12_CAN_TRACE");
+            require(front_can && rear_can && trace && !wall && plant_fd>=0 &&
+                std::string_view(front_can)!=rear_can,"separate distributed CAN segments required");
+            can_evidence=std::make_unique<CanEvidence>(trace);
+            can_bus[0]=std::make_unique<transport_test::LeafCanBus>(front_can,can_zone,leaves,0,2,*can_evidence,&clock);
+            can_bus[1]=std::make_unique<transport_test::LeafCanBus>(rear_can,can_zone,leaves,2,5,*can_evidence,&clock);
+        }
+        std::array<transport::LeafLink*,5> ptr{};
+        for(unsigned i=0;i<ptr.size();++i)ptr[i]=can_evidence?&can_zone[i]:&leaves[i];
+#ifdef STRATADRIVE_M7_SOMEIP
+        if(const auto* configuration=std::getenv("STRATADRIVE_M12_SOMEIP_EVIDENCE")) {
+            require(!wall && plant_fd>=0 && can_evidence,"SOME/IP requires the distributed CAN simulation profile");
+            someip=std::make_unique<SimSomeIp>(configuration,domain,initial);
+        }
+#else
+        require(!std::getenv("STRATADRIVE_M12_SOMEIP_EVIDENCE"),"native binary was built without vSomeIP");
+#endif
         for(unsigned i=0;i<2;++i) {
-            zone[i]=std::make_unique<zone::AsyncZoneOwner>(i==0?zone::ZoneScope::Front:zone::ZoneScope::Rear,clock,gates[i],zones[i],ptr);
+            auto* zone_port=&zones[i];
+#ifdef STRATADRIVE_M7_SOMEIP
+            if(someip)zone_port=&wire_zones[i];
+#endif
+            zone[i]=std::make_unique<zone::AsyncZoneOwner>(i==0?zone::ZoneScope::Front:zone::ZoneScope::Rear,clock,gates[i],*zone_port,ptr);
             zone_sessions[i]=std::make_unique<simulation::m4_detail::ZoneSession>(*zone[i],clock,sensors[i]);
             participants[i]=std::make_unique<CreditedActor>(static_cast<Role>(i),*zone_sessions[i],gates[i],domain);
         }
@@ -257,6 +315,12 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
             require(coordinator.begin(s.application,initial),"begin trusted fixture session");
             coordinator_started=true;
         }
+    }
+    remote::OwnerMessage route(const remote::OwnerMessage& message) {
+#ifdef STRATADRIVE_M7_SOMEIP
+        if(someip && message.from!=message.to)return someip->deliver(message);
+#endif
+        return wire(message);
     }
     Time now_ns() noexcept override {return clock.now_ns();}
     bool quiesce_central() noexcept override {gates[7].close();core.request_protection(now_ns());port.protect();return true;}
@@ -330,6 +394,9 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     }
     void cycle(Time now,const std::function<void()>& completed_work={}) {
         clock.logical=now;
+#ifdef STRATADRIVE_M7_SOMEIP
+        if(someip)someip->set_clock(now);
+#endif
         struct DiagnosticSample {Native& owner;Time now;~DiagnosticSample(){owner.sample_diagnostics(now);}} diagnostic_sample{*this,now};
         // Fixed SIL injection: 100ms after original handoff ACK, before HV-off.
         if(terminal_mode==SpeedTerminal::StopProtection && handoff_ns && !protection_since && now>=handoff_ns+100*ms) {
@@ -424,6 +491,9 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         }
         for(unsigned i=0;i<8;++i)if(static_cast<int>(i)!=omitted) {
             const auto wall_job=watch?watch->begin(i):std::nullopt;
+#ifdef STRATADRIVE_M7_SOMEIP
+            if(someip && i<2)someip->to_zone(i,zones[i],wire_zones[i]);
+#endif
             auto& participant=participants[i]->participant_;
             while(!controls[i].empty()) {
                 const auto c=controls[i].front();
@@ -439,18 +509,26 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                        !simulation::session_reset_safe(simulation::reset_evidence(*sample),7,now))break;
                 }
                 controls[i].pop_front();
-                const auto m=wire({Role::CentralIngress,static_cast<Role>(i),domain,c});
+                const auto m=route({Role::CentralIngress,static_cast<Role>(i),domain,c});
                 ack(participant.receive(std::get<session::Control>(m.payload),now));
             }
             if(i>=2 && i<=4)leaf[i-2]->drop_actual=drop_actual;
             ack(participant.poll(now));
+#ifdef STRATADRIVE_M7_SOMEIP
+            if(someip && i<2)someip->from_zone(i,wire_zones[i],zones[i]);
+#endif
             if(wall_mode && participant.fault()!=session::ParticipantFault::None)select_wall_protection(now,"participant failure");
             else require(participant.fault()==session::ParticipantFault::None,"participant failure");
             if(watch)watch->finish(i,wall_job);
+            if(can_evidence && (i==1 || i==6)) {
+                const bool front=can_bus[0]->service(scope.application);
+                const bool rear=can_bus[1]->service(scope.application);
+                if(!front || !rear)select_diagnostic_protection(now);
+            }
         }
         while(!acks.empty()) {
             const auto a=acks.front();acks.pop_front();
-            const auto m=wire({a.role,Role::CentralIngress,domain,a});
+            const auto m=route({a.role,Role::CentralIngress,domain,a});
             const auto result=coordinator.receive(std::get<session::Ack>(m.payload),now);
             if(result==session::AckResult::Accepted && a.accepted && a.phase==session::Phase::Release) {
                 release_mask|=1U<<static_cast<unsigned>(a.role);
@@ -486,7 +564,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
             const auto lease=issuer.issue(now);require(bool(lease),"lease issuer");
             for(unsigned i=0;i<8;++i) {
                 // The Central self-credit is local, not an invented v1 wire route.
-                const auto delivered=i==7?*lease:std::get<remote::RunLease>(wire({Role::CentralIngress,static_cast<Role>(i),domain,*lease}).payload);
+                const auto delivered=i==7?*lease:std::get<remote::RunLease>(route({Role::CentralIngress,static_cast<Role>(i),domain,*lease}).payload);
                 if(wall_mode && !participants[i]->lease(delivered))select_wall_protection(now,"credit rejected");
                 else if(!wall_mode)require(participants[i]->lease(delivered),"credit rejected");
             }
@@ -1052,7 +1130,12 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
         if(metric_input_) {
             auto& path=*native_->classical;
             auto in=*metric_input_;
-            require(in.now.source_ns==now && in.rgb.frame+4==o.frame && !path.pending,
+            const auto* active_profile=std::getenv("STRATADRIVE_M12_ACTIVE_CAMERA");
+            const bool active_camera=active_profile && std::string_view(active_profile)=="1" && plant_fd_>=0;
+            const bool eligible=active_camera?
+                in.rgb.frame+4<=o.frame && now>=in.rgb.source_ns && now-in.rgb.source_ns<100*ms:
+                in.rgb.frame+4==o.frame;
+            require(in.now.source_ns==now && eligible && !path.pending,
                 "metric capture barrier");
             in.depth.bgra=metric_pixels_.data();in.depth.bytes=metric_pixels_.size();
             path.world.ingest(in.rgb,in.rgb_pair,in.depth,in.now,*localization_);
@@ -1096,7 +1179,12 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
         }
         for(unsigned i=0;i<8;++i)if(r.service_mask&(1U<<i))clock_.serviced(i);
         r.next_frame=clock_.permit_non_driving_tick();
-        if(plant_mode_==PlantMode::ExternalSolverWork)native_->external->commit_work_frame();
+        if(plant_mode_==PlantMode::ExternalSolverWork) {
+            m7_external::PlantPort::Outputs held{};
+            for(unsigned i=0;i<held.size();++i)held[i]=native_->outputs[i].read();
+            native_->external->complete_boundary(r.next_frame,now,held,native_->gates[7].epoch(),
+                native_->override_signal.pending(scope_.application) || native_->protection_since!=0);
+        }
         return r;
     } catch(...) {
         if(native_ && !terminal_wall_ && plant_mode_==PlantMode::ExternalSolverWork)native_->external->abort_work_frame();

@@ -15,9 +15,14 @@ class VisionSlot:
                 raise ValueError("camera slot reversed")
             self.pending = (stamp, detections, rgb_hash, depth_hash, depth)
 
-    def take(self, frame, rgb_hash, depth_hash):
+    def take(self, frame, rgb_hash, depth_hash, *, latest=False):
         with self.lock:
-            record, self.pending = self.pending, None
-        if record is None or (record[0].frame, record[2], record[3]) != (frame, rgb_hash, depth_hash):
-            raise ValueError("camera result reference mismatched or consumed")
-        return record
+            record = self.pending
+            if latest and (record is None or frame < record[0].frame):
+                # A newer result can legitimately complete between Host
+                # publication and this barrier. Preserve it for its own claim.
+                return None
+            if record is None or (record[0].frame, record[2], record[3]) != (frame, rgb_hash, depth_hash):
+                raise ValueError("camera result reference mismatched or consumed")
+            self.pending = None
+            return record

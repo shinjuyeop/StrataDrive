@@ -182,7 +182,11 @@ def audit(directory, model, corrupt=None, work_mode=False, corrupt_index=150):
                     normal+=1
                     q=wire(proof['permission'],1,4,5)
                     epoch,token,sent,deadline,op=q.get('IQQQI')
-                    check(epoch==application and op==0 and q.get('B')==3 and q.get('IBBB')==(0x194,1,0,64),'permission envelope')
+                    permission_role=q.get('B')
+                    can_id,fd,flags,length=q.get('IBBB')
+                    # Linux marks received CAN FD frames with CANFD_FDF.
+                    check(epoch==application and op==0 and permission_role==3 and
+                          (can_id,fd,length)==(0x194,1,64) and flags in (0,4),'permission envelope')
                     payload=q.take(64)
                     check(binascii.crc_hqx(payload[:29]+payload[31:]+struct.pack('<H',0x1204),0xffff)==int.from_bytes(payload[29:31],'little'),'permission P05')
                     check(payload[:4]==b'\x01\x00\x01\x01' and payload[24] in (1,2) and payload[25]==1,'AllowNormal')

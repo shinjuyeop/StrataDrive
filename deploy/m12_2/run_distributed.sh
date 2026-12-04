@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Offline CARLA functional fixture only. Three independent SSH connections:
-# Host->NX control and vision, NX->Host typed actuator/electrical plant.
+# CARLA functional fixture. Separate SSH connections carry control, vision,
+# typed actuator/electrical Plant traffic and observational telemetry.
 set -euo pipefail
 if (( $# != 6 )); then
     echo "Usage: $0 SSH_ALIAS NX_ROOT NEW_OUTPUT F01_OR_F04 SEED PORT_BASE" >&2
@@ -44,7 +44,26 @@ trap cleanup EXIT
 profile=${STRATADRIVE_M12_TRACE_PLANT:-0}
 shadow=${STRATADRIVE_M12_ASYNC_CAMERA:-0}
 merge=${STRATADRIVE_M12_MERGE_BEGIN:-0}
+stream=${STRATADRIVE_M12_STREAM_PLANT:-0}
+[[ $stream = 0 || $stream = 1 ]]
+live_can=${STRATADRIVE_M12_LIVE_CAN:-0}
+[[ $live_can = 0 || $live_can = 1 ]]
+live_someip=${STRATADRIVE_M12_LIVE_SOMEIP:-0}
+[[ $live_someip = 0 || $live_someip = 1 ]]
+if [[ $live_someip = 1 ]]; then [[ $live_can = 1 && $stream = 1 ]]; fi
+remote_can=""
+if [[ $live_can = 1 ]]; then
+    remote_can="bash src/deploy/m12_2/run_can_fixture.sh sd${run:0:8}f sd${run:0:8}r"
+fi
+unset STRATADRIVE_M12_STREAM_PLANT
+if [[ $stream = 1 ]]; then
+    [[ $merge = 0 ]]
+    export STRATADRIVE_M12_STREAM_PLANT=1 STRATADRIVE_M12_HOST_RECOVERY=1
+fi
 [[ $shadow = 0 || $shadow = 1 ]]
+active=${STRATADRIVE_M12_ACTIVE_CAMERA:-0}
+[[ $active = 0 || $active = 1 ]]
+if [[ $active = 1 ]]; then [[ $shadow = 0 && $stream = 1 && -z ${STRATADRIVE_M12_ARCHIVE:-} ]]; fi
 [[ $merge = 0 || $merge = 1 ]]
 startup=${STRATADRIVE_M12_STARTUP_SECONDS:-600}
 [[ $startup = 600 || $startup = 1200 ]]
@@ -62,7 +81,7 @@ ssh "${ssh_options[@]}" -N -R "127.0.0.1:$plant:127.0.0.1:$plant" "$host" >"$out
 pids+=("$!")
 ssh "${ssh_options[@]}" -N -L "127.0.0.1:$vision:127.0.0.1:$vision" "$host" >"$output/vision-ssh.log" 2>&1 &
 pids+=("$!")
-ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STARTUP_SECONDS=$startup; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; timeout 32m bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
+ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can timeout 32m bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
 pids+=("$!")
 for _ in {1..80}; do
     if ssh "${ssh_options[@]}" "$host" "cd $nx && grep -q '^ready$' results/$run.run" 2>/dev/null; then break; fi

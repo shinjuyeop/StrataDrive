@@ -32,6 +32,8 @@ class Transport {
     std::ofstream trace_;
     struct TimingRow {std::uint64_t ns;const char* event;unsigned lane,method;std::size_t bytes;std::uint32_t crc;std::uint64_t cpu_ns;remote::OwnerTraceIdentity owner;};
     runtime::ConcurrentTraceBuffer<TimingRow> timing_;
+    const std::uint64_t domain_;
+    const std::function<std::uint64_t()> source_clock_;
     static std::uint64_t thread_cpu() {timespec t{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t);return std::uint64_t(t.tv_sec)*1000000000+t.tv_nsec;}
     void record(const char* event,unsigned lane,unsigned method,const std::uint8_t* bytes,std::size_t size,std::uint64_t stamp=0,std::uint64_t cpu=0) {
         // Retain the original bounded identity as well as CRC: long captures
@@ -60,7 +62,8 @@ public:
 
     std::uint64_t stop_return_ns=0,join_return_ns=0;
     Transport(bool front,const std::string& trace):Transport(front?Ecu::Front:Ecu::Central,false,trace) {}
-    explicit Transport(Ecu ecu,bool three,const std::string& trace,std::size_t trace_capacity=131072):ecu_(ecu),three_(three),app_(vsomeip::runtime::get()->create_application(ecu==Ecu::Central?"central":ecu==Ecu::Front?"front":"rear")),trace_(trace),timing_(trace_capacity) {
+    explicit Transport(Ecu ecu,bool three,const std::string& trace,std::size_t trace_capacity=131072,
+                       std::uint64_t domain=kDomain,std::function<std::uint64_t()> source_clock=now):ecu_(ecu),three_(three),app_(vsomeip::runtime::get()->create_application(ecu==Ecu::Central?"central":ecu==Ecu::Front?"front":"rear")),trace_(trace),timing_(trace_capacity),domain_(domain),source_clock_(std::move(source_clock)) {
         trace_<<"ns,event,lane,method,bytes,crc,cpu_ns,owner_epoch,owner_token,owner_sender,owner_receiver\n";
     }
     unsigned channels() const {return ecu_==Ecu::Central && three_?4:2;}
@@ -98,14 +101,14 @@ public:
                     }
                 }
                 const auto decoded=p?remote::decode_owner_message(p->get_data(),p->get_length()):std::nullopt;
-                if(!decoded || !binding(ecu_,message->get_service(),message->get_instance(),mid,static_cast<unsigned>(type),message->get_interface_version(),*decoded)) {++rejected;return;}
+                if(!decoded || !binding(ecu_,message->get_service(),message->get_instance(),mid,static_cast<unsigned>(type),message->get_interface_version(),*decoded,domain_)) {++rejected;return;}
                 record("rx-enter",l,mid,p->get_data(),p->get_length(),entered,entered_cpu);
                 // Prequeue admission only. Publish this cache solely from a real
                 // positive local INIT ACK; it grants no Release/credit/arm authority.
                 // Disconnected SDK buffering must not fill a fresh process's queue
                 // with credit that RunLeaseGate would reject before any INIT.
                 if(ecu_!=Ecu::Central && authority(mid)) {
-                    const auto t=now();bool eligible=true;
+                    const auto t=source_clock_();bool eligible=true;
                     if(const auto* lease=std::get_if<remote::RunLease>(&decoded->payload))
                         eligible=initialized_epoch[static_cast<unsigned>(decoded->to)].load()==lease->plan.epoch && lease->plan.epoch!=0 &&
                             lease->source_time_ns<=t && t-lease->source_time_ns<=session::kMessageAgeNs && t<lease->expires_at_ns;

@@ -84,10 +84,11 @@ def pipe_reply(stream):
                 return raw
 
 
-def pair_line(record, barrier, host_observed, host_state):
+def pair_line(record, barrier, host_observed, host_state, *, active=False):
     capture, detections, _, _, _ = record
     owner = (capture.episode, capture.actor, capture.rgb_sensor, capture.depth_sensor)
-    if (capture.barrier_ns != barrier or not max(capture.rgb_host_ns, capture.depth_host_ns, host_state) <= host_observed
+    time_bound = capture.barrier_ns <= barrier < capture.expires_ns if active else capture.barrier_ns == barrier
+    if (not time_bound or not max(capture.rgb_host_ns, capture.depth_host_ns, host_state) <= host_observed
             or len(detections) > 300):
         raise ValueError("incompatible camera delivery barrier")
     fields = ["PAIR", barrier, host_observed, host_state,
@@ -117,6 +118,21 @@ def validate_inputs(lines, identity, frame, source, previous):
         raise ValueError("native control source lineage")
 
 
+def someip_config(path, run):
+    config = dict(unicast="127.0.0.1", network=f"m12-{run}", routing="central",
+                  applications=[dict(name=role, id=client, threads=2, max_dispatchers=1)
+                                for role, client in (("central", "0x1311"), ("front", "0x1422"),
+                                                     ("rear", "0x1522"))],
+                  logging=dict(level="warning", console="false", dlt="false",
+                               file={"enable": "true", "path": str(path.parent.resolve() / "someip.log")}),
+                  services=[dict(service=hex(service), instance="0x0001")
+                            for service in range(0x5344, 0x534c)])
+    config["service-discovery"] = {"enable": "false"}
+    config["max-payload-size-local"] = 1024
+    config["endpoint-queue-limit-local"] = 8192
+    path.write_text(json.dumps(config))
+
+
 def serve(args, channel, slot, root, evidence):
     header, body = channel.receive({"init"})
     config = parse_json(body)
@@ -128,10 +144,21 @@ def serve(args, channel, slot, root, evidence):
         raise ValueError("invalid native owner identities")
     route, depth = root / "route.txt", root / "depth.bgra"
     command = native_args(args, config, route, depth)
+    active_camera = os.environ.get("STRATADRIVE_M12_ACTIVE_CAMERA") == "1"
     with socket.create_connection(("127.0.0.1", args.plant_port), timeout=5) as plant, (
             args.output / "native.stderr").open("x") as stderr, (args.output / "telemetry.jsonl").open("x") as telemetry:
         plant.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         env = dict(os.environ, STRATADRIVE_M12_PLANT_FD=str(plant.fileno()))
+        if env.get("STRATADRIVE_M12_LIVE_SOMEIP") == "1":
+            cfg = args.output / "carla-someip.json"
+            someip_config(cfg, args.run)
+            env["VSOMEIP_CONFIGURATION"] = str(cfg.resolve())
+            env["STRATADRIVE_M12_SOMEIP_EVIDENCE"] = str(args.output)
+        if env.get("STRATADRIVE_M12_FRONT_CAN"):
+            env["STRATADRIVE_M12_CAN_TRACE"] = str(args.output / "socketcan.csv")
+        env.pop("STRATADRIVE_M12_STREAM_PLANT", None)
+        if os.environ.get("STRATADRIVE_M12_STREAM_PLANT") == "1":
+            env["STRATADRIVE_M12_STREAM_PLANT"] = "1"
         env.pop("STRATADRIVE_M12_MERGE_BEGIN", None)
         if os.environ.get("STRATADRIVE_M12_MERGE_BEGIN") == "1":
             env["STRATADRIVE_M12_MERGE_BEGIN"] = "1"
@@ -158,13 +185,15 @@ def serve(args, channel, slot, root, evidence):
                 if pair:
                     if slot is None:
                         raise ValueError("shadow vision cannot supply native planning input")
-                    record = slot.take(pair["frame"], pair["rgb_sha256"], pair["depth_sha256"])
-                    stamp = record[0]
-                    if binding(stamp)[:4] != owner or stamp.barrier_frame != frame:
-                        raise ValueError("camera owner/barrier mismatch")
-                    depth.write_bytes(record[4])
-                    lines = lines[:-1] + [pair_line(record, source, pair["host_observed_ns"],
-                                                    pair["host_state_ns"]), lines[-1]]
+                    record = slot.take(pair["frame"], pair["rgb_sha256"], pair["depth_sha256"], latest=active_camera)
+                    if record is not None:
+                        stamp = record[0]
+                        eligible = stamp.barrier_frame <= frame if active_camera else stamp.barrier_frame == frame
+                        if binding(stamp)[:4] != owner or not eligible:
+                            raise ValueError("camera owner/barrier mismatch")
+                        depth.write_bytes(record[4])
+                        lines = lines[:-1] + [pair_line(record, source, pair["host_observed_ns"],
+                                                        pair["host_state_ns"], active=active_camera), lines[-1]]
                 pipe_write(process.stdin, ("\n".join(lines) + "\n").encode())
                 reply = pipe_reply(process.stdout)
                 completed = monotonic()
@@ -172,6 +201,9 @@ def serve(args, channel, slot, root, evidence):
                 authority = "native-proof-only" if result.get("next_frame") == frame+1 else "none"
                 fields = dict(frame=frame, source_ns=source, clock=DOMAIN, application=42,
                               authority=authority, target_native_ns=completed-started)
+                if active_camera and pair:
+                    fields["camera_claim"] = pair["frame"]
+                    fields["camera_admitted"] = stamp.frame if record is not None else None
                 channel.send("actual", fields, reply)
                 evidence.write(json.dumps(fields, separators=(",", ":")) + "\n")
                 evidence.flush()

@@ -41,6 +41,7 @@ public:
     virtual bool begin_work_frame(const SolverWork&)=0;
     virtual bool finish_work_frame(Time)=0;
     virtual void commit_work_frame()=0;
+    virtual void complete_boundary(Time,Time,const Outputs&,std::uint32_t,bool) {commit_work_frame();}
     virtual void abort_work_frame()=0;
     virtual Time electrical_time() const=0;
     virtual Time electrical_acquisition() const=0;

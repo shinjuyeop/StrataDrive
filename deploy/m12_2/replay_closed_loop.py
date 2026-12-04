@@ -10,7 +10,7 @@ import time
 from m11_localization import native_input, native_profile
 from audit_m7_1r_work import f32, validate as validate_work
 from m12_1b_transport import Codec
-from camera_client import ShadowCamera
+from camera_client import AsyncCamera
 import receipt_ledger
 from replay import connect, records
 from vision import send_capture
@@ -57,7 +57,7 @@ def main():
           (args.output / "archive-replay.jsonl").open("x") as evidence):
         control = Session(ctrl, bridge["run"], "control", 5)
         if shadow:
-            worker = ShadowCamera(os.environ["STRATADRIVE_M12_BRIDGE"], args.output, replayed=True)
+            worker = AsyncCamera(os.environ["STRATADRIVE_M12_BRIDGE"], args.output, replayed=True)
             stack.callback(worker.close)
         else:
             video = stack.enter_context(connect(bridge["vision_port"]))
@@ -103,6 +103,8 @@ def main():
             if directory:
                 if result["admission"] != row["native"]["admission"]:
                     raise ValueError(f"archived replay admission changed at frame {frame}")
+                if os.environ.get("STRATADRIVE_M12_STREAM_PLANT") == "1":
+                    receipt_ledger.wait_boundary(directory, frame+1, source)
                 receipt_ledger.intent(directory, frame+1, receipt["ticket"], source)
                 receipt_ledger.record(directory, receipt, source, (float(wheel[-2])+float(wheel[-1]))/2,
                                       row["native"]["admission"], False, f32)

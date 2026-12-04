@@ -54,14 +54,18 @@ class RemoteCamera:
             self.codec.__exit__()
 
 
-class ShadowCamera:
-    """Run the existing vision lane in a bounded worker without control authority."""
+class AsyncCamera:
+    """Bounded capture and result slots. Only the consumer admits a fresh result."""
 
-    def __init__(self, configuration, output, *, replayed=False):
+    def __init__(self, configuration, output, *, replayed=False, use_results=False):
         from threading import Condition, Thread
 
         self.configuration = configuration
         self.replayed = replayed
+        self.use_results = use_results
+        self.ready = None
+        self.expired = 0
+        self.claimed = 0
         self.condition = Condition()
         self.pending = None
         self.closed = False
@@ -69,7 +73,7 @@ class ShadowCamera:
         self.offered = 0
         self.replaced = 0
         self.completed = 0
-        self.log = output / "vision-shadow.jsonl"
+        self.log = output / ("vision-active.jsonl" if use_results else "vision-shadow.jsonl")
         self.thread = Thread(target=self._run, name="m12-camera-latest")
         self.thread.start()
 
@@ -77,12 +81,26 @@ class ShadowCamera:
         with self.condition:
             self.offered += 1
             if self.closed or self.error:
-                return [], {"shadow": "unavailable"}, None
+                return [], {"async_capture": "unavailable"}, None
             if self.pending is not None:
                 self.replaced += 1
             self.pending = monotonic(), (dict(row), meta, rgb, depth)
             self.condition.notify()
-        return [], {"shadow": "offered", "authority": "none"}, None
+        return [], {"async_capture": "offered", "authority": "sensor-only" if self.use_results else "none"}, None
+
+    def take(self, frame, source):
+        with self.condition:
+            if self.ready is None:
+                return None
+            capture, reference = self.ready
+            if frame < capture["barrier_frame"] or source < capture["barrier_ns"]:
+                return None
+            self.ready = None
+            if source >= capture["expires_ns"]:
+                self.expired += 1
+                return None
+            self.claimed += 1
+            return reference
 
     def _run(self):
         started = None
@@ -95,16 +113,19 @@ class ShadowCamera:
                         if self.pending is None:
                             return
                         (offered_ns, item), self.pending = self.pending, None
-                    detections, row, _ = started.infer(*item)
+                    detections, row, reference = started.infer(*item)
                     row["detections"] = detections
-                    row["authority"] = "none"
+                    row["authority"] = "sensor-only" if self.use_results else "none"
                     finished = monotonic()
                     row["host_offer_to_result_ns"] = finished - offered_ns
                     if not self.replayed:
                         row["host_age_ns"] = finished - min(item[0]["rgb_wall_ns"], item[0]["depth_wall_ns"])
                     log.write(json.dumps(row, separators=(",", ":")) + "\n")
                     log.flush()
-                    self.completed += 1
+                    with self.condition:
+                        if self.use_results and reference:
+                            self.ready = row["capture"], reference
+                        self.completed += 1
             except (EOFError, OSError, ValueError, RuntimeError) as exc:
                 with self.condition:
                     self.error = str(exc)
@@ -116,7 +137,8 @@ class ShadowCamera:
                         with self.condition:
                             self.error = self.error or str(exc)
                 log.write(json.dumps(dict(offered=self.offered, replaced=self.replaced, completed=self.completed,
-                                          error=self.error, authority="none")) + "\n")
+                                          error=self.error, claimed=self.claimed, expired=self.expired,
+                                          authority="sensor-only" if self.use_results else "none")) + "\n")
 
     def close(self):
         with self.condition:

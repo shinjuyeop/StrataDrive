@@ -6,7 +6,7 @@
 
 #include <stdexcept>
 
-namespace stratadrive::someip::test {
+namespace stratadrive::transport_test {
 // Private vCAN segment owned by one Zone. The two distinct sockets exchange
 // every encoded CAN frame. Lifecycle and protection retain their typed lanes.
 class LeafCanBus {
@@ -14,10 +14,11 @@ public:
     using Links = std::array<transport::LeafLink,transport::kLeaves>;
 
     LeafCanBus(const std::string& interface, Links& zone, Links& leaf,
-               unsigned first, unsigned last, transport::TransportTrace& trace)
+               unsigned first, unsigned last, transport::TransportTrace& trace,
+               transport::Clock* logical_clock=nullptr)
         : zone_socket_(interface,std::nullopt,{.receive_buffer_bytes=std::nullopt,.receive_all=true}),
           leaf_socket_(interface,std::nullopt,{.receive_buffer_bytes=std::nullopt,.receive_all=true}),
-          zone_(zone),leaf_(leaf),first_(first),last_(last),trace_(trace) {}
+          zone_(zone),leaf_(leaf),first_(first),last_(last),trace_(trace),logical_clock_(logical_clock) {}
 
     bool service(std::uint32_t epoch,bool inject_crc=false) noexcept try {
         for(auto i=first_;i<last_;++i) {
@@ -41,7 +42,10 @@ public:
                     injected_=true;
                     transport::trace(&trace_,"socketcan-crc-injected",socketcan::monotonic_time_ns(),i+2,*request);
                 }
-                if(!zone_socket_.send_before(frame,request->deadline_ns))return fail();
+                if(logical_clock_) {
+                    if(logical_clock_->now_ns()>=request->deadline_ns)return fail();
+                    zone_socket_.send(frame);
+                } else if(!zone_socket_.send_before(frame,request->deadline_ns))return fail();
                 transport::trace(&trace_,"socketcan-command-sent",socketcan::monotonic_time_ns(),i+2,*request);
                 command_=Command{i,frame.can_id,*request};
             }
@@ -98,7 +102,7 @@ private:
         const auto frame=leaf_socket_.receive();
         if(!command_)return frame?fail():true;
         const auto now=socketcan::monotonic_time_ns();
-        if(now>=command_->metadata.deadline_ns)return fail();
+        if((logical_clock_?logical_clock_->now_ns():now)>=command_->metadata.deadline_ns)return fail();
         if(!frame)return false;
         if(frame->dropped_frames || frame->frame.can_id!=command_->id)return fail();
         auto request=command_->metadata;
@@ -132,8 +136,9 @@ private:
     Links& leaf_;
     unsigned first_,last_;
     transport::TransportTrace& trace_;
+    transport::Clock* logical_clock_;
     std::optional<Command> command_;
     std::optional<Feedback> feedback_;
     bool failed_=false,injected_=false;
 };
-} // namespace stratadrive::someip::test
+} // namespace stratadrive::transport_test

@@ -192,6 +192,13 @@ def main():
     work_sum = [0.,0.,0.,0.]
     ineligible = []
     recovery_dir = os.getenv("STRATADRIVE_M12_LATCH_DIR")
+    streamed_plant = os.getenv("STRATADRIVE_M12_STREAM_PLANT") == "1"
+    sim_step_wall_ms = int(os.getenv("STRATADRIVE_M12_SIM_STEP_WALL_MS", "0"))
+    require(not sim_step_wall_ms or (streamed_plant and 10<=sim_step_wall_ms<=250),
+            "declared simulation pacing requires the streamed Plant profile")
+    next_advance_ns = 0
+    if sim_step_wall_ms:
+        report['simulation_pacing_ms']=sim_step_wall_ms
     recovery_receipt = None
     if recovery_dir:
         import receipt_ledger
@@ -542,6 +549,10 @@ def main():
                     else: proof['commands'][0] = None
                     record['fault'] = 'withheld original '+a.fault+' packet; no substitute'
                 load=dict(diagnostic_load=bool(native['speed_terminal']['trigger_ns'])) if a.diagnostic_fault=='braking-timeout' else {}
+                if streamed_plant:
+                    prepare_ns = time.monotonic_ns()
+                    receipt_ledger.wait_boundary(recovery_dir, frame + 1, ns)
+                    record['host_actuation_ready_ns'] = time.monotonic_ns() - prepare_ns
                 staged = rpc('stage_native', record=False, frame=str(frame+1), native=proof, **load)
                 record['staged'] = staged
                 if not staged['ok']:
@@ -590,6 +601,11 @@ def main():
                         source_ns=ns,frame=frame,wall_sent_ns=time.monotonic_ns())
                 if recovery_dir:
                     receipt_ledger.intent(recovery_dir, frame + 1, staged['ticket'], ns)
+                if sim_step_wall_ms:
+                    remaining=next_advance_ns-time.monotonic_ns()
+                    if remaining>0:
+                        time.sleep(remaining/1e9)
+                    next_advance_ns=time.monotonic_ns()+sim_step_wall_ms*1_000_000
                 record['wall_advance_begin_ns']=time.monotonic_ns()
                 queued = rpc('advance', record=False, ticket=staged['ticket'])
                 require(queued['ok'], 'advance not accepted; never retry')

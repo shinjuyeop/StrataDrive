@@ -10,7 +10,7 @@
 #include "epoch_store.hpp"
 #include "bootstrap_journal.hpp"
 #include "native_execution_watch.hpp"
-#include "leaf_can_bus.hpp"
+#include "../runtime/leaf_can_bus.hpp"
 #include "native_diagnostic_routes.hpp"
 #include "native_continuity_service.hpp"
 #include <filesystem>
@@ -102,8 +102,8 @@ struct Owners final:session::CoordinatorPort {
     session::SessionCoordinator coordinator{*this};central::RunLeaseIssuer issuer{coordinator};
     struct Event {std::uint64_t ns;const char* name;std::uint32_t epoch;unsigned role;std::uint64_t value,deadline;};
     std::vector<Event> event_rows;bool event_overflow=false;Trace trace;
-    someip::test::LeafCanBus::Links zone_can;
-    std::unique_ptr<someip::test::LeafCanBus> can_bus;
+    transport_test::LeafCanBus::Links zone_can;
+    std::unique_ptr<transport_test::LeafCanBus> can_bus;
     std::uint32_t epoch=0,root_seq=0,vehicle_seq=0;std::uint64_t released=0,next_management=0,last_credit=0,vehicle_release=0,lifecycle_slot=0;
     std::uint64_t armed_ns=0,protected_ns=0,selected_ns=0,last_lease_expiry=0,actual_count=0,result_count=0,accepted_results=0;
     std::uint64_t protection_token=0,release_acks=0;std::array<std::uint64_t,2> protection_sent{};bool stop_credit=false;
@@ -162,7 +162,7 @@ struct Owners final:session::CoordinatorPort {
         event_rows.reserve(std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536);if(energy_enabled() && !remote)energy_feedback.reserve(2000);
         if(remote && std::getenv("STRATADRIVE_SOMEIP_VCAN")) {
             check(three,"SocketCAN profile requires separate Front and Rear Zones");
-            can_bus=std::make_unique<someip::test::LeafCanBus>("sdleaf",zone_can,leaves,
+            can_bus=std::make_unique<transport_test::LeafCanBus>("sdleaf",zone_can,leaves,
                 zi?2:0,zi?5:2,trace);
         }
         std::array<transport::LeafLink*,5> ptr{};

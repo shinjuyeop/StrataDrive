@@ -59,20 +59,35 @@ def main():
     status.pack(fill="x")
     vehicle_status = tk.Label(window, anchor="w", padx=12, pady=6)
     vehicle_status.pack(fill="x")
-    stream = telemetry_stream = None
+    stream = telemetry_stream = vision_stream = None
+    originals = {}
     last_control = None
     last_plan = None
     deadline = time.monotonic() + args.close_after if args.close_after else None
     rendered = 0
 
     def refresh():
-        nonlocal stream, telemetry_stream, rendered, last_control, last_plan
+        nonlocal stream, telemetry_stream, vision_stream, rendered, last_control, last_plan
         path = args.trial / "metric-pairs.jsonl"
         if stream is None and path.is_file():
             stream = path.open()
+        vision_path = args.trial / "vision-active.jsonl"
+        if vision_stream is None and vision_path.is_file():
+            vision_stream = vision_path.open()
         if stream:
-            row = latest_row(stream, lambda value: "rgb_sha256" in value.get("distributed_camera", {})
-                             and "rgb" in value)
+            def inline(row):
+                if "rgb" in row:
+                    originals[row["frame"]] = row
+                    if len(originals) > 24:
+                        originals.pop(next(iter(originals)))
+                return "rgb_sha256" in row.get("distributed_camera", {}) and "rgb" in row
+
+            row = latest_row(stream, inline)
+            if vision_stream:
+                detection = latest_row(vision_stream, lambda item: item.get("frame") in originals and "nx" in item)
+                if detection:
+                    row = dict(originals[detection["frame"]], distributed_camera=detection,
+                               detections=detection["detections"])
             if row:
                 try:
                     image = overlay(args.trial, row)
@@ -127,6 +142,8 @@ def main():
             stream.close()
         if telemetry_stream:
             telemetry_stream.close()
+        if vision_stream:
+            vision_stream.close()
     return 0 if rendered else 1
 
 
