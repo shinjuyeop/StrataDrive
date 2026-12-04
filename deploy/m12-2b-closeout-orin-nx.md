@@ -247,3 +247,5 @@ PYTHONPATH="$PWD/tests/integration/carla" python3 deploy/m12_2/audit_fault.py \
 python3 tools/carla/m7_nodrive/build_endurance.py --engine "$CARLA_ENGINE" \
   --source "$CARLA_SOURCE" --output "$NEW_OVERLAY" --restore
 ```
+
+M12-2R에서 NX의 독립 ECU 8개와 vSomeIP·SocketCAN의 실제 왕복, FIFO와 watchdog을 분리 차량 시험기에서 확인했다. 기존 종료표의 전체 CARLA 분산 실행, 재가입, M960 실시간 판정은 후속 측정과 함께 [M12-2R 실측](m12-2r-orin-nx.md)에 기록한다.

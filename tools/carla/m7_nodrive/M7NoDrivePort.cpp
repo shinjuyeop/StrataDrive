@@ -86,6 +86,10 @@ struct State {
   stratadrive::m7_native::SharedReader<stratadrive::m7_native::SharedProof> ProofReader;
   stratadrive::m7_native::SharedWriter<stratadrive::m7_native::SharedReceipt> ReceiptWriter;
   stratadrive::m7_native::SharedProof AppliedProof;
+  stratadrive::m7_native::WallRuntimeBridge* RuntimeBridge = nullptr;
+  stratadrive::m7_native::SharedWriter<stratadrive::m7_native::WallApplied> AppliedWriter;
+  bool IndependentGrid = false;
+  uint64 SkippedReleases = 0;
   uint64 NextDue = 0, WallFrames = 0, WallLimit = 0, GapUntil = 0, WallNormal=0, WallProtected=0;
   uint64 RpcBegin=0,MaxRpc=0,LastPump=0,MaxPumpGap=0;
   double WheelBegin = 0;
@@ -108,7 +112,7 @@ struct State {
   stratadrive::m7_native::OwnerPath ActivePath;
   stratadrive::m7_native::OwnerStamp PumpExit;
   std::unique_ptr<stratadrive::m7_native::OwnerPath[]> Paths;
-  void CloseSignal() {if(Signal){munmap(const_cast<stratadrive::m7_native::WallSignal*>(Signal),Bridge?sizeof(*Bridge):sizeof(*Signal));Signal=nullptr;Bridge=nullptr;}}
+  void CloseSignal() {if(Signal){munmap(const_cast<stratadrive::m7_native::WallSignal*>(Signal),RuntimeBridge?sizeof(*RuntimeBridge):Bridge?sizeof(*Bridge):sizeof(*Signal));Signal=nullptr;Bridge=nullptr;RuntimeBridge=nullptr;}}
   ~State() {CloseSignal();}
   FM7WheelEffort Effort, LastEffort;
   bool ProtectionEffort = false, LastProtection = false, KeptSteerSleep = false;
@@ -202,6 +206,7 @@ Json Response(bool Ok, const FString& Reason)
   R->SetBoolField(TEXT("staged"), S.Staged);
   R->SetBoolField(TEXT("in_flight"), S.InFlight || S.Queued);
   R->SetBoolField(TEXT("awaiting_ev_settlement"), S.AwaitSettlement);
+  if(S.IndependentGrid){R->SetStringField(TEXT("wall_grid_skipped"),Dec(S.SkippedReleases));}
   if(S.Wall){R->SetStringField(TEXT("wall_frames"),Dec(S.WallFrames));R->SetStringField(TEXT("wall_wait"),S.WallWait);
     R->SetBoolField(TEXT("structured_state"),S.StructuredState);
     R->SetStringField(TEXT("wall_preview_reserve_ns"),Dec(stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview)));
@@ -491,6 +496,8 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     S.HostProtection=false;S.RetiredSource=S.RetiredExpiry=0;
     S.SampledActual = SampledActual;
     S.Wall = NativeFlag && FParse::Param(FCommandLine::Get(),TEXT("StrataM7WallNative"));
+    S.IndependentGrid=S.Wall && FParse::Param(FCommandLine::Get(),TEXT("StrataM12AbsoluteGrid"));
+    S.SkippedReleases=0;
     S.CloseSignal();S.WallProof=S.WallExpiry=S.AppliedWall=0;S.WallProtection=false;
     S.WallFrames=S.WallLimit=S.GapUntil=S.NextDue=S.WallNormal=S.WallProtected=0;S.WallReceipts.Empty(950);S.WallSettlements.Empty(950);
     const auto Endurance=EnduranceFrames();
@@ -577,12 +584,18 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     const int Fd=open(TCHAR_TO_UTF8(*Path),O_RDWR|O_NOFOLLOW);
     struct stat Info{};
     if(Fd<0)return Encode(Response(false,TEXT("wall_signal_open")));
-    if(fstat(Fd,&Info) || !S_ISREG(Info.st_mode) || Info.st_uid!=getuid() || Info.st_size!=sizeof(stratadrive::m7_native::WallBridge)) {
+    const size_t MapSize=S.IndependentGrid?sizeof(stratadrive::m7_native::WallRuntimeBridge):sizeof(stratadrive::m7_native::WallBridge);
+    if(fstat(Fd,&Info) || !S_ISREG(Info.st_mode) || Info.st_uid!=getuid() || Info.st_size!=static_cast<off_t>(MapSize)) {
       close(Fd);return Encode(Response(false,TEXT("wall_signal_file")));
     }
-    void* M=mmap(nullptr,sizeof(stratadrive::m7_native::WallBridge),PROT_READ|PROT_WRITE,MAP_SHARED,Fd,0);close(Fd);
+    void* M=mmap(nullptr,MapSize,PROT_READ|PROT_WRITE,MAP_SHARED,Fd,0);close(Fd);
     if(M==MAP_FAILED)return Encode(Response(false,TEXT("wall_signal_map")));
     S.Bridge=static_cast<stratadrive::m7_native::WallBridge*>(M);S.Signal=&S.Bridge->signal;
+    if(S.IndependentGrid) {
+      S.RuntimeBridge=static_cast<stratadrive::m7_native::WallRuntimeBridge*>(M);
+      if(S.RuntimeBridge->version!=2 || S.RuntimeBridge->bytes!=MapSize){S.CloseSignal();return Encode(Response(false,TEXT("runtime_proof_abi")));}
+      S.AppliedWriter={};
+    }
     if(!stratadrive::m7_native::bridge_identity(*S.Bridge,S.Application,Initial,S.ActorId,Now(Episode),
        S.Session,S.PhysicsGeneration,TCHAR_TO_UTF8(*S.Run),StepNs())) {
       S.CloseSignal();return Encode(Response(false,TEXT("wall_signal_identity")));
@@ -704,6 +717,12 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       // Diagnostic data is a sibling of the immutable original receipt. Never
       // mutate the cached object already exported to the scene consumer.
       R->SetObjectField(TEXT("state_path"),Path);
+    }
+    if(S.RuntimeBridge) {
+      uint64 Frame;
+      if(!Number(S.WallReceipts[Index],TEXT("frame"),Frame))return Encode(Response(false,TEXT("wall_frame_identity")));
+      const uint64 Durable=__atomic_load_n(&S.RuntimeBridge->durable_frame,__ATOMIC_ACQUIRE);
+      R->SetBoolField(TEXT("storage_committed"),Durable && Frame<=Durable);
     }
     if(Index<uint64(S.WallSettlements.Num()))R->SetObjectField(TEXT("settlement"),S.WallSettlements[Index]);return Encode(R);
   }
@@ -1272,8 +1291,20 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     R->SetBoolField(TEXT("wall_authority_expired_during_physics"),Expired);
     if(Expired)__atomic_store_n(&S.Bridge->server_trip,1ULL,__ATOMIC_RELEASE);
     S.WallReceipts.Add(R);++S.WallFrames;
-    S.WallNormal+=Admitted->GetBoolField(TEXT("normal"))?1:0;S.WallProtected+=Admitted->GetBoolField(TEXT("protection"))?1:0;S.NextDue=StepNs()==5000000?S.Signal->initial+(S.WallFrames+1)*StepNs():S.AppliedWall+StepNs();
+    S.WallNormal+=Admitted->GetBoolField(TEXT("normal"))?1:0;S.WallProtected+=Admitted->GetBoolField(TEXT("protection"))?1:0;if(S.IndependentGrid) {
+      // Reserve one future release. A missed slot never causes a burst of physics ticks.
+      const uint64 CompletedAt=WallNow();
+      const uint64 Next=S.Signal->initial+((CompletedAt-S.Signal->initial)/StepNs()+1)*StepNs();
+      S.SkippedReleases+=(Next-S.NextDue)/StepNs()-1;
+      S.NextDue=Next;
+    } else S.NextDue=StepNs()==5000000?S.Signal->initial+(S.WallFrames+1)*StepNs():S.AppliedWall+StepNs();
     if(S.ProfilePath)S.ActivePath.mark(PathPhase::PublishBegin);
+    if(S.RuntimeBridge) {
+      WallApplied Applied;Applied.frame=Frame;Applied.ticket=S.Ticket;Applied.application=S.Application;
+      Applied.expiry=S.WallExpiry;Applied.proof=S.AppliedProof;
+      Applied.angle=Admitted->GetNumberField(TEXT("angle_rad"));Applied.pressure=Admitted->GetNumberField(TEXT("pressure_pa"));
+      S.AppliedWriter.publish(S.RuntimeBridge->applied,Applied);
+    }
     S.ReceiptWriter.publish(S.Bridge->receipt,Completed);
     if(S.ProfilePath)S.ActivePath.mark(PathPhase::PublishEnd);
   }

@@ -82,6 +82,7 @@ private:
         for(auto i=first_;i<last_;++i){zone_[i].work.close();zone_[i].reports.close();}
         return false;
     }
+public:
     static socketcan::Frame wire(const transport::Feedback& frame) {
         return std::visit([](const auto& value)->socketcan::Frame {
             using T=std::decay_t<decltype(value)>;
@@ -98,6 +99,7 @@ private:
         default:throw std::runtime_error("unknown Leaf CAN frame type");
         }
     }
+private:
     bool receive_command() {
         const auto frame=leaf_socket_.receive();
         if(!command_)return frame?fail():true;

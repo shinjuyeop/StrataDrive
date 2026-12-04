@@ -77,6 +77,8 @@ def main(arguments=None, collection_server=None):
     p.add_argument("--native-actual", type=Path)
     p.add_argument("--solver-work", action="store_true")
     p.add_argument("--compact-work", action="store_true")
+    p.add_argument("--wall-live-view",action="store_true",help="show the wall10 chase RGB in a local window")
+    p.add_argument("--m12-absolute-grid",action="store_true",help="skip missed releases on the independent wall clock")
     p.add_argument("--wall-native", action="store_true")
     p.add_argument("--wall-step-ms", type=int, choices=(5,10), default=10)
     p.add_argument("--wall-hv-dependency-ms", type=int, choices=(30,50), default=30)
@@ -100,7 +102,7 @@ def main(arguments=None, collection_server=None):
     p.add_argument("--simulation-continuous", action="store_true")
     p.add_argument("--speed-loop", action="store_true", help="M8 V1 speed profile, simulation-time only")
     p.add_argument("--ticks", type=int, default=400)
-    p.add_argument("--native-fault", choices=("none","credit","command","snapshot","work-missing","work-duplicate","ev-ack-missing","ev-ack-duplicate","ev-ack-energy","rgb-drop","protection","wall-gap","client-loss","native-stall","pose-stale"), default="none")
+    p.add_argument("--native-fault", choices=("none","credit","command","snapshot","work-missing","work-duplicate","ev-ack-missing","ev-ack-duplicate","ev-ack-energy","rgb-drop","protection","observer-loss","wall-gap","client-loss","native-stall","pose-stale"), default="none")
     p.add_argument("--response-fixture", type=Path)
     p.add_argument("--require-solver-wheel", action="store_true")
     p.add_argument("--native-wheel-bridge", type=Path)
@@ -161,14 +163,18 @@ def main(arguments=None, collection_server=None):
         a.speed_terminal=="none" and a.native_fault=="none" and not a.supervised_speed and a.ticks==900
     ):
         p.error("M10 functional camera requires the bounded nominal native speed profile")
+    if a.wall_live_view and not (a.m12_absolute_grid and a.cameras and a.wall_step_ms==10):p.error("wall Live View requires the M12 10ms camera fixture")
+    if a.m12_absolute_grid and not a.wall_native:p.error("the M12 release grid requires wall-native")
     if a.wall_native and not (a.native_actual and a.solver_work and a.compact_work and a.scenario):
         p.error("wall native requires explicit native/work/compact/scenario")
-    if a.wall_native and a.native_fault not in ('none','wall-gap','protection'):
+    if a.wall_native and a.native_fault not in ('none','wall-gap','protection','observer-loss'):
         p.error("this fault is not implemented for the experimental wall runtime")
     if a.wall_nullrhi and (not (a.wall_native or localization) or a.cameras):
         p.error("null RHI requires a non-camera wall-native or localization run")
     if a.wall_inline_render and not a.wall_native:p.error("inline render is a wall-only experiment")
     if a.wall_step_ms==5 and (not a.wall_native or a.cameras):p.error("5ms profile requires noncamera wall native")
+    if a.native_fault=="observer-loss" and not (a.wall_native and a.m12_absolute_grid and os.environ.get("STRATADRIVE_M12_LINK_GUARD")):
+        p.error("observer-loss requires the dedicated M12 guard fixture")
     if a.wall_hv_dependency_ms==50 and (not a.wall_native or a.wall_step_ms!=5 or a.cameras):p.error("HV50 requires noncamera wall5 profile")
     if a.compact_work and (not a.native_actual or not a.solver_work or a.native_fault=="client-loss"):
         p.error("compact work requires native solver work and surviving probe")
@@ -240,6 +246,8 @@ def main(arguments=None, collection_server=None):
         argv.append("-StrataM11WalkerFixture")
     if a.compact_work:
         argv.append("-StrataM7CompactWork")
+    if a.m12_absolute_grid:
+        argv.append("-StrataM12AbsoluteGrid")
     if a.wall_native:
         argv.append("-StrataM7WallNative")
     if a.diagnostic_fault=="braking-timeout":argv.append("-StrataM9ExternalLoad")
@@ -470,6 +478,8 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
             cmd = [str(a.python),str(a.runtime/"probe/m7_wall_carla_probe.py"),"--native",str(a.native_actual),
                    "--model",str(root/"tools/carla/m7_nodrive/virtual_ev_v1.json"),"--output",str(a.output),
                    "--scenario",str(a.scenario),"--ticks",str(a.ticks),"--fault",a.native_fault,"--warmup-ticks",str(a.wall_warmup_ticks),"--step-ms",str(a.wall_step_ms),"--hv-dependency-ms",str(a.wall_hv_dependency_ms)]
+            if a.wall_live_view:cmd += ["--wall-live-view"]
+            if a.m12_absolute_grid:cmd += ["--m12-absolute-grid"]
             if a.cameras:cmd += ["--cameras"]
         elif a.native_actual:
             cmd = [str(a.python), str(a.runtime/"probe/m7_1q_probe.py"), "--native", str(a.native_actual),

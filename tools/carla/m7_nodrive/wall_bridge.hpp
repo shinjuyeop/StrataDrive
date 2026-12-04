@@ -49,6 +49,17 @@ struct WallBridge {
     SharedLatest<SharedProof> proof;
     SharedLatest<SharedReceipt> receipt;
 };
+// Opt-in M12 extension. The preceding v3 bridge retains its original size and layout.
+struct WallApplied {
+    std::uint64_t frame=0,ticket=0,application=0,expiry=0;
+    double angle=0,pressure=0;
+    SharedProof proof{};
+};
+struct WallRuntimeBridge {
+    WallBridge original{};
+    std::uint64_t version=2,bytes=sizeof(WallRuntimeBridge),durable_frame=0;
+    SharedLatest<WallApplied> applied;
+};
 inline bool bridge_identity(const WallBridge& b,std::uint64_t application,std::uint64_t initial,
     std::uint64_t actor,std::uint64_t model,std::uint64_t session,std::uint64_t generation,const std::string& run,std::uint64_t step=10000000) {
     return run.size()==36 && b.signal.magic==wall_signal_magic && b.signal.initial==initial &&

@@ -2,6 +2,8 @@
 // Opt-in Host adapter. Eight real participants; no pilot grants or synthetic feedback.
 #include "adapter_transport.hpp"
 #include "plant_io.hpp"
+#include "process_leaf.hpp"
+#include "owner_trace_file.hpp"
 #include "m4_owner_network.hpp"
 #include "energy_scenario.hpp"
 #include "remote_leaf_endpoint.hpp"
@@ -74,13 +76,7 @@ public:
     bool failed() const {return failed_.load();}
     ~PhysicalPrerequisite(){stop_=true;if(writer_.joinable())writer_.join();}
 };
-struct Trace final:transport::TransportTrace {
-    std::ofstream out;std::vector<transport::TransportTraceRow> rows;bool overflow=false;
-    explicit Trace(const fs::path& p):out(p){rows.reserve(energy_enabled() || std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536);}
-    ~Trace(){out<<"event,ns,peer,epoch,token,sent,deadline,operation,decision,source,original_source,inner_deadline,payload_source\n";
-        for(const auto& r:rows)out<<r.stage<<','<<r.time_ns<<','<<r.peer<<','<<r.epoch<<','<<r.token<<','<<r.sent_ns<<','<<r.deadline_ns<<','<<r.operation<<','<<r.outcome<<','<<r.result_source_ns<<','<<r.original_source_ns<<','<<r.inner_deadline_ns<<','<<r.payload_source_ns<<'\n';}
-    void record(transport::TransportTraceRow r) noexcept override;
-};
+using Trace=someip::test::Trace;
 struct Owners final:session::CoordinatorPort {
     someip::test::FixtureSignals& signals;
     const Ecu ecu;const bool remote,three;const unsigned zi;const fs::path folder;const std::string tag;
@@ -104,6 +100,8 @@ struct Owners final:session::CoordinatorPort {
     std::vector<Event> event_rows;bool event_overflow=false;Trace trace;
     transport_test::LeafCanBus::Links zone_can;
     std::unique_ptr<transport_test::LeafCanBus> can_bus;
+    std::unique_ptr<someip::test::ProcessLeaves> processes;
+    bool process_failed=false;
     std::uint32_t epoch=0,root_seq=0,vehicle_seq=0;std::uint64_t released=0,next_management=0,last_credit=0,vehicle_release=0,lifecycle_slot=0;
     std::uint64_t armed_ns=0,protected_ns=0,selected_ns=0,last_lease_expiry=0,actual_count=0,result_count=0,accepted_results=0;
     std::uint64_t protection_token=0,release_acks=0;std::array<std::uint64_t,2> protection_sent{};bool stop_credit=false;
@@ -143,7 +141,10 @@ struct Owners final:session::CoordinatorPort {
             return;
         }
         const auto origin=now();
-        watch=std::make_unique<simulation::NativeExecutionWatch>((folder/"sil-io"/(ecu==Ecu::Central?"watch-central.bin":ecu==Ecu::Front?"watch-front.bin":"watch-rear.bin")).string(),remote?zi:7,origin,run_duration()+(three?2500*kMs:0),fifo_enabled(),[this](std::uint32_t e){
+        // A surviving Zone spans both generations. Allocate slots through the
+        // complete restart; each release still has its original 4ms deadline.
+        const auto horizon=std::getenv("STRATADRIVE_PROCESS_REJOIN_WATCH") ? 16000*kMs : run_duration()+(three?2500*kMs:0);
+        watch=std::make_unique<simulation::NativeExecutionWatch>((folder/"sil-io"/(ecu==Ecu::Central?"watch-central.bin":ecu==Ecu::Front?"watch-front.bin":"watch-rear.bin")).string(),remote?zi:7,origin,horizon,fifo_enabled(),[this](std::uint32_t e){
             gate.close();for(auto& g:leaf_gates)g.close();for(auto& z:zones)z.protection.request(e);for(auto& l:leaves)l.protection.request(e);
         },[this]{if(const auto delay=monitor_delay.exchange(0))simulation::runtime_support::sleep_until(now()+delay);});
         simulation::NativeExecutionWatch::configure_thread(remote?(zi?7:2):1,fifo_enabled()?(remote?18:11):0);watch->owner_info.capture();
@@ -158,11 +159,14 @@ struct Owners final:session::CoordinatorPort {
         std::ofstream events(folder/(tag+".events.csv"));events<<"ns,event,epoch,role,value,deadline\n";
         for(const auto& e:event_rows)events<<e.ns<<','<<e.name<<','<<e.epoch<<','<<e.role<<','<<e.value<<','<<e.deadline<<'\n';
     }
-    explicit Owners(someip::test::FixtureSignals& files,Ecu e,Transport& n,const fs::path& d,const std::string& label,someip::test::NativeDiagnosticRoutes* diagnostic=nullptr):signals(files),ecu(e),remote(e!=Ecu::Central),three(three_enabled()),zi(e==Ecu::Rear?1:0),folder(d),tag(label),net(n),io((d/"sil-io"/"plant.bin").string()),trace(d/(tag+".transport.csv")),diagnostic_routes(diagnostic) {
+    explicit Owners(someip::test::FixtureSignals& files,Ecu e,Transport& n,const fs::path& d,const std::string& label,someip::test::NativeDiagnosticRoutes* diagnostic=nullptr):signals(files),ecu(e),remote(e!=Ecu::Central),three(three_enabled()),zi(e==Ecu::Rear?1:0),folder(d),tag(label),net(n),io((d/"sil-io"/"plant.bin").string()),trace(d/(tag+".transport.csv"),energy_enabled() || std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536),diagnostic_routes(diagnostic) {
         event_rows.reserve(std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536);if(energy_enabled() && !remote)energy_feedback.reserve(2000);
         if(remote && std::getenv("STRATADRIVE_SOMEIP_VCAN")) {
             check(three,"SocketCAN profile requires separate Front and Rear Zones");
-            can_bus=std::make_unique<transport_test::LeafCanBus>("sdleaf",zone_can,leaves,
+            if(std::getenv("STRATADRIVE_PROCESS_LEAVES")){
+                check(!diagnostic_routes,"split Leaf diagnostic producer routes unavailable");
+                processes=std::make_unique<someip::test::ProcessLeaves>(folder,tag,zi,trace);
+            }else can_bus=std::make_unique<transport_test::LeafCanBus>("sdleaf",zone_can,leaves,
                 zi?2:0,zi?5:2,trace);
         }
         std::array<transport::LeafLink*,5> ptr{};
@@ -175,6 +179,7 @@ struct Owners final:session::CoordinatorPort {
             if(remote)remote_zone=std::make_unique<simulation::RemoteZoneEndpoint>(static_cast<Role>(zi),*zone_session[z],*zone[z],gate,zones[z],agreement);
             else sessions[1]=std::make_unique<simulation::SessionOwnerLoop>(Role::RearZone,*zone_session[1],links[1]);
             for(unsigned i=z==0?0:2;i<(z==0?2:5);++i) {
+                if(processes)continue;
                 simulation::LeafOwnerConfig leaf_config;
                 if(service_extra_ns())leaf_config.input_event_capacity=12000+service_extra_ns()/kMs;
                 leaf[i]=std::make_unique<simulation::AsyncLeafOwner>(static_cast<transport::Leaf>(i),clock,remote?leaf_gates[i]:gate,leaves[i],sensors[i+2],outputs[i],bms,leaf_config);
@@ -186,7 +191,10 @@ struct Owners final:session::CoordinatorPort {
         if(!remote){sessions[7]=std::make_unique<simulation::SessionOwnerLoop>(Role::CentralIngress,ingress,links[7]);port.transport_trace(&trace);}
     }
     bool is_remote(Role role) const {return remote_role(role) || (three && owns_role(Ecu::Rear,role));}
-    std::uint64_t command_count() const {std::uint64_t n=0;for(const auto& l:leaf)if(l)n+=l->received_commands();return n;}
+    std::uint64_t leaf_commands(unsigned i) const {
+        return processes?processes->commands(i):leaf[i]?leaf[i]->received_commands():0;
+    }
+    std::uint64_t command_count() const {std::uint64_t n=0;for(unsigned i=0;i<5;++i)n+=leaf_commands(i);return n;}
 
     void event(const char* name,unsigned role,std::uint64_t value=0,std::uint64_t deadline=0){if(event_rows.size()<event_rows.capacity())event_rows.push_back({now(),name,epoch,role,value,deadline});else event_overflow=true;}
     std::uint64_t now_ns() noexcept override{return clock.now_ns();}
@@ -228,7 +236,7 @@ struct Owners final:session::CoordinatorPort {
     }
     void fail(const char* why) {
         if(!protected_ns){protected_ns=now();event(why,remote?zi:7);}
-        if(remote){remote_zone->lost();for(auto& e:remote_leaf)if(e)e->continuity_lost();}
+        if(remote){if(processes)processes->protect(epoch);remote_zone->lost();for(auto& e:remote_leaf)if(e)e->continuity_lost();}
         else {protect_central();if(coordinator.state()!=session::State::Failed)coordinator.cancel(now());}
     }
     void ack(const session::Ack& a) {
@@ -251,7 +259,10 @@ struct Owners final:session::CoordinatorPort {
                    (commands!=command_count() || old_gate!=gate.epoch()))++state_violations;
                 emit(response);
             }
-            else emit(remote_leaf[static_cast<unsigned>(m.to)-2]->receive(m));
+            else if(processes){
+                try{if(!process_failed)processes->receive(m);}
+                catch(const std::exception& e){std::cerr<<e.what()<<'\n';process_failed=true;fail("process-leaf-channel-lost");}
+            }else emit(remote_leaf[static_cast<unsigned>(m.to)-2]->receive(m));
         } else if(auto* a=std::get_if<session::Ack>(&m.payload))ack(*a);
         else if(auto* r=std::get_if<transport::TxResult>(&m.payload)) {
             const auto key=std::make_pair(r->epoch,r->token);
@@ -297,11 +308,24 @@ struct Owners final:session::CoordinatorPort {
             // This priority path remains active even when normal receive consumption stops.
             emit(remote_zone->poll());
             if(can_bus && !can_bus->service(epoch,corrupt_can))fail("socketcan-transport-failed");
+            if(processes)processes->observe_protection(leaves);
+            if(processes && !process_failed)try {
+                processes->service(leaves,[this](const remote::OwnerMessage& message){emit(message);},corrupt_can);
+            }catch(const std::exception& e){
+                std::cerr<<e.what()<<'\n';process_failed=true;fail("process-leaf-channel-lost");
+                transport::TransportTraceRow row;row.stage="socketcan-link-failed";row.time_ns=now();row.epoch=epoch;row.outcome=-1;trace.record(row);
+            }
             for(auto& e:remote_leaf)if(e)emit(e->poll());
             if(can_bus && !can_bus->service(epoch,corrupt_can))fail("socketcan-transport-failed");
             publish_physical_outputs(); // publish this turn before sleeping for ingress
             if(zone[zi]->faulted() && !protected_ns){protected_ns=now();event("local-protection-service",zi,observed,protected_ns);event("local-protection",zi,remote_zone->lease_fault(),remote_zone->last_lease_expiry);
-                for(unsigned i=0;i<5;++i)if(leaf[i])event("leaf-first-fault",i+2,leaf[i]->fault_code());}
+                for(unsigned i=0;i<5;++i){
+                    if(leaf[i])event("leaf-first-fault",i+2,leaf[i]->fault_code());
+                    else if(processes && (zi==0 ? i<2 : i>=2)){
+                        const auto sample=processes->fault(i);
+                        event("leaf-first-fault",i+2,static_cast<std::uint32_t>(sample),sample>>32);
+                    }
+                }}
             if(zone[zi]->protected_selected() && !selected_ns){selected_ns=now();event("leaf-protection-selected",zi);}
             while(auto r=zones[zi].results.pop()) {
                 event("result-produced",0,r->token,r->source_ns);
@@ -419,12 +443,10 @@ struct Owners final:session::CoordinatorPort {
     void event_first_fault(){if(!protected_ns){
         const auto decision=core.decision();
         event("central-fault",7,static_cast<unsigned>(decision.fault),static_cast<unsigned>(port.fault()));
+        if(processes || std::getenv("STRATADRIVE_PROCESS_LEAVES"))event("central-management-fault",7,static_cast<unsigned>(decision.management.fault),static_cast<unsigned>(decision.management.state));
         event("central-allocation-fault",7,static_cast<unsigned>(decision.allocation.fault),static_cast<unsigned>(decision.allocation.state));
     }}
 };
-void Trace::record(transport::TransportTraceRow r) noexcept {
-    if(rows.size()<rows.capacity())rows.push_back(r);else overflow=true;
-}
 int plant(const fs::path& folder,someip::test::FixtureSignals& signals) {
     Clock clock{true};transport::RunGate gate;transport::Protection override_signal;
     std::array<runtime::LatestSnapshot<simulation::OwnerSensors>,8> sensors;
@@ -524,6 +546,8 @@ int plant(const fs::path& folder,someip::test::FixtureSignals& signals) {
 int main(int argc,char** argv) {
     if(argc<3)return 2;
     const std::string role=argv[1];const fs::path folder=argv[2];
+    if(role=="process-leaf" && argc==5)try{return someip::test::run_process_leaf(folder,argv[3],std::stoul(argv[4]));}
+    catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
     if(role=="bootstrap-log-init" || role=="bootstrap")try {
         if(role=="bootstrap-log-init"){diagnostics::BootstrapJournal::initialize(boot_store(folder));return 0;}
         diagnostics::record_bootstrap(boot_store(folder),diagnostics::BootRole::Supervisor,diagnostics::BootOperation::EpochInitialize,
@@ -786,6 +810,7 @@ int main(int argc,char** argv) {
     // Controller work has selected protection and finished cleanup. Artifact IO
     // and SDK teardown are outside the guarded owner lifetime.
     if(owners && owners->watch)owners->watch->stop();
+    if(owners && owners->processes)owners->processes->quiesce();
     if(owners) {
         std::ofstream out(folder/(tag+".leaf-events.csv"));out<<"ns,event,owner,epoch,source,deadline,value,detail\n";
         for(const auto& leaf:owners->leaf)if(leaf)for(const auto& e:leaf->input_events())out<<e.time_ns<<','<<e.kind<<','<<e.owner<<','<<e.epoch<<','<<e.source_ns<<','<<e.deadline_ns<<','<<e.reference_ns<<','<<e.code<<'\n';
@@ -826,8 +851,8 @@ int main(int argc,char** argv) {
         <<",\"pending_cancelled\":"<<pending_cancelled<<",\"pending_expired\":"<<(owners?owners->pending_expired:0)<<",\"pre_shutdown_protection\":"<<pre_shutdown_protection<<",\"unprocessed_rejected\":"<<unprocessed<<",\"diagnostic_sent\":"<<(owners?owners->diagnostic_sent:0)<<",\"diagnostic_rejected\":"<<(owners?owners->diagnostic_rejected:0)<<",\"diagnostic_expired\":"<<(owners?owners->diagnostic_expired:0)<<",\"diagnostic_late\":"<<(owners?owners->diagnostic_late:0)<<",\"state_violations\":"<<(owners?owners->state_violations:0)<<",\"pre_init_rejected\":"<<(owners?owners->pre_init_rejected:0)<<",\"epoch\":"<<(owners?owners->epoch:0)<<",\"release_ack_mask\":"<<(owners?owners->release_acks:0)<<",\"armed_ns\":"<<(owners?owners->armed_ns:0)
         <<",\"protected_ns\":"<<(owners?owners->protected_ns:0)<<",\"selected_ns\":"<<(owners?owners->selected_ns:0)<<",\"last_lease_expiry\":"<<(owners?(remote?owners->remote_zone->last_lease_expiry:owners->last_lease_expiry):0)
         <<",\"batches\":"<<(owners?owners->port.completed_batches():0)<<",\"actual_count\":"<<(owners?owners->actual_count:0)<<",\"result_count\":"<<(owners?owners->result_count:0)
-        <<",\"steering_applied\":"<<(owners && ecu==Ecu::Front?owners->leaf[0]->received_commands():0)<<",\"brake_applied\":"<<(owners && ecu==Ecu::Front?owners->leaf[1]->received_commands():0)
-        <<",\"drive_applied\":"<<(owners && ecu==Ecu::Rear?owners->leaf[2]->received_commands():0)
+        <<",\"steering_applied\":"<<(owners && ecu==Ecu::Front?owners->leaf_commands(0):0)<<",\"brake_applied\":"<<(owners && ecu==Ecu::Front?owners->leaf_commands(1):0)
+        <<",\"drive_applied\":"<<(owners && ecu==Ecu::Rear?owners->leaf_commands(2):0)
         <<",\"max_validated_wheel_speed\":"<<(owners?owners->max_validated_wheel_speed:0)<<",\"wheel_speed_samples\":"<<(owners?owners->wheel_speed_samples:0)
         <<",\"normal_stop_started\":"<<(owners?owners->stop_started:0)<<",\"normal_stop_complete\":"<<(owners?owners->stop_complete:0)
         <<",\"expired_rejected\":"<<(owners && remote?owners->remote_zone->expired:0)<<",\"rx_highwater\":"<<std::max(net.highwater[0].load(),net.highwater[2].load())<<",\"authority_highwater\":"<<std::max(net.highwater[1].load(),net.highwater[3].load())<<",\"max_owner_poll_gap_ns\":"<<(owners?owners->max_poll_gap:0)<<",\"stale_authority_rejected\":"<<net.stale_authority_rejected<<",\"binding_rejected\":"<<net.rejected<<",\"send_returned\":"<<net.send_returned

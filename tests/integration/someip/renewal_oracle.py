@@ -19,7 +19,11 @@ def renewal_oracle(folder,three=False,epoch=None,target=None,central_prefix=None
         for owner,role,peer in [(2,'front',0),(3,'front',0),(4,'rear' if three else 'central',1)]:
             sent={(int(r['epoch']),int(r['payload_source'])):r for r in tx if int(r['peer'])==peer}
             prefix=role+('-2' if epoch and role==target else '-1')
-            events=read(prefix+'.leaf-events.csv')
+            label={2:'steering',3:'brake',4:'drive'}[owner]
+            if (folder/f'{prefix}-{label}.pid.json').exists():
+                events=read(f'{prefix}-{label}.leaf-events.csv')
+            else:
+                events=read(prefix+'.leaf-events.csv')
             remote_rows=read(prefix+'.transport.csv') if three else []
             zone_rx={(int(x['epoch']),int(x['token'])):x for x in remote_rows if x['event']=='zone-received' and int(x['operation'])==3}
             leaf_tx={(int(x['epoch']),int(x['token'])):x for x in remote_rows if x['event']=='zone-leaf-enqueued' and int(x['peer'])==owner}

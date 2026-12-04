@@ -1,0 +1,438 @@
+#include "process_leaf.hpp"
+#include "../runtime/leaf_can_bus.hpp"
+#include "m4_owner_network.hpp"
+#include "native_execution_watch.hpp"
+#include "owner_trace_file.hpp"
+#include "plant_io.hpp"
+#include "remote_leaf_endpoint.hpp"
+#include "someip/owner_message_binding.hpp"
+#include <cerrno>
+#include <csignal>
+#include <cstring>
+#include <fstream>
+#include <grp.h>
+#include <linux/can.h>
+#include <linux/capability.h>
+#include <spawn.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <utility>
+
+extern char **environ;
+namespace stratadrive::someip::test {
+namespace {
+using Role = session::Role;
+using namespace simulation;
+namespace fs = std::filesystem;
+constexpr int kChannel = 3, kShared = 4;
+constexpr remote::ClockAgreement agreement{kDomain, kDomain, 0, 0, true};
+constexpr const char *names[] = {"steering", "brake", "drive", "bms", "power"};
+Role role(unsigned i) { return static_cast<Role>(i + 2); }
+Role zone(unsigned i) { return i < 2 ? Role::FrontZone : Role::RearZone; }
+bool fifo() { return std::getenv("STRATADRIVE_NATIVE_FIFO") != nullptr; }
+void require(bool ok, const char *message) {
+    if (!ok)
+        throw std::runtime_error(message);
+}
+
+struct Common {
+    BmsGateChannel bms;
+    std::array<transport::Protection, 5> protection;
+    std::array<std::atomic<std::uint64_t>, 5> commands{};
+    std::array<std::atomic<bool>, 5> ready{};
+    std::array<std::atomic<std::uint64_t>, 5> fault{};
+};
+static_assert(std::atomic<std::uint64_t>::is_always_lock_free &&
+              std::atomic<std::uint32_t>::is_always_lock_free);
+struct Mapping {
+    int fd;
+    Common *data;
+    explicit Mapping(bool create)
+        : fd(create ? memfd_create("m12-zone", MFD_CLOEXEC) : kShared), data(nullptr) {
+        if (fd < 0)
+            throw std::runtime_error("Leaf mapping");
+        if (create && ftruncate(fd, sizeof(Common))) {
+            close(fd);
+            throw std::runtime_error("Leaf mapping size");
+        }
+        auto address = mmap(nullptr, sizeof(Common), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (address == MAP_FAILED) {
+            close(fd);
+            throw std::runtime_error("Leaf mmap");
+        }
+        data = static_cast<Common *>(address);
+        if (create)
+            new (data) Common{};
+    }
+    ~Mapping() {
+        munmap(data, sizeof(Common));
+        close(fd);
+    }
+};
+transport::Feedback *frame(remote::OwnerMessage &m) {
+    if (auto r = std::get_if<transport::LeafRequest>(&m.payload))
+        return r->operation == transport::LeafOperation::Frame ? &r->frame : nullptr;
+    if (auto r = std::get_if<transport::LeafReport>(&m.payload))
+        return std::get_if<transport::Feedback>(r);
+    return nullptr;
+}
+// The authenticated local descriptor carries the original typed context. The
+// frame consumed by the actor is reconstructed from the independent CAN RX.
+class Channel {
+    int fd_;
+    socketcan::Endpoint can_;
+    std::optional<remote::OwnerMessage> pending_;
+    std::uint64_t descriptor_at_ = 0;
+
+  public:
+    std::uint64_t rx = 0, tx = 0;
+    Channel(int fd, unsigned i)
+        : fd_(fd), can_("sdleaf" + std::to_string(i), std::nullopt, {std::nullopt, true}) {}
+    ~Channel() {
+        if (fd_ >= 0)
+            close(fd_);
+    }
+    void send(remote::OwnerMessage m, bool corrupt = false) {
+        if (auto f = frame(m)) {
+            auto raw = transport_test::LeafCanBus::wire(*f);
+            if (corrupt) {
+                raw.payload[can::kSteeringE2eOffsetBits / 8] ^= 1;
+                *f = transport_test::LeafCanBus::message(f->index(), raw);
+            }
+            if (auto r = std::get_if<transport::LeafRequest>(&m.payload))
+                require(can_.send_before(raw, r->deadline_ns), "CAN TX expiry");
+            else
+                can_.send(raw);
+            ++tx;
+        }
+        auto packet = remote::encode_owner_message(m);
+        require(packet.has_value(), "Leaf descriptor encoding");
+        require(::send(fd_, packet->bytes.data(), packet->size, MSG_DONTWAIT | MSG_NOSIGNAL) ==
+                    static_cast<ssize_t>(packet->size),
+                "Leaf descriptor TX");
+    }
+    std::optional<remote::OwnerMessage> receive() {
+        if (!pending_) {
+            remote::OwnerPacket p;
+            const auto n = recv(fd_, p.bytes.data(), p.bytes.size(), MSG_DONTWAIT | MSG_TRUNC);
+            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+                return {};
+            require(n > 0 && static_cast<std::size_t>(n) <= p.bytes.size(),
+                    "Leaf channel closed or truncated");
+            descriptor_at_ = runtime_support::now_ns();
+            pending_ = remote::decode_owner_message(p.bytes.data(), n);
+            require(pending_.has_value(), "Leaf descriptor invalid");
+        }
+        if (auto f = frame(*pending_)) {
+            const auto raw = can_.receive();
+            if (!raw) {
+                const auto now = runtime_support::now_ns();
+                auto request = std::get_if<transport::LeafRequest>(&pending_->payload);
+                require(now - descriptor_at_ < transport::kResultBudgetNs &&
+                            (!request || now < request->deadline_ns),
+                        "CAN descriptor expired awaiting frame");
+                return {};
+            }
+            const auto expected = transport_test::LeafCanBus::wire(*f);
+            require(!raw->dropped_frames && expected.can_id == raw->frame.can_id &&
+                        expected.is_fd == raw->frame.is_fd &&
+                        (expected.fd_flags & ~CANFD_FDF) == (raw->frame.fd_flags & ~CANFD_FDF) &&
+                        expected.payload_length == raw->frame.payload_length,
+                    "Leaf CAN envelope mismatch");
+            // Binding compares all bytes so late/missing frames cannot be
+            // associated with another descriptor's command authority.
+            require(std::equal(expected.payload.begin(), expected.payload.begin() + expected.payload_length,
+                               raw->frame.payload.begin()),
+                    "Leaf CAN bytes differ from descriptor");
+            *f = transport_test::LeafCanBus::message(f->index(), raw->frame);
+            ++rx;
+        }
+        return std::exchange(pending_, std::nullopt);
+    }
+};
+struct Child {
+    pid_t pid = -1;
+    std::unique_ptr<Channel> channel;
+    std::unique_ptr<NativeMonitorObserver> observer;
+    ~Child() {
+        channel.reset();
+        if (pid > 0) {
+            // An orderly peer close gives the owner time to publish protection.
+            for (unsigned i = 0; i < 100; ++i) {
+                auto r = waitpid(pid, nullptr, WNOHANG);
+                if (r == pid || (r < 0 && errno == ECHILD))
+                    return;
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            kill(pid, SIGKILL);
+            while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
+            }
+        }
+    }
+};
+} // namespace
+struct ProcessLeaves::Impl {
+    transport::TransportTrace &trace;
+    Mapping common{true};
+    unsigned first, last;
+    bool injected = false;
+    std::array<Child, 5> children;
+    ~Impl() {
+        for (auto &child : children)
+            child.channel.reset();
+    }
+    Impl(const fs::path &folder, const std::string &tag, unsigned z, transport::TransportTrace &sink)
+        : trace(sink), first(z ? 2 : 0), last(z ? 5 : 2) {
+        for (unsigned i = first; i < last; ++i) {
+            int ends[2];
+            require(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, ends) == 0,
+                    "Leaf socketpair");
+            auto &child = children[i];
+            try {
+                child.channel = std::make_unique<Channel>(ends[0], i);
+            } catch (...) {
+                close(ends[0]);
+                close(ends[1]);
+                throw;
+            }
+            const auto id = std::to_string(i);
+            const char *args[] = {"m12-leaf",  "process-leaf", folder.c_str(),
+                                  tag.c_str(), id.c_str(),     nullptr};
+            const int inherited = fcntl(common.fd, F_DUPFD_CLOEXEC, 5);
+            if (inherited < 0) {
+                close(ends[1]);
+                throw std::runtime_error("Leaf shared descriptor");
+            }
+            posix_spawn_file_actions_t actions;
+            int rc = posix_spawn_file_actions_init(&actions);
+            const bool initialized = !rc;
+            pid_t launched = -1;
+            if (!rc)
+                rc = posix_spawn_file_actions_adddup2(&actions, ends[1], kChannel);
+            if (!rc)
+                rc = posix_spawn_file_actions_adddup2(&actions, inherited, kShared);
+            if (!rc)
+                rc = posix_spawn_file_actions_addclosefrom_np(&actions, 5);
+            if (!rc)
+                rc = posix_spawn(&launched, "/proc/self/exe", &actions, nullptr, const_cast<char **>(args),
+                                 environ);
+            if (initialized)
+                posix_spawn_file_actions_destroy(&actions);
+            close(inherited);
+            close(ends[1]);
+            if (rc)
+                throw std::system_error(rc, std::generic_category(), "Leaf spawn");
+            child.pid = launched;
+        }
+        const auto until = runtime_support::now_ns() + 1000000000;
+        for (unsigned i = first; i < last; ++i)
+            while (!common.data->ready[i].load()) {
+                require(runtime_support::now_ns() < until, "Leaf startup timeout");
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        if (std::getenv("STRATADRIVE_NATIVE_WATCH"))
+            for (unsigned i = first; i < last; ++i)
+                children[i].observer = std::make_unique<NativeMonitorObserver>(
+                    (folder / "sil-io" / (tag + "-" + names[i] + ".watch")).string());
+    }
+};
+ProcessLeaves::ProcessLeaves(const fs::path &f, const std::string &t, unsigned z,
+                             transport::TransportTrace &trace)
+    : impl_(std::make_unique<Impl>(f, t, z, trace)) {}
+ProcessLeaves::~ProcessLeaves() = default;
+void ProcessLeaves::receive(const remote::OwnerMessage &m) {
+    auto i = static_cast<unsigned>(m.to) - 2;
+    require(i >= impl_->first && i < impl_->last, "wrong Leaf destination");
+    impl_->children[i].channel->send(m);
+}
+void ProcessLeaves::quiesce() {
+    for (auto &child : impl_->children)
+        child.channel.reset();
+}
+void ProcessLeaves::protect(std::uint32_t epoch) {
+    for (unsigned i = impl_->first; i < impl_->last; ++i)
+        impl_->common.data->protection[i].request(epoch);
+}
+std::uint64_t ProcessLeaves::commands(unsigned i) const { return impl_->common.data->commands.at(i).load(); }
+std::uint64_t ProcessLeaves::fault(unsigned i) const { return impl_->common.data->fault.at(i).load(); }
+void ProcessLeaves::observe_protection(std::array<transport::LeafLink, 5> &links) {
+    for (unsigned i = impl_->first; i < impl_->last; ++i) {
+        auto &protection = impl_->common.data->protection[i];
+        protection.request(links[i].protection.requested.load());
+        links[i].protection.selected.store(protection.selected.load());
+    }
+}
+void ProcessLeaves::service(std::array<transport::LeafLink, 5> &links, const Emit &emit, bool corrupt) {
+    for (unsigned i = impl_->first; i < impl_->last; ++i) {
+        auto &link = links[i];
+        auto &ch = *impl_->children[i].channel;
+        auto &protection = impl_->common.data->protection[i];
+        if (auto &observer = impl_->children[i].observer)
+            protection.request(observer->poll(runtime_support::now_ns()));
+        for (unsigned j = 0; j < transport::kBudget; ++j) {
+            auto r = link.work.pop();
+            if (!r)
+                break;
+            const bool inject = corrupt && !impl_->injected && i == 0 && r->command.has_value();
+            if (inject)
+                transport::trace(&impl_->trace, "socketcan-crc-injected", runtime_support::now_ns(), i + 2,
+                                 *r);
+            const auto sent = runtime_support::now_ns();
+            ch.send({zone(i), role(i), kDomain, *r}, inject);
+            if (r->operation == transport::LeafOperation::Frame)
+                transport::trace(&impl_->trace, "socketcan-command-sent", sent, i + 2, *r);
+            impl_->injected |= inject;
+        }
+        for (unsigned j = 0; j < transport::kBudget; ++j) {
+            auto m = ch.receive();
+            if (!m)
+                break;
+            require(m->from == role(i) && m->clock_domain == kDomain, "wrong Leaf source");
+            if (auto report = std::get_if<transport::LeafReport>(&m->payload))
+                require(m->to == zone(i) && link.reports.push(*report), "Leaf report queue");
+            else
+                emit(*m);
+        }
+    }
+}
+int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i) {
+    require(i < 5, "Leaf index");
+    const auto prefix = (folder / (tag + "-" + names[i])).string();
+    Mapping shared(false);
+    auto &state = *shared.data;
+    Channel channel(kChannel, i);
+    m4_detail::Clock clock(true);
+    transport::RunGate gate;
+    transport::LeafLink link;
+    runtime::LatestSnapshot<OwnerSensors> sensors;
+    runtime::LatestSnapshot<OwnerActuation> output;
+    LeafOwnerConfig config;
+    config.power_rejoin_open_command = i == static_cast<unsigned>(transport::Leaf::Power);
+    AsyncLeafOwner actor(static_cast<transport::Leaf>(i), clock, gate, link, sensors, output, state.bms,
+                         config);
+    Trace trace(prefix + ".transport.csv", 65536);
+    actor.transport_trace(&trace);
+    RemoteLeafEndpoint endpoint(role(i), actor, gate, link, agreement);
+    PlantIO io((folder / "sil-io" / "plant.bin").string());
+    struct stat owner {};
+    require(stat(folder.c_str(), &owner) == 0, "fixture directory ownership");
+    if (getuid() == 0 && owner.st_uid != 0) {
+        require(prctl(PR_SET_KEEPCAPS, 1, 0, 0, 0) == 0 && setgroups(0, nullptr) == 0 &&
+                    setresgid(owner.st_gid, owner.st_gid, owner.st_gid) == 0 &&
+                    setresuid(owner.st_uid, owner.st_uid, owner.st_uid) == 0,
+                "Leaf fixture identity");
+    }
+    // The network fixture already created the private interface and descriptors.
+    // Owner and watchdog threads need only the requested real-time scheduling capability.
+    __user_cap_header_struct header{_LINUX_CAPABILITY_VERSION_3, 0};
+    __user_cap_data_struct capabilities[2]{};
+    capabilities[0].effective = capabilities[0].permitted = fifo() ? (1U << CAP_SYS_NICE) : 0;
+    require(prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && syscall(SYS_capset, &header, capabilities) == 0,
+            "Leaf capability restriction");
+
+    constexpr std::array<int, 5> cpus{4, 5, 4, 5, 6};
+    NativeExecutionWatch::configure_thread(cpus[i], fifo() ? 17 : 0);
+    simulation::runtime_support::ThreadInfo placement;
+    placement.capture();
+    {
+        std::ofstream f(prefix + ".pid.json");
+        f << "{\"pid\":" << getpid() << ",\"parent\":" << getppid()
+          << ",\"fixture_uid_matches\":" << (geteuid() == owner.st_uid ? "true" : "false")
+          << ",\"no_new_privs\":" << prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) << ",\"runtime\":";
+        placement.write_json(f);
+        f << "}";
+        require(static_cast<bool>(f), "Leaf process evidence");
+    }
+    auto origin = clock.now_ns();
+    auto wake = origin;
+    std::uint64_t published = 0, closed = 0;
+    std::unique_ptr<NativeExecutionWatch> watch;
+    if (std::getenv("STRATADRIVE_NATIVE_WATCH")) {
+        const auto path = (folder / "sil-io" / (tag + "-" + names[i] + ".watch")).string();
+        NativeWatchChannel initialize(path, true);
+        watch = std::make_unique<NativeExecutionWatch>(path, i + 2, origin, 16000000000ULL, fifo(),
+                                                       [&](std::uint32_t e) {
+                                                           gate.close();
+                                                           link.protection.request(e);
+                                                       });
+        watch->owner_info.capture();
+    }
+    bool already_safe = false;
+    std::string error;
+    state.ready[i] = true;
+    while (!closed || (!already_safe && clock.now_ns() - closed < 500000000)) {
+        const auto cpu = watch ? watch->m4_cpu() : 0;
+        const auto job = watch ? watch->begin(wake) : std::nullopt;
+        if (watch) {
+            watch->epoch(actor.epoch());
+            if (watch->faulted())
+                link.protection.request(actor.epoch());
+        }
+        if (auto s = io.read_sensors())
+            sensors.publish(*s);
+        link.protection.request(state.protection[i].requested.load());
+        try {
+            if (!closed)
+                for (unsigned j = 0; j < transport::kBudget; ++j) {
+                    auto m = channel.receive();
+                    if (!m)
+                        break;
+                    if (auto r = std::get_if<transport::LeafRequest>(&m->payload);
+                        r && r->operation == transport::LeafOperation::Frame)
+                        transport::trace(&trace, "socketcan-command-received", clock.now_ns(), i + 2, *r);
+                    if (auto reply = endpoint.receive(*m))
+                        channel.send(*reply);
+                }
+            auto ack = endpoint.poll();
+            if (ack && !closed)
+                channel.send(*ack);
+            for (unsigned j = 0; j < transport::kBudget; ++j) {
+                auto report = endpoint.take_report();
+                if (!report)
+                    break;
+                if (!closed)
+                    channel.send(*report);
+            }
+        } catch (const std::exception &e) {
+            if (!closed) {
+                already_safe = actor.epoch() && link.protection.acknowledged(actor.epoch());
+                closed = clock.now_ns();
+                error = e.what();
+                endpoint.continuity_lost();
+                link.protection.request(actor.epoch());
+            }
+        }
+        if (auto o = output.read(); o && o->source_ns != published && io.write_output(i, *o))
+            published = o->source_ns;
+        state.protection[i].selected.store(link.protection.selected.load());
+        state.commands[i] = actor.received_commands();
+        state.fault[i] = (std::uint64_t(actor.epoch()) << 32) | actor.fault_code();
+        if (watch)
+            watch->finish(job, cpu);
+        wake = M4ReleaseGrid{origin, 200000}.after(clock.now_ns());
+        runtime_support::sleep_until(wake);
+    }
+    if (watch)
+        watch->stop();
+    // A retired Leaf must not monopolize its FIFO CPU while formatting evidence
+    // for several thousand slots. Neighbouring owners can still have live jobs.
+    NativeExecutionWatch::configure_thread(cpus[i], 0);
+    if (watch)
+        watch->write(prefix);
+    std::ofstream events(prefix + ".leaf-events.csv");
+    events << "ns,event,owner,epoch,source,deadline,value,detail\n";
+    for (const auto &e : actor.input_events())
+        events << e.time_ns << ',' << e.kind << ',' << e.owner << ',' << e.epoch << ',' << e.source_ns << ','
+               << e.deadline_ns << ',' << e.reference_ns << ',' << e.code << '\n';
+    require(!trace.overflow && !actor.input_event_capacity_exhausted(), "Leaf event capacity");
+
+    std::ofstream f(prefix + ".end.json");
+    f << "{\"commands\":" << actor.received_commands() << ",\"can_tx\":" << channel.tx
+      << ",\"can_rx\":" << channel.rx << ",\"epoch\":" << actor.epoch() << ",\"closed_ns\":" << closed
+      << ",\"error\":\"" << error << "\"}";
+    return 0;
+}
+} // namespace stratadrive::someip::test

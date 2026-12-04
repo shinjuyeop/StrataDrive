@@ -26,7 +26,7 @@ from physical_response import contract
 
 ROOT=pilot.ROOT
 HERE=Path(__file__).resolve()
-CASES=('normal','late','ready-timeout','invalid','delay','command-loss','result-loss','status-loss','lease-loss','overflow','close-full','restart-live','central-rejoin','central-stop','owner-pause','monitor-overrun','model-delay','socketcan-crc','socketcan-bus-loss')
+CASES=('normal','late','ready-timeout','invalid','delay','command-loss','result-loss','status-loss','lease-loss','overflow','close-full','restart-live','central-rejoin','central-stop','owner-pause','monitor-overrun','model-delay','socketcan-crc','socketcan-bus-loss','leaf-stop')
 
 def config(role,generation=1,three=False):
     if not 1<=generation<=16:raise ValueError('Host test transport identity generation must be in 1..16; no client-ID reuse')
@@ -78,6 +78,14 @@ def inside(folder,binary,case):
     vcan=bool(os.environ.get('STRATADRIVE_SOMEIP_VCAN'))
     if case in ('socketcan-crc','socketcan-bus-loss') and not vcan:
         raise ValueError('CAN fault injection requires the private SocketCAN profile')
+    split=bool(os.environ.get('STRATADRIVE_PROCESS_LEAVES'))
+    leaf=os.environ.get('STRATADRIVE_FAULT_LEAF','steering')
+    if split and not (vcan and three):
+        raise ValueError('process Leaves require three ECU namespaces and private vCAN')
+    if case=='leaf-stop':
+        if not split or leaf not in ('steering','brake','drive','bms','power'):
+            raise ValueError('invalid process Leaf fault target')
+        target='front' if leaf in ('steering','brake') else 'rear'
     if vcan and not three:
         raise ValueError("SocketCAN requires three separate ECU namespaces")
     peers={};peer_roles=('front','rear') if three else ('front',)
@@ -116,6 +124,8 @@ def inside(folder,binary,case):
                  str(binary),role,str(folder)]
         else:
             cfg=folder/f'{role}.config.json';pilot.save(cfg,config(role,generation,three))
+            if split and case in ('restart-live','central-rejoin'):
+                env['STRATADRIVE_PROCESS_REJOIN_WATCH']='1'
             env.update(VSOMEIP_CONFIGURATION=str(cfg),VSOMEIP_APPLICATION_NAME=role)
             cpu=({'central':'4','front':'5','rear':'6'}[role] if os.environ.get('STRATADRIVE_NATIVE_WATCH') or os.environ.get('STRATADRIVE_SPLIT_OWNER_IO') else
                  {'central':'1','front':'2','rear':'7'}[role] if os.environ.get('STRATADRIVE_ISOLATED_ECUS') else ('1' if role=='central' else '2'))
@@ -152,7 +162,9 @@ def inside(folder,binary,case):
     try:
         call(['mount','-t','tmpfs','tmpfs','/run'])
         (folder/'sil-io').mkdir()
-        call(['mount','-t','tmpfs','-o','size=1m','tmpfs',folder/'sil-io'])
+        owner=folder.stat()
+        mount_options=f'size=4m,uid={owner.st_uid},gid={owner.st_gid},mode=0700' if split else 'size=1m'
+        call(['mount','-t','tmpfs','-o',mount_options,'tmpfs',folder/'sil-io'])
         ecus=('central',*peer_roles)
         for role in ecus:call(['ip','netns','add',role])
         if three:
@@ -171,6 +183,11 @@ def inside(folder,binary,case):
         if vcan:
             for role in peer_roles:
                 ip=['ip','netns','exec',role,'ip','link']
+                if os.environ.get('STRATADRIVE_PROCESS_LEAVES'):
+                    for index in (range(2) if role=='front' else range(2,5)):
+                        name=f'sdleaf{index}'
+                        call([*ip,'add',name,'type','vcan'])
+                        call([*ip,'set',name,'mtu','72','up'])
                 call([*ip,'add','sdleaf','type','vcan'])
                 call([*ip,'set','sdleaf','mtu','72','up'])
                 (folder/f'{role}.vcan.txt').write_text(call([*ip,'show','sdleaf']))
@@ -213,7 +230,7 @@ def inside(folder,binary,case):
                         normal_prerequisite(folder,central)
                         time.sleep(min(.002,(inject_at-time.monotonic_ns())/1e9))
                 normal_prerequisite(folder,central)
-                if case=='central-rejoin' and not os.environ.get('STRATADRIVE_DIAGNOSTIC_EPOCHS'):
+                if case=='central-rejoin' and diagnostic_store and not os.environ.get('STRATADRIVE_DIAGNOSTIC_EPOCHS'):
                     pilot.wait_for(lambda:(diagnostic_store/'central/central-1.baseline-ready').exists(),3)
                 if case=='central-rejoin':
                     shutil.copyfile(folder/'central.runtime.json',folder/'central-1.runtime.json')
@@ -222,13 +239,47 @@ def inside(folder,binary,case):
                     normal_prerequisite(folder,central)
                 (folder/'inject').write_text(str(time.monotonic_ns()))
                 if case=='model-delay':(folder/'inject-model-delay').touch()
+                if case=='leaf-stop':
+                    info=json.loads((folder/f'{target}-1-{leaf}.pid.json').read_text())
+                    pid=info['pid']
+                    fd=os.pidfd_open(pid)
+                    try:
+                        status=Path(f'/proc/{pid}/status').read_text().splitlines()
+                        parent=int(next(line for line in status if line.startswith('PPid:')).split()[1])
+                        if parent!=peers[target].pid or os.readlink(f'/proc/{pid}/exe')!=str(binary.resolve()):
+                            raise RuntimeError('Leaf process ownership changed before injection')
+                        result['injected_leaf']={'name':leaf,'pid':pid,'parent':parent,'ns':time.monotonic_ns()}
+                        signal.pidfd_send_signal(fd,signal.SIGKILL)
+                    finally:
+                        os.close(fd)
                 if case=='socketcan-bus-loss':
-                    call(['ip','netns','exec',target,'ip','link','set','sdleaf','down'])
+                    interface=('sdleaf0' if target=='front' else 'sdleaf2') if split else 'sdleaf'
+                    call(['ip','netns','exec',target,'ip','link','set',interface,'down'])
                 if case=='restart-live':
                     victim=peers[target]
                     result['injected_crash']={'role':target,'generation':1,'pid':victim.pid,'ns':time.monotonic_ns()}
                     result['survivor_pids_before']={'central':central.pid,**{r:p.pid for r,p in peers.items() if r!=target}}
-                    victim.kill();victim.wait(timeout=2)
+                    # A replacement Zone must never overlap its retired CAN writers.
+                    children=[]
+                    try:
+                        if split:
+                            names=('steering','brake') if target=='front' else ('drive','bms','power')
+                            for name in names:
+                                info=json.loads((folder/f'{target}-1-{name}.pid.json').read_text())
+                                pid=info['pid']
+                                fd=os.pidfd_open(pid)
+                                children.append(fd)
+                                status=Path(f'/proc/{pid}/status').read_text().splitlines()
+                                parent=int(next(v for v in status if v.startswith('PPid:')).split()[1])
+                                if parent!=victim.pid or os.readlink(f'/proc/{pid}/exe')!=str(binary.resolve()):
+                                    raise RuntimeError('old Leaf ownership mismatch')
+                        victim.kill();victim.wait(timeout=2)
+                        for fd in children:
+                            poller=select.poll();poller.register(fd,select.POLLIN)
+                            if not poller.poll(2000):raise RuntimeError('old Leaf writer still alive')
+                        if children:result['retired_leaf_processes']=len(children)
+                    finally:
+                        for fd in children:os.close(fd)
                     if os.environ.get('STRATADRIVE_DIAGNOSTIC_EPOCHS'):
                         shutil.copytree(diagnostic_store/target,folder/(target+'-before-restart'))
                     pilot.wait_for(lambda:(folder/'central-protected').exists() or central.poll() is not None,3)
@@ -292,7 +343,11 @@ def inside(folder,binary,case):
         if case in ('normal','late','invalid','restart-live','central-rejoin'):
             pilot.wait_for(lambda:(folder/('central-2.quiesced' if case=='central-rejoin' else 'central-1.quiesced')).exists() or central.poll() is not None,11 if os.environ.get('STRATADRIVE_ENERGY_CYCLE') else 8)
             if central.poll() is None:
-                for r,p in peers.items():(folder/('stop-'+r)).touch();p.wait(timeout=3)
+                if split:
+                    for r in peers:(folder/('stop-'+r)).touch()
+                    for peer in peers.values():peer.wait(timeout=3)
+                else:
+                    for r,p in peers.items():(folder/('stop-'+r)).touch();p.wait(timeout=3)
                 (folder/'stop-central').touch()
         central.wait(timeout=8)
         for r,p in peers.items():(folder/('stop-'+r)).touch();p.wait(timeout=3)
@@ -419,6 +474,9 @@ def inside(folder,binary,case):
             import csv
             with (folder/'front-1.transport.csv').open() as stream:
                 transport=list(csv.DictReader(stream))
+            if split:
+                with (folder/'front-1-steering.transport.csv').open() as stream:
+                    transport.extend(csv.DictReader(stream))
             injected=[e for e in transport if e['event']=='socketcan-crc-injected']
             stages={e['event']:e for e in transport if len(injected)==1 and
                     e['epoch']==injected[0]['epoch'] and e['token']==injected[0]['token'] and
@@ -445,6 +503,13 @@ def inside(folder,binary,case):
                     result['pass']=result['pass'] and result['diagnostics']['central']['ack_omitted']
             except (OSError,ValueError,KeyError) as e:
                 result['pass']=False;result['diagnostic_error']=str(e)
+        if split and case=='normal' and os.environ.get('STRATADRIVE_NATIVE_WATCH'):
+            from process_leaf_oracle import audit
+            try:
+                result['process_leaves']=audit(folder)
+            except (OSError, KeyError, ValueError) as e:
+                result['process_leaves']={'pass':False,'error':str(e)}
+            result['pass']=result['pass'] and result['process_leaves']['pass']
         if case=='normal':
             result['renewal']=renewal_oracle(folder,three=three)
             result['pass']=result['pass'] and result['renewal']['pass']

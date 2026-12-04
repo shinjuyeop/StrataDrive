@@ -1,5 +1,9 @@
 // Real native owner and independent blocking adapter IO. No CARLA calls here.
 #include "wall_rig.hpp"
+#ifdef STRATADRIVE_M12_JOURNAL
+#include "wall_journal.hpp"
+#include "wall_observation.hpp"
+#endif
 #include "wall_mailbox.hpp"
 #include "wall_execution_watch.hpp"
 #include "native_admission.hpp"
@@ -170,13 +174,25 @@ int main(int argc,char** argv) {
         std::getline(std::cin,line);
         const int fd=open(argv[1],O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
         if(fd<0)throw std::runtime_error("bridge create");
+#ifdef STRATADRIVE_M12_JOURNAL
+        if(continuous || rejoin)throw std::runtime_error("separate M12 wall profile");
+        const auto bridge_bytes=sizeof(m7_native::WallRuntimeBridge);
+#else
         const auto bridge_bytes=continuous ? sizeof(m7_native::WallStopBridge) : rejoin ? sizeof(m7_native::WallRejoinBridge) : sizeof(m7_native::WallBridge);
+#endif
         if(ftruncate(fd,bridge_bytes)) {close(fd);throw std::runtime_error("bridge resize");}
         void* memory=mmap(nullptr,bridge_bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);close(fd);
         if(memory==MAP_FAILED)throw std::runtime_error("bridge map");
         auto* stop_bridge=continuous ? new(memory) m7_native::WallStopBridge{} : nullptr;
         auto* handover=stop_bridge ? &stop_bridge->recovery : rejoin ? new(memory) m7_native::WallRejoinBridge{} : nullptr;
+#ifdef STRATADRIVE_M12_JOURNAL
+        auto* extended=new(memory) m7_native::WallRuntimeBridge{};
+        auto* bridge=&extended->original;
+        m7_native::SharedReader<m7_native::WallApplied> applied_reader;
+        m7_native::WallApplied applied;
+#else
         auto* bridge=handover ? &handover->original : new(memory) m7_native::WallBridge;
+#endif
         auto* epoch_signal=&bridge->signal;
         Time rejoined_ns=0;
         const auto initial=WallExecutionWatch::now()+(endurance?1000:50)*ms;
@@ -184,6 +200,10 @@ int main(int argc,char** argv) {
         if(handover)handover->next={m7_native::wall_signal_magic,initial,43,0};
         bridge->model_step=model_step;
         bridge->session=session;bridge->generation=generation;std::memcpy(bridge->run,run.c_str(),37);
+#ifdef STRATADRIVE_M12_JOURNAL
+        m12::WallObservation observation(*bridge);
+        m12::WallJournal journal(std::string(argv[2])+"-ev.sqlite",*bridge);
+#endif
         WallRig rig({1,42,7},actor,initial,model,model_step,hv_dependency,endurance);rig.request_profile(std::move(phases));
         const auto stop_phases=continuous ? stop_release_phases() : std::nullopt;
         if(continuous) rig.enable_continuous_stop(stop_phases);
@@ -259,6 +279,9 @@ int main(int argc,char** argv) {
                     sleep.after = WatchThreadStamp::capture();
                 }
                 if(__atomic_load_n(&bridge->server_trip,__ATOMIC_ACQUIRE))rig.protect("physics completed after authority expiry");
+#ifdef STRATADRIVE_M12_JOURNAL
+                if(observation.expired(now))rig.protect("Host original wheel return expired");
+#endif
                 if(trip.load())rig.protect("trusted adapter safety request");
                 std::optional<WallReceipt> receipt;m7_native::SharedReceipt value;
                 m7_native::NativePath path;
@@ -336,6 +359,15 @@ int main(int argc,char** argv) {
                 if(n.electrical){shared.energy_end=n.electrical->end;shared.total_mechanical=n.electrical->total_mechanical_j;shared.balance=n.electrical->balance_j;
                     const auto& e=*n.electrical;shared.soc=e.soc;shared.chemical=e.chemical_j;shared.motor_loss=e.motor_loss_j;
                     shared.auxiliary=e.auxiliary_j;shared.ohmic=e.ohmic_j;shared.capacitor=e.capacitor_delta_j;shared.circuit=e.circuit_loss_j;}
+#ifdef STRATADRIVE_M12_JOURNAL
+                if(receipt){
+                    if(!applied_reader.read(extended->applied,applied) || applied.frame!=value.frame)
+                        throw std::runtime_error("wall applied proof and receipt differ");
+                    observation.publish(value);
+                }
+                journal.observe(receipt ? &value : nullptr,receipt ? &applied : nullptr,shared);
+                __atomic_store_n(&extended->durable_frame,journal.durable_frame(),__ATOMIC_RELEASE);
+#endif
                 if(stop_bridge) {
                     m7_native::SharedStopProof selection{};
                     selection.motion=shared;
@@ -357,6 +389,10 @@ int main(int argc,char** argv) {
             }
         }catch(const std::exception& e){failure=std::string("owner exception: ")+e.what();}
         __atomic_store_n(&bridge->stop,1ULL,__ATOMIC_RELEASE);m7_native::wall_trip(epoch_signal);done.store(true);io.join();
+#ifdef STRATADRIVE_M12_JOURNAL
+        journal.finish();
+        __atomic_store_n(&extended->durable_frame,journal.durable_frame(),__ATOMIC_RELEASE);
+#endif
         if(handover) {
             std::ofstream out(std::string(argv[2])+"-rejoin.json");
             out<<"{\"actor\":"<<actor<<",\"generation\":"<<generation<<",\"request_ns\":"<<handover->request_ns

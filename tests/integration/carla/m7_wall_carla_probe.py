@@ -16,12 +16,14 @@ from m7_sensor_capture import Capture
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--wall-live-view',action='store_true')
+    p.add_argument('--m12-absolute-grid',action='store_true')
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--native',type=Path,required=True)
     p.add_argument('--model',type=Path,required=True)
     p.add_argument('--scenario',type=Path,required=True)
     p.add_argument('--ticks',type=int,default=400)
-    p.add_argument('--fault',choices=('none','wall-gap','protection'),default='none')
+    p.add_argument('--fault',choices=('none','wall-gap','protection','observer-loss'),default='none')
     p.add_argument('--cameras',action='store_true')
     p.add_argument('--warmup-ticks',type=int,choices=(0,150),default=0)
     p.add_argument('--step-ms',type=int,choices=(5,10),default=10)
@@ -31,7 +33,7 @@ def main():
     report={'status':'FAIL','scope':'dual-clock experiment; acceptance requires separate audit','fault':a.fault,'model_step_ns':a.step_ms*1000000}
     report['hv_dependency_ns']=a.hv_dependency_ms*1000000
     rows=[];events=[];waits=[];process=actor=world=original=None;bound=False;session=run=None
-    capture=Capture(a.output) if a.cameras else None
+    capture=Capture(a.output,live_view=a.wall_live_view) if a.cameras else None
     c=carla.Client('127.0.0.1',2200);c.set_timeout(10)
     def rpc(op,**kw):
         request=dict(op=op,**kw,owner_key=os.environ['STRATADRIVE_M7_OWNER_KEY'])
@@ -56,6 +58,9 @@ def main():
         world.apply_settings(settings);world.tick()
         bp=world.get_blueprint_library().find('vehicle.lincoln.mkz_2020');bp.set_attribute('role_name','m7_wall_actual')
         actor=world.spawn_actor(bp,world.get_map().get_spawn_points()[0]);world.set_weather(carla.WeatherParameters.ClearNoon)
+        if a.wall_live_view:
+            capture.attach(world,actor,carla)
+            capture.viewer.root.title('StrataDrive M12 wall | CARLA')
         if a.warmup_ticks:
             # Passive pre-bind settling is a diagnostic, never native driving.
             # The NoDrive component does not supply stock VehicleControl state.
@@ -63,10 +68,14 @@ def main():
             for _ in range(a.warmup_ticks):
                 frame=world.tick();snapshot=world.get_snapshot();state=snapshot.find(actor.id)
                 v=state.get_velocity();warm.append({'frame':frame,'time':snapshot.timestamp.elapsed_seconds,'velocity':[v.x,v.y,v.z]})
+                if a.wall_live_view:
+                    capture.show_live(snapshot.timestamp.elapsed_seconds,3.6*(v.x*v.x+v.y*v.y+v.z*v.z)**.5)
+            if a.wall_live_view:report['prebind_live_frames']=capture.viewer.frames_shown
             report['pre_init_warmup']={'ticks':a.warmup_ticks,'control_writes':0,'native_session_started':False,'observations':warm}
-        if capture:capture.attach(world,actor,carla)
+        if capture and not a.wall_live_view:capture.attach(world,actor,carla)
         binding=rpc('bind',actor=str(actor.id),application='42',model_sha256=hashlib.sha256(a.model.read_bytes()).hexdigest())
         require(binding['ok'],'bind');bound=True;session=binding['session'];run=binding['run'];report['binding']=binding
+        if a.m12_absolute_grid:require('wall_grid_skipped' in binding,'M12 absolute grid missing from server')
         model=int(binding['logical_begin_ns'])
         signal=(a.output/'wall-signal').resolve()
         stderr=(a.output/'native.stderr').open('w')
@@ -81,6 +90,11 @@ def main():
             status=rpc('wall_status');count=int(status['wall_frames'])
             r=native('GET');report['last_native']=r
             events.append({'op':'native_get','wall_ns':time.monotonic_ns(),'response':r})
+            if a.wall_live_view and count!=last_count:
+                snapshot=world.get_snapshot()
+                velocity=snapshot.find(actor.id).get_velocity()
+                capture.show_live(snapshot.timestamp.elapsed_seconds,3.6*(velocity.x**2+velocity.y**2+velocity.z**2)**.5)
+                report['live_frames_shown']=capture.viewer.frames_shown
             if count!=last_count:last_progress=time.monotonic();last_count=count
             if count>=a.ticks and not status['awaiting_ev_settlement']:break
             if a.step_ms==5 and int(status.get('wall_normal_intervals','0'))>=10 and not writers_checked:
@@ -98,7 +112,12 @@ def main():
                 checks['end_ns']=time.monotonic_ns();report['writer_checks']=checks
                 require(all(checks[k] for k in ('batch_denied','tick_denied','external_stage_denied')),'active wall single writer')
                 writers_checked=True
-            if int(status.get('wall_normal_intervals','0'))>=50 and a.fault!='none' and not fault_sent:
+            if a.fault=='observer-loss' and not fault_sent:
+                marker=a.output.parent/'cut-ns'
+                if marker.is_file() and marker.read_text().strip().isdigit():
+                    report['fault_request']={'wall_ns':int(marker.read_text()),'completed_frames':count,'kind':a.fault}
+                    fault_sent=True
+            if int(status.get('wall_normal_intervals','0'))>=50 and a.fault not in ('none','observer-loss') and not fault_sent:
                 report['fault_request']={'wall_ns':time.monotonic_ns(),'completed_frames':count,'kind':a.fault}
                 fault_sent=True
                 if a.fault=='wall-gap':require(rpc('wall_gap')['ok'],'gap injection')
@@ -126,6 +145,7 @@ def main():
         if bound:
             try:
                 final=rpc('describe');count=int(final['wall_frames']);report['completed_physics']=count
+                if a.m12_absolute_grid:report['skipped_wall_releases']=int(final['wall_grid_skipped'])
                 ingress=[]
                 for index in range(int(final.get('wall_ingress_count','0'))):
                     reply=rpc('wall_ingress',index=str(index));require(reply['ok'],'complete CAN ingress history')
@@ -138,6 +158,7 @@ def main():
                     require(raw['ok'],'complete solver history')
                     rows.append({'index':index,'frame':int(receipt['frame'])-1,'physics':previous,
                         'receipt':receipt,'raw_solver':raw,'settlement':reply.get('settlement')})
+                    if a.m12_absolute_grid:rows[-1]['storage_committed']=reply['storage_committed']
                     previous=receipt['physics']
                 before=rpc('describe')['frame'];paused=rpc('pause');time.sleep(.05);after=rpc('describe')
                 report['pause']={'stable':before==after['frame'],'clear':after['physics']['inputs_zero'],'latched':paused['latched']}

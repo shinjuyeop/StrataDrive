@@ -18,7 +18,7 @@
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
 | M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
 | M11 | **M11 CLOSED — Simulation-time Functional Integration**. M11-1~5 기능 수용 완료. | [추정 pose](test-plan/evidence/m11_localization_v1/README.md) · [metric scene](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프](test-plan/evidence/m11_classical_v1/README.md) · [Learned 독립 평가·shadow](test-plan/evidence/m11_learned_v1/README.md) · [Learned 권한·보호](test-plan/evidence/m11_supervisor_v1/README.md) · [F04 최종 판정](test-plan/evidence/m11_following_v1/README.md) |
-| M12 | **M12-1 ARM64 native·모델 동등성 확인** · M12-2 NX/Host F01·F04 simulation-time 분산 주행 확인 · M12-2B Plant 위상 복구와 Host 독립 보호 검증 · 별도 ECU 프로세스·분산 wall runtime OPEN · M12-3~5 OPEN | [M12-2 분산 기능 실측](../deploy/m12-2-orin-nx.md) · [M12-2B 종료 검증](../deploy/m12-2b-closeout-orin-nx.md) · [M12-1 배포](../deploy/m12-1-orin-nx.md) |
+| M12 | **M12-1 ARM64 native·모델 동등성 확인** · M12-2 NX/Host F01·F04 simulation-time 분산 주행 확인 · M12-2B Plant 위상 복구와 Host 독립 보호 검증 · NX 8개 ECU 분리 실측 · CARLA wall-clock 주행 OPEN · M12-3~5 OPEN | [M12-2 분산 기능 실측](../deploy/m12-2-orin-nx.md) · [M12-2B 종료 검증](../deploy/m12-2b-closeout-orin-nx.md) · [M12-2R 실측](../deploy/m12-2r-orin-nx.md) · [M12-1 배포](../deploy/m12-1-orin-nx.md) |
 | M13 | PLANNED | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
@@ -82,8 +82,7 @@ F01·F04를 simulation-time에서 검증했다. M12-2B에서 CARLA의 1ms Plant
 호출을 스트림으로 교체했으며, 실제 ARM64 SocketCAN을 통해 구동과 상태
 피드백을 확인했다. M960 active 결과가 원래 유효기간 안에 Planner에 도달한
 경로와 만료로 인한 보호를 관찰했다. Host의 독립 보호 권한으로 전체 링크
-상실 뒤 실제 PhysX 제동·정차를 재현했다. 분리 ECU 재가입과 wall-clock
-수용은 남아 있다. M12-3에서 단일 실행과 GUI
+상실 뒤 실제 PhysX 제동·정차를 재현했다. M12-2R에서 NX 여덟 역할의 독립 PID와 실제 통신, Host 바퀴 관측의 NX 50Hz 계산, 분리 시험기의 2ms/4ms 실행을 확인했다. NX 권한으로 Host 차량을 구동하는 경로와 재가입 후 정상 재승인은 OPEN이다. M12-3에서 단일 실행과 GUI
 on/off를 구분해 각 장비 단계 지연과 1GbE 전송을 측정한다. Wall-clock 정상 정차·
 인계·HV-off·Complete는 후속 수용 조건이다. Thor는 가용 이후 비교한다.
 [M12-2B 종료 검증 실측과 재현](../deploy/m12-2b-closeout-orin-nx.md)

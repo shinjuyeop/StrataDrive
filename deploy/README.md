@@ -13,7 +13,7 @@ M12-2B에서 Host 원장으로 실제 CARLA 단절 뒤 완료 work 200/200을 �
 후속 종료 검증에서 1ms Actuation 위상을 복구하고 전체 링크 상실 뒤
 Host 단독 물리 제동과 정산을 확인했다. 별도 ECU 프로세스와 전체
 wall-clock 수용은 OPEN이다.
-[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [M12-1B 최적화 실측](m12-1b-orin-nx.md) · [M12-1C 후보 평가](m12-1c-orin-nx.md) · [M12-2 분산 기능 실측](m12-2-orin-nx.md) · [M12-2B 정산·분산 Runtime](m12-2b-orin-nx.md) · [M12-2B 비동기 CARLA 통합](m12-2b-continuation-orin-nx.md) · [M12-2B 종료 검증](m12-2b-closeout-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
+[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [M12-1B 최적화 실측](m12-1b-orin-nx.md) · [M12-1C 후보 평가](m12-1c-orin-nx.md) · [M12-2 분산 기능 실측](m12-2-orin-nx.md) · [M12-2B 정산·분산 Runtime](m12-2b-orin-nx.md) · [M12-2B 비동기 CARLA 통합](m12-2b-continuation-orin-nx.md) · [M12-2B 종료 검증](m12-2b-closeout-orin-nx.md) · [M12-2R 분리 ECU와 wall-clock 실측](m12-2r-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
 
 ## Host와 Target의 책임
 

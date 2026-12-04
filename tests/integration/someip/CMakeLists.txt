@@ -16,9 +16,14 @@ stratadrive_quality(someip_pilot)
 add_library(someip_native_diagnostics STATIC native_diagnostic_routes.cpp native_epoch_routes.cpp native_continuity_service.cpp)
 target_link_libraries(someip_native_diagnostics PUBLIC remote_leaf_endpoint someip_diagnostic_transport continuity_review)
 stratadrive_quality(someip_native_diagnostics)
-add_executable(someip_front_adapter front_adapter.cpp)
+add_executable(someip_front_adapter front_adapter.cpp process_leaf.cpp)
 set_property(TARGET someip_front_adapter PROPERTY CXX_STANDARD 20)
 target_link_libraries(someip_front_adapter PRIVATE vsomeip3 remote_leaf_endpoint run_lease_issuer epoch_store someip_native_diagnostics bootstrap_journal actuator_socketcan)
 stratadrive_quality(someip_front_adapter)
 
 target_compile_definitions(someip_front_adapter PRIVATE STRATADRIVE_SOMEIP_TEST_HOOKS=1)
+
+add_library(m12_speed_observer SHARED EXCLUDE_FROM_ALL
+    ../../../deploy/m12_2r/speed_observer.cpp ../../../central/longitudinal/speed_pi.cpp)
+target_include_directories(m12_speed_observer PRIVATE ../../../central/longitudinal)
+stratadrive_quality(m12_speed_observer)

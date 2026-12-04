@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Run from the NX checkout. Only the private fixture network is configured.
+set -euo pipefail
+if (( $# != 4 )); then
+    echo 'Usage: run_ecus.sh BUILD_DIR VSOMEIP_LIB NEW_OUTPUT CASE' >&2
+    exit 2
+fi
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+binary=$(realpath "$1/tests/integration/someip/someip_front_adapter")
+lib=$(realpath "$2")
+mkdir -m 700 -- "$3"
+out=$(realpath "$3")
+case "$4" in normal|command-loss|central-stop|central-rejoin|restart-live|socketcan-crc|socketcan-bus-loss|owner-pause|monitor-overrun|leaf-stop) ;; *) exit 2;; esac
+args=(STRATADRIVE_THREE_ECU=1 STRATADRIVE_SIMPLE_VEHICLE=1 STRATADRIVE_SOMEIP_VCAN=1
+      STRATADRIVE_PROCESS_LEAVES=1 STRATADRIVE_NATIVE_WATCH=1 STRATADRIVE_NATIVE_FIFO=1
+      STRATADRIVE_NATIVE_TIMING=1 STRATADRIVE_NATIVE_DURATION_MS=2540 STRATADRIVE_AUX_IO_CPU=0
+      "STRATADRIVE_SOMEIP_OBSERVATION_LIB=$lib")
+if [[ ${STRATADRIVE_FAULT_REAR:-0} = 1 ]]; then args+=(STRATADRIVE_FAULT_REAR=1); fi
+if [[ -n ${STRATADRIVE_FAULT_LEAF:-} ]]; then args+=("STRATADRIVE_FAULT_LEAF=$STRATADRIVE_FAULT_LEAF"); fi
+sudo -n unshare -nm env "${args[@]}" python3 "$repo/tests/integration/someip/front_run.py" \
+    --inside "$out" "$binary" "$4"
