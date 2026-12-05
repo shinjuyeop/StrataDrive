@@ -1,4 +1,5 @@
 #include "process_leaf.hpp"
+#include "fixture_placement.hpp"
 #include "../carla/m7_1g/wall_drive_fault_trace.hpp"
 #include "role_proof.hpp"
 #include "../runtime/leaf_can_bus.hpp"
@@ -426,6 +427,10 @@ void ProcessLeaves::service(std::array<transport::LeafLink, 5> &links, const Emi
 }
 int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i) {
     require(i < 5, "Leaf index");
+    // The trace, watchdog spools and event writers inherit the creating
+    // thread's CPU mask. Keep their file work on the fixture's existing IO CPU.
+    const bool separate_io = streaming_watch() && std::getenv("STRATADRIVE_AUX_IO_CPU");
+    if (separate_io) NativeExecutionWatch::configure_thread(auxiliary_io_cpu(), 0);
     const auto prefix = (folder / (tag + "-" + names[i])).string();
     Mapping shared(false);
     auto &state = *shared.data;
@@ -470,7 +475,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     // A replacement shares the physical CPU with a surviving Leaf. Allocate
     // its watchdog and evidence storage at ordinary priority before entering
     // the owner's FIFO schedule and announcing readiness.
-    NativeExecutionWatch::configure_thread(cpus[i], 0);
+    if (!separate_io) NativeExecutionWatch::configure_thread(cpus[i], 0);
     auto origin = clock.now_ns();
     auto wake = origin;
     std::uint64_t published = 0, closed = 0;

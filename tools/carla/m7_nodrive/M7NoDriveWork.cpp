@@ -83,6 +83,7 @@ TSharedPtr<FJsonObject> UM7NoDriveMovement::FinishSolverWorkObject(bool& Valid, 
     double Work[4] = {};
     bool Forward = true;
     TArray<TSharedPtr<FJsonValue>> Means;
+    if (Saved && Valid) Means.Reserve(T->count);
     for (unsigned K=0; K<T->count && K<320; ++K) {
       const auto& Q = T->steps[K];
       Valid = Valid && Q.ordinal == K && Q.count == 320 && Q.block == 0 && Q.dt == T->dt*(1.f/320.f);

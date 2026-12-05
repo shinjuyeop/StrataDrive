@@ -67,7 +67,7 @@ struct StreamingTrace {
   Spool Receipt,Settlement,Ingress,Work;
   uint64 FirstTicket=0,LastTicket=0,LastFrame=0;
   explicit StreamingTrace(const std::string& dir):Receipt(dir+"/receipt"),Settlement(dir+"/settlement"),
-      Ingress(dir+"/ingress"),Work(dir+"/solver") {}
+      Ingress(dir+"/ingress",0600,sizeof(WallIngressEntry)),Work(dir+"/solver",0600,sizeof(Solver)) {}
   bool Healthy() const {return Receipt.ok() && Settlement.ok() && Ingress.ok() && Work.ok();}
   bool Finish(){const bool a=Receipt.finish(),b=Settlement.finish(),c=Ingress.finish(),d=Work.finish();return a && b && c && d;}
   bool AppendWork(uint64 Frame,uint64 Ticket,const M7SolverTrace& Trace) {
@@ -517,6 +517,12 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     if(Parallel->GetInt()!=0)return Encode(Response(false,TEXT("shutdown_gc_policy")));
     const FString Release=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_CLOSE_GATE"));
     if(Release.IsEmpty())return Encode(Response(false,TEXT("shutdown_release_path_missing")));
+    // The final export and actor close have completed. Join and destroy
+    // session-owned writers while the game thread and allocator are live.
+    if(S.Spool && !S.Spool->Finish())return Encode(Response(false,TEXT("shutdown_stream_drain")));
+    S.Spool.reset();
+    S.Receipt.Reset();
+    S.Pending.Reset();
     FTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Release,Run](float) {
       FString CompletedRun;
       if(!FFileHelper::LoadFileToString(CompletedRun,*Release) || CompletedRun!=Run)return true;

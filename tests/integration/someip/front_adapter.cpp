@@ -101,7 +101,12 @@ struct Owners final:session::CoordinatorPort {
     std::unique_ptr<simulation::RemoteZoneEndpoint> remote_zone;
     Transport& net;PlantIO io;
     m12::RoleWriter proof{folder,remote?zi:7};
-    m7_functional::DeliveredCapture<transport::Feedback> captured;
+    struct DeliveredActual {
+        std::size_t actuator;
+        can::ActuatorMetadata metadata;
+        m12::Packet packet;
+    };
+    m7_functional::DeliveredCapture<DeliveredActual> captured;
     central::SpeedRequest speed{.355};
     std::unique_ptr<central::PurePursuit> pursuit;
     double target_mps=.5;
@@ -117,12 +122,12 @@ struct Owners final:session::CoordinatorPort {
         const auto capture=[&](unsigned i,const auto& m) {
             proof.state.actual[i]={};
             if(!m)return;
-            auto f=captured.find([&](const auto& f){
-                auto meta=m12::metadata(f);
-                return f.index()==i && meta && meta->epoch==m->epoch && meta->sequence==m->sequence && meta->source_time_ns==m->source_time_ns;
+            auto original=captured.find([&](const auto& item){
+                return item.packet.size && item.actuator==i && item.metadata.epoch==m->epoch &&
+                       item.metadata.sequence==m->sequence && item.metadata.source_time_ns==m->source_time_ns;
             });
-            if(!f)return;
-            proof.state.actual[i]=m12::packet({i<2?Role::FrontZone:Role::RearZone,Role::CentralIngress,kDomain,*f});
+            if(!original)return;
+            proof.state.actual[i]=original->packet;
             proof.state.causal[i]=m->causal_sequence;
             proof.state.normal[i]=m->origin==can::ActuatorOrigin::NormalPath &&
                 (m->local_state==can::ActuatorLocalState::Normal || m->local_state==can::ActuatorLocalState::Degraded);
@@ -392,7 +397,13 @@ struct Owners final:session::CoordinatorPort {
                 const auto actual=can::decode_drive_frame(*frame);
                 if(actual && actual->regen_capability)event("wire-capability",7,actual->regen_capability->source_time_ns,actual->regen_capability->input_time_ns);
             }
-            if(proof && f->index()<3)captured.delivered(*f);
+            if(proof && f->index()<3) {
+                // Keep the same 32 delivery positions, including frames without
+                // Actual metadata. Select only the receiver's current identity.
+                const auto meta=m12::metadata(*f);
+                if(meta)captured.delivered(DeliveredActual{f->index(),*meta,m12::packet(m)});
+                else captured.delivered({});
+            }
             ++actual_count;if(!zones[static_cast<unsigned>(m.from)].feedback.push(*f))fail("feedback-overflow");
         } else if(auto* a=std::get_if<remote::ProtectionAck>(&m.payload)) {
             const unsigned z=static_cast<unsigned>(m.from);
@@ -460,7 +471,7 @@ struct Owners final:session::CoordinatorPort {
             const auto t=now();const auto plan=coordinator.plan();
             constexpr auto management_phase=4*kMs;
             if(!released){released=epoch;gate.release(epoch);next_management=plan.enable_ns+10*kMs+management_phase;event("all-eight-released",7,release_acks);}
-            service_credit(t,drop_lease);
+            if(!proof || !last_credit)service_credit(t,drop_lease);
             const bool due=t>=next_management;
             if(stop_requested && stop_release.due(plan.enable_ns,t,due) && !(epoch==3 && last_stop && service_fault("stop-request-loss"))) {
                 const auto accepted=core.receive_stop({{epoch,stop_seq++,t,t+60*kMs},.02},now());
@@ -585,6 +596,9 @@ struct Owners final:session::CoordinatorPort {
                 event("protection-request",z,protection_token,protection_sent[z]+20*kMs);
             }
         }
+        // Queue the grant/command and any protection request from this turn
+        // before distributing the next peer's ordinary lease renewal.
+        if(proof && coordinator.run_enabled() && last_credit)service_credit(now(),drop_lease);
     }
 
     bool observed_normal_response() {

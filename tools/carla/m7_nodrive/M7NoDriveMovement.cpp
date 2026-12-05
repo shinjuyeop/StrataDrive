@@ -25,6 +25,7 @@ bool UM7NoDriveMovement::EnableZeroProbe(unsigned VehicleSubsteps)
        VehicleSubsteps != 160 && VehicleSubsteps != 320 && VehicleSubsteps != 640)) return false;
   bZeroProbe = true;
   DiagnosticSubsteps = VehicleSubsteps;
+  if (DiagnosticSubsteps) TireObservations.Reserve(4096);
   RecreatePhysicsState();
   ClearInputs();
   return HasNoDrive();
