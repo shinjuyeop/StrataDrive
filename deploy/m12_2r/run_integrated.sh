@@ -46,6 +46,8 @@ if [[ -z $route ]]; then unset STRATADRIVE_M12_ROUTE; fi
 speed=${STRATADRIVE_TARGET_MPS:-0.5}
 case "$route" in ""|curve|straight) ;; *) exit 2;; esac
 case "$speed:$route" in 0.5:*|1.0:curve|1.0:straight|2.0:curve|2.0:straight) ;; *) exit 2;; esac
+bounded=${STRATADRIVE_BOUNDED_CLOCK:-0}
+[[ $bounded = 0 || $bounded = 1 ]]
 nxsrc=${STRATADRIVE_M12_NX_SOURCE:-src}
 [[ $nxsrc =~ ^src(-[a-zA-Z0-9_-]+)?$ ]]
 nxbuild=${STRATADRIVE_M12_NX_BUILD:-build}
@@ -117,7 +119,7 @@ while [[ ! -f $out/trial/plant-request ]]; do kill -0 "$carla" || { wait "$carla
 if ((stream)) && [[ -n ${wal_dir:-} ]]; then
     ln -s -- "$wal_dir/native-wire.bin" "$out/trial/native-wire.bin"
 fi
-ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
+ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_BOUNDED_CLOCK=$bounded STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
 ecus=$!
 for _ in {1..80}; do
     if ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.ready && test -f $remote/front-1.ready && test -f $remote/rear-1.ready"; then

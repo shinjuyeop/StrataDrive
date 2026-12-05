@@ -1,5 +1,6 @@
 """Joint CARLA/NX normal-run verdict, including both ends of every watchdog grid."""
 
+from clock_profile import Profile
 import argparse
 import csv
 import json
@@ -79,14 +80,10 @@ def check_run(run, ticks, plateau_ms,target_mps=.5):
                 check(phase == "init" and not actual["protection"] and actual["torque_nm"] == 0, "gap after first normal command")
     check(longest >= plateau_ms * 1000000 and phase == "hold" and hold_count > 0, "plateau and terminal hold")
     # Empty bootstrap receipts may not contain remote admission clock bounds.
-    with (nx / "carla-sensors.csv").open() as stream:
-        sensor = next(csv.DictReader(stream))
-    def signed(bits):
-        value = int(bits)
-        return value - (1 << 64) if value >= (1 << 63) else value
+    clock=Profile(run)
     with (trial / "trace.jsonl").open() as stream:
-        first = int(json.loads(next(stream))["receipt"]["wall_applied_ns"]) + signed(sensor["lower_bits"])
-    last = int(r["physics_acquisition_end_ns"]) + signed(sensor["upper_bits"])
+        first=clock.bounds(int(json.loads(next(stream))["receipt"]["wall_applied_ns"]))[0]
+    last=clock.bounds(int(r["physics_acquisition_end_ns"]))[1]
     coverage = {}
     for path in sorted(nx.glob("*.watch.csv")):
         data = load(path.with_suffix(".json"))

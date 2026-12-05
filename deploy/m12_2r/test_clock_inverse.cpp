@@ -1,0 +1,35 @@
+#include "../../tools/carla/m7_nodrive/bounded_clock.hpp"
+#include <cassert>
+#include <iostream>
+#include <memory>
+using namespace stratadrive::clock_bridge;
+int main() {
+    auto h=std::make_unique<History>();
+    Filter f;
+    constexpr Time host=8000000000000000000ULL, nx=700000000000000000ULL;
+    for(unsigned i=0;i<32;++i) {
+        const Time t=host+i*50000000, base=nx+i*50000000;
+        const Exchange e{t,base+(i%2?1000:80000),base+90000,t+100000};
+        const auto decision=f.observe(e);
+        if(i<7){assert(decision==Update::waiting); continue;}
+        assert(decision==Update::published && h->append(f.published));
+        const auto n=h->snapshot();
+        for(unsigned j=1;j<1000;++j) {
+            const auto future=e.d+j*1000, target=nx+(future-host);
+            Range r;
+            assert(h->bounds(future,n,r) && r.low<=target && target<=r.high);
+            Time first,last;
+            assert(h->inverse(target,e.d,future+200000,n,true,first));
+            assert(h->inverse(target,e.d,future+200000,n,false,last));
+            const auto mapped=h->first_host(target,n);
+            if(target>f.published.upper_floor && target>nx+(h->entries[0].at-host)+200000) {
+                assert(mapped && mapped<=future && first==std::max(e.d,mapped));
+                assert(last>=future);
+                auto cap=h->deadline(target,n);
+                assert(cap && cap<=mapped);
+                if(n>1 && h->deadline(target,n-1)) assert(cap<=h->deadline(target,n-1));
+            }
+        }
+    }
+    std::cout<<"native inverse, conservative expiry and large epoch passed\n";
+}

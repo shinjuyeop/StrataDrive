@@ -86,7 +86,7 @@ class Stream {
     }
 };
 constexpr Time protocol = 0x4d313257414c4c01ULL;
-enum Kind : Time { Ping = 1, Pong, Actual, Outputs, End, EndAck };
+enum Kind : Time { Ping = 1, Pong, Actual, Outputs, End, EndAck, ClockObservation };
 class WireLog {
     std::ofstream file_;
     using Row=std::pair<Time,Bytes>;
@@ -146,8 +146,8 @@ inline Time project(Time t, std::int64_t offset) {
            "Plant clock range");
     return static_cast<Time>(static_cast<int64_t>(t) + offset);
 }
-inline void project_sensors(simulation::OwnerSensors &s, int64_t offset) {
-    auto stamp = [&](Time &t) { t = project(t, offset); };
+template<class Map> void map_sensors(simulation::OwnerSensors &s, Map map) {
+    auto stamp = [&](Time &t) { if(t) t=map(t); };
     auto measure = [&](auto &m) {
         if (m) {
             stamp(m->identity.source_time_ns);
@@ -171,17 +171,23 @@ inline void project_sensors(simulation::OwnerSensors &s, int64_t offset) {
     measure(s.battery.cell_voltage);
     measure(s.battery.cell_temperature);
 }
+inline void project_sensors(simulation::OwnerSensors &s, int64_t offset) {
+    map_sensors(s,[&](Time t){return project(t,offset);});
+}
 using OutputsArray = std::array<std::optional<simulation::OwnerActuation>, 5>;
-inline void project_outputs(OutputsArray &outputs, int64_t offset) {
+template<class Map> void map_outputs(OutputsArray &outputs, Map map) {
     for (auto &o : outputs)
         if (o) {
-            o->source_ns = project(o->source_ns, offset);
+            o->source_ns = map(o->source_ns);
             if (o->steering)
-                o->steering->issued_time_ns = project(o->steering->issued_time_ns, offset);
+                o->steering->issued_time_ns = map(o->steering->issued_time_ns);
             if (o->brake)
-                o->brake->issued_time_ns = project(o->brake->issued_time_ns, offset);
+                o->brake->issued_time_ns = map(o->brake->issued_time_ns);
             if (o->drive)
-                o->drive->issued_time_ns = project(o->drive->issued_time_ns, offset);
+                o->drive->issued_time_ns = map(o->drive->issued_time_ns);
         }
+}
+inline void project_outputs(OutputsArray &outputs, int64_t offset) {
+    map_outputs(outputs,[&](Time t){return project(t,offset);});
 }
 } // namespace stratadrive::m12

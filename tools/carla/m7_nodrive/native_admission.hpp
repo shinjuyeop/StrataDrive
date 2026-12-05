@@ -67,10 +67,11 @@ public:
     // A received NX proof was assembled before this Host observation. Intersect
     // that causal lower bound with the independent clock exchange. The latest
     // possible NX time (and thus every prospective expiry) stays unchanged.
-    Time received_clock(Time earliest,Time latest,Time observed) {
+    Time received_clock(Time earliest,Time latest,Time observed,Time future_growth=0) {
         if(clock_!=ClockPolicy::RemoteMonotonic)return earliest;
         const Time lower=observed<=latest?std::max(earliest,observed):earliest;
         uncertainty_=latest-lower;
+        future_growth_=future_growth;
         return lower;
     }
     // Explicit local higher-epoch handover, never a reset of a failed gate.
@@ -90,7 +91,7 @@ public:
     // Read-only scheduling eligibility. All receiver cursors and latches in the
     // real admission are untouched; the server still checks the final proof.
     bool eligible(const Input& in,Time now,Output& output,std::string* why=nullptr,Time reserve=0) const {
-        Admission copy(application_,initial_,clock_,interval_,uncertainty_);copy.reserve_=reserve;
+        Admission copy(application_,initial_,clock_,interval_,uncertainty_);copy.reserve_=reserve;copy.future_growth_=future_growth_;
         copy.grid_origin_=grid_origin_;copy.requested_=requested_;copy.last_=last_;copy.enable_=enable_;copy.protection_since_=protection_since_;copy.normal_observed_=normal_observed_;
         copy.stop_=stop_;copy.holding_=holding_;copy.stop_causal_=stop_causal_;copy.stop_observed_=stop_observed_;
         copy.started_=started_;copy.normal_=normal_;copy.error_=error_;copy.cached_=cached_;
@@ -101,11 +102,11 @@ public:
     }
     bool accept(const Input& in,Time now,Output& output) {
         if(!error_.empty())return false;
-        if((interval_!=step && (!wall() || interval_!=5000000)) || !application_ || !initial_ || reserve_>4000000 || uncertainty_>4000000 || now>UINT64_MAX-interval_-reserve_-uncertainty_ || (wall()? (in.observed>now || now-in.observed+uncertainty_>4000000):in.observed!=now) ||
+        if((interval_!=step && (!wall() || interval_!=5000000)) || !application_ || !initial_ || reserve_>4000000 || uncertainty_>4000000 || future_growth_>4000000 || now>UINT64_MAX-interval_-reserve_-uncertainty_-future_growth_ || (wall()? (in.observed>now || now-in.observed+uncertainty_>4000000):in.observed!=now) ||
            now<initial_ || (last_ && (now<=last_ || (!wall() && (now-last_<step-999 || now-last_>step+999)))) ||
            in.service_mask!=255)return fail("native_clock_or_service");
         last_=now;
-        const Time end=now+interval_+reserve_+uncertainty_;
+        const Time end=now+interval_+reserve_+uncertainty_+future_growth_;
         const bool empty=std::all_of(in.actual.begin(),in.actual.end(),[](const Packet& p){return !p;});
         if(empty) {
             if(started_ || normal_ || in.normal || in.protection_since || in.protection_selected_mask || now-initial_>=80000000)return fail("bootstrap_missing_actual");
@@ -345,7 +346,7 @@ private:
     }
     std::uint32_t application_;Time initial_,grid_origin_,requested_,last_=0,enable_=0,protection_since_=0,normal_observed_=0;bool started_=false,normal_=false;
     StopLeaseState stop_;bool holding_=false;Time stop_observed_=0;std::array<std::uint32_t,3> stop_causal_{};
-    ClockPolicy clock_;Time interval_=step,reserve_=0,uncertainty_=0;
+    ClockPolicy clock_;Time interval_=step,reserve_=0,uncertainty_=0,future_growth_=0;
     std::string error_;
     std::array<Packet,3> cached_;std::array<Packet,8> release_;Packet permission_packet_;
     std::optional<remote::RunLease> credit_;

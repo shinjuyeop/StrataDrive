@@ -10,6 +10,7 @@ from pathlib import Path
 import statistics
 import struct
 
+from clock_profile import Profile
 from audit_integrated import (
     HEADER,
     admitted,
@@ -138,19 +139,21 @@ def analyze(run, out):
     local = [r for r in traces if "host_protection_selected_ns" in r["original_actual"]]
     host = list(records(trial / "native-wire.bin", bind))
     board = {k: (t, b) for k, t, b in records(nx / "carla-wire.bin", bind)}
-    bounds = {struct.unpack_from(">QqqQ", b, HEADER.size)[1:3] for (kind, _), _, b in host if kind == 3}
-    ((low, high),) = bounds
+    clock=Profile(run)
+    wheel_originals={}
     wheels, sensor = {}, {}
     for key, t, b in host:
         if key[0] == 3:
             _, values, _ = sent_observations(b)
             at, value = values[3]
-            wheels[at + low] = value
+            projected=clock.source(at)
+            wheels[projected] = value
+            wheel_originals[projected]=at
             if key in board:
                 nx_t, original = board[key]
                 if original != b:
                     raise ValueError("sensor bytes")
-                sensor.setdefault(at + low, (t, nx_t))
+                sensor.setdefault(projected, (t, nx_t))
     events = json.loads((trial / "events.json").read_text())
     reserve = next(
         int(x["response"]["wall_preview_reserve_ns"]) for x in events if x["op"] == "wall_status"
@@ -227,7 +230,11 @@ def analyze(run, out):
             credit=packets[14:21],
             permission=packets[-1],
         )
-        now = max(observed, arrival + low)
+        n=clock.count(arrival)
+        lower,upper=clock.bounds(arrival,n)
+        low,high=lower-arrival,upper-arrival
+        future_upper=clock.bounds(arrival+PERIOD+reserve,n)[1]
+        now = max(observed, lower)
         # A zero-length probe isolates non-time prerequisites. Missing validity
         # at capture conservatively remains ineligible in the phase replay.
         try:
@@ -244,6 +251,13 @@ def analyze(run, out):
             # Once clamped, the original Host stage time is only an interval.
             stage_first = max(arrival, gate_nx - (high if gate_nx == observed else low))
             stage_last = min(int(applied_row["wall_applied_ns"]), gate_nx - low)
+            if clock.dynamic:
+                stage_first=stage_last=int(applied_row["wall_stage_admission_ns"])
+                generation=int(applied_row["clock_stage_generation"])
+                start,finish=clock.bounds(stage_first,generation)
+                if not (arrival<=stage_first<=int(applied_row["wall_applied_ns"]) and observed<=finish and
+                        gate_nx==max(start,observed) and 0<generation<=clock.count(stage_first)):
+                    raise ValueError("stage generation or causal receiver bound")
             if gate_nx < observed or stage_first > stage_last:
                 raise ValueError("stage clock disagrees with received proof or physical apply")
         rows.append(
@@ -257,12 +271,13 @@ def analyze(run, out):
                 arrival_host=arrival,
                 nx_lower=arrival + low,
                 nx_upper=arrival + high,
-                conservative_end_nx=arrival + high + PERIOD + reserve,
+                conservative_end_nx=future_upper,
                 limiting="|".join(k for k, v in limits.items() if v == limiting),
-                margin_ns=limiting - 1 - (arrival + high + PERIOD + reserve),
+                margin_ns=limiting - 1 - future_upper,
+                selected_margin_ns=(limiting-1-clock.bounds(stage_last+PERIOD+reserve, int(applied_row.get("clock_stage_generation",0)))[1]) if applied_row else None,
                 shape_valid=valid,
                 last_start_exclusive_host=min(
-                    limiting - high - PERIOD - reserve, observed + 4 * MS + 1 - high
+                    clock.first(limiting,n)-PERIOD-reserve, clock.first(observed+4*MS+1,n)
                 ),
                 frame=applied_row.get("frame"),
                 apply_host=applied_row.get("wall_applied_ns"),
@@ -289,7 +304,7 @@ def analyze(run, out):
                 dict(
                     proof=key[1],
                     **c,
-                    wheel_acquired_host=wheel - low,
+                    wheel_acquired_host=wheel_originals[wheel],
                     actual_sent_host=sensor[wheel][0],
                     actual_received_nx=sensor[wheel][1],
                     wheel_leaf_release_nx=leaf_inputs.get(wheel),
@@ -389,10 +404,10 @@ def analyze(run, out):
         peak_normal_pressure_pa=max(pressure, default=0),
         normal_actual_age_upper_max_ms=max(actual_ages, default=None),
         normal_stop_request_nx=stop_at,
-        last_normal_after_stop_lower_ms=(int(tail["wall_applied_ns"]) + low - stop_at) / MS
+        last_normal_after_stop_lower_ms=(clock.bounds(int(tail["wall_applied_ns"]))[0] - stop_at) / MS
         if tail and stop_at
         else None,
-        last_normal_after_stop_upper_ms=(int(tail["wall_applied_ns"]) + high - stop_at) / MS
+        last_normal_after_stop_upper_ms=(clock.bounds(int(tail["wall_applied_ns"]))[1] - stop_at) / MS
         if tail and stop_at
         else None,
     )
@@ -407,7 +422,7 @@ def analyze(run, out):
         frames=len(traces),
         normal=len(normal),
         host_brake=len(local),
-        clock_width_ns=high - low,
+        clock_width_ns=max((r["nx_upper"]-r["nx_lower"] for r in rows),default=None),
         full_bind_close_ratio=len(traces) * PERIOD / (max(t) - min(t)),
         first_gateway_events=faults[:2],
         drive_fault=drive_fault(nx),

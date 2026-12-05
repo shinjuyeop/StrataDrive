@@ -42,6 +42,17 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
     const bool route=std::getenv("STRATADRIVE_M12_ROUTE")!=nullptr;
     m7_native::SharedWriter<m7_native::PhysicalRoutePose> pose_writer;
     Header scope;
+    clock_bridge::Filter clock_filter;
+    std::unique_ptr<clock_bridge::History> clock;
+    clock_bridge::Exchange echo;
+    bool fixed_actual=false;
+    std::ofstream clock_evidence;
+    if(const auto profile=std::getenv("STRATADRIVE_BOUNDED_CLOCK"); profile && std::string(profile)=="1") {
+        clock=std::make_unique<clock_bridge::History>();
+        clock_evidence.exceptions(std::ios::failbit|std::ios::badbit);
+        clock_evidence.open(folder/"carla-clock.csv");
+        clock_evidence<<"a1,b2,b3,a4\n";
+    }
     uint64_t received = 0, sent = 0, next = 0, frames = 0, last_frame = 0, last_sensor = 0;
     std::optional<simulation::OwnerSensors> latest;
     std::ofstream audit(folder / "carla-sensors.csv");
@@ -104,7 +115,21 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 e.integer(b);
                 auto c = now();
                 e.integer(c);
+                echo={a,b,c,0};
                 stream.send_record(e);
+            } else if (h.kind == ClockObservation) {
+                clock_bridge::Exchange x;
+                d.integer(x.a); d.integer(x.b); d.integer(x.c); d.integer(x.d); d.finish();
+                demand(!fixed_actual && echo.a && x.a==echo.a && x.b==echo.b && x.c==echo.c,
+                       "clock update differs from original NX echo");
+                echo={};
+                demand(bool(clock),"clock profile mismatch");
+                clock_evidence<<x.a<<','<<x.b<<','<<x.c<<','<<x.d<<'\n';
+                auto update=clock_filter.observe(x);
+                demand(update==clock_bridge::Update::waiting || update==clock_bridge::Update::published,
+                       "NX inconsistent clock generation");
+                if(update==clock_bridge::Update::published)
+                    demand(clock->append(clock_filter.published),"NX clock publication");
             } else if (h.kind == Actual) {
                 wire.add(*raw);
                 uint64_t frame, lo, hi, at;
@@ -124,12 +149,30 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 d.finish();
                 auto lower = std::bit_cast<int64_t>(lo), upper = std::bit_cast<int64_t>(hi);
                 const auto t = now();
-                demand(lower <= upper && project(at, lower) <= t && t - project(at, lower) < 1000000000 &&
-                           s.source_ns > last_sensor && project(s.source_ns, lower) <= t && frame >= last_frame,
-                       "CARLA clock or sensor order");
-                last_sensor = s.source_ns;
-                const auto dep = s.drive.hv ? s.drive.hv->input_time_ns : 0;
-                project_sensors(s, lower);
+                const auto n=clock?clock->snapshot():0;
+                auto map=[&](Time stamp) {
+                    const auto value=clock?clock->source(stamp,n):project(stamp,lower);
+                    demand(!stamp || (value && value<=t),"uncertified or future sensor source");
+                    return value;
+                };
+                if(clock) {
+                    clock_bridge::Range r;
+                    demand(n && at==clock->entries[n-1].at && clock->bounds(s.source_ns,n,r) &&
+                           r.low==project(s.source_ns,lower) && r.high==project(s.source_ns,upper),
+                           "Host/NX clock snapshot mismatch");
+                    // Even for the slowest NX clock the Host lease cannot
+                    // still be valid past this conservative NX deadline.
+                    const auto expires=clock->source(at+clock_bridge::second-1,n);
+                    demand(expires && t<expires,"NX clock freshness");
+                } else {
+                    fixed_actual=true;
+                    demand(lower<=upper && project(at,lower)<=t && t-project(at,lower)<1000000000,
+                           "CARLA fixed clock age");
+                }
+                demand(s.source_ns>last_sensor && frame>=last_frame,"CARLA sensor order");
+                last_sensor=s.source_ns;
+                const auto dep=s.drive.hv ? s.drive.hv->input_time_ns : 0;
+                map_sensors(s,map);
                 if (fault_trial && !in_motion && s.torque && s.torque->torque_nm>10 &&
                     s.drive.wheel_speed && s.drive.wheel_speed->value>0.5) {
                     in_motion=true;
@@ -140,7 +183,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                     signals.mark(folder/"physical-protected");
                 if (frame != last_frame) {
                     if(route) {
-                        pose.source_ns=project(pose.source_ns,lower);
+                        pose.source_ns=map(pose.source_ns);
                         pose_writer.publish(roles.pose_channel(),pose);
                     }
                     ++frames;

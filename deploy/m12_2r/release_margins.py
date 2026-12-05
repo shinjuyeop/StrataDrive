@@ -50,7 +50,7 @@ def measure(run, staged):
         # The clamped NX gate can yield an interval for Host stage time. Require
         # arrival by its earliest end and validity through its latest end.
         for bucket in (groups["all"], groups[phase]):
-            bucket["physically_selected_stage_lower_bound"].append(span-(latest-at))
+            bucket["physically_selected_stage_lower_bound"].append(int(p["selected_margin_ns"]) if p.get("selected_margin_ns") else span-(latest-at))
         for d in delays:
             result = replay[str(d)]
             result["releases"] += 1

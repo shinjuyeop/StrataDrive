@@ -8,6 +8,7 @@ from pathlib import Path
 import struct
 import sys
 
+from clock_profile import Profile
 from audit_wall import audit, require
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/integration/carla"))
 from audit_m7_1q_native import frame, wire
@@ -226,6 +227,7 @@ def evaluate(run):
     journal = audit(trial)
     report = json.loads((trial / "result.json").read_text())
     binding = report["binding"]
+    clock = Profile(run)
     host = {}
     received_at = {}
     for key, t, raw in records(trial / "native-wire.bin", binding):
@@ -254,7 +256,8 @@ def evaluate(run):
     by_observed = {}
     normal_records = []
     coils = {}
-    bounds = set()
+    widths = []
+    identities = [{} for _ in range(4)]
     for (kind, seq), raw in host.items():
         if kind == 4:
             observed, flags, packets, offset = proof_bytes(raw)
@@ -268,26 +271,30 @@ def evaluate(run):
             if flags[1]:
                 normal_records.append((received_at[kind, seq], observed, flags, packets))
         else:
-            _, low, high, _ = struct.unpack_from(">QqqQ", raw, HEADER.size)
-            bounds.add((low, high))
+            _, low, high, at, host_source = struct.unpack_from(">QqqQQ", raw, HEADER.size)
+            require(clock.bounds(host_source) == (host_source+low,host_source+high),"Host mapping differs from exchange")
+            if clock.dynamic:
+                require(at in clock.bridge.starts and at<=received_at[kind, seq],"unknown mapping generation")
+            widths.append(high-low)
             frame_no, values, hv = sent_observations(raw)
             for role, sample in enumerate(values):
                 if sample:
                     source, value = sample
+                    mapped=clock.source(source)
+                    require(identities[role].setdefault(mapped,source)==source,"ambiguous projected source")
                     first = observations[role].setdefault(source, (value, received_at[kind, seq]))
                     require(first[0] == value, "held physical source changed value")
             source, value = values[3]
             if hv:
                 require(hv_sources.setdefault(hv[0], hv[1]) == hv[1], "held HV dependency changed")
             require(wire_wheels.setdefault(frame_no, (source, value)) == (source, value), "mutated held Host wheel")
-    require(len(bounds) == 1, "immutable projection")
-    low, high = bounds.pop()
-    with (trial / "native-clock.csv").open() as stream:
-        clocks = [tuple(map(int, row.values())) for row in csv.DictReader(stream)]
-    require(len(clocks) >= 8 and all(a <= d and b <= c and c-b <= d-a for a,b,c,d in clocks),
-            "invalid four-stamp clock evidence")
-    require(low == max(c-d for a,b,c,d in clocks[:8])-1_000_000 and
-            high == min(b-a for a,b,c,d in clocks[:8])+1_000_000, "clock bounds differ from ping capture")
+    require(bool(widths) and max(widths)<=4_000_000,"clock width")
+    mapped_coils = {}
+    for (epoch,nx_source),entry in coils.items():
+        at=entry[1]
+        host_source=clock.first(nx_source,clock.count(at))
+        if host_source:
+            require(mapped_coils.setdefault((epoch,host_source),entry)==entry,"ambiguous NX coil source")
     wheel_history = {}
     hardware = run / "nx"
     pids = {json.loads((hardware / (name + ".runtime.json")).read_text())["pid"] for name in ("central", "front", "rear")}
@@ -314,6 +321,13 @@ def evaluate(run):
     for item in trace_rows(trial / "trace.jsonl"):
         receipt = item["receipt"]
         stamp = int(receipt["wall_applied_ns"])
+        n=clock.count(stamp)
+        if clock.dynamic and "host_protection_selected_ns" not in receipt["original_actual"]:
+            n=int(receipt["clock_generation"])
+            require(0<n<=clock.count(stamp),"future clock generation at apply")
+        apply_low,apply_high=clock.bounds(stamp,n)
+        end_host=max(stamp+10_000_000,int(receipt["physics_acquisition_end_ns"]))
+        end_nx=clock.bounds(end_host,n)[1]
         if first_apply is None:
             first_apply = stamp
         out = receipt["original_actual"]["admitted_actual"]
@@ -335,9 +349,9 @@ def evaluate(run):
                     row["coil"] or int(receipt["wall_applied_ns"])) if x), "local brake EV ancestry")
             previous_wheel = current
             wheels = receipt["physics"]["wheels"]
-            wheel_history[current+low] = sum(w["solver_omega_rad_s"] for w in wheels[2:])/2
+            wheel_history[clock.source(current)] = sum(w["solver_omega_rad_s"] for w in wheels[2:])/2
             if int(receipt["frame"]) in wire_wheels:
-                require(wire_wheels[int(receipt["frame"])] == (current, wheel_history[current+low]) and
+                require(wire_wheels[int(receipt["frame"])] == (current, wheel_history[clock.source(current)]) and
                         hv_sources.get(current) == row["ev_dependency"], "local brake outbound Actual")
             last = receipt["frame"]
             local_frames += 1
@@ -351,10 +365,10 @@ def evaluate(run):
                 "physics proof differs from ARM64 bytes")
         if "nx_apply_earliest_ns" in receipt:
             require((int(receipt["nx_apply_earliest_ns"]), int(receipt["nx_apply_latest_ns"])) ==
-                    (stamp + low, stamp + high), "physics clock bounds")
+                    (apply_low,apply_high), "physics clock bounds")
         coil_source = int(receipt["coil_source_ns"])
         if coil_source:
-            coil = coils.get((int(binding["application"]), coil_source + high))
+            coil = mapped_coils.get((int(binding["application"]), coil_source))
             require(coil and coil[0] == int(receipt["coil_bits"]) and coil[1] <= stamp, "original NX coil selection")
         if provenance_path.is_file():
             row = provenance.pop(int(receipt["frame"]))
@@ -362,12 +376,13 @@ def evaluate(run):
             admitted_lower = int(out["oldest_actuator_ns"]) or stamp
             require((row["admitted_lower"], row["coil"], row["begin_wheel"]) ==
                     (admitted_lower, coil_source, previous_wheel), "solver sensor or coil source")
+            require(not clock.dynamic or not state["normal"] or original,"original normal EV source missing")
             if original:
                 actuators = [frame(nx_wire(p, int(i==2), 7, 9), i, True) for i,p in enumerate(state["actual"])]
-                values = [(a["source"]-low, a["value"]) for a in actuators]
-                values.append((actuators[2]["wheel_source"]-low, actuators[2]["wheel"]))
-                require(original == min(t for t,_ in values) == admitted_lower+high-low,
-                        "round-trip source recovery")
+                measured=[(a["source"],a["value"]) for a in actuators]+[(actuators[2]["wheel_source"],actuators[2]["wheel"])]
+                values=[(identities[role][t],value) for role,(t,value) in enumerate(measured)]
+                require(original==min(t for t,_ in values) and
+                        admitted_lower==clock.first(min(t for t,_ in measured),n),"round-trip source recovery")
                 for role, (t, value) in enumerate(values):
                     measured, sent = observations[role][t]
                     require(sent <= stamp and abs(measured-value) <= (.0001,1000,.1,.01)[role]*.50000001,
@@ -379,10 +394,9 @@ def evaluate(run):
                     hv_sources.get(current_wheel) == effective),
                     "EV settlement to outbound HV lineage")
             previous_wheel = current_wheel
-        require(observed <= stamp + high and stamp + high - observed <= 4_000_000, "proof worst-case age")
+        require(observed <= apply_high and apply_high - observed <= 4_000_000, "proof worst-case age")
         if not out["empty_init"]:
-            values = admitted(state, flags, max(stamp + low, observed), max(stamp + 10_000_000,
-                       int(receipt["physics_acquisition_end_ns"])) + high, int(binding["application"]), wheel_history)
+            values = admitted(state, flags, max(apply_low,observed),end_nx, int(binding["application"]), wheel_history)
             require(all(math.isclose(v, out[k], rel_tol=0, abs_tol=1e-10)
                         for v, k in zip(values, ("angle_rad", "pressure_pa", "torque_nm"))), "P05 actuator value")
             nonempty += 1
@@ -397,9 +411,9 @@ def evaluate(run):
                         require(bytes.fromhex(slot) == b"STP1"+struct.pack(">HH",len(q),len(a))+q+a,
                                 "stationary selection differs from owner packets")
                     require(last_causal is not None, "no prior normal authority")
-                    last_lease = stop_selection(state, actuals, max(stamp+low,observed), last_lease, last_causal,
+                    last_lease = stop_selection(state, actuals, max(apply_low,observed), last_lease, last_causal,
                                                 application=int(binding["application"]),
-                                                end=max(stamp+10_000_000,int(receipt["physics_acquisition_end_ns"]))+high,
+                                                end=end_nx,
                                                 decode=nx_wire)
                     stationary += 1
                 else:
@@ -415,12 +429,12 @@ def evaluate(run):
             normal_displacement += math.hypot(after[0]-before[0], after[1]-before[1])
             peak_speed = max(peak_speed, math.sqrt(sum(v*v for v in receipt["physics"]["com_velocity_world_m_s"])))
         wheels = receipt["physics"]["wheels"]
-        wheel_history[int(receipt["physics_acquisition_begin_ns"]) + low] = sum(w["solver_omega_rad_s"] for w in wheels[2:]) / 2
+        wheel_history[clock.source(int(receipt["physics_acquisition_begin_ns"]))] = sum(w["solver_omega_rad_s"] for w in wheels[2:]) / 2
         last = receipt["frame"]
         if int(last) in wire_wheels:
             require(wire_wheels[int(last)] == (int(receipt["physics_acquisition_begin_ns"]),
                     sum(w["solver_omega_rad_s"] for w in wheels[2:])/2), "Host wire wheel differs from CARLA")
-    require(all(source+low in wheel_history for source, _ in wire_wheels.values()), "unknown outbound wheel source")
+    require(all(clock.source(source) in wheel_history for source, _ in wire_wheels.values()), "unknown outbound wheel source")
     require(not provenance, "unmatched EV provenance")
     # Counterfactual scheduling diagnostic at the Host receive timestamp. It
     # never counts as a physical application, even when all original spans fit.
@@ -431,7 +445,7 @@ def evaluate(run):
         proof = dict(actual=packets[:3], commands=packets[3:6], release=packets[6:14],
                      credit=packets[14:21], permission=packets[21])
         try:
-            admitted(proof, flags, max(observed, arrival+low), arrival+high+10_000_000+reserve,
+            admitted(proof, flags, max(observed,clock.source(arrival)), clock.bounds(arrival+10_000_000+reserve,clock.count(arrival))[1],
                      int(binding["application"]), wheel_history)
         except ValueError:
             continue
@@ -439,12 +453,12 @@ def evaluate(run):
         break
     return dict(physics=journal, host_brake_frames=local_frames, ecu_pids=sorted(pids), last_frame=last, nx_proofs_applied=nonempty, nx_normal_intervals=normal, nx_stationary_intervals=stationary,
                 nx_received_sensor_records=sum(k[0] == 3 for k in nx), host_received_output_records=len(by_observed),
-                clock_width_ns=high-low, original_packet_comparison="PASS",
+                clock_width_ns=max(widths), original_packet_comparison="PASS",
                 verified_source_recoveries=matched_sources, preview_reserve_ns=reserve, received_normal_cohorts=len(normal_records), first_candidate_host_receive_ns=first_candidate, max_normal_abs_torque_nm=peak_torque,
                 max_normal_speed_mps=peak_speed, max_abs_normal_forward_speed_mps=peak_forward,
                 normal_planar_distance_m=normal_displacement, first_drive_fault=drive_fault(run / "nx"),
-                watch_slots_inside_physics=deadlines(run / "nx", first_apply+high,
-                    int(receipt["physics_acquisition_end_ns"])+low))
+                watch_slots_inside_physics=deadlines(run / "nx", clock.bounds(first_apply)[1],
+                    clock.source(int(receipt["physics_acquisition_end_ns"]))))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 #pragma once
 #include "native_admission.hpp"
+#include "bounded_clock.hpp"
 #include "wall_signal.hpp"
 #include <type_traits>
 #include <cstring>
@@ -90,6 +91,11 @@ struct PhysicalRoutePose {
 struct RouteWallBridge {
     RemoteWallBridge original{};
     SharedLatest<PhysicalRoutePose> pose;
+};
+struct ClockWallBridge {
+    RouteWallBridge route{};
+    clock_bridge::History history{};
+    std::uint64_t version=1;
 };
 inline bool bridge_identity(const WallBridge& b,std::uint64_t application,std::uint64_t initial,
     std::uint64_t actor,std::uint64_t model,std::uint64_t session,std::uint64_t generation,const std::string& run,std::uint64_t step=10000000) {

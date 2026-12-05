@@ -17,21 +17,22 @@ namespace {
 struct SourceHistory {
     struct Sample {
         Time stamp = 0;
+        Time mapped = 0;
         double value = 0;
     };
     using Cohort = std::array<Sample, 4>; // steering, brake, drive torque, rear wheel
     std::array<Cohort, 128> sent{};
     size_t cursor = 0;
-    void remember(const simulation::OwnerSensors &s) {
+    template<class Map> void remember(const simulation::OwnerSensors &s, Map map) {
         Cohort sample{};
         if (s.angle)
-            sample[0] = {s.angle->source_time_ns, s.angle->angle_rad};
+            sample[0] = {s.angle->source_time_ns, map(s.angle->source_time_ns), s.angle->angle_rad};
         if (s.pressure)
-            sample[1] = {s.pressure->source_time_ns, s.pressure->pressure_pa};
+            sample[1] = {s.pressure->source_time_ns, map(s.pressure->source_time_ns), s.pressure->pressure_pa};
         if (s.torque)
-            sample[2] = {s.torque->source_time_ns, s.torque->torque_nm};
+            sample[2] = {s.torque->source_time_ns, map(s.torque->source_time_ns), s.torque->torque_nm};
         if (s.drive.wheel_speed)
-            sample[3] = {s.drive.wheel_speed->identity.source_time_ns, s.drive.wheel_speed->value};
+            sample[3] = {s.drive.wheel_speed->identity.source_time_ns, map(s.drive.wheel_speed->identity.source_time_ns), s.drive.wheel_speed->value};
         sent[cursor++ % sent.size()] = sample;
     }
     template <class Frame> static std::optional<Frame> actual(const m7_native::SharedPacket &packet) {
@@ -41,7 +42,7 @@ struct SourceHistory {
         return value ? std::optional<Frame>(*value) : std::nullopt;
     }
     std::optional<Time> original(const m7_native::SharedProof &p, int64_t lower, int64_t upper,
-                                 Time admitted) const {
+                                 Time admitted, const clock_bridge::History* clock) const {
         const auto sf = actual<can::SteeringFrame>(p.actual[0]);
         const auto bf = actual<can::BrakeFrame>(p.actual[1]);
         const auto df = actual<can::DriveFrame>(p.actual[2]);
@@ -50,24 +51,23 @@ struct SourceHistory {
         const auto d = df ? can::decode_drive_frame(*df) : std::nullopt;
         if (!s || !s->angle_rad || !b || !b->pressure_pa || !d || !d->torque_nm || !d->wheel_speed)
             return {};
-        const Cohort nx{{{s->source_time_ns, *s->angle_rad},
-                         {b->source_time_ns, *b->pressure_pa},
-                         {d->source_time_ns, *d->torque_nm},
-                         {d->wheel_speed->source_time_ns, d->wheel_speed->value_rad_s}}};
+        const Cohort nx{{{s->source_time_ns, 0, *s->angle_rad},
+                         {b->source_time_ns, 0, *b->pressure_pa},
+                         {d->source_time_ns, 0, *d->torque_nm},
+                         {d->wheel_speed->source_time_ns, 0, d->wheel_speed->value_rad_s}}};
         constexpr std::array<double, 4> quantum{.0001, 1000., .1, .01};
         Time oldest = UINT64_MAX;
         for (unsigned i = 0; i < nx.size(); ++i) {
-            const auto source = project(nx[i].stamp, -lower);
-            if (!std::any_of(sent.begin(), sent.end(), [&](const Cohort &row) {
-                    return row[i].stamp == source && std::abs(row[i].value - nx[i].value) <= .50000001 * quantum[i];
-                }))
-                return {};
-            oldest = std::min(oldest, source);
+            const auto match=std::find_if(sent.begin(),sent.end(),[&](const Cohort& row) {
+                return row[i].stamp && row[i].mapped==nx[i].stamp &&
+                       std::abs(row[i].value-nx[i].value)<=.50000001*quantum[i];
+            });
+            if(match==sent.end()) return {};
+            oldest=std::min(oldest,(*match)[i].stamp);
         }
-        // Recover only this Host's own acquisition. Foreign command, lease,
-        // coil and other NX-origin timestamps continue to use both clock bounds.
-        if (project(project(oldest, lower), -upper) != admitted)
-            return {};
+        const auto nx_oldest=std::min({nx[0].stamp,nx[1].stamp,nx[2].stamp,nx[3].stamp});
+        if((clock ? clock->first_host(nx_oldest,clock->snapshot()) :
+                    project(project(oldest,lower),-upper))!=admitted) return {};
         return oldest;
     }
 };
@@ -81,6 +81,13 @@ struct Link {
     int64_t lower = INT64_MIN, upper = INT64_MAX;
     Time at = 0;
     unsigned samples = 0;
+    clock_bridge::Filter filter;
+    clock_bridge::History* clock=nullptr;
+    Time source(Time t) const {
+        const auto mapped=clock ? clock->source(t,clock->snapshot()) : project(t,lower);
+        demand(!t || mapped,"missing clock source generation");
+        return mapped;
+    }
     m7_native::SharedProof motion_state{};
     OutputsArray outputs;
     Time outputs_at = 0, received_observed = 0, motion_sequence = 0;
@@ -113,7 +120,7 @@ struct Link {
             auto b = stream.receive();
             if (!b)
                 break;
-            const auto t = now();
+            auto t = now();
             Decoder d{*b};
             Header h;
             header(d, h);
@@ -129,6 +136,20 @@ struct Link {
                 ping_pending = false;
                 const auto lo = int64_t(b3) - int64_t(t), hi = int64_t(b2) - int64_t(a);
                 clock_log << a << ',' << b2 << ',' << b3 << ',' << t << '\n';
+                if(clock) {
+                    auto x=begin(ClockObservation);
+                    x.integer(a); x.integer(b2); x.integer(b3); x.integer(t);
+                    stream.send_record(x);
+                    auto update=filter.observe({a,b2,b3,t});
+                    demand(update==clock_bridge::Update::waiting || update==clock_bridge::Update::published,
+                           "clock exchange violates live certificate");
+                    ++samples;
+                    if(update==clock_bridge::Update::published) {
+                        demand(clock->append(filter.published),"clock publication capacity or order");
+                        at=t;
+                    }
+                    continue;
+                }
                 if (startup) {
                     lower = std::max(lower, lo);
                     upper = std::min(upper, hi);
@@ -173,19 +194,26 @@ struct Link {
     }
     void calibrate() {
         const auto until = now() + 1500000000;
-        while (samples < 8 || motion_state.service != 255) {
+        while ((clock ? !at : samples < 8) || motion_state.service != 255) {
             demand(now() < until, "eight live ECU services and clock bridge required");
-            if (!ping_pending && samples < 8)
+            if (!ping_pending && (clock ? !at : samples < 8))
                 ping();
             poll(true);
             std::this_thread::sleep_for(std::chrono::microseconds(80));
         }
+        if(clock) return;
         demand(lower <= upper && upper - lower <= 2000000, "clock intersection");
         lower -= 1000000;
         upper += 1000000;
     }
     void actual(uint64_t frame, simulation::OwnerSensors s, const m7_native::PhysicalRoutePose *pose) {
-        history.remember(s);
+        history.remember(s,[&](Time t){return source(t);});
+        if(clock) {
+            clock_bridge::Range r;
+            demand(clock->bounds(s.source_ns,clock->snapshot(),r),"sensor clock expired");
+            lower=std::int64_t(r.low)-std::int64_t(s.source_ns);
+            upper=std::int64_t(r.high)-std::int64_t(s.source_ns);
+        }
         auto e = begin(Actual);
         auto lo = std::bit_cast<uint64_t>(lower), hi = std::bit_cast<uint64_t>(upper);
         e.integer(frame);
@@ -265,14 +293,18 @@ int main(int argc, char **argv) try {
     bool discard_actual=false;
     using namespace m7_native;
     const bool route=std::getenv("STRATADRIVE_M12_ROUTE")!=nullptr;
-    const auto size = route?sizeof(RouteWallBridge):sizeof(RemoteWallBridge);
+    const auto profile=std::getenv("STRATADRIVE_BOUNDED_CLOCK");
+    const bool bounded=profile && std::string(profile)=="1";
+    const auto size = bounded?sizeof(ClockWallBridge):route?sizeof(RouteWallBridge):sizeof(RemoteWallBridge);
     fd = open(argv[1], O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
     demand(fd >= 0 && !ftruncate(fd, size), "create remote CARLA bridge");
     void *map = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
     demand(map != MAP_FAILED, "map CARLA bridge");
-    auto *route_bridge=route?new (map) RouteWallBridge{}:nullptr;
-    auto &remote = route_bridge?route_bridge->original:*new (map) RemoteWallBridge{};
+    auto* clock_bridge=bounded?new(map) ClockWallBridge{}:nullptr;
+    if(clock_bridge) link.clock=&clock_bridge->history;
+    auto *route_bridge=route?(bounded?&clock_bridge->route:new(map) RouteWallBridge{}):nullptr;
+    auto &remote = bounded?clock_bridge->route.original:route_bridge?route_bridge->original:*new(map) RemoteWallBridge{};
     SharedReader<PhysicalRoutePose> pose_reader;
     PhysicalRoutePose physical_pose;
     auto &ext = remote.local;
@@ -286,9 +318,11 @@ int main(int argc, char **argv) try {
     WallJournal journal(wal_file?std::string(wal_file):prefix+"-ev.sqlite", b);
     if(wal_file)demand(!symlink(wal_file,(prefix+"-ev.sqlite").c_str()),"link to durable trial WAL");
     link.calibrate();
+    if(!bounded) {
     remote.lower = link.lower;
     remote.upper = link.upper;
     remote.calibrated_at = link.at;
+    }
     const auto initial = now() + 5000000;
     b.signal = {wall_signal_magic, initial, h.application, 0};
     m7_external::ActuatorElectrical plant(initial, h.application, m7_external::PlantExecution::CarlaObservedWork,
@@ -391,11 +425,13 @@ int main(int argc, char **argv) try {
             // most once per physical period, independently of the expiry check.
             if (connected && !link.ping_pending && t - link.at > 500000000 && t - link.ping_at >= 10000000)
                 try { link.ping(); } catch (const std::exception& e) { disconnect(e); }
-            __atomic_store_n(&remote.calibrated_at, link.at, __ATOMIC_RELEASE);
+            if(!bounded) __atomic_store_n(&remote.calibrated_at, link.at, __ATOMIC_RELEASE);
             auto proof = link.motion_state;
             const bool live = proof.release_mask == 255 && proof.credit_mask == 255 && proof.service == 255;
+            clock_bridge::Range current_clock;
             bool protect = (authorized_once && !live) || trip || wall_fault(&b.signal) ||
-                           __atomic_load_n(&b.server_trip, __ATOMIC_ACQUIRE) || !remote.valid(t);
+                           __atomic_load_n(&b.server_trip, __ATOMIC_ACQUIRE) ||
+                           !(bounded?link.clock->bounds(t,link.clock->snapshot(),current_clock):remote.valid(t));
             if (protect) {
                 if (!protection_time) protection_time = t;
                 if (!detected_at) detected_at=t;
@@ -404,8 +440,18 @@ int main(int argc, char **argv) try {
             authorized_once |= live;
             const auto released = live && !protect ? h.application : 0;
             auto outputs = link.outputs;
-            project_outputs(outputs, -remote.upper);
-            project_outputs(previous_outputs, -remote.upper);
+            auto inverse=[&](Time stamp) {
+                return bounded ? link.clock->first_host(stamp,link.clock->snapshot()) : project(stamp,-remote.upper);
+            };
+            map_outputs(outputs,inverse);
+            map_outputs(previous_outputs,inverse);
+            if(bounded) {
+                for(auto* cohort:{&outputs,&previous_outputs})
+                    for(auto& item:*cohort)
+                        if(item && (!item->source_ns || (item->steering && !item->steering->issued_time_ns) ||
+                           (item->brake && !item->brake->issued_time_ns) || (item->drive && !item->drive->issued_time_ns)))
+                            item.reset();
+            }
             const auto grid = initial + (t - initial) / 1000000 * 1000000;
             while (plant.last_success() < grid) {
                 const auto end = plant.last_success() + 1000000;
@@ -427,7 +473,8 @@ int main(int argc, char **argv) try {
                     demand(pose_reader.read(route_bridge->pose,physical_pose) && physical_pose.frame==r.frame &&
                            physical_pose.source_ns==r.acquired_begin,"CARLA rear axle frame/source mismatch");
                 auto c = work(r);
-                const auto original = link.history.original(applied.proof, link.lower, link.upper, r.oldest);
+                const auto original = link.history.original(applied.proof, link.lower, link.upper, r.oldest, link.clock);
+                demand(!bounded || !applied.proof.normal || original.has_value(),"normal EV source lost clock identity");
                 if (original)
                     c.oldest = *original;
                 // The interval-begin solver omega is held from the preceding

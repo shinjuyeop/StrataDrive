@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from audit_integrated import records
+from clock_profile import Profile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tests/integration/carla"))
 from m8_route_contract import wall_route
@@ -48,9 +49,7 @@ def audit(run,profile,target):
                     else:current=0
                     longest=max(longest,current)
             elif actual["normal_stop"]:peak_stop=max(peak_stop,abs(speed))
-    with (run/"nx/carla-sensors.csv").open() as f:
-        bits=int(next(csv.DictReader(f))["lower_bits"])
-    lower=bits-(1<<64) if bits>=1<<63 else bits
+    clock=Profile(run)
     observed=set()
     check["wire_pose"]=True
     for (kind,_),_,raw in records(run/"nx/carla-wire.bin",report["binding"]):
@@ -64,7 +63,7 @@ def audit(run,profile,target):
     control=[(int(r["value"]),int(r["deadline"])) for r in events if r["event"]=="carla-route-source"]
     check["nx_controller_sources"]=bool(control) and len(control)==sum(r["event"]=="carla-speed-request" for r in events) and all(
         a[0]<b[0] and a[1]<b[1] for a,b in zip(control,control[1:])) and all(
-        frame in observed and source==poses[frame][0]+lower for frame,source in control)
+        frame in observed and source==clock.source(poses[frame][0]) for frame,source in control)
     def rank(key,scale):
         values=sorted(abs(q[key])*scale for q in projection)
         return values[math.ceil(len(values)*.95)-1] if values else None
