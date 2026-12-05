@@ -55,14 +55,18 @@ SpeedPIOutput SpeedPI::step(std::uint64_t now_ns, double target_mps,
     const double rate = state_.target_mps ? (target_mps - *state_.target_mps) / dt : 0.0;
     const double reference = std::max(0.0, target_mps + kBrakingPreviewS * std::min(0.0, rate));
     const double error = reference - sample->speed_mps;
-    const double raw = rate + kKp * error + state_.integral;
+    // The wall Plant converts acceleration demand to wheel torque. Its measured
+    // acceleration response leaves accumulated integral at the target crossing.
+    const double kp = profile_ == Profile::CarlaWall ? 1.4 : kKp;
+    const double ki = profile_ == Profile::CarlaWall ? 0.08 : kKi;
+    const double raw = rate + kp * error + state_.integral;
     const double bounded = std::max(kLowMps2, std::min(kHighMps2, raw));
     const double output = std::max(state_.previous_mps2 - kSlewMps3 * dt,
                                    std::min(state_.previous_mps2 + kSlewMps3 * dt, bounded));
     // Calculate output using the old integral. Both amplitude and slew limits
     // participate in conditional integration, in the same order as the model.
     if ((raw - output) * error <= 0 && !(propulsion_saturated && error > 0) &&
-        !(braking_saturated && error < 0)) state_.integral += kKi * error * dt;
+        !(braking_saturated && error < 0)) state_.integral += ki * error * dt;
     state_.target_mps = target_mps;
     state_.last_ns = now_ns;
     state_.previous_mps2 = output;

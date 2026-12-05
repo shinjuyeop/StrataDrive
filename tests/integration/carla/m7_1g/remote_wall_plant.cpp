@@ -83,7 +83,7 @@ struct Link {
     unsigned samples = 0;
     m7_native::SharedProof motion_state{};
     OutputsArray outputs;
-    Time outputs_at = 0, received_observed = 0;
+    Time outputs_at = 0, received_observed = 0, motion_sequence = 0;
     bool discard_outputs = false;
     SourceHistory history;
     std::ofstream clock_log;
@@ -166,6 +166,7 @@ struct Link {
                     motion_state = p;
                     outputs = o;
                     outputs_at = t;
+                    motion_sequence = h.sequence;
                 }
             }
         }
@@ -345,6 +346,20 @@ int main(int argc, char **argv) try {
         ev_stream=std::make_unique<runtime::AsyncEvidence<std::array<Time,6>>>(write_ev);
         brake_stream=std::make_unique<runtime::AsyncEvidence<WallBrakeSample>>(write_brake);
     }
+    // Correlate a delivered output with its first shared-slot publication.
+    // Multiple outputs in the same poll may be superseded before publication.
+    using Publication = std::array<Time, 5>;
+    std::ofstream publication_log;
+    std::unique_ptr<runtime::AsyncEvidence<Publication>> publications;
+    if(streaming) {
+        publication_log.exceptions(std::ios::failbit | std::ios::badbit);
+        publication_log.open(prefix + "-publication.csv");
+        publication_log << "sequence,observed_nx,received_host,publish_begin_host,publish_end_host\n";
+        publications = std::make_unique<runtime::AsyncEvidence<Publication>>([&](const Publication& row) {
+            publication_log << row[0] << ',' << row[1] << ',' << row[2] << ',' << row[3] << ',' << row[4] << '\n';
+        });
+    }
+    Time last_published_sequence=0;
     Time last_brake_source=0;
     std::string error;
     try {
@@ -465,7 +480,14 @@ int main(int argc, char **argv) try {
             }
             journal.observe(acquired ? &r : nullptr, acquired ? &applied : nullptr, proof);
             __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
+            const bool record_publication=publications && last_published_sequence!=link.motion_sequence;
+            const Time publish_begin=record_publication?now():0;
             publisher.publish(b.proof, proof);
+            if(record_publication) {
+                demand(publications->append({link.motion_sequence,proof.observed,link.outputs_at,publish_begin,now()}),
+                       "proof publication writer full");
+                last_published_sequence=link.motion_sequence;
+            }
             if(connected && frames.load()==expected_frames && !pending_final_actual() &&
                journal.durable_frame()==link.last_frame)break;
             // Publish an arriving proof immediately even between actuator releases.
@@ -528,6 +550,10 @@ int main(int argc, char **argv) try {
         fault<<"fault,frame,injected_ns,detected_ns\n"<<injection<<','<<injected_frame<<','<<injected_at<<','<<detected_at<<'\n';
         fault.close();
         demand(bool(fault),"loss injection evidence");
+    }
+    if(publications) {
+        demand(publications->finish(),"proof publication stream drain");
+        publication_log.close();
     }
     if(brake_stream)demand(brake_stream->finish(),"local brake stream drain");
     if(ev_stream)demand(ev_stream->finish(),"EV source stream drain");

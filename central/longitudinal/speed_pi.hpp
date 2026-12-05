@@ -48,6 +48,10 @@ public:
     static constexpr double kMaxTargetMps = 40.0 / 3.6;
     static constexpr double kBrakingPreviewS = 0.12;
 
+    enum class Profile { Reference, CarlaWall };
+    SpeedPI() = default;
+    explicit SpeedPI(Profile profile) noexcept : profile_(profile) {}
+
     bool initialize(std::uint32_t epoch) noexcept;
     SpeedPIOutput step(std::uint64_t now_ns, double target_mps,
                        const std::optional<SpeedSample>& sample, bool permission,
@@ -57,6 +61,7 @@ public:
 private:
     SpeedPIReason validate(std::uint64_t now_ns, double target_mps,
                            const std::optional<SpeedSample>& sample, bool permission) const noexcept;
+    Profile profile_{Profile::Reference};
     SpeedPIState state_;
 };
 

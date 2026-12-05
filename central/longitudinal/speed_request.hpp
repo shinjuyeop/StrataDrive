@@ -22,7 +22,8 @@ struct SpeedRequestSuccessObservation {
 // never last_accepted or plant truth. This class grants no driving authority.
 class SpeedRequest {
 public:
-    explicit SpeedRequest(double wheel_radius_m = kWheelRadiusM, bool propulsion_antiwindup = false);
+    explicit SpeedRequest(double wheel_radius_m = kWheelRadiusM, bool propulsion_antiwindup = false,
+                          SpeedPI::Profile profile = SpeedPI::Profile::Reference);
     bool start_session(std::uint32_t epoch, std::uint64_t enable_ns) noexcept;
     std::optional<VehicleRequest> step(std::uint64_t now_ns, double target_mps,
         const std::optional<can::DriveMessage>& current, bool permission,

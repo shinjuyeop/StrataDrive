@@ -127,6 +127,7 @@ struct State {
   uint64 RemoteGridPhase = 0;
   stratadrive::m7_native::SharedReader<stratadrive::m7_native::WallBrakeSample> BrakeReader;
   bool RemotePhaseKnown = false;
+  uint64 FirstDuePump=0, FirstDueObserved=0, SelectedPump=0, AdmissionWall=0, StagedWall=0;
   uint64 NextDue = 0, WallFrames = 0, WallLimit = 0, GapUntil = 0, WallNormal=0, WallProtected=0;
   uint64 RpcBegin=0,MaxRpc=0,LastPump=0,MaxPumpGap=0;
   double WheelBegin = 0;
@@ -693,6 +694,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       S.CloseSignal();return Encode(Response(false,TEXT("wall_signal_identity")));
     }
     S.WallLimit=Limit;S.NextDue=Initial+StepNs();S.RemotePhaseKnown=false;
+    S.FirstDuePump=S.FirstDueObserved=S.SelectedPump=S.AdmissionWall=S.StagedWall=0;
     S.MaxRpc=S.LastPump=S.MaxPumpGap=0;
     S.NativeGate.reset(new stratadrive::m7_native::Admission(S.Application,Remote?S.RemoteBridge->earliest(Initial):Initial,Remote?stratadrive::m7_native::ClockPolicy::RemoteMonotonic:stratadrive::m7_native::ClockPolicy::HostMonotonic,StepNs(),Remote?S.RemoteBridge->width():0));
     auto R=Response(true,TEXT("same_host_monotonic_new_init"));R->SetStringField(TEXT("wall_now_ns"),Dec(WallNow()));return Encode(R);
@@ -1024,6 +1026,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     const uint64 Begin = Now(Episode);
     const uint64 WallAt=S.Wall?WallNow():Begin;
     if(S.RemoteBridge && !S.RemoteBridge->valid(WallAt))return Encode(Response(false,TEXT("remote_clock_expired")));
+    if(S.RemoteBridge && S.Pumping)S.AdmissionWall=WallAt;
     const uint64 AdmissionNow=S.RemoteBridge?S.NativeGate->received_clock(S.RemoteBridge->earliest(WallAt),S.RemoteBridge->earliest(WallAt)+S.RemoteBridge->width(),Native.observed):WallAt;
     if(S.Wall && (!S.Signal || (stratadrive::m7_native::wall_fault(S.Signal) && !Native.protection_since)))
       return Encode(Response(false,TEXT("wall_normal_closed")));
@@ -1067,6 +1070,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     Applied->SetStringField(TEXT("command_checked_through_ns"),Dec(S.SampledActual ? AdmissionNow : AdmissionNow+StepNs()));
     S.Pending->SetObjectField(TEXT("admitted_actual"), Applied);
     S.Staged = true;
+    if(!Input && S.RemoteBridge && S.Pumping)return {}; // Internal caller observes S.Staged.
     auto R = Response(true, TEXT("staged_native_not_applied"));
     R->SetStringField(TEXT("ticket"), Dec(S.Ticket)); return Encode(R);
   }
@@ -1192,6 +1196,10 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
   }S.LastPump=Now;}
   if(!S.Bridge || S.Latched || !S.Locked || S.InFlight || S.Staged || S.Queued)return PumpWaiting(PumpReason::Unavailable);
   SharedProof Shared;if(!S.ProofReader.read(S.Bridge->proof,Shared))return PumpWaiting(PumpReason::ProofUnreadable);
+  if(S.RemoteBridge && !S.FirstDuePump && S.LastPump>=S.NextDue) {
+    S.FirstDuePump=S.LastPump;
+    S.FirstDueObserved=Shared.observed;
+  }
   if(S.AwaitSettlement) {
     if(Shared.energy_end!=static_cast<uint64>(std::llround(Episode.GetElapsedGameTime()*1e9)))return PumpWaiting(PumpReason::Settlement);
     if(!FMath::IsFinite(Shared.total_mechanical) || !FMath::IsFinite(Shared.balance) ||
@@ -1261,6 +1269,7 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
   S.Pumping=false;
   if(S.ProfilePath)S.ActivePath.mark(PathPhase::Staged);
   if(!S.Staged)return PumpWaiting(PumpReason::Staging);
+  if(S.RemoteBridge){S.SelectedPump=S.LastPump;S.StagedWall=WallNow();}
   S.AppliedProof=Shared;S.Queued=true;S.WallWait.Empty();
   if(S.ProfilePath)S.ActivePath.wait.reason(PumpReason::Ready);
   return true;
@@ -1280,7 +1289,7 @@ bool PumpWall(UCarlaEpisode& Episode) {
       []{IncrementalPurgeGarbage(true,float(PurgeProfile::BudgetNs)/1e9f);},
       []{GEngine->DelayGarbageCollection();},[]{return owner_stamp();});
   }
-  const bool Ready=PumpWallReady(Episode);
+  bool Ready=PumpWallReady(Episode);
   if(Profile){End=owner_stamp();S.ActivePath.wait.active.add(Begin,End);}
   // io_context.run_for returns immediately when its queue is empty. Without
   // an explicit idle wait the synchronous outer loop spins an entire CPU.
@@ -1294,6 +1303,10 @@ bool PumpWall(UCarlaEpisode& Episode) {
     OwnerStamp SleepBegin{};
     if(Profile){SleepBegin=owner_stamp();S.ActivePath.wait.requested_sleep_ns+=Delay;}
     nanosleep(&Request,nullptr);
+    // If this idle wait reached the release, sample the shared slot before
+    // returning to the outer RPC pump. Recheck settlement and all authority.
+    if(S.RemoteBridge && S.NextDue>Now && WallNow()>=S.NextDue)
+      Ready=PumpWallReady(Episode);
     if(Profile){End=owner_stamp();S.ActivePath.wait.idle.add(SleepBegin,End);}
   }
   if(Profile)S.PumpExit=End;
@@ -1383,6 +1396,17 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     if(S.RemoteBridge && !S.HostProtection) {
       R->SetStringField(TEXT("nx_apply_earliest_ns"),Dec(S.RemoteBridge->earliest(S.AppliedWall)));
       R->SetStringField(TEXT("nx_apply_latest_ns"),Dec(S.RemoteBridge->earliest(S.AppliedWall)+S.RemoteBridge->width()));
+    }
+    if(S.RemoteBridge) {
+      R->SetStringField(TEXT("wall_release_ns"),Dec(S.NextDue));
+      R->SetStringField(TEXT("wall_first_due_pump_ns"),Dec(S.FirstDuePump));
+      R->SetStringField(TEXT("wall_first_due_observed_nx"),Dec(S.FirstDueObserved));
+      if(!S.HostProtection) {
+        R->SetStringField(TEXT("wall_selected_pump_ns"),Dec(S.SelectedPump));
+        R->SetStringField(TEXT("wall_stage_admission_ns"),Dec(S.AdmissionWall));
+        R->SetStringField(TEXT("wall_staged_ns"),Dec(S.StagedWall));
+      }
+      S.FirstDuePump=S.FirstDueObserved=0;
     }
     R->SetStringField(TEXT("wall_applied_ns"),Dec(S.AppliedWall));
     R->SetStringField(TEXT("wall_ingress_count"),Dec(S.IngressCount));

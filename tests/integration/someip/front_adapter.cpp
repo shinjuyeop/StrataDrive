@@ -107,7 +107,8 @@ struct Owners final:session::CoordinatorPort {
         m12::Packet packet;
     };
     m7_functional::DeliveredCapture<DeliveredActual> captured;
-    central::SpeedRequest speed{.355};
+    central::SpeedRequest speed{.355, false, std::getenv("STRATADRIVE_CARLA_PLANT")
+        ? central::SpeedPI::Profile::CarlaWall : central::SpeedPI::Profile::Reference};
     std::unique_ptr<central::PurePursuit> pursuit;
     double target_mps=.5;
     uint64_t speed_slot=0, in_speed_band_since=0;

@@ -5,7 +5,8 @@
 #include <stdexcept>
 
 namespace stratadrive::central {
-SpeedRequest::SpeedRequest(double radius,bool antiwindup):wheel_radius_m_(radius),propulsion_antiwindup_(antiwindup) {
+SpeedRequest::SpeedRequest(double radius, bool antiwindup, SpeedPI::Profile profile)
+    : wheel_radius_m_(radius), propulsion_antiwindup_(antiwindup), pi_(profile) {
     if(!std::isfinite(radius) || radius<=0 || radius>1) throw std::invalid_argument("wheel radius");
 }
 bool SpeedRequest::start_session(std::uint32_t epoch, std::uint64_t enable) noexcept {
