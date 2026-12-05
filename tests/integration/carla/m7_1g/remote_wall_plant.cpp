@@ -76,6 +76,7 @@ struct Link {
     Stream stream;
     Header scope;
     uint64_t sent = 0, received = 0, ping_at = 0, last_frame = 0;
+    bool ping_pending = false;
     Time end_count = 0, end_sent = 0, end_ack = 0, last_actual_frame = 0;
     int64_t lower = INT64_MIN, upper = INT64_MAX;
     Time at = 0;
@@ -103,6 +104,7 @@ struct Link {
     void ping() {
         auto e = begin(Ping);
         ping_at = now();
+        ping_pending = true;
         e.integer(ping_at);
         stream.send_record(e);
     }
@@ -122,7 +124,9 @@ struct Link {
                 d.integer(b2);
                 d.integer(b3);
                 d.finish();
-                demand(a && a == ping_at && a <= t && b2 <= b3 && b3 - b2 <= t - a, "NX clock echo");
+                demand(ping_pending && a && a == ping_at && a <= t && b2 <= b3 && b3 - b2 <= t - a,
+                       "NX clock echo");
+                ping_pending = false;
                 const auto lo = int64_t(b3) - int64_t(t), hi = int64_t(b2) - int64_t(a);
                 clock_log << a << ',' << b2 << ',' << b3 << ',' << t << '\n';
                 if (startup) {
@@ -131,14 +135,11 @@ struct Link {
                     ++samples;
                 } else {
                     demand(lo <= upper && lower <= hi, "inconsistent NX clock exchange");
-                    if (lo < lower || hi > upper) {
+                    if (lo < lower || hi > upper)
                         // A slow exchange cannot renew the fixed bound.
-                        ping_at = 0;
                         continue;
-                    }
                 }
                 at = t;
-                ping_at = 0;
             } else if (h.kind == EndAck) {
                 Time frame, durable, count;
                 d.integer(frame);
@@ -173,7 +174,7 @@ struct Link {
         const auto until = now() + 1500000000;
         while (samples < 8 || motion_state.service != 255) {
             demand(now() < until, "eight live ECU services and clock bridge required");
-            if (!ping_at && samples < 8)
+            if (!ping_pending && samples < 8)
                 ping();
             poll(true);
             std::this_thread::sleep_for(std::chrono::microseconds(80));
@@ -371,7 +372,9 @@ int main(int argc, char **argv) try {
             const bool pending = reader.read(b.receipt, r) && r.frame != link.last_frame;
             auto t = now();
             demand(t - initial < horizon, "remote Plant trial horizon");
-            if (connected && !link.ping_at && t - link.at > 500000000)
+            // A rejected exchange leaves the calibration age untouched. Retry at
+            // most once per physical period, independently of the expiry check.
+            if (connected && !link.ping_pending && t - link.at > 500000000 && t - link.ping_at >= 10000000)
                 try { link.ping(); } catch (const std::exception& e) { disconnect(e); }
             __atomic_store_n(&remote.calibrated_at, link.at, __ATOMIC_RELEASE);
             auto proof = link.motion_state;
