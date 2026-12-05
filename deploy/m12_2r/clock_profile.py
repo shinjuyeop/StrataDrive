@@ -74,8 +74,12 @@ class Profile:
             g=gs[0]
             lo=max(1,g.at-SECOND+1)
             hi=g.at
+            if g.at+g.high-nx>=SECOND:
+                return 0
         def upper(t):
             return max(g.upper_floor, t+g.high+spread(t-g.at)) if t>=g.at else t+g.high+spread(g.at-t)
+        if not left and upper(lo)>nx:
+            return 0
         if upper(hi)<nx:
             return gs[left].at if left<n else 0
         while lo<hi:

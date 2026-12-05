@@ -256,6 +256,7 @@ def evaluate(run):
     by_observed = {}
     normal_records = []
     coils = {}
+    adapter_inputs = {}
     widths = []
     identities = [{} for _ in range(4)]
     for (kind, seq), raw in host.items():
@@ -277,6 +278,8 @@ def evaluate(run):
                 require(at in clock.bridge.starts and at<=received_at[kind, seq],"unknown mapping generation")
             widths.append(high-low)
             frame_no, values, hv = sent_observations(raw)
+            if (kind,seq) in nx:
+                adapter_inputs[frame_no,host_source]=(hv[1] if hv else 0,low,high)
             for role, sample in enumerate(values):
                 if sample:
                     source, value = sample
@@ -288,6 +291,18 @@ def evaluate(run):
             if hv:
                 require(hv_sources.setdefault(hv[0], hv[1]) == hv[1], "held HV dependency changed")
             require(wire_wheels.setdefault(frame_no, (source, value)) == (source, value), "mutated held Host wheel")
+    seen_frames=set()
+    with (run/"nx/carla-sensors.csv").open() as evidence:
+        for row in csv.DictReader(evidence):
+            frame_no,host_source,source,dep,mapped,when=(int(row[key]) for key in
+                ("frame","host_source","nx_source","host_dependency","nx_dependency","received_ns"))
+            lo,hi=(int(row[key]) for key in ("lower_bits","upper_bits"))
+            signed=lambda value: value-(1<<64) if value>=1<<63 else value
+            require(frame_no not in seen_frames and adapter_inputs.get((frame_no,host_source))==
+                    (dep,signed(lo),signed(hi)) and source==clock.source(host_source)<=when and
+                    mapped==(clock.source(dep) if dep else 0),"NX sensor or held HV dependency projection")
+            seen_frames.add(frame_no)
+    require(seen_frames=={key[0] for key in adapter_inputs},"missing NX acquisition evidence")
     require(bool(widths) and max(widths)<=4_000_000,"clock width")
     mapped_coils = {}
     for (epoch,nx_source),entry in coils.items():

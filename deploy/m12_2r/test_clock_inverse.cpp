@@ -1,8 +1,46 @@
 #include "../../tools/carla/m7_nodrive/bounded_clock.hpp"
+#include <atomic>
 #include <cassert>
 #include <iostream>
 #include <memory>
+#include <thread>
 using namespace stratadrive::clock_bridge;
+// Pin a publication while another thread appends. Re-reading the pinned
+// generation must yield exactly the original bounds and original source.
+static void concurrent_publications() {
+    auto history=std::make_unique<History>();
+    std::atomic<bool> started{false};
+    constexpr unsigned samples=10000;
+    std::thread reader([&] {
+        started=true;
+        unsigned seen=0;
+        while(seen<samples) {
+            auto n=history->snapshot();
+            if(!n) continue;
+            const auto t=1000000ULL*n;
+            Range bounds;
+            assert(history->bounds(t,n,bounds) && bounds.low==t+n && bounds.high==t+n+10);
+            assert(history->source(t,n)==t+n);
+            if(seen) assert(history->source(seen*1000000ULL,seen)==seen*1000000ULL+seen);
+            seen=n;
+        }
+    });
+    while(!started) std::this_thread::yield();
+    for(unsigned i=1;i<=samples;++i)
+        assert(history->append({1000000ULL*i,i,i+10,0}));
+    reader.join();
+}
+
+static void deadline_capacity() {
+    auto h=std::make_unique<History>();
+    assert(h->append({1000000,0,0,0}));
+    DeadlineLedger ledger;
+    for(Time i=0;i<256;++i) assert(ledger.resolve(2000000+i,1000000,*h,1).host);
+    assert(!ledger.resolve(2000256,1000000,*h,1).host);
+    assert(!ledger.resolve(2000000,3000000,*h,1).host);
+    assert(ledger.resolve(4000000,3000000,*h,1).host);
+}
+
 int main() {
     auto h=std::make_unique<History>();
     Filter f;
@@ -33,5 +71,7 @@ int main() {
             }
         }
     }
-    std::cout<<"native inverse, conservative expiry and large epoch passed\n";
+    concurrent_publications();
+    deadline_capacity();
+    std::cout<<"native inverse, immutable deadlines, large epoch and coherent publication passed\n";
 }

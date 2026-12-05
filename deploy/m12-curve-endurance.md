@@ -1,5 +1,7 @@
 # M12-2R 곡선 제어와 장시간 정상 운용
 
+후속 clock bridge 검증에서 최종 빌드 8초 주행·정차·EndAck는 3/3, 전 프로세스 정상 종료는 2/3이었다. 실제 30초·곡선·지속 운용의 최종 인수는 열려 있다. [Clock bridge 안정화와 최종 판정](m12-clock-stabilization.md)
+
 비교 기준은 GitHub main `6175f3e60a2ae66675eab6ee205f77be91a70fa0`와 실제 운전 소스 `ee5cc8fb3bce9225529601984bc04055702b374c`이다. 이번 시험은 Host CARLA 물리 및 actuator/EV 모델과 Orin NX의 실제 ECU 프로세스를 사용했다. 이전 직선 8초 3회 및 30초 3회의 판정은 그 빌드에만 해당한다.
 
 ## 속도 제어
