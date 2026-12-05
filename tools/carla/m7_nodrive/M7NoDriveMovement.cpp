@@ -97,6 +97,16 @@ bool UM7NoDriveMovement::InputsAreZero() const
   return true;
 }
 
+bool UM7NoDriveMovement::RearSolverSpeed(double& Mean) const
+{
+  if (!HasNoDrive() || PVehicle->mWheelsSimData.getNbWheels() != 4) return false;
+  const auto* Dynamics = PVehicle->mWheelsDynData.getWheel4DynData();
+  const double Left = Dynamics[0].mWheelSpeeds[2];
+  const double Right = Dynamics[0].mWheelSpeeds[3];
+  Mean = (Left + Right) / 2;
+  return FMath::IsFinite(Mean);
+}
+
 void UM7NoDriveMovement::ClearInputs()
 {
   if (!HasNoDrive()) return;

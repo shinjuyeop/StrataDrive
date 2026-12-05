@@ -82,6 +82,13 @@ TSharedPtr<FJsonObject> UM7NoDriveMovement::FinishSolverWorkObject(bool& Valid, 
     const auto* V = static_cast<const physx::PxVehicleNoDrive*>(PVehicle);
     double Work[4] = {};
     bool Forward = true;
+    // These are the four vehicle settings at the observation boundary. Each
+    // recorded bin below is still compared with its corresponding wheel.
+    float SelectedDrive[4] = {};
+    for (unsigned W=0; W<4 && T->count; ++W) {
+      Valid = Valid && !PVehicle->mWheelsSimData.getIsWheelDisabled(W);
+      SelectedDrive[W] = V->getDriveTorque(W);
+    }
     TArray<TSharedPtr<FJsonValue>> Means;
     if (Saved && Valid) Means.Reserve(T->count);
     for (unsigned K=0; K<T->count && K<320; ++K) {
@@ -91,7 +98,7 @@ TSharedPtr<FJsonObject> UM7NoDriveMovement::FinishSolverWorkObject(bool& Valid, 
       for (unsigned Field=0; Field<6; ++Field)
         for (unsigned W=0; W<4; ++W) Valid = Valid && FMath::IsFinite(Values[Field][W]);
       for (unsigned W=0; W<4; ++W) {
-        Valid = Valid && !PVehicle->mWheelsSimData.getIsWheelDisabled(W) && Q.drive[W] == V->getDriveTorque(W) &&
+        Valid = Valid && Q.drive[W] == SelectedDrive[W] &&
           (!K || Q.before[W] == T->steps[K-1].after[W]);
         Work[W] += double(Q.drive[W])/10000.0*double(Q.after[W])*double(Q.dt);
       }

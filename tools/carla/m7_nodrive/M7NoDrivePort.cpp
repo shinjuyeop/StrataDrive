@@ -1370,8 +1370,12 @@ bool BeforeTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
       S.Staged=S.Queued=false;S.Pending.Reset();S.Reason=TEXT("wall_prephysics_contained");return false;
     }
     S.AppliedWall=Now;
-    const auto P=Physics();const auto& Wheels=P->GetArrayField(TEXT("wheels"));
-    S.WheelBegin=(Wheels[2]->AsObject()->GetNumberField(TEXT("solver_omega_rad_s"))+Wheels[3]->AsObject()->GetNumberField(TEXT("solver_omega_rad_s")))/2;
+    if(S.RemoteBridge) {
+      if(!S.Movement->RearSolverSpeed(S.WheelBegin)){Latch(TEXT("rear_solver_speed"));return false;}
+    } else {
+      const auto P=Physics();const auto& Wheels=P->GetArrayField(TEXT("wheels"));
+      S.WheelBegin=(Wheels[2]->AsObject()->GetNumberField(TEXT("solver_omega_rad_s"))+Wheels[3]->AsObject()->GetNumberField(TEXT("solver_omega_rad_s")))/2;
+    }
   }
   if (S.Journal && (S.Journal->full() || S.Journal->failed())) { Latch(TEXT("solver_journal_full")); return false; }
   if (!S.Movement->NumericalProfileMatches() || (S.V1 && !S.Movement->ValidateV1()) || !S.Movement->ApplyEffort(S.Effort)) {
@@ -1423,15 +1427,6 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
   R->SetStringField(TEXT("model_step_ns"),Dec(StepNs()));
   R->SetNumberField(TEXT("simulation_begin_seconds"), S.SimBegin);
   R->SetNumberField(TEXT("simulation_end_seconds"), Episode.GetElapsedGameTime());
-  // Encode the exact snapshot queued for this frame after applying effort.
-  if(S.RemoteBridge && !S.HostProtection && S.AppliedProof.normal && !S.Pending->HasField(TEXT("native"))) {
-    stratadrive::m7_native::Input Saved;
-    if(!stratadrive::m7_native::restore(S.AppliedProof,Saved) || !stratadrive::m7_native::restore_remote_stop(Saved)) {
-      Latch(TEXT("applied_proof_format"));return;
-    }
-    S.Pending->SetObjectField(TEXT("native"),NativeProofJson(Saved));
-  }
-  R->SetObjectField(TEXT("original_actual"), S.Pending);
   if(S.Wall) {
     R->SetStringField(TEXT("native_clock_domain"),S.RemoteBridge?TEXT("NX_CLOCK_MONOTONIC_original_P05"):TEXT("host_CLOCK_MONOTONIC; separate_CARLA_model_time"));
     if(S.RemoteBridge && !S.HostProtection) {
@@ -1480,6 +1475,15 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
   R->SetStringField(TEXT("physics_acquisition_clock"), TEXT("host_CLOCK_MONOTONIC; diagnostic_not_CAN_mapping"));
   R->SetStringField(TEXT("physics_acquisition_begin_ns"), Dec(uint64(SampleBegin.tv_sec)*1000000000+uint64(SampleBegin.tv_nsec)));
   R->SetStringField(TEXT("physics_acquisition_end_ns"), Dec(uint64(SampleEnd.tv_sec)*1000000000+uint64(SampleEnd.tv_nsec)));
+  // Encode the exact snapshot queued for this frame after applying effort.
+  if(S.RemoteBridge && !S.HostProtection && S.AppliedProof.normal && !S.Pending->HasField(TEXT("native"))) {
+    stratadrive::m7_native::Input Saved;
+    if(!stratadrive::m7_native::restore(S.AppliedProof,Saved) || !stratadrive::m7_native::restore_remote_stop(Saved)) {
+      Latch(TEXT("applied_proof_format"));return;
+    }
+    S.Pending->SetObjectField(TEXT("native"),NativeProofJson(Saved));
+  }
+  R->SetObjectField(TEXT("original_actual"), S.Pending);
   bool Zero = true;
   for (unsigned W = 0; W != 4; ++W)
     Zero = Zero && S.Effort.Drive[W] == 0 && S.Effort.Brake[W] == 0 && S.Effort.Steer[W] == 0;

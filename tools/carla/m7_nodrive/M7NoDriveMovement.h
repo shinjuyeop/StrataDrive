@@ -19,6 +19,7 @@ public:
   bool IsZeroProbe() const { return bZeroProbe; }
   bool HasNoDrive() const;
   bool InputsAreZero() const;
+  bool RearSolverSpeed(double& Mean) const;
   uint64 PhysicsGeneration() const { return Generation; }
   void ClearInputs();
   void ResetZeroProbe();
