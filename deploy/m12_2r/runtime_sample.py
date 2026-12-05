@@ -13,13 +13,21 @@ def thread_samples(proc, role, writer):
             tid = int(task.name)
             stat = (task / "stat").read_text().rsplit(")", 1)[-1].split()
             status = dict(line.split(":", 1) for line in (task / "status").read_text().splitlines())
-            sched = (task / "schedstat").read_text().split()
-            migrations = next((line.split(":")[-1].strip() for line in (task / "sched").read_text().splitlines()
-                               if line.strip().startswith("se.nr_migrations ")), "")
+            try:
+                sched = (task / "schedstat").read_text().split()
+            except OSError:
+                sched = []
+            if len(sched) != 3:
+                sched = ["", "", ""]
+            try:
+                migrations = next((line.split(":")[-1].strip() for line in (task / "sched").read_text().splitlines()
+                                   if line.strip().startswith("se.nr_migrations ")), "")
+            except OSError:
+                migrations = ""
             writer.writerow((time.monotonic_ns(), role, proc.name, tid, status["Name"].strip(),
                              status["Cpus_allowed_list"].strip(), stat[36], os.sched_getscheduler(tid),
                              os.sched_getparam(tid).sched_priority, *sched, migrations, stat[7], stat[9],
-                             status["voluntary_ctxt_switches"].strip(), status["nonvoluntary_ctxt_switches"].strip()))
+                             status.get("voluntary_ctxt_switches","").strip(), status.get("nonvoluntary_ctxt_switches","").strip()))
         except (OSError, ValueError, KeyError, IndexError):
             continue  # Task may exit while /proc is being read.
 

@@ -76,7 +76,7 @@ struct Link {
     Stream stream;
     Header scope;
     uint64_t sent = 0, received = 0, ping_at = 0, last_frame = 0;
-    Time end_count = 0, end_sent = 0, end_ack = 0;
+    Time end_count = 0, end_sent = 0, end_ack = 0, last_actual_frame = 0;
     int64_t lower = INT64_MIN, upper = INT64_MAX;
     Time at = 0;
     unsigned samples = 0;
@@ -198,6 +198,7 @@ struct Link {
         }
         evidence.add(e.bytes);
         stream.send_record(e);
+        last_actual_frame = frame;
     }
 };
 m7_external::CarlaWork work(const m7_native::SharedReceipt &r) {
@@ -355,7 +356,13 @@ int main(int argc, char **argv) try {
             trip = true;
             std::cerr << "terminal link loss: " << failure.what() << '\n';
         };
-        while (!done) {
+        // STOP may arrive as soon as GET observes the final physical settlement.
+        // The next real actuator acquisition can still be due on the 1 ms grid.
+        auto pending_final_actual = [&] {
+            return connected && !discard_actual && frames.load() == expected_frames &&
+                   link.last_actual_frame != link.last_frame;
+        };
+        while (!done || pending_final_actual()) {
             auto previous_outputs = link.outputs;
             const auto previous_at = link.outputs_at;
             if (connected) try { link.poll(false); } catch (const std::exception& e) { disconnect(e); }
@@ -456,7 +463,7 @@ int main(int argc, char **argv) try {
             journal.observe(acquired ? &r : nullptr, acquired ? &applied : nullptr, proof);
             __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
             publisher.publish(b.proof, proof);
-            if(connected && frames.load()==expected_frames &&
+            if(connected && frames.load()==expected_frames && !pending_final_actual() &&
                journal.durable_frame()==link.last_frame)break;
             // Publish an arriving proof immediately even between actuator releases.
             // The timeout still services the absolute model grid during link silence.
@@ -472,6 +479,7 @@ int main(int argc, char **argv) try {
         link.end_count = frames.load();
         demand(link.end_count==expected_frames && journal.durable_frame()==link.last_frame,
                "incomplete physical horizon or final settlement");
+        demand(link.last_actual_frame == link.last_frame, "missing final physical Actual before End");
         auto end = link.begin(End);
         end.integer(link.last_frame);
         auto durable = journal.durable_frame();
