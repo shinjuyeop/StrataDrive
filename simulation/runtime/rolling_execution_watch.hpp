@@ -22,7 +22,7 @@ struct RollingJobs {
     std::size_t next=0,inspected=0,written=0;
     M4ExecutionRow current{};
     RollingJobs(const std::string& path,std::uint64_t enable,std::uint64_t until,std::size_t owner):
-        spool(path,0644),origin(enable),stop(until),role(owner) {
+        spool(path,0644,sizeof(M4ExecutionRow)),origin(enable),stop(until),role(owner) {
         for(auto& t:finished)t=0;
         if(!spool.ok())throw std::runtime_error("open rolling watchdog evidence");
     }

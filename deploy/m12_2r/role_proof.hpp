@@ -66,6 +66,7 @@ class RoleWriter {
     m7_native::SharedWriter<RoleProof> writer_;
     m7_native::SharedReader<m7_native::PhysicalRoutePose> pose_reader_;
     unsigned role_;
+    std::optional<remote::RunLease> encoded_lease_;
 
   public:
     RoleProof state{};
@@ -90,10 +91,16 @@ class RoleWriter {
         writer_.publish((*mapping_)[role_], state);
     }
     void lease(const std::optional<remote::RunLease> &l) {
-        if (l)
-            state.lease = packet({Role::CentralIngress, static_cast<Role>(role_), someip::kDomain, *l});
-        else
-            state.lease = {};
+        if (!l) {
+            if (encoded_lease_) state.lease = {};
+            encoded_lease_.reset();
+            return;
+        }
+        if (encoded_lease_ && session::same_plan(l->plan, encoded_lease_->plan) &&
+            l->sequence == encoded_lease_->sequence && l->source_time_ns == encoded_lease_->source_time_ns &&
+            l->expires_at_ns == encoded_lease_->expires_at_ns) return;
+        state.lease = packet({Role::CentralIngress, static_cast<Role>(role_), someip::kDomain, *l});
+        encoded_lease_ = l;
     }
 };
 inline std::optional<can::ActuatorMetadata> metadata(const transport::Feedback &frame) {

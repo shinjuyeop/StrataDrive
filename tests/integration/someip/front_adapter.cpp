@@ -143,6 +143,36 @@ struct Owners final:session::CoordinatorPort {
     std::uint32_t retired_leaf_epoch=0;
     std::uint32_t epoch=0,root_seq=0,vehicle_seq=0;std::uint64_t released=0,next_management=0,last_credit=0,vehicle_release=0,lifecycle_slot=0;
     std::uint64_t armed_ns=0,protected_ns=0,selected_ns=0,last_lease_expiry=0,actual_count=0,result_count=0,accepted_results=0;
+    std::optional<remote::RunLease> pending_credit;
+    unsigned credit_recipient=0;
+    void service_credit(std::uint64_t t,bool drop_lease) {
+        if(drop_lease || stop_credit || !gate.allows(epoch)) {pending_credit.reset();return;}
+        const bool initial=!last_credit;
+        if(!pending_credit && (initial || t-last_credit>=10*kMs)) {
+            pending_credit=issuer.issue(t);
+            if(!pending_credit)return;
+            credit_recipient=0;
+            last_credit=t;
+            last_lease_expiry=pending_credit->expires_at_ns;
+            event("credit-issued",7,pending_credit->sequence,last_lease_expiry);
+        }
+        if(!pending_credit)return;
+        if(t>=pending_credit->expires_at_ns || pending_credit->plan.epoch!=epoch) {
+            pending_credit.reset();
+            fail("credit-distribution-expired");
+            return;
+        }
+        // Acquire the first cohort together. During CARLA renewal keep one
+        // immutable issued lease and send at most one peer per service turn.
+        // Each peer's original gate continues to enforce its previous expiry.
+        while(credit_recipient<7) {
+            const auto peer=static_cast<Role>(credit_recipient++);
+            if(!is_remote(peer))continue;
+            emit(remote::OwnerMessage{Role::CentralIngress,peer,kDomain,*pending_credit});
+            if(proof && !initial)break;
+        }
+        if(credit_recipient==7)pending_credit.reset();
+    }
     std::uint64_t protection_token=0,release_acks=0;std::array<std::uint64_t,2> protection_sent{};bool stop_credit=false;
     std::map<std::uint64_t,transport::ZoneRequest> pending;
     std::optional<transport::ZoneRequest> last_request;
@@ -430,9 +460,7 @@ struct Owners final:session::CoordinatorPort {
             const auto t=now();const auto plan=coordinator.plan();
             constexpr auto management_phase=4*kMs;
             if(!released){released=epoch;gate.release(epoch);next_management=plan.enable_ns+10*kMs+management_phase;event("all-eight-released",7,release_acks);}
-            if(!drop_lease && !stop_credit && gate.allows(epoch) && (!last_credit || t-last_credit>=10*kMs)) {
-                if(auto lease=issuer.issue(t)) {for(unsigned i=0;i<7;++i)if(is_remote(static_cast<Role>(i)))emit(remote::OwnerMessage{Role::CentralIngress,static_cast<Role>(i),kDomain,*lease});last_credit=t;last_lease_expiry=lease->expires_at_ns;event("credit-issued",7,lease->sequence,lease->expires_at_ns);}
-            }
+            service_credit(t,drop_lease);
             const bool due=t>=next_management;
             if(stop_requested && stop_release.due(plan.enable_ns,t,due) && !(epoch==3 && last_stop && service_fault("stop-request-loss"))) {
                 const auto accepted=core.receive_stop({{epoch,stop_seq++,t,t+60*kMs},.02},now());

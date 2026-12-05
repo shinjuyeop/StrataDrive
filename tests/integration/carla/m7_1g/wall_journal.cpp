@@ -1,5 +1,7 @@
 #include "wall_journal.hpp"
+#include <algorithm>
 #include <array>
+#include <fstream>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -44,6 +46,7 @@ void sync_parent(const std::string &path) {
 struct Entry {
     m7_native::SharedReceipt receipt{};
     m7_native::WallApplied applied{};
+    std::uint64_t queued_ns = 0;
     bool settlement = false;
     std::array<double, 9> energy{};
 };
@@ -57,7 +60,25 @@ struct WallJournal::Impl {
     std::exception_ptr error;
     std::uint64_t last_frame = 0, last_end = 0;
     bool unresolved = false, producer_failed = false;
-    Impl(const std::string &path, const m7_native::WallBridge &b) {
+    const std::string stats_path;
+    std::uint64_t highwater=0, batches=0, max_pickup_ns=0, max_commit_ns=0, cpu_at_max_commit_ns=0;
+    static std::uint64_t stamp(clockid_t clock) {
+        timespec t{};
+        if(clock_gettime(clock,&t))throw std::runtime_error("journal clock");
+        return std::uint64_t(t.tv_sec)*1000000000+t.tv_nsec;
+    }
+    void write_stats() const {
+        if(stats_path.empty())return;
+        std::ofstream stats(stats_path);
+        stats<<"{\"queue_capacity\":"<<queue.size()<<",\"highwater\":"<<highwater<<",\"batches\":"<<batches
+             <<",\"max_pickup_ns\":"<<max_pickup_ns<<",\"max_commit_ns\":"<<max_commit_ns
+             <<",\"writer_cpu_at_max_commit_ns\":"<<cpu_at_max_commit_ns<<",\"entries_offered\":"<<head.load()
+             <<",\"entries_committed\":"<<tail.load()<<"}\n";
+        stats.close();
+        if(!stats)throw std::runtime_error("journal writer evidence");
+    }
+    Impl(const std::string &path, const m7_native::WallBridge &b)
+        :stats_path(std::getenv("STRATADRIVE_CARLA_STREAM") ? path+".writer.json" : "") {
         const int fd = open(path.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
         if (fd < 0)
             throw std::runtime_error("wall journal requires a new output file");
@@ -100,13 +121,17 @@ struct WallJournal::Impl {
     }
     void push(const Entry &e) {
         const auto w = head.load(std::memory_order_relaxed);
-        if (failed.load() || w - tail.load(std::memory_order_acquire) >= queue.size())
+        const auto pending=w-tail.load(std::memory_order_acquire);
+        if (failed.load() || pending >= queue.size())
             throw std::runtime_error("wall journal failed or full");
         queue[w % queue.size()] = e;
+        highwater=std::max(highwater,pending+1);
+        if(!stats_path.empty())queue[w % queue.size()].queued_ns=stamp(CLOCK_MONOTONIC);
         head.store(w + 1, std::memory_order_release);
     }
     void run() noexcept {
         try {
+            pthread_setname_np(pthread_self(),"sd_wal_writer");
             sched_param policy{};
             if (pthread_setschedparam(pthread_self(), SCHED_OTHER, &policy))
                 throw std::runtime_error("wall journal writer policy");
@@ -123,6 +148,7 @@ struct WallJournal::Impl {
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
                     continue;
                 }
+                if(!stats_path.empty())max_pickup_ns=std::max(max_pickup_ns,stamp(CLOCK_MONOTONIC)-queue[r%queue.size()].queued_ns);
                 exec(db, "BEGIN IMMEDIATE");
                 for (; r < stop; ++r) {
                     const auto &e = queue[r % queue.size()];
@@ -156,7 +182,17 @@ struct WallJournal::Impl {
                         receipt.step();
                     }
                 }
+                const auto start=stats_path.empty()?0:stamp(CLOCK_MONOTONIC);
+                const auto cpu=start?stamp(CLOCK_THREAD_CPUTIME_ID):0;
                 exec(db, "COMMIT");
+                if(start) {
+                    ++batches;
+                    const auto elapsed=stamp(CLOCK_MONOTONIC)-start;
+                    if(elapsed>max_commit_ns) {
+                        max_commit_ns=elapsed;
+                        cpu_at_max_commit_ns=stamp(CLOCK_THREAD_CPUTIME_ID)-cpu;
+                    }
+                }
                 if (settled_frame) committed.store(settled_frame, std::memory_order_release);
                 tail.store(r, std::memory_order_release);
             }
@@ -211,6 +247,7 @@ void WallJournal::finish() {
     auto &w = *impl_;
     w.stopping = true;
     w.writer.join();
+    w.write_stats();
     if (w.error)
         std::rethrow_exception(w.error);
     if (w.producer_failed)

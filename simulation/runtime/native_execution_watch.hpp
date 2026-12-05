@@ -92,6 +92,23 @@ class NativeExecutionWatch {
     std::function<void(std::uint32_t)> protect_;
     std::function<void()> monitor_checkpoint_;
     std::size_t owner_;std::uint64_t origin_,stop_;bool fifo_;
+    struct WakeGap {
+        std::uint64_t requested, actual, prior_start, prior_end, prior_cpu;
+    };
+    std::array<WakeGap,64> wake_gaps_{};
+    std::size_t gap_count_=0;
+    std::uint64_t owner_start_=0, owner_end_=0, owner_cpu_=0, maximum_lateness_=0;
+    void write_wakes(const std::string& prefix) const {
+        std::ofstream stream(prefix+".wake.csv");
+        stream<<"requested,actual,prior_start,prior_end,prior_cpu\n";
+        for(std::size_t i=0;i<std::min(gap_count_,wake_gaps_.size());++i) {
+            const auto& g=wake_gaps_[i];
+            stream<<g.requested<<','<<g.actual<<','<<g.prior_start<<','<<g.prior_end<<','<<g.prior_cpu<<'\n';
+        }
+        stream.close();
+        if(!stream)throw std::runtime_error("write owner wake gaps");
+    }
+
 public:
     runtime_support::ThreadInfo monitor_info,owner_info;
     NativeExecutionWatch(const std::string& channel,std::size_t owner,std::uint64_t origin,std::uint64_t duration,bool fifo,std::function<void(std::uint32_t)> protect,std::function<void()> checkpoint={})
@@ -150,14 +167,35 @@ public:
     }
     void epoch(std::uint32_t value){channel_.get().epoch=value;}
     bool faulted(){return channel_.get().fault_ns.load()!=0;}
-    std::optional<std::size_t> begin(std::uint64_t requested){return watch_?watch_->begin_requested(owner_,runtime_support::now_ns(),true,requested):owner_jobs_->begin(runtime_support::now_ns(),requested);}
-    void finish(std::optional<std::size_t> job,std::uint64_t cpu){if(watch_)watch_->finish(owner_,job,runtime_support::now_ns(),m4_cpu()-cpu);else owner_jobs_->finish(job,runtime_support::now_ns(),m4_cpu()-cpu);}
+    std::optional<std::size_t> begin(std::uint64_t requested){
+        const auto actual=runtime_support::now_ns();
+        if(watch_)return watch_->begin_requested(owner_,actual,true,requested);
+        if(owner_end_ && actual>=requested && requested>=origin_ && requested<stop_) {
+            maximum_lateness_=std::max(maximum_lateness_,actual-requested);
+            if(actual-requested>=1000000 || owner_end_-owner_start_>=1000000) {
+                if(gap_count_<wake_gaps_.size())
+                    wake_gaps_[gap_count_]={requested,actual,owner_start_,owner_end_,owner_cpu_};
+                ++gap_count_;
+            }
+        }
+        owner_start_=actual;
+        return owner_jobs_->begin(actual,requested);
+    }
+    void finish(std::optional<std::size_t> job,std::uint64_t cpu){
+        const auto end=runtime_support::now_ns(),used=m4_cpu()-cpu;
+        if(watch_)watch_->finish(owner_,job,end,used);
+        else {
+            owner_end_=end;
+            owner_cpu_=used;
+            owner_jobs_->finish(job,end,used);
+        }
+    }
     void stop(){if(!done_.exchange(true))channel_.get().quiesced=runtime_support::now_ns();if(monitor_thread_.joinable())monitor_thread_.join();}
     void write(const std::string& prefix) {
         stop();if(exported_)return;std::ofstream out(prefix+".watch.csv");out<<"owner,slot,release,deadline,start,end,cpu,detected,requested\n";
-        if(owner_jobs_){auto& s=channel_.get();owner_jobs_->export_rows(out,s.quiesced,s.fault_deadline,s.fault_ns);monitor_jobs_->export_rows(out,s.quiesced,s.fault_deadline,s.fault_ns);}
+        if(owner_jobs_){write_wakes(prefix);auto& s=channel_.get();owner_jobs_->export_rows(out,s.quiesced,s.fault_deadline,s.fault_ns);monitor_jobs_->export_rows(out,s.quiesced,s.fault_deadline,s.fault_ns);}
         if(watch_)for(auto r:watch_->rows()){if(r.owner==9)r.detected_ns=channel_.get().detected[r.slot].load();out<<r.owner<<','<<r.slot<<','<<r.release_ns<<','<<r.deadline_ns<<','<<r.start_ns<<','<<r.end_ns<<','<<r.cpu_ns<<','<<r.detected_ns<<','<<r.requested_wake_ns<<'\n';}
-        std::ofstream info(prefix+".watch.json");auto& s=channel_.get();info<<"{\"origin\":"<<origin_<<",\"stop\":"<<stop_<<",\"quiesced\":"<<s.quiesced<<",\"fault_ns\":"<<s.fault_ns<<",\"fault_deadline\":"<<s.fault_deadline<<",\"fault_epoch\":"<<s.fault_epoch<<",\"monitor\":";monitor_info.write_json(info);info<<",\"owner\":";owner_info.write_json(info);info<<"}\n";
+        std::ofstream info(prefix+".watch.json");auto& s=channel_.get();info<<"{\"origin\":"<<origin_<<",\"stop\":"<<stop_<<",\"quiesced\":"<<s.quiesced<<",\"fault_ns\":"<<s.fault_ns<<",\"fault_deadline\":"<<s.fault_deadline<<",\"fault_epoch\":"<<s.fault_epoch<<",\"owner_wake_gaps\":"<<gap_count_<<",\"max_owner_wake_lateness_ns\":"<<maximum_lateness_<<",\"monitor\":";monitor_info.write_json(info);info<<",\"owner\":";owner_info.write_json(info);info<<"}\n";
         out.close();info.close();if(!out || !info)throw std::runtime_error("write native watchdog evidence");exported_=true;
     }
     ~NativeExecutionWatch(){stop();}
