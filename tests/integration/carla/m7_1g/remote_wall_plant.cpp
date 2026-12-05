@@ -423,7 +423,7 @@ int main(int argc, char **argv) try {
             demand(t - initial < horizon, "remote Plant trial horizon");
             // A rejected exchange leaves the calibration age untouched. Retry at
             // most once per physical period, independently of the expiry check.
-            if (connected && !link.ping_pending && t - link.at > 500000000 && t - link.ping_at >= 10000000)
+            if (connected && !link.ping_pending && t - link.at > (bounded?50000000U:500000000U) && t - link.ping_at >= 10000000)
                 try { link.ping(); } catch (const std::exception& e) { disconnect(e); }
             if(!bounded) __atomic_store_n(&remote.calibrated_at, link.at, __ATOMIC_RELEASE);
             auto proof = link.motion_state;

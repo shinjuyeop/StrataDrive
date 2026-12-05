@@ -303,7 +303,7 @@ def evaluate(run):
     require(len(pids) == 8, "eight unique ECU processes")
     normal = nonempty = stationary = 0
     last_causal = last_lease = None
-    first_apply = None
+    first_apply = last_remote_end = None
     previous_wheel = matched_sources = 0
     peak_torque = peak_speed = peak_forward = 0.0
     normal_displacement = 0.0
@@ -321,13 +321,6 @@ def evaluate(run):
     for item in trace_rows(trial / "trace.jsonl"):
         receipt = item["receipt"]
         stamp = int(receipt["wall_applied_ns"])
-        n=clock.count(stamp)
-        if clock.dynamic and "host_protection_selected_ns" not in receipt["original_actual"]:
-            n=int(receipt["clock_generation"])
-            require(0<n<=clock.count(stamp),"future clock generation at apply")
-        apply_low,apply_high=clock.bounds(stamp,n)
-        end_host=max(stamp+10_000_000,int(receipt["physics_acquisition_end_ns"]))
-        end_nx=clock.bounds(end_host,n)[1]
         if first_apply is None:
             first_apply = stamp
         out = receipt["original_actual"]["admitted_actual"]
@@ -349,13 +342,21 @@ def evaluate(run):
                     row["coil"] or int(receipt["wall_applied_ns"])) if x), "local brake EV ancestry")
             previous_wheel = current
             wheels = receipt["physics"]["wheels"]
-            wheel_history[clock.source(current)] = sum(w["solver_omega_rad_s"] for w in wheels[2:])/2
             if int(receipt["frame"]) in wire_wheels:
+                wheel_history[clock.source(current)] = sum(w["solver_omega_rad_s"] for w in wheels[2:])/2
                 require(wire_wheels[int(receipt["frame"])] == (current, wheel_history[clock.source(current)]) and
                         hv_sources.get(current) == row["ev_dependency"], "local brake outbound Actual")
             last = receipt["frame"]
             local_frames += 1
             continue
+        n=clock.count(stamp)
+        if clock.dynamic:
+            n=int(receipt["clock_generation"])
+            require(0<n<=clock.count(stamp),"future clock generation at apply")
+        apply_low,apply_high=clock.bounds(stamp,n)
+        end_host=max(stamp+10_000_000,int(receipt["physics_acquisition_end_ns"]))
+        end_nx=clock.bounds(end_host,n)[1]
+        last_remote_end=int(receipt["physics_acquisition_end_ns"])
         require(not local_frames, "normal authority after terminal brake")
         state = receipt["original_actual"]["native"]
         observed = int(state["observed_ns"])
@@ -458,7 +459,7 @@ def evaluate(run):
                 max_normal_speed_mps=peak_speed, max_abs_normal_forward_speed_mps=peak_forward,
                 normal_planar_distance_m=normal_displacement, first_drive_fault=drive_fault(run / "nx"),
                 watch_slots_inside_physics=deadlines(run / "nx", clock.bounds(first_apply)[1],
-                    clock.source(int(receipt["physics_acquisition_end_ns"]))))
+                    clock.source(last_remote_end if clock.dynamic and local_frames else int(receipt["physics_acquisition_end_ns"]))))
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import sqlite3
 import struct
 
 from audit_integrated import HEADER, admitted, proof_bytes, records, sent_observations
+from clock_profile import Profile
 from timing_contract import MS, PERIOD, packet_limits
 
 
@@ -69,19 +70,20 @@ def inspect(run, target_mps):
         band_start = None
     if not last_normal or not first_brake:
         raise ValueError("missing normal or protected physical evidence")
+    clock=Profile(run)
     candidates, wheels = [], {}
     bounds = None
     for (kind, seq), arrival, raw in records(trial / "native-wire.bin", binding):
         if arrival > trip + PERIOD:
             break
         if kind == 3:
-            _, lo, hi, _ = struct.unpack_from(">QqqQ", raw, HEADER.size)
-            if bounds is not None and bounds != (lo, hi):
-                raise ValueError("fixed clock bounds changed")
+            _, lo, hi, _, source = struct.unpack_from(">QqqQQ", raw, HEADER.size)
+            if clock.bounds(source)!=(source+lo,source+hi):
+                raise ValueError("wire clock source mismatch")
             bounds = lo, hi
             _, values, _ = sent_observations(raw)
             when, value = values[3]
-            wheels[when + lo] = value
+            wheels[clock.source(when)] = value
             continue
         if arrival < trip - PERIOD:
             continue
@@ -90,7 +92,8 @@ def inspect(run, target_mps):
             continue
         if bounds is None:
             raise ValueError("missing original clock bounds")
-        lo, hi = bounds
+        lower,upper=clock.bounds(arrival)
+        lo,hi=lower-arrival,upper-arrival
         commands, limits, _, _ = packet_limits(tuple(packets))
         expiry = min(limits.values())
         shape = dict(actual=packets[:3], commands=packets[3:6], release=packets[6:14],
@@ -105,7 +108,7 @@ def inspect(run, target_mps):
             reason = str(error)
         candidates.append(dict(sequence=seq, arrival_host_ns=arrival, observed_nx_ns=observed,
                                masks=flags[2:], source_valid=reason is None, reason=reason,
-                               span_at_arrival_ns=expiry - 1 - hi - arrival - PERIOD - reserve,
+                               span_at_arrival_ns=expiry - 1 - clock.bounds(arrival+PERIOD+reserve,clock.count(arrival))[1],
                                limiting=[k for k, v in limits.items() if v == expiry],
                                commands=commands))
     # Attest the bytes of each candidate against the independently captured NX transmission.
@@ -124,7 +127,8 @@ def inspect(run, target_mps):
         wal = dict(drained=bool(db_scope[-1]),
                    receipts=connection.execute("SELECT count(*) FROM receipt").fetchone()[0],
                    settlements=connection.execute("SELECT count(*) FROM settlement").fetchone()[0])
-    lo, hi = bounds
+    lower,upper=clock.bounds(trip)
+    lo,hi=lower-trip,upper-trip
     result = dict(run=binding["run"], host_brake_ns=trip, nx_brake_bounds_ns=[trip + lo, trip + hi],
                   last_normal_frame=int(last_normal["frame"]), first_protected_frame=int(first_brake["frame"]),
                   last_applied_expiry_host_ns=int(last_normal["original_actual"]["admitted_actual"]["exclusive_expiry_ns"]),

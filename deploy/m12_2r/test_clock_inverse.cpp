@@ -25,9 +25,11 @@ int main() {
             if(target>f.published.upper_floor && target>nx+(h->entries[0].at-host)+200000) {
                 assert(mapped && mapped<=future && first==std::max(e.d,mapped));
                 assert(last>=future);
-                auto cap=h->deadline(target,n);
+                DeadlineLedger ledger;
+                auto prior=n>1?ledger.resolve(target,e.d-50000000,*h,n-1):DeadlineLedger::Entry{};
+                auto cap=ledger.resolve(target,e.d,*h,n).host;
                 assert(cap && cap<=mapped);
-                if(n>1 && h->deadline(target,n-1)) assert(cap<=h->deadline(target,n-1));
+                if(prior.host) assert(cap<=prior.host);
             }
         }
     }

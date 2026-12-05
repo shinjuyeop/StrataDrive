@@ -83,7 +83,10 @@ def check_run(run, ticks, plateau_ms,target_mps=.5):
     clock=Profile(run)
     with (trial / "trace.jsonl").open() as stream:
         first=clock.bounds(int(json.loads(next(stream))["receipt"]["wall_applied_ns"]))[0]
-    last=clock.bounds(int(r["physics_acquisition_end_ns"]))[1]
+    if clock.dynamic and audit["host_brake_frames"]:
+        last=clock.bridge.history[-1].bounds(clock.bridge.starts[-1])[1]
+    else:
+        last=clock.bounds(int(r["physics_acquisition_end_ns"]))[1]
     coverage = {}
     for path in sorted(nx.glob("*.watch.csv")):
         data = load(path.with_suffix(".json"))

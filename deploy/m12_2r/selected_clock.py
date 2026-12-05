@@ -16,6 +16,7 @@ def measure(run):
     if reserve!=2_000_000:
         raise ValueError('staging reserve differs')
     margins, widths, failures=[],[],[]
+    assigned={}
     with (trial/'trace.jsonl').open() as stream:
         for line in stream:
             r=json.loads(line)['receipt']
@@ -36,7 +37,18 @@ def measure(run):
                 apply_n=int(r['clock_generation'])
                 effective=int(r['original_nx_expiry'])
                 bounds=clock.bounds(apply,apply_n)
-                cap=min(clock.deadline(effective,n),clock.deadline(effective,apply_n))
+                if 'clock_cap_generation' in r:
+                    generation=int(r['clock_cap_generation'])
+                    previous=assigned.get(effective)
+                    cap=min(clock.first(effective,n),clock.first(effective,apply_n),
+                            previous if previous is not None else 2**63-1)
+                    actual_cap=int(r['clock_applied_cap_ns'])
+                    if not (0<generation<=apply_n and actual_cap==clock.first(effective,generation)
+                            and 0<actual_cap<=cap):
+                        failures.append(r['frame'])
+                    cap=assigned[effective]=actual_cap
+                else:
+                    cap=min(clock.deadline(effective,n),clock.deadline(effective,apply_n))
                 if (not 0<n<=apply_n<=clock.count(apply) or n>clock.count(stage) or
                         effective>expiry or min(cap-1-apply-10_000_000,expiry-1-end)<0 or
                         bounds!=tuple(int(r[k]) for k in ('nx_apply_earliest_ns','nx_apply_latest_ns'))):

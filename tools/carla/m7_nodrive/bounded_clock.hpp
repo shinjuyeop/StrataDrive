@@ -163,19 +163,6 @@ struct History {
         }
         return begin;
     }
-    // Keep all earlier qualified expiry predictions for this same absolute
-    // NX deadline. A tighter new interval must never buy a command more time.
-    Time deadline(Time nx,unsigned n) const {
-        Time cap=first_host(nx,n);
-        if(!cap) return 0;
-        for(unsigned i=n;i>1;--i) {
-            if(entries[i-2].at+2*second<=cap) break;
-            if(entries[i-2].at>=cap) continue;
-            const auto before=first_host(nx,i-1);
-            if(before) cap=std::min(cap,before);
-        }
-        return cap;
-    }
     bool inverse(Time nx,Time start,Time end,unsigned n,bool earliest,Time& host) const {
         Range r;
         if(!interval(start,end,n,r) || nx<r.low || nx>r.high) return false;
@@ -192,6 +179,31 @@ struct History {
         }
         host=start;
         return true;
+    }
+};
+
+// One ledger per authority session. An NX deadline first acquires a Host cap
+// when actually projected. Retire entries only after the independent lower
+// NX bound proves their original deadline has already elapsed.
+struct DeadlineLedger {
+    struct Entry { Time nx=0, host=0; unsigned generation=0; };
+    Entry assigned[256]{};
+    Entry resolve(Time nx,Time now,const History& history,unsigned count) {
+        Range current;
+        if(!history.bounds(now,count,current) || !nx || nx<=current.low) return {};
+        const Time cap=history.first_host(nx,count);
+        if(!cap) return {};
+        Entry* free=nullptr;
+        for(auto& entry:assigned) {
+            if(entry.nx==nx) {
+                if(cap<entry.host) {entry.host=cap;entry.generation=count;}
+                return entry;
+            }
+            if(!free && entry.nx<=current.low) free=&entry;
+        }
+        if(!free) return {};
+        *free={nx,cap,count};
+        return *free;
     }
 };
 

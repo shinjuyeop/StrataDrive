@@ -6,12 +6,14 @@ import math
 from pathlib import Path
 from statistics import mean
 
+from clock_profile import Profile
 from audit_integrated import frame, nx_wire
 
 
 def report(run, target, kp, ki):
+    clock=Profile(run)
     with (run / "nx/carla-sensors.csv").open() as stream:
-        offsets = {int(r["frame"]): int(r["lower_bits"]) for r in csv.DictReader(stream)}
+        frames = {int(r["frame"]) for r in csv.DictReader(stream)}
     with (run / "nx/central-1.events.csv").open() as stream:
         requests = [r for r in csv.DictReader(stream) if r["event"] == "carla-speed-request"]
     if not requests:
@@ -24,11 +26,8 @@ def report(run, target, kp, ki):
             state = receipt["physics"]
             left, right = (w["solver_omega_rad_s"] * .355 for w in state["wheels"][2:])
             wheel = (left + right) / 2
-            if number in offsets:
-                lo = offsets[number]
-                if lo >= 1 << 63:
-                    lo -= 1 << 64
-                source = int(receipt["physics_acquisition_begin_ns"]) + lo
+            if number in frames:
+                source=clock.source(int(receipt["physics_acquisition_begin_ns"]))
                 wheels[source] = math.floor(max(0., wheel) / .355 * 100 + .5) * .01 * .355
             actual = receipt["original_actual"]["admitted_actual"]
             if not actual["normal"]:

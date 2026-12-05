@@ -1,4 +1,5 @@
 """Measure a recorded CARLA plateau, original actuator ages and resource use."""
+from clock_profile import Profile
 import argparse
 import csv
 import json
@@ -30,6 +31,7 @@ def resources(path):
 
 
 def measure(run,target=.5):
+    clock=Profile(run)
     joint=json.loads((run/"integrated-audit.json").read_text())
     reserve=joint["preview_reserve_ns"]
     if reserve!=2000000:raise ValueError("unexpected staging reserve")
@@ -54,13 +56,14 @@ def measure(run,target=.5):
                 width=joint["clock_width_ns"]
                 gated=int(a["command_checked_through_ns"])-PERIOD
                 latest=min(high,gated+width)
-                margins.append(min(limits.values())-1-latest-PERIOD-reserve)
+                end=latest+PERIOD+reserve
+                if clock.dynamic:
+                    stage=int(r["wall_stage_admission_ns"])
+                    end=clock.bounds(stage+PERIOD+reserve,int(r["clock_stage_generation"]))[1]
+                margins.append(min(limits.values())-1-end)
                 actual_age.extend(high-c["actual_nx"] for c in commands)
                 command_age.extend(high-c["command_nx"] for c in commands)
     if len(current)>len(best):best=current
-    with (run/"nx/carla-sensors.csv").open() as sensors:
-        upper=int(next(csv.DictReader(sensors))["upper_bits"])
-        if upper>=1<<63:upper-=1<<64
     binding=json.loads((run/"trial/result.json").read_text())["binding"]
     candidate_margins=[]
     for (kind,_),arrival,raw in records(run/"trial/native-wire.bin",binding):
@@ -68,7 +71,7 @@ def measure(run,target=.5):
         _,flags,packets,_=proof_bytes(raw)
         if flags[1]:
             _,limits,*_=packet_limits(tuple(packets))
-            candidate_margins.append(min(limits.values())-1-arrival-upper-PERIOD-reserve)
+            candidate_margins.append(min(limits.values())-1-clock.bounds(arrival+PERIOD+reserve,clock.count(arrival))[1])
     temp=defaultdict(list)
     with (run/"nx/tegrastats.log").open() as stats:
         for line in stats:

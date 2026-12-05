@@ -232,6 +232,7 @@ def main(args):
             shutil.copy2(own/name,out/name)
     if args.continuous_witness:
         body=port.read_text()
+        shutil.copy2(own/"bounded_clock.hpp",out/"bounded_clock.hpp")
         # Only the wall stop trial selects this versioned mapping and clock policy.
         for name in ("native_admission.hpp","wall_bridge.hpp"):
             existing, = [line for line in body.splitlines() if line.startswith('#include "') and line.endswith('/'+name+'"')]
@@ -313,7 +314,7 @@ def main(args):
               response_path, prior_path, original, old_folder/port.name, old_folder/unity.name,
               Path(command[0]), *objects}
     if args.continuous_witness:
-        inputs.update(own/name for name in ("native_admission.hpp","wall_bridge.hpp","wall_rejoin.hpp","wall_rejoin_server.inl"))
+        inputs.update(own/name for name in ("native_admission.hpp","wall_bridge.hpp","bounded_clock.hpp","wall_rejoin.hpp","wall_rejoin_server.inl"))
     if args.completed_frames or args.wall_scene_samples:
         inputs.add(own/'visual_completed.hpp')
     if args.wheel_replay:

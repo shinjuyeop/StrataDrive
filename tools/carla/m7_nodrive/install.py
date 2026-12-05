@@ -205,6 +205,7 @@ def main():
     output[str(PLUGIN / "M7NoDrive/held_steer_sleep.hpp")] = (own / "held_steer_sleep.hpp").read_bytes()
     output[str(PLUGIN / "M7NoDrive/ordered_spool.hpp")] = (own / "ordered_spool.hpp").read_bytes()
     output[str(PLUGIN / "M7NoDrive/solver_journal.hpp")] = (own / "solver_journal.hpp").read_bytes()
+    output[str(PLUGIN / "M7NoDrive/bounded_clock.hpp")] = (own / "bounded_clock.hpp").read_bytes()
     output[str(PLUGIN / "M7NoDrive/wall_bridge.hpp")] = (own / "wall_bridge.hpp").read_bytes()
     output[str(PLUGIN / "M7NoDrive/wall_signal.hpp")] = (own / "wall_signal.hpp").read_bytes()
     for name in ("M7Native.Build.cs", "M7Native.cpp"):

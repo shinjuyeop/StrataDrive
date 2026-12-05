@@ -126,6 +126,8 @@ struct State {
   stratadrive::m7_native::ClockWallBridge* ClockBridge=nullptr;
   unsigned ClockCount=0, StageClockCount=0;
   uint64 OriginalExpiry=0;
+  stratadrive::clock_bridge::DeadlineLedger Deadlines{};
+  unsigned CapGeneration=0;
   void SnapshotClock() {if(ClockBridge) ClockCount=ClockBridge->history.snapshot();}
   bool Bounds(uint64 host,stratadrive::clock_bridge::Range& r) const {
     if(ClockBridge) return ClockBridge->history.bounds(host,ClockCount,r);
@@ -140,8 +142,11 @@ struct State {
   uint64 FirstHost(uint64 nx) const {
     return ClockBridge?ClockBridge->history.first_host(nx,ClockCount):RemoteBridge->first_host(nx);
   }
-  uint64 Deadline(uint64 nx) const {
-    return ClockBridge?ClockBridge->history.deadline(nx,ClockCount):RemoteBridge->first_host(nx);
+  uint64 Deadline(uint64 nx,uint64 now,bool effective=false) {
+    if(!ClockBridge) return RemoteBridge->first_host(nx);
+    const auto entry=Deadlines.resolve(nx,now,ClockBridge->history,ClockCount);
+    if(effective) CapGeneration=entry.generation;
+    return entry.host;
   }
   uint64 ReceiverNow(uint64 t,uint64 observed,uint64 span) {
     stratadrive::clock_bridge::Range r,end;
@@ -183,7 +188,7 @@ struct State {
   stratadrive::m7_native::OwnerPath ActivePath;
   stratadrive::m7_native::OwnerStamp PumpExit;
   std::unique_ptr<stratadrive::m7_native::OwnerPath[]> Paths;
-  void CloseSignal() {if(Signal){munmap(const_cast<stratadrive::m7_native::WallSignal*>(Signal),ClockBridge?sizeof(*ClockBridge):RouteBridge?sizeof(*RouteBridge):RemoteBridge?sizeof(*RemoteBridge):RuntimeBridge?sizeof(*RuntimeBridge):Bridge?sizeof(*Bridge):sizeof(*Signal));Signal=nullptr;Bridge=nullptr;RuntimeBridge=nullptr;RemoteBridge=nullptr;RouteBridge=nullptr;ClockBridge=nullptr;ClockCount=StageClockCount=0;OriginalExpiry=0;}}
+  void CloseSignal() {if(Signal){munmap(const_cast<stratadrive::m7_native::WallSignal*>(Signal),ClockBridge?sizeof(*ClockBridge):RouteBridge?sizeof(*RouteBridge):RemoteBridge?sizeof(*RemoteBridge):RuntimeBridge?sizeof(*RuntimeBridge):Bridge?sizeof(*Bridge):sizeof(*Signal));Signal=nullptr;Bridge=nullptr;RuntimeBridge=nullptr;RemoteBridge=nullptr;RouteBridge=nullptr;ClockBridge=nullptr;ClockCount=StageClockCount=0;OriginalExpiry=0;Deadlines={};CapGeneration=0;}}
   ~State() {CloseSignal();}
   FM7WheelEffort Effort, LastEffort;
   bool ProtectionEffort = false, LastProtection = false, KeptSteerSleep = false;
@@ -1101,11 +1106,11 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       S.OriginalExpiry=S.WallExpiry;
       S.StageClockCount=S.ClockCount;
       S.WallProof=S.FirstHost(Native.observed);
-      S.WallExpiry=S.Deadline(S.WallExpiry);
+      S.WallExpiry=S.Deadline(S.WallExpiry,WallAt,true);
       if(!Actual.empty) {
         Actual.oldest_actuator=S.FirstHost(Actual.oldest_actuator);
         Actual.oldest_dependency=S.FirstHost(Actual.oldest_dependency);
-        Actual.exclusive_expiry=S.Deadline(Actual.exclusive_expiry);
+        Actual.exclusive_expiry=S.Deadline(Actual.exclusive_expiry,WallAt);
       }
     }
     S.WallProtection=Actual.protection;
@@ -1399,7 +1404,7 @@ bool BeforeTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
   if(S.Wall) {
     const uint64 Now=WallNow();
     S.SnapshotClock();
-    if(S.ClockBridge && !S.HostProtection) S.WallExpiry=std::min<uint64>(S.WallExpiry,S.Deadline(S.OriginalExpiry));
+    if(S.ClockBridge && !S.HostProtection) S.WallExpiry=std::min<uint64>(S.WallExpiry,S.Deadline(S.OriginalExpiry,Now,true));
     if(!S.Signal || (S.RemoteBridge && !S.HostProtection && !S.Valid(Now,StepNs()+stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview))) || !Now || Now<S.WallProof || Now-S.WallProof>4000000 ||
        Now+StepNs()>=S.WallExpiry || ((stratadrive::m7_native::wall_fault(S.Signal) ||
        __atomic_load_n(&S.Bridge->server_trip,__ATOMIC_ACQUIRE)) && !S.WallProtection)) {
@@ -1479,6 +1484,8 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
         R->SetStringField(TEXT("clock_generation"),Dec(S.ClockCount));
         R->SetStringField(TEXT("clock_stage_generation"),Dec(S.StageClockCount));
         R->SetStringField(TEXT("original_nx_expiry"),Dec(S.OriginalExpiry));
+        R->SetStringField(TEXT("clock_cap_generation"),Dec(S.CapGeneration));
+        R->SetStringField(TEXT("clock_applied_cap_ns"),Dec(S.WallExpiry));
       }
     }
     if(S.RemoteBridge) {
