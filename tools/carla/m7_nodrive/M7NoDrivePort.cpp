@@ -71,12 +71,13 @@ struct StreamingTrace {
       Ingress(dir+"/ingress",0600,sizeof(WallIngressEntry)),Work(dir+"/solver",0600,sizeof(Solver)) {}
   bool Healthy() const {return Receipt.ok() && Settlement.ok() && Ingress.ok() && Work.ok();}
   bool Finish(){const bool a=Receipt.finish(),b=Settlement.finish(),c=Ingress.finish(),d=Work.finish();return a && b && c && d;}
-  bool AppendWork(uint64 Frame,uint64 Ticket,const M7SolverTrace& Trace) {
-    if(!Frame || !Ticket || Trace.abi!=2 || Trace.count>320 ||
-       (FirstTicket && (Ticket!=LastTicket+1 || Frame!=LastFrame+1)))return false;
+  const TCHAR* AppendWork(uint64 Frame,uint64 Ticket,const M7SolverTrace& Trace) {
+    if(!Frame || !Ticket || Trace.abi!=2 || Trace.count>320)return TEXT("wall_solver_trace_format");
+    if(FirstTicket && Frame!=LastFrame+1)return TEXT("wall_solver_frame_gap");
+    if(FirstTicket && Ticket!=LastTicket+1)return TEXT("wall_solver_ticket_gap");
     if(!FirstTicket)FirstTicket=Ticket;
     LastTicket=Ticket;LastFrame=Frame;
-    Solver Entry{Frame,Ticket,Trace};return Work.append(&Entry,sizeof(Entry));
+    Solver Entry{Frame,Ticket,Trace};return Work.append(&Entry,sizeof(Entry))?nullptr:TEXT("wall_solver_spool_write");
   }
   template<typename T> static bool Pod(const Spool& File,uint64 Index,T& Value) {
     std::string Data;
@@ -127,6 +128,7 @@ struct State {
   uint64 RemoteGridPhase = 0;
   stratadrive::m7_native::SharedReader<stratadrive::m7_native::WallBrakeSample> BrakeReader;
   bool RemotePhaseKnown = false;
+  uint64 ContainedCount=0, ContainedAt=0, ContainedProof=0, ContainedExpiry=0, ContainedTicket=0;
   uint64 FirstDuePump=0, FirstDueObserved=0, SelectedPump=0, AdmissionWall=0, StagedWall=0;
   uint64 NextDue = 0, WallFrames = 0, WallLimit = 0, GapUntil = 0, WallNormal=0, WallProtected=0;
   uint64 RpcBegin=0,MaxRpc=0,LastPump=0,MaxPumpGap=0;
@@ -254,6 +256,13 @@ Json Response(bool Ok, const FString& Reason)
     R->SetStringField(TEXT("structured_direct_requests"),Dec(S.DirectRequests));
     R->SetStringField(TEXT("structured_text_fallback_requests"),Dec(S.TextFallbackRequests));
     R->SetStringField(TEXT("native_clock_domain"),S.RemoteBridge?TEXT("NX_CLOCK_MONOTONIC_original_P05"):TEXT("host_CLOCK_MONOTONIC; separate_CARLA_model_time"));
+    if(S.RemoteBridge && S.ContainedCount) {
+      R->SetStringField(TEXT("prephysics_contained_count"),Dec(S.ContainedCount));
+      R->SetStringField(TEXT("last_contained_at_ns"),Dec(S.ContainedAt));
+      R->SetStringField(TEXT("last_contained_proof_host_ns"),Dec(S.ContainedProof));
+      R->SetStringField(TEXT("last_contained_expiry_ns"),Dec(S.ContainedExpiry));
+      R->SetStringField(TEXT("last_contained_ticket"),Dec(S.ContainedTicket));
+    }
     R->SetStringField(TEXT("max_rpc_window_ns"),Dec(S.MaxRpc));R->SetStringField(TEXT("max_pump_gap_ns"),Dec(S.MaxPumpGap));
     R->SetStringField(TEXT("wall_ingress_count"),Dec(S.IngressCount));
     R->SetStringField(TEXT("wall_normal_intervals"),Dec(S.WallNormal));R->SetStringField(TEXT("wall_protected_intervals"),Dec(S.WallProtected));
@@ -368,7 +377,7 @@ bool ReadFrame(const Json& Request, const TCHAR* Role, Frame& Out, uint64 NowNs,
 }
 }
 
-Json NativeRequest(const stratadrive::m7_native::Input& Native,uint64 Frame,uint64 Session,const FString& Run,const FString& OwnerKey) {
+Json NativeProofJson(const stratadrive::m7_native::Input& Native) {
   using namespace stratadrive::m7_native;
   const auto PacketJson=[](const Packet& P)->TSharedPtr<FJsonValue> {
     if(!P)return MakeShared<FJsonValueNull>();
@@ -390,10 +399,17 @@ Json NativeRequest(const stratadrive::m7_native::Input& Native,uint64 Frame,uint
   }
   Proof->SetArrayField(TEXT("release"),Packets(Native.release));Proof->SetArrayField(TEXT("credit"),Packets(Native.credit));
   Proof->SetField(TEXT("permission"),PacketJson(Native.permission));
+  return Proof;
+}
+Json NativeHeader(uint64 Frame,uint64 Session,const FString& Run,const FString& OwnerKey) {
   auto RequestJson=Object();RequestJson->SetStringField(TEXT("op"),TEXT("stage_native"));RequestJson->SetStringField(TEXT("frame"),Dec(Frame));
   RequestJson->SetStringField(TEXT("session"),Dec(Session));RequestJson->SetStringField(TEXT("run"),Run);
   RequestJson->SetStringField(TEXT("owner_key"),OwnerKey);
-  RequestJson->SetObjectField(TEXT("native"),Proof);
+  return RequestJson;
+}
+Json NativeRequest(const stratadrive::m7_native::Input& Native,uint64 Frame,uint64 Session,const FString& Run,const FString& OwnerKey) {
+  auto RequestJson=NativeHeader(Frame,Session,Run,OwnerKey);
+  RequestJson->SetObjectField(TEXT("native"),NativeProofJson(Native));
   return RequestJson;
 }
 uint64 InternalRequestBound(const stratadrive::m7_native::Input& Native,const FString& OwnerKey,const FString& Run) {
@@ -450,7 +466,8 @@ bool RejectLegacyRpc(const char* Name)
   return true;
 }
 
-static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input, const Json& Direct, bool& Tick)
+static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input, const Json& Direct, bool& Tick,
+                               const stratadrive::m7_native::Input* SharedNormal=nullptr)
 {
   check(IsInGameThread());
   Tick = false;
@@ -694,6 +711,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       S.CloseSignal();return Encode(Response(false,TEXT("wall_signal_identity")));
     }
     S.WallLimit=Limit;S.NextDue=Initial+StepNs();S.RemotePhaseKnown=false;
+    S.ContainedCount=S.ContainedAt=S.ContainedProof=S.ContainedExpiry=S.ContainedTicket=0;
     S.FirstDuePump=S.FirstDueObserved=S.SelectedPump=S.AdmissionWall=S.StagedWall=0;
     S.MaxRpc=S.LastPump=S.MaxPumpGap=0;
     S.NativeGate.reset(new stratadrive::m7_native::Admission(S.Application,Remote?S.RemoteBridge->earliest(Initial):Initial,Remote?stratadrive::m7_native::ClockPolicy::RemoteMonotonic:stratadrive::m7_native::ClockPolicy::HostMonotonic,StepNs(),Remote?S.RemoteBridge->width():0));
@@ -1016,11 +1034,13 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       Latch(TEXT("diagnostic_load_profile")); return Encode(Response(false, S.Reason));
     }
     const Json* Proof = nullptr;
-    stratadrive::m7_native::Input Native;
+    stratadrive::m7_native::Input Parsed;
+    const auto& Native=SharedNormal?*SharedNormal:Parsed;
     stratadrive::m7_native::Output Actual;
     if (!Number(J, TEXT("frame"), Frame) || Frame != FCarlaEngine::GetFrameCounter()+1 ||
-        S.NextTicket == MAX_uint64 || !J->TryGetObjectField(TEXT("native"), Proof) ||
-        !ReadNative(*Proof, Native)) {
+        S.NextTicket == MAX_uint64 ||
+        (SharedNormal ? (Input || !S.RemoteBridge || !S.Pumping || !SharedNormal->normal)
+                      : (!J->TryGetObjectField(TEXT("native"), Proof) || !ReadNative(*Proof, Parsed)))) {
       Latch(TEXT("native_envelope")); return Encode(Response(false, S.Reason));
     }
     const uint64 Begin = Now(Episode);
@@ -1055,7 +1075,8 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     S.Frame = Frame; S.Begin = Begin; S.SimBegin = Episode.GetElapsedGameTime();
     S.Ticket = ++S.NextTicket; S.Effort = Effort; S.DiagnosticLoad = Load;
     S.ProtectionEffort = Actual.protection && Actual.torque == 0 && Actual.pressure >= 1000000;
-    S.Pending = Object(); S.Pending->SetObjectField(TEXT("native"), *Proof);
+    S.Pending = Object();
+    if(Proof)S.Pending->SetObjectField(TEXT("native"), *Proof);
     auto Applied = Object();
     Applied->SetBoolField(TEXT("empty_init"), Actual.empty);
     Applied->SetBoolField(TEXT("normal"), Actual.normal);
@@ -1260,12 +1281,20 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
     return PumpWaiting(PumpReason::Ineligible,Why.c_str());}
   if(S.ProfilePath){S.ActivePath.mark(PathPhase::Admitted);S.ActivePath.proof_observed=Native.observed;++S.ActivePath.admission_attempts;}
   const FString OwnerKey=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M7_OWNER_KEY"));
-  const auto RequestJson=NativeRequest(Native,FCarlaEngine::GetFrameCounter()+1,S.Session,S.Run,OwnerKey);
   // Larger/noncanonical envelopes retain the original16384-byte parser gate.
   const bool DirectAllowed=S.StructuredState && InternalRequestBound(Native,OwnerKey,S.Run)<=16384;
   bool Tick=false;S.Pumping=true;
-  if(DirectAllowed){++S.DirectRequests;RequestImpl(Episode,nullptr,RequestJson,Tick);}
-  else {if(S.StructuredState)++S.TextFallbackRequests;Request(Episode,Encode(RequestJson),Tick);}
+  const uint64 Frame=FCarlaEngine::GetFrameCounter()+1;
+  if(DirectAllowed && S.RemoteBridge && Native.normal) {
+    // restore() already validated every original packet extent. The shared
+    // input still passes both admission checks and the final physical guard.
+    ++S.DirectRequests;
+    RequestImpl(Episode,nullptr,NativeHeader(Frame,S.Session,S.Run,OwnerKey),Tick,&Native);
+  } else {
+    const auto RequestJson=NativeRequest(Native,Frame,S.Session,S.Run,OwnerKey);
+    if(DirectAllowed){++S.DirectRequests;RequestImpl(Episode,nullptr,RequestJson,Tick);}
+    else {if(S.StructuredState)++S.TextFallbackRequests;Request(Episode,Encode(RequestJson),Tick);}
+  }
   S.Pumping=false;
   if(S.ProfilePath)S.ActivePath.mark(PathPhase::Staged);
   if(!S.Staged)return PumpWaiting(PumpReason::Staging);
@@ -1334,6 +1363,10 @@ bool BeforeTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     if(!S.Signal || (S.RemoteBridge && !S.HostProtection && !S.RemoteBridge->valid(Now)) || !Now || Now<S.WallProof || Now-S.WallProof>4000000 ||
        Now+StepNs()>=S.WallExpiry || ((stratadrive::m7_native::wall_fault(S.Signal) ||
        __atomic_load_n(&S.Bridge->server_trip,__ATOMIC_ACQUIRE)) && !S.WallProtection)) {
+      if(S.RemoteBridge) {
+        ++S.ContainedCount;S.ContainedAt=Now;S.ContainedProof=S.WallProof;
+        S.ContainedExpiry=S.WallExpiry;S.ContainedTicket=S.Ticket;
+      }
       S.Staged=S.Queued=false;S.Pending.Reset();S.Reason=TEXT("wall_prephysics_contained");return false;
     }
     S.AppliedWall=Now;
@@ -1390,6 +1423,14 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
   R->SetStringField(TEXT("model_step_ns"),Dec(StepNs()));
   R->SetNumberField(TEXT("simulation_begin_seconds"), S.SimBegin);
   R->SetNumberField(TEXT("simulation_end_seconds"), Episode.GetElapsedGameTime());
+  // Encode the exact snapshot queued for this frame after applying effort.
+  if(S.RemoteBridge && !S.HostProtection && S.AppliedProof.normal && !S.Pending->HasField(TEXT("native"))) {
+    stratadrive::m7_native::Input Saved;
+    if(!stratadrive::m7_native::restore(S.AppliedProof,Saved) || !stratadrive::m7_native::restore_remote_stop(Saved)) {
+      Latch(TEXT("applied_proof_format"));return;
+    }
+    S.Pending->SetObjectField(TEXT("native"),NativeProofJson(Saved));
+  }
   R->SetObjectField(TEXT("original_actual"), S.Pending);
   if(S.Wall) {
     R->SetStringField(TEXT("native_clock_domain"),S.RemoteBridge?TEXT("NX_CLOCK_MONOTONIC_original_P05"):TEXT("host_CLOCK_MONOTONIC; separate_CARLA_model_time"));
@@ -1463,7 +1504,9 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     M7SolverTrace Saved{};
     if(S.StructuredState)Work=M10StructuredJson::Compatible(S.Movement->FinishSolverWorkObject(WorkValid,(S.Journal || S.Spool) ? &Saved : nullptr));
     else FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(S.Movement->FinishSolverWork(WorkValid, (S.Journal || S.Spool) ? &Saved : nullptr)), Work);
-    if(WorkValid && S.Spool && !S.Spool->AppendWork(Frame,S.Ticket,Saved)){Latch(TEXT("wall_solver_stream_rejected"));return;}
+    if(WorkValid && S.Spool) {
+      if(const TCHAR* Failure=S.Spool->AppendWork(Frame,S.Ticket,Saved)){Latch(Failure);return;}
+    }
     if (WorkValid && S.Journal && !S.Journal->append(Frame, S.Ticket, Saved)) { Latch(TEXT("solver_journal_rejected")); return; }
     R->SetObjectField(TEXT("solver_work"), Work);
     if (WorkValid) {

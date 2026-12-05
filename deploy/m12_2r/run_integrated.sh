@@ -59,7 +59,13 @@ stream=${STRATADRIVE_CARLA_STREAM:-0}
 if ((ticks>950 || stream)); then
     stream=1
     export STRATADRIVE_CARLA_STREAM=1 STRATADRIVE_M12_EVIDENCE_DIR="$out/engine-spool"
-    mkdir -m700 "$STRATADRIVE_M12_EVIDENCE_DIR"
+    if [[ -n ${STRATADRIVE_M12_SPOOL_ROOT:-} ]]; then
+        spool=$(realpath -e -- "$STRATADRIVE_M12_SPOOL_ROOT")/$label
+        mkdir -m700 -- "$spool"
+        ln -s -- "$spool" "$STRATADRIVE_M12_EVIDENCE_DIR"
+    else
+        mkdir -m700 "$STRATADRIVE_M12_EVIDENCE_DIR"
+    fi
 fi
 remote=$nx/results/$label
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes)
