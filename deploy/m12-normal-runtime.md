@@ -144,3 +144,5 @@ bash deploy/m12_2r/run_normal_repeats.sh "$fresh"
 ```
 
 실제 launcher는 short에서 800 tick·500ms 정속 요청, long에서 4,900 tick·30,000ms 정속 요청을 사용한다. 목표는 0.5m/s, 대역은 ±0.05m/s다. 회차마다 기존 `run_integrated.sh`와 NX의 `run_ecus.sh`를 호출한다. 같은 profile의 세 회차는 독립 세션, 동일 실행물 및 설정이어야 한다. 첫 실패에서 중단하고 원본을 보존한다.
+
+후속 곡선 제어 및 장시간 정상 운용의 실제 회차별 판정은 [M12-2R 곡선 제어와 장시간 정상 운용](m12-curve-endurance.md)에 기록했다.
