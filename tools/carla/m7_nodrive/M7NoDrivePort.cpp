@@ -4,6 +4,7 @@
 #include "M7NoDriveModelConstants.h"
 #include "Carla/Game/CarlaEngine.h"
 #include "Carla/Game/CarlaEpisode.h"
+#include "Carla/Game/CarlaStatics.h"
 #include "Carla/Actor/CarlaActor.h"
 #include "Carla/Vehicle/CarlaWheeledVehicle.h"
 #include "Carla/Walker/WalkerController.h"
@@ -517,15 +518,20 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     if(Parallel->GetInt()!=0)return Encode(Response(false,TEXT("shutdown_gc_policy")));
     const FString Release=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_CLOSE_GATE"));
     if(Release.IsEmpty())return Encode(Response(false,TEXT("shutdown_release_path_missing")));
+    TWeakObjectPtr<UCarlaGameInstance> Instance(UCarlaStatics::GetGameInstance(&Episode));
+    if(!Instance.IsValid())return Encode(Response(false,TEXT("shutdown_game_instance_missing")));
     // The final export and actor close have completed. Join and destroy
     // session-owned writers while the game thread and allocator are live.
     if(S.Spool && !S.Spool->Finish())return Encode(Response(false,TEXT("shutdown_stream_drain")));
     S.Spool.reset();
     S.Receipt.Reset();
     S.Pending.Reset();
-    FTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Release,Run](float) {
+    FTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Release,Run,Instance](float) {
       FString CompletedRun;
       if(!FFileHelper::LoadFileToString(CompletedRun,*Release) || CompletedRun!=Run)return true;
+      // The client has consumed the final RPC. Join the RPC and secondary
+      // workers while the game instance still owns their world dependencies.
+      if(auto* Game=Instance.Get())Game->GetCarlaEngine()->GetServer().Stop();
       RequestEngineExit(TEXT("Completed owned CARLA wall session after client exit"));
       return false;
     }),.02f);
