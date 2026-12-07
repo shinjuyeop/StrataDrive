@@ -53,3 +53,15 @@ NX Central은 `carla-speed-generation`과 `carla-speed-coordinator`를 구분한
 | Controller | RB1에서 NX wheel→SpeedPI, 곡선 pose→Pure Pursuit 및 실제 wheel/pressure/torque와 물리 정산을 측정한다. |
 
 M12-4 영상 후보는 동일 품질의 입력에서 전달·복원과 추론을 분리해 비교한다. 모델 변경은 미사용 독립 장면의 거리·클래스별 품질, 원본 age와 연속 공급을 확인한 뒤 shadow로 시험한다. 2K F01–F07 전체 GUI ON/OFF, thermal 동시 부하, 양 후보 만료 뒤 실제 보호는 M12-3 전체 Reference의 잔여 측정이다. M14에서는 속도 상한·곡률·제동 예산·센서 유효거리·예측 horizon 및 actuator 설정을 속도 단계별로 재검증한다. [NX 배포](m12-1-orin-nx.md) · [영상 측정·품질](m12-1c-orin-nx.md) · [M14 검증](m12-review.md#m14)
+
+### 후속 속도별 물리 정차 비교 프로토콜 rb-stop-v1
+
+평탄한 동일 CARLA fixture의 개발 비교용으로 정상 대역 상단 `v=목표+0.05m/s`, 제동 형성 예산 0.25초, 유효 평균 감속 목표 0.5m/s², 위치 여유 0.02m를 고정한다. M6 보호 actuator의 230ms 실측 계약과 M8 정상 요청 감속 1m/s² 및 10/30km/h 정차 결과를 참고한 **설계 선택값**이다. M6 보호와 정상 제동의 동특성 차이 때문에 각 실행에서 실제 속도·시간·거리를 모두 판정한다. 첫 상한은 `0.25+v/0.5`, 거리 상한은 `0.25v+v²/(2×0.5)+0.02`다.
+
+| 목표 m/s | 물리 정차 상한 s | 요청 인접 표본 포함 경로 상한 m |
+| ---: | ---: | ---: |
+| 0.5 | 1.35 | 0.460 |
+| 1.0 | 2.35 | 1.385 |
+| 2.0 | 4.35 | 4.735 |
+
+요청 직전 확실히 취득된 위치부터 첫 물리 정차까지 XY 길이를 합하고 마지막 물리 취득의 NX 상한 시각을 쓴다. 첫 속도 대역, 그 후 관측된 최대 속도, 정상 권한과 물리 정차를 확인한다. 원래 60ms 안정 확인, 5초 제동 timeout, 원래 lease/ACK, ACK 뒤 2초 PowerDown과 HV-off, EndAck·process exit를 개별 요구로 보존한다. `stop_envelope.py` 결과는 물리 하위 판정이다. v3 straight101 재생은 2.165초·1.136m, 원래 Complete 2.897초로 v3 joint FAIL이다. RB1 저속 인수에는 최초 시험 전에 고정한 원래 2.5초 및 독립 분야별 검사를 적용한다. [M6 actuator 예산](../docs/test-plan/evidence/m6_physical_response/README.md) · [M8 저속 실제 응답](../docs/test-plan/evidence/m8_stop/README.md) · [M8 30km/h](../docs/test-plan/evidence/m8_stop30/README.md)
