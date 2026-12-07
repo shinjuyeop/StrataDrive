@@ -25,6 +25,10 @@ def audit(runs, ticks, plateau):
         names = ("m12_remote_wall_plant", "libUE4Editor-Carla.so", "libUE4Editor-PhysXVehicles.so",
                  "m7_wall_carla_probe.py", "m7_1o_run.py")
         execution = {name: hashes[name] for name in names}
+        recording = run / 'trial/native-recording.json'
+        if recording.exists():
+            # Keep legacy output byte-compatible while making mixed-profile series ineligible.
+            execution["recording_profile"] = read(recording)["profile"]
         execution["nx_adapter"] = (run / "nx/adapter.sha256").read_text().split()[0]
         env = read(run / "nx/central-1.command.json")["env"]
         conditions = ("STRATADRIVE_CARLA_STREAM", "STRATADRIVE_SDK_FIFO", "STRATADRIVE_CARLA_ACTUATOR_2MS",

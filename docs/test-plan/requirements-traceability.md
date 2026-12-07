@@ -1,5 +1,12 @@
 # 요구사항 추적성
 
+| RB1 적용 요구 | Reference 근거 | NX 저속 Runtime 근거 |
+| --- | --- | --- |
+| SYS-PERF-001·003 · SYS-SAFE-002·003 | 기존 ECU guard·NormalStop·독립 보호 시험 | 9개 watch 전체 분모, 실제 정차, 원래 lease/ACK, 대표 고장 반응 |
+| SYS-EV-001 · SYS-COM-002 | 기존 물리/EV 및 실제 통신 시험 | 원래 P05·Actual, frame/ticket, solver work, WAL·durable EndAck 독립 대조 |
+
+기존 SYS와 TC 판정은 해당 revision을 따른다. 저속 비영상 시험은 인지·계획 품질, 300초 지속 또는 고속 ODD의 근거로 사용하지 않는다. [개발 실행 및 결과](../../deploy/m12-runtime-rebaseline.md)
+
 Reference Baseline v0.1 + RG-01 + EV-01 + ZON-01 v0.5의 Requirement → component → interface →
 scenario/test → Result 연결이다. 개별 revision은 [시스템 요구사항](../requirements/system-requirements.md)이 기준이다.
 현재 부분 검증과 OPEN은 [프로젝트 상태](../project-status.md), 실제 함수·시험·근거는

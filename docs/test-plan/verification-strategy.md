@@ -1,5 +1,7 @@
 # 검증 전략
 
+NX 저속 RB1은 개발 실측, 독립 분야별 판정, 최종 저속 반복 인수를 별도로 관리한다. 동일 바이너리와 설정의 첫 독립 회차가 분모에 들어간다. 정상 권한 상실 이후 프레임은 보호·정산 증거로 남긴다. 300초 내구성 및 동일 CARLA actor 재가입은 개별 미검증 항목이다. [Runtime 계약](../../deploy/m12-runtime-rebaseline.md)
+
 현재 구현·수용은 [프로젝트 상태](../project-status.md), 대표 실행은 [검증 안내](README.md)를 따른다.
 아래29개 system TC는 정의된 계약이며 전체 system/Target runtime Result는 **NOT RUN**이다.
 Component/Host 부분 통과와 전체 system·Target 판정을 구분한다. 과거 실행 집계를 이 문서에 누적하지 않는다.

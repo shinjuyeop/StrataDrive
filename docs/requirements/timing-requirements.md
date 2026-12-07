@@ -1,5 +1,7 @@
 # Timing requirements and measurement contract
 
+**NX 저속 Runtime RB1 적용 범위.** 첫 후보는 2ms 실행 기회·4ms watchdog, 50Hz Controller, 20Hz Planner, 물리 10ms·actuator 1ms·320 solver bin, HV 원천/의존 30/30ms, staging 2ms, clock 갱신 50ms를 고정한다. 개발 실측은 v3 인수 성공에 의존하지 않는다. Reference의 시간 목표, 보호 기한 및 원래 만료는 각각의 기준 프로파일로 추적한다. [실행과 판정](../../deploy/m12-runtime-rebaseline.md)
+
 Status: **DEFINED / Reference Baseline와 후속 Host·CARLA 시간 계약**.
 Host 주기·통신·실행 감시와 CARLA simulation/wall, 인지 stage 지연은 조건별로 부분 측정됐다.
 전체 E2E 실시간·Target latency 수용은 미완료다. 최신 범위는 [프로젝트 상태](../project-status.md)를 따른다.

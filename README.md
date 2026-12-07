@@ -13,7 +13,7 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 요구사항부터 인터페이스, 시험, 실행 증거까지 연결해 검증 조건과 한계를 기록한다.
 
 **현재 수용 범위는 M11 시뮬레이션 시간 기능 통합입니다.** 실시간 검증과 Orin NX 실행은
-M12에서 진행합니다. [프로젝트 상태](docs/project-status.md) · [M12 실행 안내](deploy/README.md)
+M12에서 진행합니다. Orin NX 저속 Runtime은 M12-3 개발 계측에 진입했습니다. [RB1 실측 및 범위](deploy/m12-runtime-rebaseline.md) [프로젝트 상태](docs/project-status.md) · [M12 실행 안내](deploy/README.md)
 
 ## 아키텍처
 

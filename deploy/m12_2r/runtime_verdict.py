@@ -103,7 +103,7 @@ def recording_state(trial, expected):
         return None  # Legacy v3 predates the summary.
     state = load(path)
     mode = state['profile']
-    if mode not in ('audit', 'runtime', 'debug') or expected is not None and mode != expected:
+    if mode not in ('audit', 'runtime', 'debug') or (expected is not None and mode != expected):
         raise ValueError('recording profile identity')
     n, written, omitted = (state[k] for k in ('publication_eligible', 'publication_formatted', 'publication_omitted'))
     if min(n, written, omitted) < 0 or written + omitted != n:
@@ -139,6 +139,10 @@ def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
     wal_complete = (actual['original_packet_comparison'] == 'PASS' and physics['journal'] == 'PASS' and frames == ticks and
                     writer['entries_offered'] == writer['entries_committed'] == 2*ticks)
     route_checks = load(route)['checks'] if route else {}
+    required_route = {'route_identity', 'wire_pose', 'all_frames', 'nx_controller_sources',
+                      'path', 'curve_exposure', 'speed'}
+    if route and not required_route.issubset(route_checks):
+        raise ValueError('incomplete route audit')
     band = joint['body_band_ms'] >= plateau
     stop = stop_physics(run, central['normal_stop_started'])
     files = {str(p.relative_to(run)): p.stat().st_size for p in
@@ -155,12 +159,16 @@ def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
         control = 'OPEN'
     end = {'matching final settlement and EndAck', 'HV contactors after Complete', 'NormalStop',
            'Host Plant exit', 'CARLA/NX exit'}
+    writer_failure = any('writer full' in msg or 'stream drain' in msg or 'wire drain' in msg
+                         for msg in plant_messages)
+    audit_loss = recording and recording['profile'] == 'audit' and recording['writer_failed']
+    lease = stop_transport(run, central['normal_stop_started'])
+    complete_lease = set(lease) == {'0', '1'} and all(side['ack_ms'] is not None for side in lease.values())
     outcomes = dict(vehicle=fail(not joint['normal'] or not band or actual['host_brake_frames'] > 0),
                     control=control, timing=fail(watch or bool(errors & timing)),
-                    normal_stop=fail(stop['physical_stop_ms'] is None or not joint['stationary'] or bool(errors & normal_stop)),
+                    normal_stop=fail(stop['physical_stop_ms'] is None or not joint['stationary'] or not complete_lease or bool(errors & normal_stop)),
                     independent_protection='OBSERVED' if actual['host_brake_frames'] else 'NOT_EXERCISED',
-                    shutdown=fail(bool(errors & end)), recording=fail(not wal_complete or bool(recording and recording['profile']=='audit' and recording['writer_failed']) or bool(plant_messages and
-                        any('writer full' in s or 'stream drain' in s or 'wire drain' in s for s in plant_messages))),
+                    shutdown=fail(bool(errors & end)), recording=fail(not wal_complete or writer_failure or audit_loss),
                     lifecycle=fail(bool(errors & lifecycle)), endurance_300s='NOT_TESTED' if plateau < 300000 else fail(not joint['passed']))
     return dict(run=run.name, session=load(trial/'result.json')['binding']['run'], joint=joint['passed'],
                 errors=joint['errors'], outcomes=outcomes, frames=frames, band_ms=joint['body_band_ms'],
@@ -168,10 +176,9 @@ def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
                 protection_frames=actual['host_brake_frames'], active_ratio=physics['active_ratio'],
                 bytes=files, wal=writer, recording=recording, plant_messages=plant_messages,
                 board=resource_peaks(run/'nx/tegrastats.log'), sdk=sdk_spans(run),
-                first_stop_lease=stop_transport(run, central['normal_stop_started']),
+                first_stop_lease=lease,
                 watch_faults={p.stem: doc['fault_ns'] for p in sorted((run/'nx').glob('*.watch.json'))
                               if (doc := load(p)).get('fault_ns')},
-
                 host=resources(run/'resources.csv'), nx=resources(run/'nx/resources.csv'))
 
 

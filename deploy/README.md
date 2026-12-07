@@ -1,5 +1,7 @@
 # M12 Orin NX 실행 준비
 
+Orin NX 저속 비영상 wall-clock 개발 계측은 RB1에서 시작했다. 기록 프로파일 선택, 기준 원본 재생, 보드 시험의 조건과 복원 절차는 [Runtime 재기준화](m12-runtime-rebaseline.md)에서 관리한다.
+
 기준은 `962d2c3e`의 2K·10Hz Reference와 M11 simulation-time 기능 판정이다.
 M12-0 환경·배포 설계에 이어 M12-1 ARM64 native, GRU 및 D-FINE CUDA 실행을 검증했다.
 M12-1C에서 실제 CARLA 센서와 1GbE 전송을 비교했다. Nano와 Small의 NX 인지

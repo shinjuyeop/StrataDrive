@@ -17,3 +17,39 @@
 1. 기존 v3 모든 13회에 구 인수 판정과 분야별 판정을 함께 재생한다. 보존 위치는 `/e/stratadrive-m12-2r-review/final-r3-v3`다.
 2. 동일 신규 Host/NX 바이너리의 Audit과 Runtime으로 0.5m/s 직선 8초를 비교한다. Runtime 30초 직선·곡선 첫 회차와 별도 대표 보호 시험을 수행한다. 짧은 설정은 800 frames/500ms 연속 대역, 긴 설정은 4,900 frames/30초 대역이다. 정상 회차의 추가 분모와 미측정 행을 공개한다.
 3. 최초 오류의 원천 owner·release·시각을 확인한다. 반복 전 같은 실패를 다시 측정할 이유가 있는지 결정한다. NX AI는 기존 Reference와 shadow 자료로만 비교하고, 실제 차량 권한은 독립 품질과 wall-clock 연속 공급을 검증한 모델에 한정한다.
+
+## 기존 v3 재생과 원인
+
+`runtime_verdict.py`는 원래 `check_run`으로 joint를 재계산한다. 별도로 정상 차속 대역, 선회 경로, guard 전체 분모, 물리 정차·Stop 결과, 최종 정산, writer, UE 종료, 300초 지속을 기록한다. 보호 프레임이 있다는 사실은 `OBSERVED`로 표기하며 고장 주입 응답 시간은 전용 감사에서 검증한다. 13개 독립 세션의 joint가 봉인 판정과 일치했다. [원본 및 해시](m12-v3-acceptance.md)
+
+| v3 회차 | joint | 실제 달성 구간 | 최초로 확인된 문제 또는 종료 근거 |
+| --- | --- | --- | --- |
+| short01/02/03 | 3/3 PASS | 각 800 frames, 대역 약 0.610초 | 정차·HV-off·EndAck·종료 |
+| long01 | FAIL | 11.090초 정상 대역 | Rear 슬롯 7490 미실행, 이후 독립 보호 |
+| long02 | PASS | 30.180초 | 4,900 frames, WAL 9,800/9,800, 마지막 durable frame 5363 |
+| long03 | FAIL | 19.930초 | Central `carla-speed-input`, 당시 로그는 생성과 수용 거부를 합침 |
+| curve01 | FAIL | 274 frames, 대역 0초 | Host `proof publication writer full`, WAL 최고치 2/64, UE 종료 130 |
+| curve02 | FAIL | 30.180초, 정상 정차 Complete | 이후 Power guard 결손, EndAck 미완료 |
+| curve03 | PASS | 30.180초 | 곡선 추종과 정차·종료 |
+| straight101 | FAIL | 1.0m/s 30.180초 | 정상 정차·종료, 요청→Complete 2.897200초로 v3 2.5초 초과 |
+| curve101 / straight201 | 모두 FAIL | 각각 0초 / 1.330초 | Host wire writer 포화, EndAck 미완료 |
+| curve201 | FAIL | 2.0m/s 11.151초 | 정상 권한 만료 후 frame 3872 보호. 후행 Drive fault는 다른 사건 |
+
+0.5m/s long02의 논리 파일 크기는 Host wire 314,464,998B, NX wire 314,464,998B, Python trace 648,303,473B, publication 5,949,571B였다. 49초 물리를 분모로 하면 두 wire는 각각 6.42MB/s, trace는 13.23MB/s, publication은 0.121MB/s다. trace에는 사후 export가 포함되므로 실시간 디스크 부하로 합산하지 않는다. WAL 최고치 6/64, 최장 commit batch 19.994ms였다.
+
+## M4와 Central 진단
+
+M4의 `power-status-received`는 독립된 feedback sequence를 token 필드에 저장한다. 정상 논리 원본에서 17개 상태 행이 명령과 epoch/token이 겹쳤고, 예를 들어 명령 119의 전원 상태 행에는 명령 송신 시각이 없다. 명령을 Central(7)→Front(0)→Steering/Brake(2/3) 또는 Central(7)→Rear(1)→Drive(4)로 추적해 zone 명령과 leaf frame의 원천·내부 및 외부 만료를 검사한다. 양쪽 물리 응답 동등성 검사를 유지하고 누락·오배달·시각 변조 대조를 추가했다. 수정 전 15/16, 수정 후 논리 시험 17/17이다. [회귀 및 독립 대조](../tests/unit/m4_async_runtime_test.cpp)
+
+NX Central은 `carla-speed-generation`과 `carla-speed-coordinator`를 구분한다. 최초 실패에서만 원래 wheel 시각·해당 release, grant 시각·만료·허용, 요청 parent 원천·만료와 coordinator enum을 기록한다. 경로 오류에는 pose source와 release도 남긴다. v3 long03의 원인은 원본의 관측 한계로 미확정이다.
+
+## AI 계측과 M14 경계
+
+| 실제 경로 | 기존 NX 근거와 RB1 범위 |
+| --- | --- |
+| 취득·압축·전달·복원 | 2K C2 비교에서 Host 압축 86.27ms, NX RX 45.21ms, 복원 35.14ms, 전달 전체 187.64ms. 같은 장면·통계의 각 열이며 단계 p95들을 합산하지 않는다. 원래 전달 목표 40ms와 별도 평가한다. |
+| 인지 | 2K D-FINE-M960 전처리·추론·후처리 전체 p95 192.35ms. 960×576 A6-N warm tick→결과 ACK p95 88.91ms, 보행자 recall 29.22%. 운영 권한은 미선정이다. |
+| Localization·Metric World Model·Classical/Learned·Supervisor | M11 및 M12-2 F01/F04의 simulation-time 기능 근거를 유지한다. NX GRU 단독 첫 반복 p95 0.844ms, D-FINE 동시 2.343ms. RB1 비영상 fixture에서 이 경로의 원래 영상→판단→제동 wall 지연은 미측정이다. |
+| Controller | RB1에서 NX wheel→SpeedPI, 곡선 pose→Pure Pursuit 및 실제 wheel/pressure/torque와 물리 정산을 측정한다. |
+
+M12-4 영상 후보는 동일 품질의 입력에서 전달·복원과 추론을 분리해 비교한다. 모델 변경은 미사용 독립 장면의 거리·클래스별 품질, 원본 age와 연속 공급을 확인한 뒤 shadow로 시험한다. 2K F01–F07 전체 GUI ON/OFF, thermal 동시 부하, 양 후보 만료 뒤 실제 보호는 M12-3 전체 Reference의 잔여 측정이다. M14에서는 속도 상한·곡률·제동 예산·센서 유효거리·예측 horizon 및 actuator 설정을 속도 단계별로 재검증한다. [NX 배포](m12-1-orin-nx.md) · [영상 측정·품질](m12-1c-orin-nx.md) · [M14 검증](m12-review.md#m14)
