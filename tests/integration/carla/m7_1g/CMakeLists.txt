@@ -3,7 +3,7 @@ target_link_libraries(m7_wheel_shadow PRIVATE m7_functional_fixture diagnostics_
 target_include_directories(m7_wheel_shadow PRIVATE ${PROJECT_SOURCE_DIR}/tools/carla/m7_nodrive)
 stratadrive_quality(m7_wheel_shadow)
 if(STRATADRIVE_M7_FUNCTIONAL_TESTS)
-    add_executable(m7_wheel_test wheel_test.cpp terminal_response_test.cpp wall_owner_test.cpp carla_clock_test.cpp wall_hv_test.cpp render_box_trace_test.cpp)
+    add_executable(m7_wheel_test wheel_test.cpp publication_capture_test.cpp terminal_response_test.cpp wall_owner_test.cpp carla_clock_test.cpp wall_hv_test.cpp render_box_trace_test.cpp)
     target_link_libraries(m7_wheel_test PRIVATE m7_functional_fixture perception_2k_ipc GTest::gtest_main)
     stratadrive_quality(m7_wheel_test)
     gtest_discover_tests(m7_wheel_test DISCOVERY_MODE PRE_TEST

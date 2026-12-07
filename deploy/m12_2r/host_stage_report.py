@@ -14,18 +14,27 @@ def measure(run):
     binding = json.loads((trial / "result.json").read_text())["binding"]
     publications = defaultdict(list)
     counts = defaultdict(list)
-    with (trial / "native-publication.csv").open() as stream:
-        last_sequence = 0
-        for row in csv.DictReader(stream):
-            sequence = int(row["sequence"])
-            observed = int(row["observed_nx"])
-            received, begin, end = (int(row[k]) for k in
-                                    ("received_host", "publish_begin_host", "publish_end_host"))
-            if sequence <= last_sequence or not 0 < received <= begin <= end:
-                raise ValueError("invalid Plant publication order")
-            publications[observed].append(end)
-            counts["received_to_publication"].append(end - received)
-            last_sequence = sequence
+    status_path = trial / "native-recording.json"
+    status = json.loads(status_path.read_text()) if status_path.exists() else None
+    detail = "complete"
+    if status:
+        if status["profile"] == "runtime":
+            detail = "omitted by profile"
+        elif status["writer_failed"]:
+            detail = "writer failed"
+    if detail == "complete":
+        with (trial / "native-publication.csv").open() as stream:
+            last_sequence = 0
+            for row in csv.DictReader(stream):
+                sequence = int(row["sequence"])
+                observed = int(row["observed_nx"])
+                received, begin, end = (int(row[k]) for k in
+                                        ("received_host", "publish_begin_host", "publish_end_host"))
+                if sequence <= last_sequence or not 0 < received <= begin <= end:
+                    raise ValueError("invalid Plant publication order")
+                publications[observed].append(end)
+                counts["received_to_publication"].append(end - received)
+                last_sequence = sequence
     unmatched = 0
     for row in receipts(run / "engine-spool", binding):
         actual = row["original_actual"]
@@ -53,7 +62,7 @@ def measure(run):
             counts["publication_to_selected_pump"].append(pump-earlier[0])
         else:
             unmatched += 1
-    return dict(unmatched_publication=unmatched,
+    return dict(publication_detail=detail, unmatched_publication=unmatched if detail=="complete" else None,
                 durations={key: distribution(values) for key, values in counts.items()})
 
 

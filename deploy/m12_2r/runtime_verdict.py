@@ -5,12 +5,14 @@ import json
 import math
 from pathlib import Path
 
+from audit_load import resource_peaks
 from audit_stability import check_run, load
 from endurance_metrics import resources
+from release_margins import distribution
 
 
 def stop_physics(run, start):
-    previous = first = stopped = brake = None
+    previous = first = stopped = brake = hold = open_coils = speed = None
     distance = 0.0
     if start:
         with (run / 'trial/trace.jsonl').open() as stream:
@@ -25,23 +27,102 @@ def stop_physics(run, start):
                     break
                 if first is None:
                     first = when
-                pos = state['body_world_position_m']
-                if previous is not None:
-                    distance += math.dist(previous, pos)
-                previous = pos
+                    speed = state['body_forward_velocity_m_s']
+                if stopped is None:
+                    pos = state['body_world_position_m'][:2]
+                    if previous is not None:
+                        distance += math.dist(previous, pos)
+                    previous = pos
+                    if abs(state['body_forward_velocity_m_s']) <= .001 and len(state['wheels']) == 4 and all(
+                            w['solver_omega_rad_s'] == 0 for w in state['wheels']):
+                        stopped = when
                 if brake is None and actual['pressure_pa'] > 0:
                     brake = when
-                if abs(state['body_forward_velocity_m_s']) <= .001 and len(state['wheels']) == 4 and all(
-                        w['solver_omega_rad_s'] == 0 for w in state['wheels']):
-                    stopped = when
+                if hold is None and actual['normal_stop']:
+                    hold = when
+                if hold and int(row['coil_bits']) & 7 == 0:
+                    open_coils = when
                     break
-    return dict(first_positive_pressure_ms=(brake-start)/1e6 if brake else None,
+    return dict(first_sample_speed_mps=speed,
+                first_applied_hold_ms=(hold-start)/1e6 if hold else None,
+                contactors_open_ms=(open_coils-start)/1e6 if open_coils else None,
+                first_positive_pressure_ms=(brake-start)/1e6 if brake else None,
                 physical_stop_ms=(stopped-start)/1e6 if stopped else None,
                 first_sample_delay_ms=(first-start)/1e6 if first else None,
                 post_request_sample_distance_m=distance if stopped else None)
 
 
-def verdict(run, ticks, plateau, target, route=None):
+def sdk_spans(run):
+    result = {}
+    for role in ('central', 'front', 'rear'):
+        pending, durations = {}, []
+        unmatched = 0
+        with (run/'nx'/f'{role}-1.sdk-api.csv').open() as stream:
+            for r in csv.DictReader(stream):
+                if r['event'] not in ('send-begin', 'send-return'):
+                    continue
+                key = tuple(r[k] for k in ('lane', 'method', 'bytes', 'crc', 'owner_epoch',
+                                           'owner_token', 'owner_sender', 'owner_receiver'))
+                t = int(r['ns'])
+                if r['event'] == 'send-begin':
+                    if key in pending:
+                        unmatched += 1
+                    pending[key] = t
+                else:
+                    begin = pending.pop(key, None)
+                    if begin is None or begin > t:
+                        unmatched += 1
+                    else:
+                        durations.append(t-begin)
+        result[role] = dict(call_ms=distribution(durations), unmatched=unmatched+len(pending))
+    return result
+
+
+def stop_transport(run, start):
+    # Central Stop (operation 5) is emitted only after the configured source dwell.
+    # Record each side of the first handoff. A missing result cannot satisfy it.
+    first = {}
+    with (run/'nx/central-1.transport.csv').open() as stream:
+        for row in csv.DictReader(stream):
+            if not start or int(row['ns']) < start or row['operation'] != '5':
+                continue
+            side = row['peer']
+            if side not in ('0', '1'):
+                continue
+            key = (row['epoch'], row['token'])
+            if side not in first and row['event'] == 'central-enqueued' and row['decision'] == '1':
+                first[side] = dict(identity=key, request_ms=(int(row['ns'])-start)/1e6, ack_ms=None)
+            if side in first and row['event'] == 'central-result-accepted' and first[side]['identity'] == key:
+                first[side]['ack_ms'] = (int(row['ns'])-start)/1e6
+    return first
+
+
+def recording_state(trial, expected):
+    path = trial/'native-recording.json'
+    if not path.exists() and expected is None:
+        return None  # Legacy v3 predates the summary.
+    state = load(path)
+    mode = state['profile']
+    if mode not in ('audit', 'runtime', 'debug') or expected is not None and mode != expected:
+        raise ValueError('recording profile identity')
+    n, written, omitted = (state[k] for k in ('publication_eligible', 'publication_formatted', 'publication_omitted'))
+    if min(n, written, omitted) < 0 or written + omitted != n:
+        raise ValueError('publication accounting')
+    detail = trial/'native-publication.csv'
+    if mode == 'runtime':
+        if detail.exists() or written or state['writer_failed'] or state['publication_highwater']:
+            raise ValueError('unexpected Runtime publication writer')
+    elif not state['writer_failed']:
+        if omitted or (n and not detail.is_file()):
+            raise ValueError('unreported publication loss')
+        if detail.exists():
+            with detail.open() as stream:
+                if sum(1 for _ in csv.DictReader(stream)) != written:
+                    raise ValueError('publication row count')
+    return state
+
+
+def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
     joint = check_run(run, ticks, plateau, target)
     errors = set(joint['errors'])
     actual = load(run / 'integrated-audit.json')
@@ -49,11 +130,13 @@ def verdict(run, ticks, plateau, target, route=None):
     frames = physics['frames']
     central = load(run / 'nx/central-1.json')
     trial = run / 'trial'
-    fail = lambda failed: 'FAIL' if failed else 'PASS'
+    def fail(failed):
+        return 'FAIL' if failed else 'PASS'
     watch = any(e.startswith(('4ms ', 'watch span ', 'watch slots ')) for e in errors)
     wal = Path(str((trial / 'native-ev.sqlite').resolve()) + '.writer.json')
     writer = load(wal)
-    wal_complete = (physics['journal'] == 'PASS' and frames == ticks and
+    recording = recording_state(trial, expected_profile)
+    wal_complete = (actual['original_packet_comparison'] == 'PASS' and physics['journal'] == 'PASS' and frames == ticks and
                     writer['entries_offered'] == writer['entries_committed'] == 2*ticks)
     route_checks = load(route)['checks'] if route else {}
     band = joint['body_band_ms'] >= plateau
@@ -74,16 +157,21 @@ def verdict(run, ticks, plateau, target, route=None):
            'Host Plant exit', 'CARLA/NX exit'}
     outcomes = dict(vehicle=fail(not joint['normal'] or not band or actual['host_brake_frames'] > 0),
                     control=control, timing=fail(watch or bool(errors & timing)),
-                    normal_stop=fail(not stop['physical_stop_ms'] or not joint['stationary'] or bool(errors & normal_stop)),
+                    normal_stop=fail(stop['physical_stop_ms'] is None or not joint['stationary'] or bool(errors & normal_stop)),
                     independent_protection='OBSERVED' if actual['host_brake_frames'] else 'NOT_EXERCISED',
-                    shutdown=fail(bool(errors & end)), recording=fail(not wal_complete or bool(plant_messages and
+                    shutdown=fail(bool(errors & end)), recording=fail(not wal_complete or bool(recording and recording['profile']=='audit' and recording['writer_failed']) or bool(plant_messages and
                         any('writer full' in s or 'stream drain' in s or 'wire drain' in s for s in plant_messages))),
                     lifecycle=fail(bool(errors & lifecycle)), endurance_300s='NOT_TESTED' if plateau < 300000 else fail(not joint['passed']))
     return dict(run=run.name, session=load(trial/'result.json')['binding']['run'], joint=joint['passed'],
                 errors=joint['errors'], outcomes=outcomes, frames=frames, band_ms=joint['body_band_ms'],
                 stop_complete_ms=joint['normal_stop_ms'], stop=stop, normal=joint['normal'],
                 protection_frames=actual['host_brake_frames'], active_ratio=physics['active_ratio'],
-                bytes=files, wal=writer, plant_messages=plant_messages,
+                bytes=files, wal=writer, recording=recording, plant_messages=plant_messages,
+                board=resource_peaks(run/'nx/tegrastats.log'), sdk=sdk_spans(run),
+                first_stop_lease=stop_transport(run, central['normal_stop_started']),
+                watch_faults={p.stem: doc['fault_ns'] for p in sorted((run/'nx').glob('*.watch.json'))
+                              if (doc := load(p)).get('fault_ns')},
+
                 host=resources(run/'resources.csv'), nx=resources(run/'nx/resources.csv'))
 
 
@@ -94,5 +182,6 @@ if __name__ == '__main__':
     p.add_argument('--plateau-ms', type=int, required=True)
     p.add_argument('--target-mps', type=float, default=.5)
     p.add_argument('--route-audit', type=Path)
+    p.add_argument('--profile', choices=('audit', 'runtime', 'debug'))
     args = p.parse_args()
-    print(json.dumps(verdict(args.run, args.ticks, args.plateau_ms, args.target_mps, args.route_audit), indent=2))
+    print(json.dumps(verdict(args.run, args.ticks, args.plateau_ms, args.target_mps, args.route_audit, args.profile), indent=2))
