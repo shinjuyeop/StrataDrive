@@ -52,6 +52,9 @@ def performance(run, telemetry=()):
             ("verified_ack", row["start_to_ack_ns"]),
         ):
             stages[name].append(ns / 1e6)
+        if len(row["inference_stages_ns"]) == 4:
+            stages["preprocess"].append(row["inference_stages_ns"][0] / 1e6)
+            stages["postprocess"].append(row["inference_stages_ns"][2] / 1e6)
         if "nx_metric_ns" in row:
             stages["nx_metric"].append(row["nx_metric_ns"] / 1e6)
     scenes = [r["nx_metric"] for r in data if "nx_metric" in r]

@@ -41,7 +41,7 @@ def audit(run, plateau_ms=None):
         if not slot <= item["provider"] <= item["received"] <= item["ready"] <= item["native_decision"] <= item["observed"]:
             errors["native wall order"] += 1
         pose, scene, force = (item[k] for k in ("pose", "scene", "force"))
-        for source in (pose, scene, item["capture_pose"]):
+        for source in (pose, scene, item.get("capture_pose")):
             if not source:
                 continue
             epoch, domain, frame, stamp = source
@@ -51,7 +51,7 @@ def audit(run, plateau_ms=None):
         if scene:
             ack = item["host_ack"]
             if (not ack or ack[:3] != [scene[2], frames[scene[2]][0], True] or ack[3] > slot
-                    or scene != item["capture_pose"] or not slot < item["scene_expiry"] <= scene[3] + 200_000_000):
+                    or scene != item.get("capture_pose") or not slot < item["scene_expiry"] <= scene[3] + 200_000_000):
                 errors["original admitted scene"] += 1
             scene_age.append((item["observed"] - scene[3]) / 1e6)
         if force:
