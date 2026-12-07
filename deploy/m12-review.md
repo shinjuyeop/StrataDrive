@@ -6,6 +6,8 @@
 
 **권고하는 마감 범위**는 Orin NX 저속 비영상 wall 주행·독립 보호의 재현과, 같은 프로젝트의 2K 영상·Localization·World Model·Planner·Controller 분산 simulation-time 기능 증거를 함께 제시하는 것이다. 두 결과에는 각각의 시계, 배치와 권한을 표시한다. 2K 전체 stack 실시간 수용, 동일 actor 재승인, 300초를 포함한 원래 R3/R4의 미충족 조건은 별도 행으로 공개한다. 책임자가 범위 개정을 승인하고 새 필수 시험까지 통과해야 한정 범위의 완료를 선언할 수 있다. [M12-2B 분산 결과](m12-2b-closeout-orin-nx.md) · [R4 보호·재가입](m12-r3-stabilization.md) · [현행 로드맵](../docs/roadmap.md)
 
+장기 목표는 CARLA에서 최고 60km/h의 Host–NX 실시간 자율주행이다. 12월 13일 저속 M13 마감과 분리해, 20·40·60km/h에서 어떤 증거가 있어야 다음 속도로 넘어갈 수 있는지를 [M14 확장 검토](#m14)에 제안한다.
+
 ## A. 실제 구현과 검증 수준
 
 검토 시작 시 로컬 main과 origin/main은 기준 커밋과 일치했다. 미커밋 파일은 `docs/test-plan/artifact-storage.md`, `tests/integration/someip/front_adapter.cpp`, `tools/m10_quality_shadow_trial.py` 세 개였다. 특히 main의 fixture 대기는 2.5초, v3에서 사용한 NX 실행물과 로컬 소스는 7.5초다. 실행한 바이너리와 Git 트리의 차이를 반영해 판독했다. 원본 근거의 우선순위는 동일 실행물의 실제 회차, 그 회차의 독립 감사, 단계 보고서 순이다. 12월 4일 상태표의 과거 R3 진행 수치보다 12월 7일 v3 집계를 사용했다. 이 리뷰에서는 보존 파일을 읽고 계산했으며 차량 실행·빌드·학습·판정 변경은 수행하지 않았다. [봉인 해시·fixture 패치 위치·보존 안내](m12-v3-acceptance.md)
@@ -205,6 +207,8 @@ v2는 WAL 최고치 64/64, 가장 긴 배치 170.069/222.825ms였다. v3가 WAL�
 
 **최종 결과 표의 권장 단위.** 기능은 지정된 계획/제어·상태 도달 여부, 차량 성능은 속도/거리·횡/방향 오차, 실시간은 원래 release·age·p95/p99/max·miss/skip 분모, 보호는 고장 주입→검출→Actual→정지·유지, 메모리/동시성은 ASan/UBSan·TSan 경고/실행 범위로 기록한다. 서버 lifecycle은 최소/차량/영상과 실제 exit, 장부 무결성은 receipt/settlement 수 일치·마지막 frame=durable frame·EndAck의 frame/count 일치 및 누락/복구, 내구성은 **연속 정상** 유지 시간과 자원 성장, 플랫폼 비교는 동일 workload·전력·열·clock 기준이다. 각 열에 PASS/FAIL/BLOCKED/NOT RUN과 run ID를 적고, 최종 승인한 MUST 열만 모두 충족할 때 제한된 release를 완료한다. 예를 들어 curve02의 경로 성능과 Complete 관측은 재사용할 수 있지만 terminal watchdog FAIL과 EndAck 미완료가 남는다. [curve02 원본 판정](m12-v3-acceptance.md) · [M9 split-v1 선례](../docs/test-plan/verification-strategy.md)
 
+<a id="m13-roadmap"></a>
+
 ## F. 12월 13일까지의 M12–M13 권고 로드맵
 
 | 구간 (KST) | 진입 조건 | 산출물·종료 조건 |
@@ -234,3 +238,61 @@ v2는 WAL 최고치 64/64, 가장 긴 배치 170.069/222.825ms였다. v3가 WAL�
 5. **인지·플랫폼·ODD.** 영상 Runtime 권한은 기존 인지 품질과 실제 정차·fallback을 충족한 후보로 한정한다. Thor, PREEMPT_RT, DDS 내부, 고속/전체 ODD를 핵심 일정에서 이관하고, 미수용 항목의 책임자와 재개 조건을 기록한다.
 
 가장 먼저 실행할 후속 작업은 **기존 long01·long03·curve01·curve02·curve201의 같은 사건을 읽는 분야별 판정표를 고정하고, optional writer만 분리한 한 후보를 봉인 v3와 비교하는 것**이다. 이 한 번의 대조로 기록 간섭이 줄어든 정도와 여전히 남는 NX 실행 누락·정상 명령 여유를 각각 확인할 수 있다. [v3 원본 목록과 재감사 명령](m12-v3-acceptance.md)
+
+<a id="m14"></a>
+
+## H. 60km/h 실시간 자율주행 확장성과 M14 후보 로드맵
+
+**분산 ECU 구조를 유지하면서 단계적으로 속도를 올릴 수 있다. 현재 설계에서 먼저 바뀌어야 할 것은 주행을 허용하는 관측 거리와 속도 범위다.** 2m/s(7.2km/h)는 현재 통합 시험의 상단이다. v3에서 2m/s 직선은 wire writer 포화, 곡선은 정상 명령 만료로 끝났다. 20km/h에서는 이미 M11 계획·승인·학습 디코더의 2m/s 제한을 넘는다. 40km/h는 기존 Reference ODD의 **명세상 상한**이고, 60km/h는 신규 ODD다. 속도별 합격은 해당 속도에서 실제 Host–NX 폐루프가 인지·판단·제동을 제때 수행한 증거로 결정한다. M13은 앞서 제안한 저속 범위로 마감한다. [v3 속도 확대 결과](m12-v3-acceptance.md) · [기존 ODD와 변경 절차](../docs/requirements/system-requirements.md) · [M11 시험 상한](../profiles/m11-classical-v1.json)
+
+### 속도별로 필요한 여유 거리
+
+정지한 장애물을 평지 직선에서 만나는 경우의 크기 비교다. 차량 앞단에서 장애물 가시면까지 필요한 거리를 산정하려면 **위험 출현→유효 관측→판단→실제 제동력 형성**의 총 지연, 이후 보장할 수 있는 최소 유효 감속도, 거리·자세 오차와 최종 정지 여유를 알아야 한다. 아래는 기존 Classical 계산의 반응 항 0.25초와 장면 age 상한에 가까운 0.20초를 합쳐 지연 0.45초, 이후 일정 감속 1.0m/s²를 **가정**한 비교다. 실제 허용 지연이나 신규 합격선은 아니다. 첫 인식까지의 연속 누락, 경사, 곡선 제동, 잔류 추진, 위치 오차 및 정지 후 여유를 아직 포함하지 않았다. [PlanningRoute::limits의 거리·가용력 계산](../central/planning/classical_planner.cpp) · [실측으로 구분한 제동과 종료](../docs/test-plan/evidence/m8_stop30/README.md)
+
+| 목표 속도 | 20ms 제어 한 주기의 이동 | 200ms 장면 나이에 해당하는 이동 | 2초 계획의 등속 진행 | 정지거리 예시 (v·0.45 + v²/(2·1.0)) |
+|---|---:|---:|---:|---:|
+| 2m/s · 7.2km/h | 0.04m | 0.40m | 4.0m | 2.9m |
+| 20km/h · 5.56m/s | 0.11m | 1.11m | 11.1m | 17.9m |
+| 40km/h · 11.11m/s | 0.22m | 2.22m | 22.2m | 66.7m |
+| 60km/h · 16.67m/s | 0.33m | 3.33m | 33.3m | 146.4m |
+
+현재 2–25m는 카메라에서 객체 가시면까지 검증한 범위다. 주행에 쓸 수 있는 거리는 그 시점의 연속된 통로에서 차체 앞단, 촬영 이후의 진행, 가림과 불확실성을 반영한 값이다. `PlanningRoute::limits`에도 가용 통로를 25m로 자르는 별도 상한이 있다. **20km/h에서는 17.9m가 25m 안에 들어간다는 산술만으로 여유를 보장할 수 없고, 40·60km/h에서는 예시 정지거리부터 현재 관측 범위를 넘는다.** 먼저 해당 속도에서 측정한 지연·보장 감속·최초 유효 인식 거리를 대입한다. 확보한 거리에서 멈출 수 없으면 더 낮은 속도만 승인한다. 움직이는 선행차에는 가능한 급제동과 상대속도 오차를 포함한 두 차량의 시간별 간격을, 횡단 객체에는 양쪽 점유 영역이 겹치는 시간과 공간을 평가한다. [World Model의 거리 좌표와 가시 통로](../docs/interfaces/metric-world-model.md) · [거리 구간별 독립 실측](../docs/test-plan/evidence/m11_metric_world_v1/README.md)
+
+시험로 길이도 제한한다. V1의 구동 토크 상한 300Nm, 반경 0.355m, 질량 1,696kg로 계산하면 평지에서 저항·슬립·토크 상승시간을 무시해도 최대 가속도는 약 0.50m/s²다. 같은 모델에서 정지 출발 후 60km/h 도달에만 최소 약 33.4초·279m가 든다. 실제 노선에는 정속 평가창과 제동거리, grade·전력 제한까지 더해야 한다. M11 데이터 수집에 쓴 0.5m 간격 91점 노선은 총 약 45m다. 이 길이를 고속 fixture에 그대로 사용하면 인지와 제어를 평가하기 전에 가속 구간부터 부족하다. [V1 모델 매핑](../docs/interfaces/carla-plant-adapter.md) · [가속 필요조건](../central/longitudinal/reference_feasibility.hpp) · [M11 수집 노선](../profiles/m11-learned-collection-v1.json)
+
+### 구성 요소별 재사용과 재검증
+
+| 구성 요소 | 재사용할 근거 | 속도가 올라갈 때 바꿀 계약 또는 시험 |
+|---|---|---|
+| Central–Zone–Leaf | Central의 단일 계획·배분, Zone별 전달·검증, Leaf별 Actual, Host 단일 writer와 독립 보호. 속도가 바뀌어도 권한 계보와 세션 책임은 같다 | 기존 wall launcher는 0.5/1.0/2.0m/s만 선택한다. M14 전용 프로파일에서 route·센서·속도 범위를 바인딩하고 모든 owner가 동일 revision을 확인한다. 변경 후 링크/owner 상실·이전 epoch 거부·실제 보호 제동을 해당 속도에서 검증한다. [실행 진입점](m12_2r/run_integrated.sh) · [R4 보호 범위](m12-r3-stabilization.md) |
+| SOME/IP·CAN/P05 | 같은 message rate·크기에서 차속 증가만으로 전송량이 늘지는 않는다. 현 0.355m 반경·무슬립 가정에서 60km/h wheel은 약 46.95rad/s이며 현 P05 wheel 필드로 표현 가능하다 | 수신기의 물리 범위·양자화·sequence, peak/슬립, SDK queue와 credit·grant·P05→apply tail을 별도로 확인한다. 영상 전송 경합도 포함한다. 필드 범위로 NX 배치나 실물 CAN 성능까지 인정하지 않는다. [Drive frame](../docs/interfaces/drive-frame.md) · [속도 수신 검증](../central/longitudinal/speed_request.cpp) · [R3 시간 경계](m12-r3-timing.md) |
+| ECU 주기·watchdog | 2ms 실행 기회/4ms 독립 감시, Controller 20ms, Planner 50ms를 최초 대조군으로 쓴다. 검출·보호 선택·Actual 반응은 서로 다른 사건이다 | 60km/h에서 4ms의 이동은 0.067m, 100ms의 이동은 1.67m다. 4ms 감시만 통과해도 차량은 이후 제동 형성 동안 더 진행한다. 각 owner에서 최악 위상·누락과 실제 제동까지의 거리 예산을 측정하고 초과에 기여한 작업만 재배치한다. 상태 표시·진단 export에 차량 제어 시한을 부여할 이유는 없다. [시간 요구](../docs/requirements/timing-requirements.md) · [주입별 물리 응답](m12-r3-stabilization.md) |
+| 센서·명령 freshness·HV dependency | 원본 취득/부모 expiry·bounded clock·PrePhysics 재검사와 2ms reserve를 유지한다. 거부한 입력은 연령을 갱신하지 않는다 | 30ms Actual age는 같은 등속 가정에서 2m/s의 0.06m, 60km/h의 0.50m에 해당한다. HV 파생 예산을 30→50ms로 늘린다면 추가 노출은 각각 0.04m와 0.33m다. 시간상 겹치는 age·전송·dispatch를 중복 합산하지 말고 원천→apply 연속 시간축으로 잔여 거리를 계산한다. 저속 HV50 자격을 승계하지 않는다. [clock 계약](m12-clock-contract.md) · [HV50의 실제 검증 범위](../docs/test-plan/evidence/m7_carla_wall_guard/carla-runtime/hv-budget-v1/README.md) |
+| CARLA 물리·actuator·solver | 10ms world·1ms actuator·320 solver bin, NoDrive 매핑과 signed work/EV 원장을 대조군으로 유지한다. V1의 후륜 토크·압력/제동 law는 고정 가상 모델이다 | 속도별 가속 가능 거리, 브레이크 rise·잔류 토크, 회생 제한/고SOC와 마찰제동만 남은 조건, 곡선에서 제동 시 차선 이탈·wheel slip·solver 민감도를 검증한다. 60km/h의 운동에너지는 같은 질량에서 30km/h의 4배다. 160-bin 후보는 새 속도·곡률에서 거리·응답·에너지 동등성 확인 전까지 사용 근거가 없다. [V1 물리 매핑](../docs/interfaces/carla-plant-adapter.md) · [M8 실제 정차](../docs/test-plan/evidence/m8_stop30/README.md) |
+| SpeedPI·Pure Pursuit | M8은 30km/h 고정 S01/S02/S03 v2에서 종·횡 제어를 검증했고 S02 횡오차 p95는 0.027832m였다. 모델/입력·route를 고정한 회귀 대조군으로 가치가 있다 | `SpeedPI::kMaxTargetMps`, Pure Pursuit의 속도 검사 및 가속 가능성 검사에 40km/h 한계가 있다. 경계 바로 아래에서도 실제 overshoot가 feedback 검사에 미치는 영향을 확인한다. 승인 속도·유효 측정 범위를 구분하고, 속도별 이득·포화/anti-windup·lookahead·조향각/각속도·최고 횡가속을 실측한다. 40 초과는 별도 revision이다. [SpeedPI 한계](../central/longitudinal/speed_pi.hpp) · [횡제어](../central/lateral/pure_pursuit.cpp) · [가속 가능성 검사](../central/longitudinal/reference_feasibility.hpp) · [M8 결과](../docs/archive/milestone-reviews.md#m8) |
+| Localization·Metric World Model | GNSS/IMU/wheel EKF, 촬영 시각 pose, RGB/Depth의 동일 frame·보정 및 관측/예측 구분을 재사용한다 | Localization은 wheel 절댓값 >40/3.6m/s를 거부한다. 속도별 yaw·위치·속도 오차와 timestamp skew, GNSS 공백·wheel slip 때의 불확실성을 검증한다. 긴 관측 거리에서는 yaw 오차가 횡위치 오차로 확대된다. 현재 평탄·ego 정렬 통로와 폐쇄 fixture의 근거리 사각 가정을 새 ODD에서 재검토한다. 곡선 앞쪽의 차량 외곽 전체가 관측되는 거리까지만 진행한다. [Localization 검사](../central/vehicle_state/localization.cpp) · [EKF 실측](../docs/test-plan/evidence/m11_localization_v1/README.md) · [거리·통로 구현](../central/world_model/metric_world_model.cpp) |
+| Perception | 품질 기준을 통과한 Reference와 동일 노출 기반 거리 추정·시각 계보, 독립 GT 평가 방법을 유지한다 | 정지거리 밖에서 차량·보행자·작은 표적을 **처음 유효하게** 검출·거리화하는 거리, 거리대별 recall·오탐·상대속도 오차·연속 누락·장애물 없는 통로를 측정한다. 10Hz에서 한 프레임을 놓칠 때마다 60km/h 등속 이동이 약 1.67m 늘어난다. 모델/FOV/ROI·해상도를 바꾸면 원거리 해상력과 곡선·횡단 시야를 함께 재검증한다. [현 센서·거리 fixture](../profiles/m11-metric-world-v1.json) · [NX의 지연·원거리 품질 비교](m12-1c-orin-nx.md) |
+| Learned Planner·학습 데이터 | M11의 도로/seed 분리 48·16·16 episode, 봉인 ONNX·decoder·독립 replay, 실제 사용/거부와 Classical 전환 분석을 재사용한다. F04는 ego 상한 2m/s·선행차 1m/s였다 | 학습·내보내기의 속도 디코더도 0–2m/s로 제한한다. 12개 50ms 간격의 입력, 0.1초 간격 21점의 2초 출력, 최대 8개 객체와 경로 표본 범위를 점검한다. 60km/h에서는 2초만으로 33.3m를 진행한다. 단기 궤적은 유지할 수 있으나 그 뒤까지 독립적으로 멈출 수 있는 통로가 필요하다. 속도별 급감속·가림·곡률 전환·긴 접근을 포함해 노선/사건별로 데이터를 분리하고 새 holdout을 봉인한다. horizon/shape 변경 시 decoder·학습/ONNX·native 동등성을 재검증한다. [저속 데이터 범위](../docs/test-plan/evidence/m11_learned_v1/README.md) · [디코더 범위](../physical_ai/learned_planner/model.py) · [계획 인터페이스](../docs/interfaces/learned-planner.md) · [F04 결과](../docs/test-plan/evidence/m11_following_v1/README.md) |
+| Safety Supervisor·충돌 여유 | `PlanGate`와 `PlanSupervisor`가 후보를 독립 심사하고 실제 사용 시점에 다시 검사한다. 유효한 Classical로 전환하고 공통 입력/두 후보가 무효면 보호하는 구조를 유지한다 | 현재 `PlanningRoute`는 상한 2m/s, pose 속도 >2.2m/s를 거부하고, gate는 목표와 각 궤적점을 2m/s 이하로 검증한다. 4204의 headway 1.6초·closing time 2.2초는 저속 근거다. 속도별 최소 간격·선행차 최대 제동·ego 최소 보장 제동·원본 age·제동 형성·최종 잔여 거리를 포함한 독립 oracle로 판단한다. 곡선 NormalStop은 현재 gate가 직선 정지 방향도 확인하므로 곡선 내 정지 시 실제 swept path를 재검증한다. [계획 한계](../central/planning/classical_planner.cpp) · [PlanGate](../central/safety/plan_gate.cpp) · [사용 시점 Supervisor](../central/safety/plan_supervisor.cpp) · [4204 예산](../profiles/m11-following-v1.json) |
+| Orin NX·Host 전송 | NX 제어/인지와 Host CARLA의 분리, 프로세스별 부하·원본 clock·링크별 측정 방법을 재사용한다 | 2K·M960 단독 p95 192.35ms, A6-N warm 30쌍 tick→결과 ACK p95 88.91ms지만 독립 보행자 recall 29.22%였다. 1GbE로 2K raw RGB/Depth 10Hz를 보내는 데 필요한 payload는 2.517Gb/s다. 속도를 높일 때의 부담은 원거리 품질과 유효 장면 공급을 동시에 확보하는 데서 생긴다. 네트워크/codec→추론→소비→Actual을 전 stack·열평형 부하에서 측정한다. 측정/품질을 함께 만족하는 조합이 없으면 NX의 검증된 최고 속도를 기록하고 링크·센서·연산 변경을 별도 결정한다. [링크 실측](m12-0-orin-nx.md) · [NX 성능·품질](m12-1c-orin-nx.md) |
+
+**곡선의 최고 속도는 구간별로 정한다.** 곡률 절댓값 κ에서 횡가속 요구는 v²κ다. 현재 Classical의 곡선 가속도 계수 0.75m/s²를 예로 들면 반경 100m에서 속도 상한은 약 31.2km/h다. 60km/h 직선에서 이 곡선까지 속도를 낮추려면 지연 중 이동량에 `(v진입²−v곡선²)/(2·a_min)`을 더한 거리만큼 앞에서 감속을 시작해야 한다. 현재 `PlanningRoute::limits`의 곡률 조회 구간은 전방 8m로, 60km/h에서 0.48초 거리다. 지도상 더 먼 곡률을 미리 읽고 실제 관측으로 확보한 장애물 여유와 별도로 확인한다. 횡가속과 제동을 동시에 요구할 때의 a_min, 조향 slew, 차선 내 정지 경로는 CARLA Actual로 검증한다. [현재 곡률 계산](../central/planning/classical_planner.cpp) · [조향·원본 pose 계약](../docs/interfaces/lateral-route-controller.md)
+
+### M13 설계에 남길 경계
+
+- **그대로 유지할 것은 역할과 증거의 의미다.** 실행 기회와 제어 주기를 구분하고, clock domain·원본 age·부모 expiry·실제 P05/Actual·단일 EV·독립 보호를 보존한다. 이후 Runtime 기록을 단순화할 때는 적용 시점의 실제 속도·경로/프레임·보호 사유를 필수 원본에 연결할 수 있어야 한다. 상세 wire 보존량과 디스크 대수는 속도별 안전 요구가 아니다. [현재 기록 계약](m12-2r-orin-nx.md) · [R3 시간 계약](m12-r3-timing.md)
+- **속도에 종속되는 값은 승인한 ODD·차량 모델·프로파일 revision에 귀속한다.** 향후 변경할 때 목표 상한, 입력 유효 범위, 곡률 선행 거리, 실측 최소 감속·정지거리, 센서 유효거리·최장 공급 공백, 계획 horizon을 함께 대조한다. producer와 독립 gate의 정책 revision 일치를 확인하고 잘못된 조합은 INIT에서 거부하도록 제안한다. 기존 저속 자료와 독립 oracle은 변경 전 기준으로 남긴다. [Reference 개정 경계](../docs/requirements/system-requirements.md) · [계획 입력과 권한](../docs/interfaces/classical-planner.md)
+- **M13에서 선행 구현할 항목은 없다.** 저속 반복, writer 분리, 정차 단계를 우선한다. 이번에 확인한 2m/s·40km/h 제한과 25m 검증 범위를 M14-0의 변경 목록으로 인계한다. M13 완료에 고속 데이터 수집·재학습·새 센서·새 watchdog 수치를 추가하지 않는다. [M13 작업 순서](#m13-roadmap)
+
+### M14 후보 로드맵
+
+모든 속도 단계에서 같은 순서를 적용한다. 측정된 차량 제동과 센서 유효거리로 허용 속도를 먼저 계산하고, 폐루프 simulation-time에서 물리·제어 기능을 확인한 뒤 **동일 시나리오를 Host–NX wall에서** 독립 세션으로 반복한다. 각 단계 전 지도/seed, 실제 평가 속도대와 유지 구간, 곡률·차로, 최악 선행차 행동, 객체 크기·가림/출현 거리, 부하·clock, 허용 횡/방향 오차·과속, 최소 정지/추종 여유·허용 miss·반복 수를 고정한다. GT는 독립 평가에만 사용한다. [기존 시나리오·차량 성능 지표](../docs/test-plan/scenario-baseline.md) · [M11 기능 시험과 fallback](../docs/test-plan/m11-functional-protocol.md)
+
+| 단계 | 진입과 네 가지 필수 장면 | 종료 근거와 다음 단계 |
+|---|---|---|
+| **M14-0 · 요구사항·ODD 재정의** | M13 저속 완료 범위·미결 인계. 2m/s의 실패 원인과 정상 정차/보호 기준을 대조한다. 맑은 낮·건조 포장·고정 차선 등 시작 ODD와 제외 조건을 정한다. 20/40/60 각각 직선·곡선·선행차·정지/횡단 장애물의 검증 노선을 정하고, 가속·감속에 충분한 거리와 실제 가시구간을 산정한다 | 속도별 요구–시험표와 제동·시야·지연 예산, 소스의 상한 목록, 필요한 데이터와 NX 실측 계획 승인. 20km/h 개발 진입 전에 저속 분산 기초의 정상 반복·원래 권한 만료·독립 보호가 설명돼야 한다. 40km/h까지의 기존 Reference와 60km/h 확장 revision을 별도 식별 |
+| **M14-1 · 20km/h** | M8 30km/h 노선·Actual 회귀와 M11 F01–F04를 대조군으로 사용. 새 추정 pose로 직선 가속/유지, 지정 곡률에서 감속·추종, 선행차 정속→감속 추종, 정지 차량·보행자 인식→정차를 20km/h 프로파일에서 검증 | 목표 속도에 도달한 유효 구간, 실제 궤적 오차·최소 외곽 간격·첫 제동 Actual·정지거리·HV-off/EndAck와 wall 여유를 제시. Classical 권한부터 검증하고 Learned는 해당 속도 독립 품질·gate 통과 전 shadow. 어느 경로가 승인됐는지 기록 |
+| **M14-2 · 40km/h** | 20km/h wall 반복·보호 및 40km/h 예산 충족이 진입 조건. 직선에서 지속 주행/정차, 곡률 변화 전 사전 감속과 곡선 내 정지, 선행차 급제동·가림 후 재관측, 원거리 장애물 최초 인식/정차를 시험한다. 40km/h 경계에서 overshoot·센서 오차·보호가 일관되게 처리되는지도 확인한다 | 차선 및 충돌 여유, sensor dropout/late-command 시 실제 정차, NX 동시 부하와 기록 완전성을 반복 확인. 25m 밖 품질·유효거리 및 제동 근거 부족 시 낮은 속도를 유지한다. 수용은 새로 정의한 노선·조건에 한정 |
+| **M14-3 · 최고 60km/h** | 40km/h 수용 및 새 ODD·속도 한계 revision 승인 후 진행. 충분히 보이는 직선에서만 60km/h 유지, 곡선 진입 전 속도 저감, 고상대속도 선행차 급제동·cut-in, 원거리 정지 장애물/횡단 진입을 시험한다. 물리적으로 회피 가능한 등장 거리와 이미 회피 불가능한 고장 주입은 별도 기록한다 | 실제 인지→계획→Controller→P05→물리 제동의 전체 wall 분포·누락·최소 거리, 반복 정상/독립 보호·종료·에너지, 동시 열/통신 부하를 같은 버전에서 확인한다. 인식범위·제동여유·NX 공급 중 하나라도 부족하면 그 속도는 미수용. 고속 Learned 권한을 주장하려면 미사용 노선·seed 평가와 실제 선택·fallback까지 별도 통과 |
+
+각 단계의 최종 보고에는 **승인된 최고 속도와 곡선별 제한 속도**를 함께 적는다. 차선 유지, 가시구간에 맞춘 감속, 앞차 또는 장애물까지 남은 거리 안에서의 정지를 같은 실행물의 독립 기록으로 연결한다. 저속 결과를 그대로 재사용할 수 있는 부분은 계보·프로토콜·원장과 재현 절차다. 속도별 시야·거리·시간·차량 반응의 충족 여부는 M14 각 단계가 자체 증명한다.
