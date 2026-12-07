@@ -699,6 +699,10 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     if (S.V1 && !Movement->ValidateV1()) {
       Latch(TEXT("model_geometry")); return Encode(Response(false, S.Reason));
     }
+    if (RemoteWall && IsInGameThread()) {
+      CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS, true);
+      if (GEngine) GEngine->DelayGarbageCollection();
+    }
     auto R = Response(true, S.V1 ? TEXT("bound_virtual_v1_diagnostic") : TEXT("bound_zero_only"));
     R->SetObjectField(TEXT("physics"), Physics());
     if (WalkerStop) R->SetStringField(TEXT("fixture_walker_stop_after"), Dec(WalkerStop));
@@ -1360,6 +1364,11 @@ bool PumpWall(UCarlaEpisode& Episode) {
     S.Purge.step(GFrameCounter,[]{return IsIncrementalPurgePending();},
       []{IncrementalPurgeGarbage(true,float(PurgeProfile::BudgetNs)/1e9f);},
       []{GEngine->DelayGarbageCollection();},[]{return owner_stamp();});
+  } else if(S.RemoteBridge && S.Bridge && S.WallFrames<S.WallLimit && IsInGameThread() && GEngine) {
+    // Defer UE4's periodic 61.1s stop-the-world pending-kill GC while the
+    // single-vehicle bounded real-time horizon is active; normal GC resumes
+    // immediately once S.WallFrames reaches S.WallLimit.
+    GEngine->DelayGarbageCollection();
   }
   bool Ready=PumpWallReady(Episode);
   if(Profile){End=owner_stamp();S.ActivePath.wait.active.add(Begin,End);}
@@ -1654,6 +1663,14 @@ void Shutdown()
   check(IsInGameThread());
   StopGcProfile();
   if (S.Locked) Latch(TEXT("engine_exit"));
+  if (S.Spool) { S.Spool->Finish(); S.Spool.reset(); }
+  S.CloseSignal();
+  S.Actor.Reset(); S.Movement.Reset(); S.FixtureWalker.Reset();
+  S.Receipt.Reset(); S.Pending.Reset();
+  S.WallReceipts.Empty(); S.WallSettlements.Empty();
+  S.Denied.Empty(); S.WallWait.Empty(); S.Reason.Empty(); S.Run.Empty();
+  S.Journal.reset(); S.WallIngress.reset(); S.Paths.reset();
+  S.NativeGate.reset(); S.Steering.reset(); S.Brake.reset(); S.Drive.reset();
 }
 
 void EndEpisode()

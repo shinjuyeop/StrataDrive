@@ -294,12 +294,12 @@ def main():
         report['binding'] = dict(binding)
         report['admission_profile']='sampled-actual-v1' if a.sampled_actual else 'whole-interval-v1'
         case('admission_profile_binding',binding.get('admission_profile','whole-interval-v1')==report['admission_profile'])
+        native_route=a.output/'route.txt'
         if route:
             geometry=rpc('geometry');report['route_geometry']=geometry
             rear=geometry['geometry']['wheels'][2:]
             measured=[sum(w['px_rest_actor_m'][j] for w in rear)/2 for j in range(3)]
             case('route_rear_axle_geometry',geometry['ok'] and geometry['geometry']['valid'] and all(abs(x-y)<.001 for x,y in zip(measured,route['rear_axle_actor_m'])))
-            native_route=a.output/'route.txt'
             if localization:
                 report['execution_profile'] = metric_camera.classical['id'] if a.classical else localization['profile']['id']
                 if a.classical:

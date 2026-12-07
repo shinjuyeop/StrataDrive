@@ -11,10 +11,11 @@ def load(path):
     return json.loads(path.read_text())
 
 
-def check_run(run, ticks, plateau_ms,target_mps=.5):
+def check_run(run, ticks, plateau_ms,target_mps=.5, *, audit=None):
     nx, trial = run / "nx", run / "trial"
     report = load(trial / "result.json")
-    audit = load(run / "integrated-audit.json")
+    if audit is None:
+        audit = load(run / "integrated-audit.json")
     gateway = load(nx / "central-1.json")
     plant = load(nx / "plant.json") if (nx/"plant.json").is_file() else {}
     errors = []
@@ -45,7 +46,16 @@ def check_run(run, ticks, plateau_ms,target_mps=.5):
     check(audit["physics"]["journal"] == "PASS" and audit["physics"]["expired"] == 0, "EV/WAL/original expiry")
     check(report.get("skipped_wall_releases") == 0, "physical grid")
     check(audit["host_brake_frames"] == 0, "unexpected Host protection")
-    check(gateway["normal_stop_complete"] > gateway["normal_stop_started"] > gateway["armed_ns"] > 0, "NormalStop")
+    stop_started = gateway["normal_stop_started"]
+    stop_complete = gateway["normal_stop_complete"]
+    check(stop_complete > stop_started > gateway["armed_ns"] > 0, "NormalStop")
+    stop_ms = None
+    if stop_complete > stop_started > 0:
+        # The fixture can stay alive to capture Complete and EndAck. Retain the
+        # previous acceptance limit independently of that observation window.
+        elapsed = stop_complete - stop_started
+        stop_ms = elapsed / 1_000_000
+        check(elapsed <= 2_500_000_000, "NormalStop completion exceeded 2500ms")
     ack_file = trial / "native-end.csv"
     ack = list(csv.DictReader(ack_file.open())) if ack_file.exists() else []
     check(bool(plant) and len(ack) == 1 and int(ack[0]["frame"]) == int(ack[0]["durable"]) == plant["durable_frame"]
@@ -107,7 +117,7 @@ def check_run(run, ticks, plateau_ms,target_mps=.5):
         coverage[path.name] = {who: len(releases) for who, releases in by_owner.items()}
     check(len(coverage) == 9, "nine guarded processes")
     return dict(passed=not errors, errors=sorted(set(errors)), normal=audit["nx_normal_intervals"],
-                stationary=hold_count, body_band_ms=longest / 1e6, watch_slots=coverage)
+                stationary=hold_count, body_band_ms=longest / 1e6, normal_stop_ms=stop_ms, watch_slots=coverage)
 
 
 if __name__ == "__main__":

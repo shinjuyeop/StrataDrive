@@ -290,18 +290,29 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
             stream.send_record(e);
             next = t + 500000;
         }
+        if (ended) {
+            const auto until = now() + 4000000;
+            while (!stream.flushed() && now() < until) stream.flush();
+        }
         watch.finish(job, cpu);
+        if (ended) break;
         wake = watch.next_wake(now());
         simulation::runtime_support::sleep_until(wake);
     }
-    if (ended) {
-        const auto until = now() + 4000000;
-        while (!stream.flushed() && now() < until) stream.flush();
-        demand(stream.flushed(), "terminal acknowledgement send deadline");
-        roles.ended_epoch().store(scope.application,std::memory_order_release);
+    // EndAck is the last Plant job, including any pending writes. Quiesce
+    // before another release and keep a genuine terminal overrun visible.
+    watch.stop();
+    const bool terminal_ack_flushed = ended && stream.flushed();
+    const bool terminal_watchdog_fault = ended && watch.faulted();
+    if (terminal_ack_flushed && !terminal_watchdog_fault) {
+        roles.ended_epoch().store(scope.application, std::memory_order_release);
         signals.mark(folder / "carla-plant-ended", end_received);
     }
     watch.write((folder / "plant-1.native").string());
+    if (ended) {
+        demand(terminal_ack_flushed, "terminal acknowledgement send deadline");
+        demand(!terminal_watchdog_fault, "NX Plant watchdog at EndAck");
+    }
     wire.finish();
     audit.close();
     demand(bool(audit), "CARLA acquisition evidence");

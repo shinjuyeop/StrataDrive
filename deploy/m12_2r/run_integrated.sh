@@ -26,6 +26,18 @@ if [[ -n ${STRATADRIVE_M12_WAL_ROOT:-} ]]; then
     mkdir -m700 -- "$wal_dir"
     export STRATADRIVE_M12_WAL_FILE=$wal_dir/native-ev.sqlite
 fi
+# Optional: keep the buffered high-rate wire capture off the WAL block device.
+# The capture is never fsynced during a run, so its dirty pages expire together
+# (vm.dirty_expire_centisecs) and the bulk writeback can delay the WAL fsync.
+wire_dir=
+if [[ -n ${STRATADRIVE_M12_WIRE_ROOT:-} ]]; then
+    [[ -n ${wal_dir:-} ]]
+    wire_dir=$(realpath -e -- "$STRATADRIVE_M12_WIRE_ROOT")/$label
+    mkdir -m700 -- "$wire_dir"
+    if [[ $(stat -c %d -- "$wire_dir") == $(stat -c %d -- "$wal_dir") ]]; then
+        echo 'STRATADRIVE_M12_WIRE_ROOT must be on a different device from the WAL' >&2; exit 2
+    fi
+fi
 sha256sum "$M12_REMOTE_PLANT" > "$out/plant.sha256"
 fault=${STRATADRIVE_WALL_FAULT:-}
 case "$fault" in ""|actuation|actual|link) ;; *) exit 2;; esac
@@ -116,7 +128,9 @@ carla=$!
 while [[ ! -f $out/trial/plant-request ]]; do kill -0 "$carla" || { wait "$carla"; exit 1; };sleep .1;done
 # Place the bounded high-rate wire capture beside the WAL before native startup.
 # The probe waits at plant-request until all 8 roles have been launched.
-if ((stream)) && [[ -n ${wal_dir:-} ]]; then
+if ((stream)) && [[ -n $wire_dir ]]; then
+    ln -s -- "$wire_dir/native-wire.bin" "$out/trial/native-wire.bin"
+elif ((stream)) && [[ -n ${wal_dir:-} ]]; then
     ln -s -- "$wal_dir/native-wire.bin" "$out/trial/native-wire.bin"
 fi
 ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_BOUNDED_CLOCK=$bounded STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &

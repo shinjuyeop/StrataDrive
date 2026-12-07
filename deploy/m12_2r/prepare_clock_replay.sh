@@ -12,7 +12,15 @@ commit=$(cat "$frozen/source.commit")
 GIT_LFS_SKIP_SMUDGE=1 git worktree add --quiet --no-checkout --detach "$source_dir" "$commit"
 GIT_LFS_SKIP_SMUDGE=1 git -C "$source_dir" restore --source=HEAD --worktree -- deploy profiles tests/integration/carla tests/integration/someip tools/carla
 mkdir -p "$source_dir/build" "$seal/raw"
-ln -s "$repo/build/m12-2-host" "$source_dir/build/m12-2-host"
+for dependency in m12-2-host m10-perception m12-1b-host m12-1c-host; do
+    ln -s "$(realpath -e -- "$repo/build/$dependency")" "$source_dir/build/$dependency"
+done
+(
+    cd "$source_dir"
+    source build/m12-2-host/local.env
+    "$CARLA_PY" -c 'import carla'
+    test -r "$HOST_CODEC" && test -r "$VK_ICD_FILENAMES"
+)
 cp "$frozen"/{run,runtime.env,source.commit,host.sha256,nx.sha256} "$seal/"
 ln -s "$frozen/m12_remote_wall_plant" "$seal/m12_remote_wall_plant"
 ln -s "$frozen/module" "$seal/module"

@@ -15,10 +15,11 @@ from m8_route_contract import wall_route
 from m8_route_oracle import RouteOracle
 
 
-def audit(run,profile,target):
+def audit(run,profile,target, *, normal=None):
     definition=wall_route(profile)
     report=json.loads((run/"trial/result.json").read_text())
-    normal=json.loads((run/"stability.json").read_text())
+    if normal is None:
+        normal=json.loads((run/"stability.json").read_text())
     check=dict(stability=normal["passed"])
     check["route_identity"]=all(report["route"][k]==definition[k] for k in report["route"])
     path=RouteOracle(definition)

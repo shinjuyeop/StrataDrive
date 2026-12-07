@@ -72,6 +72,7 @@ def inspect(run, target_mps):
         raise ValueError("missing normal or protected physical evidence")
     clock=Profile(run)
     candidates, wheels = [], {}
+    candidate_ingress = {}
     bounds = None
     for (kind, seq), arrival, raw in records(trial / "native-wire.bin", binding):
         if arrival > trip + PERIOD:
@@ -111,6 +112,7 @@ def inspect(run, target_mps):
                                span_at_arrival_ns=expiry - 1 - clock.bounds(arrival+PERIOD+reserve,clock.count(arrival))[1],
                                limiting=[k for k, v in limits.items() if v == expiry],
                                commands=commands))
+        candidate_ingress[observed] = (candidates[-1], packets[:3], packets[-1], expiry)
     # Attest the bytes of each candidate against the independently captured NX transmission.
     wanted = {c["sequence"] for c in candidates}
     if not wanted or bounds is None:
@@ -118,6 +120,22 @@ def inspect(run, target_mps):
     board = wire_window(run / "nx/carla-wire.bin", binding, wanted)
     if set(board) != wanted or board != wire_window(trial / "native-wire.bin", binding, wanted):
         raise ValueError("missing or differing NX capture")
+    ingress_path = trial / "ingress.json"
+    if ingress_path.is_file():
+        with ingress_path.open() as stream:
+            for record in json.load(stream):
+                ingress = record["ingress"]
+                match = candidate_ingress.get(int(ingress["observed_ns"]))
+                if match is None:
+                    continue
+                candidate, actual, permission, expiry = match
+                at = int(ingress["at_ns"])
+                if (actual != ingress["actual"] or permission != ingress["permission"] or
+                        at < candidate["arrival_host_ns"] or "ue_ingress" in candidate):
+                    raise ValueError("UE ingress differs from original Plant proof")
+                candidate["ue_ingress"] = dict(
+                    host_ns=at, accepted=ingress["accepted"],
+                    span_at_ingress_ns=expiry - 1 - clock.bounds(at+PERIOD+reserve, clock.count(at))[1])
     db = (trial / "native-ev.sqlite").resolve().as_uri() + "?mode=ro"
     with sqlite3.connect(db, uri=True) as connection:
         db_scope = connection.execute("SELECT run,actor,session,generation,drained FROM session").fetchone()

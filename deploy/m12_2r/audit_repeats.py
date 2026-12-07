@@ -29,7 +29,7 @@ def audit(runs, ticks, plateau):
         env = read(run / "nx/central-1.command.json")["env"]
         conditions = ("STRATADRIVE_CARLA_STREAM", "STRATADRIVE_SDK_FIFO", "STRATADRIVE_CARLA_ACTUATOR_2MS",
                       "STRATADRIVE_TARGET_MPS", "STRATADRIVE_NATIVE_DURATION_MS", "STRATADRIVE_PLATEAU_MS",
-                      "STRATADRIVE_M12_ROUTE")
+                      "STRATADRIVE_M12_ROUTE", "STRATADRIVE_BOUNDED_CLOCK")
         execution["nx_conditions"] = {name: env.get(name) for name in conditions}
         execution["game_priority"] = server.get("game_thread_schedule", {}).get("priority", 0)
         tunnel = run / "tunnel-schedule.json"

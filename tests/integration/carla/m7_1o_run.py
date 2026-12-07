@@ -238,7 +238,12 @@ def main(arguments=None, collection_server=None):
             "-game", "-FixedSeed", "-RenderOffScreen", "-nosound", "-unattended", "-nosplash", "-carla-server",
             "-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False",
             "-ini:Engine:[CrashReportClient]:bAgreeToCrashUpload=False,[CrashReportClient]:bImplicitSend=False",
+            # Under -nullrhi, World->Scene is FNULLSceneInterface, not FScene.
+            # Pre-setting r.EarlyZPass=2 prevents CARLA's Low-quality startup
+            # command from triggering UE4.26 RendererScene.cpp:708 unchecked
+            # (FScene*) cast heap corruption while preserving Low tick timing.
             f"-carla-rpc-port={a.rpc_port}", "-quality-level=Low", "-carla-settings="+str(settings),
+            *(("-ini:Engine:[SystemSettings]:r.EarlyZPass=2",) if a.wall_nullrhi else ()),
             "-StrataM7NativeProbe" if a.native_actual else ("-StrataM7ZeroProbe" if a.zero else "-StrataM7V1Probe")]
     if a.classical_collection or a.learned_shadow or a.learned_control:
         argv.append("-abslog="+str(a.runtime/"unreal.log"))
