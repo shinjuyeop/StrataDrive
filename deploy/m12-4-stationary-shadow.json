@@ -1,0 +1,1470 @@
+{
+  "base_commit": "0409393130ec096d3351b77d9a74efb9c67cb46e",
+  "raw_root": "/e/stratadrive-m12-4",
+  "runs": {
+    "m124-final-close-runtime-curve-01": {
+      "label": "m124-final-close-runtime-curve-01",
+      "sha256": {
+        "m124-final-close-runtime-curve-01.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-final-close-runtime-curve-01/trial/result.json": "752b21d4f9e80c69ae46465dbb1fa9298e871be774ce817eed0c6184d7daed03",
+        "m124-final-close-runtime-curve-01/runtime-verdict.json": "f4097fcb749ae9046ef7b117035a16fa403764feb827a79e2b4a1eaa9f4bd8bb",
+        "m124-final-close-runtime-curve-01/nx/result.json": "64d89488521c8fae79fb29d03079d4e62d60ca9ff966a05f91e47dcf836cdedc",
+        "m124-final-close-runtime-curve-01/route-audit.json": "d0737fde9bfc2e020d54b5f992d10afeab32265dfb8f4fe6beb416b60a772cc9"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "79bd6a7da91349aa635fadab0a7b10a8c3954729abf81d58c2fe0cd3b057bdb1",
+      "server_report_sha256": "2a2f2f467b144c7b940e7a45f474887c6d2c4b33327c9e2592a7d3ea1b5add2a",
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "09E4D056-F8E3-4A96-A848-98D97CC0594B",
+      "normal": 3429,
+      "protected": 0,
+      "skipped_grid": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "verdict": {
+        "joint": true,
+        "errors": [],
+        "band_ms": 30179.999018,
+        "stop_complete_ms": 1856.803285,
+        "frames": 4900,
+        "normal": 3429,
+        "protection_frames": 0,
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "watch_faults": {}
+      },
+      "wal_committed": 9800,
+      "central": {
+        "armed_ns": 279913432483403,
+        "error": "",
+        "pre_shutdown_protection": 0,
+        "normal_stop_complete": 279948322478589
+      },
+      "watch_faults": {},
+      "pulse": {
+        "pid": 377257,
+        "front_pid": 376885,
+        "release_ns": 279956614778974,
+        "slot": 22000,
+        "start_ns": 279956614587446,
+        "end_ns": 279956616929375,
+        "cpu": 2,
+        "priority": 19
+      },
+      "pulse_script_sha256": "d14cf81b83724a1961a370fda4ecbb6cccc2684b7b2d393685c669974c9f54e5",
+      "front_watch_sha256": "dd30fd69f7f48a3a8fb06cae090902dba0c6df7a2ccc59a9ae9d64931e68d867",
+      "slots": [
+        {
+          "owner": 0,
+          "slot": 21999,
+          "release": 279956612778974,
+          "deadline": 279956616778974,
+          "start": 279956612789668,
+          "end": 279956612806341,
+          "cpu": 18176,
+          "detected": 0,
+          "requested": 279956612778974
+        },
+        {
+          "owner": 0,
+          "slot": 22000,
+          "release": 279956614778974,
+          "deadline": 279956618778974,
+          "start": 279956617024900,
+          "end": 279956617042149,
+          "cpu": 18784,
+          "detected": 0,
+          "requested": 279956614778974
+        },
+        {
+          "owner": 0,
+          "slot": 22001,
+          "release": 279956616778974,
+          "deadline": 279956620778974,
+          "start": 279956617059429,
+          "end": 279956617073894,
+          "cpu": 15680,
+          "detected": 0,
+          "requested": 279956616778974
+        }
+      ],
+      "kernel_trace_sha256": "490ae0729cedac6cb168a462dc3bc4357f4c52c1d61c46f593058dafac4546b4"
+    },
+    "m124-stationary-runtime-curve-01": {
+      "label": "m124-stationary-runtime-curve-01",
+      "sha256": {
+        "m124-stationary-runtime-curve-01.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-stationary-runtime-curve-01/trial/result.json": "67fb42f9ff6e52bc43e40b5c5f31a59d5c95380b6a3ffa7a80c250ece3e14f1e",
+        "m124-stationary-runtime-curve-01/runtime-verdict.json": "fee5515e06d8f9bc6fd6e6b844bf6d7472b48c0dad0db4c45863d828fb62cddf",
+        "m124-stationary-runtime-curve-01/nx/result.json": "0073d41c738fe49959d38e4ec016440071832feddfe6dbd46391099856796a5a",
+        "m124-stationary-runtime-curve-01/route-audit.json": "380bb7585ee0e1ffbd59166ca7a5d567004d4a59bf500aae6735a4febd5b6749"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "5f8c34c3460c7d6d4f2ad052e247ca8e0407eca229a45eeead43833911f20546",
+      "server_report_sha256": "d0b6a4a9101266f820879d28e6047fe2d1cd782782ea949bb0968dab37eb3211",
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "1374B17E-5A74-479E-AF5E-96FD5BEC29C3",
+      "normal": 3430,
+      "protected": 0,
+      "skipped_grid": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "verdict": {
+        "joint": true,
+        "errors": [],
+        "band_ms": 30179.995335,
+        "stop_complete_ms": 1866.594798,
+        "frames": 4900,
+        "normal": 3430,
+        "protection_frames": 0,
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "watch_faults": {}
+      },
+      "wal_committed": 9800,
+      "central": {
+        "armed_ns": 278202931120663,
+        "error": "",
+        "pre_shutdown_protection": 0,
+        "normal_stop_complete": 278237831093914
+      },
+      "watch_faults": {},
+      "pulse": {
+        "pid": 360981,
+        "front_pid": 360591,
+        "release_ns": 278246112489751,
+        "slot": 22000,
+        "start_ns": 278246112297380,
+        "end_ns": 278246114640095,
+        "cpu": 2,
+        "priority": 19
+      },
+      "pulse_script_sha256": "d14cf81b83724a1961a370fda4ecbb6cccc2684b7b2d393685c669974c9f54e5",
+      "front_watch_sha256": "8b268be32c474b26c98dc3563d048db37078f3f7da2422055a6c0e0a61dddbad",
+      "slots": [
+        {
+          "owner": 0,
+          "slot": 21999,
+          "release": 278246110489751,
+          "deadline": 278246114489751,
+          "start": 278246110503231,
+          "end": 278246110530656,
+          "cpu": 29664,
+          "detected": 0,
+          "requested": 278246110489751
+        },
+        {
+          "owner": 0,
+          "slot": 22000,
+          "release": 278246112489751,
+          "deadline": 278246116489751,
+          "start": 278246114758275,
+          "end": 278246114799909,
+          "cpu": 43200,
+          "detected": 0,
+          "requested": 278246112489751
+        },
+        {
+          "owner": 0,
+          "slot": 22001,
+          "release": 278246114489751,
+          "deadline": 278246118489751,
+          "start": 278246114821158,
+          "end": 278246114835494,
+          "cpu": 15584,
+          "detected": 0,
+          "requested": 278246114489751
+        }
+      ],
+      "kernel_trace_sha256": "a74e9654972676360e270ce0ad700c96606744e8ae1879e90c599494cd34d992"
+    },
+    "m124-overdue-runtime-curve-01": {
+      "label": "m124-overdue-runtime-curve-01",
+      "sha256": {
+        "m124-overdue-runtime-curve-01.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-overdue-runtime-curve-01/trial/result.json": "a295f8369426d2f636b64df10e8af36e1875a4f5c2eb9940c1c8ccafc294e563",
+        "m124-overdue-runtime-curve-01/runtime-verdict.json": "b6d428db6f254664b520207110b9c13672491fcba7540faea34b77a2845f015d",
+        "m124-overdue-runtime-curve-01/nx/result.json": "579abedb22fe69bdbef451c33c686346cd3d6096484d38dd383034640c961a48",
+        "m124-overdue-runtime-curve-01/route-audit.json": "1364350187a8f52502899ca3685718d937d93682c94cade236a47e17dbc67182"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "5f8c34c3460c7d6d4f2ad052e247ca8e0407eca229a45eeead43833911f20546",
+      "server_report_sha256": "26eafe96de31f942382783220cb23d2a536216baec7570da80f0a74fde180ee1",
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "65F593EB-CE2D-4137-BC29-838F3C95080E",
+      "normal": 3430,
+      "protected": 501,
+      "skipped_grid": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "verdict": {
+        "joint": false,
+        "errors": [
+          "CARLA/NX exit",
+          "Host Plant exit",
+          "NX fixture",
+          "gap after first normal command",
+          "matching final settlement and EndAck",
+          "unexpected Host protection",
+          "watch span front-1.native.watch.csv"
+        ],
+        "band_ms": 30180.00063,
+        "stop_complete_ms": 1876.382894,
+        "frames": 4900,
+        "normal": 3430,
+        "protection_frames": 501,
+        "outcomes": {
+          "vehicle": "FAIL",
+          "control": "FAIL",
+          "timing": "FAIL",
+          "normal_stop": "PASS",
+          "independent_protection": "OBSERVED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "watch_faults": {
+          "front-1.native.watch": 279209437051003
+        }
+      },
+      "wal_committed": 9800,
+      "central": {
+        "armed_ns": 279166231684658,
+        "error": "normal control fault",
+        "pre_shutdown_protection": 279209441684268,
+        "normal_stop_complete": 279201141510273
+      },
+      "watch_faults": {
+        "front-1.native.watch.json": 279209437051003
+      },
+      "pulse": {
+        "pid": 369678,
+        "front_pid": 369303,
+        "release_ns": 279209433040277,
+        "slot": 22000,
+        "start_ns": 279209432846593,
+        "end_ns": 279209437790530,
+        "cpu": 2,
+        "priority": 19
+      },
+      "pulse_script_sha256": "21d1e035512550a96d68915733766de561e69a11fa4c2074bb2e3fd483d96637",
+      "front_watch_sha256": "666d171997cbf47e1eef830b61668b07002b66705d2f5c764e3d914b9206e9b2",
+      "slots": [
+        {
+          "owner": 0,
+          "slot": 21999,
+          "release": 279209431040277,
+          "deadline": 279209435040277,
+          "start": 279209431048707,
+          "end": 279209431063268,
+          "cpu": 16000,
+          "detected": 0,
+          "requested": 279209431040277
+        },
+        {
+          "owner": 0,
+          "slot": 22000,
+          "release": 279209433040277,
+          "deadline": 279209437040277,
+          "start": 0,
+          "end": 0,
+          "cpu": 0,
+          "detected": 279209437051003,
+          "requested": 0
+        },
+        {
+          "owner": 0,
+          "slot": 22001,
+          "release": 279209435040277,
+          "deadline": 279209439040277,
+          "start": 0,
+          "end": 0,
+          "cpu": 0,
+          "detected": 0,
+          "requested": 0
+        }
+      ],
+      "kernel_trace_sha256": "b8073c9f5bb25f31298677ac0d5c7f5fab5bc919f07562086f21f71db27ab187"
+    },
+    "m124-guard-runtime-frontstop-01": {
+      "label": "m124-guard-runtime-frontstop-01",
+      "sha256": {
+        "m124-guard-runtime-frontstop-01.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-guard-runtime-frontstop-01/trial/result.json": "3b4e7d8f48ff16e7a5299590a8305bec188c2a60f7931e5334d69e6b2a7b9cf8",
+        "m124-guard-runtime-frontstop-01/nx/result.json": "3cd26474149a7477af5fadb65c643a986e07a3912a728551e741e45cdb523540"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "5f8c34c3460c7d6d4f2ad052e247ca8e0407eca229a45eeead43833911f20546",
+      "server_report_sha256": "1c1ec48eb38740d334d56d32a03f91ec699341def80e6ea0259b629b320a04f8",
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "FCA5E3FA-9F11-4041-A45D-5361DE31E056",
+      "normal": 86,
+      "protected": 631,
+      "skipped_grid": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "central": {
+        "armed_ns": 278642755383841,
+        "error": "",
+        "pre_shutdown_protection": 278643636386855,
+        "normal_stop_complete": 0
+      },
+      "watch_faults": {},
+      "fault_audit": {
+        "passed": true,
+        "fault": "front-stop",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.17686803817749022,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1148404145926911,
+        "injection_ns": 1148404145215602,
+        "detection_ns": 1148404149219719,
+        "authority_closed_and_protect_selected_ns": 1148404149219719,
+        "first_zero_wheel_torque_ns": 1148404151175603,
+        "first_1mpa_at_zero_ns": 1148404351175817,
+        "first_stopped_ns": 1148404761752673,
+        "protected_physics": 631,
+        "stationary_physics": 570,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 1
+      },
+      "fault_audit_sha256": "d44aa4331c8f5a08f8562bcbc0d017804508149809dfa77ab43e0811e157a534"
+    },
+    "m124-guard-runtime-fault-01": {
+      "label": "m124-guard-runtime-fault-01",
+      "sha256": {
+        "m124-guard-runtime-fault-01.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-guard-runtime-fault-01/trial/result.json": "6ac28c3251d5c699d930b97ed543f077e7549c4b2d7177e664cd42d2acaa0406",
+        "m124-guard-runtime-fault-01/nx/result.json": "86b843bf792aa3f18df984e089782b4e579e980af568e437bc9f66677729ec96"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "5f8c34c3460c7d6d4f2ad052e247ca8e0407eca229a45eeead43833911f20546",
+      "server_report_sha256": "0a562606739bc26ed54f35aeebac09f713dcb8708c0e4f1025ec7e9d8748b10f",
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "DD20F847-7BDA-4182-A24C-27CB22B7B83A",
+      "normal": 86,
+      "protected": 635,
+      "skipped_grid": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "central": {
+        "armed_ns": 278680706996682,
+        "error": "normal owner selected protection",
+        "pre_shutdown_protection": 278681605996893,
+        "normal_stop_complete": 0
+      },
+      "watch_faults": {},
+      "fault_audit": {
+        "passed": true,
+        "fault": "actuation",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.17702829360961914,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1148442093303509,
+        "injection_ns": 1148442093303509,
+        "detection_ns": 1148442105774156,
+        "authority_closed_and_protect_selected_ns": 1148442105774156,
+        "first_zero_wheel_torque_ns": 1148442106806237,
+        "first_1mpa_at_zero_ns": 1148442311549167,
+        "first_stopped_ns": 1148442722081955,
+        "protected_physics": 635,
+        "stationary_physics": 573,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 1
+      },
+      "fault_audit_sha256": "c1da0ef4c3aff1a44cfb6fa2373067f37646a8102fa39a57eae7a6ec55e9b2de"
+    },
+    "m124-camera-runtime-curve-capture-01": {
+      "label": "m124-camera-runtime-curve-capture-01",
+      "sha256": {
+        "m124-camera-runtime-curve-capture-01.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-camera-runtime-curve-capture-01/trial/result.json": "2f8f24307f17a4bc7231fb4319789c177129c4092e55ae946e5cd75e201de7ea",
+        "m124-camera-runtime-curve-capture-01/nx/result.json": "47fe5785f27c4305b5f9c0230011fdc36f16183b64f2bf5c156dad92ab071aeb",
+        "m124-camera-runtime-curve-capture-01/runtime/server.log": "13635266fb2dd5232b557089fd0fbf54f2371d67c375dd91ea3b021d1341e640",
+        "m124-camera-runtime-curve-capture-01/nx/rear-1.events.csv": "51f366287bf1af38f1c71bcbe75f0eb7bb4668b5f20763563117e77f3cdf5c72",
+        "m124-camera-runtime-curve-capture-01/nx/central-1.events.csv": "c82961db67b1fb93b2130a93c48e36be23bba133e085357ce988ec90187d8462",
+        "m124-camera-runtime-curve-capture-01/trial/shadow-pairs.jsonl": "e2d0eeb0a3a59462f6c2f32e99ebb1a0eda24a60937d6c6bc55a07aeaca8a151",
+        "m124-camera-runtime-curve-capture-01/trial/shadow-observations.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "5f8c34c3460c7d6d4f2ad052e247ca8e0407eca229a45eeead43833911f20546",
+      "server_report_sha256": "ab6a48c2f63044e59d73e45159432efcc9d93486d0090b219f9ca62495a27115",
+      "frozen_probe_sha256": {
+        "m7_wall_carla_probe.py": "927c890b6aa24836ef5b27482ec208023342b0573e9594781f3ed6339d7c46ef",
+        "m12_wall_shadow.py": "ed09161b43453fd0a10c16cbb9fb502ce7e031ec2225703593a3541e6b270945",
+        "m12_1b_transport.py": "971eb167ffcdac273ff9b1507359d6e329ea68217e2114dd584dde03c9d0447c",
+        "shadow_camera_input.py": "8041cf24bb2a9f825cc267c516d69215e7e5f3f181151af3626a5b885a3fa464"
+      },
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "E101CC45-9A9D-4723-BFE1-895F384ED706",
+      "normal": 0,
+      "protected": 4898,
+      "skipped_grid": 8,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "central": {
+        "armed_ns": 0,
+        "error": "session failed before arm",
+        "pre_shutdown_protection": 0,
+        "normal_stop_complete": 0
+      },
+      "watch_faults": {},
+      "sensor_counts": {
+        "rgb": 64,
+        "depth": 64,
+        "paired": 64,
+        "incomplete": 0,
+        "queue_full": 0
+      },
+      "shadow_errors": [],
+      "distinct_realloc_log_lines": 991
+    },
+    "m124-camera-runtime-curve-infer-01": {
+      "label": "m124-camera-runtime-curve-infer-01",
+      "sha256": {
+        "m124-camera-runtime-curve-infer-01.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-camera-runtime-curve-infer-01/trial/result.json": "a7a40dd809529c8ca299cb66120cee9e775e56e06c14cbe76c71a2548bdc214e",
+        "m124-camera-runtime-curve-infer-01/runtime/server.log": "2b35c2a156630aef23564fe7a7427c9d689349bc597ce63a6af33a588b3fdf66"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "5f8c34c3460c7d6d4f2ad052e247ca8e0407eca229a45eeead43833911f20546",
+      "server_report_sha256": "f19dbcb2f4a760b1fee734accdc867d04d7b7890da1b8d3e794f86cd74a86f15",
+      "frozen_probe_sha256": {
+        "m7_wall_carla_probe.py": "44a99dd9b304460b0896dda545b0f5e21e6f1bb0469958d03b8fd0b4657832c8",
+        "m12_wall_shadow.py": "77b00e376fdad6f815a257ded8a55ebed0b3978751e6764208858357fa7333e6",
+        "m12_1b_transport.py": "971eb167ffcdac273ff9b1507359d6e329ea68217e2114dd584dde03c9d0447c",
+        "shadow_camera_input.py": "8041cf24bb2a9f825cc267c516d69215e7e5f3f181151af3626a5b885a3fa464"
+      },
+      "ue_status": "FAIL",
+      "ue_error": "Traceback (most recent call last):\n  File \"/e/stratadrive-m12-4/m124-camera-runtime-curve-infer-01/runtime/probe/m7_wall_carla_probe.py\", line 119, in main\n    capture.attach(world,actor,carla,spawn)\n  File \"/e/stratadrive-m12-4/m124-camera-runtime-curve-infer-01/runtime/probe/m12_wall_shadow.py\", line 45, in attach\n    target = world.spawn_actor(bp.find('vehicle.audi.a2'), t)\nRuntimeError: Spawn failed because of collision at spawn position\n",
+      "run": null,
+      "normal": null,
+      "protected": null,
+      "skipped_grid": null,
+      "sensor_counts": {
+        "rgb": 0,
+        "depth": 0,
+        "paired": 0,
+        "incomplete": 0,
+        "queue_full": 0
+      },
+      "shadow_errors": [],
+      "distinct_realloc_log_lines": 1
+    },
+    "m124-camera-runtime-curve-capture-02": {
+      "label": "m124-camera-runtime-curve-capture-02",
+      "sha256": {
+        "m124-camera-runtime-curve-capture-02.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-camera-runtime-curve-capture-02/trial/result.json": "a497e0872dba72f48452864b8b030aa67ae28154358a773584a377ab69662bce",
+        "m124-camera-runtime-curve-capture-02/runtime-verdict.json": "631a71d67a0f03898ffa582452637e5db51b97202a1c82c56ba01c2e34be004d",
+        "m124-camera-runtime-curve-capture-02/nx/result.json": "327dae685b3dab6ed8e57ea7ac0598f61beb762b74fdcf564862efc09902eaa2",
+        "m124-camera-runtime-curve-capture-02/route-audit.json": "202720f22b0a008edda4fa91ee26e03630ee043a8e6dee3554339fd853a4aedb",
+        "m124-camera-runtime-curve-capture-02/runtime/server.log": "0344edd4cccc401d95fa496c93183b6fa2cb0c3f66aec806f03b308f76f1f51e",
+        "m124-camera-runtime-curve-capture-02/nx/rear-1.events.csv": "d2f7b07828d5e518da95e9b63f4a6156e17b6b9159ac09a53cc37637e61b22d2",
+        "m124-camera-runtime-curve-capture-02/nx/central-1.events.csv": "f34be0784f8d87b541b0f1b215e4892c286f33e1f0810dfaa15e979b14d5b3a6",
+        "m124-camera-runtime-curve-capture-02/trial/shadow-pairs.jsonl": "80c47e132b52318d672d6b2dc8b7000f87bcac63e0df282a21edb06c31ad004a",
+        "m124-camera-runtime-curve-capture-02/trial/shadow-observations.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "5f8c34c3460c7d6d4f2ad052e247ca8e0407eca229a45eeead43833911f20546",
+      "server_report_sha256": "a92852aa2e708d29d05d88db57404691ec75626ca58dcd5ead9c223157805c18",
+      "frozen_probe_sha256": {
+        "m7_wall_carla_probe.py": "ff0c81609ceea1b61fd4d20d451f5e7f6a3e4d413cc4f29b44f1394da0c912ba",
+        "m12_wall_shadow.py": "3394387d6cfd3a8070d6970ff95874a904ed32e26229dfd73125856ca8c3645a",
+        "m12_1b_transport.py": "971eb167ffcdac273ff9b1507359d6e329ea68217e2114dd584dde03c9d0447c",
+        "shadow_camera_input.py": "8041cf24bb2a9f825cc267c516d69215e7e5f3f181151af3626a5b885a3fa464"
+      },
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "26E23E51-8D33-4290-A104-FE71F5006A1D",
+      "normal": 220,
+      "protected": 4598,
+      "skipped_grid": 1,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "verdict": {
+        "joint": false,
+        "errors": [
+          "4ms rear-1-power.watch.csv",
+          "CARLA/NX exit",
+          "Host Plant exit",
+          "NX fixture",
+          "NormalStop",
+          "gap after first normal command",
+          "matching final settlement and EndAck",
+          "physical grid",
+          "plateau and terminal hold",
+          "unexpected Host protection",
+          "watch slots central-1.native.watch.csv",
+          "watch slots front-1-brake.watch.csv",
+          "watch slots front-1-steering.watch.csv",
+          "watch slots front-1.native.watch.csv",
+          "watch slots rear-1-bms.watch.csv",
+          "watch slots rear-1-drive.watch.csv",
+          "watch slots rear-1-power.watch.csv",
+          "watch slots rear-1.native.watch.csv",
+          "watch span central-1.native.watch.csv",
+          "watch span front-1-brake.watch.csv",
+          "watch span front-1-steering.watch.csv",
+          "watch span front-1.native.watch.csv",
+          "watch span rear-1-bms.watch.csv",
+          "watch span rear-1-drive.watch.csv",
+          "watch span rear-1-power.watch.csv",
+          "watch span rear-1.native.watch.csv"
+        ],
+        "band_ms": 0.0,
+        "stop_complete_ms": null,
+        "frames": 4900,
+        "normal": 220,
+        "protection_frames": 4598,
+        "outcomes": {
+          "vehicle": "FAIL",
+          "control": "FAIL",
+          "timing": "FAIL",
+          "normal_stop": "FAIL",
+          "independent_protection": "OBSERVED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "watch_faults": {}
+      },
+      "wal_committed": 9800,
+      "central": {
+        "armed_ns": 278816978997302,
+        "error": "normal owner selected protection",
+        "pre_shutdown_protection": 278819211029459,
+        "normal_stop_complete": 0
+      },
+      "watch_faults": {},
+      "sensor_counts": {
+        "rgb": 64,
+        "depth": 64,
+        "paired": 64,
+        "incomplete": 0,
+        "queue_full": 0
+      },
+      "shadow_errors": [],
+      "distinct_realloc_log_lines": 1026,
+      "timing": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 64,
+        "matched_physical": 64,
+        "observations": 0,
+        "fresh": 0,
+        "motion_at_exposure": {
+          "normal": 22,
+          "normal_moving": 18
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": null
+      }
+    },
+    "m124-camera-runtime-curve-infer-02": {
+      "label": "m124-camera-runtime-curve-infer-02",
+      "sha256": {
+        "m124-camera-runtime-curve-infer-02.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-camera-runtime-curve-infer-02/trial/result.json": "cbe69397d5dbca53042eac5407f272accd7bdce81987f3b3f55122d788c56331",
+        "m124-camera-runtime-curve-infer-02/runtime-verdict.json": "b3b70c59d4dc618ecffbe183456f529233c717c8200fde0e81b55f250887420c",
+        "m124-camera-runtime-curve-infer-02/nx/result.json": "5b5d55b10b2d56a9a3c0a5d65b35e9a3f2ede5d3715fe8daf626b1cc027de713",
+        "m124-camera-runtime-curve-infer-02/route-audit.json": "72b1583611b7bafaec4e65b39fa794b5028c7392bbf6cfa596e26787060723a7",
+        "m124-camera-runtime-curve-infer-02/runtime/server.log": "87e2f00c01453a4ab30625b81908fc76937be1254378994e2ece5b36e265d8fc",
+        "m124-camera-runtime-curve-infer-02/nx/rear-1.events.csv": "9e7e95b4778c21c272cf936c61fc5beef09aa2ff88db09199be04be7fc54a182",
+        "m124-camera-runtime-curve-infer-02/nx/central-1.events.csv": "4ae1cccf301cc1ceb07c57482b31654b629936d89bdef9d228f489b8fe01d5e1",
+        "m124-camera-runtime-curve-infer-02/trial/shadow-pairs.jsonl": "4f6bd8129c11288eee5b8cffa8c0146affbf4c593e82478528c4c95de79c09f3",
+        "m124-camera-runtime-curve-infer-02/trial/shadow-transport.json": "bfafd6e3e828b8b69e8471301a7c34cc65467d5a4c5576d0774d245b77f3c3ce",
+        "m124-camera-runtime-curve-infer-02/trial/shadow-observations.jsonl": "0277b2eb267be979f4a0009b50d4a8aa6f468b90391625df014477589a81039d"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "5f8c34c3460c7d6d4f2ad052e247ca8e0407eca229a45eeead43833911f20546",
+      "server_report_sha256": "d438805334626ba43eedb035dee90d7f71403b14f395ed6f5bdcfe18e7ce19a4",
+      "frozen_probe_sha256": {
+        "m7_wall_carla_probe.py": "ff0c81609ceea1b61fd4d20d451f5e7f6a3e4d413cc4f29b44f1394da0c912ba",
+        "m12_wall_shadow.py": "3394387d6cfd3a8070d6970ff95874a904ed32e26229dfd73125856ca8c3645a",
+        "m12_1b_transport.py": "971eb167ffcdac273ff9b1507359d6e329ea68217e2114dd584dde03c9d0447c",
+        "shadow_camera_input.py": "8041cf24bb2a9f825cc267c516d69215e7e5f3f181151af3626a5b885a3fa464"
+      },
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "C7187B4C-6E94-46FA-AE92-2CD03CE553AD",
+      "normal": 65,
+      "protected": 4753,
+      "skipped_grid": 59,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "verdict": {
+        "joint": false,
+        "errors": [
+          "4ms rear-1-drive.watch.csv",
+          "CARLA/NX exit",
+          "Host Plant exit",
+          "NX fixture",
+          "NormalStop",
+          "gap after first normal command",
+          "matching final settlement and EndAck",
+          "physical grid",
+          "plateau and terminal hold",
+          "unexpected Host protection",
+          "watch slots central-1.native.watch.csv",
+          "watch slots front-1-brake.watch.csv",
+          "watch slots front-1-steering.watch.csv",
+          "watch slots front-1.native.watch.csv",
+          "watch slots rear-1-bms.watch.csv",
+          "watch slots rear-1-drive.watch.csv",
+          "watch slots rear-1-power.watch.csv",
+          "watch slots rear-1.native.watch.csv",
+          "watch span central-1.native.watch.csv",
+          "watch span front-1-brake.watch.csv",
+          "watch span front-1-steering.watch.csv",
+          "watch span front-1.native.watch.csv",
+          "watch span rear-1-bms.watch.csv",
+          "watch span rear-1-drive.watch.csv",
+          "watch span rear-1-power.watch.csv",
+          "watch span rear-1.native.watch.csv"
+        ],
+        "band_ms": 0.0,
+        "stop_complete_ms": null,
+        "frames": 4900,
+        "normal": 65,
+        "protection_frames": 4753,
+        "outcomes": {
+          "vehicle": "FAIL",
+          "control": "FAIL",
+          "timing": "FAIL",
+          "normal_stop": "FAIL",
+          "independent_protection": "OBSERVED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "watch_faults": {}
+      },
+      "wal_committed": 9800,
+      "central": {
+        "armed_ns": 278726422371052,
+        "error": "normal owner selected protection",
+        "pre_shutdown_protection": 278727103773810,
+        "normal_stop_complete": 0
+      },
+      "watch_faults": {},
+      "sensor_counts": {
+        "rgb": 64,
+        "depth": 64,
+        "paired": 64,
+        "incomplete": 0,
+        "queue_full": 0
+      },
+      "shadow_errors": [],
+      "distinct_realloc_log_lines": 1046,
+      "timing": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 64,
+        "matched_physical": 64,
+        "observations": 64,
+        "fresh": 58,
+        "motion_at_exposure": {
+          "normal": 6,
+          "normal_moving": 2
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 174.520605
+      },
+      "ack_p95_ms": 103.878852,
+      "quality": {
+        "model_sha256": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863",
+        "center_zoom": false,
+        "frames": 64,
+        "by_fixture_distance": {
+          "under_20m": {
+            "matched": 64
+          },
+          "20m_and_over": {
+            "missed": 19,
+            "matched": 45
+          }
+        },
+        "missing_truth_frames": 0,
+        "unmatched_predictions_by_class": {
+          "7": 44
+        }
+      }
+    },
+    "m124-camera-runtime-curve-capture-03": {
+      "label": "m124-camera-runtime-curve-capture-03",
+      "sha256": {
+        "m124-camera-runtime-curve-capture-03.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-camera-runtime-curve-capture-03/trial/result.json": "f9bfea4dbadf7b0740052cb19b5c42def3d43a3365e844aba85c6ed23625d2d7",
+        "m124-camera-runtime-curve-capture-03/nx/result.json": "87639d11354145f242c379560c6e346395288b7bbb1381ea77ace91406552b4c",
+        "m124-camera-runtime-curve-capture-03/runtime/server.log": "08e2b8119a178710efbdc4dfcc0bf112467e0b99214447c5bfc4ba7016920b8d",
+        "m124-camera-runtime-curve-capture-03/nx/rear-1.events.csv": "013dc2fd220542af2c8acb041cf88d7d1878df5fa8b26ff197f407c4a2e71daa",
+        "m124-camera-runtime-curve-capture-03/nx/central-1.events.csv": "a12077ced60a86968e7ef58754cc0644b6b88ceccf31bdf3114dbabf328467e7",
+        "m124-camera-runtime-curve-capture-03/trial/shadow-pairs.jsonl": "79202dde6beefc56d0166932692f5202b1a9e7d531dd5041d407d5d3f5bfe40c",
+        "m124-camera-runtime-curve-capture-03/trial/shadow-observations.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "5f8c34c3460c7d6d4f2ad052e247ca8e0407eca229a45eeead43833911f20546",
+      "server_report_sha256": "743c76c78e33c9852472ca2a5d2ca96e6adf301694507f4577ce96cf0fc71393",
+      "frozen_probe_sha256": {
+        "m7_wall_carla_probe.py": "ff0c81609ceea1b61fd4d20d451f5e7f6a3e4d413cc4f29b44f1394da0c912ba",
+        "m12_wall_shadow.py": "4ff52002d43644a0d15a399d5c446baf974bb07b26e2bc4bd25d9c0d0c746611",
+        "m12_1b_transport.py": "6b879ff3b733f8be69bf1b53e8cfbfb2dab79ecec835153346032702ef1a9d14",
+        "shadow_camera_input.py": "cd45faa3047463cd27a1fde71458645355c1e13c682ad7bbf37559f66c4f6501"
+      },
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "7BAF2C89-E535-407D-A3BC-48CD762B545C",
+      "normal": 0,
+      "protected": 4897,
+      "skipped_grid": 838,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "central": {
+        "armed_ns": 0,
+        "error": "session failed before arm",
+        "pre_shutdown_protection": 0,
+        "normal_stop_complete": 0
+      },
+      "watch_faults": {},
+      "sensor_counts": {
+        "rgb": 64,
+        "depth": 64,
+        "paired": 64,
+        "incomplete": 0,
+        "queue_full": 0
+      },
+      "shadow_errors": [],
+      "distinct_realloc_log_lines": 1031,
+      "timing": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 64,
+        "matched_physical": 64,
+        "observations": 0,
+        "fresh": 0,
+        "motion_at_exposure": {
+          "normal": 0,
+          "normal_moving": 0
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": null
+      }
+    },
+    "m124-camera-runtime-curve-infer-03": {
+      "label": "m124-camera-runtime-curve-infer-03",
+      "sha256": {
+        "m124-camera-runtime-curve-infer-03.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-camera-runtime-curve-infer-03/trial/result.json": "e24b165432fe6685e797d9a7805dcfd3a2693293b71301f44c1bd18de090b70e",
+        "m124-camera-runtime-curve-infer-03/nx/result.json": "5d76ee9e535dbfa27b8583b5248dbdd0bd00cdab5dc7dc02d60eef36bd347cbf",
+        "m124-camera-runtime-curve-infer-03/runtime/server.log": "246df2a8bf9a58868f2a8d7612f7709b091de0bd291a9b4d48f356f6ec3b3672",
+        "m124-camera-runtime-curve-infer-03/nx/rear-1.events.csv": "3edf74c8bfa6badd0ef8a080cf59213e3ca3aa889b4d5514583aec64b0c4d9e2",
+        "m124-camera-runtime-curve-infer-03/nx/central-1.events.csv": "7441f264df2ce73b5e972b9361ac43ac87b3272b6553ecf6f76c08f436db681e",
+        "m124-camera-runtime-curve-infer-03/trial/shadow-pairs.jsonl": "84422dedecbd0b88462da0abd5ada195822836eaa893e76fbd2e468f4a78d3c8",
+        "m124-camera-runtime-curve-infer-03/trial/shadow-transport.json": "bfe3db44049c2ae9e9ffdd11fdd440b543474893f482784b124c290eac29d692",
+        "m124-camera-runtime-curve-infer-03/trial/shadow-observations.jsonl": "a38d9daf8b8c51aebbc2d23e42d180eb726994a2785131fcd970b45c14a0419b"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "5f8c34c3460c7d6d4f2ad052e247ca8e0407eca229a45eeead43833911f20546",
+      "server_report_sha256": "f94209a94728d2613c59eb9f6a7b95c895ae5b914ae6fe33c69a98e767629786",
+      "frozen_probe_sha256": {
+        "m7_wall_carla_probe.py": "ff0c81609ceea1b61fd4d20d451f5e7f6a3e4d413cc4f29b44f1394da0c912ba",
+        "m12_wall_shadow.py": "4ff52002d43644a0d15a399d5c446baf974bb07b26e2bc4bd25d9c0d0c746611",
+        "m12_1b_transport.py": "971eb167ffcdac273ff9b1507359d6e329ea68217e2114dd584dde03c9d0447c",
+        "shadow_camera_input.py": "cd45faa3047463cd27a1fde71458645355c1e13c682ad7bbf37559f66c4f6501"
+      },
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "1092E277-43BC-47F2-AEC7-FA2269233406",
+      "normal": 0,
+      "protected": 4897,
+      "skipped_grid": 877,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "central": {
+        "armed_ns": 0,
+        "error": "session failed before arm",
+        "pre_shutdown_protection": 0,
+        "normal_stop_complete": 0
+      },
+      "watch_faults": {},
+      "sensor_counts": {
+        "rgb": 64,
+        "depth": 64,
+        "paired": 64,
+        "incomplete": 0,
+        "queue_full": 0
+      },
+      "shadow_errors": [],
+      "distinct_realloc_log_lines": 1037,
+      "timing": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 64,
+        "matched_physical": 64,
+        "observations": 64,
+        "fresh": 62,
+        "motion_at_exposure": {
+          "normal": 0,
+          "normal_moving": 0
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 87.469538
+      },
+      "ack_p95_ms": 71.469154,
+      "quality": {
+        "model_sha256": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863",
+        "center_zoom": false,
+        "frames": 64,
+        "by_fixture_distance": {
+          "under_20m": {
+            "matched": 64
+          },
+          "20m_and_over": {
+            "missed": 64
+          }
+        },
+        "missing_truth_frames": 0,
+        "unmatched_predictions_by_class": {}
+      }
+    },
+    "m124-camera-runtime-curve-capture-04": {
+      "label": "m124-camera-runtime-curve-capture-04",
+      "sha256": {
+        "m124-camera-runtime-curve-capture-04.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-camera-runtime-curve-capture-04/trial/result.json": "77e4998d1e289c08994506d2406e295299676e156ae34b0f630b80d98b88114d",
+        "m124-camera-runtime-curve-capture-04/runtime-verdict.json": "4b2bf74bddfa8561ea56dce5c81c00c7d71485db8fcf5d1351ad1c03a1e81e34",
+        "m124-camera-runtime-curve-capture-04/nx/result.json": "43cd82b20fd51b9c6458f4577ffee707b5a8fb2a8399a265c8a8a6377cb5ba77",
+        "m124-camera-runtime-curve-capture-04/route-audit.json": "3fc0a8574fdbc0f9cb865b67e75b979e4591d613dcae6dfdaf9fdaeb61be6492",
+        "m124-camera-runtime-curve-capture-04/runtime/server.log": "04959d7e0bd791721896d226d790e4804d0b6d2406d34d6a7b121cb154fa28c2",
+        "m124-camera-runtime-curve-capture-04/nx/rear-1.events.csv": "0ca028bd5683c1d1be1a9927700836c5f5010cd84f9a0ad76893b06cb3e71ba1",
+        "m124-camera-runtime-curve-capture-04/nx/central-1.events.csv": "35549ac88630670e8e1c172818e1e226504ed96079826f6b2e420ce127206e21",
+        "m124-camera-runtime-curve-capture-04/trial/shadow-pairs.jsonl": "d00fd539c63954b007b6e7401352c8bec67645e9b9491aff183495e4005c07db",
+        "m124-camera-runtime-curve-capture-04/trial/shadow-observations.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "79bd6a7da91349aa635fadab0a7b10a8c3954729abf81d58c2fe0cd3b057bdb1",
+      "server_report_sha256": "687c2a82d4c6220f51deaa87d5916073406f3b84e79a9aed236375c7f4c70c1e",
+      "frozen_probe_sha256": {
+        "m7_wall_carla_probe.py": "ff0c81609ceea1b61fd4d20d451f5e7f6a3e4d413cc4f29b44f1394da0c912ba",
+        "m12_wall_shadow.py": "b2e9af165692a924b111bf22fb8739ec5c3d480d0db383ad033fa044b509d97a",
+        "m12_1b_transport.py": "f3b47f024b28515fb44902f9fd7a60e44af9bd203ebf7e4a95d0261d84c50639",
+        "shadow_camera_input.py": "a1c6b40d02faefd8de0a7414bf05e6a1f2098418a1fb9f9387a25ca3ecb84c30"
+      },
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "D3BEA4DC-CBD9-4102-81CB-F7F9E062F74E",
+      "normal": 3429,
+      "protected": 0,
+      "skipped_grid": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "verdict": {
+        "joint": true,
+        "errors": [],
+        "band_ms": 30169.990705,
+        "stop_complete_ms": 1866.79999,
+        "frames": 4900,
+        "normal": 3429,
+        "protection_frames": 0,
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "watch_faults": {}
+      },
+      "wal_committed": 9800,
+      "central": {
+        "armed_ns": 279615112286789,
+        "error": "",
+        "pre_shutdown_protection": 0,
+        "normal_stop_complete": 279650012289233
+      },
+      "watch_faults": {},
+      "sensor_counts": {
+        "rgb": 64,
+        "depth": 64,
+        "paired": 64,
+        "incomplete": 0,
+        "queue_full": 0
+      },
+      "shadow_errors": [],
+      "distinct_realloc_log_lines": 2,
+      "timing": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 64,
+        "matched_physical": 64,
+        "observations": 0,
+        "fresh": 0,
+        "motion_at_exposure": {
+          "normal": 55,
+          "normal_moving": 51
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": null
+      }
+    },
+    "m124-camera-runtime-curve-infer-04": {
+      "label": "m124-camera-runtime-curve-infer-04",
+      "sha256": {
+        "m124-camera-runtime-curve-infer-04.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-camera-runtime-curve-infer-04/trial/result.json": "7e73e01cf6d1e93123b2334559cbd745b8d2061c377761903c6b20a50e28a7ab",
+        "m124-camera-runtime-curve-infer-04/runtime-verdict.json": "0431fdf3c25ddc6c313846ed3e95cfef24c6ebe77b6983e331d07a80f48cdc7c",
+        "m124-camera-runtime-curve-infer-04/nx/result.json": "5ba070929feaa8507c020f7a150be0484cf9215ce05e3651457582c25b7fc7ee",
+        "m124-camera-runtime-curve-infer-04/route-audit.json": "1af40caa543b4f455b464124c2a6a3d5d237542f6680b02766912a53f655f8d6",
+        "m124-camera-runtime-curve-infer-04/runtime/server.log": "4477cb33373a1922cc8444c7864f8fd97c114ff55345a1f7ad4a6e7379702845",
+        "m124-camera-runtime-curve-infer-04/nx/rear-1.events.csv": "09a598b357ea6203bdf77ea50fb009d0e05ae7d8fbcd104e13e11993eb137cfc",
+        "m124-camera-runtime-curve-infer-04/nx/central-1.events.csv": "7a044916ccc83ad48c646036da339e9a142ae95d6030a33187d4cdbd8a9f9d98",
+        "m124-camera-runtime-curve-infer-04/trial/shadow-pairs.jsonl": "9d3df33297f30a94a95ec08067ed839cdfe9e7dc0d11fb79d9affab0951ae5c2",
+        "m124-camera-runtime-curve-infer-04/trial/shadow-transport.json": "7d9d85af0758ef8c7969f8b04dfdcd51b2e906b15e0ed624c19d563d2cde499c",
+        "m124-camera-runtime-curve-infer-04/trial/shadow-observations.jsonl": "e52af109691007ece4350f3a46741523a28bc8b7d753e06bc27be362cf29e476"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "79bd6a7da91349aa635fadab0a7b10a8c3954729abf81d58c2fe0cd3b057bdb1",
+      "server_report_sha256": "375e49cd9edbf78ac66212367984e5bb7fae2b6be98b011f5376a370517b6913",
+      "frozen_probe_sha256": {
+        "m7_wall_carla_probe.py": "ff0c81609ceea1b61fd4d20d451f5e7f6a3e4d413cc4f29b44f1394da0c912ba",
+        "m12_wall_shadow.py": "b2e9af165692a924b111bf22fb8739ec5c3d480d0db383ad033fa044b509d97a",
+        "m12_1b_transport.py": "f3b47f024b28515fb44902f9fd7a60e44af9bd203ebf7e4a95d0261d84c50639",
+        "shadow_camera_input.py": "a1c6b40d02faefd8de0a7414bf05e6a1f2098418a1fb9f9387a25ca3ecb84c30"
+      },
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "5D663B4A-02B4-405A-AE29-ED2A4684EA78",
+      "normal": 1013,
+      "protected": 3803,
+      "skipped_grid": 78,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "verdict": {
+        "joint": false,
+        "errors": [
+          "4ms front-1-steering.watch.csv",
+          "4ms rear-1-bms.watch.csv",
+          "CARLA/NX exit",
+          "Host Plant exit",
+          "NX fixture",
+          "NormalStop",
+          "gap after first normal command",
+          "matching final settlement and EndAck",
+          "physical grid",
+          "plateau and terminal hold",
+          "unexpected Host protection",
+          "watch slots central-1.native.watch.csv",
+          "watch slots front-1-brake.watch.csv",
+          "watch slots front-1-steering.watch.csv",
+          "watch slots front-1.native.watch.csv",
+          "watch slots rear-1-bms.watch.csv",
+          "watch slots rear-1-drive.watch.csv",
+          "watch slots rear-1-power.watch.csv",
+          "watch slots rear-1.native.watch.csv",
+          "watch span central-1.native.watch.csv",
+          "watch span front-1-brake.watch.csv",
+          "watch span front-1-steering.watch.csv",
+          "watch span front-1.native.watch.csv",
+          "watch span rear-1-bms.watch.csv",
+          "watch span rear-1-drive.watch.csv",
+          "watch span rear-1-power.watch.csv",
+          "watch span rear-1.native.watch.csv"
+        ],
+        "band_ms": 7080.367184,
+        "stop_complete_ms": null,
+        "frames": 4900,
+        "normal": 1013,
+        "protection_frames": 3803,
+        "outcomes": {
+          "vehicle": "FAIL",
+          "control": "FAIL",
+          "timing": "FAIL",
+          "normal_stop": "FAIL",
+          "independent_protection": "OBSERVED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "watch_faults": {}
+      },
+      "wal_committed": 9800,
+      "central": {
+        "armed_ns": 279475719176982,
+        "error": "normal owner selected protection",
+        "pre_shutdown_protection": 279485879762032,
+        "normal_stop_complete": 0
+      },
+      "watch_faults": {},
+      "sensor_counts": {
+        "rgb": 64,
+        "depth": 64,
+        "paired": 64,
+        "incomplete": 0,
+        "queue_full": 0
+      },
+      "shadow_errors": [],
+      "distinct_realloc_log_lines": 3,
+      "timing": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 64,
+        "matched_physical": 64,
+        "observations": 64,
+        "fresh": 62,
+        "motion_at_exposure": {
+          "normal": 55,
+          "normal_moving": 51
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 91.408659
+      },
+      "ack_p95_ms": 75.972682,
+      "quality": {
+        "model_sha256": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863",
+        "center_zoom": false,
+        "frames": 64,
+        "by_fixture_distance": {
+          "under_20m": {
+            "matched": 64
+          },
+          "20m_and_over": {
+            "missed": 28,
+            "matched": 36
+          }
+        },
+        "missing_truth_frames": 0,
+        "unmatched_predictions_by_class": {
+          "7": 12
+        }
+      }
+    },
+    "m124-camera-runtime-curve-infer-05": {
+      "label": "m124-camera-runtime-curve-infer-05",
+      "sha256": {
+        "m124-camera-runtime-curve-infer-05.restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        "m124-camera-runtime-curve-infer-05/trial/result.json": "f0a8964e091ef992eefd487b57762c02dee57dc5771da026b877ca1da6bda713",
+        "m124-camera-runtime-curve-infer-05/runtime-verdict.json": "0ae2a50dfc19e5896ced12a19ea8bbb6368468c732254d6ce845f882089c7ac2",
+        "m124-camera-runtime-curve-infer-05/nx/result.json": "796ed6c7351fd1d85d811293c35093769c1b64d00625c925b8d49aa71f67e5f2",
+        "m124-camera-runtime-curve-infer-05/route-audit.json": "3c24d732fbbbb8a8b78610c4cf4b64ce655f5b5cf475d548cb199e791db0ab2c",
+        "m124-camera-runtime-curve-infer-05/runtime/server.log": "8799b7469a027819c2eeb93e1c2bb8f732b32697d2fa05e2e2c048b36c7e5ca9",
+        "m124-camera-runtime-curve-infer-05/nx/rear-1.events.csv": "31b4f1effa1c95374616ec9b931fe301ad72dc9748e2cda4b7fd17946e199546",
+        "m124-camera-runtime-curve-infer-05/nx/central-1.events.csv": "dfdb25573ac54ed52808f79d21c9f350d46aedeaa20ee6f9457e700347c3ccd7",
+        "m124-camera-runtime-curve-infer-05/trial/shadow-pairs.jsonl": "7de13fc2e3063394e5118ecdb2c40b77ffcfb8ae476141e65177137e36ab201d",
+        "m124-camera-runtime-curve-infer-05/trial/shadow-transport.json": "67c8c83bdeaf835edf7d32c175f3bb37c276d3b206efe6f87b288d2abfdc409a",
+        "m124-camera-runtime-curve-infer-05/trial/shadow-observations.jsonl": "22e2cc520cd563e66480d110c243067e29d171ad752840412fbe21ea9f0b97a8"
+      },
+      "restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "host_executable_sha256": "dcb2fb62954e6f34cd630c4f58d64186ef1108221fb420d9f60c9400a55a202d",
+      "nx_executable_sha256": "79bd6a7da91349aa635fadab0a7b10a8c3954729abf81d58c2fe0cd3b057bdb1",
+      "server_report_sha256": "f42f9bcaa6afcba0ab76b68f55712e63223acd056e812dd7e760c6163a3d9b18",
+      "frozen_probe_sha256": {
+        "m7_wall_carla_probe.py": "ff0c81609ceea1b61fd4d20d451f5e7f6a3e4d413cc4f29b44f1394da0c912ba",
+        "m12_wall_shadow.py": "cdce578c476bdfd19086a28430342ad1915c17d72767d28ab3fb14cceb44abff",
+        "m12_1b_transport.py": "f3b47f024b28515fb44902f9fd7a60e44af9bd203ebf7e4a95d0261d84c50639",
+        "shadow_camera_input.py": "a1c6b40d02faefd8de0a7414bf05e6a1f2098418a1fb9f9387a25ca3ecb84c30"
+      },
+      "ue_status": "EXECUTED_REQUIRES_AUDIT",
+      "ue_error": null,
+      "run": "770A5A6F-611B-472A-82EC-490E0A6342AF",
+      "normal": 1555,
+      "protected": 3261,
+      "skipped_grid": 64,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "verdict": {
+        "joint": false,
+        "errors": [
+          "4ms front-1-brake.watch.csv",
+          "CARLA/NX exit",
+          "Host Plant exit",
+          "NX fixture",
+          "NormalStop",
+          "gap after first normal command",
+          "matching final settlement and EndAck",
+          "physical grid",
+          "plateau and terminal hold",
+          "unexpected Host protection",
+          "watch slots central-1.native.watch.csv",
+          "watch slots front-1-brake.watch.csv",
+          "watch slots front-1-steering.watch.csv",
+          "watch slots front-1.native.watch.csv",
+          "watch slots rear-1-bms.watch.csv",
+          "watch slots rear-1-drive.watch.csv",
+          "watch slots rear-1-power.watch.csv",
+          "watch slots rear-1.native.watch.csv",
+          "watch span central-1.native.watch.csv",
+          "watch span front-1-brake.watch.csv",
+          "watch span front-1-steering.watch.csv",
+          "watch span front-1.native.watch.csv",
+          "watch span rear-1-bms.watch.csv",
+          "watch span rear-1-drive.watch.csv",
+          "watch span rear-1-power.watch.csv",
+          "watch span rear-1.native.watch.csv"
+        ],
+        "band_ms": 12500.424774,
+        "stop_complete_ms": null,
+        "frames": 4900,
+        "normal": 1555,
+        "protection_frames": 3261,
+        "outcomes": {
+          "vehicle": "FAIL",
+          "control": "FAIL",
+          "timing": "FAIL",
+          "normal_stop": "FAIL",
+          "independent_protection": "OBSERVED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "watch_faults": {}
+      },
+      "wal_committed": 9800,
+      "central": {
+        "armed_ns": 280167016708646,
+        "error": "normal owner selected protection",
+        "pre_shutdown_protection": 280182597885856,
+        "normal_stop_complete": 0
+      },
+      "watch_faults": {},
+      "sensor_counts": {
+        "rgb": 64,
+        "depth": 64,
+        "paired": 64,
+        "incomplete": 0,
+        "queue_full": 0
+      },
+      "shadow_errors": [],
+      "distinct_realloc_log_lines": 3,
+      "timing": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 64,
+        "matched_physical": 64,
+        "observations": 64,
+        "fresh": 64,
+        "motion_at_exposure": {
+          "normal": 55,
+          "normal_moving": 51
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 81.133622
+      },
+      "ack_p95_ms": 68.141114,
+      "quality": {
+        "model_sha256": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863",
+        "center_zoom": false,
+        "frames": 64,
+        "by_fixture_distance": {
+          "under_20m": {
+            "matched": 64
+          },
+          "20m_and_over": {
+            "missed": 28,
+            "matched": 36
+          }
+        },
+        "missing_truth_frames": 0,
+        "unmatched_predictions_by_class": {
+          "7": 10
+        }
+      }
+    }
+  },
+  "comparison": {
+    "small-replay": {
+      "quality": {
+        "model_sha256": "ae33188c124491c366244d2c3bc03f3b8a6731d0ba23314d640917f7706aac5c",
+        "center_zoom": false,
+        "frames": 64,
+        "by_fixture_distance": {
+          "under_20m": {
+            "matched": 64
+          },
+          "20m_and_over": {
+            "matched": 16,
+            "missed": 48
+          }
+        },
+        "missing_truth_frames": 0,
+        "unmatched_predictions_by_class": {
+          "7": 94
+        }
+      },
+      "data_sha256": "2a00a224c7d807d3431dbaaf9635f440ab502d7b085db1a9366da30bf85e09aa",
+      "source_run": "C7187B4C-6E94-46FA-AE92-2CD03CE553AD",
+      "compress_to_ack_p95_ms": 101.557777,
+      "over_100ms": 36
+    },
+    "zoom-replay": {
+      "quality": {
+        "model_sha256": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863",
+        "center_zoom": true,
+        "frames": 64,
+        "by_fixture_distance": {
+          "under_20m": {
+            "matched": 64
+          },
+          "20m_and_over": {
+            "matched": 62,
+            "missed": 2
+          }
+        },
+        "missing_truth_frames": 0,
+        "unmatched_predictions_by_class": {
+          "7": 56
+        }
+      },
+      "data_sha256": "6c1a758d4d7e16c53349f8ffd61c789077f7ea0f18740b222cc08c406c47db7a",
+      "source_run": "C7187B4C-6E94-46FA-AE92-2CD03CE553AD",
+      "compress_to_ack_p95_ms": 128.692806,
+      "over_100ms": 64
+    },
+    "zoom-repeat": {
+      "quality": {
+        "model_sha256": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863",
+        "center_zoom": true,
+        "frames": 64,
+        "by_fixture_distance": {
+          "under_20m": {
+            "matched": 64
+          },
+          "20m_and_over": {
+            "matched": 55,
+            "missed": 9
+          }
+        },
+        "missing_truth_frames": 0,
+        "unmatched_predictions_by_class": {
+          "7": 43
+        }
+      },
+      "data_sha256": "a288184286e06ff84de2fe8b779ec2b40b1a5d8f3ee33a02d8a6f2ae11eef980",
+      "source_run": "5D663B4A-02B4-405A-AE29-ED2A4684EA78",
+      "compress_to_ack_p95_ms": 129.308398,
+      "over_100ms": 64
+    }
+  },
+  "implementation_commit": "8d0d7b07ef873323e20c684c59229f6bac3b239f",
+  "regression": {
+    "native": 1717,
+    "m4": 17,
+    "wire": 4,
+    "wall_journal": 6,
+    "bounded_clock": 8,
+    "camera_shadow": 3,
+    "log_sha256": {
+      "build.log": "8c35b1682f73592d30612d7b0fabdb384fcfff35cb5a076cb48b85b1368aa794",
+      "camera.log": "199ba496f288116d36c62f29346d4fbf0bd75745a1c893abfcbdaa4c6d5b1033",
+      "native.log": "0fe545a3e4b0c2fd51befd6a855e7a43426bb32375abc89428825fb5b3f5c7b0",
+      "clock.log": "d052c8e5db27d50fcf27d93c1378db3afabffcc76ba6286309d383883ff7d02e",
+      "wal.json": "01c5641c7472fbb18e3375f6e85594fc7438546e5d5bf49e5a000c7c98f196c4",
+      "wire.log": "feabb4add9e2ca3374e538560634d1ec97dc4f4ce89aab12f3d726e36ea9b2f6",
+      "m4.log": "79673e4b4b86ee64f96d17827eb2c953a3630da8b29ac851bb903d4556c590c8"
+    }
+  },
+  "final_installed_module_sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+}
