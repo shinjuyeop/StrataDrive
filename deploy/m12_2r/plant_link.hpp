@@ -3,6 +3,7 @@
 #include "../../interfaces/common/async_evidence.hpp"
 #include "owner_wire.hpp"
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <fstream>
@@ -93,6 +94,10 @@ class WireLog {
     std::vector<Row> rows_;
     std::string stats_path_;
     Time records_=0, bytes_=0, first_=0, last_=0, max_pickup_=0, max_write_=0;
+    Time slow_write_begin_=0, slow_pickup_begin_=0, prior_write_end_=0;
+    Time refusal_interval_start_=0, refusal_interval_end_=0;
+    const char* refusal_phase_="unobserved";
+    std::atomic<Time> first_refusal_{0};
     std::unique_ptr<runtime::AsyncEvidence<Row,512>> stream_;
     void write(const Row& row) {
         const auto& [t,b]=row;
@@ -107,13 +112,24 @@ class WireLog {
         demand(bool(file_), "open Plant evidence");
         if(runtime::carla_streaming_enabled()) {
             const auto mode=std::getenv("STRATADRIVE_M12_RECORDING");
-            if(mode && std::strcmp(mode,"debug")==0) {
+            const auto timings=std::getenv("STRATADRIVE_M12_WIRE_TIMING");
+            if((mode && std::strcmp(mode,"debug")==0) || (timings && std::strcmp(timings,"1")==0)) {
                 stats_path_=path+".writer.json";
                 stream_=std::make_unique<runtime::AsyncEvidence<Row,512>>([this](const Row& row){
+                    if(!records_)pthread_setname_np(pthread_self(),"m12-wire-write");
                     const auto begin=now();
                     write(row);
-                    max_write_=std::max(max_write_,now()-begin);
-                    max_pickup_=std::max(max_pickup_,begin-row.first);
+                    const auto end=now();
+                    if(end-begin>max_write_) {max_write_=end-begin;slow_write_begin_=begin;}
+                    if(begin-row.first>max_pickup_) {max_pickup_=begin-row.first;slow_pickup_begin_=row.first;}
+                    const auto refusal=first_refusal_.load();
+                    if(refusal && prior_write_end_<=refusal && refusal<end) {
+                        const bool writing=begin<=refusal;
+                        refusal_phase_=writing?"inside_write":"between_writes";
+                        refusal_interval_start_=writing?begin:prior_write_end_;
+                        refusal_interval_end_=writing?end:begin;
+                    }
+                    prior_write_end_=end;
                     if(!records_)first_=row.first;
                     last_=row.first;
                     ++records_;
@@ -126,7 +142,16 @@ class WireLog {
         else rows_.reserve(50000);
     }
     void add(const Bytes &bytes) {
-        if(stream_){demand(stream_->append({now(),bytes}),"Plant wire writer full");return;}
+        if(stream_) {
+            if(!stream_->append({now(),bytes})) {
+                if(!stats_path_.empty()) {
+                    Time unset=0;
+                    first_refusal_.compare_exchange_strong(unset,now());
+                }
+                throw std::runtime_error("Plant wire writer full");
+            }
+            return;
+        }
         demand(rows_.size() < rows_.capacity(), "bounded Plant evidence");
         rows_.emplace_back(now(), bytes);
     }
@@ -141,6 +166,10 @@ class WireLog {
                  <<",\"first_enqueue_ns\":"<<first_<<",\"last_enqueue_ns\":"<<last_
                  <<",\"queue_capacity\":512,\"highwater\":"<<stream_->peak()
                  <<",\"max_pickup_ns\":"<<max_pickup_<<",\"max_write_ns\":"<<max_write_
+                 <<",\"max_write_begin_ns\":"<<slow_write_begin_<<",\"max_pickup_enqueue_ns\":"<<slow_pickup_begin_
+                 <<",\"first_refusal_ns\":"<<first_refusal_.load()<<",\"refusal_phase\":\""<<refusal_phase_
+                 <<"\",\"refusal_interval_start_ns\":"<<refusal_interval_start_
+                 <<",\"refusal_interval_end_ns\":"<<refusal_interval_end_
                  <<",\"drained\":"<<(drained && file_?"true":"false")<<"}\n";
             stats.close();
             stats_path_.clear();  // Explicit finish and destructor can both run.

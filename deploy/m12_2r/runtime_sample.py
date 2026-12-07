@@ -54,7 +54,7 @@ def sample(folder,host_seconds):
     end=time.monotonic()+host_seconds
     until=None
     devices = set()
-    for directory in (folder, os.environ.get("STRATADRIVE_M12_WAL_ROOT")):
+    for directory in (folder, os.environ.get("STRATADRIVE_M12_WAL_ROOT"), os.environ.get("STRATADRIVE_M12_WIRE_ROOT")):
         if directory:
             dev = os.stat(directory).st_dev
             devices.add((os.major(dev), os.minor(dev)))
