@@ -98,13 +98,50 @@ def phased_trial(run, target, route_file):
                 original_stop_lease=lease)
 
 
+def observe_dwell(run):
+    """Bound the last continuous sequence of stationary physical samples before StopLease."""
+    start = load(run/'nx/central-1.json')['normal_stop_started']
+    lease = stop_transport(run, start)
+    if set(lease) != {'0', '1'}:
+        return dict(observed=False, reason='no two-zone StopLease')
+    first_lease = start + round(min(side['request_ms'] for side in lease.values()) * 1e6)
+    clock = Profile(run)
+    first_upper = last_lower = None
+    samples = 0
+    with (run/'trial/trace.jsonl').open() as stream:
+        for line in stream:
+            row = json.loads(line)['receipt']
+            if int(row['nx_apply_latest_ns']) < start:
+                continue
+            lower, upper = clock.bounds(int(row['physics_acquisition_end_ns']))
+            if upper > first_lease:
+                break
+            body = row['physics']
+            stationary = (abs(body['body_forward_velocity_m_s']) <= .001 and len(body['wheels']) == 4 and
+                          all(w['solver_omega_rad_s'] == 0 for w in body['wheels']))
+            if not stationary or row['original_actual']['admitted_actual']['protection']:
+                first_upper = last_lower = None
+                samples = 0
+                continue
+            if first_upper is None:
+                first_upper = upper
+            last_lower = lower
+            samples += 1
+    span = max(0, last_lower-first_upper) if samples else 0
+    return dict(observed=bool(samples), samples=samples, lower_bound_ms=span/1e6,
+                at_least_60ms=span >= 60_000_000)
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
     parser.add_argument('--target-mps', type=float, choices=(.5,1.,2.), required=True)
     parser.add_argument('--phased-route', type=Path, help='registered higher-speed route audit')
+    parser.add_argument('--observe-dwell', action='store_true', help='also measure physical standstill before the first original StopLease')
     args=parser.parse_args()
     report = (phased_trial(args.run,args.target_mps,args.phased_route) if args.phased_route
               else measure(args.run,args.target_mps))
+    if args.observe_dwell:
+        report['physical_dwell_before_lease'] = observe_dwell(args.run)
     print(json.dumps(report,indent=2))
     raise SystemExit(0 if report['passed'] else 1)

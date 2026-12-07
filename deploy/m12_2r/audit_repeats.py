@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
+from audit_route import audit as audit_route
 from audit_stability import check_run
 
 
@@ -17,7 +18,9 @@ def audit(runs, ticks, plateau):
     for run in runs:
         trial = read(run / "trial/result.json")
         server = read(run / "server-trial.json")
-        checks = check_run(run, ticks, plateau)
+        env = read(run / "nx/central-1.command.json")["env"]
+        target = float(env.get("STRATADRIVE_TARGET_MPS", ".5"))
+        checks = check_run(run, ticks, plateau, target)
         session = trial["binding"]["run"]
         sessions.add(session)
         # The launcher records paths inside each isolated runtime copy.
@@ -30,7 +33,16 @@ def audit(runs, ticks, plateau):
             # Keep legacy output byte-compatible while making mixed-profile series ineligible.
             execution["recording_profile"] = read(recording)["profile"]
         execution["nx_adapter"] = (run / "nx/adapter.sha256").read_text().split()[0]
-        env = read(run / "nx/central-1.command.json")["env"]
+        errors = list(checks["errors"])
+        if recording.exists() and (trial.get("route") or env.get("STRATADRIVE_M12_ROUTE")):
+            route = env.get("STRATADRIVE_M12_ROUTE")
+            if route not in ("straight", "curve") or not trial.get("route"):
+                errors.append("registered route identity missing")
+            else:
+                scenarios = Path(__file__).resolve().parents[2] / "tests/integration/carla/scenarios"
+                route_report = audit_route(run, scenarios / f"m8_{route}30_v1.json", target, normal=checks)
+                errors.extend("route " + key for key, ok in route_report["checks"].items()
+                              if key != "stability" and not ok)
         conditions = ("STRATADRIVE_CARLA_STREAM", "STRATADRIVE_SDK_FIFO", "STRATADRIVE_CARLA_ACTUATOR_2MS",
                       "STRATADRIVE_TARGET_MPS", "STRATADRIVE_NATIVE_DURATION_MS", "STRATADRIVE_PLATEAU_MS",
                       "STRATADRIVE_M12_ROUTE", "STRATADRIVE_BOUNDED_CLOCK")
@@ -41,7 +53,7 @@ def audit(runs, ticks, plateau):
         execution["delay_relay"] = (run / "proof-delay.csv").exists()
         execution["server_options"] = [arg for arg in server["argv"][2:] if not arg.startswith("-carla-settings=")]
         executions.append(execution)
-        rows.append(dict(run=run.name, session=session, passed=checks["passed"], errors=checks["errors"],
+        rows.append(dict(run=run.name, session=session, passed=not errors, errors=errors,
                          normal=checks["normal"], stationary=checks["stationary"], band_ms=checks["body_band_ms"],
                          engine_exit=server["server_exit"], nx_exit=read(run / "exits.json")["nx"]))
     same_build = all(execution == executions[0] for execution in executions)
