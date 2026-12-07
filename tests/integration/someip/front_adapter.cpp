@@ -497,21 +497,42 @@ struct Owners final:session::CoordinatorPort {
                         t<grant->expires_at_ns;
                     if(t-speed_slot>=central::SpeedPI::kPeriodNs) {fail("carla-speed-missed-release");return;}
                     auto result=speed.step_derived(speed_slot,target_mps,feedback.rear.drive_actual,allowed);
-                    if(result && pursuit){
+                    const auto diagnose=[&] {
+                        const auto& drive=feedback.rear.drive_actual;
+                        event("speed-wheel-source",7,drive && drive->wheel_speed ? drive->wheel_speed->source_time_ns : 0,speed_slot);
+                        event("speed-grant-source",7,permission ? permission->message.source_time_ns : 0,grant ? grant->expires_at_ns : 0);
+                        event("speed-grant-allowed",7,allowed,core.decision().management.normal_allowed);
+                    };
+                    if(!result) {
+                        diagnose();
+                        event("speed-generation-reason",7,static_cast<unsigned>(speed.fault()),t);
+                        fail("carla-speed-generation");return;
+                    }
+                    if(pursuit){
                         const auto pose=proof.route_pose();
                         const auto& drive=feedback.rear.drive_actual;
-                        if(!pose || !drive || !drive->wheel_speed || !allowed){fail("carla-route-input");return;}
+                        if(!pose || !drive || !drive->wheel_speed || !allowed){
+                            diagnose();event("speed-pose-source",7,pose ? pose->source_ns : 0,speed_slot);
+                            fail("carla-route-input");return;
+                        }
                         central::RoutePose input{epoch,pose->frame,pose->source_ns,pose->x_m,pose->y_m,pose->yaw_rad};
                         const auto lateral=pursuit->step(speed_slot,input,.355*drive->wheel_speed->value_rad_s);
-                        if(!lateral){fail("carla-route-rejected");return;}
+                        if(!lateral){
+                            diagnose();event("speed-pose-source",7,input.source_ns,speed_slot);
+                            fail("carla-route-rejected");return;
+                        }
                         result->request.curvature_inv_m=lateral->curvature_inv_m;
                         result->input.source_time_ns=std::min(result->input.source_time_ns,input.source_ns);
                         result->input.expires_at_ns=std::min(result->input.expires_at_ns,input.source_ns+60*kMs+1);
                         result->request.expires_at_ns=std::min(result->request.expires_at_ns,result->input.expires_at_ns);
                         event("carla-route-source",7,input.sequence,input.source_ns);
                     }
-                    if(!result || core.receive_vehicle(result->request,t,result->input)!=central::CoordinatorReceive::Accepted) {
-                        fail("carla-speed-input");return;
+                    const auto received=core.receive_vehicle(result->request,t,result->input);
+                    if(received!=central::CoordinatorReceive::Accepted) {
+                        diagnose();
+                        event("speed-parent-validity",7,result->input.source_time_ns,result->input.expires_at_ns);
+                        event("speed-receive-reason",7,static_cast<unsigned>(received),t);
+                        fail("carla-speed-coordinator");return;
                     }
                     event("carla-speed-request",7,result->input.source_time_ns,result->request.expires_at_ns);
                     const auto& drive=feedback.rear.drive_actual;
