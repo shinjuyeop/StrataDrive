@@ -1,6 +1,6 @@
 # 로드맵과 미결정 항목
 
-M12-RB에서 봉인 v3와 동일 입력 재생, 저속 NX 개발 측정을 시작했다. M12-4는 최초로 확인된 병목 하나를 비교 검증한다. M13은 실제 저속 wall 제어·보호와 simulation-time AI를 각각 판정한다. M14는 ODD 재정의 후 20→40→60km/h로 확장한다. [운영 프로파일](../deploy/m12-runtime-rebaseline.md) · [속도 단계별 검증](../deploy/m12-review.md#m14)
+M12-RB에서 봉인 v3 13회를 재생하고 NX 저속 직선 8초·30초를 각각 3/3 통과했다. 30초 곡선은 2/3이다. M12-4는 세 번째 곡선에서 처음 누락된 NX Front 슬롯과 뒤이은 Power 슬롯의 실행 지연을 우선 조사한다. 2.0m/s 직선 재시험 전에는 Host 필수 wire writer의 수용 실패를 분리 계측한다. M13은 실제 저속 wall 제어·보호와 simulation-time AI를 각각 판정한다. M14는 ODD 재정의 후 20→40→60km/h로 확장한다. [운영 프로파일](../deploy/m12-runtime-rebaseline.md) · [속도 단계별 검증](../deploy/m12-review.md#m14)
 
 현재 구현·검증·OPEN은 [프로젝트 상태](project-status.md)에서 관리한다.
 이 문서는 남은 단계의 산출물과 결정할 항목만 다룬다.
