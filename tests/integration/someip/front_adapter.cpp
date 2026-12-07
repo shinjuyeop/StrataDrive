@@ -592,7 +592,9 @@ struct Owners final:session::CoordinatorPort {
                 event("regen-admission",7,observed_regen,cap?std::min(cap->source_time_ns+30*kMs+1,cap->input_time_ns+70*kMs+1):0);
                 if(cap)event("regen-capability-input",7,cap->source_time_ns,cap->input_time_ns);
             }
-            if(stop_requested && !stop_complete && core.decision().stop.state==central::NormalStopState::Complete){stop_complete=now();event("normal-stop-complete",7);}
+            if(stop_requested && !stop_complete && core.decision().stop.state==central::NormalStopState::Complete){
+                stop_complete=now();proof.confirm_stationary(epoch);event("normal-stop-complete",7);
+            }
 
         }
         for(auto it=pending.begin();it!=pending.end();) {
@@ -993,7 +995,7 @@ int main(int argc,char** argv) {
                                 net.end_quiescent_transition();owners->event("ingress-transition-end",7,fresh_epoch);owners->begin(fresh_epoch);service_startup_requested=false;
                             }
                         }else if(!service_mode){owners->freeze_normal=true;owners->fail("service-entry");service_mode=true;signals.mark(folder/"service-stop-ready");}
-                    }else if(!owners->proof || signals.exists(folder/"carla-plant-ended")){pass=true;break;}
+                    }else if(!owners->proof){pass=true;break;} // CARLA exits on same-epoch durable End above.
                 }
                 if(!remote && three_enabled() && owners->stop_started && !owners->stop_complete && now()-owners->stop_started>2500*kMs)throw std::runtime_error("normal stop completion missing");
                 if(!remote && owners->protected_ns && healthy_case && !service_mode && !service_startup_requested)throw std::runtime_error("normal owner selected protection");
@@ -1001,7 +1003,12 @@ int main(int argc,char** argv) {
                 if(remote && owners->selected_ns)signals.mark(folder/(role+"-protected"));
                 if(!remote && test=="close-full" && injected && t-injected_ns>=250*kMs){pass=owners->protected_ns && owners->diagnostic_pending.empty();break;}
                 iteration.finish();
-                if(owners->watch)requested_wake=owners->watch->next_wake(now());
+                if(owners->watch) {
+                    const bool stationary_front = remote && owners->zi==0 && owners->proof.stationary(owners->epoch);
+                    const auto window = stationary_front ? simulation::OwnerStartWindow::UntilDeadline
+                                                         : simulation::OwnerStartWindow::Period;
+                    requested_wake=owners->watch->next_wake(now(),window);
+                }
                 else net.wait_for_ingress(std::chrono::microseconds(1000));
             }
             if(remote)pass=signals.exists(folder/("stop-"+role));

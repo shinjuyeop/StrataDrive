@@ -1,0 +1,343 @@
+"""Read-only camera consumer for the wall fixture. The native Plant owns ticks and actuation."""
+
+import hashlib
+import itertools
+import json
+import sqlite3
+from contextlib import closing, ExitStack
+from pathlib import Path
+from queue import Queue, Full
+import threading
+import time
+from types import SimpleNamespace
+
+import numpy as np
+
+from m12_1b_transport import send_pairs
+from shadow_camera_input import observe
+
+
+class WallShadow:
+    def __init__(self, output, config):
+        self.output, self.config = output, config
+        self.limit = config["frames"]
+        if not 1 <= self.limit <= 128 or config["mode"] not in ("capture", "infer"):
+            raise ValueError("invalid shadow frame budget or mode")
+        self.sensors, self.targets, self.vertices = {}, [], {}
+        self.pending, self.counts, self.errors = (
+            {},
+            dict(rgb=0, depth=0, paired=0, incomplete=0, queue_full=0),
+            [],
+        )
+        self.lock, self.queue = threading.Lock(), Queue(2)
+        self.identity = None
+        self.worker = None
+        self.ticks = {}
+        self.world = self.tick_callback = None
+
+    def attach(self, world, ego, carla, spawn):
+        self.ego = ego.id
+        self.world = world
+
+        def tick(snapshot):
+            stamp = time.monotonic_ns()
+            with self.lock:
+                self.ticks[snapshot.frame] = (
+                    round(snapshot.timestamp.elapsed_seconds * 1e9),
+                    stamp,
+                    snapshot,
+                )
+                if len(self.ticks) > 128:
+                    del self.ticks[min(self.ticks)]
+
+        self.tick_callback = world.on_tick(tick)
+        bp = world.get_blueprint_library()
+        if self.config.get("quality_fixture"):
+            road = world.get_map()
+            for name, forward, side in [("near", 16, -3.8), ("far", 29, 3.8)]:
+                # Place evaluation actors on road height at their own location.
+                # Spawn clear of the surface, then freeze them at the evaluated pose.
+                loc = spawn.transform(carla.Location(x=forward, y=side))
+                wp = road.get_waypoint(loc)
+                if wp is None:
+                    raise RuntimeError("no roadway for " + name)
+                loc.z = wp.transform.location.z + 0.2
+                pose = carla.Transform(loc, wp.transform.rotation)
+                staging = carla.Transform(
+                    carla.Location(x=loc.x, y=loc.y, z=loc.z + 5), pose.rotation
+                )
+                target = world.spawn_actor(bp.find("vehicle.audi.a2"), staging)
+                self.targets.append(target)
+                target.set_simulate_physics(False)
+                target.set_transform(pose)
+                self.vertices[name] = (
+                    target.id,
+                    np.array(
+                        [
+                            [v.x, v.y, v.z, 1]
+                            for v in target.bounding_box.get_world_vertices(
+                                carla.Transform()
+                            )
+                        ]
+                    ),
+                )
+        mount = carla.Transform(carla.Location(x=1.6, z=1.7), carla.Rotation(pitch=-5))
+        for kind in ("rgb", "depth"):
+            camera = bp.find("sensor.camera." + kind)
+            for key, value in dict(
+                image_size_x="960", image_size_y="576", fov="90", sensor_tick="0.099999"
+            ).items():
+                camera.set_attribute(key, value)
+            sensor = world.spawn_actor(camera, mount, attach_to=ego)
+            self.sensors[kind] = sensor
+            sensor.listen(lambda image, kind=kind: self.receive(kind, image))
+
+    def bind(self, session, run):
+        self.identity = dict(
+            session=session,
+            run=run,
+            ego=self.ego,
+            rgb_sensor=self.sensors["rgb"].id,
+            depth_sensor=self.sensors["depth"].id,
+        )
+        self.worker = threading.Thread(target=self.collect, name="wall-shadow")
+        self.worker.start()
+
+    def receive(self, kind, image):
+        stamp = time.monotonic_ns()
+        with self.lock:
+            if self.identity is None or self.counts["paired"] >= self.limit:
+                return
+            self.counts[kind] += 1
+            frame = image.frame
+            sides = self.pending.setdefault(frame, {})
+            if kind in sides:
+                self.errors.append("duplicate " + kind)
+                return
+            sides[kind] = (image, stamp)
+            if len(sides) == 2:
+                del self.pending[frame]
+                try:
+                    self.queue.put_nowait(sides)
+                    self.counts["paired"] += 1
+                except Full:
+                    self.counts["queue_full"] += 1
+            while len(self.pending) > 4:
+                del self.pending[min(self.pending)]
+                self.counts["incomplete"] += 1
+
+    def truth(self, image, snapshot):
+        # Evaluation-only parked actors. Projection uses the exposure's sensor transform.
+        labels = {}
+        view = np.array(image.transform.get_inverse_matrix())
+        if snapshot is None:
+            return None
+        for name, (actor_id, local) in self.vertices.items():
+            state = snapshot.find(actor_id)
+            if state is None:
+                return None
+            vertices = local @ np.array(state.get_transform().get_matrix()).T
+            optical = vertices @ view.T
+            x, y, z = optical[:, :3].T
+            if min(x) <= 0:
+                continue
+            u, v = (
+                image.width / 2 * (1 + y / x),
+                image.height / 2 - image.width / 2 * z / x,
+            )
+            if (
+                min(u) < 0
+                or max(u) > image.width
+                or min(v) < 0
+                or max(v) > image.height
+            ):
+                continue
+            labels[name] = dict(
+                box_px=[float(min(u)), float(min(v)), float(max(u)), float(max(v))],
+                nearest_axial_m=float(min(x)),
+                class_id=2,
+            )
+        return labels
+
+    def collect(self):
+        meta = {}
+
+        def pairs():
+            previous = -1
+            sent = 0
+            for sides in iter(self.queue.get, None):
+                rgb, rwall = sides["rgb"]
+                depth, dwall = sides["depth"]
+
+                def identity(image):
+                    return (
+                        image.frame,
+                        image.timestamp,
+                        image.width,
+                        image.height,
+                        image.fov,
+                        str(image.transform),
+                    )
+
+                if identity(rgb) != identity(depth) or rgb.frame <= previous:
+                    raise ValueError("unmatched or reordered shadow exposure")
+                previous = rgb.frame
+                source = round(rgb.timestamp * 1e9)
+                data = []
+                for kind, image in [("rgb", rgb), ("depth", depth)]:
+                    raw = bytes(image.raw_data)
+                    if len(raw) != 960 * 576 * 4:
+                        raise ValueError("shadow camera layout")
+                    data.append((raw, hashlib.sha256(raw).digest()))
+                with self.lock:
+                    tick = self.ticks.get(rgb.frame)
+                meta.clear()
+                meta.update(
+                    self.identity,
+                    frame=rgb.frame,
+                    source_ns=source,
+                    width=rgb.width,
+                    height=rgb.height,
+                    fov_deg=rgb.fov,
+                    tick_observed_ns=tick[1] if tick and tick[0] == source else None,
+                    first_callback_ns=min(rwall, dwall),
+                    pair_callback_ns=max(rwall, dwall),
+                )
+                evidence.write(
+                    json.dumps(
+                        dict(
+                            **meta,
+                            rgb_sha256=data[0][1].hex(),
+                            depth_sha256=data[1][1].hex(),
+                            gt=self.truth(
+                                rgb, tick[2] if tick and tick[0] == source else None
+                            ),
+                        )
+                    )
+                    + "\n"
+                )
+                yield "native-live", rgb.frame, source, data, None
+                if self.config.get("retain_pairs"):
+                    for kind, (raw, _) in zip(("rgb", "depth"), data):
+                        (self.output / f"{rgb.frame}-{kind}.bgra").write_bytes(raw)
+                sent += 1
+                if sent >= self.limit:
+                    return
+
+        try:
+            with (
+                ExitStack() as stack,
+                (self.output / "shadow-pairs.jsonl").open("x") as evidence,
+                (self.output / "shadow-observations.jsonl").open("x") as sink,
+            ):
+                pair_iter = pairs()
+                first = next(pair_iter, None)
+                if first is None:
+                    raise ValueError("no matched RGB/depth frames")
+                stream = itertools.chain((first,), pair_iter)
+                if self.config["mode"] == "infer":
+                    cfg = self.config
+                    args = SimpleNamespace(
+                        width=960,
+                        height=576,
+                        mode=2,
+                        bind=cfg["bind"],
+                        target=cfg["target"],
+                        port=cfg["port"],
+                        library=Path(cfg["library"]),
+                        output=self.output / "shadow-transport.json",
+                    )
+                    db = stack.enter_context(
+                        closing(
+                            sqlite3.connect(
+                                (self.output / "native-ev.sqlite").resolve().as_uri()
+                                + "?mode=ro",
+                                uri=True,
+                                timeout=0,
+                            )
+                        )
+                    )
+
+                    def consume(reply, pair, ack):
+                        if (reply.get("rgb_sha256"), reply.get("depth_sha256")) != (
+                            pair[0][1].hex(),
+                            pair[1][1].hex(),
+                        ):
+                            raise ValueError(
+                                "inference ACK does not identify the submitted images"
+                            )
+
+                        # Read the durable physical acquisition on this Host clock. Missing
+                        # or busy evidence keeps this exposure out of the shadow scene.
+                        try:
+                            receipt = db.execute(
+                                "SELECT r.acquired_end FROM receipt r, session s "
+                                "WHERE r.frame=? AND abs(r.end-?)<=1 AND s.run=? AND s.session=? AND s.actor=?",
+                                (
+                                    meta["frame"],
+                                    meta["source_ns"],
+                                    meta["run"],
+                                    meta["session"],
+                                    meta["ego"],
+                                ),
+                            ).fetchone()
+                        except sqlite3.OperationalError as error:
+                            if "locked" not in str(error):
+                                raise
+                            receipt = None
+                        meta["physics_acquired_end_ns"] = (
+                            receipt[0] if receipt else None
+                        )
+                        row = observe(
+                            reply, pair[1][0], meta, 100_000_000, cfg["model_sha256"]
+                        )
+                        sink.write(
+                            json.dumps(dict(**row, ack_ns=ack), allow_nan=False) + "\n"
+                        )
+
+                    send_pairs(args, stream, consume)
+                else:
+                    for _ in stream:
+                        pass
+        except Exception as error:
+            self.errors.append(str(error))
+
+    def stop(self):
+        if self.tick_callback is not None:
+            try:
+                self.world.remove_on_tick(self.tick_callback)
+            except RuntimeError as error:
+                self.errors.append(f"tick detach: {error}")
+        for sensor in self.sensors.values():
+            try:
+                if sensor.is_alive:
+                    sensor.stop()
+            except RuntimeError as error:
+                self.errors.append(f"sensor stop: {error}")
+        if self.worker:
+            while self.worker.is_alive():
+                try:
+                    self.queue.put(None, timeout=0.1)
+                    break
+                except Full:
+                    continue
+            self.worker.join()
+
+    def destroy(self):
+        for actor in [*self.sensors.values(), *self.targets]:
+            try:
+                if actor.is_alive and not actor.destroy():
+                    self.errors.append(f"could not destroy actor {actor.id}")
+            except RuntimeError as error:
+                self.errors.append(f"actor cleanup: {error}")
+
+    def snapshot(self):
+        return dict(
+            identity=self.identity,
+            config=self.config,
+            counts=self.counts,
+            unmatched=len(self.pending),
+            errors=self.errors,
+            authority="shadow",
+            gt_control_use=False,
+        )

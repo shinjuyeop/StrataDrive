@@ -1,0 +1,60 @@
+import time
+import unittest
+from unittest.mock import patch
+
+from central.world_model.shadow_camera_input import observe
+
+
+class ShadowInput(unittest.TestCase):
+    def setUp(self):
+        self.capture = dict(
+            frame=11,
+            source_ns=800,
+            width=5,
+            height=5,
+            fov_deg=90,
+            first_callback_ns=200,
+            tick_observed_ns=100,
+            physics_acquired_end_ns=100,
+        )
+        self.reply = dict(
+            frame=11,
+            source_ns=800,
+            model_sha256="known",
+            detections=[[2, 0.9, [0, 0, 5, 5]]],
+        )
+        self.depth = bytes([0, 0, 255, 255]) * 25
+
+    def read(self, consumed):
+        with patch.object(time, "monotonic_ns", return_value=consumed):
+            return observe(self.reply, self.depth, self.capture, 100, "known")
+
+    def test_axial_range_and_camera_axes(self):
+        row = self.read(200)
+        (point,) = row["objects"]
+        x, y, z = point["camera_forward_left_up_m"]
+        self.assertAlmostEqual(x, 255000 / 16777215)
+        self.assertEqual((y, z), (0, 0))
+
+    def test_stale_and_missing_physical_receipt_close_input(self):
+        self.assertFalse(self.read(201)["fresh"])
+        self.assertEqual(self.read(201)["objects"], [])
+        self.capture["physics_acquired_end_ns"] = None
+        self.assertFalse(self.read(200)["fresh"])
+
+    def test_identity_and_model_are_required(self):
+        for key, value in [
+            ("frame", 12),
+            ("source_ns", 801),
+            ("model_sha256", "other"),
+        ]:
+            with (
+                self.subTest(key=key),
+                patch.dict(self.reply, {key: value}),
+                self.assertRaises(ValueError),
+            ):
+                self.read(200)
+
+
+if __name__ == "__main__":
+    unittest.main()

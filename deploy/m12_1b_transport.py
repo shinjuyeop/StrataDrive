@@ -102,7 +102,7 @@ def send(args):
     send_pairs(args, archive(args.trials, args.frames, args.width, args.height))
 
 
-def send_pairs(args, pairs):
+def send_pairs(args, pairs, on_reply=None):
     rows = []
     with Codec(args.library, args.width * args.height * 4) as codec, socket.create_connection(
             (args.target, args.port), source_address=(args.bind, 0), timeout=15) as conn, conn.makefile("rb") as reply:
@@ -120,6 +120,8 @@ def send_pairs(args, pairs):
             ack = now()
             if (msg["seq"], msg["frame"], msg["source_ns"]) != (seq, frame, source_ns):
                 raise ValueError("ack identity")
+            if on_reply is not None:
+                on_reply(msg, pair, ack)
             capture = {} if local_capture is None else {
                 "host_tick_ns": local_capture[0],
                 "host_callback_ns": local_capture[1],
@@ -139,8 +141,32 @@ def depth_mode(mode):
     return 1 if mode == 2 else mode
 
 
+def zoom_detections(detector, raw, width, height, full):
+    """Supplement a full-view shadow prediction using the center half of the same exposure."""
+    from PIL import Image
+    from physical_ai.perception.model_diagnostics_v1 import overlaps
+    if width % 4 or height % 4:
+        raise ValueError("center zoom needs dimensions divisible by four")
+    left, top = width//4, height//4
+    crop = Image.frombytes('RGBX',(width,height),raw).crop((left,top,3*left,3*top))
+    zoom = crop.resize((width,height),Image.Resampling.BILINEAR)
+    additional, _ = detector.infer(zoom.tobytes())
+    combined = list(full)
+    for label, score, box in sorted(additional,key=lambda d: -d[1]):
+        x1,y1,x2,y2 = box
+        if x1<=1 or y1<=1 or x2>=width-1 or y2>=height-1:
+            continue
+        mapped = [left+x1/2,top+y1/2,left+x2/2,top+y2/2]
+        same_class = [dict(box=b) for k,_,b in combined if k==label]
+        if not same_class or max(overlaps(mapped,same_class))<.5:
+            combined.append((label,score,mapped))
+    return combined
+
+
 def receive(args):
     candidate = args.candidate_size is not None
+    if args.shadow_zoom and not (candidate and args.shadow_detections):
+        raise ValueError("center zoom requires shadow candidate detections")
     if candidate and (not args.model or not args.resize or not args.model_sha256 or not args.resize_sha256):
         raise ValueError("candidate requires pinned model and CUDA library")
     if args.model and not candidate and (args.manifest is None or args.resize is None):
@@ -191,7 +217,7 @@ def receive(args):
         rgb_ptr = (c.c_ubyte * limit).from_buffer(rgb_wire)
         depth_ptr = (c.c_ubyte * limit).from_buffer(depth_wire)
         server = stack.enter_context(socket.create_server((args.bind, args.port), backlog=1))
-        server.settimeout(10)
+        server.settimeout(args.accept_timeout)
         print("ready", flush=True)
         conn, peer = server.accept()
         with conn, conn.makefile("rb") as stream:
@@ -219,7 +245,16 @@ def receive(args):
                 result = dict(seq=seq, frame=frame, source_ns=source_ns, rx_ns=[rgb_received-start, depth_received-rgb_received],
                               restore_ns=codec_ns, rx_to_pair_ns=ready-start)
                 if candidate:
-                    result["inference_stages_ns"] = detector.infer(bytes(rgb.output))[1]
+                    raw = bytes(rgb.output)
+                    detections, stages = detector.infer(raw)
+                    if args.shadow_zoom:
+                        zoom_start = now()
+                        detections = zoom_detections(detector,raw,args.width,args.height,detections)
+                        result['shadow_zoom_ns'] = now()-zoom_start
+                    result["inference_stages_ns"] = stages
+                    if args.shadow_detections:
+                        result.update(model_sha256=args.model_sha256, detections=detections,
+                                      rgb_sha256=rgb_sha.hex(), depth_sha256=depth_sha.hex())
                 elif detector is not None:
                     packet = BgraPacket(FrameIdentity(42, 1, frame, source_ns), bytes(rgb.output), ready)
                     result["inference_stages_ns"] = infer(prepare, detector, packet)
@@ -244,6 +279,9 @@ def main():
             p.add_argument("--frames", type=int, default=3)
         else:
             p.add_argument("--candidate-size", type=int)
+            p.add_argument("--accept-timeout", type=int, default=10)
+            p.add_argument("--shadow-detections", action="store_true")
+            p.add_argument("--shadow-zoom", action="store_true")
             p.add_argument("--warmup-samples", type=Path)
             p.add_argument("--model-sha256")
             p.add_argument("--resize-sha256")

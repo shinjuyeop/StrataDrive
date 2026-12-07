@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace stratadrive::m12 {
@@ -34,6 +35,7 @@ struct RoleChannels {
     std::array<m7_native::SharedLatest<RoleProof>,8> roles;
     m7_native::SharedLatest<m7_native::PhysicalRoutePose> pose; // Plant writes, Central reads
     std::atomic<std::uint64_t> ended_epoch{0}; // published once after the validated EndAck flush
+    std::atomic<std::uint64_t> stationary_epoch{0}; // Central publishes after hold and HV-off confirmation
 };
 // Each role writes one exclusive channel. The Plant adapter is its sole reader.
 class ProofMap {
@@ -49,6 +51,11 @@ class ProofMap {
             close(fd);
             throw std::runtime_error("size proof mapping");
         }
+        struct stat info{};
+        if (fstat(fd, &info) || info.st_size != static_cast<off_t>(sizeof(RoleChannels))) {
+            close(fd);
+            throw std::runtime_error("CARLA proof mapping layout mismatch");
+        }
         auto p = mmap(nullptr, sizeof(RoleChannels), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
         close(fd);
         if (p == MAP_FAILED)
@@ -56,6 +63,7 @@ class ProofMap {
         data_ = create ? new (p) RoleChannels{} : static_cast<RoleChannels *>(p);
     }
     auto &pose_channel() { return data_->pose; }
+    auto &stationary_epoch() { return data_->stationary_epoch; }
     auto &ended_epoch() { return data_->ended_epoch; }
     ProofMap(const ProofMap &) = delete;
     ~ProofMap() { munmap(data_, sizeof(RoleChannels)); }
@@ -80,6 +88,13 @@ class RoleWriter {
         return value;
     }
     explicit operator bool() const { return bool(mapping_); }
+    void confirm_stationary(std::uint32_t epoch) {
+        if (mapping_ && role_ == 7 && epoch)
+            mapping_->stationary_epoch().store(epoch, std::memory_order_release);
+    }
+    bool stationary(std::uint32_t epoch) const {
+        return mapping_ && epoch && mapping_->stationary_epoch().load(std::memory_order_acquire) == epoch;
+    }
     bool ended(std::uint32_t epoch) const {
         return mapping_ && epoch && mapping_->ended_epoch().load(std::memory_order_acquire)==epoch;
     }

@@ -161,9 +161,9 @@ public:
         if(actual.policy!=(priority?SCHED_FIFO:SCHED_OTHER) || actual.priority!=priority || actual.allowed_cpus!=std::vector<int>{cpu})throw std::runtime_error("native setup readback mismatch");
     }
     static std::uint64_t m4_cpu(){timespec t{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t);return std::uint64_t(t.tv_sec)*1000000000+t.tv_nsec;}
-    std::uint64_t next_wake(std::uint64_t now)const {
+    std::uint64_t next_wake(std::uint64_t now, OwnerStartWindow window=OwnerStartWindow::Period)const {
         const auto poll=M4ReleaseGrid{origin_,200000}.after(now);
-        return owner_jobs_?owner_jobs_->next_wake(now,poll):poll;
+        return owner_jobs_?owner_jobs_->next_wake(now,poll,window):poll;
     }
     void epoch(std::uint32_t value){channel_.get().epoch=value;}
     bool faulted(){return channel_.get().fault_ns.load()!=0;}

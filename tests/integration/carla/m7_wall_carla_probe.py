@@ -56,7 +56,13 @@ def main():
     rows=[];events=ArrayFile(a.output/'events.json') if streaming else []
     waits=ArrayFile(a.output/'native-waits.json') if streaming else []
     process=actor=world=original=None;bound=False;session=run=None
-    capture=Capture(a.output,live_view=a.wall_live_view) if a.cameras else None
+    shadow_config=os.environ.get('STRATADRIVE_M12_SHADOW_CONFIG')
+    if shadow_config:
+        from m12_wall_shadow import WallShadow
+        require(a.cameras and not a.wall_live_view, 'rendered shadow profile')
+        capture=WallShadow(a.output, json.loads(Path(shadow_config).read_bytes()))
+    else:
+        capture=Capture(a.output,live_view=a.wall_live_view) if a.cameras else None
     c=carla.Client('127.0.0.1',2200);c.set_timeout(10)
     def rpc(op,**kw):
         request=dict(op=op,**kw,owner_key=os.environ['STRATADRIVE_M7_OWNER_KEY'])
@@ -95,6 +101,8 @@ def main():
             spawn.location.y+=first['y']-shift.y
             report['route']={k:route[k] for k in ('map','xodr_sha256','original_sha256','start_index')}
         actor=world.spawn_actor(bp,spawn);world.set_weather(carla.WeatherParameters.ClearNoon)
+        if shadow_config:
+            capture.attach(world,actor,carla,spawn)
         if a.wall_live_view:
             capture.attach(world,actor,carla)
             capture.viewer.root.title('StrataDrive M12 wall | CARLA')
@@ -109,7 +117,8 @@ def main():
                     capture.show_live(snapshot.timestamp.elapsed_seconds,3.6*(v.x*v.x+v.y*v.y+v.z*v.z)**.5)
             if a.wall_live_view:report['prebind_live_frames']=capture.viewer.frames_shown
             report['pre_init_warmup']={'ticks':a.warmup_ticks,'control_writes':0,'native_session_started':False,'observations':warm}
-        if capture and not a.wall_live_view:capture.attach(world,actor,carla)
+        if capture and not a.wall_live_view and not shadow_config:
+            capture.attach(world,actor,carla)
         binding=rpc('bind',actor=str(actor.id),application='1' if os.environ.get('STRATADRIVE_CARLA_PLANT')=='1' else '42',model_sha256=hashlib.sha256(a.model.read_bytes()).hexdigest())
         require(binding['ok'],'bind');bound=True;session=binding['session'];run=binding['run'];report['binding']=binding
         if a.m12_absolute_grid:require('wall_grid_skipped' in binding,'M12 absolute grid missing from server')
@@ -126,6 +135,8 @@ def main():
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
         started=native(f'START {actor.id} {model} {session} {binding["physics"]["generation"]} {run}');report['native_initial']=started
         require(rpc('wall_start',initial=str(started['initial']),signal_path=str(signal),limit=str(a.ticks))['ok'],'same host wall start')
+        if shadow_config:
+            capture.bind(session, run)
         report['wall_clock_contract']=('Host CLOCK_MONOTONIC acquisition, bounded NX CLOCK_MONOTONIC P05, separate CARLA model dt'
             if os.environ.get('STRATADRIVE_CARLA_PLANT')=='1' else
             'host CLOCK_MONOTONIC acquisition; separate original CARLA model dt; no offset conversion')
@@ -134,7 +145,7 @@ def main():
         # The remote native reader counts real settled CARLA receipts. During
         # headless operation it can observe progress without synchronous UE RPC
         # on the game thread. The final status and stall/latch checks stay live.
-        observe_native=(a.m12_absolute_grid and a.step_ms==10 and not capture and
+        observe_native=(a.m12_absolute_grid and a.step_ms==10 and (not capture or shadow_config) and
                         a.fault=='none' and os.environ.get('STRATADRIVE_CARLA_PLANT')=='1')
         if observe_native:rpc('wall_status')
         while time.monotonic()<deadline:
@@ -180,7 +191,7 @@ def main():
                 if a.fault=='wall-gap':require(rpc('wall_gap')['ok'],'gap injection')
                 elif a.fault=='protection':native('PROTECT')
                 else:raise RuntimeError('this fault is not implemented for shared runtime')
-            if capture and capture.snapshot()['errors']:
+            if capture and not shadow_config and capture.snapshot()['errors']:
                 native('PROTECT');raise RuntimeError('camera missing; terminal protection selected')
             if status['latched']:raise RuntimeError('server latch '+status.get('latched_reason',status['reason']))
             if time.monotonic()-last_progress>.7:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dedicated non-rendered single-vehicle trial. Both result directories are new.
+# Dedicated CARLA trial. Both result directories are new.
 set -euo pipefail
 if (( $# != 4 )); then echo 'Usage: run_integrated.sh SSH_ALIAS NX_PROJECT NEW_HOST_OUTPUT NX_RUN_NAME' >&2; exit 2; fi
 peer=$1 nx=$2 label=$4
@@ -135,11 +135,18 @@ if ((delay_us)); then
     python3 "$repo/deploy/m12_2r/proof_delay.py" "$STRATADRIVE_REMOTE_PLANT_SOCKET" "$wire_socket" "$delay_us" "$out/proof-delay.csv" >"$out/relay.log" 2>&1 &
     relay=$!
 fi
+render_options=(--wall-nullrhi --wall-inline-render)
+if [[ -n ${STRATADRIVE_M12_SHADOW_CONFIG:-} ]]; then
+    STRATADRIVE_M12_SHADOW_CONFIG=$(realpath -e -- "$STRATADRIVE_M12_SHADOW_CONFIG")
+    export STRATADRIVE_M12_SHADOW_CONFIG
+    render_options=(--cameras --wall-warmup-ticks 150)
+    if [[ ${STRATADRIVE_M12_SHADOW_INLINE_RENDER:-0} = 1 ]]; then render_options+=(--wall-inline-render); fi
+fi
 python3 "$repo/tests/integration/carla/m7_1o_run.py" --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" \
     --python "$CARLA_PY" --fixture "$CARLA_FIXTURE" --runtime "$out/runtime" --output "$out/trial" \
     --vehicle-substeps 320 --solver-work --compact-work --wall-native --m12-absolute-grid --held-steer-sleep --wall-server-priority "$game_priority" \
     --startup-seconds 600 --scenario "$repo/tests/integration/carla/scenarios/m7_integrated_v1.txt" \
-    "${route_args[@]}" --native-actual "$M12_REMOTE_PLANT" --wall-nullrhi --wall-inline-render --ticks "$ticks" >"$out/carla.log" 2>&1 &
+    "${route_args[@]}" --native-actual "$M12_REMOTE_PLANT" "${render_options[@]}" --ticks "$ticks" >"$out/carla.log" 2>&1 &
 carla=$!
 while [[ ! -f $out/trial/plant-request ]]; do kill -0 "$carla" || { wait "$carla"; exit 1; };sleep .1;done
 # Place the bounded high-rate wire capture beside the WAL before native startup.
@@ -163,6 +170,10 @@ wait "$carla" || host_status=$?
 wait "$ecus" || nx_status=$?
 printf '{"carla":%d,"nx":%d}\n' "$host_status" "$nx_status" >"$out/exits.json"
 rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclude=plant.sock "$peer:$remote/" "$out/nx/"
+shadow_ok=1
+if [[ -n ${STRATADRIVE_M12_SHADOW_CONFIG:-} ]]; then
+    python3 "$repo/deploy/m12_2r/audit_camera_shadow.py" delivery "$out/trial" >"$out/shadow-delivery.json" || shadow_ok=0
+fi
 if [[ $STRATADRIVE_M12_RECORDING != audit ]]; then
     python3 - "$out/trial/native-recording.json" "$STRATADRIVE_M12_RECORDING" <<'PYPROFILE'
 import json, sys
@@ -177,7 +188,7 @@ python3 "$repo/deploy/m12_2r/audit_integrated.py" "$out" >"$out/integrated-audit
 if [[ -n $relay ]]; then wait "$relay"; relay=; fi
 if [[ -n $fault || -n $component ]]; then
     python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json"
-    (( host_status == 0 ))
+    (( host_status == 0 && shadow_ok ))
     exit
 fi
 normal_ok=1
@@ -191,4 +202,4 @@ if [[ -s $out/trial/native-recording.json && $stream == 1 ]]; then
     python3 "$repo/deploy/m12_2r/runtime_verdict.py" "$out" --profile "$STRATADRIVE_M12_RECORDING" \
         --ticks "$ticks" --plateau-ms "$plateau" --target-mps "$speed" "${route_audit[@]}" >"$out/runtime-verdict.json"
 fi
-(( normal_ok && host_status == 0 && nx_status == 0 ))
+(( normal_ok && shadow_ok && host_status == 0 && nx_status == 0 ))

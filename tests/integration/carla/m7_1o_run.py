@@ -251,6 +251,10 @@ def main(arguments=None, collection_server=None):
         argv.append(f"-StrataM7V1Substeps{a.vehicle_substeps}")
     if a.cameras:
         argv.append("-StrataM7SensorFrame5")
+        if (a.wall_native and os.environ.get("STRATADRIVE_M12_SHADOW_CONFIG") and
+                os.environ.get("STRATADRIVE_M12_SHADOW_GROW_TARGETS","1")=="1"):
+            argv.extend(["-ini:Engine:[SystemSettings]:r.SceneRenderTargetResizeMethod=2",
+                         "-ini:Engine:[SystemSettings]:r.SceneRenderTargetResizeMethodForceOverride=1"])
     if a.solver_work:
         argv.append("-StrataM7SolverWork")
     if walker:
@@ -318,6 +322,9 @@ def main(arguments=None, collection_server=None):
         snapshot.mkdir()
         report["native_source_snapshots"] = {}
         sources = [Path(__file__).with_name(name) for name in NATIVE_PROBE_SOURCES]
+        if a.wall_native and os.environ.get("STRATADRIVE_M12_SHADOW_CONFIG"):
+            sources.extend((Path(__file__).with_name("m12_wall_shadow.py"),
+                            root/"deploy/m12_1b_transport.py", root/"central/world_model/shadow_camera_input.py"))
         for path in (a.native_actual, *sources):
             dest = snapshot/path.name
             shutil.copy2(path, dest)

@@ -14,6 +14,7 @@ namespace stratadrive::simulation {
 // wrap in memory. A timestamp outside the requested slot cannot satisfy it.
 inline constexpr std::uint64_t native_period=2000000, native_deadline=4000000;
 inline bool streaming_watch(){return runtime::carla_streaming_enabled();}
+enum class OwnerStartWindow { Period, UntilDeadline };
 struct RollingJobs {
     evidence::OrderedSpool spool;
     std::array<std::atomic<std::uint64_t>,256> finished{};
@@ -26,12 +27,14 @@ struct RollingJobs {
         for(auto& t:finished)t=0;
         if(!spool.ok())throw std::runtime_error("open rolling watchdog evidence");
     }
-    std::uint64_t next_wake(std::uint64_t now,std::uint64_t poll) const {
+    std::uint64_t next_wake(std::uint64_t now,std::uint64_t poll,
+                            OwnerStartWindow window=OwnerStartWindow::Period) const {
         const auto due=origin+next*native_period;
         // This absolute release was scheduled at INIT. If a preceding IO
         // turn finishes within its window, run a separate body immediately.
         // Once that window is gone, leave the absent slot for the monitor.
-        if(due<stop && now<due+native_period)return std::min(due,poll);
+        const auto budget = window == OwnerStartWindow::UntilDeadline ? native_deadline : native_period;
+        if(due<stop && now<due+budget)return std::min(due,poll);
         return poll;
     }
     std::optional<std::size_t> begin(std::uint64_t now,std::uint64_t requested) {

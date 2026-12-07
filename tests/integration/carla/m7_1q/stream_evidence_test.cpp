@@ -87,4 +87,28 @@ TEST(StreamEvidence, FrontServiceReturnAtStartWindowBoundary) {
         EXPECT_EQ(jobs.miss(deadline), original_slot ? 0U : deadline);
     }
 }
+
+TEST(StreamEvidence, StationaryFrontServicesPendingReleaseOnlyBeforeItsDeadline) {
+    using namespace stratadrive::simulation;
+    TemporaryFolder folder;
+    constexpr std::uint64_t release = 275339821270056ULL;
+    constexpr auto deadline = release + native_deadline;
+    for (auto returned : {release + native_period, deadline - 30000,
+                          deadline - 29999, deadline, deadline + 1}) {
+        SCOPED_TRACE(returned);
+        RollingJobs jobs(std::string(folder.path) + "/" + std::to_string(returned),
+                         release, deadline + native_period, 0);
+        const auto poll = M4ReleaseGrid{release, 200000}.after(returned);
+        const auto wake = jobs.next_wake(returned, poll, OwnerStartWindow::UntilDeadline);
+        EXPECT_EQ(wake, returned < deadline ? release : poll);
+        const auto start = std::max(wake, returned);
+        const auto slot = jobs.begin(start, wake);
+        ASSERT_TRUE(slot);
+        jobs.finish(slot, start + 30000, 30000);
+        EXPECT_EQ(*slot == 0, returned < deadline);
+        EXPECT_EQ(jobs.miss(deadline), returned + 30000 <= deadline ? 0U : deadline);
+        EXPECT_FALSE(jobs.begin(start + 30000, wake));
+    }
+}
+
 }

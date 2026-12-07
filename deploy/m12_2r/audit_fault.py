@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 
 from audit_integrated import proof_bytes, records
+from bounded_clock import ClockError
+from clock_profile import Profile
 
 
 def bus_detection(run, rejected_or_down, detected):
@@ -63,11 +65,30 @@ def component_injection(run, rows):
         begin,end=events["service-withdraw-begin"],events["service-withdraw-return"]
         name=case
     else:raise ValueError("missing component injection")
-    with (nx/"carla-sensors.csv").open() as f:
-        bounds={(int(r["lower_bits"]),int(r["upper_bits"])) for r in csv.DictReader(f)}
-    (lo,hi),=bounds
-    def signed(x):return x-(1<<64) if x>=1<<63 else x
-    earliest,latest=begin-signed(hi),end-signed(lo)
+    if (nx/"carla-clock.csv").is_file():
+        clock = Profile(run).bridge
+        left = right = None
+        for row in rows:
+            host = int(row["physics_acquisition_end_ns"])
+            try:
+                low, high = clock.bounds(host)
+            except ClockError:
+                continue
+            if high < begin:
+                left = host
+            if low > end:
+                right = host
+                break
+        if left is None or right is None:
+            raise ValueError("no certified clock bracket for component injection")
+        earliest = clock.inverse(begin, left, right, True)
+        latest = clock.inverse(end, left, right, False)
+    else:
+        with (nx/"carla-sensors.csv").open() as f:
+            bounds={(int(r["lower_bits"]),int(r["upper_bits"])) for r in csv.DictReader(f)}
+        (lo,hi),=bounds
+        def signed(x):return x-(1<<64) if x>=1<<63 else x
+        earliest,latest=begin-signed(hi),end-signed(lo)
     if begin>end or earliest>latest:raise ValueError("invalid injection interval")
     motion=next(r for r in reversed(rows) if int(r["physics_acquisition_end_ns"])<=earliest)
     if earliest-int(motion["physics_acquisition_end_ns"])>20000000:raise ValueError("no recent physical receipt at injection")
