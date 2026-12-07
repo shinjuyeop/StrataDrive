@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import math
+import struct
 from pathlib import Path
 
 from audit_load import resource_peaks
@@ -122,6 +123,24 @@ def recording_state(trial, expected):
     return state
 
 
+def wire_reservation(run, ticks):
+    manifest = run/'storage-profile.json'
+    receipt = run/'trial/native-wire-reservation.json'
+    expected = load(manifest).get('wire_reserve_requested') if manifest.exists() else None
+    if expected is not None and expected != receipt.exists():
+        raise ValueError('wire reservation profile mismatch')
+    if not receipt.exists():
+        return None
+    data = load(receipt)
+    with (run/'trial/native-wire.bin').open('rb') as wire:
+        first = wire.read(8)
+    if (len(first) != 8 or data['requested_bytes'] != ticks*80*1024 or
+            data['allocated_bytes'] < data['requested_bytes'] or data['logical_bytes'] != 0 or
+            not 0 < data['begin_ns'] <= data['end_ns'] <= struct.unpack('=Q', first)[0]):
+        raise ValueError('wire storage was not reserved before the first original record')
+    return data
+
+
 def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
     joint = check_run(run, ticks, plateau, target)
     errors = set(joint['errors'])
@@ -181,7 +200,8 @@ def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
                 errors=joint['errors'], outcomes=outcomes, frames=frames, band_ms=joint['body_band_ms'],
                 stop_complete_ms=joint['normal_stop_ms'], stop=stop, normal=joint['normal'],
                 protection_frames=actual['host_brake_frames'], active_ratio=physics['active_ratio'],
-                bytes=files, wal=writer, recording=recording, plant_messages=plant_messages,
+                bytes=files, wal=writer, recording=recording, wire_reservation=wire_reservation(run, ticks),
+                plant_messages=plant_messages,
                 board=resource_peaks(run/'nx/tegrastats.log'), sdk=sdk_spans(run),
                 wire_writers={name: load(path) if path.exists() else None for name,path in
                               [('host', trial/'native-wire.bin.writer.json'), ('nx', run/'nx/carla-wire.bin.writer.json')]},

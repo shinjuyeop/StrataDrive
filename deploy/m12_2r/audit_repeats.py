@@ -5,6 +5,7 @@ from pathlib import Path
 
 from audit_route import audit as audit_route
 from audit_stability import check_run
+from runtime_verdict import wire_reservation
 
 
 def read(path):
@@ -35,6 +36,9 @@ def audit(runs, ticks, plateau):
         storage = run / "storage-profile.json"
         if storage.is_file():
             execution["host_storage"] = read(storage)
+            reservation = wire_reservation(run, ticks)
+            if reservation:
+                execution["reserved_wire_bytes"] = reservation["requested_bytes"]
         execution["nx_adapter"] = (run / "nx/adapter.sha256").read_text().split()[0]
         errors = list(checks["errors"])
         if recording.exists() and (trial.get("route") or env.get("STRATADRIVE_M12_ROUTE")):

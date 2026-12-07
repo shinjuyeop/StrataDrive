@@ -91,7 +91,8 @@ devices = {}
 for name, path in (('wire', wire), ('wal', wal), ('engine_spool', spool)):
     dev = path.stat().st_dev
     devices[name] = f'{os.major(dev)}:{os.minor(dev)}'
-profile = dict(devices=devices, wire_timing_requested=os.getenv('STRATADRIVE_M12_WIRE_TIMING') == '1')
+profile = dict(devices=devices, wire_timing_requested=os.getenv('STRATADRIVE_M12_WIRE_TIMING') == '1',
+               wire_reserve_requested=os.getenv('STRATADRIVE_M12_WIRE_RESERVE') == '1')
 with (out/'storage-profile.json').open('x') as stream:
     json.dump(profile, stream, indent=2)
 PYSTORAGE
