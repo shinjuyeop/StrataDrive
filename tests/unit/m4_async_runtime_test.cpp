@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <limits>
+#include <string_view>
 
 namespace {
 using namespace stratadrive::simulation;
@@ -63,6 +64,45 @@ TEST(M4AsyncWall, IndependentOwnersRunActualNormalPath) {
     EXPECT_NEAR(r.trace.back().angle_rad,std::atan(2.7*.02),.001); EXPECT_LT(r.trace.back().pressure_pa,1); EXPECT_GT(r.trace.back().torque_nm,50);
 }
 TEST(M4AsyncWall, IndependentFeedbackLossHasMeasuredProtectionResponse) { run(M4Scenario::FeedbackLoss,true); }
+// Status feedback has its own sequence space. Every request edge below must
+// retain the original authority, including the zone-to-leaf translation.
+bool command_chain(const stratadrive::transport::TransportTraceRow& sent,
+                   const std::vector<stratadrive::transport::TransportTraceRow>& events) {
+    using namespace std::literals;
+    if(sent.owner!=7 || sent.peer>1 || sent.outcome!=1)return false;
+    const unsigned expected=sent.peer==0 ? (1U<<2 | 1U<<3) : 1U<<4;
+    unsigned dispatch=0,complete=0,received=0,returned=0;
+    for(const auto& row:events) {
+        if(row.epoch!=sent.epoch || row.token!=sent.token)continue;
+        const std::string_view stage=row.stage;
+        const bool to_zone=stage=="zone-received"sv || stage=="zone-command-dispatch"sv || stage=="zone-result-enqueued"sv;
+        const bool to_leaf=stage=="zone-leaf-enqueued"sv;
+        const bool from_leaf=stage=="leaf-received"sv || stage=="leaf-completed"sv || stage=="leaf-output-published"sv;
+        const bool to_central=stage=="central-result-received"sv || stage=="central-result-accepted"sv;
+        if(!(to_zone || to_leaf || from_leaf || to_central))continue;
+        if(row.sent_ns!=sent.sent_ns || row.original_source_ns!=sent.original_source_ns ||
+           row.inner_deadline_ns!=sent.inner_deadline_ns || row.deadline_ns!=sent.deadline_ns)return false;
+        if(to_zone || to_central) {
+            if(row.operation!=sent.operation || row.owner!=(to_zone?sent.peer:7) ||
+               row.peer!=(to_zone?7:sent.peer))return false;
+            if(stage=="zone-received"sv)++received;
+            if(stage=="central-result-accepted"sv) {
+                if(row.outcome!=1 || row.time_ns>=row.deadline_ns || row.result_source_ns>row.time_ns)return false;
+                ++returned;
+            }
+        } else {
+            const auto leaf=to_leaf?row.peer:row.owner;
+            if(leaf>=7 || !(expected & (1U<<leaf)) || (to_leaf?row.owner:row.peer)!=sent.peer ||
+               row.operation!=static_cast<int>(stratadrive::transport::LeafOperation::Frame))return false;
+            if(to_leaf || stage=="leaf-completed"sv) {
+                unsigned& mask=to_leaf?dispatch:complete;
+                if(row.outcome!=1 || (mask & (1U<<leaf)) || (!to_leaf && !row.payload_source_ns))return false;
+                mask|=1U<<leaf;
+            }
+        }
+    }
+    return received==1 && returned==1 && dispatch==expected && complete==expected;
+}
 TEST(M4AsyncRuntime, TransportTraceCorrelatesOriginalAuthorityWithoutChangingPhysicalResponse) {
     M4Config c;const auto original=run_m4_async(c);c.transport_trace=true;const auto traced=run_m4_async(c);
     ASSERT_TRUE(original.passed);ASSERT_TRUE(traced.passed)<<traced.reason;EXPECT_FALSE(traced.event_overflow);
@@ -76,18 +116,28 @@ TEST(M4AsyncRuntime, TransportTraceCorrelatesOriginalAuthorityWithoutChangingPhy
     std::size_t checked=0;
     for(const auto& sent:traced.transport_events) {
         if(std::string(sent.stage)!="central-enqueued" || sent.operation!=3)continue;
-        bool received=false,dispatched=false,completed=false,returned=false;
-        for(const auto& e:traced.transport_events)if(e.epoch==sent.epoch && e.token==sent.token) {
-            EXPECT_EQ(e.sent_ns,sent.sent_ns);EXPECT_EQ(e.original_source_ns,sent.original_source_ns);
-            EXPECT_EQ(e.inner_deadline_ns,sent.inner_deadline_ns);EXPECT_EQ(e.deadline_ns,sent.deadline_ns);
-            if(std::string(e.stage)=="zone-received")received=true;
-            if(std::string(e.stage)=="zone-leaf-enqueued")dispatched=true;
-            if(std::string(e.stage)=="leaf-completed") {completed=true;EXPECT_EQ(e.outcome,1);EXPECT_GT(e.payload_source_ns,0U);}
-            if(std::string(e.stage)=="central-result-accepted") {returned=true;EXPECT_LT(e.time_ns,e.deadline_ns);EXPECT_LE(e.result_source_ns,e.time_ns);}
-        }
-        EXPECT_TRUE(received);EXPECT_TRUE(dispatched);EXPECT_TRUE(completed);EXPECT_TRUE(returned);++checked;
+        EXPECT_TRUE(command_chain(sent,traced.transport_events))<<sent.token;
+        ++checked;
     }
     EXPECT_GT(checked,20U);
+}
+TEST(M4AsyncRuntime, CommandChainRejectsMissingMisroutedAndAlteredAuthority) {
+    M4Config config;config.transport_trace=true;
+    const auto result=run_m4_async(config);
+    const auto request=std::find_if(result.transport_events.begin(),result.transport_events.end(),[](const auto& r){
+        return std::string_view(r.stage)=="central-enqueued" && r.operation==3 && r.peer==0;
+    });
+    ASSERT_NE(request,result.transport_events.end());
+    std::vector<stratadrive::transport::TransportTraceRow> chain;
+    for(const auto& r:result.transport_events)if(r.epoch==request->epoch && r.token==request->token)chain.push_back(r);
+    ASSERT_TRUE(command_chain(*request,chain));
+    const auto leaf=std::find_if(chain.begin(),chain.end(),[](const auto& r){return std::string_view(r.stage)=="leaf-completed";});
+    ASSERT_NE(leaf,chain.end());
+    const auto original=*leaf;
+    ++leaf->original_source_ns; EXPECT_FALSE(command_chain(*request,chain)); *leaf=original;
+    ++leaf->deadline_ns; EXPECT_FALSE(command_chain(*request,chain)); *leaf=original;
+    leaf->peer=1; EXPECT_FALSE(command_chain(*request,chain)); *leaf=original;
+    chain.erase(leaf); EXPECT_FALSE(command_chain(*request,chain));
 }
 M4Result delayed_results(std::uint64_t front_delay,std::uint64_t rear_delay,const char* name,
     std::uint64_t delay_end=std::numeric_limits<std::uint64_t>::max(),M4Config config={}) {
