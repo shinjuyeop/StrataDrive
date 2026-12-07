@@ -92,9 +92,16 @@ def main():
         require(world.get_map().name.endswith('/'+(route['map'] if route else 'Town03_Opt')),'map')
         require(not list(world.get_actors().filter('vehicle.*')),'dedicated world')
         original=world.get_settings();settings=world.get_settings()
-        settings.synchronous_mode=True;settings.fixed_delta_seconds=a.step_ms/1000;settings.no_rendering_mode=not a.cameras
+        settings.synchronous_mode=True;settings.fixed_delta_seconds=a.step_ms/1000
+        # On the pinned UE4 CARLA server this episode bit disables the game
+        # viewport draw. Each RGB/depth actor still owns its SceneCapture2D.
+        skip_viewport=bool(shadow_config) and os.environ.get('STRATADRIVE_M12_SKIP_SPECTATOR_DRAW')=='1'
+        settings.no_rendering_mode=not a.cameras or skip_viewport
         settings.substepping=True;settings.max_substep_delta_time=.01;settings.max_substeps=10
         world.apply_settings(settings);world.tick()
+        if skip_viewport:
+            require(world.get_settings().no_rendering_mode,'offscreen viewport readback')
+            report['spectator_draw_skipped']=True
         bp=world.get_blueprint_library().find('vehicle.lincoln.mkz_2020');bp.set_attribute('role_name','m7_wall_actual')
         spawn=world.get_map().get_spawn_points()[0]
         if route:
