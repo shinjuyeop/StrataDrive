@@ -22,7 +22,7 @@ target_link_libraries(someip_front_adapter PRIVATE vsomeip3 remote_leaf_endpoint
 stratadrive_quality(someip_front_adapter)
 
 target_include_directories(someip_front_adapter PRIVATE ${PROJECT_SOURCE_DIR}/tools/carla/m7_nodrive ${PROJECT_SOURCE_DIR}/deploy/m12_2r ${PROJECT_SOURCE_DIR}/central/longitudinal)
-target_link_libraries(someip_front_adapter PRIVATE speed_request pure_pursuit)
+target_link_libraries(someip_front_adapter PRIVATE speed_request pure_pursuit available_force_estimator)
 target_compile_definitions(someip_front_adapter PRIVATE STRATADRIVE_SOMEIP_TEST_HOOKS=1)
 
 add_library(m12_speed_observer SHARED EXCLUDE_FROM_ALL

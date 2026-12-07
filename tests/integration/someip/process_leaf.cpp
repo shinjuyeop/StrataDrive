@@ -447,7 +447,17 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
         MotionRelease::Wall2ms:MotionRelease::Wall5ms;
     if(proof && i==4)config.power_between_remote_releases=true;
     if(proof && i<3)config.service_new_motion_command=true;
-    if(proof && i==2)config.drive_sensor_ingress=DriveSensorIngress::BeforeIo;
+    if(proof && i==2) {
+        config.drive_sensor_ingress=DriveSensorIngress::BeforeIo;
+        const auto* profile=std::getenv("STRATADRIVE_M12_HV_PROFILE");
+        if(profile && std::string(profile)!="reference") {
+            require(std::string(profile)=="m12-wall10-hv50-v1" && std::getenv("STRATADRIVE_CARLA_PLANT") &&
+                    std::getenv("STRATADRIVE_TARGET_MPS") && std::string(std::getenv("STRATADRIVE_TARGET_MPS"))=="0.5",
+                    "Drive HV comparison scope");
+            config.hv_dependency_age_ns=50000000;
+        }
+        std::ofstream(folder/"drive-hv-dependency-ns")<<config.hv_dependency_age_ns.value_or(30000000)<<'\n';
+    }
     std::array<std::optional<remote::OwnerMessage>,32> recent_requests;
     AsyncLeafOwner actor(static_cast<transport::Leaf>(i), clock, gate, link, sensors, output, state.bms,
                          config);

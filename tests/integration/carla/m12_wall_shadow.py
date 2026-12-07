@@ -43,6 +43,7 @@ class WallShadow:
             [],
         )
         self.lock, self.queue = threading.Lock(), PairQueue(2)
+        self.last_pair = None
         self.identity = None
         self.worker = None
         self.metric = None
@@ -119,6 +120,8 @@ class WallShadow:
             rgb_sensor=self.sensors["rgb"].id,
             depth_sensor=self.sensors["depth"].id,
         )
+        if self.config.get("live_planner"):
+            self.metric.stream_poses(self.identity, self.config)
         self.worker = threading.Thread(target=self.collect, name="wall-shadow")
         self.worker.start()
 
@@ -138,6 +141,7 @@ class WallShadow:
                 del self.pending[frame]
                 try:
                     self.queue.put_nowait(sides)
+                    self.last_pair = frame
                     self.counts["paired"] += 1
                     self.counts["queue_high_water"] = self.queue.high_water
                 except Full:
@@ -261,6 +265,8 @@ class WallShadow:
                         width=960,
                         height=576,
                         mode=2,
+                        live_planner=cfg.get("live_planner", False),
+                        parallel_compression=cfg.get("parallel_compression", False),
                         bind=cfg["bind"],
                         target=cfg["target"],
                         port=cfg["port"],
@@ -320,6 +326,8 @@ class WallShadow:
                             json.dumps(dict(**row, ack_ns=ack), allow_nan=False) + "\n"
                         )
 
+                        return bool(row.get("nx_metric_admitted"))
+
                     barrier = (lambda: self.metric.barrier(db, meta)) if self.metric else None
                     send_pairs(args, stream, consume, metric_barrier=barrier)
                 else:
@@ -327,6 +335,15 @@ class WallShadow:
                         pass
         except Exception as error:
             self.errors.append(str(error))
+
+    def finish(self, final_frame):
+        deadline = time.monotonic() + .2
+        while self.limit is None and time.monotonic() < deadline:
+            with self.lock:
+                if self.last_pair is not None and 0 <= final_frame-self.last_pair < 10:
+                    break
+            time.sleep(.002)
+        self.stop()
 
     def stop(self):
         if self.tick_callback is not None:

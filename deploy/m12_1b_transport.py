@@ -104,15 +104,23 @@ def send(args):
 
 def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
     rows = []
-    with Codec(args.library, args.width * args.height * 4) as codec, socket.create_connection(
+    with ExitStack() as stack, socket.create_connection(
             (args.target, args.port), source_address=(args.bind, 0), timeout=15) as conn, conn.makefile("rb") as reply:
+        size = args.width * args.height * 4
+        codec = stack.enter_context(Codec(args.library,size))
+        pool = None
+        if getattr(args,"parallel_compression",False):
+            second = stack.enter_context(Codec(args.library,size))
+            pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+        live = getattr(args,"live_planner",False)
         for seq, (trial, frame, source_ns, pair, local_capture) in enumerate(pairs, 1):
             start = now()
+            pending = pool.submit(second.compress,depth_mode(args.mode),pair[1][0]) if pool else None
             rgb = codec.compress(args.mode, pair[0][0])
             rgb_done = now()
-            depth = codec.compress(depth_mode(args.mode), pair[1][0])
+            depth = pending.result() if pending else codec.compress(depth_mode(args.mode), pair[1][0])
             ready = now()
-            conn.sendall(HEADER.pack(4 if metric_barrier else args.mode, seq, frame, source_ns, len(rgb), len(depth), pair[0][1], pair[1][1]))
+            conn.sendall(HEADER.pack(5 if live else 4 if metric_barrier else args.mode, seq, frame, source_ns, len(rgb), len(depth), pair[0][1], pair[1][1]))
             conn.sendall(rgb)
             conn.sendall(depth)
             sent = now()
@@ -132,7 +140,9 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
                            nx_metric_end_ns=metric["nx_end_ns"])
                 ack = now()
             if on_reply is not None:
-                on_reply(msg, pair, ack)
+                admitted = on_reply(msg, pair, ack)
+                if live:
+                    conn.sendall((json.dumps([seq,frame,source_ns,admitted])+"\n").encode())
             capture = {} if local_capture is None else {
                 "host_tick_ns": local_capture[0],
                 "host_callback_ns": local_capture[1],
@@ -230,6 +240,13 @@ def receive(args):
                 raise ValueError("NX metric requires the 960 shadow candidate")
             metric = NativeMetricShadow(args.metric_executable)
             stack.callback(metric.close)
+        live = None
+        if args.live_planner:
+            if not metric:
+                raise ValueError("live planning requires native metric input")
+            from m12_2r.live_planning import LivePlanning
+            live = LivePlanning(args,metric)
+            stack.callback(live.close)
         rgb_wire = bytearray(limit)
         depth_wire = bytearray(limit)
         rgb_ptr = (c.c_ubyte * limit).from_buffer(rgb_wire)
@@ -245,7 +262,9 @@ def receive(args):
             expected = 1
             while header := stream.read(HEADER.size):
                 mode, seq, frame, source_ns, rgb_size, depth_size, rgb_sha, depth_sha = HEADER.unpack(header)
-                wants_metric = mode == 4
+                if (mode == 5) != bool(live):
+                    raise ValueError("live planning transport profile mismatch")
+                wants_metric = mode in (4,5)
                 if wants_metric != bool(metric):
                     raise ValueError("metric transport profile mismatch")
                 if wants_metric:
@@ -289,9 +308,14 @@ def receive(args):
                     if not message.endswith(b"\n") or len(message) > 262145:
                         raise ValueError("invalid metric barrier length")
                     start = now()
-                    scene = metric.ingest(json.loads(message), result, memoryview(depth.output).cast("B"))
+                    scene = metric.ingest(json.loads(message), result, memoryview(depth.output).cast("B"), overlapping=bool(live))
                     conn.sendall((json.dumps(dict(seq=seq,frame=frame,source_ns=source_ns,
                                                  duration_ns=now()-start,nx_end_ns=now(),scene=scene))+"\n").encode())
+                    if live:
+                        admission = json.loads(stream.readline(256))
+                        if admission[:3] != [seq,frame,source_ns] or type(admission[3]) is not bool:
+                            raise ValueError("Host metric admission identity")
+                        live.ack = (frame,source_ns,admission[3],now())
 
 
 def main():
@@ -314,6 +338,7 @@ def main():
             p.add_argument("--candidate-size", type=int)
             p.add_argument("--accept-timeout", type=int, default=10)
             p.add_argument("--shadow-detections", action="store_true")
+            p.add_argument("--live-planner",nargs=4,metavar=("RUN_DIRECTORY","NATIVE_PLANNER","MANIFEST","ROUTE"))
             p.add_argument("--metric-executable", type=Path)
             p.add_argument("--shadow-zoom", action="store_true")
             p.add_argument("--warmup-samples", type=Path)

@@ -73,6 +73,28 @@ if [[ -n $route ]]; then
 fi
 stream=${STRATADRIVE_CARLA_STREAM:-0}
 [[ $stream = 0 || $stream = 1 ]]
+hv_profile=${STRATADRIVE_M12_HV_PROFILE:-reference}
+hv_ms=30
+case "$hv_profile" in
+    reference) ;;
+    m12-wall10-hv50-v1)
+        [[ $bounded = 1 && $speed = 0.5 && -n $route && $stream = 1 ]]
+        hv_ms=50 ;;
+    *) exit 2 ;;
+esac
+export STRATADRIVE_M12_HV_PROFILE="$hv_profile"
+live_planner=${STRATADRIVE_M12_LIVE_PLANNER:-0}
+case "$live_planner" in 0) ;; 1) [[ -n $route && $bounded = 1 && $speed = 0.5 && -n ${STRATADRIVE_M12_SHADOW_CONFIG:-} ]] ;; *) exit 2 ;; esac
+dwell=${STRATADRIVE_M12_STATIONARY_INIT_MS:-0}
+case "$dwell" in 0) ;; 2500) [[ -n $route && $speed = 0.5 && $bounded = 1 && $stream = 1 ]] ;; *) exit 2 ;; esac
+loss=${STRATADRIVE_M12_SENSOR_LOSS:-}
+case "$loss" in
+    "") ;;
+    wheel|hv|coil) [[ $route = straight && $bounded = 1 && $speed = 0.5 && $ticks = 800 && $stream = 1 && -z $fault && -z $component ]] ;;
+    *) exit 2 ;;
+esac
+printf '%s\n' "$hv_profile" >"$out/hv-profile.txt"
+if [[ -n $loss ]]; then printf '%s\n' "$loss" >"$out/sensor-loss.txt"; fi
 if ((ticks>950 || stream)); then
     stream=1
     export STRATADRIVE_CARLA_STREAM=1 STRATADRIVE_M12_EVIDENCE_DIR="$out/engine-spool"
@@ -144,7 +166,7 @@ if [[ -n ${STRATADRIVE_M12_SHADOW_CONFIG:-} ]]; then
 fi
 python3 "$repo/tests/integration/carla/m7_1o_run.py" --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" \
     --python "$CARLA_PY" --fixture "$CARLA_FIXTURE" --runtime "$out/runtime" --output "$out/trial" \
-    --vehicle-substeps 320 --solver-work --compact-work --wall-native --m12-absolute-grid --held-steer-sleep --wall-server-priority "$game_priority" \
+    --wall-hv-dependency-ms "$hv_ms" --vehicle-substeps 320 --solver-work --compact-work --wall-native --m12-absolute-grid --held-steer-sleep --wall-server-priority "$game_priority" \
     --startup-seconds 600 --scenario "$repo/tests/integration/carla/scenarios/m7_integrated_v1.txt" \
     "${route_args[@]}" --native-actual "$M12_REMOTE_PLANT" "${render_options[@]}" --ticks "$ticks" >"$out/carla.log" 2>&1 &
 carla=$!
@@ -156,7 +178,7 @@ if ((stream)) && [[ -n $wire_dir ]]; then
 elif ((stream)) && [[ -n ${wal_dir:-} ]]; then
     ln -s -- "$wal_dir/native-wire.bin" "$out/trial/native-wire.bin"
 fi
-ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_M12_RECORDING=$STRATADRIVE_M12_RECORDING STRATADRIVE_BOUNDED_CLOCK=$bounded STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
+ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_M12_STATIONARY_INIT_MS=$dwell STRATADRIVE_M12_SENSOR_LOSS=$loss STRATADRIVE_M12_LIVE_PLANNER=$live_planner STRATADRIVE_M12_HV_PROFILE=$hv_profile STRATADRIVE_M12_RECORDING=$STRATADRIVE_M12_RECORDING STRATADRIVE_BOUNDED_CLOCK=$bounded STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
 ecus=$!
 for _ in {1..80}; do
     if ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.ready && test -f $remote/front-1.ready && test -f $remote/rear-1.ready"; then
@@ -187,7 +209,7 @@ evidence_ok=1
 python3 "$repo/deploy/m12_2r/audit_wall.py" "$out/trial" >"$out/journal-audit.json" || evidence_ok=0
 python3 "$repo/deploy/m12_2r/audit_integrated.py" "$out" >"$out/integrated-audit.json" || evidence_ok=0
 if [[ -n $relay ]]; then wait "$relay"; relay=; fi
-if [[ -n $fault || -n $component ]]; then
+if [[ -n $fault || -n $component || -n $loss ]]; then
     python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json"
     (( host_status == 0 && shadow_ok && evidence_ok ))
     exit

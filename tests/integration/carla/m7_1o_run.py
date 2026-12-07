@@ -176,7 +176,13 @@ def main(arguments=None, collection_server=None):
     if a.wall_step_ms==5 and (not a.wall_native or a.cameras):p.error("5ms profile requires noncamera wall native")
     if a.native_fault=="observer-loss" and not (a.wall_native and a.m12_absolute_grid and os.environ.get("STRATADRIVE_M12_LINK_GUARD")):
         p.error("observer-loss requires the dedicated M12 guard fixture")
-    if a.wall_hv_dependency_ms==50 and (not a.wall_native or a.wall_step_ms!=5 or a.cameras):p.error("HV50 requires noncamera wall5 profile")
+    remote_hv50 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-hv50-v1"
+    if remote_hv50 and not (a.wall_step_ms == 10 and a.wall_hv_dependency_ms == 50 and
+                            os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve") and
+                            os.environ.get("STRATADRIVE_TARGET_MPS") == "0.5" and
+                            os.environ.get("STRATADRIVE_BOUNDED_CLOCK") == "1"):
+        p.error("invalid M12 wall10 HV qualification scope")
+    if a.wall_hv_dependency_ms==50 and not remote_hv50 and (not a.wall_native or a.wall_step_ms!=5 or a.cameras):p.error("HV50 requires noncamera wall5 profile")
     if a.compact_work and (not a.native_actual or not a.solver_work or a.native_fault=="client-loss"):
         p.error("compact work requires native solver work and surviving probe")
     if a.held_steer_sleep and not (a.native_actual and a.solver_work):

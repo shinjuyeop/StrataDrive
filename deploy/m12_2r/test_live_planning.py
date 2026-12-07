@@ -1,0 +1,87 @@
+import unittest
+
+from live_planning import admitted_snapshot, force_input, project, WALL_CLOCK
+
+
+class WallPlanInputs(unittest.TestCase):
+    def setUp(self):
+        self.packet = (2, 1, 1000, 1001, 900, 900, 1500, 0, 100.0, 200.0, 0.0, 10.0)
+        self.owner = ("session-run", 1, 91, 92, 93, 94, 95, 0.0, 0.4)
+        pose = dict(stamp=[1, 95, 12, 200], sources=[200, 200, 200])
+        scene = dict(
+            stamp=pose["stamp"],
+            pair=[91, 92, 93, 94],
+            times=[200, 400, 44, 45],
+            tracks=[],
+        )
+        self.snapshot = (
+            dict(release_ns=200, scene=scene, pose=pose, capture_pose=pose),
+            {12: (200, (0.1, 0.2))},
+            self.owner,
+        )
+        self.frames = {12: (900, "session-run", 1, 1, 92, 920)}
+        self.ack = (12, 200, True, 990)
+
+    def test_native_sources_join_without_renewing_expiry(self):
+        row, imu = project(self.snapshot, self.frames, self.ack, self.packet)
+        self.assertEqual(row["pose"]["stamp"], [1, WALL_CLOCK, 12, 900])
+        self.assertEqual(row["scene"]["times"], [900, 1100, 44, 45])
+        self.assertEqual(imu[-1], 0.1)
+        self.assertEqual(row["force"][2:4], [900, 1500])
+
+    def test_force_missing_stale_future_expired_and_wrong_epoch(self):
+        for index, value in (
+            (4, 0),
+            (1, 2),
+            (5, 1001),
+            (6, 1000),
+            (5, -80_000_000),
+            (6, 100_000_000),
+        ):
+            packet = list(self.packet)
+            packet[index] = value
+            with self.subTest(index=index, value=value):
+                self.assertIsNone(force_input(packet, 1, 1000))
+
+    def test_reject_unknown_sources_and_host_denial(self):
+        for key, value in ((1, "other-run"), (2, 2), (3, 2), (4, 101), (5, 1001)):
+            frame = list(self.frames[12])
+            frame[key] = value
+            row, _ = project(self.snapshot, {12: tuple(frame)}, self.ack, self.packet)
+            self.assertIsNone(row["scene"])
+            self.assertIsNone(row["pose"])
+        for ack in (
+            None,
+            (12, 201, True, 950),
+            (12, 200, False, 950),
+            (12, 200, True, 1001),
+        ):
+            row, _ = project(self.snapshot, self.frames, ack, self.packet)
+            self.assertIsNone(row["scene"])
+
+    def test_pending_scene_preserves_only_exact_previously_admitted_capture(self):
+        old, samples, owner = self.snapshot
+        next_scene = dict(old["scene"], stamp=[1, 95, 13, 210])
+        new = dict(old, scene=next_scene), samples, owner
+        joined = admitted_snapshot(new, self.snapshot, self.ack)
+        self.assertIs(joined[0]["scene"], old["scene"])
+        self.assertIs(joined[0]["pose"], new[0]["pose"])
+        for ack in (None, (12, 200, False, 990), (12, 201, True, 990)):
+            self.assertIs(admitted_snapshot(new, self.snapshot, ack), new)
+        expired = dict(new[0], release_ns=400), samples, owner
+        row, _ = project(admitted_snapshot(expired, self.snapshot, self.ack),
+                         self.frames, self.ack, self.packet)
+        self.assertIsNone(row["scene"])
+
+    def test_original_scene_lifetime_survives_projection(self):
+        self.snapshot[0]["release_ns"] = 400
+        row, _ = project(self.snapshot, self.frames, self.ack, self.packet)
+        self.assertIsNone(row["scene"])
+        self.snapshot[0]["release_ns"] = 200
+        self.frames[12] = (800, *self.frames[12][1:])
+        row, _ = project(self.snapshot, self.frames, self.ack, self.packet)
+        self.assertIsNone(row["scene"])
+
+
+if __name__ == "__main__":
+    unittest.main()

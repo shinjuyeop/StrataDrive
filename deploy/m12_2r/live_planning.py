@@ -1,0 +1,337 @@
+"""Read-only NX wall releases from Central, physical receipts from Plant, and M11 planning."""
+from collections import OrderedDict
+from contextlib import ExitStack
+import json
+import os
+from pathlib import Path
+import select
+import socket
+import struct
+import subprocess
+import threading
+import time
+
+from audit_m11_classical import replay_input
+
+FRAME = struct.Struct("=6Q36s4x")
+RELEASE = struct.Struct("=8Q4d")
+WALL_CLOCK = 0x4D31324E5857414C
+
+
+def force_input(packet, epoch, now):
+    _, owner, _, observed, sequence, source, expiry, profile, *bounds = packet
+    if (
+        owner != epoch
+        or not sequence
+        or not 0 < source <= now < expiry
+        or observed < now
+        or now - source > 70_000_000
+        or expiry - source > 70_000_001
+    ):
+        return None
+    return [owner, sequence, source, expiry, *bounds, profile]
+
+
+def project(snapshot, frames, ack, packet):
+    """Join exact physical frame/source identities. Retain simulation and wall expiries."""
+    slot = packet[2]
+    audit, samples, owner = snapshot
+    run, session, _, ego, _, _, source_clock, *_ = owner
+    epoch = packet[1]
+    indexed = {
+        stamp: (frame, frames[frame][0])
+        for frame, (stamp, _) in samples.items()
+        if frame in frames
+        and frames[frame][1:5] == (run, session, epoch, ego)
+        and frames[frame][5] <= slot
+    }
+
+    def stamp(raw):
+        e, clock, frame, original = raw
+        if e != session or clock != source_clock or indexed[original][0] != frame:
+            raise ValueError("source identity")
+        return [epoch, WALL_CLOCK, frame, indexed[original][1]]
+
+    def pose(value):
+        if not value:
+            return None
+        return dict(
+            value,
+            stamp=stamp(value["stamp"]),
+            sources=[indexed[x][1] for x in value["sources"]],
+        )
+
+    data = dict(release_ns=slot, pose=None, capture_pose=None, scene=None, force=None)
+    if epoch != session:
+        return data, None
+    data["force"] = force_input(packet, epoch, slot)
+    imu = None
+    try:
+        current = pose(audit["pose"])
+        if current and current["stamp"][3] <= slot:
+            data["pose"] = current
+            acceleration = samples[current["stamp"][2]][1]
+            if acceleration and current["sources"][0] == current["stamp"][3]:
+                imu = [*current["stamp"], acceleration[0]]
+        scene = audit["scene"]
+        if not scene or not audit["capture_pose"]:
+            return data, imu
+        original = scene["stamp"]
+        if (
+            not ack or ack[:3] != (original[2], original[3], True) or ack[3] > slot
+        ) or tuple(scene["pair"]) != owner[2:6]:
+            return data, imu
+        capture = stamp(original)
+        times = scene["times"]
+        expires = capture[3] + times[1] - original[3]
+        if (
+            not original[3] <= audit["release_ns"] < times[1]
+            or not capture[3] <= slot < expires
+        ):
+            return data, imu
+        tracks = []
+        for track in scene["tracks"]:
+            ident, frame, source, expiry = track["identity"]
+            if indexed[source][0] != frame:
+                raise ValueError("track source")
+            start = indexed[source][1]
+            tracks.append(
+                dict(track, identity=[ident, frame, start, start + expiry - source])
+            )
+        history = pose(audit["capture_pose"])
+        if history["stamp"] == capture and indexed[times[0]][1] <= slot:
+            data.update(
+                capture_pose=history,
+                scene=dict(
+                    scene,
+                    stamp=capture,
+                    tracks=tracks,
+                    times=[indexed[times[0]][1], expires, *times[2:]],
+                ),
+            )
+    except (KeyError, ValueError):
+        pass  # Missing source receipts never acquire an estimated timestamp.
+    return data, imu
+
+
+def admitted_snapshot(current, previous, ack):
+    """Keep the last admitted capture while a newer native scene awaits its Host ACK."""
+    if not current or not previous or not ack or not ack[2]:
+        return current
+    audit, samples, owner = current
+    old, _, old_owner = previous
+    candidate, admitted = audit["scene"], old["scene"]
+    if (owner != old_owner or not candidate or not admitted or
+            admitted["stamp"][2:] != list(ack[:2]) or candidate["stamp"][2] <= ack[0]):
+        return current
+    # project() rechecks the current simulation time, wall lifetime, arrival, and all identities.
+    return dict(audit, scene=admitted, capture_pose=old["capture_pose"]), samples, owner
+
+
+class LivePlanning:
+    def __init__(self, args, metric):
+        self.args, self.metric = args, metric
+        self.ack = None
+        self.stop = threading.Event()
+        self.error = None
+        self.thread = threading.Thread(target=self.run, name="NX-live-planning")
+        self.thread.start()
+
+    def close(self):
+        self.stop.set()
+        self.thread.join()
+        if self.error:
+            raise RuntimeError("live planner failed") from self.error
+
+    def run(self):
+        try:
+            with ExitStack() as stack:
+                self.observe(stack)
+        except Exception as exc:
+            import traceback
+
+            traceback.print_exc()
+            self.error = exc
+
+    def observe(self, stack):
+        args = self.args
+        folder, planner, manifest, route = map(Path, args.live_planner)
+        frames = OrderedDict()
+        pose_socket = stack.enter_context(
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        )
+        pose_socket.bind((args.bind, args.port + 1))
+        tap = stack.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM))
+        engines = []
+        for extra in ([], [manifest, "nominal"]):
+            proc = subprocess.Popen(
+                [planner, route, "0.5", *extra],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                text=True,
+                bufsize=1,
+                env=dict(
+                    os.environ,
+                    STRATADRIVE_REPLAY_PROFILE_FOLLOWING="1",
+                    STRATADRIVE_LIVE_PLAN_SLOT="1",
+                ),
+            )
+
+            def finish(p=proc):
+                p.stdin.close()
+                try:
+                    if p.wait(timeout=5):
+                        raise RuntimeError("native planner exited unsuccessfully")
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait()
+                    raise
+                finally:
+                    p.stdout.close()
+
+            stack.callback(finish)
+            engines.append(proc)
+        while not (folder / "route-points.txt").exists():
+            if self.stop.wait(0.01):
+                return
+        if (
+            route.read_bytes()
+            != b"PROFILE M11-3\n" + (folder / "route-points.txt").read_bytes()
+        ):
+            raise ValueError("live route differs from Central route")
+        endpoint = folder / "plan.sock"
+        tap.bind(str(endpoint))
+        stack.callback(endpoint.unlink, missing_ok=True)
+        out = stack.enter_context((folder / "live-plan.jsonl").open("x"))
+        previous = None
+        while not self.stop.is_set():
+            readable, _, _ = select.select([tap, pose_socket], [], [], 0.02)
+            if pose_socket in readable:
+                raw, peer = pose_socket.recvfrom(16384)
+                if peer[0] == args.target and frames:
+                    meta = json.loads(raw)
+                    _, scoped_run, session, epoch, ego, _ = next(
+                        reversed(frames.values())
+                    )
+                    if (meta["run"], int(meta["session"]), int(meta["ego"])) == (
+                        scoped_run,
+                        session,
+                        ego,
+                    ) and session == epoch:
+                        self.metric.push(meta, overlapping=True)
+            if tap not in readable:
+                continue
+            raw = tap.recv(128)
+            (kind,) = struct.unpack_from("=Q", raw)
+            if kind == 1:
+                _, session, epoch, ego, frame, wall, uid = FRAME.unpack(raw)
+                frames[frame] = (
+                    wall,
+                    uid.decode(),
+                    session,
+                    epoch,
+                    ego,
+                    time.monotonic_ns(),
+                )
+                if len(frames) > 512:
+                    frames.popitem(last=False)
+                continue
+            packet = RELEASE.unpack(raw)
+            if kind != 2:
+                raise ValueError("unknown Central event")
+            received = time.monotonic_ns()
+            slot = packet[2]
+            ack = self.ack
+            snap = self.metric.snapshot()
+            data, imu = (
+                project(admitted_snapshot(snap, previous, ack), frames, ack, packet)
+                if snap
+                else (
+                    dict(
+                        release_ns=slot,
+                        pose=None,
+                        capture_pose=None,
+                        scene=None,
+                        force=None,
+                    ),
+                    None,
+                )
+            )
+            if snap and ack and ack[2] and snap[0]["scene"] and snap[0]["scene"]["stamp"][2:] == list(ack[:2]):
+                previous = snap
+            line = replay_input(data)
+            for engine, request in zip(
+                engines,
+                (line, line + (" 1 " + " ".join(map(str, imu)) if imu else " 0")),
+            ):
+                engine.stdin.write(request + "\n")
+                engine.stdin.flush()
+            classic, learned = (json.loads(p.stdout.readline()) for p in engines)
+            ready = learned["prepared_ns"]
+            deadline = learned["scheduled_ns"]
+            emitted = time.monotonic_ns()
+            scene, force = data["scene"], data["force"]
+            selection = learned.get("replay_selection")
+            usable = bool(
+                ready <= deadline
+                and scene
+                and force
+                and self.ack == ack
+                and emitted < min(scene["times"][1], force[3], slot + 50_000_000)
+            )
+            record = dict(
+                slot=slot,
+                provider=packet[3],
+                received=received,
+                ready=ready,
+                native_decision=learned["decision_ns"],
+                observed=emitted,
+                run=self.metric.owner[0] if self.metric.owner else None,
+                epoch=packet[1],
+                raw_force=packet[4:],
+                force=force,
+                original_pose=snap[0]["pose"]["stamp"]
+                if snap and snap[0]["pose"]
+                else None,
+                host_ack=ack,
+                pose=data["pose"]["stamp"] if data["pose"] else None,
+                scene=scene["stamp"] if scene else None,
+                scene_expiry=scene["times"][1] if scene else None,
+                classical=classic["candidate"],
+                classical_reason=classic["reason"],
+                learned_status=learned["status"],
+                learned_expiry=learned["expires_ns"],
+                learned_raw=learned.get("raw"),
+                learned_candidate={
+                    key: learned[key]
+                    for key in (
+                        "model_revision",
+                        "scene_source_ns",
+                        "capture_frame",
+                        "pose_source_ns",
+                        "force_source_ns",
+                        "gate_reason",
+                        "adjusted",
+                    )
+                    if key in learned
+                }
+                if "model_revision" in learned
+                else None,
+                raw_pose_sources=snap[0]["pose"]["sources"]
+                if snap and snap[0]["pose"]
+                else None,
+                raw_scene=snap[0]["scene"]["stamp"]
+                if snap and snap[0]["scene"]
+                else None,
+                raw_scene_times=snap[0]["scene"]["times"]
+                if snap and snap[0]["scene"]
+                else None,
+                capture_pose=data["capture_pose"]["stamp"]
+                if data["capture_pose"]
+                else None,
+                latest_loc_frame=next(reversed(snap[1])) if snap else None,
+                supervisor=selection,
+                timely_selection=selection if usable else None,
+                authority="shadow",
+            )
+            out.write(json.dumps(record, allow_nan=False) + "\n")

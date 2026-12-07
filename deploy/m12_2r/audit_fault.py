@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import math
 from pathlib import Path
 
 from audit_integrated import proof_bytes, records
@@ -35,7 +36,14 @@ def component_injection(run, rows):
     fixture=json.loads((nx/"result.json").read_text())
     case=fixture["case"]
     causal_after=None
-    if case in ("central-stop","zone-stop","leaf-stop"):
+    if (nx/"sensor-loss.csv").exists():
+        with (nx/"sensor-loss.csv").open() as stream:
+            rec,=csv.DictReader(stream)
+        name=rec["fault"]
+        if name not in ("wheel","hv"):
+            raise ValueError("unknown sensor loss")
+        begin=end=int(rec["injected_nx_ns"])
+    elif case in ("central-stop","zone-stop","leaf-stop"):
         action=fixture["injected_leaf" if case=="leaf-stop" else "injected_crash"]
         begin,end=action["ns"],action["returned_ns"]
         name=action.get("role",action.get("name"))+"-stop"
@@ -141,7 +149,41 @@ def audit(run):
                 physical=joint["physics"]["frames"]==report["completed_physics"]==800 and report["skipped_wall_releases"]==0,
                 ev=joint["physics"]["journal"]=="PASS" and joint["physics"]["expired"]==0,
                 authority=joint["original_packet_comparison"]=="PASS" and joint["nx_normal_intervals"]>=50)
-    return dict(passed=all(checks.values()),fault=name,checks=checks,physical_speed_mps=motion["physics"]["body_forward_velocity_m_s"],
+    start_pos=motion["physics"]["body_world_position_m"]
+    history=[r["physics"]["body_world_position_m"] for r in rows if int(motion["frame"])<int(r["frame"])
+             and int(r["physics_acquisition_end_ns"])<=first_stop]
+    distance=sum(math.dist(a,b) for a,b in zip([start_pos,*history],history))
+    final_open=int(rows[-1]["coil_bits"]) & 7 == 0
+    terminal=False
+    if (trial/'native-end.csv').exists() and (run/'nx/plant.json').exists():
+        with (trial/'native-end.csv').open() as stream:
+            end,=csv.DictReader(stream)
+        nx=json.loads((run/'nx/plant.json').read_text())
+        terminal=bool(nx['pass'] and int(end['frame'])==int(end['durable'])==nx['durable_frame']==int(rows[-1]['frame'])
+                      and int(end['count'])==nx['sensor_frames']==len(rows)
+                      and int(end['ack_ns'])>=int(end['sent_ns'])>0)
+    extras={}
+    if name in ('wheel','hv','coil'):
+        from runtime_verdict import drive_contract
+        contract=drive_contract(run)
+        fixture=json.loads((run/'nx/result.json').read_text())
+        processes=fixture["processes"]
+        leaf_ends=[json.loads(path.read_text()) for path in (run/'nx').glob('*-1-*.end.json')]
+        exits_ok=({p["role"] for p in processes}=={"plant","central","front","rear"}
+                  and len(leaf_ends)==5 and all(end["closed_ns"]>0 for end in leaf_ends)
+                  and not fixture["forced_cleanup"]
+                  and all(p["exit"]==0 for p in processes))
+        expected=run/'sensor-loss.txt'
+        if expected.exists() and expected.read_text().strip()!=name:
+            raise ValueError("observed sensor loss differs from requested injection")
+        with (run/'nx/carla-sensors.csv').open() as stream:
+            final_sample=next(reversed(list(csv.DictReader(stream))))
+        extras['sensor_loss_qualification'] = dict(final_nx_bus_v=float(final_sample['bus_v']), drive_contract=contract, parent_exits_and_leaf_end_records=exits_ok, physical_response=all(checks.values()),
+            final_contactors_open=final_open, matching_end_ack=terminal,
+            complete=all(checks.values()) and final_open and terminal and report['native_exit']==0 and exits_ok and bool(contract))
+    return dict(stop_distance_from_motion_sample_m=distance, **extras,
+                final_contactors_open=final_open,
+                passed=extras.get('sensor_loss_qualification', {}).get('complete', all(checks.values())),fault=name,checks=checks,physical_speed_mps=motion["physics"]["body_forward_velocity_m_s"],
                 causal_bus_observation=chain,injection_latest_host_ns=latest,
                 injection_ns=injected,detection_ns=detected,authority_closed_and_protect_selected_ns=selected,
                 first_zero_wheel_torque_ns=torque,first_1mpa_at_zero_ns=pressure,first_stopped_ns=first_stop,
@@ -152,6 +194,14 @@ def audit(run):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("run",type=Path)
-    result=audit(p.parse_args().run)
+    run=p.parse_args().run
+    try:
+        result=audit(run)
+    except (ValueError, FileNotFoundError, StopIteration) as error:
+        requested=run/"sensor-loss.txt"
+        if not requested.exists():
+            raise
+        result=dict(passed=False, requested=requested.read_text().strip(),
+                    audit_error=str(error) or type(error).__name__)
     print(json.dumps(result,indent=2))
     raise SystemExit(0 if result["passed"] else 1)

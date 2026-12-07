@@ -10,6 +10,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 using namespace stratadrive::central;
 using namespace stratadrive::m7_functional;
@@ -79,6 +80,11 @@ int main(int argc,char** argv) {
         PlanGate gate(route);
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
         PlanSupervisor replay_supervisor(route);
+        const bool live=std::getenv("STRATADRIVE_LIVE_PLAN_SLOT")!=nullptr;
+        using Clock=std::chrono::steady_clock;
+        const auto wall=[](){return static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count());};
+        bool activated=false;
         const bool profile_following=std::getenv("STRATADRIVE_REPLAY_PROFILE_FOLLOWING")!=nullptr;
         std::unique_ptr<LearnedShadow> shadow;
         std::string fault;
@@ -142,14 +148,33 @@ int main(int argc,char** argv) {
                 if(scene && fault=="stale")scene->expires_ns=audit.release_ns+kPlanSlotNs;
                 shadow->admit(audit.release_ns+kPlanSlotNs+(fault=="late"),pose,scene,force,profile_following);
                 const PlanSupervisor* selection=nullptr;
-                if(profile_following && flags==15 && fault=="nominal") {
-                    const auto now=audit.release_ns+kPlanSlotNs;
-                    replay_supervisor.admit(audit.release_ns,now,std::move(classic),shadow->approved());
-                    replay_supervisor.select({now,*pose,*scene,*audit.capture_pose,*force},world);
-                    selection=&replay_supervisor;
+                const auto scheduled=audit.release_ns+kPlanSlotNs;
+                const auto prepared=live?wall():scheduled;
+                if(live)std::this_thread::sleep_until(Clock::time_point(std::chrono::nanoseconds(scheduled)));
+                const auto decision=live?wall():scheduled;
+                if(profile_following && fault=="nominal") {
+                    if(flags==15) {
+                        activated=true;
+                        if(prepared>scheduled)replay_supervisor.protect(PlanReason::Deadline);
+                        replay_supervisor.admit(audit.release_ns,scheduled,std::move(classic),shadow->approved());
+                        replay_supervisor.select({decision,*pose,*scene,*audit.capture_pose,*force},world);
+                        selection=&replay_supervisor;
+                    } else if(live && activated) {
+                        replay_supervisor.protect(PlanReason::Input);
+                        selection=&replay_supervisor;
+                    }
                 }
-                if(const auto& result=shadow->audit())learned_trace(std::cout,*result,selection);
-                else throw std::runtime_error("missing learned replay result");
+                const auto& result=shadow->audit();
+                if(!result)throw std::runtime_error("missing learned replay result");
+                if(live) {
+                    std::ostringstream trace;
+                    trace<<std::setprecision(17);
+                    learned_trace(trace,*result,selection);
+                    auto record=trace.str();
+                    record.pop_back();
+                    std::cout<<record<<",\"prepared_ns\":"<<prepared
+                             <<",\"decision_ns\":"<<decision<<'}';
+                } else learned_trace(std::cout,*result,selection);
             } else
 #endif
             classical_trace(std::cout,audit);

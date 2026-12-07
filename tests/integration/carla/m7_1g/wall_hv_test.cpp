@@ -59,24 +59,24 @@ void inhibit(vecu::DriveController& c,std::uint64_t now) {
     ASSERT_EQ(c.receive_permission(*f,now,nullptr).decision,can::ActuatorReceiveDecision::Accepted);
 }
 TEST(M7WallHv, DependencyBudgetIsExplicitAndBoundaryInclusive) {
-    for(const auto limit:{30*ms,50*ms})for(const auto delta:{0ULL,1ULL}) {
+    for(const auto limit:{30*ms,50*ms})for(const int delta:{-1,0,1}) {
         vecu::DriveController c(config(limit));ASSERT_TRUE(c.start_session({42,7,start}));
         const auto now=start+60*ms;
         EXPECT_EQ(c.observe_local(sensors(now,now-limit-delta),now).hv,
-                  delta?drive::SensorDecision::Time:drive::SensorDecision::Accepted);
+                  delta>0?drive::SensorDecision::Time:drive::SensorDecision::Accepted);
     }
     vecu::DriveController original({});ASSERT_TRUE(original.start_session({42,7,start}));
     EXPECT_EQ(original.observe_local(sensors(start+60*ms,start+30*ms-1),start+60*ms).hv,drive::SensorDecision::Time);
 }
 TEST(M7WallHv, SourceAndWheelStayAtThirtyMs) {
-    for(unsigned kind=0;kind<3;++kind)for(const auto delta:{0ULL,1ULL}) {
-        vecu::DriveController c(config(50*ms));ASSERT_TRUE(c.start_session({42,7,start}));
+    for(const auto limit:{30*ms,50*ms})for(unsigned kind=0;kind<3;++kind)for(const int delta:{-1,0,1}) {
+        vecu::DriveController c(config(limit));ASSERT_TRUE(c.start_session({42,7,start}));
         const auto now=start+60*ms;auto s=sensors(now,now);
         if(kind==0)s.hv->identity.source_time_ns=s.hv->input_time_ns=now-30*ms-delta;
         if(kind==1)s.wheel_speed->identity.source_time_ns=s.wheel_speed->input_time_ns=now-30*ms-delta;
         if(kind==2)s.wheel_speed->input_time_ns=now-30*ms-delta;
         auto r=c.observe_local(s,now);
-        EXPECT_EQ(kind==0?r.hv:r.wheel_speed,delta?drive::SensorDecision::Time:drive::SensorDecision::Accepted);
+        EXPECT_EQ(kind==0?r.hv:r.wheel_speed,delta>0?drive::SensorDecision::Time:drive::SensorDecision::Accepted);
     }
 }
 TEST(M7WallHv, CachedIdentityCannotAcquireNewTimes) {

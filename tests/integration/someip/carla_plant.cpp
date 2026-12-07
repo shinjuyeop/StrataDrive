@@ -1,4 +1,5 @@
 #include "fixture_signals.hpp"
+#include "planning_tap.hpp"
 #include "plant_io.hpp"
 #include "native_execution_watch.hpp"
 #include "plant_proof_wire.hpp"
@@ -12,6 +13,11 @@ namespace fs = std::filesystem;
 int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signals) {
     simulation::PlantIO io((folder / "sil-io/plant.bin").string(), true);
     ProofMap roles(folder, true);
+    PlanningTap planning(folder);
+    const char* loss_env=std::getenv("STRATADRIVE_M12_SENSOR_LOSS");
+    const std::string loss=loss_env?loss_env:"";
+    std::optional<simulation::OwnerSensors> frozen;
+    Time freeze_ns=0,freeze_frame=0;
     std::array<RoleProof, 8> state{};
     std::array<Packet, 7> common_credit{};
     std::array<Packet, 7> latest_credit{};
@@ -185,6 +191,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                     if(route) {
                         pose.source_ns=map(pose.source_ns);
                         pose_writer.publish(roles.pose_channel(),pose);
+                        planning.frame(h.run,h.session,h.application,h.actor,frame,pose.source_ns);
                     }
                     ++frames;
                     audit << t << ',' << frame << ',' << last_sensor << ',' << s.source_ns << ',' << dep << ','
@@ -197,6 +204,18 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                     audit << '\n';
                 }
                 last_frame = frame;
+                if(loss=="wheel" || loss=="hv") {
+                    if(!frozen && s.drive.wheel_speed && s.drive.hv && s.torque &&
+                       s.drive.wheel_speed->value>0.5 && s.torque->torque_nm>10) {
+                        frozen=s;
+                        freeze_ns=t;
+                        freeze_frame=frame;
+                    }
+                    if(frozen) {
+                        if(loss=="wheel")s.drive.wheel_speed=frozen->drive.wheel_speed;
+                        else s.drive.hv=frozen->drive.hv;
+                    }
+                }
                 latest = s;
             } else if (h.kind == End) {
                 Time frame, count;
@@ -312,6 +331,15 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
     if (ended) {
         demand(terminal_ack_flushed, "terminal acknowledgement send deadline");
         demand(!terminal_watchdog_fault, "NX Plant watchdog at EndAck");
+    }
+    if(frozen) {
+        std::ofstream output(folder/"sensor-loss.csv");
+        output<<"fault,frame,injected_nx_ns,original_source_ns,original_dependency_ns\n"
+              <<loss<<','<<freeze_frame<<','<<freeze_ns<<',';
+        if(loss=="wheel")output<<frozen->drive.wheel_speed->identity.source_time_ns<<','<<frozen->drive.wheel_speed->input_time_ns;
+        else output<<frozen->drive.hv->identity.source_time_ns<<','<<frozen->drive.hv->input_time_ns;
+        output<<'\n';
+        demand(bool(output),"sensor loss evidence");
     }
     wire.finish();
     audit.close();

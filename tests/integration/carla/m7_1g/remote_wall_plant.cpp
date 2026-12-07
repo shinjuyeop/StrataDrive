@@ -306,8 +306,11 @@ void energy(m7_native::SharedProof &p, const m7_external::ElectricalAudit &a) {
 }
 } // namespace
 int main(int argc, char **argv) try {
-    demand(argc == 6 && std::string(argv[4]) == "10" && std::string(argv[5]) == "30",
-           "remote wall profile requires 10ms/30ms");
+    const auto* profile_name=std::getenv("STRATADRIVE_M12_HV_PROFILE");
+    const bool hv50=profile_name && std::string(profile_name)=="m12-wall10-hv50-v1";
+    demand(!profile_name || hv50 || std::string(profile_name)=="reference","unknown HV profile");
+    demand(argc==6 && std::string(argv[4])=="10" && std::string(argv[5])==(hv50?"50":"30"),
+           "remote wall HV profile mismatch");
     const char *path = std::getenv("STRATADRIVE_REMOTE_PLANT_SOCKET");
     demand(path, "Plant SSH forwarding path");
     Header h;
@@ -334,6 +337,9 @@ int main(int argc, char **argv) try {
     const int plant_socket = fd;
     const char *injection_env = std::getenv("STRATADRIVE_WALL_FAULT");
     const std::string injection = injection_env ? injection_env : "";
+    const auto* loss_env=std::getenv("STRATADRIVE_M12_SENSOR_LOSS");
+    const bool coil_loss=loss_env && std::string(loss_env)=="coil";
+    std::optional<std::pair<unsigned,Time>> held_coils;
     demand(injection.empty() || injection=="actuation" || injection=="actual" || injection=="link",
            "unknown private Plant fault");
     Time injected_at=0, injected_frame=0, detected_at=0;
@@ -383,7 +389,7 @@ int main(int argc, char **argv) try {
     std::atomic<uint64_t> frames{0};
     std::this_thread::sleep_until(std::chrono::steady_clock::time_point(std::chrono::nanoseconds(initial)));
     std::cout << "{\"initial\":" << initial << ",\"bridge_bytes\":" << size
-              << ",\"model_step_ns\":10000000,\"hv_dependency_ns\":30000000,\"service_period_ns\":500000}"
+              << ",\"model_step_ns\":10000000,\"hv_dependency_ns\":" << (hv50?50000000:30000000) << ",\"service_period_ns\":500000}"
               << std::endl;
     const bool streaming=runtime::carla_streaming_enabled();
     const auto recording=std::getenv("STRATADRIVE_M12_RECORDING");
@@ -526,12 +532,12 @@ int main(int argc, char **argv) try {
                                            r.acquired_begin};
                 link.last_frame = r.frame;
                 ++frames;
-                if (!injection.empty() && !injected_at && applied.proof.normal && r.torque>10 && wheel->value>0.5) {
+                if ((!injection.empty() || coil_loss) && !injected_at && applied.proof.normal && r.torque>10 && wheel->value>0.5) {
                     injected_at=now();
                     injected_frame=r.frame;
                     if (injection=="actuation") link.discard_outputs=true;
                     else if (injection=="actual") discard_actual=true;
-                    else demand(!shutdown(plant_socket, SHUT_RDWR),"disconnect private Plant stream");
+                    else if (!coil_loss) demand(!shutdown(plant_socket, SHUT_RDWR),"disconnect private Plant stream");
                 }
             }
             if (plant.sensors() && wheel && plant.sensors()->source_ns > last_sensor) {
@@ -545,6 +551,11 @@ int main(int argc, char **argv) try {
             proof.coils = coils.close.positive + 2 * coils.close.negative + 4 * coils.close.precharge +
                           8 * coils.discharge_bus;
             proof.coil_source = plant.applied_coil_source();
+            if(coil_loss && injected_at && !protect) {
+                if(!held_coils)held_coils.emplace(proof.coils,proof.coil_source);
+                proof.coils=held_coils->first;
+                proof.coil_source=held_coils->second;
+            }
             if (protect && plant.sensors()) {
                 const auto& s = *plant.sensors();
                 if (s.angle && s.pressure && s.angle->source_time_ns == s.pressure->source_time_ns &&
@@ -627,9 +638,9 @@ int main(int argc, char **argv) try {
         detection.close();
         demand(bool(detection),"Host detection evidence");
     }
-    if (!injection.empty()) {
+    if (!injection.empty() || coil_loss) {
         std::ofstream fault(prefix+"-injection.csv");
-        fault<<"fault,frame,injected_ns,detected_ns\n"<<injection<<','<<injected_frame<<','<<injected_at<<','<<detected_at<<'\n';
+        fault<<"fault,frame,injected_ns,detected_ns\n"<<(coil_loss?"coil":injection)<<','<<injected_frame<<','<<injected_at<<','<<detected_at<<'\n';
         fault.close();
         demand(bool(fault),"loss injection evidence");
     }

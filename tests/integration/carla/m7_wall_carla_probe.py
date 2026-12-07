@@ -47,7 +47,13 @@ def main():
     p.add_argument('--step-ms',type=int,choices=(5,10),default=10)
     p.add_argument('--hv-dependency-ms',type=int,choices=(30,50),default=30)
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
-    if a.hv_dependency_ms==50 and (a.step_ms!=5 or a.cameras):p.error('HV50 requires noncamera wall5 profile')
+    remote_hv50 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-hv50-v1"
+    if remote_hv50 and not (a.step_ms == 10 and a.hv_dependency_ms == 50 and
+                            os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve") and
+                            os.environ.get("STRATADRIVE_TARGET_MPS") == "0.5" and
+                            os.environ.get("STRATADRIVE_BOUNDED_CLOCK") == "1"):
+        p.error("invalid M12 wall10 HV qualification scope")
+    if a.hv_dependency_ms==50 and not remote_hv50 and (a.step_ms!=5 or a.cameras):p.error('HV50 requires noncamera wall5 profile')
     report={'status':'FAIL','scope':'dual-clock experiment; acceptance requires separate audit','fault':a.fault,'model_step_ns':a.step_ms*1000000}
     report['hv_dependency_ns']=a.hv_dependency_ms*1000000
     streaming=bool(os.environ.get('STRATADRIVE_M12_EVIDENCE_DIR'))
@@ -210,10 +216,16 @@ def main():
             except Exception:
                 process.kill();process.wait();report['native_forced_stop']=True
             stderr.close()
+        shadow_stopped=False
         if bound:
             try:
                 final=rpc('describe');count=int(final['wall_frames']);report['completed_physics']=count
                 if a.m12_absolute_grid:report['skipped_wall_releases']=int(final['wall_grid_skipped'])
+                if shadow_config:
+                    # The socket peer can close once the last live sensor exposure drains.
+                    # Exporting thousands of durable solver records can take minutes.
+                    capture.finish(int(final['frame']))
+                    shadow_stopped=True
                 if streaming:require(rpc('wall_stream_finish')['ok'],'bounded engine evidence drain')
                 ingress=ArrayFile(a.output/'ingress.json') if streaming else []
                 for index in range(int(final.get('wall_ingress_count','0'))):
@@ -241,7 +253,9 @@ def main():
                 bound=False;actor=None
             except Exception:report['cleanup_error']=traceback.format_exc()
         if capture:
-            try:capture.stop();capture.destroy()
+            try:
+                if not shadow_stopped:capture.stop()
+                capture.destroy()
             except Exception:report['camera_cleanup_error']=traceback.format_exc()
             (a.output/'sensors.json').write_text(json.dumps(capture.snapshot(),indent=2)+'\n')
         if world and original and not bound:

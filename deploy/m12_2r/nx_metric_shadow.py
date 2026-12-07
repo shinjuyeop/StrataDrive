@@ -2,6 +2,8 @@
 
 import json
 import subprocess
+import threading
+from collections import OrderedDict
 
 
 class NativeMetricShadow:
@@ -11,6 +13,8 @@ class NativeMetricShadow:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
         )
+        self.lock = threading.RLock()
+        self.samples = OrderedDict()
         self.owner = None
         self.last_pose = 0
         self.last_source = None
@@ -36,14 +40,11 @@ class NativeMetricShadow:
                 "native NX metric shadow exited with code " + str(status)
             )
 
-    def ingest(self, meta, result, pixels):
-        frame, source = result["frame"], result["source_ns"]
-        if (meta["frame"], meta["source_ns"]) != (frame, source):
-            raise ValueError("metric exposure identity")
-        epoch = int(meta["session"])
-        owner = (
+    @staticmethod
+    def identity(meta):
+        return (
             meta["run"],
-            epoch,
+            int(meta["session"]),
             meta["episode"],
             meta["ego"],
             meta["rgb_sensor"],
@@ -52,42 +53,83 @@ class NativeMetricShadow:
             meta["yaw"],
             meta["lever"],
         )
-        poses = meta["poses"]
-        if self.owner is None:
-            if not poses:
-                return {"accepted": False, "unavailable": "no localization samples"}
-            self.owner = owner
-            self.last_source = poses[0][1]
-            self.line(
-                "INIT",
-                epoch,
-                meta["clock"],
-                poses[0][1],
-                1,
-                meta["callback"],
-                *owner[2:6],
-                meta["yaw"],
-                meta["lever"],
+
+    def push(self, meta, *, overlapping=False):
+        with self.lock:
+            owner = self.identity(meta)
+            poses = meta["poses"]
+            if self.owner is None:
+                if not poses:
+                    return False
+                self.owner = owner
+                self.last_source = poses[0][1]
+                self.line(
+                    "INIT",
+                    owner[1],
+                    meta["clock"],
+                    poses[0][1],
+                    1,
+                    meta["callback"],
+                    *owner[2:6],
+                    meta["yaw"],
+                    meta["lever"],
+                )
+            elif self.owner != owner:
+                raise ValueError("metric owner changed")
+            for number, stamp, imu, fix, speed in poses:
+                if overlapping and number <= self.last_pose:
+                    if number in self.samples and self.samples[number][0] != stamp:
+                        raise ValueError("conflicting physical frame timestamp")
+                    continue
+                if self.last_pose and number != self.last_pose + 1:
+                    if overlapping:  # a later reliable barrier may still fill this gap
+                        break
+                    raise ValueError("metric pose order")
+                self.last_pose = number
+                self.samples[number] = (stamp, imu)
+                if len(self.samples) > 512:
+                    self.samples.popitem(last=False)
+                self.line(
+                    "LOC",
+                    owner[1],
+                    meta["clock"],
+                    number,
+                    stamp,
+                    int(imu is not None),
+                    *(imu or (0, 0)),
+                    int(fix is not None),
+                    *(fix or (0, 0)),
+                    1,
+                    speed,
+                )
+            self.process.stdin.flush()
+            return True
+
+    def snapshot(self):
+        with self.lock:
+            if not self.samples:
+                return None
+            now = self.samples[self.last_pose][0]
+            self.line("PLAN", now)
+            self.process.stdin.flush()
+            return (
+                json.loads(self.process.stdout.readline()),
+                dict(self.samples),
+                self.owner,
             )
-        elif self.owner != owner:
-            raise ValueError("metric owner changed")
-        for number, stamp, imu, fix, speed in poses:
-            if self.last_pose and number != self.last_pose + 1:
-                raise ValueError("metric pose order")
-            self.last_pose = number
-            self.line(
-                "LOC",
-                epoch,
-                meta["clock"],
-                number,
-                stamp,
-                int(imu is not None),
-                *(imu or (0, 0)),
-                int(fix is not None),
-                *(fix or (0, 0)),
-                1,
-                speed,
-            )
+
+    def ingest(self, meta, result, pixels, *, overlapping=False):
+        with self.lock:
+            return self._ingest(meta, result, pixels, overlapping)
+
+    def _ingest(self, meta, result, pixels, overlapping):
+        frame, source = result["frame"], result["source_ns"]
+        if (meta["frame"], meta["source_ns"]) != (frame, source):
+            raise ValueError("metric exposure identity")
+        owner = self.identity(meta)
+        epoch = owner[1]
+        if not self.push(meta, overlapping=overlapping):
+            return {"accepted": False, "unavailable": "no localization samples"}
         wall, now, acquired = (
             meta["host_barrier"],
             meta["state_source"],

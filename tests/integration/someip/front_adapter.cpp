@@ -1,4 +1,5 @@
 #include "fixture_placement.hpp"
+#include "planning_tap.hpp"
 // Opt-in Host adapter. Eight real participants; no pilot grants or synthetic feedback.
 #include "adapter_transport.hpp"
 #include "plant_io.hpp"
@@ -113,9 +114,13 @@ struct Owners final:session::CoordinatorPort {
     double target_mps=.5;
     uint64_t speed_slot=0, in_speed_band_since=0;
     const std::uint64_t plateau_ns=std::getenv("STRATADRIVE_PLATEAU_MS")?std::stoull(std::getenv("STRATADRIVE_PLATEAU_MS"))*kMs:500*kMs;
+    const uint64_t stationary_init_ns=std::getenv("STRATADRIVE_M12_STATIONARY_INIT_MS")
+        ? std::stoull(std::getenv("STRATADRIVE_M12_STATIONARY_INIT_MS"))*kMs : 0;
     bool cruise_observed=false;
     std::optional<uint64_t> init_phase;
 
+    std::unique_ptr<m12::PlanningTap> planner_tap;
+    std::optional<central::AvailableForceEstimator> planner_force;
     void capture_feedback() {
         proof.state.enable=coordinator.plan().enable_ns;
         if(!coordinator.run_enabled())return; // a snapshot services RX; INIT owns the receiver clock
@@ -238,6 +243,13 @@ struct Owners final:session::CoordinatorPort {
         }
     }
     explicit Owners(someip::test::FixtureSignals& files,Ecu e,Transport& n,const fs::path& d,const std::string& label,someip::test::NativeDiagnosticRoutes* diagnostic=nullptr):signals(files),ecu(e),remote(e!=Ecu::Central),three(three_enabled()),zi(e==Ecu::Rear?1:0),folder(d),tag(label),net(n),io((d/"sil-io"/"plant.bin").string()),trace(d/(tag+".transport.csv"),energy_enabled() || std::getenv("STRATADRIVE_DIAGNOSTIC_SERVICE")?service_trace_capacity():65536),diagnostic_routes(diagnostic) {
+        if(proof && !remote && std::getenv("STRATADRIVE_M12_LIVE_PLANNER")) {
+            planner_tap=std::make_unique<m12::PlanningTap>(folder);
+            double low=0,high=0;
+            std::ifstream bounds(folder/"planner-load.txt");
+            check(bool(bounds>>low>>high),"planner road load envelope");
+            planner_force.emplace(central::AllocationConfig{},central::RoadLoadBounds{low,high});
+        }
         if(proof && !remote){
             if(const auto target=std::getenv("STRATADRIVE_TARGET_MPS")) {
                 target_mps=std::stod(target);
@@ -496,7 +508,10 @@ struct Owners final:session::CoordinatorPort {
                         permission->message.epoch==epoch && grant->permission==can::BmsDrivePermission::AllowNormal &&
                         t<grant->expires_at_ns;
                     if(t-speed_slot>=central::SpeedPI::kPeriodNs) {fail("carla-speed-missed-release");return;}
-                    auto result=speed.step_derived(speed_slot,target_mps,feedback.rear.drive_actual,allowed);
+                    // The M11 EKF requires ten real stationary GNSS fixes after its 250ms start interval.
+                    // This fixed fixture dwell holds a zero speed request without giving AI authority.
+                    const auto target=speed_slot<plan.enable_ns+stationary_init_ns ? 0.0 : target_mps;
+                    auto result=speed.step_derived(speed_slot,target,feedback.rear.drive_actual,allowed);
                     const auto diagnose=[&] {
                         const auto& drive=feedback.rear.drive_actual;
                         event("speed-wheel-source",7,drive && drive->wheel_speed ? drive->wheel_speed->source_time_ns : 0,speed_slot);
@@ -565,6 +580,8 @@ struct Owners final:session::CoordinatorPort {
             if(due)next_management=plan.enable_ns+management_phase+((t-plan.enable_ns-management_phase)/(10*kMs)+1)*(10*kMs);
             ingress_turn.drain(net,[this](const auto& message){receive(message);});
             const auto feedback=port.feedback();
+            if(planner_tap)planner_tap->release(feedback,now(),gate.allows(epoch) && !stop_requested &&
+                !freeze_normal && !protected_ns && core.decision().normal_armed,*planner_force);
             if(due && feedback.rear.power_status) {
                 const auto& message=feedback.rear.power_status->message;
                 if(const auto* status=std::get_if<can::BmsPowerStatus>(&message.content)) {
@@ -847,6 +864,7 @@ int main(int argc,char** argv) {
             if(fresh_central){net.end_quiescent_transition();owners->event("ingress-transition-end",7,issued_epoch);}
             if(!remote)owners->begin(issued_epoch);
             bool service_mode=false,diagnostic_frozen=false,freeze_marked=false,service_started=false,service_startup_requested=false;
+            const bool sensor_loss=owners->proof && std::getenv("STRATADRIVE_M12_SENSOR_LOSS");
             bool injected=false,rejoined=false,invalid_sent=false,rejoin_requested=false;
             std::uint64_t injected_ns=0,paused_until=0,full_sent=0;bool overflow_probe=false;
             std::optional<transport::ZoneRequest> prior_request;
@@ -855,6 +873,13 @@ int main(int argc,char** argv) {
                 if(owners->watch)simulation::runtime_support::sleep_until(requested_wake);
                 NativeIteration iteration(owners->watch.get(),requested_wake);
                 const auto t=now();check(!signals.failed(),"fixture signal IO failed");
+                if(!remote && sensor_loss && owners->armed_ns && owners->protected_ns && owners->proof.ended(owners->epoch)) {
+                    check(!owners->gate.allows(owners->epoch) && !net.overflow &&
+                          (!owners->watch || !owners->watch->faulted()),"protected End violated owner contract");
+                    owners->event("protected-durable-plant-end",7,owners->pending.size());
+                    pass=true;
+                    break;
+                }
                 if(!remote && owners->stop_complete && owners->proof.ended(owners->epoch)) {
                     check(!owners->protected_ns && !net.overflow &&
                           (!owners->watch || !owners->watch->faulted()) && owners->core.decision().fault==central::CoordinatorFault::None,
@@ -963,7 +988,7 @@ int main(int argc,char** argv) {
                 if(!remote && owners->port.completed_batches()>=10 && owners->pending.empty() && (!three_enabled() || owners->observed_normal_response()))signals.mark(folder/"control-established");
                 if(!remote && test=="central-rejoin" && generation=="2" && owners->armed_ns && owners->release_acks==255 && owners->port.completed_batches()>=10 && !rejoined){signals.mark(folder/"central-2-rejoined");rejoined=true;}
                 const bool healthy_case=test=="normal" || test=="late" || test=="invalid" || (test=="restart-live" && rejoined) || (test=="central-rejoin" && generation=="2");
-                if(!remote && healthy_case && !service_mode && !service_startup_requested && owners->armed_ns && now()-owners->armed_ns>=service_hold_ns() && (owners->proof ? owners->cruise_observed : (!owners->watch || now()-ready_ns>=run_duration())) && (!energy_enabled() || now()-owners->armed_ns>=5000*kMs) && owners->pending.empty()) {
+                if(!remote && healthy_case && !(sensor_loss && owners->protected_ns) && !service_mode && !service_startup_requested && owners->armed_ns && now()-owners->armed_ns>=service_hold_ns() && (owners->proof ? owners->cruise_observed : (!owners->watch || now()-ready_ns>=run_duration())) && (!energy_enabled() || now()-owners->armed_ns>=5000*kMs) && owners->pending.empty()) {
                     check(owners->release_acks==255 && owners->port.completed_batches()>=10 && owners->accepted_results>=20 && owners->actual_count>=20,"normal real control coverage");
                     check(!owners->protected_ns && owners->core.decision().fault==central::CoordinatorFault::None,"normal control fault");
                     if(test=="invalid")check(invalid_sent && owners->diagnostic_rejected==2,"invalid replay evidence");
@@ -998,7 +1023,7 @@ int main(int argc,char** argv) {
                     }else if(!owners->proof){pass=true;break;} // CARLA exits on same-epoch durable End above.
                 }
                 if(!remote && three_enabled() && owners->stop_started && !owners->stop_complete && now()-owners->stop_started>2500*kMs)throw std::runtime_error("normal stop completion missing");
-                if(!remote && owners->protected_ns && healthy_case && !service_mode && !service_startup_requested)throw std::runtime_error("normal owner selected protection");
+                if(!remote && owners->protected_ns && healthy_case && !sensor_loss && !service_mode && !service_startup_requested)throw std::runtime_error("normal owner selected protection");
                 if(!remote && owners->coordinator.state()==session::State::Failed && !owners->armed_ns)throw std::runtime_error("session failed before arm");
                 if(remote && owners->selected_ns)signals.mark(folder/(role+"-protected"));
                 if(!remote && test=="close-full" && injected && t-injected_ns>=250*kMs){pass=owners->protected_ns && owners->diagnostic_pending.empty();break;}

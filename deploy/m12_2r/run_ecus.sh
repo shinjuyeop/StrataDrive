@@ -32,10 +32,42 @@ if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then
     if [[ -n ${STRATADRIVE_M12_ROUTE:-} ]]; then
         case "$STRATADRIVE_M12_ROUTE" in curve|straight) ;; *) exit 2;; esac
         case "${STRATADRIVE_TARGET_MPS:-}" in 0.5|1.0|2.0) ;; *) exit 2;; esac
+        hv_profile=${STRATADRIVE_M12_HV_PROFILE:-reference}
+        case "$hv_profile" in
+            reference) ;;
+            m12-wall10-hv50-v1) [[ $STRATADRIVE_TARGET_MPS = 0.5 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]] ;;
+            *) exit 2 ;;
+        esac
+        case "${STRATADRIVE_M12_SENSOR_LOSS:-}" in
+            "") ;;
+            wheel|hv|coil) [[ $STRATADRIVE_M12_ROUTE = straight && $STRATADRIVE_TARGET_MPS = 0.5 && ${STRATADRIVE_NATIVE_DURATION_MS:-} = 8000 ]]
+                args+=("STRATADRIVE_M12_SENSOR_LOSS=$STRATADRIVE_M12_SENSOR_LOSS") ;;
+            *) exit 2 ;;
+        esac
+        args+=("STRATADRIVE_M12_HV_PROFILE=$hv_profile")
+        case "${STRATADRIVE_M12_STATIONARY_INIT_MS:-0}" in
+            0) ;;
+            2500) [[ $STRATADRIVE_TARGET_MPS = 0.5 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 ]]
+                  args+=(STRATADRIVE_M12_STATIONARY_INIT_MS=2500) ;;
+            *) exit 2 ;;
+        esac
         profiles="$repo/tests/integration/carla"
-        python3 "$profiles/m8_route_contract.py" "$profiles/scenarios/m8_${STRATADRIVE_M12_ROUTE}30_v1.json" "$out/route-points.txt"
+        python3 "$profiles/m8_route_contract.py" "$profiles/scenarios/m8_${STRATADRIVE_M12_ROUTE}30_v1.json" "$out/route-points.tmp"
+        mv -- "$out/route-points.tmp" "$out/route-points.txt"
+        if [[ ${STRATADRIVE_M12_LIVE_PLANNER:-0} = 1 ]]; then
+            args+=(STRATADRIVE_M12_LIVE_PLANNER=1)
+            PYTHONPATH="$profiles" python3 - "$profiles/scenarios/m8_${STRATADRIVE_M12_ROUTE}30_v1.json" >"$out/planner-load.txt" <<'PYLOAD'
+import math,sys
+from m8_route_contract import wall_route
+# Existing flat-road envelope plus the worst absolute grade over the frozen route.
+slope=max(abs(math.sin(math.radians(p["pitch"]))) for p in wall_route(sys.argv[1])["points"])
+grade=1696*9.81*slope
+print(-grade,200+grade)
+PYLOAD
+        fi
         args+=("STRATADRIVE_M12_ROUTE=$STRATADRIVE_M12_ROUTE" "STRATADRIVE_TARGET_MPS=$STRATADRIVE_TARGET_MPS")
     fi
+    if [[ ${STRATADRIVE_M12_HV_PROFILE:-reference} != reference && -z ${STRATADRIVE_M12_ROUTE:-} ]]; then exit 2; fi
     sha256sum "$binary" > "$out/adapter.sha256"
     duration=${STRATADRIVE_NATIVE_DURATION_MS:-8000}
     plateau=${STRATADRIVE_PLATEAU_MS:-500}

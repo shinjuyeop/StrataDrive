@@ -141,6 +141,21 @@ def wire_reservation(run, ticks):
     return data
 
 
+def drive_contract(run):
+    profile = run/'hv-profile.txt'
+    result = load(run/'trial/result.json')
+    native = result.get('native_initial', {})
+    actual = run/'nx/drive-hv-dependency-ns'
+    if not profile.exists() and not actual.exists():
+        return None
+    expected = profile.read_text().strip() if profile.exists() else None
+    limits = {'reference':30_000_000,'m12-wall10-hv50-v1':50_000_000}
+    values = [result['hv_dependency_ns'], native['hv_dependency_ns'], int(actual.read_text())]
+    if len(set(values))!=1 or values[0] not in limits.values() or (expected and limits[expected]!=values[0]):
+        raise ValueError("Host/NX Drive contract mismatch")
+    return dict(profile=expected or next(k for k,v in limits.items() if v==values[0]), hv_dependency_ns=values[0])
+
+
 def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
     joint = check_run(run, ticks, plateau, target)
     errors = set(joint['errors'])
@@ -196,7 +211,7 @@ def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
                     independent_protection='OBSERVED' if actual['host_brake_frames'] else 'NOT_EXERCISED',
                     shutdown=fail(bool(errors & end)), recording=fail(not wal_complete or writer_failure or audit_loss),
                     lifecycle=fail(bool(errors & lifecycle)), endurance_300s='NOT_TESTED' if plateau < 300000 else fail(not joint['passed']))
-    return dict(run=run.name, session=load(trial/'result.json')['binding']['run'], joint=joint['passed'],
+    return dict(run=run.name, drive_contract=drive_contract(run), session=load(trial/'result.json')['binding']['run'], joint=joint['passed'],
                 errors=joint['errors'], outcomes=outcomes, frames=frames, band_ms=joint['body_band_ms'],
                 stop_complete_ms=joint['normal_stop_ms'], stop=stop, normal=joint['normal'],
                 protection_frames=actual['host_brake_frames'], active_ratio=physics['active_ratio'],
