@@ -196,6 +196,9 @@ shadow_ok=1
 if [[ -n ${STRATADRIVE_M12_SHADOW_CONFIG:-} ]]; then
     python3 "$repo/deploy/m12_2r/audit_camera_shadow.py" delivery "$out/trial" >"$out/shadow-delivery.json" || shadow_ok=0
 fi
+if (( live_planner )); then
+    python3 "$repo/deploy/m12_2r/audit_live_plan.py" "$out" --plateau-ms "$plateau" >"$out/live-plan-audit.json" || shadow_ok=0
+fi
 if [[ $STRATADRIVE_M12_RECORDING != audit ]]; then
     python3 - "$out/trial/native-recording.json" "$STRATADRIVE_M12_RECORDING" <<'PYPROFILE'
 import json, sys
