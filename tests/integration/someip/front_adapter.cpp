@@ -995,7 +995,14 @@ int main(int argc,char** argv) {
                         }else if(!service_mode){owners->freeze_normal=true;owners->fail("service-entry");service_mode=true;signals.mark(folder/"service-stop-ready");}
                     }else if(!owners->proof || signals.exists(folder/"carla-plant-ended")){pass=true;break;}
                 }
-                if(!remote && three_enabled() && owners->stop_started && !owners->stop_complete && now()-owners->stop_started>2500*kMs)throw std::runtime_error("normal stop completion missing");
+                if(!remote && three_enabled() && owners->stop_started && !owners->stop_complete) {
+                    const auto& config=owners->core.normal_stop().configuration();
+                    // The higher-speed measurement fixture observes both timed phases,
+                    // the original handoff lease and up to 0.5s of terminal observation.
+                    const auto window=owners->proof && owners->target_mps>.5
+                        ? config.braking_timeout_ns+config.shutdown_timeout_ns+500*kMs : 2500*kMs;
+                    if(now()-owners->stop_started>window)throw std::runtime_error("normal stop completion missing");
+                }
                 if(!remote && owners->protected_ns && healthy_case && !service_mode && !service_startup_requested)throw std::runtime_error("normal owner selected protection");
                 if(!remote && owners->coordinator.state()==session::State::Failed && !owners->armed_ns)throw std::runtime_error("session failed before arm");
                 if(remote && owners->selected_ns)signals.mark(folder/(role+"-protected"));
@@ -1086,6 +1093,23 @@ int main(int argc,char** argv) {
     if(owners) {
         std::ofstream out(folder/(tag+".leaf-events.csv"));out<<"ns,event,owner,epoch,source,deadline,value,detail\n";
         for(const auto& leaf:owners->leaf)if(leaf)for(const auto& e:leaf->input_events())out<<e.time_ns<<','<<e.kind<<','<<e.owner<<','<<e.epoch<<','<<e.source_ns<<','<<e.deadline_ns<<','<<e.reference_ns<<','<<e.code<<'\n';
+    }
+    if(!remote && owners && owners->proof && owners->target_mps>.5) {
+        std::ofstream phases(folder/(tag+".stop-phases.csv"));
+        phases<<"before,after,nx_ns,phase_start_ns,dwell_ns,wheel_source_ns,brake_source_ns,bms_source_ns,bus_v,contactors_open,bms_off\n";
+        for(const auto& phase:owners->core.normal_stop().phase_observations())if(phase) {
+            const auto& inputs=phase->evidence;
+            const auto* power=inputs.power?std::get_if<can::BmsPowerStatus>(&inputs.power->message.content):nullptr;
+            phases<<static_cast<int>(phase->before)<<','<<static_cast<int>(phase->after)<<','<<phase->observed_ns<<','
+                  <<phase->phase_start_ns<<','<<phase->config.confirmation_ns<<','
+                  <<(inputs.drive && inputs.drive->wheel_speed?inputs.drive->wheel_speed->source_time_ns:0)<<','
+                  <<(inputs.brake?inputs.brake->source_time_ns:0)<<','<<(inputs.power?inputs.power->message.source_time_ns:0)<<','
+                  <<(power && power->hv_bus_voltage_v?*power->hv_bus_voltage_v:-1)<<','
+                  <<(power && power->positive_contactor_closed==false && power->negative_contactor_closed==false &&
+                      power->precharge_contactor_closed==false)<<','<<(power && power->state==can::BmsPowerState::Off)<<'\n';
+        }
+        phases.close();
+        if(!phases){pass=false;if(error.empty())error="stop phase evidence write";}
     }
     if(owners && owners->watch)owners->watch->write((folder/(tag+".native")).string());
 
