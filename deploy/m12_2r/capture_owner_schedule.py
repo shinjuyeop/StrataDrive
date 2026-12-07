@@ -17,13 +17,20 @@ INSTANCES = Path('/sys/kernel/tracing/instances')
 
 
 def wait_for_owners(run, deadline):
-    paths = {'front': ('front.runtime.json', 'watch-front.bin'),
+    paths = {'front': ('front-1.signals.runtime.json', 'watch-front.bin'),
              'power': ('rear-1-power.pid.json', 'rear-1-power.watch')}
     while time.monotonic() < deadline:
         owners = {}
         try:
             for role, (name, channel) in paths.items():
-                pid = int(json.loads((run/name).read_text())['pid'])
+                record = json.loads((run/name).read_text())
+                if role == 'front':
+                    # The fixture's full process snapshot is taken after startup.
+                    # Its signal worker publishes its TID before the owner starts.
+                    status = (Path('/proc') / str(record['tid']) / 'status').read_text()
+                    pid = int(re.search(r'^Tgid:\s+(\d+)$', status, re.MULTILINE)[1])
+                else:
+                    pid = int(record['pid'])
                 task = Path('/proc') / str(pid)
                 # The fixture's sil-io is on a private tmpfs in the process mount namespace.
                 watch = task / 'root' / run.relative_to('/') / 'sil-io' / channel

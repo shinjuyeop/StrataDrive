@@ -68,6 +68,15 @@ def audit(run, capture):
     if capture['run'] != run.name or capture['clock'] != 'mono':
         raise ValueError('schedule capture run or clock mismatch')
     result = {}
+    # An overwrite before the retained window is expected for this circular trace.
+    # A dropped event or commit overrun cannot establish a complete switch interval.
+    loss = {}
+    for cpu, stats in capture['stats'].items():
+        counters = dict(line.split(':', 1) for line in stats.splitlines() if ':' in line)
+        loss[cpu] = {key: int(counters[key]) for key in ('dropped events', 'commit overrun')}
+    reported_cpus = {'cpu2', 'cpu6'} | {f'cpu{cpu}' for cpu in capture['retained_ranges']}
+    complete = (capture['covering_target_cpus'] and reported_cpus <= loss.keys()
+                and not any(any(v.values()) for v in loss.values()))
     for role, prefix in [('front','front-1.native'), ('power','rear-1-power')]:
         watch = json.loads((run/'nx'/f'{prefix}.watch.json').read_bytes())
         tid = capture['tids'][role]
@@ -85,6 +94,8 @@ def audit(run, capture):
                             overlapping_wake_gaps=[g for g in gaps if g['prior_start']<=end and g['actual']>=begin])
     return dict(run=run.name, trigger=capture['trigger'], window_ns=capture['window_ns'],
                 covering_target_cpus=capture['covering_target_cpus'], owners=result,
+                lost_events=loss,
+                complete_window=complete,
                 irq_intervals=irq_activity(capture))
 
 
