@@ -135,6 +135,13 @@ def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
     watch = any(e.startswith(('4ms ', 'watch span ', 'watch slots ')) for e in errors)
     wal = Path(str((trial / 'native-ev.sqlite').resolve()) + '.writer.json')
     writer = load(wal)
+    declared = run/'recording-profile.txt'
+    if declared.exists():
+        profile = declared.read_text().strip()
+        if expected_profile is not None and expected_profile != profile:
+            raise ValueError('manifest differs from requested recording profile')
+        if profile != 'audit' or (trial/'native-recording.json').exists():
+            expected_profile = profile
     recording = recording_state(trial, expected_profile)
     wal_complete = (actual['original_packet_comparison'] == 'PASS' and physics['journal'] == 'PASS' and frames == ticks and
                     writer['entries_offered'] == writer['entries_committed'] == 2*ticks)
@@ -176,6 +183,8 @@ def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
                 protection_frames=actual['host_brake_frames'], active_ratio=physics['active_ratio'],
                 bytes=files, wal=writer, recording=recording, plant_messages=plant_messages,
                 board=resource_peaks(run/'nx/tegrastats.log'), sdk=sdk_spans(run),
+                wire_writers={name: load(path) if path.exists() else None for name,path in
+                              [('host', trial/'native-wire.bin.writer.json'), ('nx', run/'nx/carla-wire.bin.writer.json')]},
                 first_stop_lease=lease,
                 watch_faults={p.stem: doc['fault_ns'] for p in sorted((run/'nx').glob('*.watch.json'))
                               if (doc := load(p)).get('fault_ns')},

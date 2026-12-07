@@ -22,6 +22,7 @@ fast=${STRATADRIVE_CARLA_ACTUATOR_2MS:-0}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -m700 -- "$3"
 out=$(realpath "$3")
+printf '%s\n' "$STRATADRIVE_M12_RECORDING" >"$out/recording-profile.txt"
 unset STRATADRIVE_M12_WAL_FILE
 if [[ -n ${STRATADRIVE_M12_WAL_ROOT:-} ]]; then
     wal_dir=$(realpath -e -- "$STRATADRIVE_M12_WAL_ROOT")/$label
@@ -135,7 +136,7 @@ if ((stream)) && [[ -n $wire_dir ]]; then
 elif ((stream)) && [[ -n ${wal_dir:-} ]]; then
     ln -s -- "$wal_dir/native-wire.bin" "$out/trial/native-wire.bin"
 fi
-ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_BOUNDED_CLOCK=$bounded STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
+ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_M12_RECORDING=$STRATADRIVE_M12_RECORDING STRATADRIVE_BOUNDED_CLOCK=$bounded STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
 ecus=$!
 for _ in {1..80}; do
     if ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.ready && test -f $remote/front-1.ready && test -f $remote/rear-1.ready"; then
@@ -165,10 +166,16 @@ if [[ -n $fault || -n $component ]]; then
     python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json"
     (( host_status == 0 ))
     exit
-else
-    python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" --ticks "$ticks" --plateau-ms "$plateau" --target-mps "$speed" >"$out/stability.json"
 fi
+normal_ok=1
+python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" --ticks "$ticks" --plateau-ms "$plateau" --target-mps "$speed" >"$out/stability.json" || normal_ok=0
+route_audit=()
 if [[ -n $route ]]; then
-    python3 "$repo/deploy/m12_2r/audit_route.py" "$out" "${route_args[1]}" "$speed" >"$out/route-audit.json"
+    python3 "$repo/deploy/m12_2r/audit_route.py" "$out" "${route_args[1]}" "$speed" >"$out/route-audit.json" || normal_ok=0
+    route_audit=(--route-audit "$out/route-audit.json")
 fi
-(( host_status == 0 && nx_status == 0 ))
+if [[ -s $out/trial/native-recording.json && $stream == 1 ]]; then
+    python3 "$repo/deploy/m12_2r/runtime_verdict.py" "$out" --profile "$STRATADRIVE_M12_RECORDING" \
+        --ticks "$ticks" --plateau-ms "$plateau" --target-mps "$speed" "${route_audit[@]}" >"$out/runtime-verdict.json"
+fi
+(( normal_ok && host_status == 0 && nx_status == 0 ))
