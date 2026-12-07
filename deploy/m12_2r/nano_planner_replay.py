@@ -42,6 +42,26 @@ def stage(trial, diagnostics, output):
         if r["barrier_frame"] in sensors and "rgb" in r and "depth" in r
     ]
     epoch, clock = pairs[0]["epoch"], pairs[0]["source_clock"]
+    if (cfg["episode"], cfg["ego"]) != (loc["world_id"], loc["ego_id"]):
+        raise ValueError("localization and metric archive owners differ")
+    if len(slots) != last - first + 1 or any(
+        row["frame"] != first + i
+        or sensors[row["frame"]]["source_ns"] != row["source_ns"]
+        for i, row in enumerate(slots)
+    ):
+        raise ValueError("nonconsecutive or mismatched diagnostic input")
+    expected_pair = (
+        epoch,
+        clock,
+        cfg["sensors"]["rgb"]["id"],
+        cfg["sensors"]["depth"]["id"],
+    )
+    if any(
+        tuple(pair[k] for k in ("epoch", "source_clock", "rgb_sensor", "depth_sensor"))
+        != expected_pair
+        for pair in pairs
+    ):
+        raise ValueError("camera session or sensor mismatch")
     output.mkdir()
     events = []
     for frame, sensor in sensors.items():
@@ -103,6 +123,8 @@ def stage(trial, diagnostics, output):
         audit = row["replayed"].get("classical")
         if not audit:
             continue
+        if audit["force"] != row["original"]["classical"]["force"]:
+            raise ValueError("replayed force differs from the original release")
         pose = audit.get("pose")
         imu = None
         if pose:

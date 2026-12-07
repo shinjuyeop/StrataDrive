@@ -1,9 +1,11 @@
 """Join per-stage measurements and optional monotonic NX tegrastats for a CARLA shadow run."""
 
 import argparse
+from bisect import bisect_right
 import csv
 import json
 import re
+import sqlite3
 from collections import defaultdict
 from pathlib import Path
 
@@ -63,13 +65,40 @@ def performance(run, telemetry=()):
                 for s in scenes
             ),
         )
+    if scenes:
+        # Map the actual Host consumption to the most recent completed physical
+        # source on this run. Never compare timestamps from two clock domains.
+        with sqlite3.connect(
+            (trial / "native-ev.sqlite").resolve().as_uri() + "?mode=ro", uri=True
+        ) as db:
+            physics = list(
+                db.execute("SELECT acquired_end,end FROM receipt ORDER BY acquired_end")
+            )
+        acquired_ends = [r[0] for r in physics]
+        by_frame = {r["frame"]: r["nx_metric"] for r in data}
+        at_consumption = 0
     for line in (trial / "shadow-observations.jsonl").read_text().splitlines():
         observation = json.loads(line)
+        if scenes:
+            scene = by_frame[observation["frame"]]
+            i = bisect_right(acquired_ends, observation["consumed_ns"]) - 1
+            if (
+                i >= 0
+                and scene.get("accepted")
+                and scene["frame"] == observation["frame"]
+            ):
+                at_consumption += (
+                    scene["source_ns"] <= physics[i][1] < scene["expires_ns"]
+                )
         acquired = observation.get("physics_acquired_end_ns")
         if acquired is not None:
             stages["physical_to_pair_callback"].append(
                 (observation["pair_callback_ns"] - acquired) / 1e6
             )
+    if scenes:
+        out["native_scenes"]["within_source_lifetime_at_host_consumption"] = (
+            at_consumption
+        )
     out["stages_ms"] = {k: distribution(v) for k, v in stages.items()}
     if not data or "nx_begin_ns" not in data[0]:
         return out
