@@ -86,6 +86,10 @@ def sample(folder,host_seconds):
                         name=Path(os.fsdecode(cmd[0])).name
                         if name in ("UE4Editor","m12_remote_wall_plant") and any(os.fsencode(folder) in arg for arg in cmd):
                             roles[int(proc.parent.name)]=name
+                        elif (len(cmd) > 2 and cmd[1] == os.fsencode(folder/"trial/wall-signal")
+                              and cmd[2] == os.fsencode(folder/"trial/native")):
+                            # The isolated probe copies a hash-pinned Plant under its build name.
+                            roles[int(proc.parent.name)]="m12_remote_wall_plant"
                     except (IndexError,ValueError,OSError):continue
             kernel_samples(irq, disk, devices)
             for pid,role in roles.items():

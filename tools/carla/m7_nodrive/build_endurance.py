@@ -47,6 +47,21 @@ def main(a):
         for name in ('M7NoDrivePort.h','M7NoDriveModelConstants.h'):
             text=text.replace('"'+name+'"','"'+str(external/name)+'"')
         (out/source).write_text(text)
+    def stage_camera(name,kind):
+        camera=plugin/'Source/Carla/Sensor'/(name+'.cpp')
+        call=f'FPixelReader::SendPixelsInRenderThread<A{name}, FColor>(*this);'
+        original=camera.read_text()
+        if original.count(call)!=1:raise ValueError(f'unexpected {name} capture path')
+        include=original.index('FActorDefinition ')
+        source=original[:include]+'#include "wall_camera_readback.inc"\n'+original[include:]
+        (out/camera.name).write_text(source.replace(call,
+            f'if(WallCamera::Enabled() && GetImageWidth()==960 && GetImageHeight()==576) '
+            f'WallCamera::Send(*this,GetDataStream(*this),"{kind}");\n  else '+call))
+        return camera
+    if a.wall_camera:
+        shutil.copy2(own/'wall_camera_readback.inc',out)
+        depth=stage_camera('DepthCamera','depth')
+        rgb=stage_camera('SceneCaptureCamera','rgb')
     staged_headers=('M7NoDriveMovement.h','ordered_spool.hpp','solver_journal.hpp','native_admission.hpp',
                     'wall_bridge.hpp','bounded_clock.hpp','state_path_profile.hpp','owner_wait_profile.hpp','gc_profile.hpp','structured_json.hpp')
     # Stage the paired admission/bridge headers together so pragma-once binds
@@ -60,6 +75,9 @@ def main(a):
     for source in staged_sources:
         assert text.count(str(external/source))==1
         text=text.replace(str(external/source),str(out/source))
+    if a.wall_camera:
+        assert text.count(str(depth))==1
+        text=text.replace(str(depth),str(out/depth.name))
     local=out/unity.name;local.write_text(text)
     rsp=Path(str(unity)+'.o.rsp');args=shlex.split(rsp.read_text());obj=out/(unity.name+'.o')
     args[args.index('-o')+1]=str(obj);args[args.index(str(unity))]=str(local)
@@ -87,11 +105,27 @@ def main(a):
     assert text.count(str(unity)+'.o')==1
     local_response=out/'module.response';local_response.write_text(text.replace(str(unity)+'.o',str(obj)))
     link[link.index(reference)]='-Wl,@'+str(local_response);link[link.index('-o')+1]=str(out/installed.name)
+    additional_inputs=[]
+    if a.wall_camera:
+        camera_unity=intermediate/'Module.Carla.3_of_4.cpp'
+        expected=recipe['inputs'][str(camera_unity)]
+        pinned=next(p for p in (camera_unity,Path(str(camera_unity)+'.old')) if p.is_file() and sha(p)==expected)
+        camera_sources=pinned.read_text()
+        assert camera_sources.count(str(rgb))==1
+        generated=out/camera_unity.name
+        generated.write_text(camera_sources.replace(str(rgb),str(out/rgb.name)))
+        # Same Carla module definitions and shared engine header as the movement unity.
+        camera_args=[str(generated) if x==str(local) else str(generated)+'.o' if x==str(obj)
+                     else '-MF'+str(out/'camera.d') if x.startswith('-MF') else x for x in args]
+        commands.append([str(compiler),*camera_args])
+        local_response.write_text(local_response.read_text().replace(str(baseline_camera),str(generated)+'.o'))
+        additional_inputs=[pinned,rgb,depth,own/'wall_camera_readback.inc']
     commands += [link,['strip','--strip-debug',str(out/installed.name)]]
     for i,command in enumerate(commands):
         with (out/f'build-{i}.log').open('w') as log:
             subprocess.run(command,cwd=engine/'Source',stdout=log,stderr=subprocess.STDOUT,check=True,timeout=300)
     inputs={own/'build_endurance.py',own/'M7NoDrivePort.cpp',own/'solver_journal.hpp',membership,rsp,recipe_path,response,compiler,baseline_camera,shared_header,intermediate/'Definitions.Carla.h'}
+    inputs.update(additional_inputs)
     inputs.update(own/name for name in staged_headers)
     inputs.update(own/name for name in staged_sources)
     inputs.update(engine/'Source/Runtime/Json/Public/Serialization'/name for name in ('JsonWriter.h','JsonReader.h'))
@@ -108,6 +142,7 @@ def main(a):
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for name in ('engine','source','output'):p.add_argument('--'+name,type=Path,required=True)
+    p.add_argument('--wall-camera',action='store_true',help='include the optional RGB/depth wall readback comparison')
     p.add_argument('--baseline-copy',type=Path,help='verified original for isolated compilation during another trial')
     g=p.add_mutually_exclusive_group();g.add_argument('--install',action='store_true');g.add_argument('--restore',action='store_true')
     main(p.parse_args())

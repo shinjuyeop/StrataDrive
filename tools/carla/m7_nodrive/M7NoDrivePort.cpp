@@ -165,6 +165,8 @@ struct State {
   bool RemotePhaseKnown = false;
   uint64 ContainedCount=0, ContainedAt=0, ContainedProof=0, ContainedExpiry=0, ContainedTicket=0;
   uint64 FirstDuePump=0, FirstDueObserved=0, SelectedPump=0, AdmissionWall=0, StagedWall=0;
+  bool TraceSupply=false;
+  uint64 PublishedFrame=0, PublishedAt=0;
   uint64 NextDue = 0, WallFrames = 0, WallLimit = 0, GapUntil = 0, WallNormal=0, WallProtected=0;
   uint64 RpcBegin=0,MaxRpc=0,LastPump=0,MaxPumpGap=0;
   double WheelBegin = 0;
@@ -638,6 +640,8 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     if(Endurance && ((Endurance!=6000 && Endurance!=60000) || !S.Wall || StepNs()!=5000000))
       return Encode(Response(false,TEXT("explicit_endurance_profile_required")));
     const bool RemoteWall=S.IndependentGrid && FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_CARLA_PLANT"))==TEXT("1");
+    S.TraceSupply=RemoteWall && FParse::Param(FCommandLine::Get(),TEXT("StrataM12SupplyTiming"));
+    S.PublishedFrame=S.PublishedAt=0;
     S.Spool.reset();
     const FString StreamDir=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_EVIDENCE_DIR"));
     if(!StreamDir.IsEmpty()) {
@@ -1474,6 +1478,7 @@ bool BeforeTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
 
 void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
 {
+  const uint64 PostPhysics=S.TraceSupply?WallNow():0;
   if(S.ProfilePath)S.ActivePath.mark(PathPhase::AfterTick);
   if (!S.Locked) return;
   if (!S.InFlight || Frame != S.Frame || !S.Movement.IsValid() ||
@@ -1517,6 +1522,15 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     }
     if(S.RemoteBridge) {
       R->SetStringField(TEXT("wall_release_ns"),Dec(S.NextDue));
+      if(S.TraceSupply) {
+        R->SetStringField(TEXT("wall_postphysics_ns"),Dec(PostPhysics));
+        // Publication completes after serialization of this receipt. Carry its
+        // observation in the following receipt with the original frame identity.
+        if(S.PublishedAt) {
+          R->SetStringField(TEXT("previous_published_frame"),Dec(S.PublishedFrame));
+          R->SetStringField(TEXT("previous_receipt_published_ns"),Dec(S.PublishedAt));
+        }
+      }
       R->SetStringField(TEXT("wall_first_due_pump_ns"),Dec(S.FirstDuePump));
       R->SetStringField(TEXT("wall_first_due_observed_nx"),Dec(S.FirstDueObserved));
       if(!S.HostProtection) {
@@ -1675,6 +1689,7 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     }
     if(S.RouteBridge)S.PoseWriter.publish(S.RouteBridge->pose,RoutePose);
     S.ReceiptWriter.publish(S.Bridge->receipt,Completed);
+    if(S.TraceSupply) {S.PublishedAt=WallNow();S.PublishedFrame=Frame;}
     if(S.ProfilePath)S.ActivePath.mark(PathPhase::PublishEnd);
   }
   if (S.Work && !WorkValid) { Latch(TEXT("solver_work_incomplete")); return; }

@@ -453,6 +453,13 @@ int main(int argc, char **argv) try {
     };
     std::vector<TerminalDecision> decisions;
     decisions.reserve(expected_frames*2+100);
+    const char* timing_env=std::getenv("STRATADRIVE_M12_SUPPLY_TIMING");
+    const bool trace_supply=timing_env && std::string(timing_env)=="1";
+    struct ReceiptTiming { Time frame, read, settle_begin, settle_end; };
+    std::vector<ReceiptTiming> receipt_times;
+    if(trace_supply)receipt_times.reserve(expected_frames);
+    const char* first_boundary=nullptr;
+    Time boundary_frame=0, boundary_at=0;
     std::string error;
     try {
         Time wake = initial, last_sensor = 0;
@@ -487,11 +494,21 @@ int main(int argc, char **argv) try {
             auto proof = link.motion_state;
             const bool live = proof.release_mask == 255 && proof.credit_mask == 255 && proof.service == 255;
             clock_bridge::Range current_clock;
-            bool protect = (authorized_once && !live) || trip || wall_fault(&b.signal) ||
-                           __atomic_load_n(&b.server_trip, __ATOMIC_ACQUIRE) ||
-                           !(bounded?link.clock->bounds(t,link.clock->snapshot(),current_clock):remote.valid(t));
+            // Keep the original short-circuit order. Retain the deciding predicate
+            // once, before this owner latches the shared signal itself.
+            const char* boundary=nullptr;
+            if (authorized_once && !live) boundary="NX_authority";
+            else if (trip) boundary="Plant_trip";
+            else if (wall_fault(&b.signal)) boundary="wall_signal";
+            else if (__atomic_load_n(&b.server_trip, __ATOMIC_ACQUIRE)) boundary="CARLA_server_trip";
+            else if (!(bounded?link.clock->bounds(t,link.clock->snapshot(),current_clock):remote.valid(t)))
+                boundary="clock_certificate";
+            const bool protect=boundary!=nullptr;
             if (protect) {
                 if (!protection_time) {
+                    first_boundary=boundary;
+                    boundary_frame=link.last_frame;
+                    boundary_at=t;
                     protection_time=t;
                     demand(plant.begin_protected_power(t),"terminal Power owner binding");
                 }
@@ -536,6 +553,7 @@ int main(int argc, char **argv) try {
             }
             const bool acquired = pending && r.acquired_end <= grid;
             if (acquired) {
+                const Time settle_begin=trace_supply?now():0;
                 demand(applied_reader.read(ext.applied, applied) && applied.frame == r.frame &&
                            applied.application == h.application,
                        "CARLA applied physical identity");
@@ -565,6 +583,10 @@ int main(int argc, char **argv) try {
                 if(terminal_receipt && withhold_feedback)++withheld_receipts;
                 if (!plant.settle_carla_frame(c,terminal_receipt && !withhold_feedback?witness.source:0))
                     throw std::runtime_error(plant.error());
+                if(trace_supply) {
+                    demand(receipt_times.size()<expected_frames,"receipt timing exceeds physical horizon");
+                    receipt_times.push_back({r.frame,t,settle_begin,now()});
+                }
                 wheel = m7_external::Wheel{(r.omega[2] + r.omega[3]) * .5,
                                            {7, static_cast<uint32_t>(r.frame), r.acquired_begin},
                                            r.acquired_begin};
@@ -671,6 +693,20 @@ int main(int argc, char **argv) try {
     __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
     link.evidence.finish();
     demand(reservation.release(),"release unused wire blocks");
+    if(trace_supply) {
+        std::ofstream log(prefix+"-receipt-timing.csv");
+        log<<"frame,read_ns,settle_begin_ns,settle_end_ns\n";
+        for(const auto& v:receipt_times)
+            log<<v.frame<<','<<v.read<<','<<v.settle_begin<<','<<v.settle_end<<'\n';
+        log.close();
+        demand(bool(log),"receipt timing evidence write");
+        if(first_boundary) {
+            std::ofstream fault(prefix+"-first-boundary.csv");
+            fault<<"at_ns,last_frame,predicate\n"<<boundary_at<<','<<boundary_frame<<','<<first_boundary<<'\n';
+            fault.close();
+            demand(bool(fault),"first protection evidence write");
+        }
+    }
     if(withhold_feedback) {
         std::ofstream log(prefix+"-terminal-feedback-loss.txt");
         log<<withheld_receipts<<'\n';

@@ -1,0 +1,308 @@
+"""Join CARLA receipts, original Plant wire and Orin releases by frame and clock."""
+import argparse
+import csv
+import hashlib
+import json
+import re
+import struct
+from bisect import bisect_right
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from audit_camera_shadow import distribution
+from audit_integrated import HEADER, records
+from bounded_clock import ClockError
+from clock_profile import Profile
+
+
+def load(path):
+    return json.loads(path.read_bytes())
+
+
+def file_hash(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def rows(path):
+    with path.open() as stream:
+        yield from csv.DictReader(stream)
+
+
+def summary(ns):
+    return {"count": len(ns), **(distribution([x / 1e6 for x in ns]) or {})}
+
+
+def first_protection(run):
+    events = []
+    for name in ("front-1", "rear-1", "central-1"):
+        for r in rows(run / f"nx/{name}.events.csv"):
+            if r["event"] in ("local-protection-service", "central-protection", "leaf-first-fault"):
+                events.append((int(r["ns"]), name, r))
+    if events:
+        ns, name, event = min(events, key=lambda x: x[0])
+        return {"ns": ns, "owner": name, "event": event["event"], "value": event["value"]}
+
+
+def camera_timing(run, late_pumps, physical_frames):
+    times = defaultdict(list)
+    losses = Counter()
+    waits = []
+    marker = re.compile(r"M12_CAPTURE (rgb|depth) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)")
+    with (run / "runtime/server.log").open(errors="replace") as stream:
+        for line in stream:
+            match = marker.search(line)
+            if match:
+                kind, frame, capture, render, copy, submitted, ready = match.groups()
+                if int(frame) not in physical_frames:
+                    continue
+                stamps = list(map(int, (capture, render, copy, submitted, ready)))
+                if not all(x <= y for x, y in zip(stamps, stamps[1:])):
+                    raise ValueError(f"unordered {kind} capture {frame}")
+                waits.append((int(frame), kind, stamps[2], stamps[3]))
+                for stage, start, end in zip(("enqueue_to_render", "enqueue_copy", "submit", "worker_to_ready"),
+                                             stamps, stamps[1:]):
+                    times[kind + "_" + stage].append(end - start)
+            elif "M12_CAPTURE_DROP " in line or "M12_CAPTURE_FORMAT " in line:
+                reason, kind, frame = line.split("M12_CAPTURE_")[-1].split()[:3]
+                if int(frame) in physical_frames:
+                    losses[kind + "_" + reason] += 1
+    # The render thread processes these waits serially. Only count their
+    # actual intersection with a missed game-thread release.
+    overlaps = []
+    for frame, release, pump in late_pumps:
+        blocked = sum(max(0, min(pump, end) - max(release, begin)) for _, _, begin, end in waits)
+        overlaps.append(dict(frame=frame, late_ms=(pump-release)/1e6, in_submit_ms=blocked/1e6))
+    return {"stages_ms": {k: summary(v) for k, v in times.items()}, "losses": dict(losses),
+            "late_pumps": sorted(overlaps, key=lambda v: -v["late_ms"])[:5]}
+
+
+def host_counters(run, at):
+    """One-second cumulative counters bracketing the worst sample, if covered."""
+    result = {}
+    previous = {}
+    for row in rows(run / "disk-writes.csv"):
+        name, stamp = row["device"], int(row["ns"])
+        if name in previous and int(previous[name]["ns"]) <= at <= stamp:
+            prev = previous[name]
+            result[name] = {k: int(row[k])-int(prev[k]) for k in ("writes", "sectors_written", "io_busy_ms")}
+            result[name]["observation_ms"] = (stamp-int(prev["ns"]))/1e6
+        previous[name] = row
+    prev = None
+    for row in rows(run / "thread-scheduling.csv"):
+        if row["pid"] != row["tid"] or row["role"] != "UE4Editor":
+            continue
+        if prev and int(prev["ns"]) <= at <= int(row["ns"]):
+            result["game_thread"] = {k: int(row[k])-int(prev[k]) for k in (
+                "major_faults", "voluntary_switches", "involuntary_switches", "runtime_ns", "runqueue_wait_ns")
+                if row[k] and prev[k]}
+            result["game_thread"]["observation_ms"] = (int(row["ns"])-int(prev["ns"]))/1e6
+            break
+        prev = row
+    return result
+
+
+def measure(run):
+    trial = run / "trial"
+    result = load(trial / "result.json")
+    verdict = load(run / "runtime-verdict.json")
+    clock = Profile(run)
+    fault = first_protection(run)
+    stages, gaps, ages = defaultdict(list), [], defaultdict(list)
+    physical, published, normal_ranges = {}, {}, []
+    first_host, late_pumps = None, []
+    publication_overlaps = 0
+    skips, modes, solver_counts = [], Counter(), Counter()
+    first, longest, previous = None, 0, None
+    fault_window, source_frames = [], {}
+    exposures = set()
+    image_hashes = {"rgb": set(), "depth": set()}
+    pair_path = trial / "shadow-pairs.jsonl"
+    if pair_path.is_file():
+        with pair_path.open() as stream:
+            for line in stream:
+                image = json.loads(line)
+                exposures.add(image["frame"])
+                for kind, hashes in image_hashes.items():
+                    hashes.add(image[kind + "_sha256"])
+    with (trial / "trace.jsonl").open() as stream:
+        for line in stream:
+            r = json.loads(line)["receipt"]
+            frame = int(r["frame"])
+            actual = r["original_actual"]["admitted_actual"]
+            mode = next((k for k in ("normal", "normal_stop", "protection", "empty_init") if actual[k]), "other")
+            modes[mode] += 1
+            if not first_host and "host_protection_selected_ns" in r["original_actual"]:
+                selected = int(r["original_actual"]["host_protection_selected_ns"])
+                first_host = dict(frame=frame, selected_ns=selected)
+                if fault:
+                    try:
+                        low, high = clock.bounds(selected)
+                    except ClockError as error:
+                        first_host["clock_error"] = str(error)
+                    else:
+                        first_host["nx_first_event_minus_selected_ms"] = [
+                            (fault["ns"]-high)/1e6, (fault["ns"]-low)/1e6]
+            solver_counts[int(r["solver_work"]["count"])] += 1
+            rel, due, apply, begin, end = (int(r[k]) for k in (
+                "wall_release_ns", "wall_first_due_pump_ns", "wall_applied_ns",
+                "physics_acquisition_begin_ns", "physics_acquisition_end_ns"))
+            physical[frame] = begin, end
+            if not (rel <= apply <= begin <= end) or (due and not rel <= due <= apply):
+                raise ValueError(f"unordered physics at {frame}")
+            parts = dict(release_to_apply=apply-rel, apply_to_acquire=begin-apply, acquire=end-begin)
+            if due > rel + 5_000_000:
+                late_pumps.append((frame, rel, due))
+            if due:
+                parts.update(release_to_pump=due-rel, pump_to_apply=apply-due)
+            if "wall_postphysics_ns" in r:
+                post = int(r["wall_postphysics_ns"])
+                parts.update(apply_to_postphysics=post-apply, postphysics_to_acquire=begin-post)
+            if "previous_published_frame" in r:
+                parent = int(r["previous_published_frame"])
+                if previous is None or parent != previous[0]:
+                    raise ValueError("publication without matching receipt")
+                published[parent] = int(r["previous_receipt_published_ns"])
+                stages["acquire_end_to_publish"].append(published[parent] - previous[1])
+            for key, val in parts.items():
+                stages[key].append(val)
+            if previous:
+                gap = end - previous[1]
+                if frame != previous[0] + 1:
+                    skips.append([previous[0], frame])
+                entry = dict(frame=frame, gap_ms=gap / 1e6, mode=mode, previous_mode=previous[2],
+                             **{k: v / 1e6 for k, v in parts.items()})
+                gaps.append(entry)
+                if fault:
+                    try:
+                        low, high = clock.bounds(end)
+                        if high >= fault["ns"] - 100_000_000 and low <= fault["ns"] + 50_000_000:
+                            fault_window.append(dict(entry, nx_end_minus_fault_ms=[
+                                (n - fault["ns"]) / 1e6 for n in (low, high)]))
+                    except ClockError:
+                        pass  # Never extend a clock certificate beyond its observed interval.
+            if mode == "normal":
+                if previous is None or previous[2] != mode:
+                    first = apply
+                    normal_ranges.append([int(r["nx_apply_latest_ns"]), int(r["nx_apply_earliest_ns"])])
+                normal_ranges[-1][1] = int(r["nx_apply_earliest_ns"])
+                longest = max(longest, end - first)
+            previous = frame, end, mode
+
+    sent = {}
+    for (kind, seq), stamp, raw in records(trial / "native-wire.bin", result["binding"]):
+        if kind == 3:
+            frame = struct.unpack_from(">Q", raw, HEADER.size)[0]
+            if frame in physical and frame not in sent:
+                sent[frame] = stamp
+                stages["acquire_end_to_first_host_wire"].append(stamp - physical[frame][1])
+                if frame in published:
+                    stages["publish_to_first_host_wire"].append(stamp - published[frame])
+    receipt_times = trial / "native-receipt-timing.csv"
+    if receipt_times.exists():
+        for row in rows(receipt_times):
+            frame, read, settle, settled = (int(row[k]) for k in ("frame", "read_ns", "settle_begin_ns", "settle_end_ns"))
+            if frame in published:
+                # The store can become visible on another core before UE reads
+                # the clock following its publish. Retain that overlap explicitly.
+                if read >= published[frame]:
+                    stages["publish_to_host_read"].append(read - published[frame])
+                else:
+                    publication_overlaps += 1
+            stages["read_to_settle_begin"].append(settle - read)
+            stages["settle_receipt"].append(settled - settle)
+            if frame in sent:
+                stages["settled_to_first_host_wire"].append(sent[frame] - settled)
+    seen = set()
+    final_nx_bus = None
+    for row in rows(run / "nx/carla-sensors.csv"):
+        frame = int(row["frame"])
+        final_nx_bus = float(row["bus_v"])
+        if frame in seen:
+            continue
+        seen.add(frame)
+        arrived = int(row["received_ns"])
+        low, high = clock.bounds(sent[frame])
+        stages["host_wire_to_nx_decode_upper"].append(arrived - low)
+        stages["host_wire_to_nx_decode_lower"].append(max(0, arrived - high))
+        source_frames[clock.source(physical[frame][0])] = arrived
+
+    starts = [lo for lo, _ in normal_ranges]
+    missing = Counter()
+    for role, key in (("drive", "wheel"), ("power", "hv"), ("bms", "battery")):
+        consumed = set()
+        for row in rows(run / f"nx/rear-1-{role}.carla-input.csv"):
+            release, source = int(row["release_ns"]), int(row[key])
+            if source in source_frames and source not in consumed:
+                consumed.add(source)
+                stages["nx_decode_to_first_" + role].append(release - source_frames[source])
+            if role == "drive":
+                i = bisect_right(starts, release) - 1
+                for signal in ("wheel", "hv", "dependency"):
+                    stamp = int(row[signal])
+                    if not stamp:
+                        missing[signal] += 1
+                    else:
+                        ages["all_" + signal].append(release - stamp)
+                        if i >= 0 and release <= normal_ranges[i][1]:
+                            ages["normal_" + signal].append(release - stamp)
+    for key, samples in {**stages, **ages}.items():
+        if samples and min(samples) < 0:
+            raise ValueError(f"negative {key} duration {min(samples)} in {run.name}")
+
+    shadow = run / "shadow-delivery.json"
+    integrity = load(run / "journal-audit.json")
+    audit = load(run / "integrated-audit.json")
+    worst = max(gaps, key=lambda g: g["gap_ms"])
+    power = trial / "native-terminal-power.csv"
+    power_end = None
+    if power.is_file():
+        for decision in rows(power):
+            power_end = decision
+    hashes = {}
+    for name in ("trial/trace.jsonl", "trial/native-ev.sqlite", "trial/native-wire.bin",
+                 "trial/native-clock.csv", "trial/native-receipt-timing.csv", "trial/native-first-boundary.csv",
+                 "trial/shadow-pairs.jsonl", "trial/shadow-observations.jsonl", "runtime/server.log",
+                 "nx/carla-wire.bin", "nx/carla-clock.csv", "nx/carla-sensors.csv", "nx/rear-1-drive.carla-input.csv"):
+        if (run / name).is_file():
+            hashes[name] = file_hash(run / name)
+    artifacts = {}
+    for name in ("install", "restore"):
+        path = run.parent / (run.name + "." + name)
+        if path.exists():
+            artifacts[name] = load(path)["sha256"]
+    for name in ("host-sha256", "nx-sha256"):
+        path = run.parent / (run.name + "." + name)
+        if path.exists():
+            artifacts[name] = path.read_text().split()[0]
+    return dict(run=run.name, raw_sha256=hashes, binaries=artifacts, step_ns=result["model_step_ns"], hv_dependency_ns=result["hv_dependency_ns"],
+                frames=result["completed_physics"], solver_sample_counts=solver_counts, modes=modes,
+                skipped_releases=result["skipped_wall_releases"], frame_discontinuities=skips,
+                acquire_end_gap_ms=distribution([g["gap_ms"] for g in gaps]),
+                normal_pair_gap_ms=distribution([g["gap_ms"] for g in gaps if g["mode"] == g["previous_mode"] == "normal"]),
+                gaps_over_ms={str(limit): sum(g["gap_ms"] > limit for g in gaps) for limit in (15, 20, 30)},
+                post_exposure_offset_for_gaps_over_20=dict(Counter(
+                    str((g["frame"]-min(exposures)) % 10) for g in gaps if exposures and g["gap_ms"] > 20)),
+                worst_gap=worst, host_counters_at_worst=host_counters(run, physical[worst["frame"]][1]),
+                publication_read_stamp_overlaps=publication_overlaps, terminal_power_last=power_end, first_nx_protection=fault,
+                nearby_physics=fault_window, first_drive_fault=audit.get("first_drive_fault"),
+                stage_ms={k: summary(v) for k, v in stages.items()}, drive_age_ms={k: summary(v) for k, v in ages.items()},
+                drive_missing_stamp=missing, longest_normal_ms=longest / 1e6, band_ms=verdict["band_ms"],
+                route=load(run / "route-audit.json"), native_exit=result["native_exit"], normal_stop=verdict["stop"], joint=verdict["joint"], exit=load(run / "exits.json"),
+                end_ack="matching final settlement and EndAck" not in verdict["errors"],
+                journal=integrity["journal"], expired=integrity["expired"], wal=verdict["wal"],
+                outcomes=verdict["outcomes"], errors=verdict["errors"],
+                final_nx_bus_v=final_nx_bus, first_host_protection=first_host,
+                first_host_predicate=next(rows(trial / "native-first-boundary.csv"), None)
+                    if (trial / "native-first-boundary.csv").exists() else None,
+                distinct_image_hashes={k: len(v) for k, v in image_hashes.items()},
+                camera=camera_timing(run, late_pumps, physical), shadow=load(shadow) if shadow.exists() else None)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("runs", type=Path, nargs="+")
+    print(json.dumps([measure(run) for run in parser.parse_args().runs], indent=2))

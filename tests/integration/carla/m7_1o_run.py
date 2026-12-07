@@ -255,8 +255,17 @@ def main(arguments=None, collection_server=None):
         argv.append("-abslog="+str(a.runtime/"unreal.log"))
     if a.vehicle_substeps and not a.zero:
         argv.append(f"-StrataM7V1Substeps{a.vehicle_substeps}")
+    if a.m12_absolute_grid and os.environ.get("STRATADRIVE_M12_SUPPLY_TIMING") == "1":
+        argv.append("-StrataM12SupplyTiming")
     if a.cameras:
         argv.append("-StrataM7SensorFrame5")
+        readback=os.environ.get("STRATADRIVE_M12_CAMERA_READBACK")
+        if readback and a.m12_absolute_grid and os.environ.get("STRATADRIVE_M12_SHADOW_CONFIG"):
+            if readback not in ("blocking","deferred"):
+                raise ValueError("unknown wall camera readback")
+            argv.append("-StrataM12CameraReadback")
+            if readback=="deferred":
+                argv.append("-StrataM12DeferredReadback")
         if a.wall_native and os.environ.get("STRATADRIVE_M12_SHADOW_CONFIG") and os.environ.get("STRATADRIVE_M12_SMALL_VIEWPORT") == "1":
             # Only the offscreen spectator window changes. Sensor render targets keep their calibration.
             argv.extend(["-windowed", "-ResX=320", "-ResY=180"])

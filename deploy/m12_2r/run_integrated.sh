@@ -149,10 +149,6 @@ if priority != requested or policy != (os.SCHED_FIFO if requested else os.SCHED_
 with open(path, "x") as stream:
     json.dump(dict(pid=pid, policy=policy, priority=priority), stream)
 PY
-if ((stream)); then
-    python3 "$repo/deploy/m12_2r/runtime_sample.py" "$out" "$((ticks/100+120))" &
-    host_metrics=$!
-fi
 if ((delay_us)); then
     python3 "$repo/deploy/m12_2r/proof_delay.py" "$STRATADRIVE_REMOTE_PLANT_SOCKET" "$wire_socket" "$delay_us" "$out/proof-delay.csv" >"$out/relay.log" 2>&1 &
     relay=$!
@@ -171,6 +167,12 @@ python3 "$repo/tests/integration/carla/m7_1o_run.py" --engine "$CARLA_ENGINE" --
     "${route_args[@]}" --native-actual "$M12_REMOTE_PLANT" "${render_options[@]}" --ticks "$ticks" >"$out/carla.log" 2>&1 &
 carla=$!
 while [[ ! -f $out/trial/plant-request ]]; do kill -0 "$carla" || { wait "$carla"; exit 1; };sleep .1;done
+# A cold editor can spend the entire sampling budget loading a map. Start the
+# Host scheduler and disk counters at the same pre-arm barrier on both routes.
+if ((stream)); then
+    python3 "$repo/deploy/m12_2r/runtime_sample.py" "$out" "$((ticks/100+120))" &
+    host_metrics=$!
+fi
 # Place the bounded high-rate wire capture beside the WAL before native startup.
 # The probe waits at plant-request until all 8 roles have been launched.
 if ((stream)) && [[ -n $wire_dir ]]; then
@@ -195,6 +197,14 @@ rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclu
 shadow_ok=1
 if [[ -n ${STRATADRIVE_M12_SHADOW_CONFIG:-} ]]; then
     python3 "$repo/deploy/m12_2r/audit_camera_shadow.py" delivery "$out/trial" >"$out/shadow-delivery.json" || shadow_ok=0
+    if [[ -n ${STRATADRIVE_M12_CAMERA_READBACK:-} ]]; then
+        for sensor in rgb depth; do
+            if ! grep -q "^M12_CAPTURE $sensor " "$out/runtime/server.log"; then
+                echo "Selected camera readback was not observed for $sensor" >&2
+                shadow_ok=0
+            fi
+        done
+    fi
 fi
 if (( live_planner )); then
     python3 "$repo/deploy/m12_2r/audit_live_plan.py" "$out" --plateau-ms "$plateau" >"$out/live-plan-audit.json" || shadow_ok=0
