@@ -20,6 +20,7 @@ def audit(run, plateau_ms=None):
     uri = (run / "trial/native-ev.sqlite").resolve().as_uri() + "?mode=ro"
     with sqlite3.connect(uri, uri=True) as db:
         frames = {f: (sim, wall) for f, sim, wall in db.execute("SELECT frame,end,acquired FROM receipt")}
+    source_wall = {sim: wall for sim, wall in frames.values()}
     normal = set()
     with (run / "trial/trace.jsonl").open() as stream:
         for line in stream:
@@ -28,7 +29,7 @@ def audit(run, plateau_ms=None):
                 normal.add(int(receipt["frame"]))
     decisions, timely, errors = Counter(), Counter(), Counter()
     intervals, stage, scene_age = [], [], []
-    classical = learned = normal_selected = 0
+    classical = learned = normal_selected = late_learned_fallback = 0
     last_slot = None
     first_protection = None
     for item in records:
@@ -66,7 +67,23 @@ def audit(run, plateau_ms=None):
             decisions[selection[0]] += 1
             if selection[0] == 3 and first_protection is None:
                 first_protection = dict(slot=slot, reason=selection[1], pose=pose, scene=scene, force=force)
+                originals = item.get("raw_pose_sources")
+                if pose and originals and all(stamp in source_wall for stamp in originals):
+                    decision = item["native_decision"]
+                    first_protection["pose_ages_at_decision_ms"] = {
+                        name: (decision - clock.source(source_wall[stamp])) / 1e6
+                        for name, stamp in zip(("imu", "gnss", "wheel"), originals, strict=True)
+                    }
+                first_protection["scene_remaining_at_decision_ms"] = (
+                    (item["scene_expiry"] - item["native_decision"]) / 1e6 if scene else None
+                )
         output = item["timely_selection"]
+        if selection and selection[0] in (1, 2) and item.get("classical_ready") is not None:
+            selected_ready = item["classical_ready"] if selection[0] == 1 else item["learned_ready"]
+            if selection[0] == 1 and selected_ready <= slot + 10_000_000 < item["learned_ready"]:
+                late_learned_fallback += 1
+            if selected_ready != item["ready"] or selected_ready > slot + 10_000_000:
+                errors["selected candidate readiness"] += 1
         if output:
             timely[output[0]] += 1
             valid = (output == selection and scene and force and pose and item["ready"] <= slot+10_000_000
@@ -87,6 +104,7 @@ def audit(run, plateau_ms=None):
                 source_errors=errors, classical_candidates=classical, learned_accepted=learned,
                 supervisor_authority=decisions, timely_authority=timely,
                 timely_normal_choices_with_normal_exposures=normal_selected,
+                classical_selections_with_late_learned=late_learned_fallback,
                 first_protection=first_protection, release_to_output_ms=distribution(stage),
                 source_to_output_ms=distribution(scene_age),
                 demonstrated=demonstrated)

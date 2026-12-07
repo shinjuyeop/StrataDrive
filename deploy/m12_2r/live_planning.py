@@ -2,6 +2,7 @@
 from collections import OrderedDict
 from contextlib import ExitStack
 import json
+import math
 import os
 from pathlib import Path
 import select
@@ -22,6 +23,9 @@ def force_input(packet, epoch, now):
     _, owner, _, observed, sequence, source, expiry, profile, *bounds = packet
     if (
         owner != epoch
+        or profile != 1  # AvailableForceEstimator emits ReceiverPowerLimits.
+        or not all(math.isfinite(value) for value in bounds)
+        or bounds[0] < 0 or bounds[1] < 0 or bounds[2] > bounds[3]
         or not sequence
         or not 0 < source <= now < expiry
         or observed < now
@@ -284,6 +288,8 @@ class LivePlanning:
                 provider=packet[3],
                 received=received,
                 ready=ready,
+                classical_ready=learned.get("classical_prepared_ns"),
+                learned_ready=learned.get("learned_prepared_ns"),
                 native_decision=learned["decision_ns"],
                 observed=emitted,
                 run=self.metric.owner[0] if self.metric.owner else None,

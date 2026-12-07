@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <future>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
@@ -141,29 +142,46 @@ int main(int argc,char** argv) {
                 auto* pose=audit.pose?&*audit.pose:nullptr;
                 auto* scene=audit.scene?&*audit.scene:nullptr;
                 auto* force=audit.force?&*audit.force:nullptr;
+                const auto classical_ready=live?wall():audit.release_ns+kPlanSlotNs;
                 shadow->release(audit.release_ns,pose,scene,audit.capture_pose?&*audit.capture_pose:nullptr,
                     force,imu?&*imu:nullptr);
                 if(pose && fault=="epoch")++pose->stamp.epoch;
                 if(pose && fault=="clock")++pose->stamp.clock;
                 if(scene && fault=="stale")scene->expires_ns=audit.release_ns+kPlanSlotNs;
-                shadow->admit(audit.release_ns+kPlanSlotNs+(fault=="late"),pose,scene,force,profile_following);
-                const PlanSupervisor* selection=nullptr;
                 const auto scheduled=audit.release_ns+kPlanSlotNs;
-                const auto prepared=live?wall():scheduled;
-                if(live)std::this_thread::sleep_until(Clock::time_point(std::chrono::nanoseconds(scheduled)));
+                const auto deadline=Clock::time_point(std::chrono::nanoseconds(scheduled));
+                const auto finish_learned=[&] {
+                    shadow->admit(scheduled+(fault=="late"),pose,scene,force,profile_following);
+                    return live?wall():scheduled;
+                };
+                // The single learned-admission worker owns the shadow until its future is joined.
+                // A pending learned result cannot hold a ready Classical candidate past its slot.
+                std::future<std::uint64_t> pending;
+                std::uint64_t learned_ready=0;
+                if(live && flags==15) {
+                    pending=std::async(std::launch::async,finish_learned);
+                    if(pending.wait_until(deadline)==std::future_status::ready)learned_ready=pending.get();
+                } else learned_ready=finish_learned();
+                if(live)std::this_thread::sleep_until(deadline);
                 const auto decision=live?wall():scheduled;
+                const PlanSupervisor* selection=nullptr;
+                auto prepared=classical_ready;
                 if(profile_following && fault=="nominal") {
                     if(flags==15) {
                         activated=true;
-                        if(prepared>scheduled)replay_supervisor.protect(PlanReason::Deadline);
-                        replay_supervisor.admit(audit.release_ns,scheduled,std::move(classic),shadow->approved());
+                        if(classical_ready>scheduled)classic.reset();
+                        const bool learned_on_time=learned_ready && learned_ready<=scheduled;
+                        replay_supervisor.admit(audit.release_ns,scheduled,std::move(classic),
+                            learned_on_time?shadow->approved():std::nullopt);
                         replay_supervisor.select({decision,*pose,*scene,*audit.capture_pose,*force},world);
                         selection=&replay_supervisor;
+                        if(selection->authority()==PlanAuthority::Learned)prepared=learned_ready;
                     } else if(live && activated) {
                         replay_supervisor.protect(PlanReason::Input);
                         selection=&replay_supervisor;
                     }
                 }
+                if(pending.valid())learned_ready=pending.get();
                 const auto& result=shadow->audit();
                 if(!result)throw std::runtime_error("missing learned replay result");
                 if(live) {
@@ -173,6 +191,8 @@ int main(int argc,char** argv) {
                     auto record=trace.str();
                     record.pop_back();
                     std::cout<<record<<",\"prepared_ns\":"<<prepared
+                             <<",\"classical_prepared_ns\":"<<classical_ready
+                             <<",\"learned_prepared_ns\":"<<learned_ready
                              <<",\"decision_ns\":"<<decision<<'}';
                 } else learned_trace(std::cout,*result,selection);
             } else

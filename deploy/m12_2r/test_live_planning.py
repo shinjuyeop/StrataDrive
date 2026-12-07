@@ -5,7 +5,7 @@ from live_planning import admitted_snapshot, force_input, project, WALL_CLOCK
 
 class WallPlanInputs(unittest.TestCase):
     def setUp(self):
-        self.packet = (2, 1, 1000, 1001, 900, 900, 1500, 0, 100.0, 200.0, 0.0, 10.0)
+        self.packet = (2, 1, 1000, 1001, 900, 900, 1500, 1, 100.0, 200.0, 0.0, 10.0)
         self.owner = ("session-run", 1, 91, 92, 93, 94, 95, 0.0, 0.4)
         pose = dict(stamp=[1, 95, 12, 200], sources=[200, 200, 200])
         scene = dict(
@@ -32,6 +32,10 @@ class WallPlanInputs(unittest.TestCase):
     def test_force_missing_stale_future_expired_and_wrong_epoch(self):
         for index, value in (
             (4, 0),
+            (7, 0),
+            (8, float("nan")),
+            (9, -1),
+            (10, 11),
             (1, 2),
             (5, 1001),
             (6, 1000),
