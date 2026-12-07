@@ -91,6 +91,8 @@ class WireLog {
     std::ofstream file_;
     using Row=std::pair<Time,Bytes>;
     std::vector<Row> rows_;
+    std::string stats_path_;
+    Time records_=0, bytes_=0, first_=0, last_=0, max_pickup_=0, max_write_=0;
     std::unique_ptr<runtime::AsyncEvidence<Row,512>> stream_;
     void write(const Row& row) {
         const auto& [t,b]=row;
@@ -103,7 +105,24 @@ class WireLog {
   public:
     explicit WireLog(const std::string &path) : file_(path, std::ios::binary) {
         demand(bool(file_), "open Plant evidence");
-        if(runtime::carla_streaming_enabled())stream_=std::make_unique<runtime::AsyncEvidence<Row,512>>([this](const Row& row){write(row);});
+        if(runtime::carla_streaming_enabled()) {
+            const auto mode=std::getenv("STRATADRIVE_M12_RECORDING");
+            if(mode && std::strcmp(mode,"debug")==0) {
+                stats_path_=path+".writer.json";
+                stream_=std::make_unique<runtime::AsyncEvidence<Row,512>>([this](const Row& row){
+                    const auto begin=now();
+                    write(row);
+                    max_write_=std::max(max_write_,now()-begin);
+                    max_pickup_=std::max(max_pickup_,begin-row.first);
+                    if(!records_)first_=row.first;
+                    last_=row.first;
+                    ++records_;
+                    bytes_+=16+row.second.size();
+                });
+            } else {
+                stream_=std::make_unique<runtime::AsyncEvidence<Row,512>>([this](const Row& row){write(row);});
+            }
+        }
         else rows_.reserve(50000);
     }
     void add(const Bytes &bytes) {
@@ -112,10 +131,21 @@ class WireLog {
         rows_.emplace_back(now(), bytes);
     }
     void finish() {
-        if(stream_)demand(stream_->finish(),"Plant wire drain");
+        const bool drained=!stream_ || stream_->finish();
         for(const auto& row:rows_)write(row);
         rows_.clear();
         file_.flush();
+        if(!stats_path_.empty()) {
+            std::ofstream stats(stats_path_);
+            stats<<"{\"records_formatted\":"<<records_<<",\"bytes_formatted\":"<<bytes_
+                 <<",\"first_enqueue_ns\":"<<first_<<",\"last_enqueue_ns\":"<<last_
+                 <<",\"queue_capacity\":512,\"highwater\":"<<stream_->peak()
+                 <<",\"max_pickup_ns\":"<<max_pickup_<<",\"max_write_ns\":"<<max_write_
+                 <<",\"drained\":"<<(drained && file_?"true":"false")<<"}\n";
+            stats.close();
+            stats_path_.clear();  // Explicit finish and destructor can both run.
+        }
+        demand(drained,"Plant wire drain");
         demand(bool(file_), "write Plant evidence");
     }
     ~WireLog() {

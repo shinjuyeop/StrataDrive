@@ -17,6 +17,9 @@ args=(STRATADRIVE_THREE_ECU=1 STRATADRIVE_SOMEIP_VCAN=1
       "STRATADRIVE_SOMEIP_OBSERVATION_LIB=$lib")
 if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then
     if [[ ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 ]]; then args+=(STRATADRIVE_BOUNDED_CLOCK=1); fi
+    recording=${STRATADRIVE_M12_RECORDING:-audit}
+    case "$recording" in audit|runtime|debug) ;; *) exit 2 ;; esac
+    args+=("STRATADRIVE_M12_RECORDING=$recording")
     component=${STRATADRIVE_CARLA_COMPONENT_FAULT:-}
     case "$component:$4" in
         :normal) ;;
