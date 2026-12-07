@@ -83,6 +83,18 @@ if ((ticks>950 || stream)); then
     else
         mkdir -m700 "$STRATADRIVE_M12_EVIDENCE_DIR"
     fi
+    python3 - "$out" "${wire_dir:-${wal_dir:-$out}}" "${wal_dir:-$out}" "$STRATADRIVE_M12_EVIDENCE_DIR" <<'PYSTORAGE'
+import json, os, sys
+from pathlib import Path
+out, wire, wal, spool = map(Path, sys.argv[1:])
+devices = {}
+for name, path in (('wire', wire), ('wal', wal), ('engine_spool', spool)):
+    dev = path.stat().st_dev
+    devices[name] = f'{os.major(dev)}:{os.minor(dev)}'
+profile = dict(devices=devices, wire_timing_requested=os.getenv('STRATADRIVE_M12_WIRE_TIMING') == '1')
+with (out/'storage-profile.json').open('x') as stream:
+    json.dump(profile, stream, indent=2)
+PYSTORAGE
 fi
 remote=$nx/results/$label
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes)

@@ -32,6 +32,9 @@ def audit(runs, ticks, plateau):
         if recording.exists():
             # Keep legacy output byte-compatible while making mixed-profile series ineligible.
             execution["recording_profile"] = read(recording)["profile"]
+        storage = run / "storage-profile.json"
+        if storage.is_file():
+            execution["host_storage"] = read(storage)
         execution["nx_adapter"] = (run / "nx/adapter.sha256").read_text().split()[0]
         errors = list(checks["errors"])
         if recording.exists() and (trial.get("route") or env.get("STRATADRIVE_M12_ROUTE")):
