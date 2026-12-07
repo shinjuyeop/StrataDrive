@@ -4,17 +4,57 @@
 #include "wall_journal.hpp"
 #include "publication_capture.hpp"
 #include <atomic>
+#include <cstdio>
 #include <fcntl.h>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
+#include <memory>
 #include <poll.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <thread>
 
 using namespace stratadrive;
 using namespace m12;
 namespace {
+// Reserve ext4 blocks on the already opened output without adding artificial wire records.
+class HostWireReservation {
+    std::unique_ptr<FILE, decltype(&std::fclose)> file_{nullptr, &std::fclose};
+public:
+    void prepare(const std::string& prefix, Time frames) {
+        constexpr off_t bytes_per_frame = 80 * 1024;
+        demand(frames <= static_cast<Time>(std::numeric_limits<off_t>::max()/bytes_per_frame), "wire reservation size");
+        decltype(file_) opened(std::fopen((prefix+"-wire.bin").c_str(), "r+b"), &std::fclose);
+        demand(bool(opened), "open new wire file for reservation");
+        const int fd=fileno(opened.get());
+        struct stat status{};
+        demand(fstat(fd,&status)==0 && S_ISREG(status.st_mode) && status.st_size==0, "expected empty wire file");
+        const off_t bytes=static_cast<off_t>(frames)*bytes_per_frame;
+        const auto begin=now();
+        demand(fallocate(fd,FALLOC_FL_KEEP_SIZE,0,bytes)==0, "reserve Host wire blocks");
+        file_=std::move(opened);
+        const auto end=now();
+        demand(fstat(fd,&status)==0 && status.st_size==0 && status.st_blocks*512>=bytes, "verify wire allocation");
+        std::ofstream report(prefix+"-wire-reservation.json");
+        report<<"{\"requested_bytes\":"<<bytes<<",\"allocated_bytes\":"<<status.st_blocks*512
+              <<",\"logical_bytes\":"<<status.st_size<<",\"begin_ns\":"<<begin<<",\"end_ns\":"<<end<<"}\n";
+        report.close();
+        demand(bool(report),"write wire allocation evidence");
+    }
+    bool release() {
+        if(!file_)return true;
+        struct stat status{};
+        const int fd=fileno(file_.get());
+        // Both producer and writer have finished. Keep every byte at the logical EOF.
+        bool ok=fstat(fd,&status)==0 && ftruncate(fd,status.st_size)==0;
+        file_.reset();
+        return ok;
+    }
+    ~HostWireReservation() { release(); }
+};
+
 struct SourceHistory {
     struct Sample {
         Time stamp = 0;
@@ -284,7 +324,13 @@ int main(int argc, char **argv) try {
     const std::string prefix = argv[2];
     std::copy(run.begin(), run.end(), h.run.begin());
     pollfd incoming{fd, POLLIN, 0};
+    const auto duration_ms=std::getenv("STRATADRIVE_NATIVE_DURATION_MS");
+    const Time expected_frames=duration_ms?std::stoull(duration_ms)/10:800;
+    demand(expected_frames>0,"empty remote physical horizon");
+    HostWireReservation reservation; // destroyed after Link has joined and flushed its wire writer
     Link link(fd, h, prefix);
+    const auto reserve=std::getenv("STRATADRIVE_M12_WIRE_RESERVE");
+    if(reserve && std::strcmp(reserve,"1")==0)reservation.prepare(prefix,expected_frames);
     const int plant_socket = fd;
     const char *injection_env = std::getenv("STRATADRIVE_WALL_FAULT");
     const std::string injection = injection_env ? injection_env : "";
@@ -335,9 +381,6 @@ int main(int argc, char **argv) try {
     std::optional<m7_external::Wheel> wheel;
     std::atomic<bool> done{false}, trip{false};
     std::atomic<uint64_t> frames{0};
-    const auto duration_ms=std::getenv("STRATADRIVE_NATIVE_DURATION_MS");
-    const Time expected_frames=duration_ms?std::stoull(duration_ms)/10:800;
-    demand(expected_frames>0,"empty remote physical horizon");
     std::this_thread::sleep_until(std::chrono::steady_clock::time_point(std::chrono::nanoseconds(initial)));
     std::cout << "{\"initial\":" << initial << ",\"bridge_bytes\":" << size
               << ",\"model_step_ns\":10000000,\"hv_dependency_ns\":30000000,\"service_period_ns\":500000}"
@@ -577,6 +620,7 @@ int main(int argc, char **argv) try {
     journal.finish();
     __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
     link.evidence.finish();
+    demand(reservation.release(),"release unused wire blocks");
     if (detected_at) {
         std::ofstream detection(prefix+"-detection.csv");
         detection<<"detected_host_ns\n"<<detected_at<<'\n';

@@ -21,3 +21,7 @@ ssh orin "sudo -n taskset -c 0 python3 - '$NX_RUN'" < deploy/m12_2r/capture_owne
 python3 deploy/m12_2r/sample_wire_thread.py "$RUN" > "$RUN.writer-cpu.csv"
 python3 deploy/m12_2r/audit_owner_schedule.py "$RUN" "$RUN.schedule.json"
 ```
+
+도중 관측을 바탕으로 같은 `/dev/sda1`에서 두 번째 후보를 고정했다. 기존 wire writer의 쓰기 한 건에서 51.350ms의 지연과 Linux folio 대기, 별도 디스크에서는 56.668ms의 지연과 ext4 블록 매핑 대기를 관찰했다. 저장 위치 변경만으로 개선을 확인하지 못했다.
+
+두 번째 후보는 Host가 첫 wire 레코드를 교환하기 전에 원래 ext4 파일의 블록을 미리 할당한다. `STRATADRIVE_M12_WIRE_RESERVE=1`에서만 동작한다. 실제 49초 원본 약 316.5MB를 근거로 예정 프레임당 80KiB, 4,900프레임에 401,408,000B를 예약한다. 파일 길이는 0에서 시작하고 추가 수신도 허용한다. 이미 기록된 원본 길이와 순서를 보존하고 종료 후 미사용 할당분을 회수한다. 공간 확보에 실패하면 주행 초기화를 중단한다. SQLite, 물리, 큐 용량, 송수신 형식은 기존 계약을 따른다. 계측 회차에서 정상 주행과 writer 대기 개선을 확인한 경우에만 같은 저장 위치에서 부가 계측을 끈 곡선 3회를 독립 평가한다.
