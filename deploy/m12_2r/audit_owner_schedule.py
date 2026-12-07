@@ -64,6 +64,24 @@ def irq_activity(capture):
     return sorted(totals.values(),key=lambda r: (r['cpu'], -r['max_us']))
 
 
+def scheduled_during(capture, cpu, begin, end):
+    """Attribute only intervals bounded by two matching context switches."""
+    scheduled = {}
+    prior = None
+    for stamp, event_cpu, _, event, payload in records(capture):
+        if event_cpu != cpu or event != 'sched_switch':
+            continue
+        before = int(re.search(r'\bprev_pid=(\d+)', payload)[1])
+        if prior and prior[1] == before:
+            overlap = min(stamp, end) - max(prior[0], begin)
+            if overlap > 0:
+                scheduled[before] = scheduled.get(before, 0) + overlap
+        if stamp >= end:
+            break
+        prior = stamp, int(re.search(r'\bnext_pid=(\d+)', payload)[1])
+    return dict(scheduled_ns_by_tid=scheduled, unattributed_ns=end-begin-sum(scheduled.values()))
+
+
 def audit(run, capture):
     if capture['run'] != run.name or capture['clock'] != 'mono':
         raise ValueError('schedule capture run or clock mismatch')
@@ -74,10 +92,13 @@ def audit(run, capture):
     for cpu, stats in capture['stats'].items():
         counters = dict(line.split(':', 1) for line in stats.splitlines() if ':' in line)
         loss[cpu] = {key: int(counters[key]) for key in ('dropped events', 'commit overrun')}
-    reported_cpus = {'cpu2', 'cpu6'} | {f'cpu{cpu}' for cpu in capture['retained_ranges']}
+    targets = capture.get('target_cpus', (2, 6))
+    reported_cpus = {f'cpu{cpu}' for cpu in targets} | {f'cpu{cpu}' for cpu in capture['retained_ranges']}
     complete = (capture['covering_target_cpus'] and reported_cpus <= loss.keys()
                 and not any(any(v.values()) for v in loss.values()))
-    for role, prefix in [('front','front-1.native'), ('power','rear-1-power')]:
+    prefixes = {'front': 'front-1.native', 'power': 'rear-1-power', 'plant': 'plant-1.native'}
+    for role in capture['tids']:
+        prefix = prefixes[role]
         watch = json.loads((run/'nx'/f'{prefix}.watch.json').read_bytes())
         tid = capture['tids'][role]
         if tid != watch['owner']['tid']:
@@ -92,6 +113,18 @@ def audit(run, capture):
                             # AArch64 115 is clock_nanosleep, used for the absolute release grid.
                             longest_known_non_sleep=longest([s for s in spans if s['syscall'] not in (None,115)],'duration_us'),
                             overlapping_wake_gaps=[g for g in gaps if g['prior_start']<=end and g['actual']>=begin])
+        if complete and watch['fault_deadline']:
+            with (run/'nx'/f'{prefix}.watch.csv').open() as stream:
+                slot = next((row for row in csv.DictReader(stream)
+                             if row['owner'] != '9' and int(row['deadline']) == watch['fault_deadline']), None)
+            if slot is None:
+                result[role]['fault_slot_error'] = 'no exported owner row for this deadline'
+                continue
+            release, deadline = int(slot['release']), int(slot['deadline'])
+            if begin <= release < deadline <= end:
+                result[role]['fault_slot'] = dict(
+                    slot={k: int(v) for k, v in slot.items()},
+                    **scheduled_during(capture, watch['owner']['observed_cpu'], release, deadline))
     return dict(run=run.name, trigger=capture['trigger'], window_ns=capture['window_ns'],
                 covering_target_cpus=capture['covering_target_cpus'], owners=result,
                 lost_events=loss,

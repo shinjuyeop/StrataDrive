@@ -61,4 +61,30 @@ TEST(StreamEvidence, WatchdogRejectsMissingSlotAfterRingWrapAndExportsOriginalTi
     EXPECT_EQ(std::count(csv.begin(),csv.end(),'\n'),count);
     EXPECT_NE(csv.find("3,511,2022000000,2026000000,0,0,0,2026000500,0"),std::string::npos);
 }
+
+// Replay the service-loop return around Front slot 23346 in the M12-4 curve.
+// The owner's polling grid and the independent monitor share the original release.
+TEST(StreamEvidence, FrontServiceReturnAtStartWindowBoundary) {
+    using namespace stratadrive::simulation;
+    TemporaryFolder folder;
+    constexpr std::uint64_t release = 275339821270056ULL;
+    constexpr std::uint64_t boundary = release + native_period;
+    constexpr std::uint64_t deadline = release + native_deadline;
+    for (auto returned : {boundary - 1, boundary, boundary + 1, boundary + 12244}) {
+        SCOPED_TRACE(returned);
+        RollingJobs jobs(std::string(folder.path) + "/" + std::to_string(returned),
+                         release, deadline + native_period, 0);
+        const auto poll = M4ReleaseGrid{release, 200000}.after(returned);
+        const auto requested = jobs.next_wake(returned, poll);
+        const auto actual = std::max(returned, requested) + 6940;
+        const auto slot = jobs.begin(actual, requested);
+        ASSERT_TRUE(slot);
+        const bool original_slot = returned < boundary;
+        EXPECT_EQ(requested, original_slot ? release : boundary + 200000);
+        EXPECT_EQ(*slot, original_slot ? 0U : 1U);
+        jobs.finish(slot, actual + 30000, 30000);
+        EXPECT_EQ(jobs.miss(deadline - 1), 0U);
+        EXPECT_EQ(jobs.miss(deadline), original_slot ? 0U : deadline);
+    }
+}
 }
