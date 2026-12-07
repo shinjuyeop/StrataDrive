@@ -2,6 +2,7 @@
 #include "plant_proof_wire.hpp"
 #include "actuator_electrical.hpp"
 #include "wall_journal.hpp"
+#include "publication_capture.hpp"
 #include <atomic>
 #include <fcntl.h>
 #include <fstream>
@@ -341,6 +342,9 @@ int main(int argc, char **argv) try {
     std::cout << "{\"initial\":" << initial << ",\"bridge_bytes\":" << size
               << ",\"model_step_ns\":10000000,\"hv_dependency_ns\":30000000,\"service_period_ns\":500000}"
               << std::endl;
+    const bool streaming=runtime::carla_streaming_enabled();
+    const auto recording=std::getenv("STRATADRIVE_M12_RECORDING");
+    PublicationCapture publications(prefix, recording ? recording : "audit", streaming);
     std::thread input([&] {
         while (!done) {
             pollfd p{STDIN_FILENO, POLLIN, 0};
@@ -366,7 +370,6 @@ int main(int argc, char **argv) try {
     ev_sources.reserve(4096);
     std::vector<WallBrakeSample> brake_samples;
     brake_samples.reserve(20000);
-    const bool streaming=runtime::carla_streaming_enabled();
     const auto horizon=streaming?(std::stoull(std::getenv("STRATADRIVE_NATIVE_DURATION_MS"))+10000)*1000000:19000000000ULL;
     std::unique_ptr<runtime::AsyncEvidence<std::array<Time,6>>> ev_stream;
     std::unique_ptr<runtime::AsyncEvidence<WallBrakeSample>> brake_stream;
@@ -379,19 +382,6 @@ int main(int argc, char **argv) try {
     if(streaming) {
         ev_stream=std::make_unique<runtime::AsyncEvidence<std::array<Time,6>>>(write_ev);
         brake_stream=std::make_unique<runtime::AsyncEvidence<WallBrakeSample>>(write_brake);
-    }
-    // Correlate a delivered output with its first shared-slot publication.
-    // Multiple outputs in the same poll may be superseded before publication.
-    using Publication = std::array<Time, 5>;
-    std::ofstream publication_log;
-    std::unique_ptr<runtime::AsyncEvidence<Publication>> publications;
-    if(streaming) {
-        publication_log.exceptions(std::ios::failbit | std::ios::badbit);
-        publication_log.open(prefix + "-publication.csv");
-        publication_log << "sequence,observed_nx,received_host,publish_begin_host,publish_end_host\n";
-        publications = std::make_unique<runtime::AsyncEvidence<Publication>>([&](const Publication& row) {
-            publication_log << row[0] << ',' << row[1] << ',' << row[2] << ',' << row[3] << ',' << row[4] << '\n';
-        });
     }
     Time last_published_sequence=0;
     Time last_brake_source=0;
@@ -527,12 +517,12 @@ int main(int argc, char **argv) try {
             }
             journal.observe(acquired ? &r : nullptr, acquired ? &applied : nullptr, proof);
             __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
-            const bool record_publication=publications && last_published_sequence!=link.motion_sequence;
-            const Time publish_begin=record_publication?now():0;
+            const bool record_publication=streaming && last_published_sequence!=link.motion_sequence;
+            const bool capture_timing=record_publication && publications.timing();
+            const Time publish_begin=capture_timing?now():0;
             publisher.publish(b.proof, proof);
             if(record_publication) {
-                demand(publications->append({link.motion_sequence,proof.observed,link.outputs_at,publish_begin,now()}),
-                       "proof publication writer full");
+                publications.observe({link.motion_sequence,proof.observed,link.outputs_at,publish_begin,capture_timing?now():0});
                 last_published_sequence=link.motion_sequence;
             }
             if(connected && frames.load()==expected_frames && !pending_final_actual() &&
@@ -583,6 +573,7 @@ int main(int argc, char **argv) try {
     __atomic_store_n(&b.stop, 1ULL, __ATOMIC_RELEASE);
     done = true;
     input.join();
+    publications.finish(prefix);
     journal.finish();
     __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
     link.evidence.finish();
@@ -597,10 +588,6 @@ int main(int argc, char **argv) try {
         fault<<"fault,frame,injected_ns,detected_ns\n"<<injection<<','<<injected_frame<<','<<injected_at<<','<<detected_at<<'\n';
         fault.close();
         demand(bool(fault),"loss injection evidence");
-    }
-    if(publications) {
-        demand(publications->finish(),"proof publication stream drain");
-        publication_log.close();
     }
     if(brake_stream)demand(brake_stream->finish(),"local brake stream drain");
     if(ev_stream)demand(ev_stream->finish(),"EV source stream drain");

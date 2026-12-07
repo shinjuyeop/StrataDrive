@@ -3,6 +3,8 @@
 set -euo pipefail
 if (( $# != 4 )); then echo 'Usage: run_integrated.sh SSH_ALIAS NX_PROJECT NEW_HOST_OUTPUT NX_RUN_NAME' >&2; exit 2; fi
 peer=$1 nx=$2 label=$4
+export STRATADRIVE_M12_RECORDING=${STRATADRIVE_M12_RECORDING:-audit}
+case "$STRATADRIVE_M12_RECORDING" in audit|runtime|debug) ;; *) exit 2 ;; esac
 ticks=${STRATADRIVE_WALL_TICKS:-800}
 plateau=${STRATADRIVE_PLATEAU_MS:-500}
 [[ $ticks =~ ^[1-9][0-9]{0,5}$ && $plateau =~ ^[1-9][0-9]{0,6}$ && $plateau -lt $((ticks*10)) ]]
@@ -147,6 +149,15 @@ wait "$carla" || host_status=$?
 wait "$ecus" || nx_status=$?
 printf '{"carla":%d,"nx":%d}\n' "$host_status" "$nx_status" >"$out/exits.json"
 rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclude=plant.sock "$peer:$remote/" "$out/nx/"
+if [[ $STRATADRIVE_M12_RECORDING != audit ]]; then
+    python3 - "$out/trial/native-recording.json" "$STRATADRIVE_M12_RECORDING" <<'PYPROFILE'
+import json, sys
+with open(sys.argv[1]) as stream:
+    status = json.load(stream)
+if status["profile"] != sys.argv[2]:
+    raise ValueError("Plant recording profile mismatch")
+PYPROFILE
+fi
 python3 "$repo/deploy/m12_2r/audit_wall.py" "$out/trial" >"$out/journal-audit.json"
 python3 "$repo/deploy/m12_2r/audit_integrated.py" "$out" >"$out/integrated-audit.json"
 if [[ -n $relay ]]; then wait "$relay"; relay=; fi
