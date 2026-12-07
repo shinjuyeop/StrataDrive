@@ -1,11 +1,13 @@
 """Prospective low-speed development limits. Preserve the original NormalStop verdict."""
 import argparse
+import csv
 import json
 import math
 from pathlib import Path
 
 from audit_stability import load
 from clock_profile import Profile
+from runtime_verdict import stop_transport
 
 # A design budget for the declared dry, level CARLA fixture, checked on each run.
 FORMATION_S = .25
@@ -65,11 +67,44 @@ def measure(run, target):
                 physical_s=(stopped-start)/1e9, path_m=distance)
 
 
+def phased_trial(run, target, route_file):
+    """Only for new trials whose registered NX observer exports all four transitions."""
+    physical = measure(run, target)
+    joint = load(run/'stability.json')
+    route = load(route_file)
+    stages_path = run/'nx/central-1.stop-phases.csv'
+    with stages_path.open() as stream:
+        stages = list(csv.DictReader(stream))
+    central = load(run/'nx/central-1.json')
+    start = central['normal_stop_started']
+    checks = dict(physical=physical['passed'],
+                  legacy_except_total=not (set(joint['errors'])-{'NormalStop completion exceeded 2500ms'}),
+                  route=all(route['checks'].get(k) is True for k in
+                            ('route_identity','wire_pose','all_frames','nx_controller_sources','path','curve_exposure','speed')),
+                  phases=[(int(r['before']),int(r['after'])) for r in stages] == [(1,2),(2,3),(3,4),(4,5)])
+    lease = stop_transport(run, start)
+    if checks['phases']:
+        braking, pending, power, complete = (int(r['nx_ns']) for r in stages)
+        checks.update(phase_order=start<=braking<pending<=power<complete<=central['normal_stop_complete'],
+                      dwell_config=all(int(r['dwell_ns'])==60_000_000 for r in stages),
+                      braking=pending-braking<5_000_000_000,
+                      power_down=complete-power<2_000_000_000,
+                      matching_ack=set(lease)=={'0','1'} and all(r['ack_ms'] is not None and
+                                      (pending-start)/1e6<=r['ack_ms']<=(power-start)/1e6 for r in lease.values()),
+                      hv_off=stages[-1]['bms_off']==stages[-1]['contactors_open']=='1' and
+                             0<=float(stages[-1]['bus_v'])<=30 and 0<int(stages[-1]['bms_source_ns'])<=complete)
+    return dict(profile='rb-stop-v1', run=run.name, passed=all(checks.values()), checks=checks,
+                legacy_joint=joint['passed'], legacy_errors=joint['errors'], physical=physical, phases=stages,
+                original_stop_lease=lease)
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
     parser.add_argument('--target-mps', type=float, choices=(.5,1.,2.), required=True)
+    parser.add_argument('--phased-route', type=Path, help='registered higher-speed route audit')
     args=parser.parse_args()
-    report=measure(args.run,args.target_mps)
+    report = (phased_trial(args.run,args.target_mps,args.phased_route) if args.phased_route
+              else measure(args.run,args.target_mps))
     print(json.dumps(report,indent=2))
     raise SystemExit(0 if report['passed'] else 1)

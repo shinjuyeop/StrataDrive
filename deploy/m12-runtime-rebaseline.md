@@ -65,3 +65,5 @@ M12-4 영상 후보는 동일 품질의 입력에서 전달·복원과 추론을
 | 2.0 | 4.35 | 4.735 |
 
 요청 직전 확실히 취득된 위치부터 첫 물리 정차까지 XY 길이를 합하고 마지막 물리 취득의 NX 상한 시각을 쓴다. 첫 속도 대역, 그 후 관측된 최대 속도, 정상 권한과 물리 정차를 확인한다. 원래 60ms 안정 확인, 5초 제동 timeout, 원래 lease/ACK, ACK 뒤 2초 PowerDown과 HV-off, EndAck·process exit를 개별 요구로 보존한다. `stop_envelope.py` 결과는 물리 하위 판정이다. v3 straight101 재생은 2.165초·1.136m, 원래 Complete 2.897초로 v3 joint FAIL이다. RB1 저속 인수에는 최초 시험 전에 고정한 원래 2.5초 및 독립 분야별 검사를 적용한다. [M6 actuator 예산](../docs/test-plan/evidence/m6_physical_response/README.md) · [M8 저속 실제 응답](../docs/test-plan/evidence/m8_stop/README.md) · [M8 30km/h](../docs/test-plan/evidence/m8_stop30/README.md)
+
+고속 확장 이전의 1.0/2.0m/s 개발 fixture는 별도 Git revision `b9005c67`으로 고정했다. 이 NX 실행물은 해당 속도에서 제동 5초, 종료 2초와 인계·관찰 여유 0.5초를 더한 7.5초까지 관찰한다. 합격은 물리 한계와 원래 guard·lease·ACK·HV-off·EndAck 및 경로 판정 전체로 결정한다. 2.5초 legacy 결과도 병기한다. 4개 상태 전이와 원래 BMS 상태·전압을 비실시간 종료 단계에서 기록한다. 0.5m/s 시험과 바이너리·분모를 분리하고, 해당 속도 직선에서 정상성을 확보해야 다음 속도로 확장한다.
