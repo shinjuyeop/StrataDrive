@@ -1,4 +1,4 @@
-// Exclusive Host response/EV owner. No coordinator, ECU actor or command generator.
+// Host response/EV owner, including independent terminal contactor control.
 #include "plant_proof_wire.hpp"
 #include "actuator_electrical.hpp"
 #include "wall_journal.hpp"
@@ -339,6 +339,11 @@ int main(int argc, char **argv) try {
     const std::string injection = injection_env ? injection_env : "";
     const auto* loss_env=std::getenv("STRATADRIVE_M12_SENSOR_LOSS");
     const bool coil_loss=loss_env && std::string(loss_env)=="coil";
+    const auto* feedback_fault=std::getenv("STRATADRIVE_M12_TERMINAL_FEEDBACK_LOSS");
+    const bool withhold_feedback=feedback_fault && std::string(feedback_fault)=="1";
+    demand(!feedback_fault || (withhold_feedback && loss_env && std::string(loss_env)=="wheel"),
+           "terminal readback loss requires the wheel loss fixture");
+    Time withheld_receipts=0;
     std::optional<std::pair<unsigned,Time>> held_coils;
     demand(injection.empty() || injection=="actuation" || injection=="actual" || injection=="link",
            "unknown private Plant fault");
@@ -434,6 +439,20 @@ int main(int argc, char **argv) try {
     }
     Time last_published_sequence=0;
     Time last_brake_source=0;
+    // Match UE's protection receipt to the exact independent Host output readback.
+    std::array<WallBrakeSample,128> recent_brakes{};
+    auto brake_slot=[&](Time source)->WallBrakeSample& {
+        return recent_brakes[((source-initial)/1000000)%recent_brakes.size()];
+    };
+    struct TerminalDecision {
+        Time tick,frame,source,dependency;
+        vecu::PowerPhase phase;
+        bool blocked;
+        std::optional<double> current,bus;
+        int contacts;
+    };
+    std::vector<TerminalDecision> decisions;
+    decisions.reserve(expected_frames*2+100);
     std::string error;
     try {
         Time wake = initial, last_sensor = 0;
@@ -472,7 +491,10 @@ int main(int argc, char **argv) try {
                            __atomic_load_n(&b.server_trip, __ATOMIC_ACQUIRE) ||
                            !(bounded?link.clock->bounds(t,link.clock->snapshot(),current_clock):remote.valid(t));
             if (protect) {
-                if (!protection_time) protection_time = t;
+                if (!protection_time) {
+                    protection_time=t;
+                    demand(plant.begin_protected_power(t),"terminal Power owner binding");
+                }
                 if (!detected_at) detected_at=t;
                 wall_trip(&b.signal);
             }
@@ -501,6 +523,16 @@ int main(int argc, char **argv) try {
                                                                 : empty;
                 if (!plant.advance_actuators(end, wheel, selected, released, protect && end >= protection_time))
                     throw std::runtime_error(plant.error());
+                if(plant.terminal_tick()==end) {
+                    const auto& sample=plant.terminal_observation();
+                    const auto& decision=*plant.terminal_power();
+                    const auto contacts=sample?sample->contactors:std::nullopt;
+                    demand(decisions.size()<decisions.capacity(),"terminal decision evidence full");
+                    decisions.push_back({end,sample?sample->identity.sequence:0,sample?sample->identity.source_time_ns:0,
+                        sample?sample->input_time_ns:0,decision.phase,decision.shutdown_blocked,
+                        sample?sample->pack_current_a:std::nullopt,sample?sample->bus_voltage_v:std::nullopt,
+                        contacts?int(contacts->positive)+2*int(contacts->negative)+4*int(contacts->precharge):-1});
+                }
             }
             const bool acquired = pending && r.acquired_end <= grid;
             if (acquired) {
@@ -525,7 +557,13 @@ int main(int argc, char **argv) try {
                                       std::min(c.oldest, c.coil_source ? c.coil_source : c.applied)};
                 if(ev_stream)demand(ev_stream->append(ev_source),"EV provenance writer full");
                 else{demand(ev_sources.size()<ev_sources.capacity(),"EV source capture capacity");ev_sources.push_back(ev_source);}
-                if (!plant.settle_carla_frame(c))
+                const auto& witness=brake_slot(r.oldest);
+                const bool terminal_receipt=protection_time && witness.source==r.oldest &&
+                    applied.proof.observed==witness.source && applied.proof.protection_since==protection_time &&
+                    witness.selected==protection_time && witness.application==applied.application &&
+                    witness.coils==r.coils && witness.coil_source==r.coil_source;
+                if(terminal_receipt && withhold_feedback)++withheld_receipts;
+                if (!plant.settle_carla_frame(c,terminal_receipt && !withhold_feedback?witness.source:0))
                     throw std::runtime_error(plant.error());
                 wheel = m7_external::Wheel{(r.omega[2] + r.omega[3]) * .5,
                                            {7, static_cast<uint32_t>(r.frame), r.acquired_begin},
@@ -566,6 +604,7 @@ int main(int argc, char **argv) try {
                     last_brake_source=sample.source;
                     if(brake_stream)demand(brake_stream->append(sample),"brake evidence writer full");
                     else{demand(brake_samples.size()<brake_samples.capacity(),"local brake capture capacity");brake_samples.push_back(sample);}
+                    brake_slot(sample.source)=sample;
                     brake_writer.publish(remote.brake,sample);
                 }
             }
@@ -632,6 +671,25 @@ int main(int argc, char **argv) try {
     __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
     link.evidence.finish();
     demand(reservation.release(),"release unused wire blocks");
+    if(withhold_feedback) {
+        std::ofstream log(prefix+"-terminal-feedback-loss.txt");
+        log<<withheld_receipts<<'\n';
+        log.close();
+        demand(bool(log),"terminal feedback injection evidence write");
+    }
+    if(!decisions.empty()) {
+        std::ofstream log(prefix+"-terminal-power.csv");
+        log<<"tick,frame,source,dependency,phase,blocked,current_a,bus_v,contact_bits\n"<<std::setprecision(17);
+        for(const auto& d:decisions) {
+            log<<d.tick<<','<<d.frame<<','<<d.source<<','<<d.dependency<<','<<int(d.phase)<<','<<d.blocked<<',';
+            if(d.current)log<<*d.current;
+            log<<',';
+            if(d.bus)log<<*d.bus;
+            log<<','<<d.contacts<<'\n';
+        }
+        log.close();
+        demand(bool(log),"terminal power evidence write");
+    }
     if (detected_at) {
         std::ofstream detection(prefix+"-detection.csv");
         detection<<"detected_host_ns\n"<<detected_at<<'\n';

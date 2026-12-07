@@ -98,6 +98,45 @@ TEST(M7CarlaClock, OnlyFreshOpenAndDischargeCanCrossAQualifiedHandoverBeforeRele
         }
     }
 }
+TEST(M7CarlaClock, TerminalPowerNeedsDistinctProtectedReceiptsOrHoldsClosed) {
+    for(const bool lose_measurement:{false,true}) {
+        m7_external::ActuatorElectrical plant(wall,42,m7_external::PlantExecution::CarlaObservedWork,model);
+        std::array<std::optional<simulation::OwnerActuation>,5> outputs{};
+        power::CoilCommand applied{};
+        Time coil_source=0;
+        const unsigned takeover=1510;
+        for(unsigned i=1;i<=2700;++i) {
+            const auto now=wall+i*ms;
+            if(i<takeover) {
+                simulation::OwnerActuation command;
+                command.epoch=42;command.source_ns=now;
+                command.coils=power::CoilCommand{{i>1300,true,i<=1300},false};
+                outputs[4]=command;
+            }
+            if(i==takeover) {
+                ASSERT_GT(*plant.sensors()->power->bus_voltage_v,390);
+                ASSERT_TRUE(plant.begin_protected_power(now));
+            }
+            ASSERT_TRUE(plant.advance_actuators(now,{},outputs,i<takeover?42:0,i>=takeover))<<plant.error();
+            if(i%10==0) {
+                auto c=frame(i/10,now-ms);
+                c.coils=applied;
+                c.coil_source=coil_source;
+                const auto readback=i>=takeover && (!lose_measurement || i==takeover+20)?c.applied:0;
+                ASSERT_TRUE(plant.settle_carla_frame(c,readback))<<plant.error();
+                applied=plant.applied_coils();
+                coil_source=plant.applied_coil_source();
+            }
+        }
+        ASSERT_TRUE(plant.terminal_power());
+        EXPECT_TRUE(plant.terminal_power()->inhibit_drive);
+        EXPECT_EQ(plant.terminal_power()->shutdown_blocked,lose_measurement);
+        EXPECT_EQ(plant.terminal_power()->phase,lose_measurement?vecu::PowerPhase::WaitCurrent:vecu::PowerPhase::Off);
+        EXPECT_EQ(plant.sensors()->power->contactors->positive,lose_measurement);
+        EXPECT_EQ(plant.sensors()->power->contactors->negative,lose_measurement);
+        EXPECT_EQ(*plant.sensors()->power->bus_voltage_v>30,lose_measurement);
+    }
+}
 TEST(M7CarlaClock, NoElectricalAcquisitionWithoutCompletedPhysics) {
     m7_external::ActuatorElectrical m(wall,42,m7_external::PlantExecution::CarlaObservedWork,model);
     std::array<std::optional<simulation::OwnerActuation>,5> outputs{};

@@ -106,6 +106,12 @@ public:
     bool settle_carla_frame(const CarlaWork& frame);
     Time electrical_acquisition() const;
     Time applied_coil_source() const;
+    // Irreversible Host terminal selection for the remote CARLA fixture.
+    bool begin_protected_power(Time selected);
+    bool settle_carla_frame(const CarlaWork& frame, Time applied_protection_sample);
+    const vecu::PowerControlOutput* terminal_power() const;
+    const std::optional<power::SensorSnapshot>& terminal_observation() const { return terminal_sensor_; }
+    Time terminal_tick() const { return terminal_tick_; }
     bool actuators_ok() const {return error_.empty();}
     bool electrical_ok() const {return error_.empty() && electrical_error_.empty();}
     // One-way terminal handoff after a committed coupled frame. Keeps the same
@@ -134,6 +140,9 @@ private:
     bool carla_=false,latched_=false;
     std::uint32_t pending_release_=0;
     Time carla_step_=10000000;
+    std::optional<vecu::PowerController> terminal_controller_;
+    std::optional<power::SensorSnapshot> terminal_sensor_;
+    Time terminal_selection_=0,terminal_tick_=0,terminal_coil_source_=0,last_unsafe_power_ns_=0;
     Time acquired_=0,dependency_=0,last_applied_=0;
     std::optional<Wheel> last_wheel_;
     struct CoilInterval {Time begin=0,end=0;power::CoilCommand coils{};};

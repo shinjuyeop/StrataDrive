@@ -41,6 +41,7 @@ ActuatorElectrical::ActuatorElectrical(Time start,std::uint32_t app,PlantExecuti
 }
 ActuatorElectrical::~ActuatorElectrical()=default;
 bool ActuatorElectrical::fail_electrical(const char* why) {
+    terminal_sensor_.reset();
     if(!deferred_)return fail(why);
     if(electrical_error_.empty())electrical_error_=why;
     protection_latched_=true;
@@ -49,7 +50,7 @@ bool ActuatorElectrical::fail_electrical(const char* why) {
 }
 Time ActuatorElectrical::last_success() const {return state_->last;}
 Time ActuatorElectrical::electrical_acquisition() const {return carla_?acquired_:electrical_time();}
-Time ActuatorElectrical::applied_coil_source() const {return state_->applied[4];}
+Time ActuatorElectrical::applied_coil_source() const {return terminal_coil_source_ ? terminal_coil_source_ : state_->applied[4];}
 power::CoilCommand ActuatorElectrical::applied_coils() const {return state_->coils;}
 bool ActuatorElectrical::fail(const char* why) {if(error_.empty())error_=why;sensors_.reset();return false;}
 Time ActuatorElectrical::electrical_time() const {return state_->electrical.diagnostic_state().identity.source_time_ns;}
@@ -166,6 +167,7 @@ bool ActuatorElectrical::advance_response(State& s,Time now,const std::optional<
     for(unsigned i=0;i<5;++i) {
         const auto& out=outputs[i];
         if(!out)continue;
+        if(terminal_controller_)continue; // normal output cannot change a terminal actuator
         const unsigned fields=unsigned(bool(out->steering))+unsigned(bool(out->brake))+unsigned(bool(out->drive))+unsigned(bool(out->coils));
         if(fields==0)continue; // BMS/no-actuation publication cannot renew an output watchdog
         if(fields!=1 || (i==0 && !out->steering) || (i==1 && !out->brake) ||
@@ -220,11 +222,31 @@ bool ActuatorElectrical::advance_response(State& s,Time now,const std::optional<
             now-measured.power->input_time_ns<=config.max_dependency_age_ns;
         // Reuse the original Power sensor 50/70ms bounds, not the Drive 30ms
         // bound. A held electrical sample cannot satisfy dwell after expiry.
-        if((!deferred_ || current_fresh) && std::abs(s.motor.actual_nm())<.1 &&
+        if(!terminal_controller_ && (!deferred_ || current_fresh) && std::abs(s.motor.actual_nm())<.1 &&
            std::abs(deferred_?*measured.power->pack_current_a:power.pack_current_a)<config.opening_current_max_a) {
             if(!s.current_safe_since)s.current_safe_since=now;
             if(now-s.current_safe_since>=vecu::PowerControllerConfig{}.current_dwell_ns)s.coils={{false,false,false},true};
         } else s.current_safe_since=0;
+    }
+    if(terminal_controller_ && now>=terminal_selection_) {
+        // In addition to current qualification, retain the physical torque interlock.
+        const vecu::PowerControllerConfig limits{};
+        if(!terminal_sensor_ || !terminal_sensor_->pack_current_a ||
+           std::abs(*terminal_sensor_->pack_current_a)>=limits.opening_current_max_a ||
+           std::abs(s.motor.actual_nm())>=.1)last_unsafe_power_ns_=now;
+        // An unsafe 1ms observation between two controller jobs breaks dwell.
+        const bool interrupt_dwell=terminal_controller_->output().phase==vecu::PowerPhase::WaitCurrent &&
+            last_unsafe_power_ns_>terminal_tick_;
+        if(terminal_controller_->tick(interrupt_dwell?std::nullopt:terminal_sensor_,std::nullopt,now)) {
+            terminal_tick_=now;
+            const auto& output=terminal_controller_->output();
+            if(output.coils && (output.phase==vecu::PowerPhase::OpenContactors ||
+               output.phase==vecu::PowerPhase::Discharging || output.phase==vecu::PowerPhase::Off)) {
+                if(s.coils.close.positive || s.coils.close.negative || s.coils.close.precharge ||
+                   s.coils.discharge_bus!=output.coils->discharge_bus)terminal_coil_source_=now;
+                s.coils=*output.coils;
+            }
+        }
     }
     if(protect && (!s.angle.hold(now) || !s.pressure.request_protection(1000000,now) ||
                   !s.motor.apply({drive::ActuationMode::Zero,0,std::nullopt,now})))return fail("M7 protection");
@@ -270,7 +292,7 @@ bool ActuatorElectrical::step(Time now,const std::optional<Wheel>& wheel,
     return true;
 }
 bool ActuatorElectrical::prepare_wall_rejoin(std::uint32_t retired,std::uint32_t next) {
-    if(!carla_ || terminal_ || !ok() || !protection_latched_ || pending_release_ ||
+    if(!carla_ || terminal_ || terminal_controller_ || !ok() || !protection_latched_ || pending_release_ ||
        state_->maximum_application!=retired || next<=retired)return false;
     pending_release_=next;
     return true;
@@ -297,7 +319,7 @@ bool ActuatorElectrical::advance_actuators(Time now,const std::optional<Wheel>& 
     }
     if(!carla_ && history_count_==history_.size())fail_electrical("M7 applied coil history overflow");
     const bool new_release=pending_release_ && released==pending_release_ && !protect;
-    const bool protected_response=protect || (protection_latched_ && !new_release);
+    const bool protected_response=(terminal_selection_ && now>=terminal_selection_) || protect || (protection_latched_ && !new_release);
     auto next=std::make_unique<State>(*state_);
     next->maximum_application=std::max(next->maximum_application,released);
     OwnerSensors measured;
@@ -356,7 +378,20 @@ bool ActuatorElectrical::settle_observed_frame(const SolverWork& work) {
     if(sensors_)capture_electrical(*state_,*sensors_);
     return true;
 }
+bool ActuatorElectrical::begin_protected_power(Time selected) {
+    if(!carla_ || terminal_controller_ || selected<state_->last || pending_release_)return false;
+    terminal_controller_.emplace(vecu::PowerControllerConfig{});
+    terminal_selection_=selected;
+    return terminal_controller_->start_shutdown_session(state_->maximum_application,7,selected);
+}
+const vecu::PowerControlOutput* ActuatorElectrical::terminal_power() const {
+    return terminal_controller_ ? &terminal_controller_->output() : nullptr;
+}
 bool ActuatorElectrical::settle_carla_frame(const CarlaWork& frame) {
+    return settle_carla_frame(frame,0);
+}
+bool ActuatorElectrical::settle_carla_frame(const CarlaWork& frame,Time applied_protection_sample) {
+    terminal_sensor_.reset();
     if(!carla_)return fail_electrical("CARLA receipt requires dual-clock model");
     if(!ok())return false;
     const auto& work=frame.work;
@@ -369,6 +404,19 @@ bool ActuatorElectrical::settle_carla_frame(const CarlaWork& frame) {
         return fail_electrical("CARLA model/wall provenance");
     if(!settle_latched_energy(work,frame.coils))return false;
     acquired_=frame.acquired_begin;dependency_=std::min(frame.oldest,frame.coil_source?frame.coil_source:frame.applied);
+    // The terminal circuit is driven by the locally sampled coil output latched
+    // by UE, the protected zero effort, and the interval-begin wheel. Its
+    // current and actual contacts come from the committed circuit observation.
+    // Normal CAN feedback above retains the original remote command ancestry.
+    if(terminal_controller_ && applied_protection_sample>=terminal_selection_ &&
+       applied_protection_sample<=frame.applied && frame.oldest>=terminal_selection_ &&
+       frame.oldest<=applied_protection_sample && frame.work.torque==0) {
+        terminal_sensor_=state_->electrical.power_observation();
+        if(terminal_sensor_) {
+            terminal_sensor_->identity={7,static_cast<std::uint32_t>(work.frame),acquired_};
+            terminal_sensor_->input_time_ns=frame.oldest;
+        }
+    }
     last_applied_=frame.applied;
     if(sensors_)capture_electrical(*state_,*sensors_);
     return true;

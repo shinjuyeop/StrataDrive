@@ -25,6 +25,23 @@ power::BmsSafetyGate gate(std::uint32_t ms, std::optional<bool> inhibit = false)
     const auto ns = kStart+static_cast<std::uint64_t>(ms)*kMs;
     return {1, ms/10, ns, ns, inhibit};
 }
+TEST(PowerControllerTiming, IsolatedShutdownRequiresActualCurrentAndContactorFeedback) {
+    for(bool missing_current : {true, false}) {
+        vecu::PowerController controller({});
+        ASSERT_TRUE(controller.start_shutdown_session(1, 7, kStart));
+        for(unsigned offset=0; offset<=320; offset+=10) {
+            auto observation=sensor(offset);
+            observation.bus_voltage_v=400;
+            observation.contactors=power::ContactorPositions{true,true,false};
+            if(missing_current) observation.pack_current_a.reset();
+            else observation.contactors.reset();
+            ASSERT_TRUE(controller.tick(observation, std::nullopt, observation.identity.source_time_ns));
+            EXPECT_FALSE(controller.output().coils.has_value());
+        }
+        EXPECT_EQ(controller.output().phase, vecu::PowerPhase::WaitCurrent);
+        EXPECT_TRUE(controller.output().shutdown_blocked);
+    }
+}
 TEST(PowerConfiguration, RejectsInvalidPlantAndControllerCalibration) {
     auto p = plant_config(); p.capacitance_f = 0;
     EXPECT_THROW(simulation::PowerModel{p}, std::invalid_argument);

@@ -66,6 +66,11 @@ bool PowerController::start_session(std::uint32_t application_epoch, std::uint32
     call_ns_=enable_ns; observed_sensor_.reset(); observed_gate_.reset(); first_fault_.reset(); propagation_.reset(); success_.reset();
     return true;
 }
+bool PowerController::start_shutdown_session(std::uint32_t application, std::uint32_t model, std::uint64_t now_ns) {
+    if (!start_session(application, model, now_ns)) return false;
+    shutdown(PowerControlFault::ContinuityLost, now_ns, nullptr);
+    return true;
+}
 NativeObservation PowerController::observation(PowerControlFault fault) const {
     NativeObservation o; o.epoch=epoch_; o.model_epoch=model_epoch_; o.enable_ns=enable_ns_; o.observed_ns=call_ns_;
     o.reason=static_cast<std::uint32_t>(fault); o.state=static_cast<std::uint32_t>(output_.phase); o.phase_origin_ns=phase_since_ns_;

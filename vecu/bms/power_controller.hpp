@@ -38,6 +38,8 @@ class PowerController {
 public:
     explicit PowerController(PowerControllerConfig config);
     bool start_session(std::uint32_t application_epoch, std::uint32_t model_epoch, std::uint64_t enable_ns);
+    // A separate terminal owner has no enable request and may only de-energize.
+    bool start_shutdown_session(std::uint32_t application_epoch, std::uint32_t model_epoch, std::uint64_t now_ns);
     can::BmsReceiveResult receive(const can::BmsFrame& frame, std::uint64_t now_ns, const can::BmsParentContext* parent);
     void mark_continuity_lost(std::uint64_t now_ns);
     bool request_local_protection(std::uint64_t now_ns); // latch; current/open/discharge sequence remains local

@@ -178,9 +178,13 @@ def audit(run):
             raise ValueError("observed sensor loss differs from requested injection")
         with (run/'nx/carla-sensors.csv').open() as stream:
             final_sample=next(reversed(list(csv.DictReader(stream))))
+        from audit_terminal_power import audit as audit_power
+        lifecycle = audit_power(run, local, report["binding"])
+        hv_off = lifecycle["verified"] and 0 <= float(final_sample['bus_v']) <= 30
+        extras['terminal_power'] = lifecycle
         extras['sensor_loss_qualification'] = dict(final_nx_bus_v=float(final_sample['bus_v']), drive_contract=contract, parent_exits_and_leaf_end_records=exits_ok, physical_response=all(checks.values()),
             final_contactors_open=final_open, matching_end_ack=terminal,
-            complete=all(checks.values()) and final_open and terminal and report['native_exit']==0 and exits_ok and bool(contract))
+            confirmed_hv_off=hv_off, complete=all(checks.values()) and final_open and hv_off and terminal and report['native_exit']==0 and exits_ok and bool(contract))
     return dict(stop_distance_from_motion_sample_m=distance, **extras,
                 final_contactors_open=final_open,
                 passed=extras.get('sensor_loss_qualification', {}).get('complete', all(checks.values())),fault=name,checks=checks,physical_speed_mps=motion["physics"]["body_forward_velocity_m_s"],
