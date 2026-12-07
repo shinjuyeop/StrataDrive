@@ -24,6 +24,11 @@
         "actual_contacts": 3,
         "source_age_ms": 0.402224,
         "dependency_age_ms": 6305.925197
+      },
+      "evidence_sha256": {
+        "trial/native-wire.bin": "c646d0fa8f176c1cdab56d926222b4d43597844f8dad1f167931b1fbf3a6ffd2",
+        "trial/native-brake.csv": "4df5a6c751d7791ef18450a2dd110840ca273378164a397a167df2f7d7a683cf",
+        "fault-audit.json": "713be420f3eb7edc2a09241af7fbe13858bea67ae4fa4d85a0112c7aaa95b398"
       }
     },
     "hv": {
@@ -46,6 +51,11 @@
         "actual_contacts": 3,
         "source_age_ms": 0.685282,
         "dependency_age_ms": 6306.072238
+      },
+      "evidence_sha256": {
+        "trial/native-wire.bin": "0724db42905efdec54f999ffaa877e17bd188805b837e2e23abaac57fb55fb14",
+        "trial/native-brake.csv": "e90056110203d56dd257a8585d37e9d7829186d287af12c10e69413c327686d4",
+        "fault-audit.json": "a3fe6cc79afefea38497b8a6316d7f897a9b8d6eab9a2319a0236eaae842e7fd"
       }
     },
     "coil": {
@@ -68,6 +78,11 @@
         "actual_contacts": 3,
         "source_age_ms": 0.389298,
         "dependency_age_ms": 6296.223718
+      },
+      "evidence_sha256": {
+        "trial/native-wire.bin": "19a48e296973bdfd7ca91cde0ba8b1bb3b61502442992abfb6aef967fc4aad94",
+        "trial/native-brake.csv": "1879c02d18eacb2351ab1a92d02b880e0e2229300d831bbc8a92c05cfaf83b39",
+        "fault-audit.json": "379a0d3a7ca52bdabb1e2fd9b85e2448d09234f803322cd63095d287e5f0da4f"
       }
     }
   },
@@ -245,157 +260,13 @@
         "ack_ns": "1168008233146324"
       },
       "run_binding": {
-        "ok": true,
-        "model_step_ns": "10000000",
-        "admission_profile": "whole-interval-v1",
-        "reason": "bound_virtual_v1_diagnostic",
-        "schema": "m7-nodrive-zero-probe-v1",
-        "normal_driving_enabled": false,
-        "interval_work_valid": false,
-        "effort_profile": "virtual-ev-v1-native-wall-experimental",
-        "model_id": "stratadrive-v1-equal4-mkz-rest-v1",
-        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
-        "frame": "353",
-        "session": "1",
         "run": "BE7D0006-93E9-4D24-9A2F-3415052945C7",
+        "session": "1",
         "actor": "97",
-        "clock_domain": "m7-native-simulation-elapsed",
-        "locked": true,
-        "latched": false,
-        "latched_reason": "",
-        "staged": false,
-        "in_flight": false,
-        "awaiting_ev_settlement": false,
-        "wall_grid_skipped": "0",
-        "wall_frames": "0",
-        "wall_wait": "",
-        "structured_state": true,
-        "wall_preview_reserve_ns": "2000000",
-        "incremental_purge_slice": false,
-        "recovery_preview": false,
-        "structured_direct_requests": "0",
-        "structured_text_fallback_requests": "0",
-        "native_clock_domain": "host_CLOCK_MONOTONIC; separate_CARLA_model_time",
-        "max_rpc_window_ns": "0",
-        "max_pump_gap_ns": "0",
-        "wall_ingress_count": "0",
-        "wall_normal_intervals": "0",
-        "wall_protected_intervals": "0",
-        "wall_terminal": false,
-        "physics": {
-          "nodrive": true,
-          "inputs_zero": true,
-          "generation": "1",
-          "numerical_profile": "vehicle320-diagnostic-v1",
-          "vehicle_substeps_low": 320,
-          "vehicle_substeps_high": 320,
-          "vehicle_substeps_threshold_m_s": 5,
-          "sdk_tolerance_length_cm": 100,
-          "sleeping": false,
-          "body_world_position_m": [
-            179.904453125,
-            251.58699218750002,
-            0.3000000381469727
-          ],
-          "com_velocity_world_m_s": [
-            0,
-            0,
-            0
-          ],
-          "angular_velocity_world_rad_s": [
-            0,
-            0,
-            0
-          ],
-          "body_forward_velocity_m_s": 0,
-          "body_quaternion_xyzw": [
-            1.1596057447604835e-11,
-            -8.254552597009024e-11,
-            0.00017057017248589545,
-            1
-          ],
-          "wheels": [
-            {
-              "index": 0,
-              "bone": "Wheel_Front_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 1,
-              "bone": "Wheel_Front_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 2,
-              "bone": "Wheel_Rear_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 3,
-              "bone": "Wheel_Rear_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            }
-          ]
-        },
-        "protected_hold_history_valid": false,
-        "compact_solver_work": true,
-        "endurance_frames": 0,
-        "ingress_capacity": 4096,
-        "logical_begin_ns": "356422704",
-        "simulation_seconds": 0.3564227041788399,
-        "application": "1"
+        "application": "1",
+        "model_step_ns": "10000000",
+        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
+        "generation": "1"
       },
       "hashes": {
         "trial/native-terminal-power.csv": "c7fead9a87a5dcf79787ae8bec10a202c7fe1626e2f90408cab9e588047a8ead",
@@ -411,7 +282,8 @@
         "fault-audit.json": "0de67ad8e80f0d60babf9bb7fa412161739adb6b479ff8b7b44b895b44ea8228",
         "integrated-audit.json": "ae8525b07f3c5885cff0bb7cb2bd516279d52c5974197670321dc9033a514ac4",
         "journal-audit.json": "44f3392b4e79878e6ad838b4f268e0a9a9fac55c0b7c6a272ef236a5a3ad3624",
-        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f"
+        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f",
+        "trial/result.json": "5686bdd602def99555851b525620aafc025ab313205f1f8f944fa6c0c6521241"
       },
       "binaries": {
         "host": "2402982692a049345f33622012a139f0fc40156cbba51cd9da0a5a7083363793",
@@ -421,7 +293,15 @@
         "installed": false,
         "restored": true,
         "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
-      }
+      },
+      "normal_fixture_verdict": {
+        "pass": false,
+        "terminal_drain": {
+          "pass": false,
+          "error": "incomplete terminal accounting"
+        }
+      },
+      "environment_sha256": "c7550a2b08d522fb14df69080d10106b890f293f6cb325925fa19f27957710f8"
     },
     {
       "id": "m124-hvoff-straight-hv-v1",
@@ -596,157 +476,13 @@
         "ack_ns": "1168048253359525"
       },
       "run_binding": {
-        "ok": true,
-        "model_step_ns": "10000000",
-        "admission_profile": "whole-interval-v1",
-        "reason": "bound_virtual_v1_diagnostic",
-        "schema": "m7-nodrive-zero-probe-v1",
-        "normal_driving_enabled": false,
-        "interval_work_valid": false,
-        "effort_profile": "virtual-ev-v1-native-wall-experimental",
-        "model_id": "stratadrive-v1-equal4-mkz-rest-v1",
-        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
-        "frame": "380",
-        "session": "1",
         "run": "E740FD20-E42A-481E-ADE7-507CBC0D44BE",
+        "session": "1",
         "actor": "97",
-        "clock_domain": "m7-native-simulation-elapsed",
-        "locked": true,
-        "latched": false,
-        "latched_reason": "",
-        "staged": false,
-        "in_flight": false,
-        "awaiting_ev_settlement": false,
-        "wall_grid_skipped": "0",
-        "wall_frames": "0",
-        "wall_wait": "",
-        "structured_state": true,
-        "wall_preview_reserve_ns": "2000000",
-        "incremental_purge_slice": false,
-        "recovery_preview": false,
-        "structured_direct_requests": "0",
-        "structured_text_fallback_requests": "0",
-        "native_clock_domain": "host_CLOCK_MONOTONIC; separate_CARLA_model_time",
-        "max_rpc_window_ns": "0",
-        "max_pump_gap_ns": "0",
-        "wall_ingress_count": "0",
-        "wall_normal_intervals": "0",
-        "wall_protected_intervals": "0",
-        "wall_terminal": false,
-        "physics": {
-          "nodrive": true,
-          "inputs_zero": true,
-          "generation": "1",
-          "numerical_profile": "vehicle320-diagnostic-v1",
-          "vehicle_substeps_low": 320,
-          "vehicle_substeps_high": 320,
-          "vehicle_substeps_threshold_m_s": 5,
-          "sdk_tolerance_length_cm": 100,
-          "sleeping": false,
-          "body_world_position_m": [
-            179.904453125,
-            251.58699218750002,
-            0.3000000381469727
-          ],
-          "com_velocity_world_m_s": [
-            0,
-            0,
-            0
-          ],
-          "angular_velocity_world_rad_s": [
-            0,
-            0,
-            0
-          ],
-          "body_forward_velocity_m_s": 0,
-          "body_quaternion_xyzw": [
-            1.1596057447604835e-11,
-            -8.254552597009024e-11,
-            0.00017057017248589545,
-            1
-          ],
-          "wheels": [
-            {
-              "index": 0,
-              "bone": "Wheel_Front_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 1,
-              "bone": "Wheel_Front_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 2,
-              "bone": "Wheel_Rear_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 3,
-              "bone": "Wheel_Rear_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            }
-          ]
-        },
-        "protected_hold_history_valid": false,
-        "compact_solver_work": true,
-        "endurance_frames": 0,
-        "ingress_capacity": 4096,
-        "logical_begin_ns": "390496619",
-        "simulation_seconds": 0.39049661881290376,
-        "application": "1"
+        "application": "1",
+        "model_step_ns": "10000000",
+        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
+        "generation": "1"
       },
       "hashes": {
         "trial/native-terminal-power.csv": "6a79e4e74317a1b93c0053a6709ba0e5e706cef6ae7485520fdface044de0a9e",
@@ -762,7 +498,8 @@
         "fault-audit.json": "c8f905159dcd447c938046b83a93d326b0806f4f1f7e84f1fb22a98c6e0e4a36",
         "integrated-audit.json": "8d37791d7e4f3feb901affe2853e1a6cdf81ddba1ab4557c5fbaf467e74f009e",
         "journal-audit.json": "940fd87e6acf744cff6b5cfd4b61669a0b58e4a4dbdddaf99356f978e87f7ff3",
-        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f"
+        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f",
+        "trial/result.json": "f86e4622f9c4efec1d7b4a0448f30591234d53e7b8e86f8070e8b8b119b53e39"
       },
       "binaries": {
         "host": "2402982692a049345f33622012a139f0fc40156cbba51cd9da0a5a7083363793",
@@ -772,7 +509,15 @@
         "installed": false,
         "restored": true,
         "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
-      }
+      },
+      "normal_fixture_verdict": {
+        "pass": false,
+        "terminal_drain": {
+          "pass": false,
+          "error": "incomplete terminal accounting"
+        }
+      },
+      "environment_sha256": "96419fb3ea99f52f41d83be7f3a20bbdc21d3cb1bcd3794e23f962066d6111cd"
     },
     {
       "id": "m124-hvoff-straight-coil-v1",
@@ -947,157 +692,13 @@
         "ack_ns": "1168086604603618"
       },
       "run_binding": {
-        "ok": true,
-        "model_step_ns": "10000000",
-        "admission_profile": "whole-interval-v1",
-        "reason": "bound_virtual_v1_diagnostic",
-        "schema": "m7-nodrive-zero-probe-v1",
-        "normal_driving_enabled": false,
-        "interval_work_valid": false,
-        "effort_profile": "virtual-ev-v1-native-wall-experimental",
-        "model_id": "stratadrive-v1-equal4-mkz-rest-v1",
-        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
-        "frame": "446",
-        "session": "1",
         "run": "38085D2B-3B85-463B-A685-C59E70146E5E",
+        "session": "1",
         "actor": "97",
-        "clock_domain": "m7-native-simulation-elapsed",
-        "locked": true,
-        "latched": false,
-        "latched_reason": "",
-        "staged": false,
-        "in_flight": false,
-        "awaiting_ev_settlement": false,
-        "wall_grid_skipped": "0",
-        "wall_frames": "0",
-        "wall_wait": "",
-        "structured_state": true,
-        "wall_preview_reserve_ns": "2000000",
-        "incremental_purge_slice": false,
-        "recovery_preview": false,
-        "structured_direct_requests": "0",
-        "structured_text_fallback_requests": "0",
-        "native_clock_domain": "host_CLOCK_MONOTONIC; separate_CARLA_model_time",
-        "max_rpc_window_ns": "0",
-        "max_pump_gap_ns": "0",
-        "wall_ingress_count": "0",
-        "wall_normal_intervals": "0",
-        "wall_protected_intervals": "0",
-        "wall_terminal": false,
-        "physics": {
-          "nodrive": true,
-          "inputs_zero": true,
-          "generation": "1",
-          "numerical_profile": "vehicle320-diagnostic-v1",
-          "vehicle_substeps_low": 320,
-          "vehicle_substeps_high": 320,
-          "vehicle_substeps_threshold_m_s": 5,
-          "sdk_tolerance_length_cm": 100,
-          "sleeping": false,
-          "body_world_position_m": [
-            179.904453125,
-            251.58699218750002,
-            0.3000000381469727
-          ],
-          "com_velocity_world_m_s": [
-            0,
-            0,
-            0
-          ],
-          "angular_velocity_world_rad_s": [
-            0,
-            0,
-            0
-          ],
-          "body_forward_velocity_m_s": 0,
-          "body_quaternion_xyzw": [
-            1.1596057447604835e-11,
-            -8.254552597009024e-11,
-            0.00017057017248589545,
-            1
-          ],
-          "wheels": [
-            {
-              "index": 0,
-              "bone": "Wheel_Front_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 1,
-              "bone": "Wheel_Front_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 2,
-              "bone": "Wheel_Rear_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 3,
-              "bone": "Wheel_Rear_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            }
-          ]
-        },
-        "protected_hold_history_valid": false,
-        "compact_solver_work": true,
-        "endurance_frames": 0,
-        "ingress_capacity": 4096,
-        "logical_begin_ns": "385411585",
-        "simulation_seconds": 0.38541158521547914,
-        "application": "1"
+        "application": "1",
+        "model_step_ns": "10000000",
+        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
+        "generation": "1"
       },
       "hashes": {
         "trial/native-terminal-power.csv": "2a7b1e4bb1e69eda2c3166a92cca86ec807d593ff12ee8fb5b75bbf5fc417605",
@@ -1113,7 +714,8 @@
         "fault-audit.json": "bfdba16f36060735adc5d6b2139de7048966e6bc88ffe4ef403c0a90556fe0ce",
         "integrated-audit.json": "5dd974807dbb6e8cd521cc482e838571ca0bf25b3c5fb8e45d2be843c2279153",
         "journal-audit.json": "6b84cf773d54c46b425685051ffb6cddbbfe8698d9224325f5e77270de6de689",
-        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f"
+        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f",
+        "trial/result.json": "762028d75312e7d10aac81ace202e353882446c6586444c97a8ae2862cb00242"
       },
       "binaries": {
         "host": "2402982692a049345f33622012a139f0fc40156cbba51cd9da0a5a7083363793",
@@ -1123,7 +725,15 @@
         "installed": false,
         "restored": true,
         "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
-      }
+      },
+      "normal_fixture_verdict": {
+        "pass": false,
+        "terminal_drain": {
+          "pass": false,
+          "error": "incomplete terminal accounting"
+        }
+      },
+      "environment_sha256": "79683d005a861af7f46ecd550037b555fdfeafadd591e26a55e692bc3a1f8640"
     },
     {
       "id": "m124-hvoff-straight-wheel-v2",
@@ -1298,157 +908,13 @@
         "ack_ns": "1168192501384322"
       },
       "run_binding": {
-        "ok": true,
-        "model_step_ns": "10000000",
-        "admission_profile": "whole-interval-v1",
-        "reason": "bound_virtual_v1_diagnostic",
-        "schema": "m7-nodrive-zero-probe-v1",
-        "normal_driving_enabled": false,
-        "interval_work_valid": false,
-        "effort_profile": "virtual-ev-v1-native-wall-experimental",
-        "model_id": "stratadrive-v1-equal4-mkz-rest-v1",
-        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
-        "frame": "401",
-        "session": "1",
         "run": "551C65D5-40ED-4D21-A71A-89A5685EB6ED",
+        "session": "1",
         "actor": "97",
-        "clock_domain": "m7-native-simulation-elapsed",
-        "locked": true,
-        "latched": false,
-        "latched_reason": "",
-        "staged": false,
-        "in_flight": false,
-        "awaiting_ev_settlement": false,
-        "wall_grid_skipped": "0",
-        "wall_frames": "0",
-        "wall_wait": "",
-        "structured_state": true,
-        "wall_preview_reserve_ns": "2000000",
-        "incremental_purge_slice": false,
-        "recovery_preview": false,
-        "structured_direct_requests": "0",
-        "structured_text_fallback_requests": "0",
-        "native_clock_domain": "host_CLOCK_MONOTONIC; separate_CARLA_model_time",
-        "max_rpc_window_ns": "0",
-        "max_pump_gap_ns": "0",
-        "wall_ingress_count": "0",
-        "wall_normal_intervals": "0",
-        "wall_protected_intervals": "0",
-        "wall_terminal": false,
-        "physics": {
-          "nodrive": true,
-          "inputs_zero": true,
-          "generation": "1",
-          "numerical_profile": "vehicle320-diagnostic-v1",
-          "vehicle_substeps_low": 320,
-          "vehicle_substeps_high": 320,
-          "vehicle_substeps_threshold_m_s": 5,
-          "sdk_tolerance_length_cm": 100,
-          "sleeping": false,
-          "body_world_position_m": [
-            179.904453125,
-            251.58699218750002,
-            0.3000000381469727
-          ],
-          "com_velocity_world_m_s": [
-            0,
-            0,
-            0
-          ],
-          "angular_velocity_world_rad_s": [
-            0,
-            0,
-            0
-          ],
-          "body_forward_velocity_m_s": 0,
-          "body_quaternion_xyzw": [
-            1.1596057447604835e-11,
-            -8.254552597009024e-11,
-            0.00017057017248589545,
-            1
-          ],
-          "wheels": [
-            {
-              "index": 0,
-              "bone": "Wheel_Front_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 1,
-              "bone": "Wheel_Front_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 2,
-              "bone": "Wheel_Rear_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 3,
-              "bone": "Wheel_Rear_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            }
-          ]
-        },
-        "protected_hold_history_valid": false,
-        "compact_solver_work": true,
-        "endurance_frames": 0,
-        "ingress_capacity": 4096,
-        "logical_begin_ns": "368156022",
-        "simulation_seconds": 0.3681560221593827,
-        "application": "1"
+        "application": "1",
+        "model_step_ns": "10000000",
+        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
+        "generation": "1"
       },
       "hashes": {
         "trial/native-terminal-power.csv": "70e007dadbf22e15975811799c6e143fdafe057e780bebdc21b2b799eb48209b",
@@ -1464,7 +930,8 @@
         "fault-audit.json": "b3071a867f6e88bf2362f537a3e22ad8440f9c009f15170b7f5a2db23cf17286",
         "integrated-audit.json": "b9cd9f937533791aaeba56a271387202ba8bdff7d330e1b80583ede211808577",
         "journal-audit.json": "6ab5e1036771028fadea5990c8a3688b5b6bafb114d028efe95598bc76d23749",
-        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f"
+        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f",
+        "trial/result.json": "dec0a94c371cdb0a8d0bc581a55e08fcf5d26a5c6c18a3fd2a8477b994debb15"
       },
       "binaries": {
         "host": "190fea90d0b33296bdfb73f6c71397f7340d8e09e1de01fd3a61c4d0871405b2",
@@ -1474,7 +941,15 @@
         "installed": false,
         "restored": true,
         "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
-      }
+      },
+      "normal_fixture_verdict": {
+        "pass": false,
+        "terminal_drain": {
+          "pass": false,
+          "error": "incomplete terminal accounting"
+        }
+      },
+      "environment_sha256": "c7550a2b08d522fb14df69080d10106b890f293f6cb325925fa19f27957710f8"
     },
     {
       "id": "m124-hvoff-straight-hv-v2",
@@ -1649,157 +1124,13 @@
         "ack_ns": "1168230908428415"
       },
       "run_binding": {
-        "ok": true,
-        "model_step_ns": "10000000",
-        "admission_profile": "whole-interval-v1",
-        "reason": "bound_virtual_v1_diagnostic",
-        "schema": "m7-nodrive-zero-probe-v1",
-        "normal_driving_enabled": false,
-        "interval_work_valid": false,
-        "effort_profile": "virtual-ev-v1-native-wall-experimental",
-        "model_id": "stratadrive-v1-equal4-mkz-rest-v1",
-        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
-        "frame": "313",
-        "session": "1",
         "run": "25627913-7AF3-4AC0-9C79-B385EDA9C515",
+        "session": "1",
         "actor": "97",
-        "clock_domain": "m7-native-simulation-elapsed",
-        "locked": true,
-        "latched": false,
-        "latched_reason": "",
-        "staged": false,
-        "in_flight": false,
-        "awaiting_ev_settlement": false,
-        "wall_grid_skipped": "0",
-        "wall_frames": "0",
-        "wall_wait": "",
-        "structured_state": true,
-        "wall_preview_reserve_ns": "2000000",
-        "incremental_purge_slice": false,
-        "recovery_preview": false,
-        "structured_direct_requests": "0",
-        "structured_text_fallback_requests": "0",
-        "native_clock_domain": "host_CLOCK_MONOTONIC; separate_CARLA_model_time",
-        "max_rpc_window_ns": "0",
-        "max_pump_gap_ns": "0",
-        "wall_ingress_count": "0",
-        "wall_normal_intervals": "0",
-        "wall_protected_intervals": "0",
-        "wall_terminal": false,
-        "physics": {
-          "nodrive": true,
-          "inputs_zero": true,
-          "generation": "1",
-          "numerical_profile": "vehicle320-diagnostic-v1",
-          "vehicle_substeps_low": 320,
-          "vehicle_substeps_high": 320,
-          "vehicle_substeps_threshold_m_s": 5,
-          "sdk_tolerance_length_cm": 100,
-          "sleeping": false,
-          "body_world_position_m": [
-            179.904453125,
-            251.58699218750002,
-            0.3000000381469727
-          ],
-          "com_velocity_world_m_s": [
-            0,
-            0,
-            0
-          ],
-          "angular_velocity_world_rad_s": [
-            0,
-            0,
-            0
-          ],
-          "body_forward_velocity_m_s": 0,
-          "body_quaternion_xyzw": [
-            1.1596057447604835e-11,
-            -8.254552597009024e-11,
-            0.00017057017248589545,
-            1
-          ],
-          "wheels": [
-            {
-              "index": 0,
-              "bone": "Wheel_Front_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 1,
-              "bone": "Wheel_Front_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 2,
-              "bone": "Wheel_Rear_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 3,
-              "bone": "Wheel_Rear_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            }
-          ]
-        },
-        "protected_hold_history_valid": false,
-        "compact_solver_work": true,
-        "endurance_frames": 0,
-        "ingress_capacity": 4096,
-        "logical_begin_ns": "366208868",
-        "simulation_seconds": 0.3662088681012392,
-        "application": "1"
+        "application": "1",
+        "model_step_ns": "10000000",
+        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
+        "generation": "1"
       },
       "hashes": {
         "trial/native-terminal-power.csv": "f992bb8a74810043a51fa592c47e69f64315825d7d25631e42551c84cc9e6e78",
@@ -1815,7 +1146,8 @@
         "fault-audit.json": "2c6660eb7d636ebec061fecfc42af05da057cc8e3f4ea72049ae294697fb2a53",
         "integrated-audit.json": "eb757eb6933d86a9298b4c30e17a6df74d58cd69a3a0194ce86d9c5a54e828f0",
         "journal-audit.json": "18aa462c2e93631f6f0b30cbd5f0585995d20b5f53760f119b70950763ad68df",
-        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f"
+        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f",
+        "trial/result.json": "3311e2b8e8aee2b6f00ba78a0dd788f2c513672ccfcf7bce534e04f5bfc91e8d"
       },
       "binaries": {
         "host": "190fea90d0b33296bdfb73f6c71397f7340d8e09e1de01fd3a61c4d0871405b2",
@@ -1825,7 +1157,15 @@
         "installed": false,
         "restored": true,
         "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
-      }
+      },
+      "normal_fixture_verdict": {
+        "pass": false,
+        "terminal_drain": {
+          "pass": false,
+          "error": "incomplete terminal accounting"
+        }
+      },
+      "environment_sha256": "96419fb3ea99f52f41d83be7f3a20bbdc21d3cb1bcd3794e23f962066d6111cd"
     },
     {
       "id": "m124-hvoff-straight-coil-v2",
@@ -2000,157 +1340,13 @@
         "ack_ns": "1168269465271615"
       },
       "run_binding": {
-        "ok": true,
-        "model_step_ns": "10000000",
-        "admission_profile": "whole-interval-v1",
-        "reason": "bound_virtual_v1_diagnostic",
-        "schema": "m7-nodrive-zero-probe-v1",
-        "normal_driving_enabled": false,
-        "interval_work_valid": false,
-        "effort_profile": "virtual-ev-v1-native-wall-experimental",
-        "model_id": "stratadrive-v1-equal4-mkz-rest-v1",
-        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
-        "frame": "393",
-        "session": "1",
         "run": "CEC3ADD0-483B-4093-BA06-6850370777B6",
+        "session": "1",
         "actor": "97",
-        "clock_domain": "m7-native-simulation-elapsed",
-        "locked": true,
-        "latched": false,
-        "latched_reason": "",
-        "staged": false,
-        "in_flight": false,
-        "awaiting_ev_settlement": false,
-        "wall_grid_skipped": "0",
-        "wall_frames": "0",
-        "wall_wait": "",
-        "structured_state": true,
-        "wall_preview_reserve_ns": "2000000",
-        "incremental_purge_slice": false,
-        "recovery_preview": false,
-        "structured_direct_requests": "0",
-        "structured_text_fallback_requests": "0",
-        "native_clock_domain": "host_CLOCK_MONOTONIC; separate_CARLA_model_time",
-        "max_rpc_window_ns": "0",
-        "max_pump_gap_ns": "0",
-        "wall_ingress_count": "0",
-        "wall_normal_intervals": "0",
-        "wall_protected_intervals": "0",
-        "wall_terminal": false,
-        "physics": {
-          "nodrive": true,
-          "inputs_zero": true,
-          "generation": "1",
-          "numerical_profile": "vehicle320-diagnostic-v1",
-          "vehicle_substeps_low": 320,
-          "vehicle_substeps_high": 320,
-          "vehicle_substeps_threshold_m_s": 5,
-          "sdk_tolerance_length_cm": 100,
-          "sleeping": false,
-          "body_world_position_m": [
-            179.904453125,
-            251.58699218750002,
-            0.3000000381469727
-          ],
-          "com_velocity_world_m_s": [
-            0,
-            0,
-            0
-          ],
-          "angular_velocity_world_rad_s": [
-            0,
-            0,
-            0
-          ],
-          "body_forward_velocity_m_s": 0,
-          "body_quaternion_xyzw": [
-            1.1596057447604835e-11,
-            -8.254552597009024e-11,
-            0.00017057017248589545,
-            1
-          ],
-          "wheels": [
-            {
-              "index": 0,
-              "bone": "Wheel_Front_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 1,
-              "bone": "Wheel_Front_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 2,
-              "bone": "Wheel_Rear_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 3,
-              "bone": "Wheel_Rear_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            }
-          ]
-        },
-        "protected_hold_history_valid": false,
-        "compact_solver_work": true,
-        "endurance_frames": 0,
-        "ingress_capacity": 4096,
-        "logical_begin_ns": "376217307",
-        "simulation_seconds": 0.3762173072900623,
-        "application": "1"
+        "application": "1",
+        "model_step_ns": "10000000",
+        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
+        "generation": "1"
       },
       "hashes": {
         "trial/native-terminal-power.csv": "73375b7d679c81560bc1e2cfa3c7b77e130bc5d4645a64e00d83ba1bb1589b36",
@@ -2166,7 +1362,8 @@
         "fault-audit.json": "eb9a794e5527a629210f6cec9f083eba4cecc249708a9deb982dd7471ffdd83a",
         "integrated-audit.json": "4ff77e3ca3185bb5a49acc880de929096fd08b3cecc7e343585b6e03251ea039",
         "journal-audit.json": "c08dc922a5c2bee41e995c939ff105f9f18253137734de0f10b82e7dad809aad",
-        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f"
+        "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f",
+        "trial/result.json": "e1215dcdcb80159ba89f8d60c1d3cb0cebdd38f2561938accd1650f1f6c5a465"
       },
       "binaries": {
         "host": "190fea90d0b33296bdfb73f6c71397f7340d8e09e1de01fd3a61c4d0871405b2",
@@ -2176,7 +1373,15 @@
         "installed": false,
         "restored": true,
         "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
-      }
+      },
+      "normal_fixture_verdict": {
+        "pass": false,
+        "terminal_drain": {
+          "pass": false,
+          "error": "incomplete terminal accounting"
+        }
+      },
+      "environment_sha256": "79683d005a861af7f46ecd550037b555fdfeafadd591e26a55e692bc3a1f8640"
     },
     {
       "id": "m124-hvoff-straight-blind-v2",
@@ -2325,157 +1530,13 @@
         "ack_ns": "1168307977612124"
       },
       "run_binding": {
-        "ok": true,
-        "model_step_ns": "10000000",
-        "admission_profile": "whole-interval-v1",
-        "reason": "bound_virtual_v1_diagnostic",
-        "schema": "m7-nodrive-zero-probe-v1",
-        "normal_driving_enabled": false,
-        "interval_work_valid": false,
-        "effort_profile": "virtual-ev-v1-native-wall-experimental",
-        "model_id": "stratadrive-v1-equal4-mkz-rest-v1",
-        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
-        "frame": "327",
-        "session": "1",
         "run": "22B5ED86-E9D2-49A6-B87C-2055196D2E94",
+        "session": "1",
         "actor": "97",
-        "clock_domain": "m7-native-simulation-elapsed",
-        "locked": true,
-        "latched": false,
-        "latched_reason": "",
-        "staged": false,
-        "in_flight": false,
-        "awaiting_ev_settlement": false,
-        "wall_grid_skipped": "0",
-        "wall_frames": "0",
-        "wall_wait": "",
-        "structured_state": true,
-        "wall_preview_reserve_ns": "2000000",
-        "incremental_purge_slice": false,
-        "recovery_preview": false,
-        "structured_direct_requests": "0",
-        "structured_text_fallback_requests": "0",
-        "native_clock_domain": "host_CLOCK_MONOTONIC; separate_CARLA_model_time",
-        "max_rpc_window_ns": "0",
-        "max_pump_gap_ns": "0",
-        "wall_ingress_count": "0",
-        "wall_normal_intervals": "0",
-        "wall_protected_intervals": "0",
-        "wall_terminal": false,
-        "physics": {
-          "nodrive": true,
-          "inputs_zero": true,
-          "generation": "1",
-          "numerical_profile": "vehicle320-diagnostic-v1",
-          "vehicle_substeps_low": 320,
-          "vehicle_substeps_high": 320,
-          "vehicle_substeps_threshold_m_s": 5,
-          "sdk_tolerance_length_cm": 100,
-          "sleeping": false,
-          "body_world_position_m": [
-            179.904453125,
-            251.58699218750002,
-            0.3000000381469727
-          ],
-          "com_velocity_world_m_s": [
-            0,
-            0,
-            0
-          ],
-          "angular_velocity_world_rad_s": [
-            0,
-            0,
-            0
-          ],
-          "body_forward_velocity_m_s": 0,
-          "body_quaternion_xyzw": [
-            1.1596057447604835e-11,
-            -8.254552597009024e-11,
-            0.00017057017248589545,
-            1
-          ],
-          "wheels": [
-            {
-              "index": 0,
-              "bone": "Wheel_Front_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 1,
-              "bone": "Wheel_Front_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 1.2217304706573486,
-              "offset_x_m": 1.2594692993164063,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 2,
-              "bone": "Wheel_Rear_Left",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": -0.7967538452148437,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            },
-            {
-              "index": 3,
-              "bone": "Wheel_Rear_Right",
-              "radius_m": 0.355,
-              "inertia_kg_m2": 1.26025,
-              "damping_nm_s": 0.25,
-              "longitudinal_stiffness_per_gravity": 3000,
-              "max_brake_nm": 800,
-              "max_steer_rad": 0,
-              "offset_x_m": -1.6010015869140626,
-              "offset_y_right_m": 0.796165771484375,
-              "set_drive_nm": 0,
-              "set_friction_nm": 0,
-              "set_steer_right_rad": 0,
-              "omega_rad_s": 0,
-              "solver_omega_rad_s": 0,
-              "solver_omega_source": "PhysX3.4.mWheelSpeeds.direct.v1"
-            }
-          ]
-        },
-        "protected_hold_history_valid": false,
-        "compact_solver_work": true,
-        "endurance_frames": 0,
-        "ingress_capacity": 4096,
-        "logical_begin_ns": "356491423",
-        "simulation_seconds": 0.35649142251349986,
-        "application": "1"
+        "application": "1",
+        "model_step_ns": "10000000",
+        "model_sha256": "d5f98ebb4a5cecf21a8904090699bfd1b51ad3e59d17019362ff8a27ce6944b8",
+        "generation": "1"
       },
       "hashes": {
         "trial/native-terminal-power.csv": "8eaf50ad54db75410e4268c0088fb44bdbf300fd86993c68c180595e4bf39722",
@@ -2492,7 +1553,8 @@
         "integrated-audit.json": "582820d3cf937424d1f0ab2aa1098e056f02a7ba44a47c73aa82d4ff10169297",
         "journal-audit.json": "10f245c790ae49de2e84d3f38dd2a6094893c220d261c59ab6900bc7c7097290",
         "exits.json": "736187629cbba81f51a3765ebf93b68a5e819efdd302ab1abfa9dcfce96b277f",
-        "trial/native-terminal-feedback-loss.txt": "c1cfa25f872290e79a3351b6d879e89ff2d1eab356b57ee3192a6e60b63ba640"
+        "trial/native-terminal-feedback-loss.txt": "c1cfa25f872290e79a3351b6d879e89ff2d1eab356b57ee3192a6e60b63ba640",
+        "trial/result.json": "f1fc2b1edc982027afca8d14ae325cda52de1f7ac6b8fd8f18abaa529aee8407"
       },
       "binaries": {
         "host": "190fea90d0b33296bdfb73f6c71397f7340d8e09e1de01fd3a61c4d0871405b2",
@@ -2502,7 +1564,53 @@
         "installed": false,
         "restored": true,
         "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
-      }
+      },
+      "normal_fixture_verdict": {
+        "pass": false,
+        "terminal_drain": {
+          "pass": false,
+          "error": "incomplete terminal accounting"
+        }
+      },
+      "environment_sha256": "8fe79845f4c5f0bdbdc46428f075bb0fd86fe84dd1d4ae84f209c34def54a987"
     }
-  ]
+  ],
+  "regression": {
+    "native": {
+      "passed": 1720,
+      "total": 1720,
+      "log": "shutdown-v1/native.log",
+      "sha256": "598959b07f84d1a96700dcfd61af6c50dae557070709f43ee1c463c7bea75f36"
+    },
+    "m4": {
+      "passed": 17,
+      "total": 17,
+      "log": "shutdown-v1/m4.log",
+      "sha256": "f3f75c36dfe3cf5c8235a331ba0f51cc4f96a806ae5973fba44a5e6b6caa5e61"
+    },
+    "component_subset": {
+      "passed": 40,
+      "total": 40,
+      "log": "shutdown-v1/component-final.log",
+      "sha256": "cc19f7c68a0d5d8bd83a1ac99e2c0924a9245441a4b941322fde08b6cc3b07dd"
+    },
+    "clock": {
+      "passed": 8,
+      "total": 8,
+      "log": "shutdown-v1/clock.log",
+      "sha256": "bc884d6812cc1e24f5fd1a7a8b04cc06665af06ea00dc4a25bd189907de9917e"
+    },
+    "wire": {
+      "passed": 4,
+      "total": 4,
+      "log": "shutdown-v1/wire.log",
+      "sha256": "feabb4add9e2ca3374e538560634d1ec97dc4f4ce89aab12f3d726e36ea9b2f6"
+    },
+    "wal": {
+      "passed": 6,
+      "total": 6,
+      "log": "shutdown-v1/wal.json",
+      "sha256": "01c5641c7472fbb18e3375f6e85594fc7438546e5d5bf49e5a000c7c98f196c4"
+    }
+  }
 }
