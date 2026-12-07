@@ -22,7 +22,7 @@ if(STRATADRIVE_M7_FUNCTIONAL_TESTS)
 endif()
 
 add_executable(m11_metric_replay ../m11_metric_replay.cpp)
-target_link_libraries(m11_metric_replay PRIVATE metric_world_model)
+target_link_libraries(m11_metric_replay PRIVATE m7_functional_fixture)
 stratadrive_quality(m11_metric_replay)
 
 add_executable(m11_classical_replay ../m11_classical_replay.cpp)

@@ -102,7 +102,7 @@ def main():
             report['route']={k:route[k] for k in ('map','xodr_sha256','original_sha256','start_index')}
         actor=world.spawn_actor(bp,spawn);world.set_weather(carla.WeatherParameters.ClearNoon)
         if shadow_config:
-            capture.attach(world,actor,carla,spawn)
+            capture.attach(world,actor,carla,spawn,route)
         if a.wall_live_view:
             capture.attach(world,actor,carla)
             capture.viewer.root.title('StrataDrive M12 wall | CARLA')

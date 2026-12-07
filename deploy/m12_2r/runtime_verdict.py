@@ -220,4 +220,11 @@ if __name__ == '__main__':
     p.add_argument('--route-audit', type=Path)
     p.add_argument('--profile', choices=('audit', 'runtime', 'debug'))
     args = p.parse_args()
-    print(json.dumps(verdict(args.run, args.ticks, args.plateau_ms, args.target_mps, args.route_audit, args.profile), indent=2))
+    try:
+        result = verdict(args.run, args.ticks, args.plateau_ms, args.target_mps,
+                         args.route_audit, args.profile)
+    except (OSError, ValueError, KeyError, AssertionError) as error:
+        print(json.dumps(dict(run=args.run.name, joint=False, evidence_complete=False,
+                              errors=[f"{type(error).__name__}: {error}"]), indent=2))
+        raise SystemExit(1)
+    print(json.dumps(result, indent=2))

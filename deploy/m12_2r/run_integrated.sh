@@ -183,12 +183,13 @@ if status["profile"] != sys.argv[2]:
     raise ValueError("Plant recording profile mismatch")
 PYPROFILE
 fi
-python3 "$repo/deploy/m12_2r/audit_wall.py" "$out/trial" >"$out/journal-audit.json"
-python3 "$repo/deploy/m12_2r/audit_integrated.py" "$out" >"$out/integrated-audit.json"
+evidence_ok=1
+python3 "$repo/deploy/m12_2r/audit_wall.py" "$out/trial" >"$out/journal-audit.json" || evidence_ok=0
+python3 "$repo/deploy/m12_2r/audit_integrated.py" "$out" >"$out/integrated-audit.json" || evidence_ok=0
 if [[ -n $relay ]]; then wait "$relay"; relay=; fi
 if [[ -n $fault || -n $component ]]; then
     python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json"
-    (( host_status == 0 && shadow_ok ))
+    (( host_status == 0 && shadow_ok && evidence_ok ))
     exit
 fi
 normal_ok=1
@@ -202,4 +203,4 @@ if [[ -s $out/trial/native-recording.json && $stream == 1 ]]; then
     python3 "$repo/deploy/m12_2r/runtime_verdict.py" "$out" --profile "$STRATADRIVE_M12_RECORDING" \
         --ticks "$ticks" --plateau-ms "$plateau" --target-mps "$speed" "${route_audit[@]}" >"$out/runtime-verdict.json"
 fi
-(( normal_ok && shadow_ok && host_status == 0 && nx_status == 0 ))
+(( normal_ok && shadow_ok && evidence_ok && host_status == 0 && nx_status == 0 ))

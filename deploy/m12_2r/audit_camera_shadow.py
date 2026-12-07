@@ -47,6 +47,9 @@ def score(trial, predictions):
     counts = {"under_20m": Counter(), "20m_and_over": Counter()}
     extras = Counter()
     missing_truth = 0
+    streak, longest = Counter(), Counter()
+    depth_errors = {"under_20m": [], "20m_and_over": []}
+    previous = None
     models = {d["model_sha256"] for d in data}
     if len(models) != 1:
         raise ValueError("expected one model")
@@ -56,7 +59,11 @@ def score(trial, predictions):
     for row, result in zip(rows, data, strict=True):
         if (row["frame"], row["source_ns"]) != (result["frame"], result["source_ns"]):
             raise ValueError("unmatched exposure")
+        if previous is not None and row["frame"] != previous + 10:
+            streak.clear()
+        previous = row["frame"]
         if row["gt"] is None:
+            streak.clear()
             missing_truth += 1
             continue
         objects = [dict(box=gt["box_px"], **gt) for gt in row["gt"].values()]
@@ -68,6 +75,28 @@ def score(trial, predictions):
             counts["under_20m" if gt["nearest_axial_m"] < 20 else "20m_and_over"][
                 "matched" if i in used else "missed"
             ] += 1
+        names = list(row["gt"])
+        for name in set(streak) - set(names):
+            del streak[name]
+        for index, name in enumerate(names):
+            streak[name] = 0 if index in used else streak[name] + 1
+            longest[name] = max(streak[name], longest[name])
+        # The fixture label is the axial distance to the nearest box face.
+        # Only compare matched detections with their own archived depth exposure.
+        depth_path = trial / f"{row['frame']}-depth.bgra"
+        if depth_path.exists():
+            from central.world_model.shadow_camera_input import surface_point
+            import numpy as np
+            raw = depth_path.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != row["depth_sha256"]:
+                raise ValueError("archived depth SHA mismatch")
+            pixels = np.frombuffer(raw, np.uint8).reshape(row["height"], row["width"], 4)
+            for i, j in assigned.items():
+                if j is not None:
+                    point = surface_point(pixels, detections[i]["box"], row["fov_deg"])
+                    if point is not None:
+                        target = objects[j]["nearest_axial_m"]
+                        depth_errors["under_20m" if target < 20 else "20m_and_over"].append(abs(point[0]-target))
         extras.update(
             detections[i]["class_id"] for i, j in assigned.items() if j is None
         )
@@ -77,8 +106,18 @@ def score(trial, predictions):
         frames=len(rows),
         by_fixture_distance=counts,
         missing_truth_frames=missing_truth,
+        longest_consecutive_misses=dict(longest),
+        matched_axial_error_to_box_face_m={k: dict(n=len(v), error=distribution(v)) for k,v in depth_errors.items()},
         unmatched_predictions_by_class=extras,
     )
+
+
+def distribution(values):
+    ordered = sorted(values)
+    if not ordered:
+        return None
+    return {name: ordered[math.ceil(q * len(ordered)) - 1]
+            for name, q in (("p50", .5), ("p95", .95), ("p99", .99), ("max", 1))}
 
 
 def timing(trial):
@@ -91,13 +130,57 @@ def timing(trial):
     scenes = {row["frame"]: row for row in observations}
     if len(scenes) != len(observations) or scenes.keys() - indices.keys():
         raise ValueError("duplicate or unknown scene")
+    # Merge actual validity intervals, using the original physical acquisition for expiry.
+    # A later result cannot cover a preceding gap. Native metric rejection also ends supply.
+    coverage = []
+    for scene in observations:
+        acquired = scene.get("physics_acquired_end_ns")
+        t = scene["consumed_ns"]
+        if not scene["fresh"] or not scene.get("nx_metric_admitted", True) or acquired is None:
+            if coverage:
+                coverage[-1][1] = min(coverage[-1][1], t)
+            continue
+        end = acquired + 200_000_000
+        if coverage and t <= coverage[-1][1]:
+            coverage[-1][1] = max(coverage[-1][1], end)
+        else:
+            coverage.append([t, end])
+    block = 0
+    band_start = None
+    longest_band = 0
     motion = Counter()
     latencies = []
     joined = set()
+    first = last = None
+    normal_expected = normal_received = 0
+    source_valid = 0
+    gaps, uncovered = [], []
+    previous_valid = None
+    phase = images[0]["frame"] % 10
     with (trial / "trace.jsonl").open() as stream:
         for line in stream:
             receipt = json.loads(line)["receipt"]
             frame = int(receipt["frame"])
+            if first is None:
+                first = frame
+            if last is not None and frame != last + 1:
+                raise ValueError("nonconsecutive physical frames")
+            last = frame
+            normal = bool(receipt["original_actual"].get("native", {}).get("normal"))
+            apply = int(receipt["wall_applied_ns"])
+            while block < len(coverage) and apply >= coverage[block][1]:
+                block += 1
+                band_start = None
+            speed = receipt["physics"]["body_forward_velocity_m_s"]
+            if normal and abs(speed - .5) <= .05 and block < len(coverage) and apply >= coverage[block][0]:
+                if band_start is None:
+                    band_start = apply
+                longest_band = max(longest_band, apply - band_start)
+            else:
+                band_start = None
+            if normal and frame % 10 == phase:
+                normal_expected += 1
+                normal_received += frame in scenes
             if frame not in indices:
                 continue
             row = indices[frame]
@@ -112,7 +195,6 @@ def timing(trial):
             ):
                 raise ValueError("exposure and physical frame source disagree")
             joined.add(frame)
-            normal = bool(receipt["original_actual"].get("native", {}).get("normal"))
             moving = abs(receipt["physics"]["body_forward_velocity_m_s"]) > 0.05
             motion["normal"] += normal
             motion["normal_moving"] += normal and moving
@@ -126,9 +208,33 @@ def timing(trial):
                 if elapsed < 0:
                     raise ValueError("scene precedes physical acquisition")
                 latencies.append(elapsed / 1e6)
+                # A source still alive at consumption is distinct from a result
+                # admitted by the stricter 100 ms real-time ingress.
+                acquired = int(receipt["physics_acquisition_end_ns"])
+                source_valid += elapsed < 200_000_000
+                if scene["fresh"] and scene.get("nx_metric_admitted", True):
+                    if scene.get("physics_acquired_end_ns") not in (None, acquired):
+                        raise ValueError("physical receipt disagrees with ingestion")
+                    if previous_valid:
+                        gaps.append((scene["consumed_ns"] - previous_valid[0]) / 1e6)
+                        uncovered.append(max(0, scene["consumed_ns"] - previous_valid[1]) / 1e6)
+                    previous_valid = scene["consumed_ns"], acquired + 200_000_000
+    if first is None:
+        raise ValueError("no physical receipts")
+    expected = (last - phase) // 10 - (first - 1 - phase) // 10
     return dict(
         frames=len(images),
         matched_physical=len(joined),
+        scheduled_over_run=expected,
+        longest_covered_normal_0_5mps_band_s=longest_band / 1e9,
+        nx_metric_admitted=sum(bool(s.get("nx_metric_admitted")) for s in observations),
+        scheduled_during_normal=normal_expected,
+        consumed_during_normal_exposures=normal_received,
+        physics_to_consume_ms=distribution(latencies),
+        within_100ms=sum(ms <= 100 for ms in latencies),
+        within_scene_lifetime=source_valid,
+        maximum_valid_supply_gap_ms=max(gaps, default=None),
+        maximum_uncovered_between_valid_scenes_ms=max(uncovered, default=None),
         observations=len(scenes),
         fresh=sum(r["fresh"] for r in observations),
         motion_at_exposure=motion,
@@ -153,12 +259,14 @@ def delivery(trial):
         requested = sensors["config"]["frames"]
         infer = sensors["config"]["mode"] == "infer"
         report = timing(trial)
+        if requested == "run":
+            requested = report["scheduled_over_run"]
         counts = sensors["counts"]
         checks = {
             "sensor_worker": not sensors["errors"],
             "requested_pairs": report["frames"] == counts["paired"] == requested,
             "cadence": not report["frame_gaps"],
-            "no_queue_loss": not (counts["incomplete"] or counts["queue_full"]),
+            "no_queue_loss": not (counts["incomplete"] or counts["queue_full"] or sensors.get("unmatched")),
             "matched_physics": report["matched_physical"] == requested,
             "consumed": report["observations"] == (requested if infer else 0),
         }

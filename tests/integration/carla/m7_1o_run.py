@@ -251,6 +251,9 @@ def main(arguments=None, collection_server=None):
         argv.append(f"-StrataM7V1Substeps{a.vehicle_substeps}")
     if a.cameras:
         argv.append("-StrataM7SensorFrame5")
+        if a.wall_native and os.environ.get("STRATADRIVE_M12_SHADOW_CONFIG") and os.environ.get("STRATADRIVE_M12_SMALL_VIEWPORT") == "1":
+            # Only the offscreen spectator window changes. Sensor render targets keep their calibration.
+            argv.extend(["-windowed", "-ResX=320", "-ResY=180"])
         if (a.wall_native and os.environ.get("STRATADRIVE_M12_SHADOW_CONFIG") and
                 os.environ.get("STRATADRIVE_M12_SHADOW_GROW_TARGETS","1")=="1"):
             argv.extend(["-ini:Engine:[SystemSettings]:r.SceneRenderTargetResizeMethod=2",
@@ -263,6 +266,8 @@ def main(arguments=None, collection_server=None):
         argv.append("-StrataM7CompactWork")
     if a.m12_absolute_grid:
         argv.append("-StrataM12AbsoluteGrid")
+        if os.environ.get("STRATADRIVE_M12_REFERENCE_SOLVER_MEANS") == "1":
+            argv.append("-StrataM12ReferenceSolverMeans")
         if os.environ.get("STRATADRIVE_M12_ENGINE_CLOSE")=="1":
             # The ECU fixture uses an external CARLA client. The embedded
             # editor interpreter otherwise creates an unrelated graph/type
@@ -324,6 +329,7 @@ def main(arguments=None, collection_server=None):
         sources = [Path(__file__).with_name(name) for name in NATIVE_PROBE_SOURCES]
         if a.wall_native and os.environ.get("STRATADRIVE_M12_SHADOW_CONFIG"):
             sources.extend((Path(__file__).with_name("m12_wall_shadow.py"),
+                            Path(__file__).with_name("m12_metric_capture.py"),root/"profiles/m11-localization-v1.json",
                             root/"deploy/m12_1b_transport.py", root/"central/world_model/shadow_camera_input.py"))
         for path in (a.native_actual, *sources):
             dest = snapshot/path.name

@@ -254,4 +254,25 @@ TEST_F(MetricWorld, WideFixtureRequiresBothAdditionalDepthColumns) {
     ASSERT_TRUE(ingest(false));
     EXPECT_EQ(world.snapshot(now.source_ns).corridor.status,CorridorStatus::ClearObserved);
 }
+
+TEST_F(MetricWorld, NanoShadowRequiresItsOwnModelCalibrationAndRegisteredDepthLayout) {
+    const auto profile=MetricCameraProfile::Nano960Shadow;
+    const auto camera=camera_contract(profile);
+    MetricWorldModel shadow(metric_calibration(profile),MetricCorridorProfile::Standard,profile);
+    ASSERT_TRUE(shadow.start_session({42,7,1,base,base},pair));
+    prepare(150);
+    EXPECT_FALSE(shadow.ingest(rgb,pair,depth,now,loc));
+    rgb.width=depth.width=camera.width;
+    rgb.height=depth.height=camera.height;
+    rgb.candidate=camera.candidate;
+    rgb.calibration_revision=depth.revision=camera.revision;
+    depth.bytes=std::size_t(camera.width)*camera.height*4;
+    std::vector<std::uint8_t> compact(depth.bytes);
+    depth.bgra=compact.data();
+    EXPECT_FALSE(shadow.ingest(rgb,pair,depth,now,loc));
+    rgb.model_hash=camera.model;
+    EXPECT_FALSE(world.ingest(rgb,pair,depth,now,loc));
+    ASSERT_TRUE(shadow.ingest(rgb,pair,depth,now,loc));
+    EXPECT_EQ(shadow.snapshot(now.source_ns).capture.source_ns,rgb.source_ns);
+}
 } // namespace

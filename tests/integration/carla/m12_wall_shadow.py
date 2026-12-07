@@ -17,27 +17,46 @@ from m12_1b_transport import send_pairs
 from shadow_camera_input import observe
 
 
+class PairQueue(Queue):
+    high_water = 0
+
+    def _put(self, item):
+        super()._put(item)
+        if item is not None:
+            self.high_water = max(self.high_water, self._qsize())
+
+
 class WallShadow:
     def __init__(self, output, config):
         self.output, self.config = output, config
-        self.limit = config["frames"]
-        if not 1 <= self.limit <= 128 or config["mode"] not in ("capture", "infer"):
+        budget = config["frames"]
+        if (budget != "run" and (type(budget) is not int or not 1 <= budget <= 128)) or config["mode"] not in ("capture", "infer"):
             raise ValueError("invalid shadow frame budget or mode")
+        self.limit = None if budget == "run" else budget
+        self.retain_limit = config.get("retain_limit_pairs", self.limit) if config.get("retain_pairs") else 0
+        if type(self.retain_limit) is not int or not 0 <= self.retain_limit <= 128:
+            raise ValueError("continuous raw retention requires a finite retain_limit_pairs (0..128)")
         self.sensors, self.targets, self.vertices = {}, [], {}
         self.pending, self.counts, self.errors = (
             {},
-            dict(rgb=0, depth=0, paired=0, incomplete=0, queue_full=0),
+            dict(rgb=0, depth=0, paired=0, incomplete=0, queue_full=0, queue_high_water=0),
             [],
         )
-        self.lock, self.queue = threading.Lock(), Queue(2)
+        self.lock, self.queue = threading.Lock(), PairQueue(2)
         self.identity = None
         self.worker = None
+        self.metric = None
         self.ticks = {}
         self.world = self.tick_callback = None
 
-    def attach(self, world, ego, carla, spawn):
+    def attach(self, world, ego, carla, spawn, route=None):
         self.ego = ego.id
         self.world = world
+        if self.config.get("nx_metric"):
+            from m12_metric_capture import MetricSensors
+            if not route or self.config["mode"] != "infer":
+                raise ValueError("NX metric shadow requires a registered route and inference")
+            self.metric = MetricSensors(world, ego, spawn, route, self.output)
 
         def tick(snapshot):
             stamp = time.monotonic_ns()
@@ -106,7 +125,7 @@ class WallShadow:
     def receive(self, kind, image):
         stamp = time.monotonic_ns()
         with self.lock:
-            if self.identity is None or self.counts["paired"] >= self.limit:
+            if self.identity is None or (self.limit is not None and self.counts["paired"] >= self.limit):
                 return
             self.counts[kind] += 1
             frame = image.frame
@@ -120,6 +139,7 @@ class WallShadow:
                 try:
                     self.queue.put_nowait(sides)
                     self.counts["paired"] += 1
+                    self.counts["queue_high_water"] = self.queue.high_water
                 except Full:
                     self.counts["queue_full"] += 1
             while len(self.pending) > 4:
@@ -217,11 +237,11 @@ class WallShadow:
                     + "\n"
                 )
                 yield "native-live", rgb.frame, source, data, None
-                if self.config.get("retain_pairs"):
+                if sent < self.retain_limit:
                     for kind, (raw, _) in zip(("rgb", "depth"), data):
                         (self.output / f"{rgb.frame}-{kind}.bgra").write_bytes(raw)
                 sent += 1
-                if sent >= self.limit:
+                if self.limit is not None and sent >= self.limit:
                     return
 
         try:
@@ -291,11 +311,17 @@ class WallShadow:
                         row = observe(
                             reply, pair[1][0], meta, 100_000_000, cfg["model_sha256"]
                         )
+                        if "nx_metric" in reply:
+                            scene = reply["nx_metric"]
+                            row["nx_metric_admitted"] = bool(scene.get("accepted") and row["fresh"] and
+                                scene["frame"] == meta["frame"] and scene["source_ns"] == meta["source_ns"])
+                            row["nx_metric_reason"] = scene.get("reason", scene.get("unavailable"))
                         sink.write(
                             json.dumps(dict(**row, ack_ns=ack), allow_nan=False) + "\n"
                         )
 
-                    send_pairs(args, stream, consume)
+                    barrier = (lambda: self.metric.barrier(db, meta)) if self.metric else None
+                    send_pairs(args, stream, consume, metric_barrier=barrier)
                 else:
                     for _ in stream:
                         pass
@@ -324,6 +350,8 @@ class WallShadow:
             self.worker.join()
 
     def destroy(self):
+        if self.metric:
+            self.metric.close()
         for actor in [*self.sensors.values(), *self.targets]:
             try:
                 if actor.is_alive and not actor.destroy():
@@ -340,4 +368,5 @@ class WallShadow:
             errors=self.errors,
             authority="shadow",
             gt_control_use=False,
+            localization_buffer_evictions=self.metric.overflows if self.metric else None,
         )

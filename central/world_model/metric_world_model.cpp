@@ -133,8 +133,10 @@ MetricCorridor observe_corridor(const MetricCalibration& calibration,const Depth
     }
     // Observed raised surfaces use depth alone. The detector can associate
     // support but cannot create a clear cell or suppress a nearer return.
-    for(unsigned v=256;v+8<depth.height;v+=16) {
-        for(unsigned u=8;u+8<depth.width;u+=16) {
+    // Preserve the angular sampling lattice at both registered resolutions.
+    const unsigned stride=16*depth.width/kNative2kWidth;
+    for(unsigned v=256*depth.height/kNative2kHeight;v+stride/2<depth.height;v+=stride) {
+        for(unsigned u=stride/2;u+stride/2<depth.width;u+=stride) {
             const CameraPixel pixel{double(u),double(v)};
             const auto hit=pixel_hit(calibration,depth,pixel);
             const double forward=hit.x-result.near_blind_m;
@@ -191,9 +193,19 @@ std::optional<CameraPixel> project_to_image(const MetricCalibration& c,CameraPoi
     return CameraPixel{c.cx-c.fx*y/forward,c.cy-c.fy*(-sine*x+cosine*z)/forward};
 }
 
-MetricWorldModel::MetricWorldModel(MetricCalibration calibration,MetricCorridorProfile corridor):
-    calibration_(calibration),corridor_profile_(corridor) {
-    const MetricCalibration registered;
+MetricCalibration metric_calibration(MetricCameraProfile profile) noexcept {
+    const auto camera=camera_contract(profile);
+    MetricCalibration calibration;
+    calibration.revision=camera.revision;
+    calibration.fx=calibration.fy=calibration.cx=camera.width/2.;
+    calibration.cy=camera.height/2.;
+    return calibration;
+}
+
+MetricWorldModel::MetricWorldModel(MetricCalibration calibration,MetricCorridorProfile corridor,MetricCameraProfile profile):
+    calibration_(calibration),corridor_profile_(corridor),camera_(camera_contract(profile)),
+    perception_(Native2kTiming::FunctionalSimulation,profile) {
+    const auto registered=metric_calibration(profile);
     const auto values=[](const MetricCalibration& c) {
         return std::array<double,9>{c.fx,c.fy,c.cx,c.cy,c.mount.x,c.mount.y,c.mount.z,c.pitch_rad,c.ground_z_m};
     };
@@ -230,8 +242,8 @@ bool MetricWorldModel::ingest(const Native2kFrame& rgb,MetricPairIdentity rgb_pa
        depth.received_wall_ns<perception_.session().wall_enable_ns || depth.received_wall_ns>now.wall_ns) {
         reject(now,MetricReason::BadTime);return false;
     }
-    if(!depth.bgra || depth.width!=kNative2kWidth || depth.height!=kNative2kHeight ||
-       depth.bytes!=std::size_t(kNative2kWidth)*kNative2kHeight*4) {
+    if(!depth.bgra || depth.width!=camera_.width || depth.height!=camera_.height ||
+       depth.bytes!=std::size_t(camera_.width)*camera_.height*4) {
         reject(now,MetricReason::DepthLayout);return false;
     }
     if(!perception_.receive(rgb,now)) {reject(now,MetricReason::Perception);return false;}

@@ -24,6 +24,8 @@ struct MetricCalibration {
     double ground_z_m=-0.355;
 };
 
+MetricCalibration metric_calibration(MetricCameraProfile) noexcept;
+
 double carla_axial_depth_m(const std::uint8_t* bgra) noexcept;
 CameraPoint deproject_axial(const MetricCalibration&, CameraPixel, double depth_m) noexcept;
 std::optional<CameraPixel> project_to_image(const MetricCalibration&, CameraPoint ego) noexcept;
@@ -95,7 +97,8 @@ struct MetricRelativeTrack {
 // Single-owner Host state. Pixel buffers must stay valid only during ingest().
 class MetricWorldModel {
 public:
-    explicit MetricWorldModel(MetricCalibration={},MetricCorridorProfile=MetricCorridorProfile::Standard);
+    explicit MetricWorldModel(MetricCalibration={},MetricCorridorProfile=MetricCorridorProfile::Standard,
+                              MetricCameraProfile=MetricCameraProfile::Reference2k);
     bool start_session(Native2kSession,MetricPairIdentity) noexcept;
     bool ingest(const Native2kFrame&,MetricPairIdentity rgb_pair,const DepthObservation&,
                 Native2kNow,const Localization&);
@@ -116,7 +119,8 @@ private:
 
     MetricCalibration calibration_;
     MetricCorridorProfile corridor_profile_;
-    Native2kReceiver perception_{Native2kTiming::FunctionalSimulation};
+    MetricCameraContract camera_;
+    Native2kReceiver perception_;
     MetricPairIdentity pair_;
     MetricScene scene_;
     std::array<History,kMaxDetections> histories_{};

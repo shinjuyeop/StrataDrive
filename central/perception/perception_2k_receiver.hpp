@@ -12,7 +12,9 @@ enum class Native2kReason { Session, Accepted, Clock, Identity, Invalid, SourceE
 // heap allocation or vehicle authority. Copy data across threads before entry.
 class Native2kReceiver {
 public:
-    explicit Native2kReceiver(Native2kTiming timing=Native2kTiming::Live) noexcept : timing_(timing) {}
+    explicit Native2kReceiver(Native2kTiming timing=Native2kTiming::Live,
+                              MetricCameraProfile camera=MetricCameraProfile::Reference2k) noexcept
+        : timing_(timing), camera_(camera_contract(camera)) {}
     bool start_session(Native2kSession session) noexcept;
     bool receive(const Native2kFrame&, Native2kNow) noexcept;
     void unavailable(Native2kNow) noexcept;
@@ -27,6 +29,7 @@ private:
     void update_tracks(const Native2kFrame&) noexcept;
     bool receipt_expired(Native2kNow now, const Native2kFrame& frame) const noexcept;
     const Native2kTiming timing_;
+    const MetricCameraContract camera_;
     Native2kSession session_{};
     Native2kNow last_{};
     std::uint64_t last_frame_{0}, last_source_{0}, last_receipt_{0}, next_track_{1};

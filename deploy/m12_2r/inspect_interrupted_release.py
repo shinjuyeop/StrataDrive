@@ -1,6 +1,7 @@
 """Inspect the first Host brake in an interrupted streaming trial from the original spools."""
 import argparse
 import csv
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import sqlite3
@@ -12,7 +13,11 @@ from timing_contract import MS, PERIOD, packet_limits
 
 
 def receipts(directory, binding):
-    with (directory / "receipt.idx").open("rb") as index, (directory / "receipt").open("rb") as data:
+    with ExitStack() as files:
+        index = files.enter_context((directory / "receipt.idx").open("rb"))
+        data = files.enter_context((directory / "receipt").open("rb"))
+        solver = solver_index = None
+        ordinal = 0
         previous = int(binding["frame"])
         while entry := index.read(16):
             offset, size = struct.unpack("=QQ", entry)
@@ -23,7 +28,31 @@ def receipts(directory, binding):
                     or row["physics_generation"] != binding["physics"]["generation"]
                     or int(row["frame"]) != previous + 1):
                 raise ValueError("receipt scope or frame")
+            if row.pop("rear_means_from_solver", False):
+                if solver is None:
+                    solver = files.enter_context((directory / "solver").open("rb"))
+                    solver_index = files.enter_context((directory / "solver.idx").open("rb"))
+                solver_index.seek(ordinal * 16)
+                offset, size = struct.unpack("=QQ", solver_index.read(16))
+                # SolverJournal::Entry, ABI 2, containing 320 M7SolverStep slots.
+                if size != 35896 or offset != ordinal * size:
+                    raise ValueError("solver spool index")
+                solver.seek(offset)
+                raw = solver.read(size)
+                if len(raw) != size:
+                    raise ValueError("incomplete solver evidence")
+                frame,ticket,abi,begins,ends,sleeping,wheels,count,overflow = struct.unpack_from("=QQ7I",raw)
+                work = row["solver_work"]
+                if (frame,ticket,abi,begins,ends,sleeping,wheels,count,overflow) != (
+                        int(row["frame"]),int(row["ticket"]),2,1,1,work["sleeping"],4,work["count"],0):
+                    raise ValueError("solver receipt identity")
+                means = []
+                for i in range(count):
+                    left,right = struct.unpack_from("=ff",raw,48+i*112+40)
+                    means.append((left+right)/2)
+                work["rear_mean_rad_s"] = means
             yield row
+            ordinal += 1
             previous += 1
 
 

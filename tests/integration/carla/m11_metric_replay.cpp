@@ -1,4 +1,5 @@
 #include "metric_world_model.hpp"
+#include "m7_1f/classical_trace.hpp"
 #include "m7_1f/localization_trace.hpp"
 
 #include "m7_1f/metric_trace.hpp"
@@ -78,7 +79,10 @@ void emit(const MetricWorldModel& model,const Localization& loc,const Localizati
 int main(int argc,char** argv) {
     try {
         const bool timing=argc==2 && std::string(argv[1])=="--timing";
-        check(argc==1 || timing,"metric replay options");
+        const bool nano=argc==2 && std::string(argv[1])=="--nano960-shadow";
+        check(argc==1 || timing || nano,"metric replay options");
+        const auto profile=nano?MetricCameraProfile::Nano960Shadow:MetricCameraProfile::Reference2k;
+        const auto camera=camera_contract(profile);
         std::string line,op,extra;
         check(bool(std::getline(std::cin,line)),"metric replay INIT");
         std::istringstream init(line);
@@ -90,15 +94,31 @@ int main(int argc,char** argv) {
             config.initial_yaw_rad>>config.antenna_x_m) && op=="INIT" && !(init>>extra),"metric replay INIT fields");
 
         Localization loc(config);
-        MetricWorldModel world;
+        MetricWorldModel world(metric_calibration(profile),MetricCorridorProfile::Standard,profile);
         check(loc.start_session(session.epoch,session.source_clock,session.source_enable_ns) &&
             world.start_session(session,pair),"metric session start");
         LocalizationSnapshot current;
-        std::vector<std::uint8_t> pixels(std::size_t(kNative2kWidth)*kNative2kHeight*4);
+        std::vector<std::uint8_t> pixels(std::size_t(camera.width)*camera.height*4);
         std::cout<<std::setprecision(17);
         while(std::getline(std::cin,line)) {
             if(line.rfind("LOC ",0)==0) {
                 current=loc.step(stratadrive::m7_functional::localization_input(line,true));
+                continue;
+            }
+            if(nano && line.rfind("PLAN ",0)==0) {
+                std::istringstream request(line);
+                stratadrive::m7_functional::ClassicalAudit audit;
+                check(bool(request>>op>>audit.release_ns) && !(request>>extra) &&
+                      audit.release_ns>=current.stamp.source_ns,"planner release time");
+                if(current.valid_at(audit.release_ns))audit.pose=current;
+                const auto scene=world.snapshot(audit.release_ns);
+                if(scene.status!=MetricStatus::Unavailable) {
+                    audit.scene=scene;
+                    if(const auto* capture=loc.at_frame(scene.capture.frame,scene.capture.source_ns))
+                        audit.capture_pose=*capture;
+                }
+                stratadrive::m7_functional::classical_trace(std::cout,audit);
+                std::cout<<std::endl;
                 continue;
             }
             std::istringstream input(line);
@@ -111,6 +131,9 @@ int main(int argc,char** argv) {
                 continue;
             }
             auto pair=stratadrive::m7_functional::metric_input(line);
+            pair.rgb.width=pair.depth.width=camera.width;
+            pair.rgb.height=pair.depth.height=camera.height;
+            pair.rgb.candidate=camera.candidate;
             check(bool(std::cin.read(reinterpret_cast<char*>(pixels.data()),std::streamsize(pixels.size()))) &&
                 std::cin.get()=='\n',"depth image bytes");
             pair.depth.bgra=pixels.data();pair.depth.bytes=pixels.size();

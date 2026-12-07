@@ -11,7 +11,7 @@ constexpr auto max_ns=std::numeric_limits<std::uint64_t>::max();
 bool deadline(std::uint64_t source,std::uint64_t expiry,std::uint64_t lifetime) noexcept {
     return source<=max_ns-lifetime && expiry==source+lifetime;
 }
-bool valid_detection(const ImageDetection& d) noexcept {
+bool valid_detection(const ImageDetection& d,const MetricCameraContract& camera) noexcept {
     double threshold=2;
     switch(d.class_id) {
     case 0:case 2:case 7:threshold=.6;break;
@@ -21,7 +21,7 @@ bool valid_detection(const ImageDetection& d) noexcept {
     }
     return std::isfinite(d.score) && d.score>=threshold && d.score<=1 &&
         std::isfinite(d.x1) && std::isfinite(d.y1) && std::isfinite(d.x2) && std::isfinite(d.y2) &&
-        d.x1>=0 && d.y1>=0 && d.x1<d.x2 && d.y1<d.y2 && d.x2<=kNative2kWidth && d.y2<=kNative2kHeight;
+        d.x1>=0 && d.y1>=0 && d.x1<d.x2 && d.y1<d.y2 && d.x2<=camera.width && d.y2<=camera.height;
 }
 double overlap(const ImageDetection& a,const ImageDetection& b) noexcept {
     const auto intersection=std::max(0.,std::min(a.x2,b.x2)-std::max(a.x1,b.x1))*
@@ -62,12 +62,12 @@ bool Native2kReceiver::observe(Native2kNow now) noexcept {
 bool Native2kReceiver::receive(const Native2kFrame& f,Native2kNow now) noexcept {
     if(!observe(now)) return false;
     if(f.epoch!=session_.epoch || f.source_clock!=session_.source_clock || f.wall_clock!=session_.wall_clock ||
-       f.camera_id!=1 || f.calibration_revision!=1 || f.model_hash!=kNative2kModelHash)
+       f.camera_id!=1 || f.calibration_revision!=camera_.revision || f.model_hash!=camera_.model)
         return reject(Native2kReason::Identity);
-    if(!f.valid || f.schema!=1 || f.candidate!=1 || !f.frame || f.width!=kNative2kWidth ||
-       f.height!=kNative2kHeight || f.count>kMaxDetections) return reject(Native2kReason::Invalid);
+    if(!f.valid || f.schema!=1 || f.candidate!=camera_.candidate || !f.frame || f.width!=camera_.width ||
+       f.height!=camera_.height || f.count>kMaxDetections) return reject(Native2kReason::Invalid);
     for(std::size_t i=0;i<f.count;++i)
-        if(!valid_detection(f.detections[i])) return reject(Native2kReason::Invalid);
+        if(!valid_detection(f.detections[i],camera_)) return reject(Native2kReason::Invalid);
     const auto lifetime=timing_==Native2kTiming::Live ? kPerceptionLifetimeNs : kFunctionalSceneLifetimeNs;
     if(f.source_ns<session_.source_enable_ns || f.source_ns>now.source_ns ||
        !deadline(f.source_ns,f.expires_ns,lifetime) || now.source_ns>=f.expires_ns)

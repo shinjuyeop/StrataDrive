@@ -6,6 +6,27 @@ import time
 import numpy as np
 
 
+def surface_point(pixels, box, fov_deg):
+    h, w = pixels.shape[:2]
+    x1, y1, x2, y2 = box
+    u, v = (x1 + x2) / 2, (y1 + y2) / 2
+    # A small central patch keeps box-edge background out of the range estimate.
+    patch = pixels[
+        max(0, int(v) - 2) : int(v) + 3, max(0, int(u) - 2) : int(u) + 3
+    ].astype(np.uint32)
+    distances = (patch[:, :, 2] + 256 * patch[:, :, 1] + 65536 * patch[:, :, 0]) * (
+        1000 / 16777215
+    )
+    axial = float(np.median(distances))
+    focal = w / (2 * math.tan(math.radians(fov_deg) / 2))
+    point = (
+        [axial, (w / 2 - u) * axial / focal, (h / 2 - v) * axial / focal]
+        if 0 < axial < 1000
+        else None
+    )
+    return point
+
+
 def observe(reply, depth, capture, max_age_ns, expected_model):
     frame, source = reply["frame"], reply["source_ns"]
     if (frame, source, reply.get("model_sha256")) != (
@@ -21,21 +42,7 @@ def observe(reply, depth, capture, max_age_ns, expected_model):
         x1, y1, x2, y2 = box
         if not (0 <= x1 < x2 <= w and 0 <= y1 < y2 <= h and 0 <= score <= 1):
             raise ValueError("invalid detection geometry")
-        u, v = (x1 + x2) / 2, (y1 + y2) / 2
-        # A small central patch keeps box-edge background out of the range estimate.
-        patch = pixels[
-            max(0, int(v) - 2) : int(v) + 3, max(0, int(u) - 2) : int(u) + 3
-        ].astype(np.uint32)
-        distances = (patch[:, :, 2] + 256 * patch[:, :, 1] + 65536 * patch[:, :, 0]) * (
-            1000 / 16777215
-        )
-        axial = float(np.median(distances))
-        focal = w / (2 * math.tan(math.radians(capture["fov_deg"]) / 2))
-        point = (
-            [axial, (w / 2 - u) * axial / focal, (h / 2 - v) * axial / focal]
-            if 0 < axial < 1000
-            else None
-        )
+        point = surface_point(pixels, box, capture["fov_deg"])
         objects.append(
             dict(
                 class_id=label,

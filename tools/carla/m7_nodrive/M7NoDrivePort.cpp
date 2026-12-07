@@ -183,6 +183,7 @@ struct State {
   int32 GcParallel=-1;
   double GcPeriod=0;
   bool StructuredState=false;
+  bool ReferenceSolverMeans=false;
   uint64 DirectRequests=0,TextFallbackRequests=0;
   uint64 PathCount=0,PathCapacity=0;
   stratadrive::m7_native::OwnerPath ActivePath;
@@ -644,6 +645,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       S.Spool.reset(new StreamingTrace(TCHAR_TO_UTF8(*StreamDir)));
       if(!S.Spool->Healthy())return Encode(Response(false,TEXT("remote_trace_open")));
     }
+    S.ReferenceSolverMeans=RemoteWall && FParse::Param(FCommandLine::Get(),TEXT("StrataM12ReferenceSolverMeans"));
     S.StructuredState=RemoteWall || FParse::Param(FCommandLine::Get(),TEXT("StrataM10StructuredState"));
     if(S.StructuredState && !Endurance && !RemoteWall)return Encode(Response(false,TEXT("structured_state_requires_endurance")));
     S.DirectRequests=S.TextFallbackRequests=0;
@@ -834,6 +836,22 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     if(!S.Bridge || !Number(J,TEXT("index"),Index) || Index>=S.WallFrames)return Encode(Response(false,TEXT("wall_trace_index")));
     const Json Receipt=S.Spool?StreamingTrace::ReadJson(S.Spool->Receipt,Index):S.WallReceipts[Index];
     if(!Receipt.IsValid())return Encode(Response(false,TEXT("stream_receipt_read")));
+    if(Receipt->HasField(TEXT("rear_means_from_solver"))) {
+      uint64 Frame=0,Ticket=0;
+      StreamingTrace::Solver Saved;
+      if(!S.Spool || !Number(Receipt,TEXT("frame"),Frame) || !Number(Receipt,TEXT("ticket"),Ticket) ||
+         !StreamingTrace::Pod(S.Spool->Work,Index,Saved) || Saved.frame!=Frame || Saved.ticket!=Ticket ||
+         Saved.trace.abi!=2 || (Saved.trace.sleeping ? Saved.trace.count!=0 : Saved.trace.count!=320))
+        return Encode(Response(false,TEXT("stream_solver_identity")));
+      TArray<TSharedPtr<FJsonValue>> Means;
+      Means.Reserve(Saved.trace.count);
+      for(unsigned I=0;I<Saved.trace.count;++I) {
+        const auto& Step=Saved.trace.steps[I];
+        Means.Add(MakeShared<FJsonValueNumber>((double(Step.after[2])+double(Step.after[3]))/2));
+      }
+      Receipt->GetObjectField(TEXT("solver_work"))->SetArrayField(TEXT("rear_mean_rad_s"),MoveTemp(Means));
+      Receipt->RemoveField(TEXT("rear_means_from_solver"));
+    }
     auto R=Response(true,TEXT("immutable_wall_receipt"));R->SetObjectField(TEXT("receipt"),Receipt);
     if(S.ProfilePath) {
       if(Index>=S.PathCount)return Encode(Response(false,TEXT("state_path_missing")));
@@ -1609,7 +1627,22 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     const bool Expired=Completed.acquired_end>=S.WallExpiry;
     R->SetBoolField(TEXT("wall_authority_expired_during_physics"),Expired);
     if(Expired)__atomic_store_n(&S.Bridge->server_trip,1ULL,__ATOMIC_RELEASE);
-    if(S.Spool){const auto Data=Encode(R);if(!S.Spool->Receipt.append(Data.data(),Data.size())){Latch(TEXT("wall_receipt_stream_full"));return;}}
+    if(S.Spool) {
+      // The raw, frame-bound solver record was queued before the physical receipt.
+      // Keep the complete in-memory receipt visible to the other RPC readers.
+      TSharedPtr<FJsonValue> MeansValue;
+      if(S.ReferenceSolverMeans) {
+        MeansValue=Work->Values.FindChecked(TEXT("rear_mean_rad_s"));
+        Work->RemoveField(TEXT("rear_mean_rad_s"));
+        R->SetBoolField(TEXT("rear_means_from_solver"),true);
+      }
+      const auto Data=Encode(R);
+      if(S.ReferenceSolverMeans) {
+        Work->SetField(TEXT("rear_mean_rad_s"),MeansValue);
+        R->RemoveField(TEXT("rear_means_from_solver"));
+      }
+      if(!S.Spool->Receipt.append(Data.data(),Data.size())){Latch(TEXT("wall_receipt_stream_full"));return;}
+    }
     else S.WallReceipts.Add(R);
     ++S.WallFrames;
     S.WallNormal+=Admitted->GetBoolField(TEXT("normal"))?1:0;S.WallProtected+=Admitted->GetBoolField(TEXT("protection"))?1:0;if(S.IndependentGrid) {

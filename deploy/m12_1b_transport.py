@@ -102,7 +102,7 @@ def send(args):
     send_pairs(args, archive(args.trials, args.frames, args.width, args.height))
 
 
-def send_pairs(args, pairs, on_reply=None):
+def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
     rows = []
     with Codec(args.library, args.width * args.height * 4) as codec, socket.create_connection(
             (args.target, args.port), source_address=(args.bind, 0), timeout=15) as conn, conn.makefile("rb") as reply:
@@ -112,7 +112,7 @@ def send_pairs(args, pairs, on_reply=None):
             rgb_done = now()
             depth = codec.compress(depth_mode(args.mode), pair[1][0])
             ready = now()
-            conn.sendall(HEADER.pack(args.mode, seq, frame, source_ns, len(rgb), len(depth), pair[0][1], pair[1][1]))
+            conn.sendall(HEADER.pack(4 if metric_barrier else args.mode, seq, frame, source_ns, len(rgb), len(depth), pair[0][1], pair[1][1]))
             conn.sendall(rgb)
             conn.sendall(depth)
             sent = now()
@@ -120,6 +120,17 @@ def send_pairs(args, pairs, on_reply=None):
             ack = now()
             if (msg["seq"], msg["frame"], msg["source_ns"]) != (seq, frame, source_ns):
                 raise ValueError("ack identity")
+            if metric_barrier:
+                meta = json.dumps(metric_barrier(), allow_nan=False).encode()
+                if len(meta) > 262144:
+                    raise ValueError("metric barrier size")
+                conn.sendall(meta + b"\n")
+                metric = json.loads(reply.readline())
+                if (metric["seq"], metric["frame"], metric["source_ns"]) != (seq, frame, source_ns):
+                    raise ValueError("native metric ACK identity")
+                msg.update(nx_metric=metric["scene"], nx_metric_ns=metric["duration_ns"],
+                           nx_metric_end_ns=metric["nx_end_ns"])
+                ack = now()
             if on_reply is not None:
                 on_reply(msg, pair, ack)
             capture = {} if local_capture is None else {
@@ -212,6 +223,13 @@ def receive(args):
                 detector = stack.enter_context(TensorRtDfine(args.engine, sha256_file(args.engine)))
             else:
                 detector = PinnedNativeBackend(args.model, args.manifest, ort_version="1.32.0").detector
+        metric = None
+        if args.metric_executable:
+            from m12_2r.nx_metric_shadow import NativeMetricShadow
+            if not (candidate and args.shadow_detections and (args.width,args.height)==(960,576)):
+                raise ValueError("NX metric requires the 960 shadow candidate")
+            metric = NativeMetricShadow(args.metric_executable)
+            stack.callback(metric.close)
         rgb_wire = bytearray(limit)
         depth_wire = bytearray(limit)
         rgb_ptr = (c.c_ubyte * limit).from_buffer(rgb_wire)
@@ -227,6 +245,11 @@ def receive(args):
             expected = 1
             while header := stream.read(HEADER.size):
                 mode, seq, frame, source_ns, rgb_size, depth_size, rgb_sha, depth_sha = HEADER.unpack(header)
+                wants_metric = mode == 4
+                if wants_metric != bool(metric):
+                    raise ValueError("metric transport profile mismatch")
+                if wants_metric:
+                    mode = 2
                 if not (seq == expected and mode in (0, 1, 2, 3) and
                         0 < rgb_size <= limit and 0 < depth_size <= limit):
                     raise ValueError("invalid transport frame")
@@ -258,7 +281,17 @@ def receive(args):
                 elif detector is not None:
                     packet = BgraPacket(FrameIdentity(42, 1, frame, source_ns), bytes(rgb.output), ready)
                     result["inference_stages_ns"] = infer(prepare, detector, packet)
+                result["nx_begin_ns"] = start
+                result["nx_result_ns"] = now()
                 conn.sendall((json.dumps(result)+"\n").encode())
+                if metric:
+                    message = stream.readline(262146)
+                    if not message.endswith(b"\n") or len(message) > 262145:
+                        raise ValueError("invalid metric barrier length")
+                    start = now()
+                    scene = metric.ingest(json.loads(message), result, memoryview(depth.output).cast("B"))
+                    conn.sendall((json.dumps(dict(seq=seq,frame=frame,source_ns=source_ns,
+                                                 duration_ns=now()-start,nx_end_ns=now(),scene=scene))+"\n").encode())
 
 
 def main():
@@ -281,6 +314,7 @@ def main():
             p.add_argument("--candidate-size", type=int)
             p.add_argument("--accept-timeout", type=int, default=10)
             p.add_argument("--shadow-detections", action="store_true")
+            p.add_argument("--metric-executable", type=Path)
             p.add_argument("--shadow-zoom", action="store_true")
             p.add_argument("--warmup-samples", type=Path)
             p.add_argument("--model-sha256")

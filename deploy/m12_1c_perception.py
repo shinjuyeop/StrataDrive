@@ -140,12 +140,19 @@ def run(args):
         runtime = dict(version=detector.version, mode=args.mode, model_sha256=args.sha256,
                        engine_sha256=args.engine_sha256, image_health=args.image_health, init_ms=(time.monotonic_ns() - start) / 1e6,
                        dimensions=[*dimensions, args.size])
+        if args.quality_zoom:
+            from m12_1b_transport import zoom_detections
+            runtime['center_zoom'] = True
         report = dict(runtime=runtime, frames=[])
         fixed = []
         for index, sample in enumerate(samples):
             original = read_sample(args.samples, sample)
             camera = resize_archived(original, dimensions)
             detection, timing = detector.infer(camera)
+            if args.quality_zoom:
+                zoom_start = time.monotonic_ns()
+                detection = zoom_detections(detector, camera, *dimensions, detection)
+                elapsed = timing[-1] + time.monotonic_ns() - zoom_start
             if index == 0:
                 runtime['cold_ms'] = [ns / 1e6 for ns in timing]
             if index < 3:
@@ -155,6 +162,8 @@ def run(args):
                 report['frames'].append(dict(trial=sample['trial'], frame=sample['frame'],
                                              source=sample['sha256'], rgb=digest(rgb.tobytes()),
                                              candidate_source=digest(camera), detections=detection))
+                if args.quality_zoom:
+                    report['frames'][-1]['two_pass_ns'] = elapsed
         if args.profile:
             runtime['node_providers'] = cuda_profile(detector)
         for idx in range(args.warmup if args.repeat or args.paced else 0):
@@ -195,7 +204,11 @@ def main():
     parser.add_argument('--preload', action='store_true')
     parser.add_argument('--profile', action='store_true')
     parser.add_argument('--quality', action='store_true')
-    run(parser.parse_args())
+    parser.add_argument('--quality-zoom', action='store_true')
+    args = parser.parse_args()
+    if args.quality_zoom and (not args.quality or args.repeat or args.paced):
+        parser.error('--quality-zoom requires a quality-only run')
+    run(args)
 
 
 if __name__ == '__main__':
