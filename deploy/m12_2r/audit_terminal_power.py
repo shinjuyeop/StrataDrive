@@ -1,12 +1,34 @@
 """Check shutdown decisions against original protected receipts and NX Actual bytes."""
 import csv
 import struct
+from typing import NamedTuple
 
 from audit_integrated import HEADER, records
 
 
-def wire_power(raw):
-    """Read the Power snapshot prefix of the existing OwnerSensors wire layout."""
+class Acquisition(NamedTuple):
+    epoch: int
+    frame: int
+    source: int
+    dependency: int
+
+
+class DriveHv(NamedTuple):
+    acquisition: Acquisition
+    voltage: float
+    ready: bool
+    fault: bool
+
+
+class Circuit(NamedTuple):
+    acquisition: Acquisition
+    voltage: float | None
+    current: float | None
+    contacts: int | None
+
+
+def electrical_samples(raw):
+    """Decode the two electrical channels in one original OwnerSensors Actual."""
     offset = HEADER.size + 40  # frame, bounds, calibration and Host service time
 
     def optional(fmt):
@@ -21,18 +43,33 @@ def wire_power(raw):
         offset += struct.calcsize(fmt)
         return value
 
-    for fmt in (">3Qd", ">3Qd", ">3Qd", ">d4Q", ">d6Q"):
+    for fmt in (">3Qd", ">3Qd", ">3Qd", ">d4Q"):
         optional(fmt)
+    drive = None
+    hv = optional(">d6Q")
+    if hv is not None:
+        voltage, ready, fault, *stamp = hv
+        if ready > 1 or fault > 1 or stamp[0] != 7:
+            raise ValueError("invalid Drive HV flags or epoch")
+        drive = DriveHv(Acquisition(*stamp), voltage, bool(ready), bool(fault))
     identity = optional(">4Q")
     if identity is None:
-        return None
+        return drive, None
     optional(">d")  # pack voltage
     bus, current, contacts = optional(">d"), optional(">d"), optional(">3Q")
-    if None in (current, bus, contacts):
-        return None
-    if identity[0] != 7 or any(bit > 1 for bit in contacts):
+    if identity[0] != 7 or (contacts and any(bit > 1 for bit in contacts)):
         raise ValueError("invalid Power model identity or contacts")
-    return (identity[1], identity[2]), (current[0], bus[0], sum(b << i for i, b in enumerate(contacts)))
+    bits = sum(b << i for i, b in enumerate(contacts)) if contacts is not None else None
+    return drive, Circuit(Acquisition(*identity), bus[0] if bus else None,
+                          current[0] if current else None, bits)
+
+
+def wire_power(raw):
+    _, sample = electrical_samples(raw)
+    if sample is None or None in (sample.current, sample.voltage, sample.contacts):
+        return None
+    return ((sample.acquisition.frame, sample.acquisition.source),
+            (sample.current, sample.voltage, sample.contacts))
 
 
 def audit(run, protected, binding):

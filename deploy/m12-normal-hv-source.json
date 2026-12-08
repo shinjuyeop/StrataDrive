@@ -1,0 +1,666 @@
+{
+  "baseline": "e530d01cef0ce033ab8b8453015eb34b835b118c",
+  "raw_root": "/e/stratadrive-m12-4",
+  "analysis_root": "/e/stratadrive-m12-4/hv-source-e530d01c",
+  "runs": [
+    {
+      "run": "m124-hs-curve-hz-c50a",
+      "binding_run": "A68049A5-637E-45CA-9B50-1E5C94BF0D35",
+      "normal_frames": 550,
+      "received_normal_frames": 550,
+      "missing_normal_frames": [],
+      "packet_counts": {
+        "same_voltage_ready_and_origin": 5511
+      },
+      "frame_counts": {
+        "same_voltage_ready_and_origin": 550
+      },
+      "oldest_sources_by_frame": {
+        "matched_original+begin_wheel": 550
+      },
+      "drive": {
+        "drive_fault": 5,
+        "rejected_inputs": [
+          "hv_dependency"
+        ],
+        "held_frame": 845,
+        "paired_normal_frame": true,
+        "host_first_boundary": "CARLA_server_trip",
+        "order": "host_boundary_before_drive_fault",
+        "host_boundary_minus_drive_fault_bounds_ns": [
+          -6685783,
+          -6287063
+        ],
+        "ages_ns": {
+          "wheel_source": 16340717,
+          "wheel_dependency": 16340717,
+          "hv_source": 16340717,
+          "hv_dependency": 30044188,
+          "skew": 0
+        },
+        "limiting_sources": [
+          "matched_original",
+          "begin_wheel"
+        ],
+        "circuit_comparison": "same_voltage_ready_and_origin",
+        "original_receipt_frames": [
+          844
+        ],
+        "circuit_dependency_age_at_fault_ns": 30044188,
+        "next_acquisition_end_minus_fault_bounds_ns": [
+          -1008991,
+          -596629
+        ],
+        "next_release_to_first_pump_ns": 79932,
+        "next_plant_receipt_minus_fault_ns": 2428893
+      },
+      "band_ms": 2450.471815,
+      "joint": false,
+      "input_sha256": {
+        "nx/carla-wire.bin": "e89dd16a48f8eb97b13a8158ee9c1aaac51b1f55f355cf25b6693353c8d6c8e8",
+        "trial/native-ev-sources.csv": "1fbc0aad96dd97caf9d7d2f9f95412a2ed0cf91991ac13f0c8f0fc7ed3c552c3",
+        "engine-spool/receipt": "42cb38c5e1dc591b2bc7c4bedfe8ae1df588fb43c6f0f4ce35f9a810c648b1e6",
+        "engine-spool/receipt.idx": "0275797ec1a346333e2b565d19088d4727b3f4831d60b7cc756c40be4a264c57",
+        "nx/rear-1-drive.carla-drive-fault.json": "2c529bfce6a74eaa6973a900e94c868620c8ffc9b4f63b95eabf51a95185d9a1",
+        "trial/native-clock.csv": "0305965d957e4bc53a2a91923c11b4fc64d8ca499dcda1ac9a4584533ff54c67",
+        "nx/carla-clock.csv": "0305965d957e4bc53a2a91923c11b4fc64d8ca499dcda1ac9a4584533ff54c67"
+      }
+    },
+    {
+      "run": "m124-hs-curve-hz-c50b",
+      "binding_run": "7F67E1F5-8C4B-4D97-9E89-DAD31983D2BD",
+      "normal_frames": 0,
+      "received_normal_frames": 0,
+      "missing_normal_frames": [],
+      "packet_counts": {},
+      "frame_counts": {},
+      "oldest_sources_by_frame": {},
+      "drive": {
+        "drive_fault": 14,
+        "rejected_inputs": [],
+        "held_frame": 226,
+        "paired_normal_frame": false,
+        "host_first_boundary": "NX_authority",
+        "order": "host_boundary_before_drive_fault",
+        "host_boundary_minus_drive_fault_bounds_ns": [
+          -785264,
+          -203973
+        ]
+      },
+      "band_ms": null,
+      "joint": false,
+      "input_sha256": {
+        "nx/carla-wire.bin": "9c7128dd71753bfa31e1a0cba036976636d7e3d73752d08aa9c6966d5af8b6dc",
+        "trial/native-ev-sources.csv": "cc568124b2e11490ee6734b3b3390dc454d788cced1bcdff8ae5f826d8043738",
+        "engine-spool/receipt": "8943b3cf4012d290ac33afefe291097bc76533abb8398e101fb926a8eb85672a",
+        "engine-spool/receipt.idx": "2124c445e084d06200ee232a37ed11789e9698ee9840377d87f86aebac38fe1d",
+        "nx/rear-1-drive.carla-drive-fault.json": "3858effd1fef3f8f35804e40079408be25f8645241d94b6b48f905e23c67365b",
+        "trial/native-clock.csv": "e7f0b1e0334ac1700d958b1c7ef7b7932d574bdc3ac66fc9079af56225eba3a2",
+        "nx/carla-clock.csv": "e7f0b1e0334ac1700d958b1c7ef7b7932d574bdc3ac66fc9079af56225eba3a2"
+      }
+    },
+    {
+      "run": "m124-hs-curve-hz-c50c",
+      "binding_run": "240272D8-4FA3-4019-A825-D23F0F1C4768",
+      "normal_frames": 3430,
+      "received_normal_frames": 3430,
+      "missing_normal_frames": [],
+      "packet_counts": {
+        "same_voltage_ready_and_origin": 34301
+      },
+      "frame_counts": {
+        "same_voltage_ready_and_origin": 3430
+      },
+      "oldest_sources_by_frame": {
+        "matched_original+begin_wheel": 3430
+      },
+      "drive": {
+        "drive_fault": 14,
+        "rejected_inputs": [],
+        "held_frame": 5116,
+        "paired_normal_frame": false
+      },
+      "band_ms": 30170.000836,
+      "joint": true,
+      "input_sha256": {
+        "nx/carla-wire.bin": "931cd2591be2c774317936632dc3ce46247a5923ab52e1cadbf77049fa86dc38",
+        "trial/native-ev-sources.csv": "ef106b65f169b044e2393cb3e9099da8d431ba782f13c4317fc6dbca47d3766c",
+        "engine-spool/receipt": "218ef40210fc81c85ba46400bed88578503e3ccead926d3bf1b67bda63d85dde",
+        "engine-spool/receipt.idx": "c0495b90a53c74f81029df090825f056ff406e3f8385c2121af1c550d49df22a",
+        "nx/rear-1-drive.carla-drive-fault.json": "1613c9cccac78fdd16e4598dee5fbd0cc12b263a7af8bf8f97c7d1b17a7c52d7",
+        "trial/native-clock.csv": "4431393e5b183ff0492eab9d91906bbfc2bdf86223e433ce4422950ac2ad1d12",
+        "nx/carla-clock.csv": "4431393e5b183ff0492eab9d91906bbfc2bdf86223e433ce4422950ac2ad1d12"
+      }
+    },
+    {
+      "run": "m124-hs-curve-hz-c100a",
+      "binding_run": "0F82410B-A626-4E18-8F2B-C6FB09E614EE",
+      "normal_frames": 2322,
+      "received_normal_frames": 2322,
+      "missing_normal_frames": [],
+      "packet_counts": {
+        "same_voltage_ready_and_origin": 23225
+      },
+      "frame_counts": {
+        "same_voltage_ready_and_origin": 2322
+      },
+      "oldest_sources_by_frame": {
+        "matched_original+begin_wheel": 2322
+      },
+      "drive": {
+        "drive_fault": 14,
+        "rejected_inputs": [],
+        "held_frame": 2626,
+        "paired_normal_frame": false,
+        "host_first_boundary": "CARLA_server_trip",
+        "order": "host_boundary_before_drive_fault",
+        "host_boundary_minus_drive_fault_bounds_ns": [
+          -11431638,
+          -10777231
+        ]
+      },
+      "band_ms": 20140.018699,
+      "joint": false,
+      "input_sha256": {
+        "nx/carla-wire.bin": "a9c9d8c3c49181efb398df4c6e3e1d7d12ba4df3729b5a3b89388eee71fe7352",
+        "trial/native-ev-sources.csv": "62071ff924993874badfcf60c640fe74875c794d177bec246df1202b3e56e2fe",
+        "engine-spool/receipt": "df896155972b34dd4e529de9e8fc4648f046d2149f40a54a99814871df5d5a09",
+        "engine-spool/receipt.idx": "5d170049b0bbb96a5705f7659a254a2c62281564b7648daca0405cc6dc7b5aa7",
+        "nx/rear-1-drive.carla-drive-fault.json": "a1d3b068ab829cf03668b54e3189d410ec675813081d11514a401be332c7f847",
+        "trial/native-clock.csv": "9112cb6185f7faf1b2e32fe855eb9706570e9ae85b01d80192efd8023cdc5a04",
+        "nx/carla-clock.csv": "9112cb6185f7faf1b2e32fe855eb9706570e9ae85b01d80192efd8023cdc5a04"
+      }
+    },
+    {
+      "run": "m124-hs-curve-hz-c100b",
+      "binding_run": "C696262D-1DAE-44BE-AC8B-E871E341B0A7",
+      "normal_frames": 802,
+      "received_normal_frames": 802,
+      "missing_normal_frames": [],
+      "packet_counts": {
+        "same_voltage_ready_and_origin": 8044
+      },
+      "frame_counts": {
+        "same_voltage_ready_and_origin": 802
+      },
+      "oldest_sources_by_frame": {
+        "matched_original+begin_wheel": 802
+      },
+      "drive": {
+        "drive_fault": 5,
+        "rejected_inputs": [
+          "hv_dependency"
+        ],
+        "held_frame": 1082,
+        "paired_normal_frame": true,
+        "host_first_boundary": "NX_authority",
+        "order": "drive_fault_before_host_boundary",
+        "host_boundary_minus_drive_fault_bounds_ns": [
+          198070,
+          749532
+        ],
+        "ages_ns": {
+          "wheel_source": 17679654,
+          "wheel_dependency": 17679654,
+          "hv_source": 17679654,
+          "hv_dependency": 30175028,
+          "skew": 0
+        },
+        "limiting_sources": [
+          "matched_original",
+          "begin_wheel"
+        ],
+        "circuit_comparison": "same_voltage_ready_and_origin",
+        "original_receipt_frames": [
+          1081
+        ],
+        "circuit_dependency_age_at_fault_ns": 30175028,
+        "next_acquisition_end_minus_fault_bounds_ns": [
+          11528414,
+          12107100
+        ],
+        "next_release_to_first_pump_ns": 17524704,
+        "next_plant_receipt_minus_fault_ns": 14870333
+      },
+      "band_ms": 4920.45565,
+      "joint": false,
+      "input_sha256": {
+        "nx/carla-wire.bin": "4f90b2ee455193491bead0a7a01533379c7142f9b53e5c4a2718c26b51a2a649",
+        "trial/native-ev-sources.csv": "f662c3db526319f8d92fd255f828f6f01dcee2839ed320ea8154f69e7e839fe9",
+        "engine-spool/receipt": "b78b555c47c6e069e229450f2085cd8aaef987e790d77d7ed66516282179bbb2",
+        "engine-spool/receipt.idx": "7437d59c40c94d32e6e285f6b8b6087c0b11b94477ba36a5f7f812711e9f7721",
+        "nx/rear-1-drive.carla-drive-fault.json": "abe38aea3222b138a681e906b0061da8edf23fa6233d2db25e910bf9793d87ed",
+        "trial/native-clock.csv": "61dcb172a5d5dc35421f1582e4ed39fe3e93d9ec3edaa134da98eb5f554d4313",
+        "nx/carla-clock.csv": "61dcb172a5d5dc35421f1582e4ed39fe3e93d9ec3edaa134da98eb5f554d4313"
+      }
+    },
+    {
+      "run": "m124-hs-curve-hvsource-s1",
+      "binding_run": "867320BE-32AF-4404-95F1-9F6062C50AFA",
+      "normal_frames": 15,
+      "received_normal_frames": 15,
+      "missing_normal_frames": [],
+      "packet_counts": {
+        "same_voltage_ready_and_origin": 147
+      },
+      "frame_counts": {
+        "same_voltage_ready_and_origin": 15
+      },
+      "oldest_sources_by_frame": {
+        "matched_original+begin_wheel": 15
+      },
+      "drive": {
+        "drive_fault": 5,
+        "rejected_inputs": [
+          "hv_dependency"
+        ],
+        "held_frame": 308,
+        "paired_normal_frame": true,
+        "host_first_boundary": "CARLA_server_trip",
+        "order": "host_boundary_before_drive_fault",
+        "host_boundary_minus_drive_fault_bounds_ns": [
+          -12201493,
+          -11575362
+        ],
+        "ages_ns": {
+          "wheel_source": 20205399,
+          "wheel_dependency": 20205399,
+          "hv_source": 20205399,
+          "hv_dependency": 30163633,
+          "skew": 0
+        },
+        "limiting_sources": [
+          "matched_original",
+          "begin_wheel"
+        ],
+        "circuit_comparison": "same_voltage_ready_and_origin",
+        "original_receipt_frames": [
+          307
+        ],
+        "circuit_dependency_age_at_fault_ns": 30163633,
+        "next_acquisition_end_minus_fault_bounds_ns": [
+          -10321461,
+          -9690812
+        ],
+        "next_release_to_first_pump_ns": 2156,
+        "next_plant_receipt_minus_fault_ns": null
+      },
+      "band_ms": 0.0,
+      "joint": false,
+      "input_sha256": {
+        "nx/carla-wire.bin": "d27454267b525e73725a385c4a97ba5581ec5c688374ccc6c992e93867c5bbee",
+        "trial/native-ev-sources.csv": "1ff3bb1f11fd3f5621fa40e69a3f8569b3c7af1b3045c5241193183507fb385b",
+        "engine-spool/receipt": "6f0cc775ad35cc2365ebf7814152448b11315062cc9d3287763712c3e33e87f3",
+        "engine-spool/receipt.idx": "c70513af75f4a87ef2b8ec7467a5dceba86a83e27ae5df0527bf7b01a581dc17",
+        "nx/rear-1-drive.carla-drive-fault.json": "fc4670e036f4b901268c65bcc78091a652f44a52bb9717cc7592f5ba45ececc2",
+        "trial/native-clock.csv": "d3fb67a3a5946a5c0c19bdf62315382a40faaa4c2e9347f81b8eb1cb74b4295d",
+        "nx/carla-clock.csv": "d3fb67a3a5946a5c0c19bdf62315382a40faaa4c2e9347f81b8eb1cb74b4295d"
+      },
+      "live": {
+        "host_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+        "nx_sha256": "1795192cc2ed615f0ec1439668d740d32087f1fdf2b261ef587d92384b6d07da",
+        "ue_installed": {
+          "installed": true,
+          "restored": false,
+          "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+        },
+        "ue_restored": {
+          "installed": false,
+          "restored": true,
+          "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+        },
+        "profile_sha256": "2142f7b669d40fbb40d7355c31448b43175c50fc0360695fb7d7fe0dc1d69235",
+        "camera_pairs": 490,
+        "inference_results": 490,
+        "normal_s": 0.140984985,
+        "expired_normal": 0,
+        "physical_frames": 4900,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "nx_first_batch_margin_ms": {
+          "count": 15,
+          "min": 3.701325,
+          "max": 6.351911,
+          "p5": 3.701325,
+          "p50": 5.776076,
+          "p95": 6.351911
+        },
+        "ue_admitted_margin_ms": {
+          "count": 15,
+          "min": 2.065025,
+          "max": 3.047696,
+          "p5": 2.065025,
+          "p50": 2.937795,
+          "p95": 3.047696
+        },
+        "first_protected_frame": 309,
+        "host_selected_minus_release_ns": -872708,
+        "ingress": [
+          {
+            "sequence": 1842,
+            "reason": "native_ingress_context",
+            "wire_latency_bounds_ns": [
+              4545541,
+              5171332
+            ],
+            "nx_margin_ns": -834628,
+            "wire_margin_ns": -6020360,
+            "margin_ns": -6045776,
+            "freshness_ns": -1228397
+          }
+        ],
+        "wire_window": [
+          {
+            "sequence": 1843,
+            "shape_error": null,
+            "actual_minus_command_ns": [
+              8205298,
+              8205298,
+              8205298
+            ],
+            "preview_slack_ns": -7035943,
+            "feasible_at_start": false
+          }
+        ]
+      }
+    },
+    {
+      "run": "m124-hs-curve-hvsource-s2",
+      "binding_run": "B554F8CE-6A83-41BC-AB9D-308E95158C5B",
+      "normal_frames": 179,
+      "received_normal_frames": 179,
+      "missing_normal_frames": [],
+      "packet_counts": {
+        "same_voltage_ready_and_origin": 1801
+      },
+      "frame_counts": {
+        "same_voltage_ready_and_origin": 179
+      },
+      "oldest_sources_by_frame": {
+        "matched_original+begin_wheel": 179
+      },
+      "drive": {
+        "drive_fault": 5,
+        "rejected_inputs": [
+          "hv_dependency"
+        ],
+        "held_frame": 467,
+        "paired_normal_frame": true,
+        "host_first_boundary": "CARLA_server_trip",
+        "order": "host_boundary_before_drive_fault",
+        "host_boundary_minus_drive_fault_bounds_ns": [
+          -5870715,
+          -5235272
+        ],
+        "ages_ns": {
+          "wheel_source": 16579244,
+          "wheel_dependency": 16579244,
+          "hv_source": 16579244,
+          "hv_dependency": 30013887,
+          "skew": 0
+        },
+        "limiting_sources": [
+          "matched_original",
+          "begin_wheel"
+        ],
+        "circuit_comparison": "same_voltage_ready_and_origin",
+        "original_receipt_frames": [
+          466
+        ],
+        "circuit_dependency_age_at_fault_ns": 30013887,
+        "next_acquisition_end_minus_fault_bounds_ns": [
+          -420575,
+          227964
+        ],
+        "next_release_to_first_pump_ns": 619890,
+        "next_plant_receipt_minus_fault_ns": 2831455
+      },
+      "band_ms": 0.0,
+      "joint": false,
+      "input_sha256": {
+        "nx/carla-wire.bin": "25ca8529140302075313f66f954e2d7232b82839a4cad5cafe6c5c9745f8132d",
+        "trial/native-ev-sources.csv": "3994ab8a5116e4009cdbaecd0a9f0e1ab63b9362f239e85668b169a880785757",
+        "engine-spool/receipt": "29c863e791107796c37b178ebbc2fae29c92370e39544a57202b58ca411e045a",
+        "engine-spool/receipt.idx": "3210101b6b8aed0e560b4a4b36dd40e0864c0210faa6fc16b1e9129c6f4f8f9a",
+        "nx/rear-1-drive.carla-drive-fault.json": "11f9c0ff03b0fa264f861439e9f0b09d6afad813c5bf36bb90076ea1b1f7e79e",
+        "trial/native-clock.csv": "b9247bab693a7b2699f7d27144b960d0d1240aad2bd1f53a198bcf7b7ec69510",
+        "nx/carla-clock.csv": "b9247bab693a7b2699f7d27144b960d0d1240aad2bd1f53a198bcf7b7ec69510"
+      },
+      "live": {
+        "host_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+        "nx_sha256": "1795192cc2ed615f0ec1439668d740d32087f1fdf2b261ef587d92384b6d07da",
+        "ue_installed": {
+          "installed": true,
+          "restored": false,
+          "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+        },
+        "ue_restored": {
+          "installed": false,
+          "restored": true,
+          "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+        },
+        "profile_sha256": "2142f7b669d40fbb40d7355c31448b43175c50fc0360695fb7d7fe0dc1d69235",
+        "camera_pairs": 490,
+        "inference_results": 490,
+        "normal_s": 1.784507754,
+        "expired_normal": 0,
+        "physical_frames": 4900,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "nx_first_batch_margin_ms": {
+          "count": 180,
+          "min": 1.730146,
+          "max": 6.644287,
+          "p5": 4.604547,
+          "p50": 6.020611,
+          "p95": 6.625342
+        },
+        "ue_admitted_margin_ms": {
+          "count": 179,
+          "min": 1.809547,
+          "max": 3.141315,
+          "p5": 2.673689,
+          "p50": 2.977043,
+          "p95": 3.104179
+        },
+        "first_protected_frame": 468,
+        "host_selected_minus_release_ns": 5232010,
+        "ingress": [
+          {
+            "sequence": 4621,
+            "reason": "",
+            "wire_latency_bounds_ns": [
+              255859,
+              881658
+            ],
+            "nx_margin_ns": 1730146,
+            "wire_margin_ns": 834088,
+            "margin_ns": 708266,
+            "freshness_ns": 2971143
+          },
+          {
+            "sequence": 4622,
+            "reason": "",
+            "wire_latency_bounds_ns": [
+              304512,
+              931867
+            ],
+            "nx_margin_ns": 1131751,
+            "wire_margin_ns": 185484,
+            "margin_ns": -22751,
+            "freshness_ns": 2839801
+          },
+          {
+            "sequence": 4623,
+            "reason": "",
+            "wire_latency_bounds_ns": [
+              156792,
+              785275
+            ],
+            "nx_margin_ns": 514123,
+            "wire_margin_ns": -285552,
+            "margin_ns": -386827,
+            "freshness_ns": 3086504
+          }
+        ],
+        "wire_window": [
+          {
+            "sequence": 4618,
+            "shape_error": null,
+            "actual_minus_command_ns": [
+              9000255,
+              9000255,
+              11996655
+            ],
+            "preview_slack_ns": -7056492,
+            "feasible_at_start": false
+          },
+          {
+            "sequence": 4619,
+            "shape_error": null,
+            "actual_minus_command_ns": [
+              9000255,
+              9000255,
+              11996655
+            ],
+            "preview_slack_ns": -7061032,
+            "feasible_at_start": false
+          },
+          {
+            "sequence": 4620,
+            "shape_error": "command parent, P05 or expiry",
+            "actual_minus_command_ns": [
+              9000255,
+              9000255,
+              -783471
+            ],
+            "preview_slack_ns": -7690636,
+            "feasible_at_start": false
+          },
+          {
+            "sequence": 4621,
+            "shape_error": "command parent, P05 or expiry",
+            "actual_minus_command_ns": [
+              -783471,
+              -783471,
+              -783471
+            ],
+            "preview_slack_ns": 834088,
+            "feasible_at_start": false
+          },
+          {
+            "sequence": 4622,
+            "shape_error": "command parent, P05 or expiry",
+            "actual_minus_command_ns": [
+              1214129,
+              -783471,
+              1214129
+            ],
+            "preview_slack_ns": 185484,
+            "feasible_at_start": false
+          },
+          {
+            "sequence": 4623,
+            "shape_error": null,
+            "actual_minus_command_ns": [
+              1214129,
+              1214129,
+              1214129
+            ],
+            "preview_slack_ns": -285552,
+            "feasible_at_start": false
+          },
+          {
+            "sequence": 4624,
+            "shape_error": null,
+            "actual_minus_command_ns": [
+              1214129,
+              1214129,
+              1214129
+            ],
+            "preview_slack_ns": -948758,
+            "feasible_at_start": false
+          },
+          {
+            "sequence": 4625,
+            "shape_error": null,
+            "actual_minus_command_ns": [
+              1214129,
+              1214129,
+              1214129
+            ],
+            "preview_slack_ns": -1573089,
+            "feasible_at_start": false
+          },
+          {
+            "sequence": 4626,
+            "shape_error": null,
+            "actual_minus_command_ns": [
+              1214129,
+              1214129,
+              1214129
+            ],
+            "preview_slack_ns": -2152953,
+            "feasible_at_start": false
+          },
+          {
+            "sequence": 4627,
+            "shape_error": null,
+            "actual_minus_command_ns": [
+              1214129,
+              1214129,
+              1214129
+            ],
+            "preview_slack_ns": -2811051,
+            "feasible_at_start": false
+          }
+        ],
+        "allocation": {
+          "root_ns": 353675537820971,
+          "batch_ns": 353675551624345,
+          "command_expiry_ns": 353675567820972,
+          "grant_expiry_ns": 353675568710099,
+          "wheel_wait_ns": 4195005,
+          "old_wheel_frame": 466,
+          "old_wheel_nx_ns": 353675534216916,
+          "required_through_for_release_nx_ns": 353675565771643,
+          "old_wheel_only_margin_at_release_ns": -1554727
+        }
+      }
+    }
+  ],
+  "protection_replay": {
+    "wheel": {
+      "run": "m124-hvoff-straight-wheel-v2",
+      "passed": true,
+      "hv_off_verified": true,
+      "observation_loss_block_verified": false,
+      "final_bus_v": 1.4475145414021497e-11
+    },
+    "hv": {
+      "run": "m124-hvoff-straight-hv-v2",
+      "passed": true,
+      "hv_off_verified": true,
+      "observation_loss_block_verified": false,
+      "final_bus_v": 1.7679982463470047e-11
+    },
+    "coil": {
+      "run": "m124-hvoff-straight-coil-v2",
+      "passed": true,
+      "hv_off_verified": true,
+      "observation_loss_block_verified": false,
+      "final_bus_v": 1.447288325771504e-11
+    },
+    "blind": {
+      "run": "m124-hvoff-straight-blind-v2",
+      "passed": false,
+      "hv_off_verified": false,
+      "observation_loss_block_verified": true,
+      "final_bus_v": 399.97874953512144
+    }
+  }
+}

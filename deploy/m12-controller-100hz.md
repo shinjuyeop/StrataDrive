@@ -79,6 +79,8 @@ Component 선행 시험 51/51, 전체 native 1,725/1,725, 별도 M4 17/17, wire 
 
 ## 재현과 원본
 
+후속 [정상 Drive HV 원천 대조](m12-normal-hv-source.md)는 동일 실행물로 카메라·AI 곡선을 두 차례 더 실행하고, 기존 5회 영상 원본과 함께 Drive와 회로 센서의 취득 시각 및 최초 거부 경계를 비교했다.
+
 원본 루트는 `/e/stratadrive-m12-4`다. 정상 시험 원본은 `m124-hs-curve-hz-<회차>`, wheel-loss 원본은 `m124-hs-hvoff-straight-hz-wheel-{50,100}`에 있다. 각 회차의 환경, Host·NX 실행물 해시, UE 설치·복원 해시를 함께 보관했다. 실행 시 사용한 wrapper와 Component·전체 회귀·원본 조인 로그는 `controller-5f22558d`에 있다. 새 라벨과 전용 출력 디렉터리를 사용한다. 영상 시험은 같은 디렉터리의 campaign에 기록한 수신기를 시작하고 준비 신호를 확인한 뒤 실행한다. 회차별 원본 해시·두 Zone ACK·Leaf·보호 창 원자료는 [비교 데이터](m12-controller-100hz.json)에 있다.
 
 ```bash
