@@ -31,39 +31,129 @@ inline sockaddr_un address(const std::string &path) {
     std::memcpy(a.sun_path, path.c_str(), path.size() + 1);
     return a;
 }
+constexpr Time protocol = 0x4d313257414c4c01ULL;
+enum Kind : Time { Ping = 1, Pong, Actual, Outputs, End, EndAck, ClockObservation };
+
+struct PlantSocketTiming {
+    struct Owner {
+        Time wait_begin = 0, requested = 0, resumed = 0, entered = 0;
+        int wait_result = 0;
+    };
+    struct Row {
+        char direction;
+        Time kind, sequence, size, first, io_begin, io_end, complete, last_empty, attempts;
+        Owner owner;
+    };
+    std::vector<Row> rows;
+    Time omitted = 0;
+    Owner owner;
+    Time recv_begin = 0, recv_end = 0, last_empty = 0;
+    Time send_begin = 0, first_send_call = 0, send_attempts = 0;
+
+    PlantSocketTiming() { rows.reserve(131072); }
+
+    void add(char direction, std::span<const std::uint8_t> body, Time first,
+             Time io_begin, Time io_end, Time complete, Time attempts) {
+        if (body.size() < 24 || body[15] < Actual || body[15] > Outputs)
+            return;
+        Decoder d{body};
+        Time magic, kind, sequence;
+        d.integer(magic);
+        d.integer(kind);
+        d.integer(sequence);
+        if (magic != protocol || (kind != Actual && kind != Outputs))
+            return;
+        if (rows.size() == rows.capacity()) {
+            ++omitted;
+            return;
+        }
+        rows.push_back({direction, kind, sequence, body.size(), first, io_begin, io_end, complete,
+                        direction == 'R' ? last_empty : 0, attempts, owner});
+    }
+
+    void write(const std::string &path) const {
+        std::ofstream file(path);
+        file << "direction,kind,sequence,size,first_ns,io_begin_ns,io_end_ns,complete_ns,last_empty_ns,attempts,"
+                "wait_begin_ns,requested_ns,resumed_ns,entered_ns,wait_result\n";
+        for (const auto &r : rows) {
+            const auto &o = r.owner;
+            file << r.direction << ',' << r.kind << ',' << r.sequence << ',' << r.size << ',' << r.first << ','
+                 << r.io_begin << ',' << r.io_end << ',' << r.complete << ',' << r.last_empty << ','
+                 << r.attempts << ',' << o.wait_begin << ',' << o.requested << ',' << o.resumed << ','
+                 << o.entered << ',' << o.wait_result << '\n';
+        }
+        file << "omitted," << omitted << '\n';
+        file.close();
+        demand(bool(file), "write Plant socket timing");
+    }
+};
+
 // One outstanding partial write and a bounded receive buffer. A stalled SSH
 // stream stops the run. An ECU or physics tick never waits for its response.
 class Stream {
     int fd_;
     Bytes pending_, input_;
     std::size_t sent_ = 0;
+    std::unique_ptr<PlantSocketTiming> timing_;
 
   public:
-    explicit Stream(int fd) : fd_(fd) {}
+    explicit Stream(int fd) : fd_(fd) {
+        if (const char *value = std::getenv("STRATADRIVE_M12_PLANT_SOCKET_TIMING"); value && std::strcmp(value, "1") == 0)
+            timing_ = std::make_unique<PlantSocketTiming>();
+    }
     Stream(const Stream &) = delete;
     ~Stream() { close(fd_); }
+    bool timing_enabled() const { return bool(timing_); }
+    void owner_wait(Time begin, Time requested, Time resumed, int result = 0) {
+        if (timing_)
+            timing_->owner = {begin, requested, resumed, 0, result};
+    }
+    void owner_entered() {
+        if (timing_)
+            timing_->owner.entered = now();
+    }
+    void write_timing(const std::string &path) const {
+        if (timing_)
+            timing_->write(path);
+    }
     bool flushed() const { return pending_.empty(); }
     void flush() {
         if (pending_.empty())
             return;
+        if (timing_) {
+            if (!timing_->send_attempts)
+                timing_->first_send_call = now();
+            ++timing_->send_attempts;
+        }
         auto n = send(fd_, pending_.data() + sent_, pending_.size() - sent_, MSG_DONTWAIT | MSG_NOSIGNAL);
         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
             return;
         demand(n > 0, "Plant stream write");
         sent_ += n;
         if (sent_ == pending_.size()) {
+            if (timing_) {
+                const auto end = now();
+                timing_->add('S', std::span{pending_}.subspan(2), timing_->send_begin,
+                             timing_->first_send_call, end, end, timing_->send_attempts);
+            }
             pending_.clear();
             sent_ = 0;
         }
     }
     void send_record(const Encoder &e) {
+        const auto begin = timing_ ? now() : 0;
         flush();
         demand(pending_.empty() && !e.bytes.empty() && e.bytes.size() <= 16384, "Plant send capacity");
+        if (timing_) {
+            timing_->send_begin = begin;
+            timing_->send_attempts = 0;
+        }
         pending_ = {static_cast<uint8_t>(e.bytes.size() >> 8), static_cast<uint8_t>(e.bytes.size())};
         pending_.insert(pending_.end(), e.bytes.begin(), e.bytes.end());
         flush();
     }
     std::optional<Bytes> receive() {
+        const auto begin = timing_ ? now() : 0;
         auto complete = [&]() -> std::optional<Bytes> {
             if (input_.size() < 2)
                 return {};
@@ -73,21 +163,29 @@ class Stream {
                 return {};
             Bytes body(input_.begin() + 2, input_.begin() + 2 + size);
             input_.erase(input_.begin(), input_.begin() + 2 + size);
+            if (timing_)
+                timing_->add('R', body, begin, timing_->recv_begin, timing_->recv_end, now(), 0);
             return body;
         };
         if (auto b = complete())
             return b;
         std::array<uint8_t, 16386> buffer;
+        const auto call = timing_ ? now() : 0;
         auto n = recv(fd_, buffer.data(), buffer.size(), MSG_DONTWAIT);
-        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+            if (timing_ && errno != EINTR)
+                timing_->last_empty = call;
             return {};
+        }
         demand(n > 0, "Plant peer closed");
+        if (timing_) {
+            timing_->recv_end = now();
+            timing_->recv_begin = call;
+        }
         input_.insert(input_.end(), buffer.begin(), buffer.begin() + n);
         return complete();
     }
 };
-constexpr Time protocol = 0x4d313257414c4c01ULL;
-enum Kind : Time { Ping = 1, Pong, Actual, Outputs, End, EndAck, ClockObservation };
 class WireLog {
     std::ofstream file_;
     using Row=std::pair<Time,Bytes>;

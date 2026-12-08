@@ -99,6 +99,7 @@ PYLOAD
     plateau=${STRATADRIVE_PLATEAU_MS:-500}
     [[ $duration =~ ^[1-9][0-9]{0,6}$ && $plateau =~ ^[1-9][0-9]{0,6}$ && $plateau -lt $duration ]]
     args+=(STRATADRIVE_CARLA_PLANT=1 "STRATADRIVE_NATIVE_DURATION_MS=$duration" "STRATADRIVE_PLATEAU_MS=$plateau")
+    if [[ ${STRATADRIVE_M12_PLANT_SOCKET_TIMING:-0} = 1 ]]; then args+=(STRATADRIVE_M12_PLANT_SOCKET_TIMING=1); fi
     if [[ ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]]; then
         # Disk writers remain SCHED_OTHER. On the dedicated SDK CPUs,
         # service the actual SOME/IP sender and callbacks before formatting logs.

@@ -2,8 +2,11 @@
 import random
 import unittest
 from dataclasses import FrozenInstanceError
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from bounded_clock import Bridge, ClockError, Deadline, Generation, LIMIT, MAX, PPM, SECOND, Source
+from clock_profile import Profile
 
 H = 8_000_000_000_000_000_000
 N = 700_000_000_000_000_000
@@ -126,6 +129,35 @@ class KnownClock(unittest.TestCase):
         bridge = seed(truth([0]))
         with self.assertRaisesRegex(ClockError,'exchange'):
             bridge.observe(H,N,N,H+1000)
+
+    def test_diagnostic_clock_prefix_has_a_conservative_cutoff(self):
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            (run / 'trial').mkdir()
+            (run / 'nx').mkdir()
+            host = run / 'trial/native-clock.csv'
+            peer = run / 'nx/carla-clock.csv'
+            fn = truth([0])
+            exchanges = [stamp(H+i*1_000_000, fn) for i in range(9)]
+
+            def write(path, rows):
+                path.write_text('a1,b2,b3,a4\n' + ''.join(','.join(map(str, row)) + '\n' for row in rows))
+
+            write(host, exchanges)
+            write(peer, exchanges[:8])
+            with self.assertRaisesRegex(ValueError, 'disagree'):
+                Profile(run)
+            profile = Profile(run, allow_unconfirmed_tail=True)
+            self.assertEqual(profile.unconfirmed_exchanges, 1)
+            cutoff = exchanges[7][3]
+            low, high = profile.bounds(cutoff)
+            self.assertLessEqual(low, fn(cutoff))
+            self.assertGreaterEqual(high, fn(cutoff))
+            with self.assertRaisesRegex(ClockError, 'prefix'):
+                profile.bounds(cutoff+1)
+            write(peer, exchanges[1:])
+            with self.assertRaisesRegex(ValueError, 'disagree'):
+                Profile(run, allow_unconfirmed_tail=True)
 
 
 if __name__ == '__main__':

@@ -90,6 +90,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
     const bool fault_trial = std::getenv("STRATADRIVE_CARLA_COMPONENT_FAULT") != nullptr;
     Time durable = 0, end_received = 0;
     while (!signals.exists(folder / "stop-plant") && !ended) {
+        stream.owner_entered();
         const auto cpu = watch.m4_cpu();
         auto job = watch.begin(wake);
         for(const auto& peer:observers)if(peer->poll(now()))overrun=true;
@@ -337,7 +338,10 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
         watch.finish(job, cpu);
         if (ended) break;
         wake = watch.next_wake(now());
+        const Time wait_begin = stream.timing_enabled() ? now() : 0;
         simulation::runtime_support::sleep_until(wake);
+        if (stream.timing_enabled())
+            stream.owner_wait(wait_begin, wake, now());
     }
     // EndAck is the last Plant job, including any pending writes. Quiesce
     // before another release and keep a genuine terminal overrun visible.
@@ -349,6 +353,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
         signals.mark(folder / "carla-plant-ended", end_received);
     }
     watch.write((folder / "plant-1.native").string());
+    stream.write_timing((folder / "carla-socket-timing.csv").string());
     if (ended) {
         demand(terminal_ack_flushed, "terminal acknowledgement send deadline");
         demand(!terminal_watchdog_fault, "NX Plant watchdog at EndAck");

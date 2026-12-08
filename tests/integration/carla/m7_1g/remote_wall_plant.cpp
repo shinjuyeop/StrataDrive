@@ -478,6 +478,7 @@ int main(int argc, char **argv) try {
                    link.last_actual_frame != link.last_frame;
         };
         while (!done || pending_final_actual()) {
+            link.stream.owner_entered();
             auto previous_outputs = link.outputs;
             const auto previous_at = link.outputs_at;
             if (connected) try { link.poll(false); } catch (const std::exception& e) { disconnect(e); }
@@ -647,7 +648,10 @@ int main(int argc, char **argv) try {
             const auto before_wait = now();
             wake = initial + ((before_wait - initial) / 500000 + 1) * 500000;
             const timespec timeout{0, static_cast<long>(wake - before_wait)};
-            demand(ppoll(&incoming, connected ? 1 : 0, &timeout, nullptr) >= 0 || errno == EINTR, "Plant input poll");
+            const int ready = ppoll(&incoming, connected ? 1 : 0, &timeout, nullptr);
+            demand(ready >= 0 || errno == EINTR, "Plant input poll");
+            if (link.stream.timing_enabled())
+                link.stream.owner_wait(before_wait, wake, now(), ready);
         }
         demand(connected, "Host finished physics after link loss");
         const auto until = now() + 500000000;
@@ -692,6 +696,7 @@ int main(int argc, char **argv) try {
     journal.finish();
     __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
     link.evidence.finish();
+    link.stream.write_timing(prefix+"-socket-timing.csv");
     demand(reservation.release(),"release unused wire blocks");
     if(trace_supply) {
         std::ofstream log(prefix+"-receipt-timing.csv");

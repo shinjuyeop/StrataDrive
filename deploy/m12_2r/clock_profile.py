@@ -12,17 +12,24 @@ def exchanges(path):
 
 
 class Profile:
-    def __init__(self, run):
+    def __init__(self, run, *, allow_unconfirmed_tail=False):
         rows = exchanges(run/'trial/native-clock.csv')
         if (len(rows)<8 or any(not (0<a<=d and 0<b<=c) or c-b>d-a for a,b,c,d in rows)
                 or any(y[0]<x[3] for x,y in zip(rows,rows[1:]))):
             raise ValueError('invalid four-stamp clock evidence')
         peer = run/'nx/carla-clock.csv'
         self.dynamic = peer.is_file()
+        self.unconfirmed_exchanges = 0
+        self.confirmed_through = None
         self.bridge = Bridge()
         if self.dynamic:
-            if rows != exchanges(peer):
-                raise ValueError('Host/NX four-stamp records disagree')
+            confirmed = exchanges(peer)
+            if rows != confirmed:
+                if not allow_unconfirmed_tail or len(confirmed) < 8 or rows[:len(confirmed)] != confirmed:
+                    raise ValueError('Host/NX four-stamp records disagree')
+                self.unconfirmed_exchanges = len(rows) - len(confirmed)
+                self.confirmed_through = confirmed[-1][3]
+                rows = confirmed
             for row in rows:
                 self.bridge.observe(*row)
         else:
@@ -33,6 +40,8 @@ class Profile:
         return bisect_right(self.bridge.starts,t)
 
     def bounds(self, host, n=None):
+        if self.confirmed_through is not None and host > self.confirmed_through:
+            raise ClockError('beyond mutually recorded clock prefix')
         if not self.dynamic:
             return host+self.low, host+self.high
         gs = self.bridge.history
