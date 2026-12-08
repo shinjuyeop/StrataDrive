@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 import struct
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -136,24 +136,46 @@ def state_path_delta(path, applied, acquired_begin, postphysics=None):
                 start_cpu=int(begin["processor"]), end_cpu=int(end["processor"]), **delta)
 
 
-def read_frame_sync(path):
+ENGINE_PHASES = ("frame_sync", "collision_tree", "physics_start", "physics_end", "world_gc", "gc_purge",
+                 "vehicle_update", "flush_streaming")
+
+
+def read_engine_calls(path):
     if not path.is_file():
-        return [], []
+        return {}
     header = struct.Struct("=3Q")
-    row = struct.Struct("=9Q")
     with path.open("rb") as stream:
         version, count, omitted = header.unpack(stream.read(header.size))
-        if version != 1 or omitted or not 0 < count <= 120000:
-            raise ValueError("invalid or incomplete frame sync trace")
-        sync = []
+        if version not in (1, 2) or omitted or not 0 < count <= 120000:
+            raise ValueError("invalid or incomplete UE game-thread call trace")
+        row = struct.Struct("=9Q" if version == 1 else "=10Q")
+        calls = defaultdict(list)
+        previous_end = 0
         for _ in range(count):
-            start, cpu, voluntary, involuntary, end, cpu_end, vol_end, invol_end, lag = row.unpack(stream.read(row.size))
-            if (not 0 < start <= end or cpu > cpu_end or voluntary > vol_end or involuntary > invol_end
-                    or lag not in (0, 1) or (sync and start < sync[-1]["end_ns"])):
-                raise ValueError("invalid frame sync stamps")
-            sync.append(dict(begin_ns=start, end_ns=end, wall_ns=end-start, cpu_ns=cpu_end-cpu,
-                             voluntary=vol_end-voluntary, involuntary=invol_end-involuntary, one_frame_lag=bool(lag)))
-    return [r["begin_ns"] for r in sync], sync
+            start, cpu, voluntary, involuntary, end, cpu_end, vol_end, invol_end, *tag = row.unpack(stream.read(row.size))
+            phase, flag = (0, tag[0]) if version == 1 else tag
+            if phase >= len(ENGINE_PHASES) or flag not in (0, 1) or (flag and phase not in (0, 5)):
+                raise ValueError("invalid UE game-thread call tag")
+            name = ENGINE_PHASES[phase]
+            if (not 0 < start <= end or end < previous_end or cpu > cpu_end
+                    or voluntary > vol_end or involuntary > invol_end):
+                raise ValueError(f"invalid stamps for UE {name}")
+            previous_end = end
+            record = dict(begin_ns=start, end_ns=end, wall_ns=end-start, cpu_ns=cpu_end-cpu,
+                          voluntary=vol_end-voluntary, involuntary=invol_end-involuntary)
+            if name == "frame_sync":
+                record["one_frame_lag"] = bool(flag)
+            if name == "gc_purge":
+                record["time_limited"] = bool(flag)
+            calls[name].append(record)
+    for phase_calls in calls.values():
+        phase_calls.sort(key=lambda r: r["begin_ns"])
+    return {name: ([r["begin_ns"] for r in phase_calls], phase_calls) for name, phase_calls in calls.items()}
+
+
+def calls_within(index, start, end):
+    starts, records = index
+    return [r for r in records[bisect_left(starts, start):bisect_right(starts, end)] if r["end_ns"] <= end]
 
 
 def interframe_delta(path, sync_starts, sync_rows):
@@ -182,8 +204,7 @@ def interframe_delta(path, sync_starts, sync_rows):
     if sync_rows and "carla_post_tick_done" in events and "engine_end_frame" in events:
         start = events["carla_post_tick_done"]["wall_ns"]
         end = events["engine_end_frame"]["wall_ns"]
-        sync = [r for r in sync_rows[bisect_right(sync_starts, start-1):bisect_right(sync_starts, end)]
-                if r["end_ns"] <= end]
+        sync = calls_within((sync_starts, sync_rows), start, end)
     return dict(complete=len(events)==len(names), elapsed_ns=elapsed, events=events, segments=segments, frame_sync=sync)
 
 
@@ -195,7 +216,10 @@ def measure_game_thread(run, focus=None):
     first_protected = None
     interframes = []
     per_segment = defaultdict(list)
-    sync_starts, sync_rows = read_frame_sync(run / "runtime/frame-sync.bin")
+    engine_calls = read_engine_calls(run / "runtime/frame-sync.bin")
+    sync_starts, sync_rows = engine_calls.pop("frame_sync", ([], []))
+    normal_engine = defaultdict(list)
+    engine_coverage = Counter()
     longest_interframe = None
     with (run / "trial/trace.jsonl").open() as stream:
         for line in stream:
@@ -209,6 +233,11 @@ def measure_game_thread(run, focus=None):
             sample = dict(frame=frame, **state_path_delta(
                 entry["state_path"], int(receipt["wall_applied_ns"]),
                 int(receipt["physics_acquisition_begin_ns"]), int(post) if post is not None else None))
+            if engine_calls:
+                begin = int(entry["state_path"]["scheduling"]["before_tick"]["wall_ns"])
+                sample["tick_calls"] = {name: calls_within(index, begin, begin + sample["wall_ns"])
+                                        for name, index in engine_calls.items()}
+                engine_coverage.update(name for name, matched in sample["tick_calls"].items() if matched)
             if "interframe" in entry["state_path"]:
                 sample["interframe"] = interframe_delta(entry["state_path"], sync_starts, sync_rows)
                 timing = sample["interframe"]
@@ -228,6 +257,9 @@ def measure_game_thread(run, focus=None):
             if receipt["original_actual"]["admitted_actual"]["normal"]:
                 normal.append(sample)
                 last_normal = sample
+                for name, calls in sample.get("tick_calls", {}).items():
+                    if calls:
+                        normal_engine[name].append(sum(call["wall_ns"] for call in calls))
                 if "interframe" in sample:
                     interframes.append(sample)
                     for stage, value in sample["interframe"]["segments"].items():
@@ -251,6 +283,9 @@ def measure_game_thread(run, focus=None):
                 interframe_segments_ms={name: summary(values) for name, values in per_segment.items()},
                 normal_frame_sync_ms=summary(frame_sync),
                 captured_frame_sync_calls=len(sync_rows),
+                captured_tick_calls={name: len(index[1]) for name, index in engine_calls.items()},
+                tick_call_frames=dict(engine_coverage),
+                normal_tick_calls_ms={name: summary(values) for name, values in normal_engine.items()},
                 longest_interframe=longest_interframe,
                 slowest_interframes=complete_interframes[:5])
 

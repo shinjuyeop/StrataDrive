@@ -1,0 +1,2108 @@
+{
+  "reference": "07add138f5ddb0ccd842f5a086a9120bfe9d37d3",
+  "raw_root": "/e/stratadrive-m12-4",
+  "study_root": "/e/stratadrive-m12-4/physical-tick-07add138",
+  "trials": [
+    {
+      "run": "m124-hs-curve-receipt-rphys01",
+      "session": "1ADF4507-02F8-4E04-B838-742AECB28C29",
+      "normal_s": 9.635952303,
+      "band_ms": 6580.090072,
+      "joint": false,
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "protection": {
+        "at_ns": "1230130277361529",
+        "last_frame": "1254",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 1255,
+        "host_ns": 1230130277361529,
+        "due_ns": 1230130271959274,
+        "applied_ns": 1230130277935710
+      },
+      "expired_normal": 0,
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "tick_call_frames": {
+        "physics_start": 4900,
+        "physics_end": 4900,
+        "collision_tree": 4900
+      },
+      "normal_tick_calls_ms": {
+        "physics_start": {
+          "count": 964,
+          "p50": 0.011346,
+          "p95": 0.014472,
+          "p99": 0.020135,
+          "max": 0.041968
+        },
+        "physics_end": {
+          "count": 964,
+          "p50": 0.002661,
+          "p95": 0.003753,
+          "p99": 0.005719,
+          "max": 0.016594
+        },
+        "collision_tree": {
+          "count": 964,
+          "p50": 0.002271,
+          "p95": 0.003028,
+          "p99": 0.006998,
+          "max": 0.017556
+        }
+      },
+      "normal_tick_ms": {
+        "count": 964,
+        "p50": 0.932265,
+        "p95": 1.145183,
+        "p99": 1.26402,
+        "max": 5.82313
+      },
+      "captured_call_counts": {
+        "physics_start": 5128,
+        "physics_end": 5128,
+        "gc_purge": 221,
+        "collision_tree": 10234,
+        "world_gc": 5117
+      },
+      "margin_ms": {
+        "admission": {
+          "count": 964,
+          "min": 2.658169,
+          "max": 3.142015,
+          "p5": 2.785316,
+          "p50": 2.913112,
+          "p95": 3.067913
+        },
+        "first_batch_nx_margin": {
+          "count": 965,
+          "min": 1.307893,
+          "max": 6.879579,
+          "p5": 5.064535,
+          "p50": 6.27898,
+          "p95": 6.679603
+        },
+        "first_batch_host_margin": {
+          "count": 965,
+          "min": 0.722857,
+          "max": 6.388756,
+          "p5": 4.39892,
+          "p50": 5.73928,
+          "p95": 6.15595
+        }
+      },
+      "issued": 966,
+      "held": 1,
+      "matched_normal": 964,
+      "physical_witnesses": [
+        {
+          "frame": 1253,
+          "tick": {
+            "wall_ns": 907708,
+            "wall_minus_thread_cpu_ns": 82286,
+            "start_cpu": 10,
+            "end_cpu": 10,
+            "cpu_ns": 825422,
+            "voluntary": 5,
+            "involuntary": 0,
+            "minor_faults": 0,
+            "major_faults": 0
+          },
+          "before_tick_host_ns": 1230130252114527,
+          "release_to_applied_ns": 159601,
+          "applied_to_after_tick_ns": 903360,
+          "after_tick_to_acquisition_ns": 79915,
+          "original_wheel": {
+            "frame": 1253,
+            "host_ns": 1230130253102150,
+            "nx_source_ns": 360369735567335,
+            "nx_wire_ns": 360369738022432,
+            "drive_release_ns": 360369738245737
+          },
+          "nearest_controller_ns": 360369738944624,
+          "source_minus_nearest_ns": -3377289,
+          "nearest_controller_held": false,
+          "accepted_controller_ns": 360369738944624,
+          "tick_calls": {
+            "physics_start": [
+              {
+                "begin_ns": 1230130252415184,
+                "end_ns": 1230130252426596,
+                "wall_ns": 11412,
+                "cpu_ns": 11415,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "physics_end": [
+              {
+                "begin_ns": 1230130252854237,
+                "end_ns": 1230130252856870,
+                "wall_ns": 2633,
+                "cpu_ns": 2481,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "gc_purge": [],
+            "collision_tree": [
+              {
+                "begin_ns": 1230130252411021,
+                "end_ns": 1230130252412233,
+                "wall_ns": 1212,
+                "cpu_ns": 979,
+                "voluntary": 0,
+                "involuntary": 0
+              },
+              {
+                "begin_ns": 1230130253016963,
+                "end_ns": 1230130253017972,
+                "wall_ns": 1009,
+                "cpu_ns": 719,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "world_gc": []
+          }
+        },
+        {
+          "frame": 1254,
+          "tick": {
+            "wall_ns": 5823130,
+            "wall_minus_thread_cpu_ns": 110534,
+            "start_cpu": 10,
+            "end_cpu": 10,
+            "cpu_ns": 5712596,
+            "voluntary": 5,
+            "involuntary": 0,
+            "minor_faults": 0,
+            "major_faults": 0
+          },
+          "before_tick_host_ns": 1230130262161665,
+          "release_to_applied_ns": 212644,
+          "applied_to_after_tick_ns": 5812877,
+          "after_tick_to_acquisition_ns": 57351,
+          "original_wheel": {
+            "frame": 1254,
+            "host_ns": 1230130268042146,
+            "nx_source_ns": 360369750489403,
+            "nx_wire_ns": 360369752028787,
+            "drive_release_ns": 360369752242523
+          },
+          "nearest_controller_ns": 360369748944624,
+          "source_minus_nearest_ns": 1544779,
+          "nearest_controller_held": true,
+          "accepted_controller_ns": 360369758944624,
+          "tick_calls": {
+            "physics_start": [
+              {
+                "begin_ns": 1230130262576111,
+                "end_ns": 1230130262606527,
+                "wall_ns": 30416,
+                "cpu_ns": 30406,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "physics_end": [
+              {
+                "begin_ns": 1230130265491334,
+                "end_ns": 1230130265494828,
+                "wall_ns": 3494,
+                "cpu_ns": 3313,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "gc_purge": [],
+            "collision_tree": [
+              {
+                "begin_ns": 1230130262556743,
+                "end_ns": 1230130262561477,
+                "wall_ns": 4734,
+                "cpu_ns": 1054,
+                "voluntary": 0,
+                "involuntary": 0
+              },
+              {
+                "begin_ns": 1230130267979721,
+                "end_ns": 1230130267980888,
+                "wall_ns": 1167,
+                "cpu_ns": 880,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "world_gc": []
+          }
+        },
+        {
+          "frame": 1255,
+          "tick": {
+            "wall_ns": 917108,
+            "wall_minus_thread_cpu_ns": 109406,
+            "start_cpu": 10,
+            "end_cpu": 10,
+            "cpu_ns": 807702,
+            "voluntary": 5,
+            "involuntary": 0,
+            "minor_faults": 0,
+            "major_faults": 0
+          },
+          "before_tick_host_ns": 1230130277931055,
+          "release_to_applied_ns": 5976436,
+          "applied_to_after_tick_ns": 912453,
+          "after_tick_to_acquisition_ns": 80245,
+          "original_wheel": {
+            "frame": 1255,
+            "host_ns": 1230130278928408,
+            "nx_source_ns": 360369761428340,
+            "nx_wire_ns": 360369763011475,
+            "drive_release_ns": 360369763245499
+          },
+          "nearest_controller_ns": 360369758944624,
+          "source_minus_nearest_ns": 2483716,
+          "nearest_controller_held": false,
+          "accepted_controller_ns": null,
+          "tick_calls": {
+            "physics_start": [
+              {
+                "begin_ns": 1230130278222812,
+                "end_ns": 1230130278233513,
+                "wall_ns": 10701,
+                "cpu_ns": 10685,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "physics_end": [
+              {
+                "begin_ns": 1230130278688351,
+                "end_ns": 1230130278691344,
+                "wall_ns": 2993,
+                "cpu_ns": 2843,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "gc_purge": [],
+            "collision_tree": [
+              {
+                "begin_ns": 1230130278218207,
+                "end_ns": 1230130278219526,
+                "wall_ns": 1319,
+                "cpu_ns": 991,
+                "voluntary": 0,
+                "involuntary": 0
+              },
+              {
+                "begin_ns": 1230130278843337,
+                "end_ns": 1230130278844282,
+                "wall_ns": 945,
+                "cpu_ns": 690,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "world_gc": []
+          }
+        }
+      ],
+      "last_normal": {
+        "frame": 1254,
+        "wall_ns": 5823130,
+        "wall_minus_thread_cpu_ns": 110534,
+        "start_cpu": 10,
+        "end_cpu": 10,
+        "cpu_ns": 5712596,
+        "voluntary": 5,
+        "involuntary": 0,
+        "minor_faults": 0,
+        "major_faults": 0,
+        "tick_calls": {
+          "physics_start": [
+            {
+              "begin_ns": 1230130262576111,
+              "end_ns": 1230130262606527,
+              "wall_ns": 30416,
+              "cpu_ns": 30406,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "physics_end": [
+            {
+              "begin_ns": 1230130265491334,
+              "end_ns": 1230130265494828,
+              "wall_ns": 3494,
+              "cpu_ns": 3313,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "gc_purge": [],
+          "collision_tree": [
+            {
+              "begin_ns": 1230130262556743,
+              "end_ns": 1230130262561477,
+              "wall_ns": 4734,
+              "cpu_ns": 1054,
+              "voluntary": 0,
+              "involuntary": 0
+            },
+            {
+              "begin_ns": 1230130267979721,
+              "end_ns": 1230130267980888,
+              "wall_ns": 1167,
+              "cpu_ns": 880,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "world_gc": []
+        },
+        "interframe": {
+          "complete": true,
+          "elapsed_ns": 738254,
+          "events": {
+            "complete": {
+              "wall_ns": 1230130268427652,
+              "cpu_ns": 21859578354,
+              "voluntary": 155209,
+              "involuntary": 276
+            },
+            "snapshot_done": {
+              "wall_ns": 1230130268525668,
+              "cpu_ns": 21859676491,
+              "voluntary": 155209,
+              "involuntary": 276
+            },
+            "sensors_done": {
+              "wall_ns": 1230130268541076,
+              "cpu_ns": 21859691782,
+              "voluntary": 155209,
+              "involuntary": 276
+            },
+            "carla_post_tick_done": {
+              "wall_ns": 1230130268541601,
+              "cpu_ns": 21859692284,
+              "voluntary": 155209,
+              "involuntary": 276
+            },
+            "engine_end_frame": {
+              "wall_ns": 1230130268985632,
+              "cpu_ns": 21860136339,
+              "voluntary": 155209,
+              "involuntary": 276
+            },
+            "engine_begin_frame": {
+              "wall_ns": 1230130269075437,
+              "cpu_ns": 21860226266,
+              "voluntary": 155209,
+              "involuntary": 276
+            },
+            "carla_pre_tick": {
+              "wall_ns": 1230130269162819,
+              "cpu_ns": 21860313712,
+              "voluntary": 155209,
+              "involuntary": 276
+            },
+            "next_pump": {
+              "wall_ns": 1230130269165906,
+              "cpu_ns": 21860316665,
+              "voluntary": 155209,
+              "involuntary": 276
+            }
+          },
+          "segments": {
+            "complete_to_snapshot_done": {
+              "wall_ns": 98016,
+              "cpu_ns": 98137,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "snapshot_done_to_sensors_done": {
+              "wall_ns": 15408,
+              "cpu_ns": 15291,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 117
+            },
+            "sensors_done_to_carla_post_tick_done": {
+              "wall_ns": 525,
+              "cpu_ns": 502,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 23
+            },
+            "carla_post_tick_done_to_engine_end_frame": {
+              "wall_ns": 444031,
+              "cpu_ns": 444055,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "engine_end_frame_to_engine_begin_frame": {
+              "wall_ns": 89805,
+              "cpu_ns": 89927,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "engine_begin_frame_to_carla_pre_tick": {
+              "wall_ns": 87382,
+              "cpu_ns": 87446,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "carla_pre_tick_to_next_pump": {
+              "wall_ns": 3087,
+              "cpu_ns": 2953,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 134
+            }
+          },
+          "frame_sync": [
+            {
+              "begin_ns": 1230130268955637,
+              "end_ns": 1230130268960729,
+              "wall_ns": 5092,
+              "cpu_ns": 4563,
+              "voluntary": 0,
+              "involuntary": 0,
+              "one_frame_lag": true
+            }
+          ]
+        },
+        "longest_outside_pump": {
+          "begin_ns": 1230130253521881,
+          "end_ns": 1230130254407619,
+          "wall_ns": 885738,
+          "cpu_ns": 885805,
+          "wall_minus_thread_cpu_ns": 0,
+          "voluntary": 0,
+          "involuntary": 0
+        }
+      },
+      "first_protected": {
+        "frame": 1255,
+        "wall_ns": 917108,
+        "wall_minus_thread_cpu_ns": 109406,
+        "start_cpu": 10,
+        "end_cpu": 10,
+        "cpu_ns": 807702,
+        "voluntary": 5,
+        "involuntary": 0,
+        "minor_faults": 0,
+        "major_faults": 0,
+        "tick_calls": {
+          "physics_start": [
+            {
+              "begin_ns": 1230130278222812,
+              "end_ns": 1230130278233513,
+              "wall_ns": 10701,
+              "cpu_ns": 10685,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "physics_end": [
+            {
+              "begin_ns": 1230130278688351,
+              "end_ns": 1230130278691344,
+              "wall_ns": 2993,
+              "cpu_ns": 2843,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "gc_purge": [],
+          "collision_tree": [
+            {
+              "begin_ns": 1230130278218207,
+              "end_ns": 1230130278219526,
+              "wall_ns": 1319,
+              "cpu_ns": 991,
+              "voluntary": 0,
+              "involuntary": 0
+            },
+            {
+              "begin_ns": 1230130278843337,
+              "end_ns": 1230130278844282,
+              "wall_ns": 945,
+              "cpu_ns": 690,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "world_gc": []
+        },
+        "interframe": {
+          "complete": true,
+          "elapsed_ns": 755880,
+          "events": {
+            "complete": {
+              "wall_ns": 1230130279272748,
+              "cpu_ns": 21863390258,
+              "voluntary": 155352,
+              "involuntary": 276
+            },
+            "snapshot_done": {
+              "wall_ns": 1230130279365474,
+              "cpu_ns": 21863483092,
+              "voluntary": 155352,
+              "involuntary": 276
+            },
+            "sensors_done": {
+              "wall_ns": 1230130279379327,
+              "cpu_ns": 21863496854,
+              "voluntary": 155352,
+              "involuntary": 276
+            },
+            "carla_post_tick_done": {
+              "wall_ns": 1230130279379856,
+              "cpu_ns": 21863497350,
+              "voluntary": 155352,
+              "involuntary": 276
+            },
+            "engine_end_frame": {
+              "wall_ns": 1230130279827519,
+              "cpu_ns": 21863945063,
+              "voluntary": 155352,
+              "involuntary": 276
+            },
+            "engine_begin_frame": {
+              "wall_ns": 1230130279927753,
+              "cpu_ns": 21864045339,
+              "voluntary": 155352,
+              "involuntary": 276
+            },
+            "carla_pre_tick": {
+              "wall_ns": 1230130280026322,
+              "cpu_ns": 21864144048,
+              "voluntary": 155352,
+              "involuntary": 276
+            },
+            "next_pump": {
+              "wall_ns": 1230130280028628,
+              "cpu_ns": 21864146214,
+              "voluntary": 155352,
+              "involuntary": 276
+            }
+          },
+          "segments": {
+            "complete_to_snapshot_done": {
+              "wall_ns": 92726,
+              "cpu_ns": 92834,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "snapshot_done_to_sensors_done": {
+              "wall_ns": 13853,
+              "cpu_ns": 13762,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 91
+            },
+            "sensors_done_to_carla_post_tick_done": {
+              "wall_ns": 529,
+              "cpu_ns": 496,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 33
+            },
+            "carla_post_tick_done_to_engine_end_frame": {
+              "wall_ns": 447663,
+              "cpu_ns": 447713,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "engine_end_frame_to_engine_begin_frame": {
+              "wall_ns": 100234,
+              "cpu_ns": 100276,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "engine_begin_frame_to_carla_pre_tick": {
+              "wall_ns": 98569,
+              "cpu_ns": 98709,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "carla_pre_tick_to_next_pump": {
+              "wall_ns": 2306,
+              "cpu_ns": 2166,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 140
+            }
+          },
+          "frame_sync": [
+            {
+              "begin_ns": 1230130279798232,
+              "end_ns": 1230130279803055,
+              "wall_ns": 4823,
+              "cpu_ns": 4358,
+              "voluntary": 0,
+              "involuntary": 0,
+              "one_frame_lag": true
+            }
+          ]
+        },
+        "longest_outside_pump": {
+          "begin_ns": 1230130268427652,
+          "end_ns": 1230130269166493,
+          "wall_ns": 738841,
+          "cpu_ns": 738910,
+          "wall_minus_thread_cpu_ns": 0,
+          "voluntary": 0,
+          "involuntary": 0
+        }
+      },
+      "candidate_checks": [
+        {
+          "frame": 1255,
+          "sequence": 17827,
+          "observed_nx_ns": 360369756216465,
+          "expiry_nx_ns": 360369768944625,
+          "sent_nx_ns": 360369756237618,
+          "received_host_ns": 1230130273848384,
+          "wire_latency_bounds_ns": [
+            51055,
+            599828
+          ],
+          "phase": "ingress",
+          "reason": "",
+          "attempts": 1,
+          "first_host_ns": 1230130273892082,
+          "last_host_ns": 1230130273892082,
+          "generation": 207,
+          "margin_ns": 49028,
+          "wire_margin_ns": 92778,
+          "nx_margin_ns": 707006,
+          "freshness_ns": 3335269,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-steering.root",
+            "front-1-steering.root_age",
+            "front-1-brake.command",
+            "front-1-brake.root",
+            "front-1-brake.root_age",
+            "rear-1-drive.command",
+            "rear-1-drive.root",
+            "rear-1-drive.root_age"
+          ],
+          "command_seq": [
+            964,
+            964,
+            964
+          ],
+          "root_seq": [
+            963,
+            963,
+            963
+          ]
+        },
+        {
+          "frame": 1255,
+          "sequence": 17827,
+          "observed_nx_ns": 360369756216465,
+          "expiry_nx_ns": 360369768944625,
+          "sent_nx_ns": 360369756237618,
+          "received_host_ns": 1230130273848384,
+          "wire_latency_bounds_ns": [
+            51055,
+            599828
+          ],
+          "phase": "preview",
+          "reason": "",
+          "attempts": 1,
+          "first_host_ns": 1230130273895641,
+          "last_host_ns": 1230130273895641,
+          "generation": 207,
+          "margin_ns": 45465,
+          "wire_margin_ns": 92778,
+          "nx_margin_ns": 707006,
+          "freshness_ns": 3331706,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-steering.root",
+            "front-1-steering.root_age",
+            "front-1-brake.command",
+            "front-1-brake.root",
+            "front-1-brake.root_age",
+            "rear-1-drive.command",
+            "rear-1-drive.root",
+            "rear-1-drive.root_age"
+          ],
+          "command_seq": [
+            964,
+            964,
+            964
+          ],
+          "root_seq": [
+            963,
+            963,
+            963
+          ]
+        },
+        {
+          "frame": 1255,
+          "sequence": 17827,
+          "observed_nx_ns": 360369756216465,
+          "expiry_nx_ns": 360369768944625,
+          "sent_nx_ns": 360369756237618,
+          "received_host_ns": 1230130273848384,
+          "wire_latency_bounds_ns": [
+            51055,
+            599828
+          ],
+          "phase": "stage",
+          "reason": "native_command_interval_or_causal",
+          "attempts": 1,
+          "first_host_ns": 1230130273949127,
+          "last_host_ns": 1230130273949127,
+          "generation": 207,
+          "margin_ns": -8086,
+          "wire_margin_ns": 92778,
+          "nx_margin_ns": 707006,
+          "freshness_ns": 3278155,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-steering.root",
+            "front-1-steering.root_age",
+            "front-1-brake.command",
+            "front-1-brake.root",
+            "front-1-brake.root_age",
+            "rear-1-drive.command",
+            "rear-1-drive.root",
+            "rear-1-drive.root_age"
+          ],
+          "command_seq": [
+            964,
+            964,
+            964
+          ],
+          "root_seq": [
+            963,
+            963,
+            963
+          ]
+        },
+        {
+          "frame": 1255,
+          "sequence": 17827,
+          "observed_nx_ns": 360369756216465,
+          "expiry_nx_ns": 360369768944625,
+          "sent_nx_ns": 360369756237618,
+          "received_host_ns": 1230130273848384,
+          "wire_latency_bounds_ns": [
+            51055,
+            599828
+          ],
+          "phase": "preview",
+          "reason": "native_command_interval_or_causal",
+          "attempts": 5,
+          "first_host_ns": 1230130274095043,
+          "last_host_ns": 1230130274372551,
+          "generation": 207,
+          "margin_ns": -154177,
+          "wire_margin_ns": 92778,
+          "nx_margin_ns": 707006,
+          "freshness_ns": 3132064,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-steering.root",
+            "front-1-steering.root_age",
+            "front-1-brake.command",
+            "front-1-brake.root",
+            "front-1-brake.root_age",
+            "rear-1-drive.command",
+            "rear-1-drive.root",
+            "rear-1-drive.root_age"
+          ],
+          "command_seq": [
+            964,
+            964,
+            964
+          ],
+          "root_seq": [
+            963,
+            963,
+            963
+          ]
+        }
+      ],
+      "probe_sha256": "e55ffcc2c5122f4adad30a7d4e6e53f67c6d17a3d502274652f211b6bb213d82",
+      "timing_trace_sha256": "51252015594684f8b286b525d2bfd2c3521e856084b00af5696d0351f673c146"
+    },
+    {
+      "run": "m124-hs-curve-receipt-rphys02",
+      "session": "412D2894-DFC8-4411-BD0E-875C5E7823BE",
+      "normal_s": 34.291113003,
+      "band_ms": 30180.002583,
+      "joint": true,
+      "outcomes": {
+        "vehicle": "PASS",
+        "control": "PASS",
+        "timing": "PASS",
+        "normal_stop": "PASS",
+        "independent_protection": "NOT_EXERCISED",
+        "shutdown": "PASS",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "protection": null,
+      "first_trip": null,
+      "expired_normal": 0,
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "tick_call_frames": {
+        "physics_start": 4900,
+        "physics_end": 4900,
+        "collision_tree": 4900
+      },
+      "normal_tick_calls_ms": {
+        "physics_start": {
+          "count": 3430,
+          "p50": 0.012294,
+          "p95": 0.016132,
+          "p99": 0.020965,
+          "max": 0.049215
+        },
+        "physics_end": {
+          "count": 3430,
+          "p50": 0.003019,
+          "p95": 0.005228,
+          "p99": 0.015221,
+          "max": 0.040512
+        },
+        "collision_tree": {
+          "count": 3430,
+          "p50": 0.002384,
+          "p95": 0.003058,
+          "p99": 0.005469,
+          "max": 0.065921
+        }
+      },
+      "normal_tick_ms": {
+        "count": 3430,
+        "p50": 1.005436,
+        "p95": 1.197216,
+        "p99": 1.368907,
+        "max": 3.304885
+      },
+      "captured_call_counts": {
+        "physics_start": 5119,
+        "physics_end": 5119,
+        "gc_purge": 212,
+        "collision_tree": 10216,
+        "world_gc": 5108
+      },
+      "margin_ms": {
+        "admission": {
+          "count": 3430,
+          "min": 0.59548,
+          "max": 3.221406,
+          "p5": 2.85432,
+          "p50": 3.003586,
+          "p95": 3.141447
+        },
+        "first_batch_nx_margin": {
+          "count": 3430,
+          "min": 2.428083,
+          "max": 6.666707,
+          "p5": 4.445918,
+          "p50": 5.854324,
+          "p95": 6.22749
+        },
+        "first_batch_host_margin": {
+          "count": 3430,
+          "min": 1.888599,
+          "max": 6.281032,
+          "p5": 3.739346,
+          "p50": 5.24821,
+          "p95": 5.64996
+        }
+      },
+      "issued": 3304,
+      "held": 0,
+      "matched_normal": 3303,
+      "physical_witnesses": [
+        {
+          "frame": 848,
+          "tick": {
+            "wall_ns": 1607730,
+            "wall_minus_thread_cpu_ns": 206279,
+            "start_cpu": 9,
+            "end_cpu": 9,
+            "cpu_ns": 1401451,
+            "voluntary": 6,
+            "involuntary": 0,
+            "minor_faults": 0,
+            "major_faults": 0
+          },
+          "before_tick_host_ns": 1230333013253599,
+          "release_to_applied_ns": 184805,
+          "applied_to_after_tick_ns": 1599096,
+          "after_tick_to_acquisition_ns": 81886,
+          "original_wheel": {
+            "frame": 848,
+            "host_ns": 1230333014943215,
+            "nx_source_ns": 360572497903061,
+            "nx_wire_ns": 360572499541128,
+            "drive_release_ns": 360572499750608
+          },
+          "nearest_controller_ns": 360572500949526,
+          "source_minus_nearest_ns": -3046465,
+          "nearest_controller_held": false,
+          "accepted_controller_ns": 360572500949526,
+          "tick_calls": {
+            "physics_start": [
+              {
+                "begin_ns": 1230333013694775,
+                "end_ns": 1230333013711037,
+                "wall_ns": 16262,
+                "cpu_ns": 16270,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "physics_end": [
+              {
+                "begin_ns": 1230333014559820,
+                "end_ns": 1230333014564007,
+                "wall_ns": 4187,
+                "cpu_ns": 3875,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "gc_purge": [],
+            "collision_tree": [
+              {
+                "begin_ns": 1230333013688202,
+                "end_ns": 1230333013689960,
+                "wall_ns": 1758,
+                "cpu_ns": 1562,
+                "voluntary": 0,
+                "involuntary": 0
+              },
+              {
+                "begin_ns": 1230333014853996,
+                "end_ns": 1230333014855176,
+                "wall_ns": 1180,
+                "cpu_ns": 945,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "world_gc": []
+          }
+        },
+        {
+          "frame": 3050,
+          "tick": {
+            "wall_ns": 3304885,
+            "wall_minus_thread_cpu_ns": 113583,
+            "start_cpu": 10,
+            "end_cpu": 10,
+            "cpu_ns": 3191302,
+            "voluntary": 5,
+            "involuntary": 0,
+            "minor_faults": 0,
+            "major_faults": 0
+          },
+          "before_tick_host_ns": 1230355034401127,
+          "release_to_applied_ns": 1330639,
+          "applied_to_after_tick_ns": 3297945,
+          "after_tick_to_acquisition_ns": 58404,
+          "original_wheel": {
+            "frame": 3050,
+            "host_ns": 1230355037764416,
+            "nx_source_ns": 360594520901041,
+            "nx_wire_ns": 360594522535965,
+            "drive_release_ns": 360594522762182
+          },
+          "nearest_controller_ns": 360594520949526,
+          "source_minus_nearest_ns": -48485,
+          "nearest_controller_held": false,
+          "accepted_controller_ns": 360594520949526,
+          "tick_calls": {
+            "physics_start": [
+              {
+                "begin_ns": 1230355037028940,
+                "end_ns": 1230355037040691,
+                "wall_ns": 11751,
+                "cpu_ns": 11770,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "physics_end": [
+              {
+                "begin_ns": 1230355037520864,
+                "end_ns": 1230355037523615,
+                "wall_ns": 2751,
+                "cpu_ns": 2620,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "gc_purge": [],
+            "collision_tree": [
+              {
+                "begin_ns": 1230355037023467,
+                "end_ns": 1230355037024703,
+                "wall_ns": 1236,
+                "cpu_ns": 1013,
+                "voluntary": 0,
+                "involuntary": 0
+              },
+              {
+                "begin_ns": 1230355037700994,
+                "end_ns": 1230355037701865,
+                "wall_ns": 871,
+                "cpu_ns": 736,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "world_gc": []
+          }
+        },
+        {
+          "frame": 3354,
+          "tick": {
+            "wall_ns": 1603632,
+            "wall_minus_thread_cpu_ns": 126245,
+            "start_cpu": 10,
+            "end_cpu": 10,
+            "cpu_ns": 1477387,
+            "voluntary": 5,
+            "involuntary": 0,
+            "minor_faults": 0,
+            "major_faults": 0
+          },
+          "before_tick_host_ns": 1230358073245928,
+          "release_to_applied_ns": 177086,
+          "applied_to_after_tick_ns": 1595046,
+          "after_tick_to_acquisition_ns": 101231,
+          "original_wheel": {
+            "frame": 3354,
+            "host_ns": 1230358074950791,
+            "nx_source_ns": 360597558075897,
+            "nx_wire_ns": 360597559536307,
+            "drive_release_ns": 360597559752347
+          },
+          "nearest_controller_ns": 360597560949526,
+          "source_minus_nearest_ns": -2873629,
+          "nearest_controller_held": false,
+          "accepted_controller_ns": 360597560949526,
+          "tick_calls": {
+            "physics_start": [
+              {
+                "begin_ns": 1230358073756937,
+                "end_ns": 1230358073775694,
+                "wall_ns": 18757,
+                "cpu_ns": 18793,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "physics_end": [
+              {
+                "begin_ns": 1230358074559999,
+                "end_ns": 1230358074564278,
+                "wall_ns": 4279,
+                "cpu_ns": 4148,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "gc_purge": [],
+            "collision_tree": [
+              {
+                "begin_ns": 1230358073748758,
+                "end_ns": 1230358073750395,
+                "wall_ns": 1637,
+                "cpu_ns": 1363,
+                "voluntary": 0,
+                "involuntary": 0
+              },
+              {
+                "begin_ns": 1230358074841711,
+                "end_ns": 1230358074843093,
+                "wall_ns": 1382,
+                "cpu_ns": 1129,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "world_gc": []
+          }
+        }
+      ],
+      "last_normal": {
+        "frame": 3717,
+        "wall_ns": 1032551,
+        "wall_minus_thread_cpu_ns": 138116,
+        "start_cpu": 10,
+        "end_cpu": 10,
+        "cpu_ns": 894435,
+        "voluntary": 5,
+        "involuntary": 0,
+        "minor_faults": 0,
+        "major_faults": 0,
+        "tick_calls": {
+          "physics_start": [
+            {
+              "begin_ns": 1230361703606384,
+              "end_ns": 1230361703620707,
+              "wall_ns": 14323,
+              "cpu_ns": 14319,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "physics_end": [
+            {
+              "begin_ns": 1230361704087058,
+              "end_ns": 1230361704090170,
+              "wall_ns": 3112,
+              "cpu_ns": 2943,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "gc_purge": [],
+          "collision_tree": [
+            {
+              "begin_ns": 1230361703600196,
+              "end_ns": 1230361703601610,
+              "wall_ns": 1414,
+              "cpu_ns": 1143,
+              "voluntary": 0,
+              "involuntary": 0
+            },
+            {
+              "begin_ns": 1230361704261610,
+              "end_ns": 1230361704262595,
+              "wall_ns": 985,
+              "cpu_ns": 803,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "world_gc": []
+        },
+        "interframe": {
+          "complete": true,
+          "elapsed_ns": 987186,
+          "events": {
+            "complete": {
+              "wall_ns": 1230361704744876,
+              "cpu_ns": 31221589027,
+              "voluntary": 486199,
+              "involuntary": 337
+            },
+            "snapshot_done": {
+              "wall_ns": 1230361704843139,
+              "cpu_ns": 31221687453,
+              "voluntary": 486199,
+              "involuntary": 337
+            },
+            "sensors_done": {
+              "wall_ns": 1230361704858997,
+              "cpu_ns": 31221703202,
+              "voluntary": 486199,
+              "involuntary": 337
+            },
+            "carla_post_tick_done": {
+              "wall_ns": 1230361704859598,
+              "cpu_ns": 31221703722,
+              "voluntary": 486199,
+              "involuntary": 337
+            },
+            "engine_end_frame": {
+              "wall_ns": 1230361705532337,
+              "cpu_ns": 31222376573,
+              "voluntary": 486199,
+              "involuntary": 337
+            },
+            "engine_begin_frame": {
+              "wall_ns": 1230361705630946,
+              "cpu_ns": 31222475247,
+              "voluntary": 486199,
+              "involuntary": 337
+            },
+            "carla_pre_tick": {
+              "wall_ns": 1230361705729805,
+              "cpu_ns": 31222574113,
+              "voluntary": 486199,
+              "involuntary": 337
+            },
+            "next_pump": {
+              "wall_ns": 1230361705732062,
+              "cpu_ns": 31222576222,
+              "voluntary": 486199,
+              "involuntary": 337
+            }
+          },
+          "segments": {
+            "complete_to_snapshot_done": {
+              "wall_ns": 98263,
+              "cpu_ns": 98426,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "snapshot_done_to_sensors_done": {
+              "wall_ns": 15858,
+              "cpu_ns": 15749,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 109
+            },
+            "sensors_done_to_carla_post_tick_done": {
+              "wall_ns": 601,
+              "cpu_ns": 520,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 81
+            },
+            "carla_post_tick_done_to_engine_end_frame": {
+              "wall_ns": 672739,
+              "cpu_ns": 672851,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "engine_end_frame_to_engine_begin_frame": {
+              "wall_ns": 98609,
+              "cpu_ns": 98674,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "engine_begin_frame_to_carla_pre_tick": {
+              "wall_ns": 98859,
+              "cpu_ns": 98866,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "carla_pre_tick_to_next_pump": {
+              "wall_ns": 2257,
+              "cpu_ns": 2109,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 148
+            }
+          },
+          "frame_sync": [
+            {
+              "begin_ns": 1230361705493943,
+              "end_ns": 1230361705501555,
+              "wall_ns": 7612,
+              "cpu_ns": 7280,
+              "voluntary": 0,
+              "involuntary": 0,
+              "one_frame_lag": true
+            }
+          ]
+        },
+        "longest_outside_pump": {
+          "begin_ns": 1230361694544703,
+          "end_ns": 1230361695862961,
+          "wall_ns": 1318258,
+          "cpu_ns": 1316033,
+          "wall_minus_thread_cpu_ns": 2225,
+          "voluntary": 1,
+          "involuntary": 0
+        }
+      },
+      "first_protected": null,
+      "candidate_checks": [],
+      "probe_sha256": "c8e8104fa1bcaa1a04d6b75be473b11ae44218302cf2667c6aa4bd817e4c2647",
+      "timing_trace_sha256": "1dd62c13a2f33a938c5a479e4238bf4bf3ea5c7eda32658bf79630fb81e61490"
+    },
+    {
+      "run": "m124-hs-curve-receipt-rphys04",
+      "session": "8C111361-2E94-4926-B14E-75B3CB7A2E76",
+      "normal_s": 4.834585289,
+      "band_ms": 1780.452243,
+      "joint": false,
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "protection": {
+        "at_ns": "1230771645633624",
+        "last_frame": "771",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 772,
+        "host_ns": 1230771645633624,
+        "due_ns": 1230771640205432,
+        "applied_ns": 1230771646325012
+      },
+      "expired_normal": 0,
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "tick_call_frames": {
+        "physics_start": 4900,
+        "physics_end": 4900,
+        "collision_tree": 4900,
+        "vehicle_update": 4900
+      },
+      "normal_tick_calls_ms": {
+        "physics_start": {
+          "count": 484,
+          "p50": 0.011842,
+          "p95": 0.01539,
+          "p99": 0.024932,
+          "max": 0.041818
+        },
+        "physics_end": {
+          "count": 484,
+          "p50": 0.002637,
+          "p95": 0.003682,
+          "p99": 0.015525,
+          "max": 0.022338
+        },
+        "collision_tree": {
+          "count": 484,
+          "p50": 0.002395,
+          "p95": 0.003032,
+          "p99": 0.005431,
+          "max": 0.015483
+        },
+        "vehicle_update": {
+          "count": 484,
+          "p50": 0.273458,
+          "p95": 0.322672,
+          "p99": 0.476009,
+          "max": 1.560843
+        }
+      },
+      "normal_tick_ms": {
+        "count": 484,
+        "p50": 0.972247,
+        "p95": 1.131962,
+        "p99": 1.387647,
+        "max": 3.880224
+      },
+      "captured_call_counts": {
+        "physics_start": 5127,
+        "physics_end": 5127,
+        "flush_streaming": 11,
+        "gc_purge": 220,
+        "collision_tree": 10232,
+        "world_gc": 5116,
+        "vehicle_update": 5050
+      },
+      "margin_ms": {
+        "admission": {
+          "count": 484,
+          "min": 2.682508,
+          "max": 3.291001,
+          "p5": 2.941276,
+          "p50": 3.080142,
+          "p95": 3.237612
+        },
+        "first_batch_nx_margin": {
+          "count": 485,
+          "min": 0.743824,
+          "max": 6.896444,
+          "p5": 5.477222,
+          "p50": 6.265059,
+          "p95": 6.682356
+        },
+        "first_batch_host_margin": {
+          "count": 485,
+          "min": -0.087663,
+          "max": 6.340413,
+          "p5": 4.742217,
+          "p50": 5.630374,
+          "p95": 6.105695
+        }
+      },
+      "issued": 486,
+      "held": 1,
+      "matched_normal": 484,
+      "physical_witnesses": [
+        {
+          "frame": 770,
+          "tick": {
+            "wall_ns": 1002693,
+            "wall_minus_thread_cpu_ns": 111730,
+            "start_cpu": 3,
+            "end_cpu": 3,
+            "cpu_ns": 890963,
+            "voluntary": 5,
+            "involuntary": 0,
+            "minor_faults": 0,
+            "major_faults": 0
+          },
+          "before_tick_host_ns": 1230771620326869,
+          "release_to_applied_ns": 127045,
+          "applied_to_after_tick_ns": 997085,
+          "after_tick_to_acquisition_ns": 71477,
+          "original_wheel": {
+            "frame": 770,
+            "host_ns": 1230771621401039,
+            "nx_source_ns": 361011105175302,
+            "nx_wire_ns": 361011106557281,
+            "drive_release_ns": 361011106634948
+          },
+          "nearest_controller_ns": 361011108532713,
+          "source_minus_nearest_ns": -3357411,
+          "nearest_controller_held": false,
+          "accepted_controller_ns": 361011108532713,
+          "tick_calls": {
+            "physics_start": [
+              {
+                "begin_ns": 1230771620648355,
+                "end_ns": 1230771620660118,
+                "wall_ns": 11763,
+                "cpu_ns": 11770,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "physics_end": [
+              {
+                "begin_ns": 1230771621160949,
+                "end_ns": 1230771621163902,
+                "wall_ns": 2953,
+                "cpu_ns": 2749,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "flush_streaming": [],
+            "gc_purge": [],
+            "collision_tree": [
+              {
+                "begin_ns": 1230771620643177,
+                "end_ns": 1230771620644629,
+                "wall_ns": 1452,
+                "cpu_ns": 1187,
+                "voluntary": 0,
+                "involuntary": 0
+              },
+              {
+                "begin_ns": 1230771621324539,
+                "end_ns": 1230771621325414,
+                "wall_ns": 875,
+                "cpu_ns": 736,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "world_gc": [],
+            "vehicle_update": [
+              {
+                "begin_ns": 1230771620686392,
+                "end_ns": 1230771620979277,
+                "wall_ns": 292885,
+                "cpu_ns": 292924,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ]
+          }
+        },
+        {
+          "frame": 771,
+          "tick": {
+            "wall_ns": 3880224,
+            "wall_minus_thread_cpu_ns": 290325,
+            "start_cpu": 3,
+            "end_cpu": 3,
+            "cpu_ns": 3589899,
+            "voluntary": 5,
+            "involuntary": 0,
+            "minor_faults": 0,
+            "major_faults": 0
+          },
+          "before_tick_host_ns": 1230771630739172,
+          "release_to_applied_ns": 558060,
+          "applied_to_after_tick_ns": 3855904,
+          "after_tick_to_acquisition_ns": 218912,
+          "original_wheel": {
+            "frame": 771,
+            "host_ns": 1230771634838308,
+            "nx_source_ns": 361011118596446,
+            "nx_wire_ns": 361011121962248,
+            "drive_release_ns": 361011122029355
+          },
+          "nearest_controller_ns": 361011118532713,
+          "source_minus_nearest_ns": 63733,
+          "nearest_controller_held": true,
+          "accepted_controller_ns": 361011128532713,
+          "tick_calls": {
+            "physics_start": [
+              {
+                "begin_ns": 1230771631710098,
+                "end_ns": 1230771631751916,
+                "wall_ns": 41818,
+                "cpu_ns": 41854,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "physics_end": [
+              {
+                "begin_ns": 1230771633898385,
+                "end_ns": 1230771633907636,
+                "wall_ns": 9251,
+                "cpu_ns": 8762,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "flush_streaming": [],
+            "gc_purge": [],
+            "collision_tree": [
+              {
+                "begin_ns": 1230771631687999,
+                "end_ns": 1230771631694547,
+                "wall_ns": 6548,
+                "cpu_ns": 5343,
+                "voluntary": 0,
+                "involuntary": 0
+              },
+              {
+                "begin_ns": 1230771634599986,
+                "end_ns": 1230771634604701,
+                "wall_ns": 4715,
+                "cpu_ns": 3635,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "world_gc": [],
+            "vehicle_update": [
+              {
+                "begin_ns": 1230771631843969,
+                "end_ns": 1230771633404812,
+                "wall_ns": 1560843,
+                "cpu_ns": 1561297,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ]
+          }
+        },
+        {
+          "frame": 772,
+          "tick": {
+            "wall_ns": 3808210,
+            "wall_minus_thread_cpu_ns": 385392,
+            "start_cpu": 3,
+            "end_cpu": 3,
+            "cpu_ns": 3422818,
+            "voluntary": 5,
+            "involuntary": 0,
+            "minor_faults": 0,
+            "major_faults": 0
+          },
+          "before_tick_host_ns": 1230771646298217,
+          "release_to_applied_ns": 6119580,
+          "applied_to_after_tick_ns": 3781415,
+          "after_tick_to_acquisition_ns": 273846,
+          "original_wheel": {
+            "frame": 772,
+            "host_ns": 1230771650380273,
+            "nx_source_ns": 361011134119761,
+            "nx_wire_ns": 361011136749144,
+            "drive_release_ns": 361011138871113
+          },
+          "nearest_controller_ns": 361011138532713,
+          "source_minus_nearest_ns": -4412952,
+          "nearest_controller_held": false,
+          "accepted_controller_ns": 361011138532713,
+          "tick_calls": {
+            "physics_start": [
+              {
+                "begin_ns": 1230771647199730,
+                "end_ns": 1230771647240964,
+                "wall_ns": 41234,
+                "cpu_ns": 41186,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "physics_end": [
+              {
+                "begin_ns": 1230771649390582,
+                "end_ns": 1230771649400548,
+                "wall_ns": 9966,
+                "cpu_ns": 9421,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "flush_streaming": [],
+            "gc_purge": [],
+            "collision_tree": [
+              {
+                "begin_ns": 1230771647179902,
+                "end_ns": 1230771647184892,
+                "wall_ns": 4990,
+                "cpu_ns": 4087,
+                "voluntary": 0,
+                "involuntary": 0
+              },
+              {
+                "begin_ns": 1230771650087465,
+                "end_ns": 1230771650091291,
+                "wall_ns": 3826,
+                "cpu_ns": 3228,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ],
+            "world_gc": [],
+            "vehicle_update": [
+              {
+                "begin_ns": 1230771647329958,
+                "end_ns": 1230771648796755,
+                "wall_ns": 1466797,
+                "cpu_ns": 1467357,
+                "voluntary": 0,
+                "involuntary": 0
+              }
+            ]
+          }
+        }
+      ],
+      "last_normal": {
+        "frame": 771,
+        "wall_ns": 3880224,
+        "wall_minus_thread_cpu_ns": 290325,
+        "start_cpu": 3,
+        "end_cpu": 3,
+        "cpu_ns": 3589899,
+        "voluntary": 5,
+        "involuntary": 0,
+        "minor_faults": 0,
+        "major_faults": 0,
+        "tick_calls": {
+          "physics_start": [
+            {
+              "begin_ns": 1230771631710098,
+              "end_ns": 1230771631751916,
+              "wall_ns": 41818,
+              "cpu_ns": 41854,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "physics_end": [
+            {
+              "begin_ns": 1230771633898385,
+              "end_ns": 1230771633907636,
+              "wall_ns": 9251,
+              "cpu_ns": 8762,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "flush_streaming": [],
+          "gc_purge": [],
+          "collision_tree": [
+            {
+              "begin_ns": 1230771631687999,
+              "end_ns": 1230771631694547,
+              "wall_ns": 6548,
+              "cpu_ns": 5343,
+              "voluntary": 0,
+              "involuntary": 0
+            },
+            {
+              "begin_ns": 1230771634599986,
+              "end_ns": 1230771634604701,
+              "wall_ns": 4715,
+              "cpu_ns": 3635,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "world_gc": [],
+          "vehicle_update": [
+            {
+              "begin_ns": 1230771631843969,
+              "end_ns": 1230771633404812,
+              "wall_ns": 1560843,
+              "cpu_ns": 1561297,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ]
+        },
+        "interframe": {
+          "complete": true,
+          "elapsed_ns": 2556721,
+          "events": {
+            "complete": {
+              "wall_ns": 1230771636860647,
+              "cpu_ns": 20444018394,
+              "voluntary": 86945,
+              "involuntary": 310
+            },
+            "snapshot_done": {
+              "wall_ns": 1230771637182064,
+              "cpu_ns": 20444340282,
+              "voluntary": 86945,
+              "involuntary": 310
+            },
+            "sensors_done": {
+              "wall_ns": 1230771637271001,
+              "cpu_ns": 20444410487,
+              "voluntary": 86946,
+              "involuntary": 310
+            },
+            "carla_post_tick_done": {
+              "wall_ns": 1230771637274064,
+              "cpu_ns": 20444413194,
+              "voluntary": 86946,
+              "involuntary": 310
+            },
+            "engine_end_frame": {
+              "wall_ns": 1230771638830002,
+              "cpu_ns": 20445969268,
+              "voluntary": 86946,
+              "involuntary": 310
+            },
+            "engine_begin_frame": {
+              "wall_ns": 1230771639184307,
+              "cpu_ns": 20446323933,
+              "voluntary": 86946,
+              "involuntary": 310
+            },
+            "carla_pre_tick": {
+              "wall_ns": 1230771639405845,
+              "cpu_ns": 20446545971,
+              "voluntary": 86946,
+              "involuntary": 310
+            },
+            "next_pump": {
+              "wall_ns": 1230771639417368,
+              "cpu_ns": 20446556846,
+              "voluntary": 86946,
+              "involuntary": 310
+            }
+          },
+          "segments": {
+            "complete_to_snapshot_done": {
+              "wall_ns": 321417,
+              "cpu_ns": 321888,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "snapshot_done_to_sensors_done": {
+              "wall_ns": 88937,
+              "cpu_ns": 70205,
+              "voluntary": 1,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 18732
+            },
+            "sensors_done_to_carla_post_tick_done": {
+              "wall_ns": 3063,
+              "cpu_ns": 2707,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 356
+            },
+            "carla_post_tick_done_to_engine_end_frame": {
+              "wall_ns": 1555938,
+              "cpu_ns": 1556074,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "engine_end_frame_to_engine_begin_frame": {
+              "wall_ns": 354305,
+              "cpu_ns": 354665,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "engine_begin_frame_to_carla_pre_tick": {
+              "wall_ns": 221538,
+              "cpu_ns": 222038,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "carla_pre_tick_to_next_pump": {
+              "wall_ns": 11523,
+              "cpu_ns": 10875,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 648
+            }
+          },
+          "frame_sync": [
+            {
+              "begin_ns": 1230771638747412,
+              "end_ns": 1230771638766710,
+              "wall_ns": 19298,
+              "cpu_ns": 17136,
+              "voluntary": 0,
+              "involuntary": 0,
+              "one_frame_lag": true
+            }
+          ]
+        },
+        "longest_outside_pump": {
+          "begin_ns": 1230771621812792,
+          "end_ns": 1230771622569869,
+          "wall_ns": 757077,
+          "cpu_ns": 757080,
+          "wall_minus_thread_cpu_ns": 0,
+          "voluntary": 0,
+          "involuntary": 0
+        }
+      },
+      "first_protected": {
+        "frame": 772,
+        "wall_ns": 3808210,
+        "wall_minus_thread_cpu_ns": 385392,
+        "start_cpu": 3,
+        "end_cpu": 3,
+        "cpu_ns": 3422818,
+        "voluntary": 5,
+        "involuntary": 0,
+        "minor_faults": 0,
+        "major_faults": 0,
+        "tick_calls": {
+          "physics_start": [
+            {
+              "begin_ns": 1230771647199730,
+              "end_ns": 1230771647240964,
+              "wall_ns": 41234,
+              "cpu_ns": 41186,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "physics_end": [
+            {
+              "begin_ns": 1230771649390582,
+              "end_ns": 1230771649400548,
+              "wall_ns": 9966,
+              "cpu_ns": 9421,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "flush_streaming": [],
+          "gc_purge": [],
+          "collision_tree": [
+            {
+              "begin_ns": 1230771647179902,
+              "end_ns": 1230771647184892,
+              "wall_ns": 4990,
+              "cpu_ns": 4087,
+              "voluntary": 0,
+              "involuntary": 0
+            },
+            {
+              "begin_ns": 1230771650087465,
+              "end_ns": 1230771650091291,
+              "wall_ns": 3826,
+              "cpu_ns": 3228,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ],
+          "world_gc": [],
+          "vehicle_update": [
+            {
+              "begin_ns": 1230771647329958,
+              "end_ns": 1230771648796755,
+              "wall_ns": 1466797,
+              "cpu_ns": 1467357,
+              "voluntary": 0,
+              "involuntary": 0
+            }
+          ]
+        },
+        "interframe": {
+          "complete": true,
+          "elapsed_ns": 2530745,
+          "events": {
+            "complete": {
+              "wall_ns": 1230771652044147,
+              "cpu_ns": 20456392664,
+              "voluntary": 86998,
+              "involuntary": 310
+            },
+            "snapshot_done": {
+              "wall_ns": 1230771652353191,
+              "cpu_ns": 20456702012,
+              "voluntary": 86998,
+              "involuntary": 310
+            },
+            "sensors_done": {
+              "wall_ns": 1230771652430394,
+              "cpu_ns": 20456779448,
+              "voluntary": 86998,
+              "involuntary": 310
+            },
+            "carla_post_tick_done": {
+              "wall_ns": 1230771652434764,
+              "cpu_ns": 20456783483,
+              "voluntary": 86998,
+              "involuntary": 310
+            },
+            "engine_end_frame": {
+              "wall_ns": 1230771654089488,
+              "cpu_ns": 20458438494,
+              "voluntary": 86998,
+              "involuntary": 310
+            },
+            "engine_begin_frame": {
+              "wall_ns": 1230771654350959,
+              "cpu_ns": 20458699980,
+              "voluntary": 86998,
+              "involuntary": 310
+            },
+            "carla_pre_tick": {
+              "wall_ns": 1230771654566222,
+              "cpu_ns": 20458915009,
+              "voluntary": 86998,
+              "involuntary": 310
+            },
+            "next_pump": {
+              "wall_ns": 1230771654574892,
+              "cpu_ns": 20458923376,
+              "voluntary": 86998,
+              "involuntary": 310
+            }
+          },
+          "segments": {
+            "complete_to_snapshot_done": {
+              "wall_ns": 309044,
+              "cpu_ns": 309348,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "snapshot_done_to_sensors_done": {
+              "wall_ns": 77203,
+              "cpu_ns": 77436,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "sensors_done_to_carla_post_tick_done": {
+              "wall_ns": 4370,
+              "cpu_ns": 4035,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 335
+            },
+            "carla_post_tick_done_to_engine_end_frame": {
+              "wall_ns": 1654724,
+              "cpu_ns": 1655011,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "engine_end_frame_to_engine_begin_frame": {
+              "wall_ns": 261471,
+              "cpu_ns": 261486,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 0
+            },
+            "engine_begin_frame_to_carla_pre_tick": {
+              "wall_ns": 215263,
+              "cpu_ns": 215029,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 234
+            },
+            "carla_pre_tick_to_next_pump": {
+              "wall_ns": 8670,
+              "cpu_ns": 8367,
+              "voluntary": 0,
+              "involuntary": 0,
+              "wall_minus_thread_cpu_ns": 303
+            }
+          },
+          "frame_sync": [
+            {
+              "begin_ns": 1230771653933279,
+              "end_ns": 1230771653951529,
+              "wall_ns": 18250,
+              "cpu_ns": 16351,
+              "voluntary": 0,
+              "involuntary": 0,
+              "one_frame_lag": true
+            }
+          ]
+        },
+        "longest_outside_pump": {
+          "begin_ns": 1230771636860647,
+          "end_ns": 1230771639419903,
+          "wall_ns": 2559256,
+          "cpu_ns": 2540682,
+          "wall_minus_thread_cpu_ns": 18574,
+          "voluntary": 1,
+          "involuntary": 0
+        }
+      },
+      "candidate_checks": [],
+      "probe_sha256": "8d8c6b87acc12abf434ee7654af47caf5c391b31a3c32a8355dc1d16adef235e",
+      "timing_trace_sha256": "2f236cde59b2e3655e91c1cae924dda648621c77c0aca7d4dbec3b2ba88b700b"
+    }
+  ]
+}
