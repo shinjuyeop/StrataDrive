@@ -134,3 +134,5 @@ python3 deploy/m12_2r/allocation_phase.py "$base/m124-hs-curve-auth-b1" \
 ```
 
 `allocation_phase.py`는 동일 wheel의 Host 물리 취득·NX 최초 수신·Rear Drive 최초 release와 Central이 보유한 Drive Actual 수신시각을 연결한다. 과거 실행에 Central 수신 계측이 없으면 해당 값은 비워 둔다. Controller release와 실제 수용 이벤트, grant 발행과 같은 grant의 최초 준비 판정은 서로 다른 열이다. `command_supply.py`는 NX와 Host 패킷, 물리 receipt의 동일 후보·원래 만료·staging 검사로 여유를 계산한다. [배분 분석](m12_2r/allocation_phase.py) · [종단 여유 분석](m12_2r/command_supply.py)
+
+후속 시험은 성공·실패 회차에서 상위 명령 사이의 공급 공백과 실제 UE 보호 전 검사 기회를 대조했다. [종단 시간 예산](m12-end-to-end-budget.md)
