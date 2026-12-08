@@ -2,8 +2,8 @@
 # Materialize the exact low-speed qualification sources without touching the working tree.
 set -euo pipefail
 
-if [[ $# != 2 || ( $1 != joint50 && $1 != joint50-hv70 && $1 != joint50-hv70-ordered ) ]]; then
-    echo 'Usage: prepare_joint_timing.sh {joint50|joint50-hv70|joint50-hv70-ordered} NEW_DIRECTORY' >&2
+if [[ $# != 2 || ( $1 != joint50 && $1 != joint50-hv70 && $1 != joint50-hv70-ordered && $1 != joint50-hv70-ordered-bms100 ) ]]; then
+    echo 'Usage: prepare_joint_timing.sh {joint50|joint50-hv70|joint50-hv70-ordered|joint50-hv70-ordered-bms100} NEW_DIRECTORY' >&2
     exit 2
 fi
 profile=$1
@@ -16,11 +16,12 @@ git -C "$repo" archive "$revision" -- CMakeLists.txt CMakePresets.json benchmark
     models physical_ai profiles simulation tests third_party tools vecu zone | tar -x -C "$dest"
 patches=("$here/joint50.patch")
 if [[ $profile != joint50 ]]; then patches+=("$here/joint50-hv70.patch"); fi
-if [[ $profile == joint50-hv70-ordered ]]; then
+if [[ $profile == joint50-hv70-ordered* ]]; then
     patches+=("$here/ordered-feedback.patch")
     cp -- "$repo/tools/carla/m7_nodrive/ordered_feedback.hpp" "$dest/tools/carla/m7_nodrive/"
     cp -- "$here/../ordered_feedback_audit.py" "$dest/deploy/m12_2r/"
 fi
+if [[ $profile == joint50-hv70-ordered-bms100 ]]; then patches+=("$here/ordered-bms100.patch"); fi
 export GIT_CEILING_DIRECTORIES="$(dirname -- "$dest")"
 for patch in "${patches[@]}"; do
     (cd -- "$dest" && git apply --no-index --check "$patch" && git apply --no-index "$patch")

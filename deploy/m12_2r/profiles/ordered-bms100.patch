@@ -1,0 +1,73 @@
+--- a/simulation/runtime/async_leaf_owner.hpp
++++ b/simulation/runtime/async_leaf_owner.hpp
+@@ -48,6 +48,7 @@
+     bool service_new_motion_command = false;
+     MotionRelease motion_release{MotionRelease::Nominal10ms};
+     std::function<std::optional<OwnerSensors>()> read_drive_sensors{};
++    bool bms_release_10ms{false};
+ };
+ // Fixed owner-local startup observations; original times, no clock/authority changes.
+ struct LeafStartupObservation {
+--- a/simulation/runtime/async_leaf_owner.cpp
++++ b/simulation/runtime/async_leaf_owner.cpp
+@@ -279,7 +279,9 @@
+     if(!early) s=sensors_.read();
+     const auto now=now_ns();
+     const bool motion=leaf_==transport::Leaf::Steering || leaf_==transport::Leaf::Brake || leaf_==transport::Leaf::Drive;
+-    auto period=leaf_==transport::Leaf::Bms?20000000ULL:10000000ULL;
++    // Keep the original first BMS release at enable + 20 ms. The CARLA
++    // comparison samples the existing input on a 10 ms grid after that.
++    auto period=leaf_==transport::Leaf::Bms && !config_.bms_release_10ms?20000000ULL:10000000ULL;
+     if(motion && config_.motion_release==MotionRelease::Wall5ms)period=5000000;
+     if(motion && config_.motion_release==MotionRelease::Wall2ms)period=2000000;
+     if(now<last_body_) { protect(); return; }
+--- a/tests/integration/someip/process_leaf.cpp
++++ b/tests/integration/someip/process_leaf.cpp
+@@ -444,6 +444,10 @@
+     PlantIO io((folder / "sil-io" / "plant.bin").string());
+     config.power_rejoin_open_command = i == static_cast<unsigned>(transport::Leaf::Power);
+     m12::RoleWriter proof(folder,i+2);
++    if (proof && i == static_cast<unsigned>(transport::Leaf::Bms)) {
++        config.bms_release_10ms = true;
++        std::ofstream(folder / "bms-release-ns") << 10000000 << '\n';
++    }
+     if(proof && i<3)config.motion_release=std::getenv("STRATADRIVE_CARLA_ACTUATOR_2MS")?
+         MotionRelease::Wall2ms:MotionRelease::Wall5ms;
+     if(proof && i==4)config.power_between_remote_releases=true;
+--- a/tests/unit/remote_leaf_test.cpp
++++ b/tests/unit/remote_leaf_test.cpp
+@@ -50,6 +50,34 @@
+         const auto frame=can::encode_steering_frame(m,tx);EXPECT_TRUE(frame);if(frame)r.frame=*frame;return r;
+     }
+ };
++TEST_F(RemoteLeafTest, FasterBmsReleaseKeepsFirstSlotAndHeldSensorTime) {
++    simulation::LeafOwnerConfig config;
++    config.bms_release_10ms = true;
++    simulation::AsyncLeafOwner faster{transport::Leaf::Bms, clock, gate, link, sensors[5], outputs[3], bms, config};
++    transport::LeafLink reference_link;
++    simulation::BmsGateChannel reference_bms;
++    simulation::AsyncLeafOwner reference{transport::Leaf::Bms, clock, gate, reference_link, sensors[5], outputs[3], reference_bms};
++    const auto start = clock.logical;
++    plan = {42, start, start + 2000*kMs, start, start + 40*kMs};
++    ASSERT_TRUE(faster.initialize(plan));
++    ASSERT_TRUE(reference.initialize(plan));
++    for (unsigned tick = 1; tick <= 30; ++tick) {
++        clock.logical += kMs;
++        if (tick <= 20) physical.step();
++        faster.service();
++        reference.service();
++        if (tick == 19) {
++            EXPECT_EQ(faster.last_body_ns(), start);
++            EXPECT_EQ(reference.last_body_ns(), start);
++        }
++    }
++    EXPECT_EQ(faster.startup_observation().first_body_ns, start + 20*kMs);
++    EXPECT_EQ(reference.last_body_ns(), start + 20*kMs);
++    EXPECT_EQ(faster.last_body_ns(), start + 30*kMs);
++    const auto reference_time = reference.bms_controller()->decision().limits.input_time_ns;
++    EXPECT_GT(reference_time, 0u);
++    EXPECT_EQ(faster.bms_controller()->decision().limits.input_time_ns, reference_time);
++}
+ TEST_F(RemoteLeafTest, LocalReleaseAndUnarmedCreditCannotApplyACommand) {
+     ready();EXPECT_FALSE(endpoint.diagnostic_evidence().accepted);EXPECT_FALSE(endpoint.allowed());auto r=command();auto rejected=send(r,session::Role::FrontZone);ASSERT_TRUE(rejected);
+     EXPECT_FALSE(std::get<transport::LeafResult>(std::get<transport::LeafReport>(rejected->payload)).accepted);
