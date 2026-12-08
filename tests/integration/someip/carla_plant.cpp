@@ -60,6 +60,9 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
         clock_evidence<<"a1,b2,b3,a4\n";
     }
     uint64_t received = 0, sent = 0, next = 0, frames = 0, last_frame = 0, last_sensor = 0;
+    const char* eager_setting=std::getenv("STRATADRIVE_M12_EAGER_OUTPUTS");
+    const bool eager_outputs=eager_setting && std::strcmp(eager_setting,"1")==0;
+    std::optional<std::uint32_t> last_batch;
     std::optional<simulation::OwnerSensors> latest;
     std::ofstream audit(folder / "carla-sensors.csv");
     audit << "received_ns,frame,host_source,nx_source,host_dependency,nx_dependency,lower_bits,upper_bits,torque_nm,pressure_pa,bus_v\n";
@@ -239,9 +242,18 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
         if (latest && io.write_sensors(*latest))
             latest.reset();
         const auto t = now();
-        if (scope.session && !ended && t >= next) {
+        const bool heartbeat=t>=next;
+        bool early=false;
+        if(eager_outputs && scope.session && !ended && !heartbeat && readers[7].read(roles[7],state[7])) {
+            // Central publishes these identities only after its canonical receivers accept the Actuals.
+            // A complete new allocation can use this existing owner turn instead of waiting for a heartbeat.
+            const auto& c=state[7];
+            early=c.armed && !c.closed && std::all_of(c.normal.begin(),c.normal.end(),[](bool normal){return normal;})
+                && c.causal[0]==c.causal[1] && c.causal[1]==c.causal[2] && last_batch!=c.causal[0];
+        }
+        if (scope.session && !ended && (heartbeat || early)) {
             m7_native::SharedProof p;
-            for (unsigned i = 0; i < 8; ++i)
+            for (unsigned i = 0; i < (early ? 7U : 8U); ++i)
                 readers[i].read(roles[i], state[i]);
             p.observed = now();
             for (unsigned i = 0; i < 8; ++i)
@@ -302,12 +314,21 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
             for (unsigned i = 0; i < 5; ++i)
                 if (auto v = io.read_output(i); v && v->source_ns)
                     out[i] = *v;
-            auto e = record(Outputs);
-            motion(e, p);
-            transfer(e, out);
-            wire.add(e.bytes);
-            stream.send_record(e);
-            next = t + 500000;
+            const bool complete=p.normal && p.service==255 && p.credit_mask==255 && p.release_mask==255 &&
+                p.permission.size && std::all_of(std::begin(p.commands),std::end(p.commands),
+                                                  [](const auto& cmd){return cmd.size!=0;}) &&
+                c.causal[0]==c.causal[1] && c.causal[1]==c.causal[2];
+            // Only advance a complete normal cohort. The periodic path must still publish
+            // partial transitions, protection and lease loss at their original cadence.
+            if(heartbeat || complete) {
+                auto e = record(Outputs);
+                motion(e, p);
+                transfer(e, out);
+                wire.add(e.bytes);
+                stream.send_record(e);
+                if(eager_outputs && complete)last_batch=c.causal[0];
+            }
+            if(heartbeat)next = t + 500000;
         }
         if (ended) {
             const auto until = now() + 4000000;

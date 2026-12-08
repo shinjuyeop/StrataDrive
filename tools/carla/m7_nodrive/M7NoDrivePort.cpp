@@ -165,6 +165,28 @@ struct State {
   bool RemotePhaseKnown = false;
   uint64 ContainedCount=0, ContainedAt=0, ContainedProof=0, ContainedExpiry=0, ContainedTicket=0;
   uint64 FirstDuePump=0, FirstDueObserved=0, SelectedPump=0, AdmissionWall=0, StagedWall=0;
+  // Rows belong to the upcoming physical receipt, including one that selects Host protection.
+  // Join observed to the original Outputs sequence and expiries offline, without re-decoding here.
+  struct GateCheck {
+    uint64 observed=0, first=0, last=0, generation=0, attempts=0;
+    const char* phase=nullptr;
+    char reason[80]{};
+  };
+  bool TraceGates=false;
+  GateCheck Checks[128]{};
+  unsigned CheckCount=0, CheckOverflow=0;
+  void RecordCheck(const char* phase,uint64 observed,uint64 at,const char* reason) {
+    if(!TraceGates)return;
+    if(CheckCount) {
+      auto& prev=Checks[CheckCount-1];
+      if(prev.observed==observed && prev.generation==ClockCount && !std::strcmp(prev.phase,phase) &&
+         !std::strcmp(prev.reason,reason)) {prev.last=at;++prev.attempts;return;}
+    }
+    if(CheckCount==128 || std::strlen(reason)>=sizeof(Checks[0].reason)){++CheckOverflow;return;}
+    auto& row=Checks[CheckCount++];
+    row.observed=observed;row.first=row.last=at;row.generation=ClockCount;row.attempts=1;row.phase=phase;
+    std::strcpy(row.reason,reason);
+  }
   bool TraceSupply=false;
   uint64 PublishedFrame=0, PublishedAt=0;
   uint64 NextDue = 0, WallFrames = 0, WallLimit = 0, GapUntil = 0, WallNormal=0, WallProtected=0;
@@ -641,6 +663,8 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       return Encode(Response(false,TEXT("explicit_endurance_profile_required")));
     const bool RemoteWall=S.IndependentGrid && FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_CARLA_PLANT"))==TEXT("1");
     S.TraceSupply=RemoteWall && FParse::Param(FCommandLine::Get(),TEXT("StrataM12SupplyTiming"));
+    S.TraceGates=RemoteWall && FParse::Param(FCommandLine::Get(),TEXT("StrataM12GateTrace"));
+    S.CheckCount=S.CheckOverflow=0;
     S.PublishedFrame=S.PublishedAt=0;
     S.Spool.reset();
     const FString StreamDir=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_EVIDENCE_DIR"));
@@ -1111,14 +1135,21 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     const uint64 Begin = Now(Episode);
     if(!S.Pumping)S.SnapshotClock();
     const uint64 WallAt=S.Wall?WallNow():Begin;
-    if(S.RemoteBridge && !S.Valid(WallAt,StepNs()+stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview)))return Encode(Response(false,TEXT("remote_clock_expired")));
+    if(S.RemoteBridge && !S.Valid(WallAt,StepNs()+stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview))){
+      if(S.Pumping && Native.normal)S.RecordCheck("stage",Native.observed,WallAt,"remote_clock_expired");
+      return Encode(Response(false,TEXT("remote_clock_expired")));
+    }
     if(S.RemoteBridge && S.Pumping)S.AdmissionWall=WallAt;
     const uint64 AdmissionNow=S.RemoteBridge?S.ReceiverNow(WallAt,Native.observed,StepNs()+stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview)):WallAt;
-    if(S.Wall && (!S.Signal || (stratadrive::m7_native::wall_fault(S.Signal) && !Native.protection_since)))
+    if(S.Wall && (!S.Signal || (stratadrive::m7_native::wall_fault(S.Signal) && !Native.protection_since))) {
+      if(S.Pumping && Native.normal)S.RecordCheck("stage",Native.observed,WallAt,"wall_normal_closed");
       return Encode(Response(false,TEXT("wall_normal_closed")));
+    }
     if(S.Pumping) {
       std::string Why;
-      if(!S.NativeGate->eligible(Native,AdmissionNow,Actual,&Why,stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview))){S.WallWait=UTF8_TO_TCHAR(Why.c_str());return Encode(Response(false,S.WallWait));}
+      const bool eligible=S.NativeGate->eligible(Native,AdmissionNow,Actual,&Why,stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview));
+      if(Native.normal)S.RecordCheck("stage",Native.observed,WallAt,eligible?"":Why.c_str());
+      if(!eligible){S.WallWait=UTF8_TO_TCHAR(Why.c_str());return Encode(Response(false,S.WallWait));}
     }
     if (!S.NativeGate->accept(Native, AdmissionNow, Actual)) {
       Latch(UTF8_TO_TCHAR(S.NativeGate->error().c_str())); return Encode(Response(false, S.Reason));
@@ -1318,8 +1349,12 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
     if(Changed) {
       if(!S.Spool && S.IngressCount>=S.IngressCapacity){Latch(TEXT("wall_ingress_full"));return PumpWaiting(PumpReason::Invalid);}
       const uint64 Received=WallNow();
-      if(S.RemoteBridge && !S.Valid(Received,0))return PumpWaiting(PumpReason::Ineligible,"remote_clock_expired");
+      if(S.RemoteBridge && !S.Valid(Received,0)){
+        if(Native.normal)S.RecordCheck("ingress",Native.observed,Received,"remote_clock_expired");
+        return PumpWaiting(PumpReason::Ineligible,"remote_clock_expired");
+      }
       const bool Accepted=S.NativeGate->ingest(Native,S.RemoteBridge?S.ReceiverNow(Received,Native.observed,0):Received);
+      if(Native.normal)S.RecordCheck("ingress",Native.observed,Received,Accepted?"":S.NativeGate->error().c_str());
       // Preallocated POD journal: no JSON/hex work on the receive deadline.
       WallIngressEntry Row;auto& Entry=S.Spool?Row:S.WallIngress[S.IngressCount];++S.IngressCount;Entry.At=Received;Entry.Observed=Native.observed;
       Entry.Enable=Native.enable;Entry.Accepted=Accepted;
@@ -1339,8 +1374,14 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
      Native.commands[0] && Native.commands[1] && Native.commands[2] && normal_grant_in_flight(Native.permission))return PumpWaiting(PumpReason::Ineligible,"await_first_normal_actual");
   // Eligibility does not consume a receiver or turn a rejected candidate into
   // a permission. The selected proof is checked again by the original gate.
-  if(S.RemoteBridge && !S.Valid(Now,StepNs()+stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview)))return PumpWaiting(PumpReason::Ineligible,"remote_clock_expired");
-  if(!S.NativeGate->eligible(Native,S.RemoteBridge?S.ReceiverNow(Now,Native.observed,StepNs()+stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview)):Now,Actual,&Why,stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview))){S.WallWait=UTF8_TO_TCHAR(Why.c_str());if(S.RemoteBridge && S.WallNormal) {
+  const auto reserve=stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview);
+  if(S.RemoteBridge && !S.Valid(Now,StepNs()+reserve)) {
+    if(Native.normal)S.RecordCheck("preview",Native.observed,Now,"remote_clock_expired");
+    return PumpWaiting(PumpReason::Ineligible,"remote_clock_expired");
+  }
+  const bool eligible=S.NativeGate->eligible(Native,S.RemoteBridge?S.ReceiverNow(Now,Native.observed,StepNs()+reserve):Now,Actual,&Why,reserve);
+  if(Native.normal)S.RecordCheck("preview",Native.observed,Now,eligible?"":Why.c_str());
+  if(!eligible){S.WallWait=UTF8_TO_TCHAR(Why.c_str());if(S.RemoteBridge && S.WallNormal) {
       // NextDue is the earliest release, not a guarantee of a new proof.
       // Wait only inside this slot and only while previous authority is live.
       // No tick is staged here. All spans are rechecked on a later receipt.
@@ -1530,6 +1571,24 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
           R->SetStringField(TEXT("previous_published_frame"),Dec(S.PublishedFrame));
           R->SetStringField(TEXT("previous_receipt_published_ns"),Dec(S.PublishedAt));
         }
+      }
+      if(S.TraceGates) {
+        TArray<TSharedPtr<FJsonValue>> checks;
+        for(unsigned i=0;i<S.CheckCount;++i) {
+          const auto& check=S.Checks[i];
+          auto item=Object();
+          item->SetStringField(TEXT("observed"),Dec(check.observed));
+          item->SetStringField(TEXT("first"),Dec(check.first));
+          item->SetStringField(TEXT("last"),Dec(check.last));
+          item->SetStringField(TEXT("generation"),Dec(check.generation));
+          item->SetNumberField(TEXT("attempts"),check.attempts);
+          item->SetStringField(TEXT("phase"),UTF8_TO_TCHAR(check.phase));
+          item->SetStringField(TEXT("reason"),UTF8_TO_TCHAR(check.reason));
+          checks.Add(MakeShared<FJsonValueObject>(item));
+        }
+        R->SetArrayField(TEXT("normal_gate_checks"),checks);
+        R->SetNumberField(TEXT("normal_gate_overflow"),S.CheckOverflow);
+        S.CheckCount=S.CheckOverflow=0;
       }
       R->SetStringField(TEXT("wall_first_due_pump_ns"),Dec(S.FirstDuePump));
       R->SetStringField(TEXT("wall_first_due_observed_nx"),Dec(S.FirstDueObserved));

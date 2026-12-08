@@ -58,3 +58,5 @@ python3 deploy/m12_2r/frame_authority.py "$v3/m12v3-curve201" 3868 3873
 python3 deploy/m12_2r/frame_authority.py "$prev/m12k3-endurance31" 6551 6556
 python3 deploy/m12_2r/frame_authority.py "$v3/m12v3-long02" 2959 2964
 ```
+
+2026-12-08 후속 Runtime에서 같은 물리 프레임과 후보의 ingress·preview·staging을 직접 기록했다. NX 단계별 원인, 조기 발행 대조, 영상 동시 곡선 및 보호 결과는 [정상 명령 공급 실측](m12-command-supply.md)에 있다.
