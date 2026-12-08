@@ -1,0 +1,253 @@
+diff --git a/tests/integration/carla/m7_1g/remote_wall_plant.cpp b/tests/integration/carla/m7_1g/remote_wall_plant.cpp
+index 6793f10..0e9eb07 100644
+--- a/tests/integration/carla/m7_1g/remote_wall_plant.cpp
++++ b/tests/integration/carla/m7_1g/remote_wall_plant.cpp
+@@ -2,6 +2,7 @@
+ #include "plant_proof_wire.hpp"
+ #include "actuator_electrical.hpp"
+ #include "wall_journal.hpp"
++#include "ordered_feedback.hpp"
+ #include "publication_capture.hpp"
+ #include <atomic>
+ #include <cstdio>
+@@ -124,6 +125,7 @@ struct Link {
+     unsigned samples = 0;
+     clock_bridge::Filter filter;
+     clock_bridge::History* clock=nullptr;
++    m7_native::OrderedProofQueue* ordered = nullptr;
+     Time source(Time t) const {
+         const auto mapped=clock ? clock->source(t,clock->snapshot()) : project(t,lower);
+         demand(!t || mapped,"missing clock source generation");
+@@ -225,6 +227,7 @@ struct Link {
+                 received_observed = p.observed;
+                 evidence.add(*b);
+                 if (!discard_outputs) {
++                    demand(!ordered || ordered->push(h.sequence, p), "ordered feedback queue full");
+                     motion_state = p;
+                     outputs = o;
+                     outputs_at = t;
+@@ -353,13 +356,15 @@ int main(int argc, char **argv) try {
+     const bool route=std::getenv("STRATADRIVE_M12_ROUTE")!=nullptr;
+     const auto profile=std::getenv("STRATADRIVE_BOUNDED_CLOCK");
+     const bool bounded=profile && std::string(profile)=="1";
+-    const auto size = bounded?sizeof(ClockWallBridge):route?sizeof(RouteWallBridge):sizeof(RemoteWallBridge);
++    const auto size = bounded?sizeof(OrderedWallBridge):route?sizeof(RouteWallBridge):sizeof(RemoteWallBridge);
+     fd = open(argv[1], O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+     demand(fd >= 0 && !ftruncate(fd, size), "create remote CARLA bridge");
+     void *map = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+     close(fd);
+     demand(map != MAP_FAILED, "map CARLA bridge");
+-    auto* clock_bridge=bounded?new(map) ClockWallBridge{}:nullptr;
++    auto* ordered = bounded ? new(map) OrderedWallBridge{} : nullptr;
++    auto* clock_bridge = ordered ? &ordered->original : nullptr;
++    if (ordered) link.ordered = &ordered->fifo;
+     if(clock_bridge) link.clock=&clock_bridge->history;
+     auto *route_bridge=route?(bounded?&clock_bridge->route:new(map) RouteWallBridge{}):nullptr;
+     auto &remote = bounded?clock_bridge->route.original:route_bridge?route_bridge->original:*new(map) RemoteWallBridge{};
+diff --git a/tests/integration/carla/m7_1q/CMakeLists.txt b/tests/integration/carla/m7_1q/CMakeLists.txt
+index 69bb22f..95e0bfc 100644
+--- a/tests/integration/carla/m7_1q/CMakeLists.txt
++++ b/tests/integration/carla/m7_1q/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ if(STRATADRIVE_M7_FUNCTIONAL_TESTS)
+-    add_executable(m7_native_admission_test admission_test.cpp held_sleep_test.cpp solver_journal_test.cpp wall_admission_test.cpp stream_evidence_test.cpp)
++    add_executable(m7_native_admission_test admission_test.cpp held_sleep_test.cpp solver_journal_test.cpp wall_admission_test.cpp stream_evidence_test.cpp ordered_feedback_test.cpp)
+     target_link_libraries(m7_native_admission_test PRIVATE m7_functional_fixture GTest::gtest_main)
+     target_include_directories(m7_native_admission_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/carla/m7_nodrive)
+     stratadrive_quality(m7_native_admission_test)
+diff --git a/tests/integration/carla/m7_1q/ordered_feedback_test.cpp b/tests/integration/carla/m7_1q/ordered_feedback_test.cpp
+new file mode 100644
+index 0000000..e55f688
+--- /dev/null
++++ b/tests/integration/carla/m7_1q/ordered_feedback_test.cpp
+@@ -0,0 +1,64 @@
++#include "ordered_feedback.hpp"
++#include <gtest/gtest.h>
++
++using namespace stratadrive::m7_native;
++
++TEST(OrderedFeedback, FullQueuePreservesAllOriginalsAndCanWrap) {
++    auto queue = std::make_unique<OrderedProofQueue>();
++    SharedProof p{};
++    p.permission.size = 1;
++    EXPECT_TRUE(queue->push(1, p));
++    EXPECT_EQ(queue->written, 0U);
++    queue->enabled = 1;
++    for (unsigned round = 0; round < 3; ++round) {
++        const Time base = round * queue->capacity;
++        for (unsigned i = 0; i < queue->capacity; ++i) {
++            p.observed = base + i + 1;
++            p.permission.bytes[0] = i;
++            ASSERT_TRUE(queue->push(2 * p.observed, p));
++        }
++        EXPECT_FALSE(queue->push(99999, p));
++        OrderedProofQueue::Item item{};
++        for (unsigned i = 0; i < queue->capacity; ++i) {
++            ASSERT_TRUE(queue->pop(item));
++            EXPECT_EQ(item.proof.observed, base + i + 1);
++            EXPECT_EQ(item.sequence, 2 * item.proof.observed);
++            EXPECT_EQ(item.proof.permission.bytes[0], i);
++        }
++        EXPECT_FALSE(queue->pop(item));
++    }
++}
++
++TEST(OrderedFeedback, WorkerReceivesDuringIdleGameAndLatchesSequenceRegression) {
++    auto bridge = std::make_unique<OrderedWallBridge>();
++    Admission gate(42, 100, ClockPolicy::RemoteMonotonic);
++    OrderedFeedback worker(*bridge, gate, []() -> Time { return 500; });
++    SharedProof proof{};
++    proof.observed = 110;
++    proof.actual[1].size = 1;
++    for (Time i = 1; i <= 32; ++i) {
++        proof.actual[1].bytes[0] = i;
++        ++proof.observed;
++        ASSERT_TRUE(bridge->fifo.push(i, proof));
++    }
++    auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
++    bool ready = false;
++    while (!ready && std::chrono::steady_clock::now() < until) {
++        std::lock_guard<std::mutex> lock(worker.gate_mutex);
++        ready = worker.ready(proof);
++    }
++    ASSERT_TRUE(ready);
++    {
++        std::lock_guard<std::mutex> lock(worker.gate_mutex);
++        auto old = proof;
++        --old.actual[1].bytes[0];
++        EXPECT_FALSE(worker.ready(old));
++        EXPECT_FALSE(gate.started());
++    }
++    ASSERT_TRUE(bridge->fifo.push(32, proof));
++    while (!__atomic_load_n(&bridge->original.route.original.local.original.server_trip, __ATOMIC_ACQUIRE) &&
++           std::chrono::steady_clock::now() < until) std::this_thread::yield();
++    std::lock_guard<std::mutex> lock(worker.gate_mutex);
++    ASSERT_STREQ(worker.failure, "ordered_feedback_sequence");
++    EXPECT_FALSE(gate.started());
++}
+diff --git a/tools/carla/m7_nodrive/M7NoDrivePort.cpp b/tools/carla/m7_nodrive/M7NoDrivePort.cpp
+index d6f6361..8290513 100644
+--- a/tools/carla/m7_nodrive/M7NoDrivePort.cpp
++++ b/tools/carla/m7_nodrive/M7NoDrivePort.cpp
+@@ -38,6 +38,7 @@
+ #include "drive_receiver.hpp"
+ #include "native_admission.hpp"
+ #include "wall_bridge.hpp"
++#include "ordered_feedback.hpp"
+ #include "held_steer_sleep.hpp"
+ #include "solver_journal.hpp"
+ #include "ordered_spool.hpp"
+@@ -125,6 +126,7 @@ struct State {
+   stratadrive::m7_native::WallRuntimeBridge* RuntimeBridge = nullptr;
+   stratadrive::m7_native::SharedWriter<stratadrive::m7_native::WallApplied> AppliedWriter;
+   stratadrive::m7_native::ClockWallBridge* ClockBridge=nullptr;
++  std::unique_ptr<stratadrive::m7_native::OrderedFeedback> Feedback;
+   unsigned ClockCount=0, StageClockCount=0;
+   uint64 OriginalExpiry=0;
+   stratadrive::clock_bridge::DeadlineLedger Deadlines{};
+@@ -176,16 +178,17 @@ struct State {
+   bool TraceGates=false;
+   GateCheck Checks[128]{};
+   unsigned CheckCount=0, CheckOverflow=0;
+-  void RecordCheck(const char* phase,uint64 observed,uint64 at,const char* reason) {
++  void RecordCheck(const char* phase,uint64 observed,uint64 at,const char* reason,unsigned generation=0) {
+     if(!TraceGates)return;
++    if(!generation)generation=ClockCount;
+     if(CheckCount) {
+       auto& prev=Checks[CheckCount-1];
+-      if(prev.observed==observed && prev.generation==ClockCount && !std::strcmp(prev.phase,phase) &&
++      if(prev.observed==observed && prev.generation==generation && !std::strcmp(prev.phase,phase) &&
+          !std::strcmp(prev.reason,reason)) {prev.last=at;++prev.attempts;return;}
+     }
+     if(CheckCount==128 || std::strlen(reason)>=sizeof(Checks[0].reason)){++CheckOverflow;return;}
+     auto& row=Checks[CheckCount++];
+-    row.observed=observed;row.first=row.last=at;row.generation=ClockCount;row.attempts=1;row.phase=phase;
++    row.observed=observed;row.first=row.last=at;row.generation=generation;row.attempts=1;row.phase=phase;
+     std::strcpy(row.reason,reason);
+   }
+   bool TraceSupply=false;
+@@ -221,7 +224,7 @@ struct State {
+   using InterFrameRow = std::array<stratadrive::m7_native::OwnerStamp, static_cast<unsigned>(InterFramePhase::Count)>;
+   std::unique_ptr<InterFrameRow[]> InterFrames;
+   bool InterFrameOpen=false;
+-  void CloseSignal() {if(Signal){munmap(const_cast<stratadrive::m7_native::WallSignal*>(Signal),ClockBridge?sizeof(*ClockBridge):RouteBridge?sizeof(*RouteBridge):RemoteBridge?sizeof(*RemoteBridge):RuntimeBridge?sizeof(*RuntimeBridge):Bridge?sizeof(*Bridge):sizeof(*Signal));Signal=nullptr;Bridge=nullptr;RuntimeBridge=nullptr;RemoteBridge=nullptr;RouteBridge=nullptr;ClockBridge=nullptr;ClockCount=StageClockCount=0;OriginalExpiry=0;Deadlines={};CapGeneration=0;}}
++  void CloseSignal() {Feedback.reset();if(Signal){munmap(const_cast<stratadrive::m7_native::WallSignal*>(Signal),ClockBridge?sizeof(stratadrive::m7_native::OrderedWallBridge):RouteBridge?sizeof(*RouteBridge):RemoteBridge?sizeof(*RemoteBridge):RuntimeBridge?sizeof(*RuntimeBridge):Bridge?sizeof(*Bridge):sizeof(*Signal));Signal=nullptr;Bridge=nullptr;RuntimeBridge=nullptr;RemoteBridge=nullptr;RouteBridge=nullptr;ClockBridge=nullptr;ClockCount=StageClockCount=0;OriginalExpiry=0;Deadlines={};CapGeneration=0;}}
+   ~State() {CloseSignal();}
+   FM7WheelEffort Effort, LastEffort;
+   bool ProtectionEffort = false, LastProtection = false, KeptSteerSleep = false;
+@@ -823,7 +826,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
+     const bool Remote=S.IndependentGrid && FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_CARLA_PLANT"))==TEXT("1");
+     const bool Route=Remote && !FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_ROUTE")).IsEmpty();
+     const bool Bounded=Remote && FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_BOUNDED_CLOCK"))==TEXT("1");
+-    const size_t MapSize=Bounded?sizeof(stratadrive::m7_native::ClockWallBridge):Route?sizeof(stratadrive::m7_native::RouteWallBridge):Remote?sizeof(stratadrive::m7_native::RemoteWallBridge):S.IndependentGrid?sizeof(stratadrive::m7_native::WallRuntimeBridge):sizeof(stratadrive::m7_native::WallBridge);
++    const size_t MapSize=Bounded?sizeof(stratadrive::m7_native::OrderedWallBridge):Route?sizeof(stratadrive::m7_native::RouteWallBridge):Remote?sizeof(stratadrive::m7_native::RemoteWallBridge):S.IndependentGrid?sizeof(stratadrive::m7_native::WallRuntimeBridge):sizeof(stratadrive::m7_native::WallBridge);
+     if(fstat(Fd,&Info) || !S_ISREG(Info.st_mode) || Info.st_uid!=getuid() || Info.st_size!=static_cast<off_t>(MapSize)) {
+       close(Fd);return Encode(Response(false,TEXT("wall_signal_file")));
+     }
+@@ -849,6 +852,11 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
+     stratadrive::clock_bridge::Range InitialClock;
+     if(Remote && !S.Bounds(Initial,InitialClock)){S.CloseSignal();return Encode(Response(false,TEXT("initial_clock_range")));}
+     S.NativeGate.reset(new stratadrive::m7_native::Admission(S.Application,Remote?InitialClock.low:Initial,Remote?stratadrive::m7_native::ClockPolicy::RemoteMonotonic:stratadrive::m7_native::ClockPolicy::HostMonotonic,StepNs(),Remote?InitialClock.high-InitialClock.low:0));
++    if(Bounded) {
++      auto* Ordered=static_cast<stratadrive::m7_native::OrderedWallBridge*>(M);
++      S.Feedback.reset(new stratadrive::m7_native::OrderedFeedback(*Ordered,*S.NativeGate,
++          []() -> stratadrive::m7_native::Time { return WallNow(); }));
++    }
+     auto R=Response(true,TEXT("same_host_monotonic_new_init"));R->SetStringField(TEXT("wall_now_ns"),Dec(WallNow()));return Encode(R);
+   }
+   if(Op==TEXT("wall_gap")) {
+@@ -1194,6 +1202,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
+          !FParse::Param(FCommandLine::Get(), TEXT("StrataM9ExternalLoad")))) {
+       Latch(TEXT("diagnostic_load_profile")); return Encode(Response(false, S.Reason));
+     }
++    if(S.Feedback && !S.Pumping)return Encode(Response(false,TEXT("ordered_wall_owner")));
+     const Json* Proof = nullptr;
+     stratadrive::m7_native::Input Parsed;
+     const auto& Native=SharedNormal?*SharedNormal:Parsed;
+@@ -1411,10 +1420,32 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
+     S.AwaitSettlement=false;
+   }
+   if(__atomic_load_n(&S.Bridge->stop,__ATOMIC_ACQUIRE) || S.WallFrames>=S.WallLimit)return PumpWaiting(PumpReason::Stopped);
++  std::unique_lock<std::mutex> FeedbackLock;
++  if(S.Feedback) {
++    FeedbackLock=std::unique_lock<std::mutex>(S.Feedback->gate_mutex);
++    for(const auto& Event:S.Feedback->observations) {
++      if(!S.Spool && S.IngressCount>=S.IngressCapacity){Latch(TEXT("wall_ingress_full"));return false;}
++      WallIngressEntry Row;
++      Row.At=Event.at;Row.Observed=Event.observed;Row.Enable=Event.enable;Row.Accepted=Event.accepted;
++      for(unsigned I=0;I<3;++I)Row.Actual[I]=Event.actual[I];
++      Row.Permission=Event.permission;
++      if(S.Spool) {
++        if(!S.Spool->Ingress.append(&Row,sizeof Row)){Latch(TEXT("wall_ingress_stream_full"));return false;}
++      } else S.WallIngress[S.IngressCount]=Row;
++      ++S.IngressCount;
++      if(Event.normal)S.RecordCheck("ingress",Event.observed,Event.at,Event.reason.c_str(),Event.generation);
++    }
++    S.Feedback->observations.clear();
++    if(S.Feedback->failure && !S.WallNormal){Latch(UTF8_TO_TCHAR(S.Feedback->failure));return false;}
++  }
+   if(S.RemoteBridge && (wall_fault(S.Signal) || __atomic_load_n(&S.Bridge->server_trip,__ATOMIC_ACQUIRE)))return StageWallBrake(Episode);
++  if(S.Feedback && !S.Feedback->ready(Shared)) {
++    if(S.WallNormal && WallNow()>=std::min<uint64>(S.NextDue+StepNs(),S.WallExpiry))return StageWallBrake(Episode);
++    return PumpWaiting(PumpReason::Ineligible,"await_ordered_feedback");
++  }
+   Input Native;Output Actual;std::string Why;
+   if(!restore(Shared,Native) || (S.RemoteBridge && !restore_remote_stop(Native))){Latch(TEXT("shared_proof_format"));return PumpWaiting(PumpReason::Invalid);}
+-  if(S.NativeGate->started()) {
++  if(!S.Feedback && S.NativeGate->started()) {
+     // Ingress is not conditional on a physics release, authority preview or
+     // GapUntil. Counter/timeout validation must observe real delivered traffic.
+     bool Changed=false;
+diff --git a/tools/carla/m7_nodrive/build_endurance.py b/tools/carla/m7_nodrive/build_endurance.py
+index 9233c9d..9d77f96 100644
+--- a/tools/carla/m7_nodrive/build_endurance.py
++++ b/tools/carla/m7_nodrive/build_endurance.py
+@@ -88,7 +88,7 @@ def main(a):
+         depth=stage_camera('DepthCamera','depth')
+         rgb=stage_camera('SceneCaptureCamera','rgb')
+     staged_headers=('M7NoDrivePort.h','M7NoDriveMovement.h','ordered_spool.hpp','solver_journal.hpp','native_admission.hpp',
+-                    'wall_bridge.hpp','bounded_clock.hpp','state_path_profile.hpp','owner_wait_profile.hpp','gc_profile.hpp','structured_json.hpp')
++                    'wall_bridge.hpp','ordered_feedback.hpp','bounded_clock.hpp','state_path_profile.hpp','owner_wait_profile.hpp','gc_profile.hpp','structured_json.hpp')
+     # Stage the paired admission/bridge headers together so pragma-once binds
+     # one identity; never accidentally link the installed older diagnostic.
+     for name in staged_headers:(out/name).write_text((own/name).read_text())
