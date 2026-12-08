@@ -118,6 +118,68 @@ def receipt_publication(row, acquired_end, published):
                     for begin, end, before, after in zip(phases, phases[1:], times, times[1:])}
 
 
+def state_path_delta(path, applied, acquired_begin, postphysics=None):
+    marks = path["scheduling"]
+    begin, end = marks["before_tick"], marks["after_tick"]
+    if not (int(begin["valid"]) and int(end["valid"])):
+        raise ValueError("invalid UE game-thread timing")
+    wall_start, wall_end = int(begin["wall_ns"]), int(end["wall_ns"])
+    if (not wall_start <= applied <= wall_end <= acquired_begin
+            or (postphysics is not None and not applied <= postphysics <= wall_end)):
+        raise ValueError("UE game-thread timing differs from physical receipt")
+    keys = ("cpu_ns", "voluntary", "involuntary", "minor_faults", "major_faults")
+    delta = {key: int(end[key]) - int(begin[key]) for key in keys}
+    elapsed = wall_end - wall_start
+    if any(value < 0 for value in delta.values()):
+        raise ValueError("regressed UE game-thread counters")
+    return dict(wall_ns=elapsed, wall_minus_thread_cpu_ns=max(0, elapsed-delta["cpu_ns"]),
+                start_cpu=int(begin["processor"]), end_cpu=int(end["processor"]), **delta)
+
+
+def measure_game_thread(run, focus=None):
+    normal = []
+    witness = None
+    captured = 0
+    last_normal = None
+    first_protected = None
+    with (run / "trial/trace.jsonl").open() as stream:
+        for line in stream:
+            entry = json.loads(line)
+            receipt = entry["receipt"]
+            frame = int(receipt["frame"])
+            if "state_path" not in entry:
+                raise ValueError(f"missing UE game-thread path at frame {frame}")
+            captured += 1
+            post = receipt.get("wall_postphysics_ns")
+            sample = dict(frame=frame, **state_path_delta(
+                entry["state_path"], int(receipt["wall_applied_ns"]),
+                int(receipt["physics_acquisition_begin_ns"]), int(post) if post is not None else None))
+            outside = entry["state_path"]["owner_wait"]["outside"]
+            begin, end = outside["longest_begin"], outside["longest_end"]
+            if int(begin["valid"]) and int(end["valid"]):
+                elapsed = int(end["wall_ns"]) - int(begin["wall_ns"])
+                cpu = int(end["cpu_ns"]) - int(begin["cpu_ns"])
+                sample["longest_outside_pump"] = dict(
+                    begin_ns=int(begin["wall_ns"]), end_ns=int(end["wall_ns"]),
+                    wall_ns=elapsed, cpu_ns=cpu, wall_minus_thread_cpu_ns=max(0, elapsed-cpu),
+                    voluntary=int(end["voluntary"])-int(begin["voluntary"]),
+                    involuntary=int(end["involuntary"])-int(begin["involuntary"]))
+            if receipt["original_actual"]["admitted_actual"]["normal"]:
+                normal.append(sample)
+                last_normal = sample
+            if first_protected is None and "host_protection_selected_ns" in receipt["original_actual"]:
+                first_protected = sample
+            if frame == focus:
+                witness = sample
+    if not captured or (focus is not None and witness is None):
+        raise ValueError("UE game-thread trace is empty or misses the requested frame")
+    return dict(run=run.name, frames=captured, last_normal=last_normal, first_protected=first_protected, focus=witness,
+                elapsed_ms=summary([r["wall_ns"] for r in normal]),
+                cpu_ms=summary([r["cpu_ns"] for r in normal]),
+                wall_minus_thread_cpu_ms=summary([r["wall_minus_thread_cpu_ns"] for r in normal]),
+                slowest=sorted(normal, key=lambda r: -r["wall_ns"])[:5])
+
+
 def measure(run, focus=None):
     trial = run / "trial"
     result = load(trial / "result.json")
@@ -364,5 +426,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", type=Path, nargs="+")
     parser.add_argument("--frame", type=int)
+    parser.add_argument("--game-thread-only", action="store_true", help="read retained UE traces without an integrated verdict")
     args = parser.parse_args()
-    print(json.dumps([measure(run, args.frame) for run in args.runs], indent=2))
+    audit = measure_game_thread if args.game_thread_only else measure
+    print(json.dumps([audit(run, args.frame) for run in args.runs], indent=2))

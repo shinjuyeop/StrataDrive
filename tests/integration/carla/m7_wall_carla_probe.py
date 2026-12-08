@@ -248,6 +248,9 @@ def main():
                     entry={'index':index,'frame':int(receipt['frame'])-1,'physics':previous,
                         'receipt':receipt,'raw_solver':raw,'settlement':reply.get('settlement')}
                     if a.m12_absolute_grid:entry['storage_committed']=reply['storage_committed']
+                    if a.m12_absolute_grid and os.environ.get('STRATADRIVE_M12_STATE_PATH')=='1':
+                        require('state_path' in reply,'complete engine state path')
+                        entry['state_path']=reply['state_path']
                     if streaming:
                         trace_file.write(json.dumps(entry,separators=(',',':'))+'\n')
                         captured+=1

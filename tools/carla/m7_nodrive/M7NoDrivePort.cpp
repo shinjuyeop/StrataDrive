@@ -704,10 +704,15 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     S.StructuredState=RemoteWall || FParse::Param(FCommandLine::Get(),TEXT("StrataM10StructuredState"));
     if(S.StructuredState && !Endurance && !RemoteWall)return Encode(Response(false,TEXT("structured_state_requires_endurance")));
     S.DirectRequests=S.TextFallbackRequests=0;
-    S.ProfilePath=FParse::Param(FCommandLine::Get(),TEXT("StrataM10StatePathProfile"));
-    if(S.ProfilePath && !Endurance)return Encode(Response(false,TEXT("state_path_requires_endurance")));
+    const bool EndurancePath=FParse::Param(FCommandLine::Get(),TEXT("StrataM10StatePathProfile"));
+    uint32 RemotePathFrames=0;
+    const bool RemotePath=FParse::Value(FCommandLine::Get(),TEXT("StrataM12StatePathFrames="),RemotePathFrames);
+    if(EndurancePath && !Endurance)return Encode(Response(false,TEXT("state_path_requires_endurance")));
+    if(RemotePath && (!RemoteWall || !S.Spool || RemotePathFrames==0 || RemotePathFrames>60000))
+      return Encode(Response(false,TEXT("remote_state_path_profile")));
+    S.ProfilePath=EndurancePath || RemotePath;
     S.ProfileGc=FParse::Param(FCommandLine::Get(),TEXT("StrataM10GcProfile"));
-    if(S.ProfileGc && !S.ProfilePath)return Encode(Response(false,TEXT("gc_profile_requires_state_path")));
+    if(S.ProfileGc && !EndurancePath)return Encode(Response(false,TEXT("gc_profile_requires_state_path")));
     S.PurgeSlice=FParse::Param(FCommandLine::Get(),TEXT("StrataM10PurgeSlice"));
     if(S.PurgeSlice && (!S.ProfileGc || !S.StructuredState || !GEngine))
       return Encode(Response(false,TEXT("purge_slice_requires_gc_profile_and_structured_state")));
@@ -721,7 +726,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       S.GcParallel=Parallel->GetInt();S.GcPeriod=Period->GetFloat();
     }
     StartGcProfile();
-    S.PathCount=0;S.PathCapacity=S.ProfilePath?Endurance:0;S.ActivePath={};S.PumpExit={};
+    S.PathCount=0;S.PathCapacity=EndurancePath?Endurance:RemotePathFrames;S.ActivePath={};S.PumpExit={};
     S.Paths.reset(S.ProfilePath?new stratadrive::m7_native::OwnerPath[S.PathCapacity]{}:nullptr);
     S.IngressCapacity=Endurance?uint64(Endurance)*5+4096:4096;
     S.ProofReader={};S.ReceiptWriter={};S.WallWait.Empty();S.WallIngress.reset(S.Wall && !S.Spool?new WallIngressEntry[S.IngressCapacity]{}:nullptr);S.IngressCount=0;S.IngressProof={};
@@ -781,6 +786,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
   if (Op == TEXT("wall_start")) {
     uint64 Initial,Limit;FString Path;
     if(!S.Wall || S.Signal || S.Receipt.IsValid() || !Number(J,TEXT("limit"),Limit) || Limit<1 ||
+       (S.ProfilePath && Limit!=S.PathCapacity) ||
        (!S.Spool && (EnduranceFrames()?Limit!=EnduranceFrames():Limit>950)) || !Number(J,TEXT("initial"),Initial) ||
        !Text(J,TEXT("signal_path"),Path) || Initial>WallNow() || WallNow()-Initial>40000000)
       return Encode(Response(false,TEXT("wall_start_context")));
