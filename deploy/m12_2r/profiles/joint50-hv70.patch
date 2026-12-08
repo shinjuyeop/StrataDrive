@@ -1,0 +1,187 @@
+diff --git a/deploy/m12_2r/run_ecus.sh b/deploy/m12_2r/run_ecus.sh
+index 83db6708b23acd3f27b5343272095d4191dbc087..8d0d09b5ee1752907071a906f3d3ff071265e652 100755
+--- a/deploy/m12_2r/run_ecus.sh
++++ b/deploy/m12_2r/run_ecus.sh
+@@ -60,7 +60,7 @@ if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then
+         hv_profile=${STRATADRIVE_M12_HV_PROFILE:-reference}
+         case "$hv_profile" in
+             reference) ;;
+-            m12-wall10-joint50-v1) [[ $STRATADRIVE_TARGET_MPS = 0.5 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]] ;;
++            m12-wall10-joint50-hv70-v1) [[ $STRATADRIVE_TARGET_MPS = 0.5 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]] ;;
+             *) exit 2 ;;
+         esac
+         case "${STRATADRIVE_M12_SENSOR_LOSS:-}" in
+diff --git a/deploy/m12_2r/run_integrated.sh b/deploy/m12_2r/run_integrated.sh
+index e1d31358e354b0c5e1c1d0fd09a2e36144f69dbf..92449a6f10ff6a2d212ebed14c6737adfcc4b361 100755
+--- a/deploy/m12_2r/run_integrated.sh
++++ b/deploy/m12_2r/run_integrated.sh
+@@ -87,12 +87,12 @@ hv_profile=${STRATADRIVE_M12_HV_PROFILE:-reference}
+ hv_ms=30
+ case "$hv_profile" in
+     reference) ;;
+-    m12-wall10-joint50-v1)
++    m12-wall10-joint50-hv70-v1)
+         [[ $bounded = 1 && $speed = 0.5 && -n $route && $stream = 1 ]]
+-        hv_ms=50 ;;
++        hv_ms=70 ;;
+     *) exit 2 ;;
+ esac
+-[[ $hv_profile = m12-wall10-joint50-v1 && $controller_hz = 100 && $bounded = 1 && $fast = 0 ]]
++[[ $hv_profile = m12-wall10-joint50-hv70-v1 && $controller_hz = 100 && $bounded = 1 && $fast = 0 ]]
+ export STRATADRIVE_M12_HV_PROFILE="$hv_profile"
+ if [[ $controller_hz = 100 ]]; then
+     [[ $speed = 0.5 && -n $route && $wheel_phase = 0 && $eager = 0 ]]
+diff --git a/deploy/m12_2r/runtime_verdict.py b/deploy/m12_2r/runtime_verdict.py
+index 6f47531a961d0124492682b34cfd259bc22d089f..eec41f227b56d849b204eb614bd09e08a78ef715 100644
+--- a/deploy/m12_2r/runtime_verdict.py
++++ b/deploy/m12_2r/runtime_verdict.py
+@@ -153,7 +153,7 @@ def drive_contract(run):
+     if not profile.exists() and not actual.exists():
+         return None
+     expected = profile.read_text().strip() if profile.exists() else None
+-    limits = {'reference':30_000_000,'m12-wall10-joint50-v1':50_000_000}
++    limits = {'reference':30_000_000,'m12-wall10-joint50-hv70-v1':70_000_000}
+     values = [result['hv_dependency_ns'], native['hv_dependency_ns'], int(actual.read_text())]
+     if len(set(values))!=1 or values[0] not in limits.values() or (expected and limits[expected]!=values[0]):
+         raise ValueError("Host/NX Drive contract mismatch")
+diff --git a/tests/integration/carla/m7_1g/remote_wall_plant.cpp b/tests/integration/carla/m7_1g/remote_wall_plant.cpp
+index 46f215be645ce12d962b54265aac78d59d846eae..6793f10da5453b1c1e8bf51bdd7d6cc5db63aa97 100644
+--- a/tests/integration/carla/m7_1g/remote_wall_plant.cpp
++++ b/tests/integration/carla/m7_1g/remote_wall_plant.cpp
+@@ -307,9 +307,9 @@ void energy(m7_native::SharedProof &p, const m7_external::ElectricalAudit &a) {
+ } // namespace
+ int main(int argc, char **argv) try {
+     const auto* profile_name=std::getenv("STRATADRIVE_M12_HV_PROFILE");
+-    const bool hv50=profile_name && std::string(profile_name)=="m12-wall10-joint50-v1";
+-    demand(!profile_name || hv50 || std::string(profile_name)=="reference","unknown HV profile");
+-    demand(argc==6 && std::string(argv[4])=="10" && std::string(argv[5])==(hv50?"50":"30"),
++    const bool joint70=profile_name && std::string(profile_name)=="m12-wall10-joint50-hv70-v1";
++    demand(!profile_name || joint70 || std::string(profile_name)=="reference","unknown HV profile");
++    demand(argc==6 && std::string(argv[4])=="10" && std::string(argv[5])==(joint70?"70":"30"),
+            "remote wall HV profile mismatch");
+     const char *path = std::getenv("STRATADRIVE_REMOTE_PLANT_SOCKET");
+     demand(path, "Plant SSH forwarding path");
+@@ -394,7 +394,7 @@ int main(int argc, char **argv) try {
+     std::atomic<uint64_t> frames{0};
+     std::this_thread::sleep_until(std::chrono::steady_clock::time_point(std::chrono::nanoseconds(initial)));
+     std::cout << "{\"initial\":" << initial << ",\"bridge_bytes\":" << size
+-              << ",\"model_step_ns\":10000000,\"hv_dependency_ns\":" << (hv50?50000000:30000000) << ",\"service_period_ns\":500000}"
++              << ",\"model_step_ns\":10000000,\"hv_dependency_ns\":" << (joint70?70000000:30000000) << ",\"service_period_ns\":500000}"
+               << std::endl;
+     const bool streaming=runtime::carla_streaming_enabled();
+     const auto recording=std::getenv("STRATADRIVE_M12_RECORDING");
+diff --git a/tests/integration/carla/m7_1g/wall_hv_test.cpp b/tests/integration/carla/m7_1g/wall_hv_test.cpp
+index 68c4ba41da1ba6ac138f3dc8b0c2258df0529d3d..aca95685a68fb7ba514764375ad87d548ebe61e4 100644
+--- a/tests/integration/carla/m7_1g/wall_hv_test.cpp
++++ b/tests/integration/carla/m7_1g/wall_hv_test.cpp
+@@ -59,9 +59,9 @@ void inhibit(vecu::DriveController& c,std::uint64_t now) {
+     ASSERT_EQ(c.receive_permission(*f,now,nullptr).decision,can::ActuatorReceiveDecision::Accepted);
+ }
+ TEST(M7WallHv, DependencyBudgetIsExplicitAndBoundaryInclusive) {
+-    for(const auto limit:{30*ms,50*ms})for(const int delta:{-1,0,1}) {
++    for(const auto limit:{30*ms,50*ms,70*ms})for(const int delta:{-1,0,1}) {
+         vecu::DriveController c(config(limit));ASSERT_TRUE(c.start_session({42,7,start}));
+-        const auto now=start+60*ms;
++        const auto now=start+90*ms;
+         EXPECT_EQ(c.observe_local(sensors(now,now-limit-delta),now).hv,
+                   delta>0?drive::SensorDecision::Time:drive::SensorDecision::Accepted);
+     }
+diff --git a/tests/integration/carla/m7_1o_run.py b/tests/integration/carla/m7_1o_run.py
+index 2e8f2dedae21f3018ab2da55ae2d60cbdc69b2a2..6510be893853b71133ebc076b82b9a27137a41d5 100644
+--- a/tests/integration/carla/m7_1o_run.py
++++ b/tests/integration/carla/m7_1o_run.py
+@@ -81,7 +81,7 @@ def main(arguments=None, collection_server=None):
+     p.add_argument("--m12-absolute-grid",action="store_true",help="skip missed releases on the independent wall clock")
+     p.add_argument("--wall-native", action="store_true")
+     p.add_argument("--wall-step-ms", type=int, choices=(5,10), default=10)
+-    p.add_argument("--wall-hv-dependency-ms", type=int, choices=(30,50), default=30)
++    p.add_argument("--wall-hv-dependency-ms", type=int, choices=(30,50,70), default=30)
+     p.add_argument("--rpc-nodelay",type=Path)
+     p.add_argument("--wall-server-priority",type=int,choices=(0,10),default=0)
+     p.add_argument("--wall-warmup-ticks",type=int,choices=(0,150),default=0)
+@@ -176,13 +176,14 @@ def main(arguments=None, collection_server=None):
+     if a.wall_step_ms==5 and (not a.wall_native or a.cameras):p.error("5ms profile requires noncamera wall native")
+     if a.native_fault=="observer-loss" and not (a.wall_native and a.m12_absolute_grid and os.environ.get("STRATADRIVE_M12_LINK_GUARD")):
+         p.error("observer-loss requires the dedicated M12 guard fixture")
+-    remote_hv50 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-joint50-v1"
+-    if remote_hv50 and not (a.wall_step_ms == 10 and a.wall_hv_dependency_ms == 50 and
++    joint70 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-joint50-hv70-v1"
++    if a.wall_hv_dependency_ms == 70 and not joint70: p.error("70ms requires the remote joint timing profile")
++    if joint70 and not (a.wall_step_ms == 10 and a.wall_hv_dependency_ms == 70 and
+                             os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve") and
+                             os.environ.get("STRATADRIVE_TARGET_MPS") == "0.5" and
+                             os.environ.get("STRATADRIVE_BOUNDED_CLOCK") == "1"):
+         p.error("invalid M12 wall10 HV qualification scope")
+-    if a.wall_hv_dependency_ms==50 and not remote_hv50 and (not a.wall_native or a.wall_step_ms!=5 or a.cameras):p.error("HV50 requires noncamera wall5 profile")
++    if a.wall_hv_dependency_ms==50 and not joint70 and (not a.wall_native or a.wall_step_ms!=5 or a.cameras):p.error("HV50 requires noncamera wall5 profile")
+     if a.compact_work and (not a.native_actual or not a.solver_work or a.native_fault=="client-loss"):
+         p.error("compact work requires native solver work and surviving probe")
+     if a.held_steer_sleep and not (a.native_actual and a.solver_work):
+diff --git a/tests/integration/carla/m7_wall_carla_probe.py b/tests/integration/carla/m7_wall_carla_probe.py
+index f630e59e52e9593b29d0472b8923ac1e14fbabd8..5d0f3e0879e7587a57f79f6aeb25026e3467beb6 100644
+--- a/tests/integration/carla/m7_wall_carla_probe.py
++++ b/tests/integration/carla/m7_wall_carla_probe.py
+@@ -45,15 +45,16 @@ def main():
+     p.add_argument('--cameras',action='store_true')
+     p.add_argument('--warmup-ticks',type=int,choices=(0,150),default=0)
+     p.add_argument('--step-ms',type=int,choices=(5,10),default=10)
+-    p.add_argument('--hv-dependency-ms',type=int,choices=(30,50),default=30)
++    p.add_argument('--hv-dependency-ms',type=int,choices=(30,50,70),default=30)
+     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
+-    remote_hv50 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-joint50-v1"
+-    if remote_hv50 and not (a.step_ms == 10 and a.hv_dependency_ms == 50 and
++    joint70 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-joint50-hv70-v1"
++    if a.hv_dependency_ms == 70 and not joint70: p.error("70ms requires the remote joint timing profile")
++    if joint70 and not (a.step_ms == 10 and a.hv_dependency_ms == 70 and
+                             os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve") and
+                             os.environ.get("STRATADRIVE_TARGET_MPS") == "0.5" and
+                             os.environ.get("STRATADRIVE_BOUNDED_CLOCK") == "1"):
+         p.error("invalid M12 wall10 HV qualification scope")
+-    if a.hv_dependency_ms==50 and not remote_hv50 and (a.step_ms!=5 or a.cameras):p.error('HV50 requires noncamera wall5 profile')
++    if a.hv_dependency_ms==50 and not joint70 and (a.step_ms!=5 or a.cameras):p.error('HV50 requires noncamera wall5 profile')
+     report={'status':'FAIL','scope':'dual-clock experiment; acceptance requires separate audit','fault':a.fault,'model_step_ns':a.step_ms*1000000}
+     report['hv_dependency_ns']=a.hv_dependency_ms*1000000
+     streaming=bool(os.environ.get('STRATADRIVE_M12_EVIDENCE_DIR'))
+diff --git a/tests/integration/someip/front_adapter.cpp b/tests/integration/someip/front_adapter.cpp
+index f79ebb88977590cc34555c8738ef8cb4b58d6ef8..d59637a277711b46f58abd53d1ebf29ae8c0f3f5 100644
+--- a/tests/integration/someip/front_adapter.cpp
++++ b/tests/integration/someip/front_adapter.cpp
+@@ -830,7 +830,7 @@ int plant(const fs::path& folder,someip::test::FixtureSignals& signals) {
+ } // namespace
+ int main(int argc,char** argv) {
+     const auto* contract=std::getenv("STRATADRIVE_M12_HV_PROFILE");
+-    if(!contract || std::string_view(contract)!="m12-wall10-joint50-v1") {
++    if(!contract || std::string_view(contract)!="m12-wall10-joint50-hv70-v1") {
+         std::cerr<<"joint50 adapter requires the joint50 CARLA profile\n";return 2;
+     }
+     if(argc<3)return 2;
+diff --git a/tests/integration/someip/process_leaf.cpp b/tests/integration/someip/process_leaf.cpp
+index 9fb3ab8d651baed5c8cd3a093f87bb590c0cb8bc..cb1fba6784f740f1752f87508a8bfb023df85960 100644
+--- a/tests/integration/someip/process_leaf.cpp
++++ b/tests/integration/someip/process_leaf.cpp
+@@ -453,10 +453,10 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
+         config.read_drive_sensors=[&io] { return io.read_sensors(); };
+         const auto* profile=std::getenv("STRATADRIVE_M12_HV_PROFILE");
+         if(profile && std::string(profile)!="reference") {
+-            require(std::string(profile)=="m12-wall10-joint50-v1" && std::getenv("STRATADRIVE_CARLA_PLANT") &&
++            require(std::string(profile)=="m12-wall10-joint50-hv70-v1" && std::getenv("STRATADRIVE_CARLA_PLANT") &&
+                     std::getenv("STRATADRIVE_TARGET_MPS") && std::string(std::getenv("STRATADRIVE_TARGET_MPS"))=="0.5",
+                     "Drive HV comparison scope");
+-            config.hv_dependency_age_ns=50000000;
++            config.hv_dependency_age_ns=70000000;
+         }
+         std::ofstream(folder/"drive-hv-dependency-ns")<<config.hv_dependency_age_ns.value_or(30000000)<<'\n';
+     }
+diff --git a/vecu/drive/drive_controller.cpp b/vecu/drive/drive_controller.cpp
+index fd07d3484fbbd886830271a4dd3c0074bd67ed08..d3087ea9c3f51f978363c475cb29871d66d8dc28 100644
+--- a/vecu/drive/drive_controller.cpp
++++ b/vecu/drive/drive_controller.cpp
+@@ -57,7 +57,7 @@ DriveController::DriveController(DriveControllerConfig config) : config_(config)
+         config.period_ns > 30000000 || config.max_tick_gap_ns < config.period_ns || config.max_tick_gap_ns > 30000000 ||
+         config.response.delay_ns > config.period_ns*100 || config.local_age_ns == 0 || config.local_age_ns > 50000000 ||
+         config.local_skew_ns > config.local_age_ns ||
+-        (config.hv_dependency_age_ns && *config.hv_dependency_age_ns != 30000000 && *config.hv_dependency_age_ns != 50000000) ||
++        (config.hv_dependency_age_ns && *config.hv_dependency_age_ns != 30000000 && *config.hv_dependency_age_ns != 50000000 && *config.hv_dependency_age_ns != 70000000) ||
+         !std::isfinite(std::pow(config.max_wheel_speed_rad_s/config.motoring_efficiency_lower_bound, 2)+
+             4*config.copper_loss_w_per_nm2*config.maximum_bms_power_w)) throw std::invalid_argument("DriveController configuration");
+ }

@@ -1,0 +1,877 @@
+diff --git a/central/control_allocation/control_allocation.cpp b/central/control_allocation/control_allocation.cpp
+index 1c9731c3820a422187923b547d8e97e65b4a8605..0079edb7cc92d5eaf90aaeccc80ec094cc238b2c 100644
+--- a/central/control_allocation/control_allocation.cpp
++++ b/central/control_allocation/control_allocation.cpp
+@@ -37,12 +37,12 @@ bool valid_config(const AllocationConfig& c) {
+         std::isfinite(c.friction_nm_per_pa*c.max_pressure_pa) &&
+         std::isfinite(c.mass_kg*c.wheel_radius_m*std::max(c.max_acceleration_mps2, c.max_deceleration_mps2)) &&
+         std::isfinite(c.wheelbase_m*c.max_curvature_inv_m) &&
+-        t.zone_source_age_ns > 0 && t.zone_source_age_ns <= 30000000ULL &&
+-        t.actual_source_age_ns > 0 && t.actual_source_age_ns <= 30000000ULL &&
++        t.zone_source_age_ns > 0 && t.zone_source_age_ns <= 50000000ULL &&
++        t.actual_source_age_ns > 0 && t.actual_source_age_ns <= 50000000ULL &&
+         t.bms_source_age_ns > 0 && t.bms_source_age_ns <= 50000000ULL &&
+         t.bms_dependency_age_ns > 0 && t.bms_dependency_age_ns <= 70000000ULL &&
+         c.max_tick_gap_ns >= kPeriodNs && c.max_tick_gap_ns <= 30000000ULL && c.minimum_tick_interval_ns>0 && c.minimum_tick_interval_ns<=kPeriodNs &&
+-        c.request_source_age_ns > 0 && c.request_source_age_ns <= 30000000ULL &&
++        c.request_source_age_ns > 0 && c.request_source_age_ns <= 50000000ULL &&
+         c.feedback_skew_ns > 0 && c.feedback_skew_ns <= 20000000ULL && c.response_dwell_ns > 0;
+ }
+ bool fresh(std::uint64_t time, std::uint64_t start, std::uint64_t now, std::uint64_t age) {
+@@ -122,7 +122,7 @@ AllocationReceiveDecision ControlAllocation::receive(const VehicleRequest& reque
+     }
+     if (!fresh(request.source_time_ns, enable_ns_, now, config_.request_source_age_ns) || now >= request.expires_at_ns) return AllocationReceiveDecision::Expired;
+     if(input && (input->source_time_ns<enable_ns_ || input->source_time_ns>request.source_time_ns ||
+-        request.source_time_ns-input->source_time_ns>30000000ULL || input->expires_at_ns<=request.source_time_ns ||
++        request.source_time_ns-input->source_time_ns>50000000ULL || input->expires_at_ns<=request.source_time_ns ||
+         input->expires_at_ns-input->source_time_ns>60000001ULL || request.expires_at_ns>input->expires_at_ns))
+         return AllocationReceiveDecision::Invalid;
+     if(input && input->power) {
+diff --git a/central/control_allocation/control_allocation.hpp b/central/control_allocation/control_allocation.hpp
+index ac34bbc71efff01041f8492020c7171e250b3db5..24ac69fd70587ed745a3094894905869ab2cae07 100644
+--- a/central/control_allocation/control_allocation.hpp
++++ b/central/control_allocation/control_allocation.hpp
+@@ -20,7 +20,7 @@ struct AllocationConfig {
+     double propulsion_mechanical_power_w{20000}, regen_mechanical_power_w{10000};
+     ReadinessTiming readiness{};
+     std::uint64_t max_tick_gap_ns{30000000ULL}; // fixed 20 ms allocation period
+-    std::uint64_t request_source_age_ns{30000000ULL}, response_dwell_ns{700000000ULL};
++    std::uint64_t request_source_age_ns{50000000ULL}, response_dwell_ns{700000000ULL};
+     std::uint64_t feedback_skew_ns{20000000ULL};
+     std::uint64_t minimum_tick_interval_ns{20000000ULL}; // call guard; external allocation release remains 20 ms
+ };
+diff --git a/central/coordinator/async_coordinator_port.hpp b/central/coordinator/async_coordinator_port.hpp
+index 308c182007d5fc45257d4d21e884495fac461e55..1169f7adef489d8d064a260922dfaad758f4a3d0 100644
+--- a/central/coordinator/async_coordinator_port.hpp
++++ b/central/coordinator/async_coordinator_port.hpp
+@@ -86,7 +86,7 @@ private:
+     can::SteeringReceiver steering_{{can::SteeringFrameKind::Actual,-.3,.3}};
+     can::BrakeReceiver brake_{{can::BrakeFrameKind::Actual,0,1500000}};
+     // Torque/wheel/capability source remain30ms; EV dependency is70ms.
+-    can::DriveReceiver drive_{{can::DriveFrameKind::Actual,{-300,500},100,300,30000000,80000000,30000000,70000000}};
++    can::DriveReceiver drive_{{can::DriveFrameKind::Actual,{-300,500},100,300,50000000,80000000,50000000,70000000}};
+     can::BmsReceiver status_,limits_,permission_;
+     zone::ZoneStatusReceiver front_{zone::ZoneScope::Front},rear_{zone::ZoneScope::Rear};
+ };
+diff --git a/central/coordinator/command_renewal.hpp b/central/coordinator/command_renewal.hpp
+index f0b9d9f2803b883a5f9bd8d95b7c62514f50c8b6..1f31a57f8f80b214cdc3a1082819b727e9b157d0 100644
+--- a/central/coordinator/command_renewal.hpp
++++ b/central/coordinator/command_renewal.hpp
+@@ -33,7 +33,7 @@ constexpr std::uint64_t carla_late_input_wait_ns = 4500000;
+ enum class CarlaControllerInput { Invalid, Ready, Wait, Hold };
+ constexpr CarlaControllerInput carla_controller_input(std::uint64_t release, std::uint64_t now,
+         std::uint64_t wheel, std::uint64_t pose, bool new_pair, bool was_waiting, bool accept_late = false) {
+-    constexpr std::uint64_t max_age = 30000000;
++    constexpr std::uint64_t max_age = 50000000;
+     if (now < release || wheel > now || pose > now ||
+         now - std::min(wheel, pose) > max_age) return CarlaControllerInput::Invalid;
+     const auto delay = now - release;
+diff --git a/central/lateral/pure_pursuit.cpp b/central/lateral/pure_pursuit.cpp
+index ed7a1170ced54df009cd41c067253e1de0f1a862..79065e314606c6d6998bc4bb60e43294cd04ec7d 100644
+--- a/central/lateral/pure_pursuit.cpp
++++ b/central/lateral/pure_pursuit.cpp
+@@ -43,7 +43,7 @@ std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose
+     if(fault_ || !epoch_ || p.epoch!=epoch_ || now<enable_ ||
+        (observed_ns && (period_ns_!=10000000 || observed<now || observed-now>carla_late_input_wait_ns)) ||
+        (last_ns_ && (now<*last_ns_ || now-*last_ns_!=period_ns_)) ||
+-       p.source_ns<enable_ || p.source_ns>observed || observed-p.source_ns>30000000 ||
++       p.source_ns<enable_ || p.source_ns>observed || observed-p.source_ns>50000000 ||
+        (last_pose_ && (p.sequence<=last_pose_->sequence || p.source_ns<=last_pose_->source_ns)) ||
+        !std::isfinite(p.x_m) || !std::isfinite(p.y_m) || !std::isfinite(p.yaw_rad) || std::abs(p.yaw_rad)>pi ||
+        !std::isfinite(speed) || speed<0 || speed>40/3.6)return fail();
+diff --git a/central/longitudinal/speed_request.hpp b/central/longitudinal/speed_request.hpp
+index a935886c96f8a63396f02dade4de86c51061d47f..f3c78bc122e4e6cb2cfec030ff2f8623804fd4de 100644
+--- a/central/longitudinal/speed_request.hpp
++++ b/central/longitudinal/speed_request.hpp
+@@ -39,7 +39,7 @@ public:
+     const std::optional<SpeedRequestFaultObservation>& fault_observation() const noexcept { return observation_; }
+     const std::optional<SpeedRequestSuccessObservation>& success_observation() const noexcept { return success_; }
+     static constexpr double kWheelRadiusM = .3;
+-    static constexpr std::uint64_t kSourceAgeNs = 30000000;
++    static constexpr std::uint64_t kSourceAgeNs = 50000000;
+ private:
+     std::optional<VehicleRequest> step_sample(std::uint64_t slot, std::uint64_t observed, double target,
+         const std::optional<can::DriveMessage>& current, bool permission,
+diff --git a/central/vehicle_management/normal_drive_readiness.cpp b/central/vehicle_management/normal_drive_readiness.cpp
+index 803b3e7c516ca052693ae9fdcad82365e3266353..0a53fcdf30d92ad9ab24ca1790868287adb7c604 100644
+--- a/central/vehicle_management/normal_drive_readiness.cpp
++++ b/central/vehicle_management/normal_drive_readiness.cpp
+@@ -25,8 +25,8 @@ NormalDriveReadiness evaluate(
+     // Do not silently widen the existing component budgets. Different vehicle
+     // timing needs a reviewed contract, not an arbitrarily permissive parameter.
+     if (inputs.epoch == 0 || now_ns < inputs.session_enable_ns ||
+-        timing.zone_source_age_ns == 0 || timing.zone_source_age_ns > 30000000ULL ||
+-        timing.actual_source_age_ns == 0 || timing.actual_source_age_ns > 30000000ULL ||
++        timing.zone_source_age_ns == 0 || timing.zone_source_age_ns > 50000000ULL ||
++        timing.actual_source_age_ns == 0 || timing.actual_source_age_ns > 50000000ULL ||
+         timing.bms_source_age_ns == 0 || timing.bms_source_age_ns > 50000000ULL ||
+         timing.bms_dependency_age_ns == 0 || timing.bms_dependency_age_ns > 70000000ULL) return result;
+
+diff --git a/central/vehicle_management/normal_stop.cpp b/central/vehicle_management/normal_stop.cpp
+index 4f359b0c70be8ee92141e544d1c537207570509c..642c2ff58a8371f64b3d3a246be58e31d2d797be 100644
+--- a/central/vehicle_management/normal_stop.cpp
++++ b/central/vehicle_management/normal_stop.cpp
+@@ -14,7 +14,7 @@ bool same(const NormalStopRequest& a,const NormalStopRequest& b) {
+     const auto& x=a.identity; const auto& y=b.identity;
+     return x.epoch==y.epoch && x.sequence==y.sequence && x.source_time_ns==y.source_time_ns && x.expires_at_ns==y.expires_at_ns && a.curvature_inv_m==b.curvature_inv_m;
+ }
+-bool fresh(std::uint64_t source,std::uint64_t enable,std::uint64_t now) { return source>=enable && source<=now && now-source<=30*kMs; }
++bool fresh(std::uint64_t source,std::uint64_t enable,std::uint64_t now) { return source>=enable && source<=now && now-source<=50*kMs; }
+ }
+ NormalStop::NormalStop(const NormalStopConfig& config):config_(config) {
+     if(!std::isfinite(config.deceleration_mps2) || config.deceleration_mps2<=0 || config.deceleration_mps2>5 ||
+diff --git a/central/vehicle_management/vehicle_management.cpp b/central/vehicle_management/vehicle_management.cpp
+index 7e8b2acb0488425f63f277844e7222a041c2167a..16facd2a272d30cfb22cd5e1878296083b1cb743 100644
+--- a/central/vehicle_management/vehicle_management.cpp
++++ b/central/vehicle_management/vehicle_management.cpp
+@@ -14,8 +14,8 @@ std::uint64_t add(std::uint64_t value, std::uint64_t delta) {
+ }
+ bool valid_config(const VehicleManagementConfig& c) {
+     const auto& t = c.readiness;
+-    return t.zone_source_age_ns > 0 && t.zone_source_age_ns <= 30000000ULL &&
+-        t.actual_source_age_ns > 0 && t.actual_source_age_ns <= 30000000ULL &&
++    return t.zone_source_age_ns > 0 && t.zone_source_age_ns <= 50000000ULL &&
++        t.actual_source_age_ns > 0 && t.actual_source_age_ns <= 50000000ULL &&
+         t.bms_source_age_ns > 0 && t.bms_source_age_ns <= 50000000ULL &&
+         t.bms_dependency_age_ns > 0 && t.bms_dependency_age_ns <= 70000000ULL &&
+         c.max_tick_gap_ns >= kPeriodNs && c.max_tick_gap_ns <= 30000000ULL && c.minimum_tick_interval_ns>0 && c.minimum_tick_interval_ns<=kPeriodNs &&
+diff --git a/deploy/m12_2r/audit_integrated.py b/deploy/m12_2r/audit_integrated.py
+index af7aa1765d2c7ffb884e7b187d259f7b05d687a1..90556b3077905d21a8182f01210cbff66c36cac3 100644
+--- a/deploy/m12_2r/audit_integrated.py
++++ b/deploy/m12_2r/audit_integrated.py
+@@ -146,15 +146,15 @@ def admitted(proof, original, stamp, end, epoch, wheel_history):
+         r = nx_wire(packet, int(role == 2), 7, 9)
+         a = frame(r, role, True)
+         require(a["epoch"] == epoch and enable <= a["source"] <= stamp and
+-                end - a["source"] <= 30_000_000, "P05 Actual span")
++                end - a["source"] <= 50_000_000, "P05 Actual span")
+         actuals.append(a)
+     drive = actuals[2]
+-    require(drive["wheel_source"] in wheel_history and end - drive["wheel_source"] <= 30_000_000 and
++    require(drive["wheel_source"] in wheel_history and end - drive["wheel_source"] <= 50_000_000 and
+             abs(wheel_history[drive["wheel_source"]] - drive["wheel"]) <= .005000001, "physical wheel lineage")
+     if normal:
+         require(enable <= drive["capability_source"] <= stamp and
+                 0 < drive["oldest"] <= drive["capability_source"] and
+-                end - drive["capability_source"] <= 30_000_000 and end - drive["oldest"] <= 70_000_000,
++                end - drive["capability_source"] <= 50_000_000 and end - drive["oldest"] <= 70_000_000,
+                 "Drive capability interval")
+         q = nx_wire(proof["permission"], 1, 4, 5)
+         ep, _, _, _, op = q.get("IQQQI")
+@@ -181,7 +181,7 @@ def admitted(proof, original, stamp, end, epoch, wheel_history):
+             require(a["state"] in (1, 2) and a["origin"] == 1 and a["causal"] == command["seq"] and
+                     command["causal"] == seq and pe == command["epoch"] == epoch and
+                     oldest <= parent <= command["source"] <= a["source"] and
+-                    end < expiry <= min(deadline, parent + 30_000_001, command["source"] + 30_000_001,
++                    end < expiry <= min(deadline, parent + 50_000_001, command["source"] + 50_000_001,
+                                           oldest + 70_000_001), "command parent, P05 or expiry")
+     elif proof.get("stop_requests"):
+         stop_selection(proof, actuals, stamp, application=epoch, end=end, decode=nx_wire)
+@@ -410,7 +410,7 @@ def evaluate(run):
+                     hv_sources.get(current_wheel) == effective),
+                     "EV settlement to outbound HV lineage")
+             previous_wheel = current_wheel
+-        require(observed <= apply_high and apply_high - observed <= 4_000_000, "proof worst-case age")
++        require(observed <= apply_high and apply_high - observed <= 8_000_000, "proof worst-case age")
+         if not out["empty_init"]:
+             values = admitted(state, flags, max(apply_low,observed),end_nx, int(binding["application"]), wheel_history)
+             require(all(math.isclose(v, out[k], rel_tol=0, abs_tol=1e-10)
+diff --git a/deploy/m12_2r/controller_releases.py b/deploy/m12_2r/controller_releases.py
+index 96223aae5ff7852f6513cfc45ae2390e06db5730..5bb9950b67f95ae39f14e1ab3a565b8a19444c88 100644
+--- a/deploy/m12_2r/controller_releases.py
++++ b/deploy/m12_2r/controller_releases.py
+@@ -56,7 +56,7 @@ def issued(run):
+             profile.append((int(r["value"]), int(r["deadline"])))
+         elif event == "carla-controller-held":
+             release, source = int(r["value"]), int(r["deadline"])
+-            if release in held or not 0 <= release-source <= 30*MS:
++            if release in held or not 0 <= release-source <= 50*MS:
+                 raise ValueError("duplicate hold or stale wheel")
+             held[release] = source
+         elif event == "carla-speed-request":
+@@ -68,7 +68,7 @@ def issued(run):
+             slot = late.get(root, root)
+             dep, expiry = int(r["value"]), int(r["deadline"])
+             if (not 0 <= accepted-root < period or root in requests or expiry != enqueued[root]
+-                    or not 0 <= root-dep <= 30*MS or expiry != min(slot+30*MS+1, dep+60*MS+1)
++                    or not 0 <= root-dep <= 50*MS or expiry != min(slot+50*MS+1, dep+60*MS+1)
+                     or (root in late and dep <= slot)):
+                 raise ValueError("parent or input validity mismatch")
+             requests[root] = (dep, expiry)
+diff --git a/deploy/m12_2r/end_to_end_budget.py b/deploy/m12_2r/end_to_end_budget.py
+index bf260fbf240a8de653360c82486ed09eedcbed40..dbd221be5ea8401c8517640cc3a35fa7918c2f03 100644
+--- a/deploy/m12_2r/end_to_end_budget.py
++++ b/deploy/m12_2r/end_to_end_budget.py
+@@ -78,7 +78,7 @@ def wire_window(near, trip, clock, span, binding, wheel_values):
+     return window
+
+
+-def parent_gaps(roots, first_new_root, due_bounds, span, period=20*MS, late=None):
++def parent_gaps(roots, first_new_root, due_bounds, span, period=20*MS, late=None, expiries=None):
+     """Lower bound on gaps between the old parent's last start and any new-parent Outputs."""
+     floor_roots = sorted(first_new_root)
+     # Include transitions in which one generation was skipped or a later
+@@ -100,7 +100,8 @@ def parent_gaps(roots, first_new_root, due_bounds, span, period=20*MS, late=None
+         sent = first_at_or_after[i]
+         if sent < new:
+             raise ValueError("new parent on wire before release")
+-        last_start = old_slot + 30*MS - span
++        expiry = expiries[old] if expiries is not None else old_slot + 30*MS + 1
++        last_start = expiry - 1 - span
+         gaps.append(max(0, sent-last_start))
+         transport.append(sent-new)
+         # A physical due lies strictly inside even allowing for clock error.
+@@ -257,7 +258,8 @@ def audit(run, slot_file, out):
+         raise ValueError("selected physical observations missing on wire")
+     if trip:
+         trip["wire_window"] = wire_window(near, trip, clock, span, binding, wheel_values) if trip["follows_normal"] else []
+-    root_bound = parent_gaps(roots, first_new_root, due_bounds, span, period_ns(run), late_roots(run))
++    root_bound = parent_gaps(roots, first_new_root, due_bounds, span, period_ns(run), late_roots(run),
++                             {root: expiry for root, (_, expiry) in parents.items()})
+     root_bound.update(issued_parents=len(parents), held_releases=len(held))
+     return dict(run=run.name, session=binding["run"], selected_frames=applied_count, root_bound=root_bound,
+                 controller_input_wait=input_waits(run, parents, held),
+diff --git a/deploy/m12_2r/frame_authority.py b/deploy/m12_2r/frame_authority.py
+index 557293a117170e432873276f5d606707f66434b4..c4f68d52e2e8af365fb187a47f39ce96365958c3 100644
+--- a/deploy/m12_2r/frame_authority.py
++++ b/deploy/m12_2r/frame_authority.py
+@@ -37,7 +37,7 @@ def stages(clock, expiry, observed, at, span, generation=None):
+     # ReceiverNow adds positive clock-uncertainty growth across the preview.
+     end = max(upper + span, clock.bounds(at + span, generation)[1])
+     return dict(at_host_ns=at, clock_generation=generation, preview_slack_ns=expiry - 1 - end,
+-                observation_slack_ns=observed + 4 * MS - upper)
++                observation_slack_ns=observed + 8 * MS - upper)
+
+
+ def inspect(run, first, last):
+diff --git a/deploy/m12_2r/release_windows.py b/deploy/m12_2r/release_windows.py
+index 86c83ae4c0e0b48bbd37082f1bb224db9f94185b..e98ec45ee98e3402fc70f0b5ca2ce7a310cdb48e 100644
+--- a/deploy/m12_2r/release_windows.py
++++ b/deploy/m12_2r/release_windows.py
+@@ -80,7 +80,7 @@ def candidates(run, binding):
+         low, high = bounds
+         _, limits, _, _ = packet_limits(tuple(packets))
+         row.span_end = min(limits.values()) - high - PERIOD - 2 * MS
+-        row.fresh_end = observed + 4 * MS + 1 - high
++        row.fresh_end = observed + 8 * MS + 1 - high
+         proof = dict(actual=packets[:3], commands=packets[3:6], release=packets[6:14],
+                      credit=packets[14:21], permission=packets[-1])
+         stamp = max(observed, arrival + low)
+diff --git a/deploy/m12_2r/run_ecus.sh b/deploy/m12_2r/run_ecus.sh
+index 8dfc19ab7606522bb3b98c1d9259d4b493255873..83db6708b23acd3f27b5343272095d4191dbc087 100755
+--- a/deploy/m12_2r/run_ecus.sh
++++ b/deploy/m12_2r/run_ecus.sh
+@@ -60,7 +60,7 @@ if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then
+         hv_profile=${STRATADRIVE_M12_HV_PROFILE:-reference}
+         case "$hv_profile" in
+             reference) ;;
+-            m12-wall10-hv50-v1) [[ $STRATADRIVE_TARGET_MPS = 0.5 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]] ;;
++            m12-wall10-joint50-v1) [[ $STRATADRIVE_TARGET_MPS = 0.5 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]] ;;
+             *) exit 2 ;;
+         esac
+         case "${STRATADRIVE_M12_SENSOR_LOSS:-}" in
+diff --git a/deploy/m12_2r/run_integrated.sh b/deploy/m12_2r/run_integrated.sh
+index 7aa6d9ae5c25b01e608051c58b9b5e2cf3d7d2d6..e1d31358e354b0c5e1c1d0fd09a2e36144f69dbf 100755
+--- a/deploy/m12_2r/run_integrated.sh
++++ b/deploy/m12_2r/run_integrated.sh
+@@ -87,11 +87,12 @@ hv_profile=${STRATADRIVE_M12_HV_PROFILE:-reference}
+ hv_ms=30
+ case "$hv_profile" in
+     reference) ;;
+-    m12-wall10-hv50-v1)
++    m12-wall10-joint50-v1)
+         [[ $bounded = 1 && $speed = 0.5 && -n $route && $stream = 1 ]]
+         hv_ms=50 ;;
+     *) exit 2 ;;
+ esac
++[[ $hv_profile = m12-wall10-joint50-v1 && $controller_hz = 100 && $bounded = 1 && $fast = 0 ]]
+ export STRATADRIVE_M12_HV_PROFILE="$hv_profile"
+ if [[ $controller_hz = 100 ]]; then
+     [[ $speed = 0.5 && -n $route && $wheel_phase = 0 && $eager = 0 ]]
+diff --git a/deploy/m12_2r/runtime_verdict.py b/deploy/m12_2r/runtime_verdict.py
+index 97beef32cfb11b41ac7325b8f584a371126f5694..6f47531a961d0124492682b34cfd259bc22d089f 100644
+--- a/deploy/m12_2r/runtime_verdict.py
++++ b/deploy/m12_2r/runtime_verdict.py
+@@ -153,7 +153,7 @@ def drive_contract(run):
+     if not profile.exists() and not actual.exists():
+         return None
+     expected = profile.read_text().strip() if profile.exists() else None
+-    limits = {'reference':30_000_000,'m12-wall10-hv50-v1':50_000_000}
++    limits = {'reference':30_000_000,'m12-wall10-joint50-v1':50_000_000}
+     values = [result['hv_dependency_ns'], native['hv_dependency_ns'], int(actual.read_text())]
+     if len(set(values))!=1 or values[0] not in limits.values() or (expected and limits[expected]!=values[0]):
+         raise ValueError("Host/NX Drive contract mismatch")
+diff --git a/deploy/m12_2r/test_end_to_end_budget.py b/deploy/m12_2r/test_end_to_end_budget.py
+index 73c3f2fc2c91eb95e9c37f383f131cf0dec01066..a4809f01a8ad8a22d22aadacfb98eaa4a1f1f878 100644
+--- a/deploy/m12_2r/test_end_to_end_budget.py
++++ b/deploy/m12_2r/test_end_to_end_budget.py
+@@ -31,6 +31,14 @@ class ParentGapsTest(unittest.TestCase):
+         self.assertEqual(bound["lower_bound_gap_ms"]["min"], 0)
+         self.assertEqual(bound["lower_bound_gap_ms"]["max"], 5)
+
++    def test_uses_the_recorded_earlier_input_or_root_expiry(self):
++        roots = [100 * MS, 120 * MS, 140 * MS]
++        first = {root: root + 3 * MS for root in roots}
++        expiries = {roots[0]: 150 * MS + 1, roots[1]: 145 * MS + 1}
++        bound = parent_gaps(roots, first, [], 12 * MS, expiries=expiries)
++        self.assertEqual(bound["positive_pairs"], 1)
++        self.assertEqual(bound["lower_bound_gap_ms"]["max"], 10)
++
+     def test_unobserved_transition_has_no_measured_duration(self):
+         bound = parent_gaps([100 * MS, 120 * MS], {100 * MS: 103 * MS}, [], 12 * MS)
+         self.assertEqual(bound["observed_adjacent_pairs"], 1)
+diff --git a/deploy/m12_2r/timing_contract.py b/deploy/m12_2r/timing_contract.py
+index 056739707290e304c95829cbe148657b107da9ca..1b5da2391e12c12616d1f906acb6266ebbd1d445 100644
+--- a/deploy/m12_2r/timing_contract.py
++++ b/deploy/m12_2r/timing_contract.py
+@@ -53,11 +53,11 @@ def packet_limits(packets):
+         _, parent_seq, parent, parent_expiry, *_ = cmd.get("IIQQdddB")
+         dep, expiry = cmd.get("QQ")
+         for name, at in (
+-            ("actual", actual["source"] + 30 * MS + 1),
++            ("actual", actual["source"] + 50 * MS + 1),
+             ("command", expiry),
+             ("root", parent_expiry),
+-            ("root_age", parent + 30 * MS + 1),
+-            ("command_age", actuator["source"] + 30 * MS + 1),
++            ("root_age", parent + 50 * MS + 1),
++            ("command_age", actuator["source"] + 50 * MS + 1),
+             ("input", dep + 70 * MS + 1),
+         ):
+             limits[leaf + "." + name] = at
+@@ -80,8 +80,8 @@ def packet_limits(packets):
+             )
+         )
+     limits.update(
+-        wheel=actual["wheel_source"] + 30 * MS + 1,
+-        capability=actual["capability_source"] + 30 * MS + 1,
++        wheel=actual["wheel_source"] + 50 * MS + 1,
++        capability=actual["capability_source"] + 50 * MS + 1,
+         capability_dependency=actual["oldest"] + 70 * MS + 1,
+     )
+     grant = nx_wire(packets[-1], 1, 4, 5)
+@@ -277,7 +277,7 @@ def analyze(run, out):
+                 selected_margin_ns=(limiting-1-clock.bounds(stage_last+PERIOD+reserve, int(applied_row.get("clock_stage_generation",0)))[1]) if applied_row else None,
+                 shape_valid=valid,
+                 last_start_exclusive_host=min(
+-                    clock.first(limiting,n)-PERIOD-reserve, clock.first(observed+4*MS+1,n)
++                    clock.first(limiting,n)-PERIOD-reserve, clock.first(observed+8*MS+1,n)
+                 ),
+                 frame=applied_row.get("frame"),
+                 apply_host=applied_row.get("wall_applied_ns"),
+@@ -288,7 +288,7 @@ def analyze(run, out):
+             dict(
+                 arrival_host=sent,
+                 shape_valid=valid,
+-                last_start_exclusive_host=min(limiting - PERIOD - reserve, observed + 4 * MS + 1),
++                last_start_exclusive_host=min(limiting - PERIOD - reserve, observed + 8 * MS + 1),
+             )
+         )
+         for i, c in enumerate(cmds):
+diff --git a/interfaces/brake/brake_receiver.hpp b/interfaces/brake/brake_receiver.hpp
+index 4699e3350bc7d10c72efe614fd7acfd6f902086e..718708c59a30a28feaef1e98b3027cc2db298fd0 100644
+--- a/interfaces/brake/brake_receiver.hpp
++++ b/interfaces/brake/brake_receiver.hpp
+@@ -9,7 +9,7 @@ struct BrakeReceiverConfig {
+     // 실제 압력 한계는 caller가 명시한다. wire 최대값을 차량 calibration으로 쓰지 않는다.
+     double min_pressure_pa;
+     double max_pressure_pa;
+-    std::uint64_t max_source_age_ns{30000000ULL};
++    std::uint64_t max_source_age_ns{50000000ULL};
+     std::uint64_t timeout_ns{80000000ULL};
+ };
+ using BrakeReceiverHealth = ActuatorReceiverHealth;
+diff --git a/interfaces/drive/drive_receiver.hpp b/interfaces/drive/drive_receiver.hpp
+index 8e2419eff77d36ab499f6064e0246505699d7a95..ef7dc17bef4b7eb096441be1781aca4172ff98ef 100644
+--- a/interfaces/drive/drive_receiver.hpp
++++ b/interfaces/drive/drive_receiver.hpp
+@@ -9,9 +9,9 @@ struct DriveReceiverConfig {
+     ActuatorValueRange torque_nm;
+     double max_wheel_speed_rad_s;
+     double max_regen_torque_nm;
+-    std::uint64_t max_source_age_ns{30000000ULL};
++    std::uint64_t max_source_age_ns{50000000ULL};
+     std::uint64_t timeout_ns{80000000ULL};
+-    std::uint64_t max_feedback_age_ns{30000000ULL};
++    std::uint64_t max_feedback_age_ns{50000000ULL};
+     // Explicit EV dependency budget; nullopt keeps the existing source/input 30 ms policy.
+     std::optional<std::uint64_t> max_capability_input_age_ns{};
+ };
+diff --git a/interfaces/steering/steering_receiver.hpp b/interfaces/steering/steering_receiver.hpp
+index a170090e835239bbcd7c0c13cdf8339c807c7bfd..e9a0417e761618241b765a10869a2c42e4801dc8 100644
+--- a/interfaces/steering/steering_receiver.hpp
++++ b/interfaces/steering/steering_receiver.hpp
+@@ -13,7 +13,7 @@ struct SteeringReceiverConfig {
+     SteeringFrameKind kind;
+     double min_angle_rad;
+     double max_angle_rad;
+-    std::uint64_t max_source_age_ns{30000000ULL};
++    std::uint64_t max_source_age_ns{50000000ULL};
+     std::uint64_t timeout_ns{80000000ULL};
+ };
+
+diff --git a/interfaces/zone/feedback_health.cpp b/interfaces/zone/feedback_health.cpp
+index d03767d54ba8e79c72856591808534c26bb3797c..85381a23df44cd624f5ff7da1d9a4f31a9486584 100644
+--- a/interfaces/zone/feedback_health.cpp
++++ b/interfaces/zone/feedback_health.cpp
+@@ -6,7 +6,7 @@ namespace stratadrive::feedback {
+ namespace {
+ bool valid_context(const SourceContext& c) {
+     return c.epoch!=0 && c.now_ns>=c.session_enable_ns &&
+-        c.timing.actual_source_age_ns>0 && c.timing.actual_source_age_ns<=30000000ULL &&
++        c.timing.actual_source_age_ns>0 && c.timing.actual_source_age_ns<=50000000ULL &&
+         c.timing.bms_source_age_ns>0 && c.timing.bms_source_age_ns<=50000000ULL &&
+         c.timing.bms_dependency_age_ns>0 && c.timing.bms_dependency_age_ns<=70000000ULL;
+ }
+diff --git a/interfaces/zone/feedback_health.hpp b/interfaces/zone/feedback_health.hpp
+index 303d03bd6b88a0db503b86bd02a4f8571b2e03bf..b46c2cd09fd85f7385e8d2b0f15185291aa8bea9 100644
+--- a/interfaces/zone/feedback_health.hpp
++++ b/interfaces/zone/feedback_health.hpp
+@@ -7,8 +7,8 @@
+
+ namespace stratadrive::feedback {
+ struct FeedbackTiming {
+-    std::uint64_t zone_source_age_ns{30000000ULL};
+-    std::uint64_t actual_source_age_ns{30000000ULL};
++    std::uint64_t zone_source_age_ns{50000000ULL};
++    std::uint64_t actual_source_age_ns{50000000ULL};
+     std::uint64_t bms_source_age_ns{50000000ULL};
+     std::uint64_t bms_dependency_age_ns{70000000ULL};
+ };
+diff --git a/interfaces/zone/zone_status.cpp b/interfaces/zone/zone_status.cpp
+index f104637b63e8e76a2dd112c1fa0c14233d5d3c1a..8d864dbc7ead23b317d2fd9514f8c326b5843354 100644
+--- a/interfaces/zone/zone_status.cpp
++++ b/interfaces/zone/zone_status.cpp
+@@ -26,7 +26,7 @@ bool ZoneStatusReceiver::start_session(std::uint32_t epoch,std::uint64_t enable)
+ }
+ can::ActuatorReceiveDecision ZoneStatusReceiver::receive(const ZoneHealthSnapshot& s,std::uint64_t now) {
+     // Check the old source deadline before considering a late replacement.
+-    if(accepted_ && now>=accepted_->source_time_ns && now-accepted_->source_time_ns>30000000ULL) state_.mark_continuity_lost(now);
++    if(accepted_ && now>=accepted_->source_time_ns && now-accepted_->source_time_ns>50000000ULL) state_.mark_continuity_lost(now);
+     if(const auto rejected=state_.begin_receive(now)) return *rejected;
+     if(s.scope!=scope_ || !valid_zone_status(s)) return can::ActuatorReceiveDecision::MalformedPayload;
+     if(const auto rejected=state_.check_metadata(s,now)) return *rejected;
+@@ -41,7 +41,7 @@ can::ActuatorReceiveDecision ZoneStatusReceiver::receive(const ZoneHealthSnapsho
+ }
+ void ZoneStatusReceiver::mark_continuity_lost(std::uint64_t now) { state_.mark_continuity_lost(now); }
+ std::optional<ZoneHealthSnapshot> ZoneStatusReceiver::current_sample(std::uint64_t now) {
+-    if(accepted_ && now>=accepted_->source_time_ns && now-accepted_->source_time_ns>30000000ULL) state_.mark_continuity_lost(now);
++    if(accepted_ && now>=accepted_->source_time_ns && now-accepted_->source_time_ns>50000000ULL) state_.mark_continuity_lost(now);
+     return state_.has_current_sample(now)?accepted_:std::nullopt;
+ }
+ }  // namespace stratadrive::zone
+diff --git a/interfaces/zone/zone_status.hpp b/interfaces/zone/zone_status.hpp
+index 014ed9a2d361a68f3787ef05b07cb09a1de166b4..266457e97bf5b18a5794a5d1c2179047c0a47834 100644
+--- a/interfaces/zone/zone_status.hpp
++++ b/interfaces/zone/zone_status.hpp
+@@ -26,7 +26,7 @@ public:
+     std::optional<ZoneHealthSnapshot> current_sample(std::uint64_t now_ns);
+ private:
+     ZoneScope scope_;
+-    can::ActuatorReceiverState state_{{30000000ULL,80000000ULL}};
++    can::ActuatorReceiverState state_{{50000000ULL,80000000ULL}};
+     std::optional<ZoneHealthSnapshot> accepted_;
+     bool protection_seen_{false}, terminal_seen_{false}, inputs_seen_{false};
+ };
+diff --git a/tests/integration/carla/m7_1g/remote_wall_plant.cpp b/tests/integration/carla/m7_1g/remote_wall_plant.cpp
+index 42cbc6e51a6f6c4cc60558dc8002e09cf2f1f4c5..46f215be645ce12d962b54265aac78d59d846eae 100644
+--- a/tests/integration/carla/m7_1g/remote_wall_plant.cpp
++++ b/tests/integration/carla/m7_1g/remote_wall_plant.cpp
+@@ -307,7 +307,7 @@ void energy(m7_native::SharedProof &p, const m7_external::ElectricalAudit &a) {
+ } // namespace
+ int main(int argc, char **argv) try {
+     const auto* profile_name=std::getenv("STRATADRIVE_M12_HV_PROFILE");
+-    const bool hv50=profile_name && std::string(profile_name)=="m12-wall10-hv50-v1";
++    const bool hv50=profile_name && std::string(profile_name)=="m12-wall10-joint50-v1";
+     demand(!profile_name || hv50 || std::string(profile_name)=="reference","unknown HV profile");
+     demand(argc==6 && std::string(argv[4])=="10" && std::string(argv[5])==(hv50?"50":"30"),
+            "remote wall HV profile mismatch");
+diff --git a/tests/integration/carla/m7_1g/wall_hv_test.cpp b/tests/integration/carla/m7_1g/wall_hv_test.cpp
+index ee86454cdc02dadc36c89f97b7796b6ea5924d5b..68c4ba41da1ba6ac138f3dc8b0c2258df0529d3d 100644
+--- a/tests/integration/carla/m7_1g/wall_hv_test.cpp
++++ b/tests/integration/carla/m7_1g/wall_hv_test.cpp
+@@ -68,13 +68,13 @@ TEST(M7WallHv, DependencyBudgetIsExplicitAndBoundaryInclusive) {
+     vecu::DriveController original({});ASSERT_TRUE(original.start_session({42,7,start}));
+     EXPECT_EQ(original.observe_local(sensors(start+60*ms,start+30*ms-1),start+60*ms).hv,drive::SensorDecision::Time);
+ }
+-TEST(M7WallHv, SourceAndWheelStayAtThirtyMs) {
+-    for(const auto limit:{30*ms,50*ms})for(unsigned kind=0;kind<3;++kind)for(const int delta:{-1,0,1}) {
++TEST(M7WallHv, SourceAndWheelExpireAtFiftyMs) {
++    for(const auto limit:{50*ms})for(unsigned kind=0;kind<3;++kind)for(const int delta:{-1,0,1}) {
+         vecu::DriveController c(config(limit));ASSERT_TRUE(c.start_session({42,7,start}));
+         const auto now=start+60*ms;auto s=sensors(now,now);
+-        if(kind==0)s.hv->identity.source_time_ns=s.hv->input_time_ns=now-30*ms-delta;
+-        if(kind==1)s.wheel_speed->identity.source_time_ns=s.wheel_speed->input_time_ns=now-30*ms-delta;
+-        if(kind==2)s.wheel_speed->input_time_ns=now-30*ms-delta;
++        if(kind==0)s.hv->identity.source_time_ns=s.hv->input_time_ns=now-50*ms-delta;
++        if(kind==1)s.wheel_speed->identity.source_time_ns=s.wheel_speed->input_time_ns=now-50*ms-delta;
++        if(kind==2)s.wheel_speed->input_time_ns=now-50*ms-delta;
+         auto r=c.observe_local(s,now);
+         EXPECT_EQ(kind==0?r.hv:r.wheel_speed,delta>0?drive::SensorDecision::Time:drive::SensorDecision::Accepted);
+     }
+diff --git a/tests/integration/carla/m7_1o_run.py b/tests/integration/carla/m7_1o_run.py
+index 033212c7dd368f4da449bef77c1098abeedd3efe..2e8f2dedae21f3018ab2da55ae2d60cbdc69b2a2 100644
+--- a/tests/integration/carla/m7_1o_run.py
++++ b/tests/integration/carla/m7_1o_run.py
+@@ -176,7 +176,7 @@ def main(arguments=None, collection_server=None):
+     if a.wall_step_ms==5 and (not a.wall_native or a.cameras):p.error("5ms profile requires noncamera wall native")
+     if a.native_fault=="observer-loss" and not (a.wall_native and a.m12_absolute_grid and os.environ.get("STRATADRIVE_M12_LINK_GUARD")):
+         p.error("observer-loss requires the dedicated M12 guard fixture")
+-    remote_hv50 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-hv50-v1"
++    remote_hv50 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-joint50-v1"
+     if remote_hv50 and not (a.wall_step_ms == 10 and a.wall_hv_dependency_ms == 50 and
+                             os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve") and
+                             os.environ.get("STRATADRIVE_TARGET_MPS") == "0.5" and
+diff --git a/tests/integration/carla/m7_1q/wall_admission_test.cpp b/tests/integration/carla/m7_1q/wall_admission_test.cpp
+index 9a7b7d352aa01ae0d5f3b63c3ff29bfe4ad918cc..707324bd3a637c046871954f63e48de03d62ffea 100644
+--- a/tests/integration/carla/m7_1q/wall_admission_test.cpp
++++ b/tests/integration/carla/m7_1q/wall_admission_test.cpp
+@@ -52,8 +52,8 @@ TEST(M7WallAdmission, RemoteReceiptBoundsDoNotExtendExpiryOrRefreshProof) {
+         return gate.eligible(in,gate.received_clock(low,high,observed),out);
+     };
+     EXPECT_TRUE(eligible(low+2*ms));   // received before the physical decision
+-    EXPECT_TRUE(eligible(high-4*ms));  // worst-case 4ms including clock width
+-    EXPECT_FALSE(eligible(high-4*ms-1));
++    EXPECT_TRUE(eligible(high-8*ms));  // worst-case 8ms including clock width
++    EXPECT_FALSE(eligible(high-8*ms-1));
+     EXPECT_FALSE(eligible(high+1));
+     RemoteWallBridge bridge;
+     bridge.lower=-2*ms;
+diff --git a/tests/integration/carla/m7_wall_carla_probe.py b/tests/integration/carla/m7_wall_carla_probe.py
+index d5c89a26f4f058717a545c09fdb451cf938e3029..f630e59e52e9593b29d0472b8923ac1e14fbabd8 100644
+--- a/tests/integration/carla/m7_wall_carla_probe.py
++++ b/tests/integration/carla/m7_wall_carla_probe.py
+@@ -47,7 +47,7 @@ def main():
+     p.add_argument('--step-ms',type=int,choices=(5,10),default=10)
+     p.add_argument('--hv-dependency-ms',type=int,choices=(30,50),default=30)
+     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
+-    remote_hv50 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-hv50-v1"
++    remote_hv50 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-joint50-v1"
+     if remote_hv50 and not (a.step_ms == 10 and a.hv_dependency_ms == 50 and
+                             os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve") and
+                             os.environ.get("STRATADRIVE_TARGET_MPS") == "0.5" and
+diff --git a/tests/integration/someip/front_adapter.cpp b/tests/integration/someip/front_adapter.cpp
+index 6cc72e9b1d9bf18dc67662b43d35f65225fd895e..f79ebb88977590cc34555c8738ef8cb4b58d6ef8 100644
+--- a/tests/integration/someip/front_adapter.cpp
++++ b/tests/integration/someip/front_adapter.cpp
+@@ -535,10 +535,10 @@ struct Owners final:session::CoordinatorPort {
+                             same_pose=pose.frame==last.sequence && pose.source_ns==last.source_ns &&
+                                 pose.x_m==last.x_m && pose.y_m==last.y_m && pose.yaw_rad==last.yaw_rad;
+                             usable_pose=(same_pose || (pose.frame>last.sequence && pose.source_ns>last.source_ns)) &&
+-                                pose.source_ns<=speed_slot && speed_slot-pose.source_ns<=30*kMs;
++                                pose.source_ns<=speed_slot && speed_slot-pose.source_ns<=50*kMs;
+                         }
+                         held=usable_pose && (same_wheel || same_pose) && (same_wheel || wheel.source_time_ns>old.source_time_ns) &&
+-                            wheel.source_time_ns<=speed_slot && speed_slot-wheel.source_time_ns<=30*kMs;
++                            wheel.source_time_ns<=speed_slot && speed_slot-wheel.source_time_ns<=50*kMs;
+                         held_wheel_source=wheel.source_time_ns;
+                         if(controller_input_wait) {
+                             // Require monotonically newer original inputs on both channels.
+@@ -555,7 +555,7 @@ struct Owners final:session::CoordinatorPort {
+                             if(decision==central::CarlaControllerInput::Invalid) {fail("carla-speed-input-age");return;}
+                             wait_for_input=decision==central::CarlaControllerInput::Wait;
+                             held=decision==central::CarlaControllerInput::Hold;
+-                            if(held && t-old.source_time_ns>30*kMs) {fail("carla-speed-held-wheel-age");return;}
++                            if(held && t-old.source_time_ns>50*kMs) {fail("carla-speed-held-wheel-age");return;}
+                             if(wait_for_input && input_wait_slot!=speed_slot) {
+                                 input_wait_slot=speed_slot;
+                                 const auto wait_ns=controller_late_input ? central::carla_late_input_wait_ns :
+@@ -676,7 +676,7 @@ struct Owners final:session::CoordinatorPort {
+             if(energy_enabled() && static_cast<int>(core.decision().allocation.regen)!=observed_regen) {
+                 observed_regen=static_cast<int>(core.decision().allocation.regen);
+                 const auto cap=feedback.rear.drive_actual?feedback.rear.drive_actual->regen_capability:std::nullopt;
+-                event("regen-admission",7,observed_regen,cap?std::min(cap->source_time_ns+30*kMs+1,cap->input_time_ns+70*kMs+1):0);
++                event("regen-admission",7,observed_regen,cap?std::min(cap->source_time_ns+50*kMs+1,cap->input_time_ns+70*kMs+1):0);
+                 if(cap)event("regen-capability-input",7,cap->source_time_ns,cap->input_time_ns);
+             }
+             if(stop_requested && !stop_complete && core.decision().stop.state==central::NormalStopState::Complete){
+@@ -829,6 +829,10 @@ int plant(const fs::path& folder,someip::test::FixtureSignals& signals) {
+ }
+ } // namespace
+ int main(int argc,char** argv) {
++    const auto* contract=std::getenv("STRATADRIVE_M12_HV_PROFILE");
++    if(!contract || std::string_view(contract)!="m12-wall10-joint50-v1") {
++        std::cerr<<"joint50 adapter requires the joint50 CARLA profile\n";return 2;
++    }
+     if(argc<3)return 2;
+     const std::string role=argv[1];const fs::path folder=argv[2];
+     if(role=="process-leaf" && argc==5)try{return someip::test::run_process_leaf(folder,argv[3],std::stoul(argv[4]));}
+diff --git a/tests/integration/someip/process_leaf.cpp b/tests/integration/someip/process_leaf.cpp
+index 5a25c146c96626a06ddbd9bddf68f1e221d11239..9fb3ab8d651baed5c8cd3a093f87bb590c0cb8bc 100644
+--- a/tests/integration/someip/process_leaf.cpp
++++ b/tests/integration/someip/process_leaf.cpp
+@@ -453,7 +453,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
+         config.read_drive_sensors=[&io] { return io.read_sensors(); };
+         const auto* profile=std::getenv("STRATADRIVE_M12_HV_PROFILE");
+         if(profile && std::string(profile)!="reference") {
+-            require(std::string(profile)=="m12-wall10-hv50-v1" && std::getenv("STRATADRIVE_CARLA_PLANT") &&
++            require(std::string(profile)=="m12-wall10-joint50-v1" && std::getenv("STRATADRIVE_CARLA_PLANT") &&
+                     std::getenv("STRATADRIVE_TARGET_MPS") && std::string(std::getenv("STRATADRIVE_TARGET_MPS"))=="0.5",
+                     "Drive HV comparison scope");
+             config.hv_dependency_age_ns=50000000;
+diff --git a/tests/unit/speed_request_test.cpp b/tests/unit/speed_request_test.cpp
+index 3f4bfdbde883659b229498f29950f6dedf7a3c1b..8eaf50679b8fc7a883ef0a9da6107dfa90ae3823 100644
+--- a/tests/unit/speed_request_test.cpp
++++ b/tests/unit/speed_request_test.cpp
+@@ -20,7 +20,7 @@ TEST(SpeedRequestCarla, LateWheelRetainsItsSourceAndTheScheduledExpiry) {
+     EXPECT_EQ(late->input.source_time_ns,121*ms);
+     EXPECT_EQ(late->input.expires_at_ns,181*ms+1);
+     EXPECT_EQ(late->request.source_time_ns,124*ms);
+-    EXPECT_EQ(late->request.expires_at_ns,150*ms+1);
++    EXPECT_EQ(late->request.expires_at_ns,170*ms+1);
+     EXPECT_EQ(c.state().last_ns,120*ms);
+     EXPECT_TRUE(c.step_derived(130*ms,.5,sample(129*ms),true));
+ }
+diff --git a/tools/carla/m7_nodrive/M7NoDrivePort.cpp b/tools/carla/m7_nodrive/M7NoDrivePort.cpp
+index 31cbf38ec74a0d05184ac4049d08e7abaad63105..d6f63611ce531450ad43db1421f9b5163c0a9555 100644
+--- a/tools/carla/m7_nodrive/M7NoDrivePort.cpp
++++ b/tools/carla/m7_nodrive/M7NoDrivePort.cpp
+@@ -1230,7 +1230,10 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
+     if (!Actual.empty && !S.Movement->PrepareV1(Actual.angle, Actual.torque, Actual.pressure, Effort)) {
+       Latch(TEXT("native_model_range_or_geometry")); return Encode(Response(false, S.Reason));
+     }
+-    S.WallProof=Native.observed;S.WallExpiry=Actual.empty?AdmissionNow+StepNs()+4000001:std::min<uint64>(Actual.exclusive_expiry,Actual.oldest_actuator+Age+1);
++    const uint64 actualAge=S.RemoteBridge && !Actual.protection ? stratadrive::m7_native::normal_age : Age;
++    S.WallProof=Native.observed;
++    S.WallExpiry=Actual.empty ? AdmissionNow+StepNs()+4000001 :
++        std::min<uint64>(Actual.exclusive_expiry,Actual.oldest_actuator+actualAge+1);
+     if(S.RemoteBridge) {
+       S.OriginalExpiry=S.WallExpiry;
+       S.StageClockCount=S.ClockCount;
+@@ -1550,7 +1553,7 @@ bool BeforeTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
+     const uint64 Now=WallNow();
+     S.SnapshotClock();
+     if(S.ClockBridge && !S.HostProtection) S.WallExpiry=std::min<uint64>(S.WallExpiry,S.Deadline(S.OriginalExpiry,Now,true));
+-    if(!S.Signal || (S.RemoteBridge && !S.HostProtection && !S.Valid(Now,StepNs()+stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview))) || !Now || Now<S.WallProof || Now-S.WallProof>4000000 ||
++    if(!S.Signal || (S.RemoteBridge && !S.HostProtection && !S.Valid(Now,StepNs()+stratadrive::m7_native::wall_preview_reserve(S.StructuredState,S.PurgeSlice,S.RecoveryPreview))) || !Now || Now<S.WallProof || Now-S.WallProof>(S.WallProtection?4000000:stratadrive::m7_native::normal_proof_age) ||
+        Now+StepNs()>=S.WallExpiry || ((stratadrive::m7_native::wall_fault(S.Signal) ||
+        __atomic_load_n(&S.Bridge->server_trip,__ATOMIC_ACQUIRE)) && !S.WallProtection)) {
+       if(S.RemoteBridge) {
+diff --git a/tools/carla/m7_nodrive/native_admission.hpp b/tools/carla/m7_nodrive/native_admission.hpp
+index e63b6ae512db153d259e9121c726af328759aa4f..499f227ea7daa7fa3981cb10f848e5ad9f4b335c 100644
+--- a/tools/carla/m7_nodrive/native_admission.hpp
++++ b/tools/carla/m7_nodrive/native_admission.hpp
+@@ -12,7 +12,7 @@
+
+ namespace stratadrive::m7_native {
+ using Time=std::uint64_t;
+-constexpr Time domain=0x4d3746554e435449ULL,step=10000000,age=30000000;
++constexpr Time domain=0x4d3746554e435449ULL,step=10000000,age=30000000,normal_age=50000000,normal_proof_age=8000000;
+ constexpr Time init_offset=8000000; // explicit M7-only INIT phase, all native periods unchanged
+ // Extra staging slack for the read-only host preview. The final gate still
+ // checks the full original physics interval, timestamps and 30ms age limits.
+@@ -102,7 +102,7 @@ public:
+     }
+     bool accept(const Input& in,Time now,Output& output) {
+         if(!error_.empty())return false;
+-        if((interval_!=step && (!wall() || interval_!=5000000)) || !application_ || !initial_ || reserve_>4000000 || uncertainty_>4000000 || future_growth_>4000000 || now>UINT64_MAX-interval_-reserve_-uncertainty_-future_growth_ || (wall()? (in.observed>now || now-in.observed+uncertainty_>4000000):in.observed!=now) ||
++        if((interval_!=step && (!wall() || interval_!=5000000)) || !application_ || !initial_ || reserve_>4000000 || uncertainty_>4000000 || future_growth_>4000000 || now>UINT64_MAX-interval_-reserve_-uncertainty_-future_growth_ || (wall()? (in.observed>now || now-in.observed+uncertainty_>(in.protection_since?4000000:normal_proof_age)):in.observed!=now) ||
+            now<initial_ || (last_ && (now<=last_ || (!wall() && (now-last_<step-999 || now-last_>step+999)))) ||
+            in.service_mask!=255)return fail("native_clock_or_service");
+         last_=now;
+@@ -149,7 +149,8 @@ public:
+         out.sources={s->source_time_ns,b->source_time_ns,d->source_time_ns};
+         const auto bounds=std::minmax_element(out.sources.begin(),out.sources.end());
+         if(*bounds.second-*bounds.first>10000000)return fail("native_actual_skew");
+-        for(auto source:out.sources)if(!covers(source,now,end,age))return fail("native_actual_interval");
++        const Time actual_age=protecting?age:normal_age;
++        for(auto source:out.sources)if(!covers(source,now,end,actual_age))return fail("native_actual_interval");
+         out.oldest_actuator=*bounds.first;
+         // Local protection is terminal authority, not an invented normal lease.
+         // This is the exclusive freshness limit of the ORIGINAL Actual samples.
+@@ -159,7 +160,7 @@ public:
+         // permits nonzero/regen torque, and does not change DriveReceiver rules.
+         const bool zero_protection=wall() && protecting && out.torque==0;
+         if(!zero_protection) {
+-            if(!d->wheel_speed || !covers(d->wheel_speed->source_time_ns,now,end,age))return fail("native_wheel_interval");
++            if(!d->wheel_speed || !covers(d->wheel_speed->source_time_ns,now,end,actual_age))return fail("native_wheel_interval");
+             out.oldest_actuator=std::min(out.oldest_actuator,d->wheel_speed->source_time_ns);
+         }
+         out.oldest_dependency=out.oldest_actuator;
+@@ -194,7 +195,7 @@ public:
+             if(in.permission && !grant(in.permission,now,end,out,false))return false;
+             out.exclusive_expiry=std::min({out.exclusive_expiry,lease->expires_at_ns,lease->source_time_ns+50000001});
+             if(clock_==ClockPolicy::HostMonotonicStop) {
+-                out.exclusive_expiry=std::min(out.exclusive_expiry,out.oldest_actuator+age+1);
++                out.exclusive_expiry=std::min(out.exclusive_expiry,out.oldest_actuator+normal_age+1);
+             }
+             out.oldest_dependency=std::min(out.oldest_dependency,lease->source_time_ns);holding_=true;stop_observed_=now;
+         } else if(in.normal) {
+@@ -203,10 +204,10 @@ public:
+             if(!in.permission)return fail("native_permission_missing");
+             if(!command(in.commands[0],0,*s,now,end,out) || !command(in.commands[1],1,*b,now,end,out) ||
+                !command(in.commands[2],2,*d,now,end,out))return false;
+-            if(!d->regen_capability || !covers(d->regen_capability->source_time_ns,now,end,age) ||
++            if(!d->regen_capability || !covers(d->regen_capability->source_time_ns,now,end,normal_age) ||
+                !covers(d->regen_capability->input_time_ns,now,end,70000000))return fail("native_capability_interval");
+             if(clock_==ClockPolicy::RemoteMonotonic)
+-                out.exclusive_expiry=std::min({out.exclusive_expiry,d->regen_capability->source_time_ns+age+1,
++                out.exclusive_expiry=std::min({out.exclusive_expiry,d->regen_capability->source_time_ns+normal_age+1,
+                                                 d->regen_capability->input_time_ns+Time(70000001)});
+             out.oldest_dependency=std::min(out.oldest_dependency,d->regen_capability->input_time_ns);
+             stop_causal_={s->causal_sequence,b->causal_sequence,d->causal_sequence};
+@@ -226,7 +227,7 @@ public:
+     bool ingest(const Input& in,Time now) {
+         if(!error_.empty())return false;
+         if(!wall() || !started_ || in.enable!=enable_ || in.service_mask!=255 ||
+-           in.observed>now || now-in.observed+uncertainty_>4000000)return fail("native_ingress_context");
++           in.observed>now || now-in.observed+uncertainty_>(in.protection_since?4000000:normal_proof_age))return fail("native_ingress_context");
+         for(unsigned i=0;i<8;++i)if(!same(in.release[i],release_[i]))return fail("native_ingress_session");
+         can::SteeringFrame sf;can::BrakeFrame bf;can::DriveFrame df;
+         if(!actual(in.actual[0],0,sf) || !actual(in.actual[1],1,bf) || !actual(in.actual[2],2,df))return false;
+@@ -315,11 +316,11 @@ private:
+             if constexpr(std::is_same_v<F,can::DriveFrame>) {const auto v=can::decode_drive_frame(f);if(role==2 && v && v->kind==can::DriveFrameKind::Command)m=*v;}
+         },q->frame);
+         if(!m || m->epoch!=application_ || m->sequence!=actual.causal_sequence || m->causal_sequence!=parent.sequence ||
+-           parent.epoch!=application_ || !normal_mode(*m) || !covers(m->source_time_ns,now,end,age) ||
+-           !covers(parent.source_time_ns,now,end,age) || !covers(ctx.oldest_input_time_ns,now,end,70000000) ||
++           parent.epoch!=application_ || !normal_mode(*m) || !covers(m->source_time_ns,now,end,normal_age) ||
++           !covers(parent.source_time_ns,now,end,normal_age) || !covers(ctx.oldest_input_time_ns,now,end,70000000) ||
+            ctx.oldest_input_time_ns>parent.source_time_ns || parent.source_time_ns>m->source_time_ns ||
+            m->source_time_ns>actual.source_time_ns || ctx.expires_at_ns<=end || ctx.expires_at_ns>parent.expires_at_ns ||
+-           ctx.expires_at_ns>m->source_time_ns+age+1 || ctx.expires_at_ns>parent.source_time_ns+age+1 ||
++           ctx.expires_at_ns>m->source_time_ns+normal_age+1 || ctx.expires_at_ns>parent.source_time_ns+normal_age+1 ||
+            ctx.expires_at_ns>ctx.oldest_input_time_ns+70000001)return fail("native_command_interval_or_causal");
+         out.oldest_dependency=std::min(out.oldest_dependency,ctx.oldest_input_time_ns);
+         out.exclusive_expiry=std::min(out.exclusive_expiry,ctx.expires_at_ns);return true;
+@@ -350,9 +351,9 @@ private:
+     std::string error_;
+     std::array<Packet,3> cached_;std::array<Packet,8> release_;Packet permission_packet_;
+     std::optional<remote::RunLease> credit_;
+-    std::unique_ptr<can::SteeringReceiver> steering_{new can::SteeringReceiver({can::SteeringFrameKind::Actual,-.3,.3})};
+-    std::unique_ptr<can::BrakeReceiver> brake_{new can::BrakeReceiver({can::BrakeFrameKind::Actual,0,1500000})};
+-    std::unique_ptr<can::DriveReceiver> drive_{new can::DriveReceiver({can::DriveFrameKind::Actual,{-200,300},100,200,age,80000000,age,70000000})};
++    std::unique_ptr<can::SteeringReceiver> steering_{new can::SteeringReceiver({can::SteeringFrameKind::Actual,-.3,.3,normal_age,80000000})};
++    std::unique_ptr<can::BrakeReceiver> brake_{new can::BrakeReceiver({can::BrakeFrameKind::Actual,0,1500000,normal_age,80000000})};
++    std::unique_ptr<can::DriveReceiver> drive_{new can::DriveReceiver({can::DriveFrameKind::Actual,{-200,300},100,200,normal_age,80000000,normal_age,70000000})};
+     std::unique_ptr<can::BmsReceiver> permission_{new can::BmsReceiver({can::BmsFrameKind::DrivePermission,{{0,1000},{-3000,3000},{-50,150},100000}})};
+ };
+ } // namespace stratadrive::m7_native
+diff --git a/vecu/brake/brake_actuator.hpp b/vecu/brake/brake_actuator.hpp
+index 633f74c98295984b8777a100e23a2620c5f2aaa3..c2a27ad88963f42e204ae617e6941506e716ceac 100644
+--- a/vecu/brake/brake_actuator.hpp
++++ b/vecu/brake/brake_actuator.hpp
+@@ -21,7 +21,7 @@ struct BrakeActuatorConfig {
+     std::uint64_t delay_ns;
+     std::uint64_t period_ns{10000000};
+     std::uint64_t max_tick_gap_ns{30000000};
+-    std::uint64_t max_source_age_ns{30000000};
++    std::uint64_t max_source_age_ns{50000000};
+     std::uint64_t timeout_ns{80000000};
+     double healthy_min_rate_fraction{0.8}, healthy_max_rate_fraction{1.2}, response_tolerance_pa{25000};
+     std::uint64_t response_confirmation_ns{60000000}, sensor_age_ns{20000000};
+diff --git a/vecu/drive/drive_actuator.cpp b/vecu/drive/drive_actuator.cpp
+index 2e1a437e2547d1eb7dd948549c95493fa03d91b8..4a9e2e231eea92ff898935404880f8c56b02f7aa 100644
+--- a/vecu/drive/drive_actuator.cpp
++++ b/vecu/drive/drive_actuator.cpp
+@@ -11,7 +11,7 @@ namespace stratadrive::vecu {
+ DriveActuator::DriveActuator(DriveActuatorConfig config)
+     : config_(config), receiver_({can::DriveFrameKind::Command, config.command_nm,
+           can::kDriveWheelSpeedWireMaxRadS, -config.command_nm.minimum,
+-          config.max_source_age_ns, config.timeout_ns, std::min<std::uint64_t>(30000000, config.max_source_age_ns)}) {
++          config.max_source_age_ns, config.timeout_ns, std::min<std::uint64_t>(50000000, config.max_source_age_ns)}) {
+     if (!drive::valid_response_config(config.response) || !std::isfinite(config.command_nm.minimum) || !std::isfinite(config.command_nm.maximum) ||
+         config.command_nm.minimum >= 0 || config.command_nm.maximum <= 0 ||
+         config.command_nm.minimum < -can::kDriveTorqueWireMaxNm ||
+diff --git a/vecu/drive/drive_actuator.hpp b/vecu/drive/drive_actuator.hpp
+index badae62d91e9a83022d181b3f56cfa5cc8b2dfe0..67bbd942dd77d449eb653859c136ac9604adf965 100644
+--- a/vecu/drive/drive_actuator.hpp
++++ b/vecu/drive/drive_actuator.hpp
+@@ -12,7 +12,7 @@ struct DriveActuatorConfig {
+     drive::ResponseConfig response;
+     std::uint64_t period_ns{10000000};
+     std::uint64_t max_tick_gap_ns{30000000};
+-    std::uint64_t max_source_age_ns{30000000};
++    std::uint64_t max_source_age_ns{50000000};
+     std::uint64_t timeout_ns{80000000};
+ };
+ enum class DriveFault { None, CommandUnavailable, ContinuityLost, ClockError, ControlDeadline, TorqueFeedbackUnavailable };
+diff --git a/vecu/drive/drive_controller.cpp b/vecu/drive/drive_controller.cpp
+index 20ed67876ddb52766249beab3e58f0144a5ba879..fd07d3484fbbd886830271a4dd3c0074bd67ed08 100644
+--- a/vecu/drive/drive_controller.cpp
++++ b/vecu/drive/drive_controller.cpp
+@@ -36,7 +36,7 @@ bool operational(const can::BmsMessage& limits) {
+ }  // namespace
+
+ DriveController::DriveController(DriveControllerConfig config) : config_(config),
+-    hv_dependency_age_ns_(config.hv_dependency_age_ns.value_or(config.local_age_ns)),
++    hv_dependency_age_ns_(config.hv_dependency_age_ns.value_or(std::min<std::uint64_t>(config.local_age_ns,30000000))),
+     command_({can::DriveFrameKind::Command, config.command_nm, can::kDriveWheelSpeedWireMaxRadS, -config.command_nm.minimum}),
+     limits_({can::BmsFrameKind::DriveBatteryLimits, {{0, 1000}, {-3000, 3000}, {-50, 150}, config.maximum_bms_power_w}}),
+     permission_({can::BmsFrameKind::DrivePermission, {{0, 1000}, {-3000, 3000}, {-50, 150}, config.maximum_bms_power_w}}) {
+@@ -55,7 +55,7 @@ DriveController::DriveController(DriveControllerConfig config) : config_(config)
+         config.fixed_power_reserve_w < 0 || config.minimum_hv_v <= 0 || config.maximum_hv_v <= config.minimum_hv_v || config.maximum_hv_v > 1000 ||
+         config.maximum_bms_power_w <= 0 || config.maximum_bms_power_w > 655340 || config.period_ns < 1000000 ||
+         config.period_ns > 30000000 || config.max_tick_gap_ns < config.period_ns || config.max_tick_gap_ns > 30000000 ||
+-        config.response.delay_ns > config.period_ns*100 || config.local_age_ns == 0 || config.local_age_ns > 30000000 ||
++        config.response.delay_ns > config.period_ns*100 || config.local_age_ns == 0 || config.local_age_ns > 50000000 ||
+         config.local_skew_ns > config.local_age_ns ||
+         (config.hv_dependency_age_ns && *config.hv_dependency_age_ns != 30000000 && *config.hv_dependency_age_ns != 50000000) ||
+         !std::isfinite(std::pow(config.max_wheel_speed_rad_s/config.motoring_efficiency_lower_bound, 2)+
+diff --git a/vecu/drive/drive_controller.hpp b/vecu/drive/drive_controller.hpp
+index a090119953683ed185ffd52e6fec5b6b24560154..5a0d288ceb198ceb4713bc72da5e7b4da7bfadab 100644
+--- a/vecu/drive/drive_controller.hpp
++++ b/vecu/drive/drive_controller.hpp
+@@ -22,7 +22,7 @@ struct DriveControllerConfig {
+     double motoring_efficiency_lower_bound{0.9}, copper_loss_w_per_nm2{0.01}, fixed_power_reserve_w{200};
+     double minimum_hv_v{300}, maximum_hv_v{450}, maximum_bms_power_w{100000};
+     std::uint64_t period_ns{10000000}, max_tick_gap_ns{30000000};
+-    std::uint64_t local_age_ns{30000000}, local_skew_ns{20000000};
++    std::uint64_t local_age_ns{50000000}, local_skew_ns{20000000};
+     // Unset preserves the local_age_ns contract. The explicit CARLA profile
+     // separates derived HV dependency age from its unchanged acquisition age.
+     std::optional<std::uint64_t> hv_dependency_age_ns;
+diff --git a/vecu/steering/steering_actuator.hpp b/vecu/steering/steering_actuator.hpp
+index d3b1882f008ccb3a6d7e227927259ab0bdc349e0..8f14adb8aba71239f86814a97550628f64cddc71 100644
+--- a/vecu/steering/steering_actuator.hpp
++++ b/vecu/steering/steering_actuator.hpp
+@@ -21,7 +21,7 @@ struct SteeringActuatorConfig {
+     std::uint64_t delay_ns;
+     std::uint64_t period_ns{10000000};
+     std::uint64_t max_tick_gap_ns{30000000};
+-    std::uint64_t max_source_age_ns{30000000};
++    std::uint64_t max_source_age_ns{50000000};
+     std::uint64_t timeout_ns{80000000};
+     double healthy_min_rate_fraction{0.8}, healthy_max_rate_fraction{1.2}, tracking_tolerance_rad{0.01};
+     std::uint64_t tracking_confirmation_ns{60000000}, sensor_age_ns{20000000};
+diff --git a/zone/command_validation/command_admission.cpp b/zone/command_validation/command_admission.cpp
+index 5df2e37d56a02adb187fe7cdc4a045bcc4305cc2..d56e8368e446edd3f789e63b1d5d761a3e401087 100644
+--- a/zone/command_validation/command_admission.cpp
++++ b/zone/command_validation/command_admission.cpp
+@@ -22,8 +22,8 @@ bool valid_config(const AdmissionConfig& c) {
+     }
+     return c.max_angle_rad <= can::kAngleWireMaxRad && c.max_pressure_pa <= can::kBrakePressureWireMaxPa &&
+         c.max_propulsion_nm <= can::kDriveTorqueWireMaxNm && c.max_regen_nm <= can::kDriveTorqueWireMaxNm &&
+-        c.command_source_age_ns > 0 && c.command_source_age_ns <= 30000000ULL &&
+-        c.parent_source_age_ns > 0 && c.parent_source_age_ns <= 30000000ULL &&
++        c.command_source_age_ns > 0 && c.command_source_age_ns <= 50000000ULL &&
++        c.parent_source_age_ns > 0 && c.parent_source_age_ns <= 50000000ULL &&
+         c.dependency_age_ns > 0 && c.dependency_age_ns <= 70000000ULL &&
+         c.command_timeout_ns > c.command_source_age_ns && c.command_timeout_ns <= 80000000ULL;
+ }
+diff --git a/zone/command_validation/command_admission.hpp b/zone/command_validation/command_admission.hpp
+index 1203976ea3a0a73d3e6296f48e54333c2a644772..d01dea917d98328b3eef9f680c0ec30534d59cef 100644
+--- a/zone/command_validation/command_admission.hpp
++++ b/zone/command_validation/command_admission.hpp
+@@ -16,7 +16,7 @@ struct AdmissionConfig {
+     // First functional-SIL envelope, matching allocation. Not OEM calibration.
+     double max_angle_rad{0.3}, max_pressure_pa{1500000};
+     double max_propulsion_nm{300}, max_regen_nm{200};
+-    std::uint64_t command_source_age_ns{30000000ULL}, parent_source_age_ns{30000000ULL};
++    std::uint64_t command_source_age_ns{50000000ULL}, parent_source_age_ns{50000000ULL};
+     std::uint64_t dependency_age_ns{70000000ULL}, command_timeout_ns{80000000ULL};
+ };
+ struct AdmissionDecision {
+diff --git a/zone/gateway/async_zone_owner.hpp b/zone/gateway/async_zone_owner.hpp
+index 1922c0f4f73a98152027c88ab34c062ace6560f5..76c8b2b18bc82422b620db825e603e129b71bacb 100644
+--- a/zone/gateway/async_zone_owner.hpp
++++ b/zone/gateway/async_zone_owner.hpp
+@@ -58,7 +58,7 @@ private:
+     can::SteeringReceiver steering_{{can::SteeringFrameKind::Actual,-.3,.3}};
+     can::BrakeReceiver brake_{{can::BrakeFrameKind::Actual,0,1500000}};
+     // Torque/wheel/capability source remain30ms; EV dependency is70ms.
+-    can::DriveReceiver drive_{{can::DriveFrameKind::Actual,{-300,500},100,300,30000000,80000000,30000000,70000000}};
++    can::DriveReceiver drive_{{can::DriveFrameKind::Actual,{-300,500},100,300,50000000,80000000,50000000,70000000}};
+     std::uint32_t epoch_{0}; std::uint64_t enable_{0},observed_{0},last_health_{0},sending_token_{0},sending_sent_{0},sending_deadline_{0};
+     std::array<std::uint64_t,2> last_inputs_{};
+     bool failed_{false},drive_arm_ack_{false}; std::size_t command_frames_{0};

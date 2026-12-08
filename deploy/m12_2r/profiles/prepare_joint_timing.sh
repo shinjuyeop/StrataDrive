@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Materialize the exact low-speed qualification sources without touching the working tree.
+set -euo pipefail
+
+if [[ $# != 2 || ( $1 != joint50 && $1 != joint50-hv70 ) ]]; then
+    echo 'Usage: prepare_joint_timing.sh {joint50|joint50-hv70} NEW_DIRECTORY' >&2
+    exit 2
+fi
+profile=$1
+dest=$(realpath -m -- "$2")
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+repo=$(git -C "$here" rev-parse --show-toplevel)
+revision=30ec2e3f07be3f951f49b1dddd9398689b249f41
+mkdir -- "$dest"
+git -C "$repo" archive "$revision" -- CMakeLists.txt CMakePresets.json benchmark central cmake deploy interfaces \
+    models physical_ai profiles simulation tests third_party tools vecu zone | tar -x -C "$dest"
+patches=("$here/joint50.patch")
+if [[ $profile == joint50-hv70 ]]; then patches+=("$here/joint50-hv70.patch"); fi
+export GIT_CEILING_DIRECTORIES="$(dirname -- "$dest")"
+for patch in "${patches[@]}"; do
+    (cd -- "$dest" && git apply --no-index --check "$patch" && git apply --no-index "$patch")
+done
+# The CARLA builder checks the original recipe, linker response and object digests.
+evidence=docs/test-plan/evidence/m10_readback_v1/build
+mkdir -p -- "$dest/$(dirname "$evidence")"
+cp -a -- "$repo/$evidence" "$dest/$evidence"
+printf '%s\n' "$dest"
