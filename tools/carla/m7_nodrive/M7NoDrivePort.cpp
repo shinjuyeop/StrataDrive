@@ -10,6 +10,7 @@
 #include "Carla/Walker/WalkerController.h"
 #include "GameFramework/Pawn.h"
 #include "Dom/JsonObject.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonSerializer.h"
 #include "structured_json.hpp"
 #include "Misc/CommandLine.h"
@@ -188,7 +189,11 @@ struct State {
     std::strcpy(row.reason,reason);
   }
   bool TraceSupply=false;
+  bool CompactWallReceipt=false;
   uint64 PublishedFrame=0, PublishedAt=0;
+  struct ReceiptTiming {
+    uint64 Proof=0, Work=0, EncodeBegin=0, EncodeEnd=0, Queued=0, Bytes=0;
+  } PreviousReceipt;
   uint64 NextDue = 0, WallFrames = 0, WallLimit = 0, GapUntil = 0, WallNormal=0, WallProtected=0;
   uint64 RpcBegin=0,MaxRpc=0,LastPump=0,MaxPumpGap=0;
   double WheelBegin = 0;
@@ -279,6 +284,14 @@ std::string Encode(const Json& J)
 {
   FString Out;
   FJsonSerializer::Serialize(J.ToSharedRef(), TJsonWriterFactory<>::Create(&Out));
+  return TCHAR_TO_UTF8(*Out);
+}
+std::string EncodeWallReceipt(const Json& J)
+{
+  if(!S.CompactWallReceipt)return Encode(J);
+  FString Out;
+  FJsonSerializer::Serialize(J.ToSharedRef(),
+      TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out));
   return TCHAR_TO_UTF8(*Out);
 }
 Json Response(bool Ok, const FString& Reason)
@@ -437,13 +450,25 @@ bool ReadFrame(const Json& Request, const TCHAR* Role, Frame& Out, uint64 NowNs,
 }
 }
 
-Json NativeProofJson(const stratadrive::m7_native::Input& Native) {
+Json NativeProofJson(const stratadrive::m7_native::Input& Native, bool CompactHex=false) {
   using namespace stratadrive::m7_native;
-  const auto PacketJson=[](const Packet& P)->TSharedPtr<FJsonValue> {
+  const auto PacketJson=[CompactHex](const Packet& P)->TSharedPtr<FJsonValue> {
     if(!P)return MakeShared<FJsonValueNull>();
-    FString Hex;Hex.Reserve(int(P->size)*2);
+    FString Hex;
     const TCHAR* Digits=TEXT("0123456789abcdef");
-    for(std::size_t I=0;I<P->size;++I){Hex.AppendChar(Digits[P->bytes[I]>>4]);Hex.AppendChar(Digits[P->bytes[I]&15]);}
+    if(CompactHex && P->size) {
+      auto& Chars=Hex.GetCharArray();
+      const auto Length=static_cast<int32>(P->size)*2;
+      Chars.SetNumUninitialized(Length+1);
+      for(int32 I=0;I<Length/2;++I) {
+        Chars[2*I]=Digits[P->bytes[I]>>4];
+        Chars[2*I+1]=Digits[P->bytes[I]&15];
+      }
+      Chars[Length]=0;
+    } else {
+      Hex.Reserve(int(P->size)*2);
+      for(std::size_t I=0;I<P->size;++I){Hex.AppendChar(Digits[P->bytes[I]>>4]);Hex.AppendChar(Digits[P->bytes[I]&15]);}
+    }
     return MakeShared<FJsonValueString>(Hex);
   };
   const auto Packets=[&](const auto& Values){TArray<TSharedPtr<FJsonValue>> Out;for(const auto& P:Values)Out.Add(PacketJson(P));return Out;};
@@ -666,6 +691,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     S.TraceGates=RemoteWall && FParse::Param(FCommandLine::Get(),TEXT("StrataM12GateTrace"));
     S.CheckCount=S.CheckOverflow=0;
     S.PublishedFrame=S.PublishedAt=0;
+    S.PreviousReceipt={};
     S.Spool.reset();
     const FString StreamDir=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M12_EVIDENCE_DIR"));
     if(!StreamDir.IsEmpty()) {
@@ -673,6 +699,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       S.Spool.reset(new StreamingTrace(TCHAR_TO_UTF8(*StreamDir)));
       if(!S.Spool->Healthy())return Encode(Response(false,TEXT("remote_trace_open")));
     }
+    S.CompactWallReceipt=RemoteWall && S.Spool && FParse::Param(FCommandLine::Get(),TEXT("StrataM12CompactWallReceipt"));
     S.ReferenceSolverMeans=RemoteWall && FParse::Param(FCommandLine::Get(),TEXT("StrataM12ReferenceSolverMeans"));
     S.StructuredState=RemoteWall || FParse::Param(FCommandLine::Get(),TEXT("StrataM10StructuredState"));
     if(S.StructuredState && !Endurance && !RemoteWall)return Encode(Response(false,TEXT("structured_state_requires_endurance")));
@@ -738,6 +765,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     if (WalkerStop) R->SetStringField(TEXT("fixture_walker_stop_after"), Dec(WalkerStop));
     R->SetBoolField(TEXT("protected_hold_history_valid"), S.LastProtection);
     R->SetBoolField(TEXT("compact_solver_work"), bool(S.Journal) || bool(S.Spool));
+    if(RemoteWall)R->SetBoolField(TEXT("compact_wall_receipt"),S.CompactWallReceipt);
     R->SetNumberField(TEXT("endurance_frames"),Endurance);
     R->SetNumberField(TEXT("ingress_capacity"),S.IngressCapacity);
     R->SetStringField(TEXT("logical_begin_ns"), Dec(Now(Episode)));
@@ -1520,6 +1548,7 @@ bool BeforeTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
 void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
 {
   const uint64 PostPhysics=S.TraceSupply?WallNow():0;
+  State::ReceiptTiming Timing;
   if(S.ProfilePath)S.ActivePath.mark(PathPhase::AfterTick);
   if (!S.Locked) return;
   if (!S.InFlight || Frame != S.Frame || !S.Movement.IsValid() ||
@@ -1570,6 +1599,13 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
         if(S.PublishedAt) {
           R->SetStringField(TEXT("previous_published_frame"),Dec(S.PublishedFrame));
           R->SetStringField(TEXT("previous_receipt_published_ns"),Dec(S.PublishedAt));
+          const auto& Prior=S.PreviousReceipt;
+          R->SetStringField(TEXT("previous_receipt_proof_ns"),Dec(Prior.Proof));
+          R->SetStringField(TEXT("previous_receipt_work_ns"),Dec(Prior.Work));
+          R->SetStringField(TEXT("previous_receipt_encode_begin_ns"),Dec(Prior.EncodeBegin));
+          R->SetStringField(TEXT("previous_receipt_encode_end_ns"),Dec(Prior.EncodeEnd));
+          R->SetStringField(TEXT("previous_receipt_queued_ns"),Dec(Prior.Queued));
+          R->SetStringField(TEXT("previous_receipt_bytes"),Dec(Prior.Bytes));
         }
       }
       if(S.TraceGates) {
@@ -1636,9 +1672,10 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     if(!stratadrive::m7_native::restore(S.AppliedProof,Saved) || !stratadrive::m7_native::restore_remote_stop(Saved)) {
       Latch(TEXT("applied_proof_format"));return;
     }
-    S.Pending->SetObjectField(TEXT("native"),NativeProofJson(Saved));
+    S.Pending->SetObjectField(TEXT("native"),NativeProofJson(Saved,S.CompactWallReceipt));
   }
   R->SetObjectField(TEXT("original_actual"), S.Pending);
+  if(S.TraceSupply)Timing.Proof=WallNow();
   bool Zero = true;
   for (unsigned W = 0; W != 4; ++W)
     Zero = Zero && S.Effort.Drive[W] == 0 && S.Effort.Brake[W] == 0 && S.Effort.Steer[W] == 0;
@@ -1676,6 +1713,7 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     if(S.ProfilePath)S.ActivePath.mark(PathPhase::WorkEnd);
   }
   R->SetBoolField(TEXT("interval_work_valid"), WorkValid);
+  if(S.TraceSupply)Timing.Work=WallNow();
   R->SetBoolField(TEXT("solver_substep_work_observed"), WorkValid);
   S.Movement->ClearInputs();
   if (!S.Movement->InputsAreZero()) { Latch(TEXT("clear_failed")); return; }
@@ -1709,12 +1747,18 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
         Work->RemoveField(TEXT("rear_mean_rad_s"));
         R->SetBoolField(TEXT("rear_means_from_solver"),true);
       }
-      const auto Data=Encode(R);
+      if(S.TraceSupply)Timing.EncodeBegin=WallNow();
+      const auto Data=EncodeWallReceipt(R);
+      if(S.TraceSupply)Timing.EncodeEnd=WallNow();
       if(S.ReferenceSolverMeans) {
         Work->SetField(TEXT("rear_mean_rad_s"),MeansValue);
         R->RemoveField(TEXT("rear_means_from_solver"));
       }
       if(!S.Spool->Receipt.append(Data.data(),Data.size())){Latch(TEXT("wall_receipt_stream_full"));return;}
+      if(S.TraceSupply) {
+        Timing.Queued=WallNow();
+        Timing.Bytes=Data.size();
+      }
     }
     else S.WallReceipts.Add(R);
     ++S.WallFrames;
@@ -1748,7 +1792,7 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     }
     if(S.RouteBridge)S.PoseWriter.publish(S.RouteBridge->pose,RoutePose);
     S.ReceiptWriter.publish(S.Bridge->receipt,Completed);
-    if(S.TraceSupply) {S.PublishedAt=WallNow();S.PublishedFrame=Frame;}
+    if(S.TraceSupply) {S.PublishedAt=WallNow();S.PublishedFrame=Frame;S.PreviousReceipt=Timing;}
     if(S.ProfilePath)S.ActivePath.mark(PathPhase::PublishEnd);
   }
   if (S.Work && !WorkValid) { Latch(TEXT("solver_work_incomplete")); return; }

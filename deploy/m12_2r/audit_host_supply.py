@@ -105,19 +105,36 @@ def host_counters(run, at):
     return result
 
 
-def measure(run):
+def receipt_publication(row, acquired_end, published):
+    """The following receipt carries the publication phases of its predecessor."""
+    total = {"acquire_end_to_publish": published - acquired_end}
+    if not int(row.get("previous_receipt_queued_ns", 0)):
+        return total
+    phases = ("acquire_end", "proof", "work", "encode_begin", "encode_end", "queued", "publish")
+    times = [acquired_end, *(int(row[f"previous_receipt_{name}_ns"]) for name in phases[1:-1]), published]
+    if times != sorted(times):
+        raise ValueError("unordered receipt publication phases")
+    return total | {f"{begin}_to_{end}": after - before
+                    for begin, end, before, after in zip(phases, phases[1:], times, times[1:])}
+
+
+def measure(run, focus=None):
     trial = run / "trial"
     result = load(trial / "result.json")
     verdict = load(run / "runtime-verdict.json")
     clock = Profile(run)
     fault = first_protection(run)
     stages, gaps, ages = defaultdict(list), [], defaultdict(list)
+    normal_supply, focused = defaultdict(list), {}
+    receipt_bytes = []
+    normal_frames = set()
     physical, published, normal_ranges = {}, {}, []
     first_host, late_pumps = None, []
     publication_overlaps = 0
     skips, modes, solver_counts = [], Counter(), Counter()
     first, longest, previous = None, 0, None
     fault_window, source_frames = [], {}
+    physical_by_source = {}
     exposures = set()
     image_hashes = {"rgb": set(), "depth": set()}
     pair_path = trial / "shadow-pairs.jsonl"
@@ -166,7 +183,14 @@ def measure(run):
                 if previous is None or parent != previous[0]:
                     raise ValueError("publication without matching receipt")
                 published[parent] = int(r["previous_receipt_published_ns"])
-                stages["acquire_end_to_publish"].append(published[parent] - previous[1])
+                for key, value in receipt_publication(r, previous[1], published[parent]).items():
+                    stages[key].append(value)
+                    if parent in normal_frames:
+                        normal_supply[key].append(value)
+                    if parent == focus:
+                        focused[key] = value
+                if parent in normal_frames and int(r.get("previous_receipt_bytes", 0)):
+                    receipt_bytes.append(int(r["previous_receipt_bytes"]))
             for key, val in parts.items():
                 stages[key].append(val)
             if previous:
@@ -185,6 +209,7 @@ def measure(run):
                     except ClockError:
                         pass  # Never extend a clock certificate beyond its observed interval.
             if mode == "normal":
+                normal_frames.add(frame)
                 if previous is None or previous[2] != mode:
                     first = apply
                     normal_ranges.append([int(r["nx_apply_latest_ns"]), int(r["nx_apply_earliest_ns"])])
@@ -192,6 +217,8 @@ def measure(run):
                 longest = max(longest, end - first)
             previous = frame, end, mode
 
+    if focus is not None and focus not in physical:
+        raise ValueError(f"physical frame {focus} absent from run")
     sent = {}
     for (kind, seq), stamp, raw in records(trial / "native-wire.bin", result["binding"]):
         if kind == 3:
@@ -201,6 +228,11 @@ def measure(run):
                 stages["acquire_end_to_first_host_wire"].append(stamp - physical[frame][1])
                 if frame in published:
                     stages["publish_to_first_host_wire"].append(stamp - published[frame])
+                if frame in normal_frames:
+                    normal_supply["acquire_end_to_first_host_wire"].append(stamp - physical[frame][1])
+                if frame == focus:
+                    focused["host_wire_ns"] = stamp
+                    focused["acquire_end_to_first_host_wire"] = stamp - physical[frame][1]
     receipt_times = trial / "native-receipt-timing.csv"
     if receipt_times.exists():
         for row in rows(receipt_times):
@@ -210,8 +242,13 @@ def measure(run):
                 # the clock following its publish. Retain that overlap explicitly.
                 if read >= published[frame]:
                     stages["publish_to_host_read"].append(read - published[frame])
+                    if frame in normal_frames:
+                        normal_supply["publish_to_host_read"].append(read - published[frame])
                 else:
                     publication_overlaps += 1
+                if frame == focus:
+                    focused.update(host_read_ns=read, publish_to_host_read=read - published[frame],
+                                   host_settle_ns=settled-settle)
             stages["read_to_settle_begin"].append(settle - read)
             stages["settle_receipt"].append(settled - settle)
             if frame in sent:
@@ -228,7 +265,14 @@ def measure(run):
         low, high = clock.bounds(sent[frame])
         stages["host_wire_to_nx_decode_upper"].append(arrived - low)
         stages["host_wire_to_nx_decode_lower"].append(max(0, arrived - high))
-        source_frames[clock.source(physical[frame][0])] = arrived
+        if frame in normal_frames:
+            normal_supply["acquire_end_to_nx_decode_upper"].append(arrived-clock.bounds(physical[frame][1])[0])
+            normal_supply["host_wire_to_nx_decode_upper"].append(arrived-low)
+        if frame == focus:
+            focused.update(nx_received_ns=arrived, host_wire_to_nx_decode_bounds_ns=[max(0, arrived-high), arrived-low])
+        source = clock.source(physical[frame][0])
+        source_frames[source] = arrived
+        physical_by_source[source] = frame
 
     starts = [lo for lo, _ in normal_ranges]
     missing = Counter()
@@ -238,7 +282,17 @@ def measure(run):
             release, source = int(row["release_ns"]), int(row[key])
             if source in source_frames and source not in consumed:
                 consumed.add(source)
-                stages["nx_decode_to_first_" + role].append(release - source_frames[source])
+                decode_to_release = release - source_frames[source]
+                stages["nx_decode_to_first_" + role].append(decode_to_release)
+                if role == "drive":
+                    frame = physical_by_source[source]
+                    low, high = clock.bounds(physical[frame][1])
+                    if frame in normal_frames:
+                        normal_supply["nx_decode_to_first_drive"].append(decode_to_release)
+                        normal_supply["acquire_end_to_first_drive_upper"].append(release-low)
+                    if frame == focus:
+                        focused.update(first_drive_release_ns=release, nx_decode_to_first_drive=decode_to_release,
+                                       acquire_end_to_first_drive_bounds_ns=[release-high, release-low])
             if role == "drive":
                 i = bisect_right(starts, release) - 1
                 for signal in ("wheel", "hv", "dependency"):
@@ -290,6 +344,10 @@ def measure(run):
                 publication_read_stamp_overlaps=publication_overlaps, terminal_power_last=power_end, first_nx_protection=fault,
                 nearby_physics=fault_window, first_drive_fault=audit.get("first_drive_fault"),
                 stage_ms={k: summary(v) for k, v in stages.items()}, drive_age_ms={k: summary(v) for k, v in ages.items()},
+                normal_supply_ms={k: summary(v) for k, v in normal_supply.items()},
+                normal_receipt_bytes=distribution(receipt_bytes),
+                compact_wall_receipt=result["binding"].get("compact_wall_receipt"),
+                focused_frame=dict(frame=focus, **focused) if focus is not None else None,
                 drive_missing_stamp=missing, longest_normal_ms=longest / 1e6, band_ms=verdict["band_ms"],
                 route=load(run / "route-audit.json"), native_exit=result["native_exit"], normal_stop=verdict["stop"], joint=verdict["joint"], exit=load(run / "exits.json"),
                 end_ack="matching final settlement and EndAck" not in verdict["errors"],
@@ -305,4 +363,6 @@ def measure(run):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", type=Path, nargs="+")
-    print(json.dumps([measure(run) for run in parser.parse_args().runs], indent=2))
+    parser.add_argument("--frame", type=int)
+    args = parser.parse_args()
+    print(json.dumps([measure(run, args.frame) for run in args.runs], indent=2))

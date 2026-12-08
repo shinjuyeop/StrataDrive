@@ -259,6 +259,8 @@ def main(arguments=None, collection_server=None):
         argv.append("-StrataM12SupplyTiming")
     if a.m12_absolute_grid and os.environ.get("STRATADRIVE_M12_GATE_TRACE") == "1":
         argv.append("-StrataM12GateTrace")
+    if a.m12_absolute_grid and os.environ.get("STRATADRIVE_M12_COMPACT_WALL_RECEIPT") == "1":
+        argv.append("-StrataM12CompactWallReceipt")
     if a.cameras:
         argv.append("-StrataM7SensorFrame5")
         readback=os.environ.get("STRATADRIVE_M12_CAMERA_READBACK")
