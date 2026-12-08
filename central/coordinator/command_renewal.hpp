@@ -1,5 +1,7 @@
 #pragma once
+#include <algorithm>
 #include <cstdint>
+#include <limits>
 
 namespace stratadrive::central {
 // Explicit Host deployment choice; legacy component tests retain 20 ms.
@@ -13,5 +15,32 @@ constexpr std::uint64_t allocation_period(CommandRenewal profile) {
 }
 constexpr std::uint64_t permission_support(CommandRenewal profile) {
     return allocation_period(profile)+(profile==CommandRenewal::Host10ms?8000000ULL:0ULL);
+}
+// The pending job can survive a grid boundary while waiting for feedback.
+constexpr auto host_controller_phase_ns = allocation_period(CommandRenewal::Host10ms) / 2;
+constexpr bool controller_start_ready(std::uint64_t due, std::uint64_t now,
+                                      std::uint64_t wheel, std::uint64_t grant_source) {
+    if (now < due || wheel < due || wheel > now || grant_source > now) return false;
+    constexpr auto period = allocation_period(CommandRenewal::Host10ms);
+    const auto phase = (now - due) % period;
+    return phase >= host_controller_phase_ns && grant_source >= now - phase && now - wheel <= period;
+}
+
+// The NX may schedule an already validated wheel sample in a due allocation
+// slot. This only chooses when to run the original allocator and never supplies
+// the expiry it will assign to a command.
+constexpr bool wheel_covers_allocation(std::uint64_t wheel, std::uint64_t lifetime,
+        std::uint64_t release, std::uint64_t now, std::uint64_t held_expiry,
+        std::uint64_t grant_expiry, std::uint64_t root_expiry) {
+    if (!wheel || wheel > now || release > now || wheel > std::numeric_limits<std::uint64_t>::max() - lifetime)
+        return false;
+    // Dispatching early must not trade the next physical slot for a shorter
+    // command. The original root and grant cap even a newly acquired wheel.
+    const auto end = std::min(root_expiry, grant_expiry);
+    if (wheel + lifetime < end) return false;
+    constexpr auto profile = CommandRenewal::Host10ms;
+    constexpr std::uint64_t dispatch_and_staging_reserves = 2000000 + 2000000;
+    return end > now && end > held_expiry && end - release > permission_support(profile) &&
+           end - now > allocation_period(profile) + dispatch_and_staging_reserves;
 }
 } // namespace stratadrive::central

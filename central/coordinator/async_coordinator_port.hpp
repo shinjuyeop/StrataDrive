@@ -16,7 +16,10 @@ public:
     void transport_trace(transport::TransportTrace* sink) { trace_=sink; } // before launch only
     AsyncCoordinatorPort(transport::Clock& clock,transport::RunGate& gate,transport::ZoneLink& front,transport::ZoneLink& rear,CommandRenewal renewal=CommandRenewal::Legacy20ms);
     bool enable_wheel_renewal_wait() noexcept;
-    void require_remote_wheel_headroom() { remote_wheel_headroom_=true; }
+    void require_remote_wheel_headroom(bool align_wheel = false) {
+        remote_wheel_headroom_ = true;
+        align_wheel_ = align_wheel && renewal_ == CommandRenewal::Host10ms;
+    }
     void next_controller_release(std::uint64_t release) { next_controller_release_=release; }
     bool remote_inputs_ready(std::uint64_t due,std::uint64_t now);
     bool initialize(CoordinatorSession session);
@@ -64,8 +67,8 @@ private:
     void receive(std::size_t zone,const transport::Feedback& value);
     void fail(AsyncTransportFault fault = AsyncTransportFault::Send,const Pending* pending=nullptr);
     const CommandRenewal renewal_;
-    std::uint64_t next_controller_release_=0;
-    bool wait_for_wheel_renewal_{false},remote_wheel_headroom_{false};
+    std::uint64_t next_controller_release_=0, vehicle_expiry_ns_=0;
+    bool wait_for_wheel_renewal_{false},remote_wheel_headroom_{false}, align_wheel_{false};
     transport::Clock& clock_; transport::RunGate& gate_;
     std::array<transport::ZoneLink*,2> links_;
     CoordinatorSession session_{}; std::uint64_t observed_{0},next_token_{1},completed_batches_{0}; bool failed_{false};

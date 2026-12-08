@@ -267,6 +267,41 @@ TEST_F(AsyncOwnerTest, LateUnusedGrantKeepsDueFreshnessAndCurrentSlotSupportSepa
     EXPECT_EQ(std::get<can::BmsDriveGrant>(delayed.current_permission()->message.content).expires_at_ns,kStart+30*kMs);
     EXPECT_TRUE(gate.allows(3));EXPECT_FALSE(front->work.pop());EXPECT_FALSE(rear->work.pop());
 }
+TEST(AllocationPhase, StartupUsesTheCurrentSlotAfterAPendingJobCrossesItsRelease) {
+    using central::controller_start_ready;
+    EXPECT_FALSE(controller_start_ready(kStart, kStart+5*kMs-1, kStart, kStart+kMs));
+    EXPECT_TRUE(controller_start_ready(kStart, kStart+5*kMs, kStart, kStart+kMs));
+    EXPECT_FALSE(controller_start_ready(kStart, kStart+11*kMs, kStart+10*kMs, kStart+kMs));
+    EXPECT_FALSE(controller_start_ready(kStart, kStart+15*kMs, kStart+10*kMs, kStart+kMs));
+    EXPECT_TRUE(controller_start_ready(kStart, kStart+15*kMs, kStart+10*kMs, kStart+11*kMs));
+    EXPECT_FALSE(controller_start_ready(kStart, kStart+15*kMs, kStart+4*kMs, kStart+11*kMs));
+    EXPECT_FALSE(controller_start_ready(kStart, kStart+15*kMs, kStart+16*kMs, kStart+11*kMs));
+    EXPECT_FALSE(controller_start_ready(kStart, kStart+15*kMs, kStart+10*kMs, kStart+16*kMs));
+}
+TEST(AllocationPhase, HeldWheelMustAdvanceOriginalAuthorityAndCoverBothHorizons) {
+    constexpr auto due = kStart + 12*kMs;
+    constexpr auto now = due + 2*kMs;
+    constexpr auto lifetime = 30*kMs + 1;
+    constexpr auto grant = kStart + 40*kMs;
+    constexpr auto previous = kStart + 25*kMs;
+    constexpr auto root = kStart + lifetime;
+    using central::wheel_covers_allocation;
+    // This is the first integer nanosecond beyond the nominal 18 ms horizon.
+    EXPECT_TRUE(wheel_covers_allocation(kStart, lifetime, due, now, previous, grant, root));
+    EXPECT_FALSE(wheel_covers_allocation(kStart-1, lifetime, due, now, previous, grant, root));
+    EXPECT_FALSE(wheel_covers_allocation(kStart, lifetime, due, now, kStart+lifetime, grant, root));
+    EXPECT_FALSE(wheel_covers_allocation(kStart, lifetime, due, now, previous, due+18*kMs, root));
+    EXPECT_FALSE(wheel_covers_allocation(kStart, lifetime, due, kStart+lifetime-14*kMs, previous, grant, root));
+    EXPECT_TRUE(wheel_covers_allocation(kStart, lifetime, due, kStart+lifetime-14*kMs-1, previous, grant, root));
+    EXPECT_FALSE(wheel_covers_allocation(kStart, lifetime, due, due-1, previous, grant, root));
+    EXPECT_FALSE(wheel_covers_allocation(now+1, lifetime, due, now, previous, grant, root));
+    EXPECT_FALSE(wheel_covers_allocation(0, lifetime, due, now, previous, grant, root));
+    // The initial candidate lost 3.937 ms on frame 389 by selecting an old wheel.
+    EXPECT_FALSE(wheel_covers_allocation(kStart, lifetime, due, now, previous, grant, root+1));
+    EXPECT_TRUE(wheel_covers_allocation(kStart, lifetime, due, now, previous, root, grant));
+    constexpr auto max = std::numeric_limits<std::uint64_t>::max();
+    EXPECT_FALSE(wheel_covers_allocation(max-1, lifetime, max-1, max, previous, max, max));
+}
 TEST_F(AsyncOwnerTest, HostWheelRenewalWaitKeepsTheSettledCommandAndItsOriginalExpiry) {
     central::AsyncCoordinatorPort host{clock,gate,*front,*rear,central::CommandRenewal::Host10ms};
     ASSERT_TRUE(host.enable_wheel_renewal_wait());

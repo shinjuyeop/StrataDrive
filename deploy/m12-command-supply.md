@@ -121,3 +121,5 @@ python3 deploy/m12_2r/command_supply.py /e/stratadrive-m12-4/m124-hs-curve-auth-
 ```
 
 일반 실행 진입점은 `deploy/m12_2r/run_integrated.sh`다. UE 계측은 `STRATADRIVE_M12_GATE_TRACE=1`, NX 조기 발행은 `STRATADRIVE_M12_EAGER_OUTPUTS=1`로 선택한다. UE 빌드는 `tools/carla/m7_nodrive/build_endurance.py --wall-camera`와 기존 엔진·소스·출력 인자를 사용한다. NX는 기준 소스의 기존 Release 오브젝트에 변경된 `carla_plant.cpp`를 재컴파일해 같은 라이브러리로 링크했다. `nx-final-build.log`에 컴파일·링크 인자와 최종 해시가 있다.
+
+후속 실측에서는 조기 Outputs를 끈 동일한 실행물로 Controller release와 배분 슬롯의 위상을 비교했다. 두 wheel 대기 사례의 원래 만료와 회차별 NX·UE 여유는 [Central 배분 위상 보고서](m12-central-allocation-phase.md)에 있다.

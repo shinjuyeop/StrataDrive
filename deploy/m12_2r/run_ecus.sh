@@ -17,6 +17,11 @@ args=(STRATADRIVE_THREE_ECU=1 STRATADRIVE_SOMEIP_VCAN=1
       "STRATADRIVE_SOMEIP_OBSERVATION_LIB=$lib")
 if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then
     if [[ ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 ]]; then args+=(STRATADRIVE_BOUNDED_CLOCK=1); fi
+    case ${STRATADRIVE_M12_WHEEL_PHASE:-0} in
+        1) args+=(STRATADRIVE_M12_WHEEL_PHASE=1);;
+        0) ;;
+        *) exit 2;;
+    esac
     case ${STRATADRIVE_M12_EAGER_OUTPUTS:-0} in
         1) args+=(STRATADRIVE_M12_EAGER_OUTPUTS=1);;
         0) ;;

@@ -1,0 +1,5201 @@
+{
+  "baseline": "f741d2f0e40f7f48d3ef993ecaddfbda637edf8f",
+  "date": "2026-12-08",
+  "host_root": "/e/stratadrive-m12-4",
+  "evidence_root": "central-f741d2f0",
+  "comparison_order": [
+    "r1",
+    "k1",
+    "k2",
+    "r2",
+    "r3",
+    "k3"
+  ],
+  "eager_outputs": 0,
+  "requested_band_ms": 30000,
+  "target_mps": 0.5,
+  "camera": "RGB+Depth 960x576 at 10 Hz",
+  "ai_model_sha256": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863",
+  "historical": {
+    "m124-hs-curve-auth-b1": {
+      "focused": {
+        "slot": {
+          "root_ns": 341588228782139,
+          "controller_accepted_ns": 341588229012709,
+          "controller_input_ns": 341588225185039,
+          "due_ns": 341588236765858,
+          "grant_sequence": 940,
+          "grant_source_ns": 341588237769175,
+          "grant_issued_ns": 341588237777559,
+          "grant_expiry_ns": 341588259550427,
+          "batch_ns": 341588243577623,
+          "command_expiry_ns": 341588258782140,
+          "previous_expiry_ns": 341588249545017,
+          "subsequent_allocation": true,
+          "wheel_wait_ns": 4798361,
+          "wheel_wait_after_root_ns": 4798361,
+          "readiness": [
+            {
+              "reason": 2,
+              "at_nx_ns": 341588236786577,
+              "wheel": null,
+              "wheel_source_ns": null,
+              "central_actual_rx_ns": null,
+              "next_controller_release_ns": null,
+              "parent_expiry_ns": null
+            },
+            {
+              "reason": 4,
+              "at_nx_ns": 341588237780791,
+              "wheel": null,
+              "wheel_source_ns": null,
+              "central_actual_rx_ns": null,
+              "next_controller_release_ns": null,
+              "parent_expiry_ns": null
+            },
+            {
+              "reason": 5,
+              "at_nx_ns": 341588238777086,
+              "wheel": null,
+              "wheel_source_ns": null,
+              "central_actual_rx_ns": null,
+              "next_controller_release_ns": null,
+              "parent_expiry_ns": null
+            },
+            {
+              "reason": 0,
+              "at_nx_ns": 341588243575447,
+              "wheel": null,
+              "wheel_source_ns": null,
+              "central_actual_rx_ns": null,
+              "next_controller_release_ns": null,
+              "parent_expiry_ns": null
+            }
+          ]
+        },
+        "published_before_wait": {
+          "sequence": 16143,
+          "observed_ns": 341588238420208,
+          "sent_ns": 341588238445745,
+          "wheel": {
+            "frame": 1153,
+            "host_ns": 1211348735176377,
+            "nx_source_ns": 341588225185039,
+            "nx_wire_ns": 341588226600616,
+            "drive_release_ns": 341588226652426
+          }
+        },
+        "delivered_during_wait": [
+          {
+            "frame": 1154,
+            "host_ns": 1211348748680640,
+            "nx_source_ns": 341588238712263,
+            "nx_wire_ns": 341588242601297,
+            "drive_release_ns": 341588242851899
+          }
+        ]
+      },
+      "audit_sha256": "c8244148cd1e9183e54b9fe40ea017b5fa4f23b857e29447fcd0421e8bdb4c61",
+      "slots_sha256": "aadfe14c3fe7bdb6678cb05e3f035ce707e8216f5897cea9d23aaa35437a8897"
+    },
+    "m124-hs-curve-auth-e3": {
+      "focused": {
+        "slot": {
+          "root_ns": 342430097486967,
+          "controller_accepted_ns": 342430097670235,
+          "controller_input_ns": 342430083880164,
+          "due_ns": 342430105452240,
+          "grant_sequence": 638,
+          "grant_source_ns": 342430106460225,
+          "grant_issued_ns": 342430106464257,
+          "grant_expiry_ns": 342430128304181,
+          "batch_ns": 342430113484575,
+          "command_expiry_ns": 342430127486968,
+          "previous_expiry_ns": 342430118314462,
+          "subsequent_allocation": true,
+          "wheel_wait_ns": 6014869,
+          "wheel_wait_after_root_ns": 6014869,
+          "readiness": [
+            {
+              "reason": 2,
+              "at_nx_ns": 342430105458456,
+              "wheel": null,
+              "wheel_source_ns": null,
+              "central_actual_rx_ns": null,
+              "next_controller_release_ns": null,
+              "parent_expiry_ns": null
+            },
+            {
+              "reason": 4,
+              "at_nx_ns": 342430106465537,
+              "wheel": null,
+              "wheel_source_ns": null,
+              "central_actual_rx_ns": null,
+              "next_controller_release_ns": null,
+              "parent_expiry_ns": null
+            },
+            {
+              "reason": 5,
+              "at_nx_ns": 342430107468106,
+              "wheel": null,
+              "wheel_source_ns": null,
+              "central_actual_rx_ns": null,
+              "next_controller_release_ns": null,
+              "parent_expiry_ns": null
+            },
+            {
+              "reason": 0,
+              "at_nx_ns": 342430113482975,
+              "wheel": null,
+              "wheel_source_ns": null,
+              "central_actual_rx_ns": null,
+              "next_controller_release_ns": null,
+              "parent_expiry_ns": null
+            }
+          ]
+        },
+        "published_before_wait": {
+          "sequence": 11452,
+          "observed_ns": 342430107051705,
+          "sent_ns": 342430107072602,
+          "wheel": {
+            "frame": 853,
+            "host_ns": 1212190603687460,
+            "nx_source_ns": 342430094057734,
+            "nx_wire_ns": 342430097843746,
+            "drive_release_ns": 342430098602529
+          }
+        },
+        "delivered_during_wait": [
+          {
+            "frame": 854,
+            "host_ns": 1212190618851321,
+            "nx_source_ns": 342430109203398,
+            "nx_wire_ns": 342430112442357,
+            "drive_release_ns": 342430112601019
+          }
+        ]
+      },
+      "audit_sha256": "72c342f6ca2d328fef10f733b8d8170ec90e57ecb9e0be4b286c6740fc870847",
+      "slots_sha256": "5572e6a15f034932fa0dc2a1604a414a6a4194848c297018408d84b27fc664de"
+    }
+  },
+  "curves": [
+    {
+      "run": "m124-hs-curve-phase-b1",
+      "variant": "stock",
+      "wheel_phase": 0,
+      "session": "48A03B7B-4C37-4323-9343-F81187642611",
+      "nx_adapter_sha256": "7b91d33c3f0c1e8c310d3fa426ad310807c1e239fb692dd523d34489571580c7",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 480,
+      "expired_normal": 0,
+      "normal_s": 4.795937096,
+      "band_ms": 1751.612445,
+      "joint": false,
+      "protection": {
+        "at_ns": "1215678216195140",
+        "last_frame": "765",
+        "predicate": "NX_authority"
+      },
+      "first_trip": {
+        "frame": 766,
+        "host_ns": 1215678216195140,
+        "due_ns": 1215678201185804,
+        "applied_ns": 1215678218223238
+      },
+      "first_local_drive_fault": {
+        "code": 5,
+        "observed_ns": 345917697632192,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 765,
+          "source_ns": 345917679072674,
+          "dependency_ns": 345917667596581,
+          "voltage_v": 399.9752070862462,
+          "inverter_ready": true,
+          "local_fault": false
+        },
+        "source_age_ms": 18.559518,
+        "dependency_age_ms": 30.035611
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 48,
+        "consumed_during_normal_exposures": 48
+      },
+      "protection_frames": 4338,
+      "stop": {
+        "first_sample_speed_mps": null,
+        "first_applied_hold_ms": null,
+        "contactors_open_ms": null,
+        "first_positive_pressure_ms": null,
+        "physical_stop_ms": null,
+        "first_sample_delay_ms": null,
+        "post_request_sample_distance_m": null
+      },
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [],
+      "first_rejection_counts": {
+        "ingress -> preview:native_command_interval_or_causal": 2
+      },
+      "controller_allocations": 482,
+      "wheel_wait_slots": 22,
+      "ready_over_10ms_with_held_cover": null,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 482,
+          "min": 0.001984,
+          "max": 13.572297,
+          "p5": 0.002272,
+          "p50": 5.008832,
+          "p95": 9.799288
+        },
+        "controller_input_to_allocation": {
+          "count": 482,
+          "min": 3.61858,
+          "max": 23.387125,
+          "p5": 3.765933,
+          "p50": 13.099598,
+          "p95": 13.757132
+        },
+        "controller_input_to_release": {
+          "count": 482,
+          "min": 3.447158,
+          "max": 13.764433,
+          "p5": 3.612914,
+          "p50": 3.797853,
+          "p95": 3.895983
+        },
+        "controller_phase_on_grid": {
+          "count": 482,
+          "min": 2.213969,
+          "max": 2.213969,
+          "p5": 2.213969,
+          "p50": 2.213969,
+          "p95": 2.213969
+        },
+        "controller_release_to_accepted": {
+          "count": 482,
+          "min": 0.016372,
+          "max": 0.242931,
+          "p5": 0.019538,
+          "p50": 0.201894,
+          "p95": 0.225531
+        },
+        "first_slot_controller_phase": {
+          "count": 241,
+          "min": 2.213969,
+          "max": 2.213969,
+          "p5": 2.213969,
+          "p50": 2.213969,
+          "p95": 2.213969
+        },
+        "grant_issued_to_allocation": {
+          "count": 482,
+          "min": 0.610839,
+          "max": 6.215087,
+          "p5": 0.790334,
+          "p50": 1.204718,
+          "p95": 1.425878
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 482,
+          "min": 0.609975,
+          "max": 1.434263,
+          "p5": 0.789535,
+          "p50": 0.988454,
+          "p95": 1.217807
+        },
+        "reason_0_when_observed": {
+          "count": 482,
+          "min": 0.000448,
+          "max": 0.010624,
+          "p5": 0.000576,
+          "p50": 0.00096,
+          "p95": 0.001696
+        },
+        "reason_2_when_observed": {
+          "count": 482,
+          "min": 0.784639,
+          "max": 1.238191,
+          "p5": 0.986438,
+          "p50": 1.010599,
+          "p95": 1.191118
+        },
+        "reason_4_when_observed": {
+          "count": 482,
+          "min": 0.608183,
+          "max": 1.432855,
+          "p5": 0.787838,
+          "p50": 0.98695,
+          "p95": 1.216527
+        },
+        "reason_5_when_observed": {
+          "count": 22,
+          "min": 0.381071,
+          "max": 5.21044,
+          "p5": 0.382895,
+          "p50": 0.599127,
+          "p95": 3.798034
+        },
+        "reason_6_when_observed": {
+          "count": 201,
+          "min": 0.170022,
+          "max": 0.608792,
+          "p5": 0.2042,
+          "p50": 0.387375,
+          "p95": 0.429521
+        },
+        "request_to_first_allocation": {
+          "count": 241,
+          "min": 0.018827,
+          "max": 5.2087,
+          "p5": 0.022454,
+          "p50": 0.20449,
+          "p95": 0.233142
+        },
+        "request_to_subsequent_allocation": {
+          "count": 241,
+          "min": 9.427242,
+          "max": 13.59459,
+          "p5": 9.600275,
+          "p50": 9.622534,
+          "p95": 10.198433
+        },
+        "root_to_allocation": {
+          "count": 482,
+          "min": 0.018827,
+          "max": 13.59459,
+          "p5": 0.024161,
+          "p50": 5.2087,
+          "p95": 10.003021
+        },
+        "slot_to_allocation": {
+          "count": 482,
+          "min": 1.641211,
+          "max": 7.422669,
+          "p5": 1.815941,
+          "p50": 2.236628,
+          "p95": 2.441728
+        },
+        "slot_to_grant_issued": {
+          "count": 482,
+          "min": 1.00717,
+          "max": 1.243536,
+          "p5": 1.010288,
+          "p50": 1.025538,
+          "p95": 1.210071
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 241,
+          "min": -7.786031,
+          "max": -7.786031,
+          "p5": -7.786031,
+          "p50": -7.786031,
+          "p95": -7.786031
+        },
+        "wheel_wait_after_root": {
+          "count": 482,
+          "min": 0.0,
+          "max": 5.206684,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 22,
+          "min": 0.381071,
+          "max": 5.206684,
+          "p5": 0.382895,
+          "p50": 0.599127,
+          "p95": 3.798034
+        },
+        "wheel_wait_all": {
+          "count": 482,
+          "min": 0.0,
+          "max": 5.21044,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_when_deferred": {
+          "count": 22,
+          "min": 0.381071,
+          "max": 5.21044,
+          "p5": 0.382895,
+          "p50": 0.599127,
+          "p95": 3.798034
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 482,
+          "min": 0.018827,
+          "max": 13.59459,
+          "p5": 0.024161,
+          "p50": 5.2087,
+          "p95": 10.003021
+        },
+        "allocation_to_outputs": {
+          "count": 482,
+          "min": 2.198485,
+          "max": 4.449771,
+          "p5": 2.426557,
+          "p50": 2.815404,
+          "p95": 3.441092
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 482,
+          "min": 0.038082,
+          "max": 0.812224,
+          "p5": 0.089251,
+          "p50": 0.347373,
+          "p95": 0.628952
+        },
+        "first_batch_nx_margin": {
+          "count": 482,
+          "min": -0.421854,
+          "max": 6.358145,
+          "p5": 4.349217,
+          "p50": 5.660167,
+          "p95": 6.058198
+        },
+        "first_batch_host_margin": {
+          "count": 482,
+          "min": -1.438858,
+          "max": 5.856188,
+          "p5": 3.698916,
+          "p50": 5.112881,
+          "p95": 5.539926
+        },
+        "admission": {
+          "count": 480,
+          "min": 0.72169,
+          "max": 3.149755,
+          "p5": 2.153507,
+          "p50": 2.457167,
+          "p95": 3.081308
+        },
+        "preview_to_stage": {
+          "count": 480,
+          "min": 0.054003,
+          "max": 0.256464,
+          "p5": 0.055643,
+          "p50": 0.060628,
+          "p95": 0.078196
+        }
+      },
+      "first_batches_0_to_1ms": 0,
+      "complete_batches": 482,
+      "raw_sha256": {
+        "trial/native-wire.bin": "594da8354eb0f2429df569e81693df50f236383265b51f80341f69ff67786459",
+        "nx/carla-wire.bin": "a59727cc652650195faaf16b74ea22c6f0fb64ec0c7463511c3d7663f62d7c31",
+        "nx/central-1.transport.csv": "24adb75842d47ed95f602bdd6cc8fdd4e194f1b528870afbaa7739dd793d878f",
+        "nx/central-1.events.csv": "a83bfce5b78ea877948377df8e755bb18b6c1b71e92776955377dff97a0753bb",
+        "nx/rear-1-drive.carla-input.csv": "4506bff938d71df8da82d08d789128690c412d513ac9346c99789131d92e5aa4",
+        "engine-spool/receipt": "57b417d109815264a36d26f6554f7a1154693c11b1b99e349e0d45cc4b172e55",
+        "engine-spool/receipt.idx": "543a1844fa1aa482fb1d8675ec1bb1a4bab1144fc178c37a767c36ecd69933f9",
+        "trial/result.json": "e5fc9e63e9b03e57e1ce07b7dffdc424ab07593e2467da67f0b0eb85468cc5a9",
+        "runtime-verdict.json": "fd34c7339c26680350a139131b4b2bfa0cf017068dd7dcdd09febe809ae493a4",
+        "integrated-audit.json": "20a069d261c14c2aa0d6fa05d97eb4d9ba112de267d1935f3d9d0ae962600d0b",
+        "shadow-delivery.json": "9c00cc61525334767472ba2884753f3e47ce072a1553916a29fbb844b1a1a0b8"
+      },
+      "sibling_sha256": {
+        ".env": "53a303c80dc48e2a5fea6e17efbc63f7b21146f13f62e34c54c363f45961a9ed",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "ec417a0bef7f1789efe7676272458f65d0cb2d5e2863c7f6e080aa53c9f66636",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-b1-phase.json": "2f930c8a1f4815dfa3c0a0d408df61b6dad7e610051852f77dabe03fe0014254",
+        "review/phase-b1-slots.jsonl": "e52a0af49f56487eed088e099d725a2c6067640bd439eaebf18a724146d8d3c1",
+        "report/phase-b1.json": "353ceb25439aae9164c492cf333caf2d646e46f42e87fff64ecabb34f5c744c5",
+        "report/phase-b1.gates.jsonl": "aef7d60d1484dd647394ee3569d541970999449138f4d047c3900f4442ee7fc0"
+      }
+    },
+    {
+      "run": "m124-hs-curve-phase-c1",
+      "variant": "wheel_budget",
+      "wheel_phase": 1,
+      "session": "EA91B0C1-D7ED-4E07-9D93-CC2E9B0F2F74",
+      "nx_adapter_sha256": "37d2f749d2675020783095a999fc85f52a2ee61fae69381dd46acdc289384723",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 97,
+      "expired_normal": 0,
+      "normal_s": 0.961238117,
+      "band_ms": 0.0,
+      "joint": false,
+      "protection": {
+        "at_ns": "1215937601518853",
+        "last_frame": "388",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 389,
+        "host_ns": 1215937601518853,
+        "due_ns": 1215937596268739,
+        "applied_ns": 1215937602068364
+      },
+      "first_local_drive_fault": {
+        "code": 14,
+        "observed_ns": 346177104079020,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 391,
+          "source_ns": 346177100958542,
+          "dependency_ns": 346177074553476,
+          "voltage_v": 399.97874953512144,
+          "inverter_ready": true,
+          "local_fault": false
+        },
+        "source_age_ms": 3.120478,
+        "dependency_age_ms": 29.525544
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 9,
+        "consumed_during_normal_exposures": 9
+      },
+      "protection_frames": 4720,
+      "stop": {
+        "first_sample_speed_mps": null,
+        "first_applied_hold_ms": null,
+        "contactors_open_ms": null,
+        "first_positive_pressure_ms": null,
+        "physical_stop_ms": null,
+        "first_sample_delay_ms": null,
+        "post_request_sample_distance_m": null
+      },
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [
+        {
+          "frame": 389,
+          "sequence": 3252,
+          "observed_nx_ns": 346177079691523,
+          "expiry_nx_ns": 346177090948591,
+          "sent_nx_ns": 346177079713572,
+          "received_host_ns": 1215937596164911,
+          "wire_latency_bounds_ns": [
+            0,
+            474089
+          ],
+          "phase": "preview",
+          "reason": "native_command_interval_or_causal",
+          "attempts": 11,
+          "first_host_ns": 1215937596271346,
+          "last_host_ns": 1215937596889674,
+          "generation": 37,
+          "margin_ns": -1360034,
+          "wire_margin_ns": -1253471,
+          "nx_margin_ns": -764982,
+          "freshness_ns": 3397299,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-brake.command",
+            "rear-1-drive.command"
+          ],
+          "command_seq": [
+            97,
+            97,
+            97
+          ],
+          "root_seq": [
+            48,
+            48,
+            48
+          ]
+        }
+      ],
+      "first_rejection_counts": {
+        "preview:native_command_interval_or_causal": 5,
+        "ingress -> preview:native_command_interval_or_causal": 2,
+        "preview:native_permission_interval": 2
+      },
+      "controller_allocations": 100,
+      "wheel_wait_slots": 1,
+      "ready_over_10ms_with_held_cover": 2,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 100,
+          "min": 0.00224,
+          "max": 9.403561,
+          "p5": 0.002624,
+          "p50": 0.004672,
+          "p95": 9.227555
+        },
+        "controller_input_to_allocation": {
+          "count": 100,
+          "min": 3.998582,
+          "max": 23.074501,
+          "p5": 4.08655,
+          "p50": 13.186423,
+          "p95": 13.49806
+        },
+        "controller_input_to_release": {
+          "count": 100,
+          "min": 3.801638,
+          "max": 13.68931,
+          "p5": 3.873538,
+          "p50": 3.946208,
+          "p95": 4.022557
+        },
+        "controller_phase_on_grid": {
+          "count": 100,
+          "min": 2.431946,
+          "max": 2.431946,
+          "p5": 2.431946,
+          "p50": 2.431946,
+          "p95": 2.431946
+        },
+        "controller_release_to_accepted": {
+          "count": 100,
+          "min": 0.045666,
+          "max": 0.258191,
+          "p5": 0.19191,
+          "p50": 0.209691,
+          "p95": 0.246538
+        },
+        "first_slot_controller_phase": {
+          "count": 50,
+          "min": 2.431946,
+          "max": 12.431946,
+          "p5": 2.431946,
+          "p50": 2.431946,
+          "p95": 2.431946
+        },
+        "grant_issued_to_allocation": {
+          "count": 100,
+          "min": 0.782142,
+          "max": 1.675776,
+          "p5": 0.787166,
+          "p50": 0.99383,
+          "p95": 1.636511
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 100,
+          "min": 0.589815,
+          "max": 0.991878,
+          "p5": 0.605912,
+          "p50": 0.801343,
+          "p95": 0.858177
+        },
+        "reason_0_when_observed": {
+          "count": 100,
+          "min": 0.000544,
+          "max": 0.002336,
+          "p5": 0.000704,
+          "p50": 0.001152,
+          "p95": 0.002016
+        },
+        "reason_2_when_observed": {
+          "count": 100,
+          "min": 0.983941,
+          "max": 1.036456,
+          "p5": 0.989542,
+          "p50": 1.010727,
+          "p95": 1.027432
+        },
+        "reason_3_when_observed": {
+          "count": 1,
+          "min": 1.022983,
+          "max": 1.022983,
+          "p5": 1.022983,
+          "p50": 1.022983,
+          "p95": 1.022983
+        },
+        "reason_4_when_observed": {
+          "count": 100,
+          "min": 0.588215,
+          "max": 1.590494,
+          "p5": 0.60364,
+          "p50": 0.799967,
+          "p95": 0.968261
+        },
+        "reason_5_when_observed": {
+          "count": 1,
+          "min": 8.845908,
+          "max": 8.845908,
+          "p5": 8.845908,
+          "p50": 8.845908,
+          "p95": 8.845908
+        },
+        "reason_6_when_observed": {
+          "count": 49,
+          "min": 0.610199,
+          "max": 1.031784,
+          "p5": 0.790846,
+          "p50": 0.816191,
+          "p95": 1.024295
+        },
+        "request_to_first_allocation": {
+          "count": 50,
+          "min": 0.048898,
+          "max": 0.261664,
+          "p5": 0.194694,
+          "p50": 0.212507,
+          "p95": 0.25105
+        },
+        "request_to_subsequent_allocation": {
+          "count": 50,
+          "min": 9.382137,
+          "max": 9.602581,
+          "p5": 9.383898,
+          "p50": 9.391942,
+          "p95": 9.586176
+        },
+        "root_to_allocation": {
+          "count": 100,
+          "min": 0.048898,
+          "max": 9.602581,
+          "p5": 0.194749,
+          "p50": 0.261664,
+          "p95": 9.417358
+        },
+        "slot_to_allocation": {
+          "count": 100,
+          "min": 1.814083,
+          "max": 12.480844,
+          "p5": 1.816133,
+          "p50": 2.034527,
+          "p95": 2.663244
+        },
+        "slot_to_grant_issued": {
+          "count": 100,
+          "min": 1.009701,
+          "max": 11.032276,
+          "p5": 1.012003,
+          "p50": 1.025015,
+          "p95": 1.044162
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 50,
+          "min": -7.568054,
+          "max": -7.568054,
+          "p5": -7.568054,
+          "p50": -7.568054,
+          "p95": -7.568054
+        },
+        "wheel_age_at_ready": {
+          "count": 100,
+          "min": 3.085958,
+          "max": 13.882852,
+          "p5": 3.180779,
+          "p50": 3.997366,
+          "p95": 4.231812
+        },
+        "wheel_source_to_allocation": {
+          "count": 100,
+          "min": 3.08695,
+          "max": 13.884004,
+          "p5": 3.181995,
+          "p50": 3.998582,
+          "p95": 4.23306
+        },
+        "wheel_source_to_nx_wire": {
+          "count": 100,
+          "min": 0.976652,
+          "max": 3.154233,
+          "p5": 1.097786,
+          "p50": 1.338317,
+          "p95": 2.714751
+        },
+        "wheel_wait_after_root": {
+          "count": 100,
+          "min": 0.0,
+          "max": 0.047778,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 1,
+          "min": 0.047778,
+          "max": 0.047778,
+          "p5": 0.047778,
+          "p50": 0.047778,
+          "p95": 0.047778
+        },
+        "wheel_wait_all": {
+          "count": 100,
+          "min": 0.0,
+          "max": 8.845908,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_when_deferred": {
+          "count": 1,
+          "min": 8.845908,
+          "max": 8.845908,
+          "p5": 8.845908,
+          "p50": 8.845908,
+          "p95": 8.845908
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 98,
+          "min": 0.048898,
+          "max": 9.602581,
+          "p5": 0.19545,
+          "p50": 0.261664,
+          "p95": 9.474093
+        },
+        "allocation_to_outputs": {
+          "count": 98,
+          "min": 2.039086,
+          "max": 4.034971,
+          "p5": 2.208053,
+          "p50": 2.441374,
+          "p95": 3.259454
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 98,
+          "min": 0.065154,
+          "max": 0.688539,
+          "p5": 0.084323,
+          "p50": 0.334093,
+          "p95": 0.547925
+        },
+        "first_batch_nx_margin": {
+          "count": 98,
+          "min": 2.23891,
+          "max": 6.375738,
+          "p5": 4.870408,
+          "p50": 5.969208,
+          "p95": 6.37109
+        },
+        "first_batch_host_margin": {
+          "count": 98,
+          "min": 1.727572,
+          "max": 5.966641,
+          "p5": 4.33467,
+          "p50": 5.456471,
+          "p95": 5.848974
+        },
+        "admission": {
+          "count": 97,
+          "min": 2.404853,
+          "max": 3.146978,
+          "p5": 2.428274,
+          "p50": 2.903227,
+          "p95": 3.089209
+        },
+        "preview_to_stage": {
+          "count": 97,
+          "min": 0.05589,
+          "max": 0.108899,
+          "p5": 0.057027,
+          "p50": 0.061697,
+          "p95": 0.074855
+        }
+      },
+      "first_batches_0_to_1ms": 0,
+      "complete_batches": 98,
+      "raw_sha256": {
+        "trial/native-wire.bin": "b8a2579e4c08b6cc416d09279fcadc479788b656b18de8b32ba812c1746c2147",
+        "nx/carla-wire.bin": "188602c987826e9ed22d672350e1b6e0ec8215a35eb2e431d025107e7fb7e94c",
+        "nx/central-1.transport.csv": "a13341d1168a0944cba010bf275d5a4615fe9aafb87ef6e7a2af873e3cb57866",
+        "nx/central-1.events.csv": "061698ae6adc74878de533bd5b881931f31e4c2dbd81cbf020085430fc2ab99e",
+        "nx/rear-1-drive.carla-input.csv": "0a8569a6d1784ec8a344c9040be13d00273d82d74fb99fac54383cbad035c5ca",
+        "engine-spool/receipt": "31413c96a6ec2bc86d92e6898c0194fd56b3e53b0f96cbbeed24fa5e70f5c533",
+        "engine-spool/receipt.idx": "a2a589ee9745ed1368d62addf233b618a7b88bd81bb5211d48722881a5a424bd",
+        "trial/result.json": "eaa788abfd540aa94695e23aa9c6309c3e7d5b3d6ac4973a1dc8e446cf23ea6f",
+        "runtime-verdict.json": "3a402cc202c42cbb63f2f92a7f1a158e4b4ceabf74615542e7a76b967a26c7a9",
+        "integrated-audit.json": "9bbf5c4c89f5a1ad3f789330d6a12120606647bafab53b203f2da74a316ac10e",
+        "shadow-delivery.json": "66ad929611c4ecda6afd7826c18eab27f1ae8ea6d559b29245a1a932f5d3beaf"
+      },
+      "sibling_sha256": {
+        ".env": "e6eea1c61cfff79e7a9230a888507fa94b25e71141d332a0693d4f3a1705171b",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "11b090f33965e6ada6ad93c41eb2d06739ffebcf8391c12167f4e0b216b62556",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-c1-phase.json": "cf6ce7e70304edea2eadd0a2b5fd184ad049f2dc884bcb91f7df2e64c9b428dc",
+        "review/phase-c1-slots.jsonl": "afc83a68eb53c3becd81fa611d6946012a9ae39bd43a2e01787a9b2e02624062",
+        "report/phase-c1.json": "68979fdb60b9542e4ce4e307e58f79999d6931c159034326769e164a59a7bef7",
+        "report/phase-c1.gates.jsonl": "c34b65c45b549bae4aef55fede649c84e607c708d83d0f8f047fe023fed6f0cf"
+      }
+    },
+    {
+      "run": "m124-hs-curve-phase-b2",
+      "variant": "wheel_budget",
+      "wheel_phase": 0,
+      "session": "2CB8AA09-7759-4662-A722-AC84AA017613",
+      "nx_adapter_sha256": "37d2f749d2675020783095a999fc85f52a2ee61fae69381dd46acdc289384723",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 197,
+      "expired_normal": 0,
+      "normal_s": 1.964981291,
+      "band_ms": 0.0,
+      "joint": false,
+      "protection": {
+        "at_ns": "1216035548324399",
+        "last_frame": "485",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 486,
+        "host_ns": 1216035548324399,
+        "due_ns": 1216035543078407,
+        "applied_ns": 1216035549744426
+      },
+      "first_local_drive_fault": {
+        "code": 5,
+        "observed_ns": 346275038250932,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 485,
+          "source_ns": 346275021847739,
+          "dependency_ns": 346275008054547,
+          "voltage_v": 399.9557834332786,
+          "inverter_ready": true,
+          "local_fault": false
+        },
+        "source_age_ms": 16.403193,
+        "dependency_age_ms": 30.196385
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 20,
+        "consumed_during_normal_exposures": 20
+      },
+      "protection_frames": 4624,
+      "stop": {
+        "first_sample_speed_mps": null,
+        "first_applied_hold_ms": null,
+        "contactors_open_ms": null,
+        "first_positive_pressure_ms": null,
+        "physical_stop_ms": null,
+        "first_sample_delay_ms": null,
+        "post_request_sample_distance_m": null
+      },
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [
+        {
+          "frame": 486,
+          "sequence": 4872,
+          "observed_nx_ns": 346275026682583,
+          "expiry_nx_ns": 346275032637691,
+          "sent_nx_ns": 346275026708664,
+          "received_host_ns": 1216035542925931,
+          "wire_latency_bounds_ns": [
+            27991,
+            809349
+          ],
+          "phase": "preview",
+          "reason": "native_command_interval_or_causal",
+          "attempts": 2,
+          "first_host_ns": 1216035543290222,
+          "last_host_ns": 1216035543474146,
+          "generation": 56,
+          "margin_ns": -7259451,
+          "wire_margin_ns": -6894723,
+          "nx_margin_ns": -6070974,
+          "freshness_ns": 2799842,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-brake.command",
+            "rear-1-drive.command"
+          ],
+          "command_seq": [
+            196,
+            196,
+            196
+          ],
+          "root_seq": [
+            98,
+            98,
+            98
+          ]
+        }
+      ],
+      "first_rejection_counts": {
+        "ingress -> preview:native_command_interval_or_causal": 6,
+        "preview:native_command_interval_or_causal": 2,
+        "preview:native_permission_interval": 3
+      },
+      "controller_allocations": 199,
+      "wheel_wait_slots": 13,
+      "ready_over_10ms_with_held_cover": 0,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 199,
+          "min": 0.002017,
+          "max": 14.766712,
+          "p5": 0.0024,
+          "p50": 1.795269,
+          "p95": 9.986656
+        },
+        "controller_input_to_allocation": {
+          "count": 199,
+          "min": 3.288199,
+          "max": 23.799083,
+          "p5": 3.477039,
+          "p50": 13.244911,
+          "p95": 23.058279
+        },
+        "controller_input_to_release": {
+          "count": 199,
+          "min": 3.265177,
+          "max": 13.438681,
+          "p5": 3.422579,
+          "p50": 3.53924,
+          "p95": 13.368472
+        },
+        "controller_phase_on_grid": {
+          "count": 199,
+          "min": 2.015237,
+          "max": 2.015237,
+          "p5": 2.015237,
+          "p50": 2.015237,
+          "p95": 2.015237
+        },
+        "controller_release_to_accepted": {
+          "count": 199,
+          "min": 0.014353,
+          "max": 0.230734,
+          "p5": 0.017075,
+          "p50": 0.03676,
+          "p95": 0.21045
+        },
+        "first_slot_controller_phase": {
+          "count": 100,
+          "min": 2.015237,
+          "max": 2.015237,
+          "p5": 2.015237,
+          "p50": 2.015237,
+          "p95": 2.015237
+        },
+        "grant_issued_to_allocation": {
+          "count": 199,
+          "min": 0.597303,
+          "max": 5.785854,
+          "p5": 0.781022,
+          "p50": 1.00743,
+          "p95": 1.585693
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 199,
+          "min": 0.596151,
+          "max": 1.421078,
+          "p5": 0.779646,
+          "p50": 0.865281,
+          "p95": 1.03844
+        },
+        "reason_0_when_observed": {
+          "count": 199,
+          "min": 0.000512,
+          "max": 0.002912,
+          "p5": 0.000736,
+          "p50": 0.001152,
+          "p95": 0.001952
+        },
+        "reason_2_when_observed": {
+          "count": 199,
+          "min": 0.787358,
+          "max": 1.069449,
+          "p5": 0.98951,
+          "p50": 1.010822,
+          "p95": 1.032519
+        },
+        "reason_4_when_observed": {
+          "count": 199,
+          "min": 0.594519,
+          "max": 1.418582,
+          "p5": 0.778142,
+          "p50": 0.863585,
+          "p95": 1.037352
+        },
+        "reason_5_when_observed": {
+          "count": 13,
+          "min": 0.368942,
+          "max": 4.777208,
+          "p5": 0.368942,
+          "p50": 0.586391,
+          "p95": 4.777208
+        },
+        "reason_6_when_observed": {
+          "count": 27,
+          "min": 0.144454,
+          "max": 0.424625,
+          "p5": 0.149445,
+          "p50": 0.226825,
+          "p95": 0.410672
+        },
+        "request_to_first_allocation": {
+          "count": 100,
+          "min": 0.017874,
+          "max": 1.821691,
+          "p5": 0.022267,
+          "p50": 0.044109,
+          "p95": 0.622894
+        },
+        "request_to_subsequent_allocation": {
+          "count": 99,
+          "min": 9.600541,
+          "max": 14.804437,
+          "p5": 9.622237,
+          "p50": 9.822368,
+          "p95": 10.029589
+        },
+        "root_to_allocation": {
+          "count": 199,
+          "min": 0.017874,
+          "max": 14.804437,
+          "p5": 0.023887,
+          "p50": 1.821691,
+          "p95": 10.021075
+        },
+        "slot_to_allocation": {
+          "count": 199,
+          "min": 1.615778,
+          "max": 6.819674,
+          "p5": 1.81711,
+          "p50": 2.038259,
+          "p95": 2.619807
+        },
+        "slot_to_grant_issued": {
+          "count": 199,
+          "min": 1.010986,
+          "max": 1.08606,
+          "p5": 1.013504,
+          "p50": 1.027546,
+          "p95": 1.051779
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 99,
+          "min": -7.984763,
+          "max": -7.984763,
+          "p5": -7.984763,
+          "p50": -7.984763,
+          "p95": -7.984763
+        },
+        "wheel_age_at_ready": {
+          "count": 199,
+          "min": 2.896986,
+          "max": 9.845756,
+          "p5": 3.101326,
+          "p50": 3.502364,
+          "p95": 4.003927
+        },
+        "wheel_source_to_allocation": {
+          "count": 199,
+          "min": 2.898042,
+          "max": 9.846525,
+          "p5": 3.10283,
+          "p50": 3.503836,
+          "p95": 4.004887
+        },
+        "wheel_source_to_nx_wire": {
+          "count": 199,
+          "min": 1.042393,
+          "max": 3.830101,
+          "p5": 1.247225,
+          "p50": 1.525582,
+          "p95": 2.960421
+        },
+        "wheel_wait_after_root": {
+          "count": 199,
+          "min": 0.0,
+          "max": 4.777208,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.573302
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 13,
+          "min": 0.368942,
+          "max": 4.777208,
+          "p5": 0.368942,
+          "p50": 0.586391,
+          "p95": 4.777208
+        },
+        "wheel_wait_all": {
+          "count": 199,
+          "min": 0.0,
+          "max": 4.777208,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.573302
+        },
+        "wheel_wait_when_deferred": {
+          "count": 13,
+          "min": 0.368942,
+          "max": 4.777208,
+          "p5": 0.368942,
+          "p50": 0.586391,
+          "p95": 4.777208
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 198,
+          "min": 0.017874,
+          "max": 14.804437,
+          "p5": 0.023887,
+          "p50": 1.821691,
+          "p95": 10.021075
+        },
+        "allocation_to_outputs": {
+          "count": 198,
+          "min": 2.010158,
+          "max": 4.846778,
+          "p5": 2.197237,
+          "p50": 2.458174,
+          "p95": 3.766577
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 198,
+          "min": 0.058082,
+          "max": 0.782398,
+          "p5": 0.076163,
+          "p50": 0.332684,
+          "p95": 0.718043
+        },
+        "first_batch_nx_margin": {
+          "count": 198,
+          "min": 0.541381,
+          "max": 6.957399,
+          "p5": 4.544123,
+          "p50": 5.897487,
+          "p95": 6.734287
+        },
+        "first_batch_host_margin": {
+          "count": 198,
+          "min": -0.235195,
+          "max": 6.456399,
+          "p5": 3.862465,
+          "p50": 5.250054,
+          "p95": 6.127156
+        },
+        "admission": {
+          "count": 197,
+          "min": 1.88005,
+          "max": 3.169436,
+          "p5": 1.926,
+          "p50": 2.602391,
+          "p95": 3.103891
+        },
+        "preview_to_stage": {
+          "count": 197,
+          "min": 0.05001,
+          "max": 0.318637,
+          "p5": 0.056321,
+          "p50": 0.063831,
+          "p95": 0.080712
+        }
+      },
+      "first_batches_0_to_1ms": 1,
+      "complete_batches": 198,
+      "raw_sha256": {
+        "trial/native-wire.bin": "924bf607470c24de3364626acbdacf1e80f65397681e7acc9a6e719d3315308a",
+        "nx/carla-wire.bin": "5a4c43c3cdef021669f1f512fb5bb04c77f7382b9f63e6a1468d8bdf355c0061",
+        "nx/central-1.transport.csv": "b30ffba0b52490478035650eb5206e674f07c31ff8d16f9014f17b3a95c05a26",
+        "nx/central-1.events.csv": "ab60d6d83caa22cd60444158fc12536d41dc2bbead2a4e59158b4ef6509580d5",
+        "nx/rear-1-drive.carla-input.csv": "2d100a60229ec8eb2d2a90d3ce339bb82e8354ca67f96c1305665d898ab38edd",
+        "engine-spool/receipt": "1bcc4af8936856fed387e3fd34cf1cdc824a30970225bf630b67b4ec39ff1749",
+        "engine-spool/receipt.idx": "8db078a0ed502aca190bc3e291ba21a3939d634aae9e9281477a3033f5c7047a",
+        "trial/result.json": "c6db1489b70f74284d30a76eb6994a6e1abf53e9e07bd1136791e4595b65599a",
+        "runtime-verdict.json": "a939d8ef002aafd8b9091b3009fee8b24f1f91b6dd69da481bbad82890e8ad51",
+        "integrated-audit.json": "1d46b0cb191ccd72e688a1dd0f38d842adb2761b539649de914408f8007cf508",
+        "shadow-delivery.json": "99950263964af507a2c2b51093eb5ce125a4eadc6f92950b4c50a620f0781f03"
+      },
+      "sibling_sha256": {
+        ".env": "255d7bd20a76898edce7c648e5943dcf85d02b5066e66b37d570d8e50e2c9be2",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "11b090f33965e6ada6ad93c41eb2d06739ffebcf8391c12167f4e0b216b62556",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-b2-phase.json": "6c61a5e296220b304efa6dd5ada4bcfadfa760f9e7f85f21cae7d641d2f4a398",
+        "review/phase-b2-slots.jsonl": "b1387a374a59e8bb70ef4a6592244f46cd15411db9fecb6e063c44fd499dd986",
+        "report/phase-b2.json": "8780bf0074dc74a9ce077ca112545dad9430f075a5f38d196dac26de40d69445",
+        "report/phase-b2.gates.jsonl": "0267ce1bc9e4aa8a965b9785223848e051a90cda48351ca830f5ba99522b49ef"
+      }
+    },
+    {
+      "run": "m124-hs-curve-phase-a1",
+      "variant": "parent_cap",
+      "wheel_phase": 1,
+      "session": "E333C962-04D7-4F87-81BB-FD090770BF4D",
+      "nx_adapter_sha256": "f2bb813de5fe05718bdbf66570ca6a57f43c144f3b51d208cccce081450ab7d3",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 479,
+      "expired_normal": 0,
+      "normal_s": 4.784802487,
+      "band_ms": 1740.431019,
+      "joint": false,
+      "protection": {
+        "at_ns": "1216253770726775",
+        "last_frame": "767",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 768,
+        "host_ns": 1216253770726775,
+        "due_ns": 1216253765018679,
+        "applied_ns": 1216253771913734
+      },
+      "first_local_drive_fault": {
+        "code": 5,
+        "observed_ns": 346493260793979,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 767,
+          "source_ns": 346493244273533,
+          "dependency_ns": 346493230614075,
+          "voltage_v": 399.9752077755427,
+          "inverter_ready": true,
+          "local_fault": false
+        },
+        "source_age_ms": 16.520446,
+        "dependency_age_ms": 30.179904
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 48,
+        "consumed_during_normal_exposures": 48
+      },
+      "protection_frames": 4339,
+      "stop": {
+        "first_sample_speed_mps": null,
+        "first_applied_hold_ms": null,
+        "contactors_open_ms": null,
+        "first_positive_pressure_ms": null,
+        "physical_stop_ms": null,
+        "first_sample_delay_ms": null,
+        "post_request_sample_distance_m": null
+      },
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [
+        {
+          "frame": 768,
+          "sequence": 9681,
+          "observed_nx_ns": 346493250593746,
+          "expiry_nx_ns": 346493255143744,
+          "sent_nx_ns": 346493250613299,
+          "received_host_ns": 1216253766314410,
+          "wire_latency_bounds_ns": [
+            116158,
+            590292
+          ],
+          "phase": "preview",
+          "reason": "native_command_interval_or_causal",
+          "attempts": 2,
+          "first_host_ns": 1216253766713487,
+          "last_host_ns": 1216253766924249,
+          "generation": 112,
+          "margin_ns": -8473804,
+          "wire_margin_ns": -8074248,
+          "nx_margin_ns": -7469556,
+          "freshness_ns": 2990599,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-brake.command",
+            "rear-1-drive.command"
+          ],
+          "command_seq": [
+            478,
+            478,
+            478
+          ],
+          "root_seq": [
+            239,
+            239,
+            239
+          ]
+        }
+      ],
+      "first_rejection_counts": {
+        "ingress -> preview:native_command_interval_or_causal": 2,
+        "preview:native_command_interval_or_causal": 2,
+        "ingress -> preview:native_permission_interval": 1,
+        "preview:native_permission_interval": 2
+      },
+      "controller_allocations": 481,
+      "wheel_wait_slots": 20,
+      "ready_over_10ms_with_held_cover": 0,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 481,
+          "min": 0.960997,
+          "max": 16.193039,
+          "p5": 0.994438,
+          "p50": 1.583197,
+          "p95": 11.608606
+        },
+        "central_actual_rx_to_allocation": {
+          "count": 481,
+          "min": 0.004224,
+          "max": 2.209205,
+          "p5": 0.007328,
+          "p50": 1.410775,
+          "p95": 1.810341
+        },
+        "controller_input_to_allocation": {
+          "count": 481,
+          "min": 3.203944,
+          "max": 25.811808,
+          "p5": 3.424665,
+          "p50": 13.501258,
+          "p95": 23.725682
+        },
+        "controller_input_to_release": {
+          "count": 481,
+          "min": 2.087666,
+          "max": 12.437752,
+          "p5": 2.167888,
+          "p50": 2.295023,
+          "p95": 12.316866
+        },
+        "controller_phase_on_grid": {
+          "count": 481,
+          "min": 0.610117,
+          "max": 0.610117,
+          "p5": 0.610117,
+          "p50": 0.610117,
+          "p95": 0.610117
+        },
+        "controller_release_to_accepted": {
+          "count": 481,
+          "min": 0.015511,
+          "max": 0.272805,
+          "p5": 0.019336,
+          "p50": 0.210716,
+          "p95": 0.224545
+        },
+        "first_slot_controller_phase": {
+          "count": 241,
+          "min": 0.610117,
+          "max": 10.610117,
+          "p5": 0.610117,
+          "p50": 0.610117,
+          "p95": 0.610117
+        },
+        "grant_issued_to_allocation": {
+          "count": 481,
+          "min": 0.600663,
+          "max": 6.000519,
+          "p5": 0.798014,
+          "p50": 0.836768,
+          "p95": 1.22488
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 481,
+          "min": 0.598999,
+          "max": 1.439896,
+          "p5": 0.796031,
+          "p50": 0.831296,
+          "p95": 1.205199
+        },
+        "nx_wire_to_central_actual_rx": {
+          "count": 481,
+          "min": 0.779934,
+          "max": 3.441285,
+          "p5": 0.831072,
+          "p50": 0.849344,
+          "p95": 1.074665
+        },
+        "reason_0_when_observed": {
+          "count": 481,
+          "min": 0.000544,
+          "max": 0.002944,
+          "p5": 0.000768,
+          "p50": 0.001344,
+          "p95": 0.002112
+        },
+        "reason_2_when_observed": {
+          "count": 481,
+          "min": 0.789886,
+          "max": 1.03828,
+          "p5": 0.989926,
+          "p50": 1.009318,
+          "p95": 1.026567
+        },
+        "reason_3_when_observed": {
+          "count": 1,
+          "min": 1.008903,
+          "max": 1.008903,
+          "p5": 1.008903,
+          "p50": 1.008903,
+          "p95": 1.008903
+        },
+        "reason_4_when_observed": {
+          "count": 481,
+          "min": 0.597431,
+          "max": 1.813701,
+          "p5": 0.794462,
+          "p50": 0.829824,
+          "p95": 1.203694
+        },
+        "reason_5_when_observed": {
+          "count": 20,
+          "min": 0.192936,
+          "max": 8.175099,
+          "p5": 0.192936,
+          "p50": 0.396015,
+          "p95": 4.995872
+        },
+        "request_to_first_allocation": {
+          "count": 241,
+          "min": 1.020456,
+          "max": 1.632488,
+          "p5": 1.205838,
+          "p50": 1.21441,
+          "p95": 1.425266
+        },
+        "request_to_subsequent_allocation": {
+          "count": 240,
+          "min": 11.208603,
+          "max": 16.405682,
+          "p5": 11.213162,
+          "p50": 11.419977,
+          "p95": 11.825969
+        },
+        "root_to_allocation": {
+          "count": 481,
+          "min": 1.020456,
+          "max": 16.405682,
+          "p5": 1.207027,
+          "p50": 1.632488,
+          "p95": 11.64382
+        },
+        "slot_to_allocation": {
+          "count": 481,
+          "min": 1.630573,
+          "max": 12.016859,
+          "p5": 1.817144,
+          "p50": 1.863332,
+          "p95": 2.254793
+        },
+        "slot_to_grant_issued": {
+          "count": 481,
+          "min": 1.011922,
+          "max": 11.013557,
+          "p5": 1.013373,
+          "p50": 1.017638,
+          "p95": 1.041685
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 240,
+          "min": -9.389883,
+          "max": -9.389883,
+          "p5": -9.389883,
+          "p50": -9.389883,
+          "p95": -9.389883
+        },
+        "wheel_age_at_ready": {
+          "count": 481,
+          "min": 3.168563,
+          "max": 9.764698,
+          "p5": 3.359395,
+          "p50": 3.592888,
+          "p95": 4.019832
+        },
+        "wheel_source_to_allocation": {
+          "count": 481,
+          "min": 3.169235,
+          "max": 9.76601,
+          "p5": 3.360739,
+          "p50": 3.594264,
+          "p95": 4.02076
+        },
+        "wheel_source_to_nx_wire": {
+          "count": 481,
+          "min": 0.876528,
+          "max": 4.11552,
+          "p5": 1.09563,
+          "p50": 1.26997,
+          "p95": 2.831621
+        },
+        "wheel_wait_after_root": {
+          "count": 481,
+          "min": 0.0,
+          "max": 4.995872,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 19,
+          "min": 0.192936,
+          "max": 4.995872,
+          "p5": 0.192936,
+          "p50": 0.396015,
+          "p95": 4.995872
+        },
+        "wheel_wait_all": {
+          "count": 481,
+          "min": 0.0,
+          "max": 8.175099,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_when_deferred": {
+          "count": 20,
+          "min": 0.192936,
+          "max": 8.175099,
+          "p5": 0.192936,
+          "p50": 0.396015,
+          "p95": 4.995872
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 480,
+          "min": 1.020456,
+          "max": 16.405682,
+          "p5": 1.20698,
+          "p50": 1.632488,
+          "p95": 11.64382
+        },
+        "allocation_to_outputs": {
+          "count": 480,
+          "min": 2.170387,
+          "max": 4.793272,
+          "p5": 2.371995,
+          "p50": 2.775723,
+          "p95": 3.596555
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 480,
+          "min": 0.15287,
+          "max": 0.78003,
+          "p5": 0.197,
+          "p50": 0.511731,
+          "p95": 0.730748
+        },
+        "first_batch_nx_margin": {
+          "count": 480,
+          "min": -1.581676,
+          "max": 6.93583,
+          "p5": 2.594357,
+          "p50": 4.42026,
+          "p95": 6.719758
+        },
+        "first_batch_host_margin": {
+          "count": 480,
+          "min": -2.141358,
+          "max": 6.506422,
+          "p5": 1.981816,
+          "p50": 4.041936,
+          "p95": 6.177473
+        },
+        "admission": {
+          "count": 479,
+          "min": 0.542939,
+          "max": 3.26948,
+          "p5": 0.669704,
+          "p50": 2.864573,
+          "p95": 3.197128
+        },
+        "preview_to_stage": {
+          "count": 479,
+          "min": 0.054683,
+          "max": 0.281201,
+          "p5": 0.056876,
+          "p50": 0.066859,
+          "p95": 0.091137
+        }
+      },
+      "first_batches_0_to_1ms": 0,
+      "complete_batches": 480,
+      "raw_sha256": {
+        "trial/native-wire.bin": "4a3389390a10c137e535e6008c8ec24949ec3db76b14c83281ee4eacb59f9cd3",
+        "nx/carla-wire.bin": "328c313cacd6740ec9687a2f74168dba585299c3241b51d421e7b0b4be233a2d",
+        "nx/central-1.transport.csv": "6b6768316b4104d739338101058df06b7521159580b38c19c086b52c89c8c330",
+        "nx/central-1.events.csv": "1f9fbe8502078094b7725e5273332af3a00dbbfc5f487776a4945534c845fcad",
+        "nx/rear-1-drive.carla-input.csv": "5fc6599647a70d3943e1450796f3ebab4f7e76401027b6462032c8f6123ded72",
+        "engine-spool/receipt": "5958af4942506040fef2527fd36a1db5eb2ec11e25cf690f9bb8b88e93113ba3",
+        "engine-spool/receipt.idx": "2b9eb3a1e2a8ce4a681d4fd0c2528a170ebe211daed06753c52b7335a5e622f3",
+        "trial/result.json": "0ba0f651038b0da746acaa0beb52a68c6faabfb67c660aca229784473dcb578a",
+        "runtime-verdict.json": "ab71179f13d03920bbdbf7b69bf5dd24b497730e9e30f99ceb7174c660d3126f",
+        "integrated-audit.json": "ea8d7cd2e4039ff840f0a5c4a8b369da4cd07ddc16f0b8dad0e1930fe1c5a5f8",
+        "shadow-delivery.json": "9b6f1e30e6f10d0b7b4ff5789bf336900e74875433a61326f509ffe0768d0f93"
+      },
+      "sibling_sha256": {
+        ".env": "511132e6119c8bea4d2b4aa92a85f351b935a78eea0e27d8ae00191c866cab86",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "5c6504828dd867ccd7029797e114ae364a2c23cb23f98d90fe3372c9fd507d1a",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-a1-phase.json": "1f5a8239dc93cc8b51a4861e85d97e37bab6ebd3b12af9c1caf05cda0f33dbc4",
+        "review/phase-a1-slots.jsonl": "2c82646b3c81e1c295cd966a7400b555f03ef80d92f572fb66f32880cd9933e6",
+        "report/phase-a1.json": "98ba00548fd7fe7760bccace60ad1d7064e08086bca280b57037cad1b24aa7fa",
+        "report/phase-a1.gates.jsonl": "481b947e55ea35e035890690be0f3f640a448b6b69ac05a3d9d9a188931fcf0a"
+      }
+    },
+    {
+      "run": "m124-hs-curve-phase-d1",
+      "variant": "parent_cap",
+      "wheel_phase": 0,
+      "session": "02F338C4-22AA-473A-B5E9-333D3188C976",
+      "nx_adapter_sha256": "f2bb813de5fe05718bdbf66570ca6a57f43c144f3b51d208cccce081450ab7d3",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 589,
+      "expired_normal": 0,
+      "normal_s": 5.887037448,
+      "band_ms": 2842.872346,
+      "joint": false,
+      "protection": {
+        "at_ns": "1216368900605424",
+        "last_frame": "881",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 882,
+        "host_ns": 1216368900605424,
+        "due_ns": 1216368895151841,
+        "applied_ns": 1216368901239495
+      },
+      "first_local_drive_fault": {
+        "code": 14,
+        "observed_ns": 346608404167997,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 882,
+          "source_ns": 346608389894518,
+          "dependency_ns": 346608374275444,
+          "voltage_v": 399.9787495351213,
+          "inverter_ready": true,
+          "local_fault": false
+        },
+        "source_age_ms": 14.273479,
+        "dependency_age_ms": 29.892553
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 59,
+        "consumed_during_normal_exposures": 59
+      },
+      "protection_frames": 4229,
+      "stop": {
+        "first_sample_speed_mps": null,
+        "first_applied_hold_ms": null,
+        "contactors_open_ms": null,
+        "first_positive_pressure_ms": null,
+        "physical_stop_ms": null,
+        "first_sample_delay_ms": null,
+        "post_request_sample_distance_m": null
+      },
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [
+        {
+          "frame": 882,
+          "sequence": 11535,
+          "observed_nx_ns": 346608383143924,
+          "expiry_nx_ns": 346608394166240,
+          "sent_nx_ns": 346608383169557,
+          "received_host_ns": 1216368898676484,
+          "wire_latency_bounds_ns": [
+            0,
+            566376
+          ],
+          "phase": "preview",
+          "reason": "native_permission_interval",
+          "attempts": 3,
+          "first_host_ns": 1216368898954767,
+          "last_host_ns": 1216368899287791,
+          "generation": 134,
+          "margin_ns": -1862711,
+          "wire_margin_ns": -1584094,
+          "nx_margin_ns": -1003318,
+          "freshness_ns": 3129374,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-brake.command",
+            "rear-1-drive.command"
+          ],
+          "command_seq": [
+            589,
+            589,
+            589
+          ],
+          "root_seq": [
+            294,
+            294,
+            294
+          ]
+        }
+      ],
+      "first_rejection_counts": {
+        "ingress -> preview:native_command_interval_or_causal": 4,
+        "preview:native_command_interval_or_causal": 2,
+        "ingress -> preview:native_permission_interval": 1,
+        "preview:native_permission_interval": 1
+      },
+      "controller_allocations": 592,
+      "wheel_wait_slots": 54,
+      "ready_over_10ms_with_held_cover": 0,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 592,
+          "min": 0.002048,
+          "max": 11.783077,
+          "p5": 0.0024,
+          "p50": 4.366504,
+          "p95": 10.19844
+        },
+        "central_actual_rx_to_allocation": {
+          "count": 592,
+          "min": 0.005249,
+          "max": 3.02466,
+          "p5": 0.006304,
+          "p50": 1.206255,
+          "p95": 1.61331
+        },
+        "controller_input_to_allocation": {
+          "count": 592,
+          "min": 2.94068,
+          "max": 24.115858,
+          "p5": 3.420175,
+          "p50": 12.89532,
+          "p95": 13.777007
+        },
+        "controller_input_to_release": {
+          "count": 592,
+          "min": 2.919542,
+          "max": 13.572871,
+          "p5": 3.236194,
+          "p50": 3.489178,
+          "p95": 3.635603
+        },
+        "controller_phase_on_grid": {
+          "count": 592,
+          "min": 2.016546,
+          "max": 2.016546,
+          "p5": 2.016546,
+          "p50": 2.016546,
+          "p95": 2.016546
+        },
+        "controller_release_to_accepted": {
+          "count": 592,
+          "min": 0.01361,
+          "max": 0.280241,
+          "p5": 0.018349,
+          "p50": 0.047342,
+          "p95": 0.226156
+        },
+        "first_slot_controller_phase": {
+          "count": 296,
+          "min": 2.016546,
+          "max": 2.016546,
+          "p5": 2.016546,
+          "p50": 2.016546,
+          "p95": 2.016546
+        },
+        "grant_issued_to_allocation": {
+          "count": 592,
+          "min": 0.578614,
+          "max": 5.38664,
+          "p5": 0.603767,
+          "p50": 1.019816,
+          "p95": 1.40671
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 592,
+          "min": 0.577398,
+          "max": 1.811494,
+          "p5": 0.601751,
+          "p50": 0.97991,
+          "p95": 1.211982
+        },
+        "nx_wire_to_central_actual_rx": {
+          "count": 592,
+          "min": 0.60396,
+          "max": 3.211516,
+          "p5": 0.788862,
+          "p50": 0.810783,
+          "p95": 1.193134
+        },
+        "reason_0_when_observed": {
+          "count": 592,
+          "min": 0.000448,
+          "max": 0.004545,
+          "p5": 0.000672,
+          "p50": 0.001216,
+          "p95": 0.002208
+        },
+        "reason_2_when_observed": {
+          "count": 592,
+          "min": 0.916356,
+          "max": 1.096075,
+          "p5": 0.989286,
+          "p50": 1.009255,
+          "p95": 1.02516
+        },
+        "reason_4_when_observed": {
+          "count": 592,
+          "min": 0.57599,
+          "max": 1.81015,
+          "p5": 0.600375,
+          "p50": 0.978598,
+          "p95": 1.21051
+        },
+        "reason_5_when_observed": {
+          "count": 54,
+          "min": 0.180679,
+          "max": 4.361735,
+          "p5": 0.193063,
+          "p50": 0.594006,
+          "p95": 2.019438
+        },
+        "reason_6_when_observed": {
+          "count": 111,
+          "min": 0.200168,
+          "max": 0.435697,
+          "p5": 0.204296,
+          "p50": 0.238505,
+          "p95": 0.407056
+        },
+        "request_to_first_allocation": {
+          "count": 296,
+          "min": 0.016586,
+          "max": 4.400814,
+          "p5": 0.021193,
+          "p50": 0.055904,
+          "p95": 0.244655
+        },
+        "request_to_subsequent_allocation": {
+          "count": 296,
+          "min": 9.599926,
+          "max": 11.827214,
+          "p5": 9.601525,
+          "p50": 9.82084,
+          "p95": 10.605338
+        },
+        "root_to_allocation": {
+          "count": 592,
+          "min": 0.016586,
+          "max": 11.827214,
+          "p5": 0.023872,
+          "p50": 4.400814,
+          "p95": 10.40254
+        },
+        "slot_to_allocation": {
+          "count": 592,
+          "min": 1.616472,
+          "max": 6.41736,
+          "p5": 1.620535,
+          "p50": 2.047345,
+          "p95": 2.433495
+        },
+        "slot_to_grant_issued": {
+          "count": 592,
+          "min": 1.011463,
+          "max": 1.102288,
+          "p5": 1.013004,
+          "p50": 1.021523,
+          "p95": 1.044453
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 296,
+          "min": -7.983454,
+          "max": -7.983454,
+          "p5": -7.983454,
+          "p50": -7.983454,
+          "p95": -7.983454
+        },
+        "wheel_age_at_ready": {
+          "count": 592,
+          "min": 2.909177,
+          "max": 9.788372,
+          "p5": 3.08145,
+          "p50": 3.515689,
+          "p95": 3.902728
+        },
+        "wheel_source_to_allocation": {
+          "count": 592,
+          "min": 2.910681,
+          "max": 9.789428,
+          "p5": 3.082794,
+          "p50": 3.516873,
+          "p95": 3.90388
+        },
+        "wheel_source_to_nx_wire": {
+          "count": 592,
+          "min": 0.938678,
+          "max": 4.311527,
+          "p5": 1.186762,
+          "p50": 1.471589,
+          "p95": 2.927298
+        },
+        "wheel_wait_after_root": {
+          "count": 592,
+          "min": 0.0,
+          "max": 4.361735,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.590711
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 54,
+          "min": 0.180679,
+          "max": 4.361735,
+          "p5": 0.193063,
+          "p50": 0.594006,
+          "p95": 2.019438
+        },
+        "wheel_wait_all": {
+          "count": 592,
+          "min": 0.0,
+          "max": 4.361735,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.590711
+        },
+        "wheel_wait_when_deferred": {
+          "count": 54,
+          "min": 0.180679,
+          "max": 4.361735,
+          "p5": 0.193063,
+          "p50": 0.594006,
+          "p95": 2.019438
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 590,
+          "min": 0.016586,
+          "max": 11.827214,
+          "p5": 0.023872,
+          "p50": 4.400814,
+          "p95": 10.40254
+        },
+        "allocation_to_outputs": {
+          "count": 590,
+          "min": 2.027918,
+          "max": 4.830201,
+          "p5": 2.219958,
+          "p50": 2.726985,
+          "p95": 3.593707
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 590,
+          "min": 0.058274,
+          "max": 0.795359,
+          "p5": 0.15271,
+          "p50": 0.458577,
+          "p95": 0.753949
+        },
+        "first_batch_nx_margin": {
+          "count": 590,
+          "min": 1.444835,
+          "max": 6.654763,
+          "p5": 4.1529,
+          "p50": 5.777258,
+          "p95": 6.440675
+        },
+        "first_batch_host_margin": {
+          "count": 590,
+          "min": 0.630506,
+          "max": 6.092578,
+          "p5": 3.278988,
+          "p50": 5.148519,
+          "p95": 5.809622
+        },
+        "admission": {
+          "count": 589,
+          "min": 0.263769,
+          "max": 3.093304,
+          "p5": 1.900055,
+          "p50": 2.232523,
+          "p95": 3.006161
+        },
+        "preview_to_stage": {
+          "count": 589,
+          "min": 0.051084,
+          "max": 0.292643,
+          "p5": 0.056409,
+          "p50": 0.062746,
+          "p95": 0.083251
+        }
+      },
+      "first_batches_0_to_1ms": 0,
+      "complete_batches": 590,
+      "raw_sha256": {
+        "trial/native-wire.bin": "48489d5749d74b75fed9254aa69e1821d8ffdce3e28e2c2b8636898039e4dbe7",
+        "nx/carla-wire.bin": "9221e5a406bba596f21e4fe069532cb383a2815454ad54d20ff220d54035a3c7",
+        "nx/central-1.transport.csv": "9af1125d1358c10ee958875e851d9dc41a644eec4064089b836e6b245c40f6e2",
+        "nx/central-1.events.csv": "0168de5b02725cc2403b34282ce65f261d5bc9d58bc5aff5250ec7278a600fda",
+        "nx/rear-1-drive.carla-input.csv": "f9d5910e2aed661894c657b2ee112f54a3ad4748b31d02d3eb31fbd821219449",
+        "engine-spool/receipt": "f494f1988bfcbf514c1796df78d8d15825b2dcccae50c3f17fa7cf8e7ff0ff69",
+        "engine-spool/receipt.idx": "3950266698ba1accf8f69a9c01f7a8b01344a75fc94499ff92095d0b9ddbf698",
+        "trial/result.json": "6487648950e21bea0178fe0851f790e009e7bbfc9da67d1f9618caee0473b8b2",
+        "runtime-verdict.json": "c9dde75a369751a9f5f65b3641f7eb30d0407565a7c6abb446a72c1b5087c8ed",
+        "integrated-audit.json": "d98ba0db5adffb0f7d20277c3f1ce713b6c8184c991a8b8537899ff64f19aea7",
+        "shadow-delivery.json": "786cac5061600b268b7a0cec552b5d4e0dc65bf447e68c43593d72563e2271cc"
+      },
+      "sibling_sha256": {
+        ".env": "1baab5c2d7c671024f50001b0557126fb8122966287bdaf2430140180116177e",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "5c6504828dd867ccd7029797e114ae364a2c23cb23f98d90fe3372c9fd507d1a",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-d1-phase.json": "9389a10d4f596a275794b20c95113fb0eab634796ffcbbbb40baf476be1748a0",
+        "review/phase-d1-slots.jsonl": "087ad65de9481aaeddf74d95eefc663ebb0672e9f47b59989022e5ca57750619",
+        "report/phase-d1.json": "81da8cc4dd2ad96ac2e4a1efba76e085de794f1ddce0c21d2177f0a0ecfdaf0b",
+        "report/phase-d1.gates.jsonl": "b64dca30ad688940aa7b1ba902333ea437e533a9d3f359e06bc259639a91c819"
+      }
+    },
+    {
+      "run": "m124-hs-curve-phase-r1",
+      "variant": "final",
+      "wheel_phase": 1,
+      "session": "F5716EF5-25AF-47DB-8983-F9E5EE3AE971",
+      "nx_adapter_sha256": "0236b36a9edb5b5ee069cd621b054cfd94e1f1228af024a065ae1854120d2475",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 349,
+      "expired_normal": 0,
+      "normal_s": 3.485573183,
+      "band_ms": 440.901867,
+      "joint": false,
+      "protection": {
+        "at_ns": "1216519052783689",
+        "last_frame": "648",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 649,
+        "host_ns": 1216519052783689,
+        "due_ns": 1216519045558672,
+        "applied_ns": 1216519053446211
+      },
+      "first_local_drive_fault": {
+        "code": 5,
+        "observed_ns": 346758544678115,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 648,
+          "source_ns": 346758526229831,
+          "dependency_ns": 346758514553853,
+          "voltage_v": 399.97075143010966,
+          "inverter_ready": true,
+          "local_fault": false
+        },
+        "source_age_ms": 18.448284,
+        "dependency_age_ms": 30.124262
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 35,
+        "consumed_during_normal_exposures": 35
+      },
+      "protection_frames": 4467,
+      "stop": {
+        "first_sample_speed_mps": null,
+        "first_applied_hold_ms": null,
+        "contactors_open_ms": null,
+        "first_positive_pressure_ms": null,
+        "physical_stop_ms": null,
+        "first_sample_delay_ms": null,
+        "post_request_sample_distance_m": null
+      },
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [
+        {
+          "frame": 649,
+          "sequence": 7529,
+          "observed_nx_ns": 346758536060887,
+          "expiry_nx_ns": 346758545787980,
+          "sent_nx_ns": 346758536083096,
+          "received_host_ns": 1216519051589672,
+          "wire_latency_bounds_ns": [
+            83573,
+            808595
+          ],
+          "phase": "preview",
+          "reason": "native_command_interval_or_causal",
+          "attempts": 1,
+          "first_host_ns": 1216519052244599,
+          "last_host_ns": 1216519052244599,
+          "generation": 87,
+          "margin_ns": -3773825,
+          "wire_margin_ns": -3118112,
+          "nx_margin_ns": -2295117,
+          "freshness_ns": 2513483,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-brake.command",
+            "rear-1-drive.command"
+          ],
+          "command_seq": [
+            349,
+            349,
+            349
+          ],
+          "root_seq": [
+            174,
+            174,
+            174
+          ]
+        }
+      ],
+      "first_rejection_counts": {
+        "preview:native_command_interval_or_causal": 84,
+        "ingress -> preview:native_command_interval_or_causal": 103
+      },
+      "controller_allocations": 351,
+      "wheel_wait_slots": 43,
+      "ready_over_10ms_with_held_cover": 1,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 351,
+          "min": 0.001856,
+          "max": 12.798861,
+          "p5": 0.002304,
+          "p50": 0.796287,
+          "p95": 8.795474
+        },
+        "central_actual_rx_to_allocation": {
+          "count": 351,
+          "min": 0.004512,
+          "max": 2.593636,
+          "p5": 0.00656,
+          "p50": 1.431511,
+          "p95": 2.417661
+        },
+        "controller_input_to_allocation": {
+          "count": 351,
+          "min": 5.45717,
+          "max": 28.651818,
+          "p5": 6.334083,
+          "p50": 12.272376,
+          "p95": 15.076476
+        },
+        "controller_input_to_release": {
+          "count": 351,
+          "min": 5.4346,
+          "max": 15.819483,
+          "p5": 6.2184,
+          "p50": 6.522883,
+          "p95": 6.622742
+        },
+        "controller_phase_on_grid": {
+          "count": 351,
+          "min": 5.004192,
+          "max": 5.004192,
+          "p5": 5.004192,
+          "p50": 5.004192,
+          "p95": 5.004192
+        },
+        "controller_release_to_accepted": {
+          "count": 351,
+          "min": 0.012931,
+          "max": 0.219152,
+          "p5": 0.015909,
+          "p50": 0.029062,
+          "p95": 0.055813
+        },
+        "first_slot_controller_phase": {
+          "count": 176,
+          "min": 5.004192,
+          "max": 15.004192,
+          "p5": 5.004192,
+          "p50": 5.004192,
+          "p95": 5.004192
+        },
+        "grant_issued_to_allocation": {
+          "count": 351,
+          "min": 0.78195,
+          "max": 6.821831,
+          "p5": 0.795007,
+          "p50": 3.988922,
+          "p95": 4.033019
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 351,
+          "min": 0.780958,
+          "max": 1.407926,
+          "p5": 0.789214,
+          "p50": 0.808255,
+          "p95": 1.012455
+        },
+        "nx_wire_to_central_actual_rx": {
+          "count": 351,
+          "min": 0.543349,
+          "max": 5.753501,
+          "p5": 0.745181,
+          "p50": 1.934538,
+          "p95": 3.151737
+        },
+        "reason_0_when_observed": {
+          "count": 351,
+          "min": 0.000448,
+          "max": 0.003169,
+          "p5": 0.000736,
+          "p50": 0.00112,
+          "p95": 0.001985
+        },
+        "reason_2_when_observed": {
+          "count": 351,
+          "min": 0.954852,
+          "max": 1.04148,
+          "p5": 0.991462,
+          "p50": 1.009415,
+          "p95": 1.026247
+        },
+        "reason_3_when_observed": {
+          "count": 1,
+          "min": 1.013607,
+          "max": 1.013607,
+          "p5": 1.013607,
+          "p50": 1.013607,
+          "p95": 1.013607
+        },
+        "reason_4_when_observed": {
+          "count": 351,
+          "min": 0.77875,
+          "max": 2.003726,
+          "p5": 0.787454,
+          "p50": 0.806527,
+          "p95": 1.010695
+        },
+        "reason_5_when_observed": {
+          "count": 43,
+          "min": 0.177126,
+          "max": 8.167002,
+          "p5": 0.197416,
+          "p50": 1.410614,
+          "p95": 3.817011
+        },
+        "reason_6_when_observed": {
+          "count": 174,
+          "min": 1.592957,
+          "max": 3.408931,
+          "p5": 2.992724,
+          "p50": 3.195195,
+          "p95": 3.224092
+        },
+        "reason_7_when_observed": {
+          "count": 1,
+          "min": 2.832781,
+          "max": 2.832781,
+          "p5": 2.832781,
+          "p50": 2.832781,
+          "p95": 2.832781
+        },
+        "request_to_first_allocation": {
+          "count": 176,
+          "min": 0.015235,
+          "max": 0.829761,
+          "p5": 0.018117,
+          "p50": 0.031295,
+          "p95": 0.217367
+        },
+        "request_to_subsequent_allocation": {
+          "count": 175,
+          "min": 6.811674,
+          "max": 12.832335,
+          "p5": 6.812739,
+          "p50": 6.8333,
+          "p95": 8.833529
+        },
+        "root_to_allocation": {
+          "count": 351,
+          "min": 0.015235,
+          "max": 12.832335,
+          "p5": 0.019835,
+          "p50": 0.829761,
+          "p95": 8.815485
+        },
+        "slot_to_allocation": {
+          "count": 351,
+          "min": 1.815866,
+          "max": 15.053986,
+          "p5": 1.817982,
+          "p50": 5.021066,
+          "p95": 5.055049
+        },
+        "slot_to_grant_issued": {
+          "count": 351,
+          "min": 1.010335,
+          "max": 11.017766,
+          "p5": 1.01266,
+          "p50": 1.023085,
+          "p95": 1.040365
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 175,
+          "min": -4.995808,
+          "max": -4.995808,
+          "p5": -4.995808,
+          "p50": -4.995808,
+          "p95": -4.995808
+        },
+        "wheel_age_at_ready": {
+          "count": 351,
+          "min": 2.452059,
+          "max": 11.569491,
+          "p5": 2.62864,
+          "p50": 5.455666,
+          "p95": 6.65928
+        },
+        "wheel_source_to_allocation": {
+          "count": 351,
+          "min": 2.453883,
+          "max": 11.570355,
+          "p5": 2.629856,
+          "p50": 5.45717,
+          "p95": 6.659856
+        },
+        "wheel_source_to_nx_wire": {
+          "count": 351,
+          "min": 0.931731,
+          "max": 4.197052,
+          "p5": 1.130706,
+          "p50": 1.429535,
+          "p95": 3.134438
+        },
+        "wheel_wait_after_root": {
+          "count": 351,
+          "min": 0.0,
+          "max": 6.01412,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 1.98014
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 41,
+          "min": 0.014371,
+          "max": 6.01412,
+          "p5": 0.179783,
+          "p50": 1.010471,
+          "p95": 2.213909
+        },
+        "wheel_wait_all": {
+          "count": 351,
+          "min": 0.0,
+          "max": 8.167002,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 1.98718
+        },
+        "wheel_wait_when_deferred": {
+          "count": 43,
+          "min": 0.177126,
+          "max": 8.167002,
+          "p5": 0.197416,
+          "p50": 1.410614,
+          "p95": 3.817011
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 350,
+          "min": 0.016874,
+          "max": 12.832335,
+          "p5": 0.020097,
+          "p50": 0.829761,
+          "p95": 8.815485
+        },
+        "allocation_to_outputs": {
+          "count": 350,
+          "min": 2.047086,
+          "max": 4.695445,
+          "p5": 2.084688,
+          "p50": 2.661286,
+          "p95": 3.685038
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 350,
+          "min": 0.089699,
+          "max": 0.719803,
+          "p5": 0.10186,
+          "p50": 0.336141,
+          "p95": 0.676794
+        },
+        "first_batch_nx_margin": {
+          "count": 350,
+          "min": 0.700678,
+          "max": 7.110973,
+          "p5": 2.905019,
+          "p50": 3.912001,
+          "p95": 6.904501
+        },
+        "first_batch_host_margin": {
+          "count": 350,
+          "min": -0.170957,
+          "max": 6.511727,
+          "p5": 2.281854,
+          "p50": 3.342591,
+          "p95": 6.34922
+        },
+        "admission": {
+          "count": 349,
+          "min": 0.847703,
+          "max": 3.249166,
+          "p5": 2.187365,
+          "p50": 2.967403,
+          "p95": 3.170883
+        },
+        "preview_to_stage": {
+          "count": 349,
+          "min": 0.047005,
+          "max": 0.345988,
+          "p5": 0.048915,
+          "p50": 0.059332,
+          "p95": 0.085191
+        }
+      },
+      "first_batches_0_to_1ms": 1,
+      "complete_batches": 350,
+      "raw_sha256": {
+        "trial/native-wire.bin": "472b546c03cd7e964410f10b1e9fb3513aa6ffa26759d2135cbfd360dbd85482",
+        "nx/carla-wire.bin": "f7a6e8bf2e8109585f85a23c96ec3a2c234d89b8ae7c42cd6578c88f66f124cc",
+        "nx/central-1.transport.csv": "6022fb154fd013d516b20a2d85267aba9adef231d5603f568cf0f2822f356cb8",
+        "nx/central-1.events.csv": "31f7803c54489d4b8201f8ca71511e0e005769e2dd3e7b3f4779ffad9935485c",
+        "nx/rear-1-drive.carla-input.csv": "d4c849ae368aea42386bfb2dcdec571e5c1539c8d268fc890419e060d1857109",
+        "engine-spool/receipt": "0981f9a7bff4adcd2d876faa3b9c7567b636a913ff0fe7a85edb9cf63e7f3490",
+        "engine-spool/receipt.idx": "3ec2c3442d2abdb94858ba71843503658cd748abf2df31a884073ef0c1666164",
+        "trial/result.json": "fc85941b84760b4be23ef12d4b7a82dad095d6dad63ee2555a7a6f87d5b93905",
+        "runtime-verdict.json": "a7ac552b2631ddf4dd4363c63fe49d7638c98d021169b1c47088d2bfba361a1e",
+        "integrated-audit.json": "8d164d5d21f050ecc61fdcd5aae7fc05aa488388f1c315e6eec3accc1cf85805",
+        "shadow-delivery.json": "3dd32cdd8cc25397a6ebe2a40fb4afc692b4483ccebfcf4b62a253b3ac1b1801"
+      },
+      "sibling_sha256": {
+        ".env": "3a097d90ed6a738efe5a1162df2e842f64fe5b66a12d457cd05c36fabdc39076",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "b7560738805dc4680a938e0725ab601bce4f865dd09aac9b69cd2dcf60762276",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-r1-phase.json": "1f40684a6b93e6fa17a5fd1322b8f8d126c827949dadc36b2c96416ca771ef1a",
+        "review/phase-r1-slots.jsonl": "0d540a0dba796b5f59127ea69bded0829445a6a4a87599237f816b5ed2dd24b3",
+        "report/phase-r1.json": "383f424c322c4988bd5591e368557a0dfa4ea290ae6793433ff94b3f32dc6ab2",
+        "report/phase-r1.gates.jsonl": "f57c9fbfaa060584f57a162ee70b181686ff825ce263ed0406fa26cfd4a186a9"
+      },
+      "old_wheel_samples": [
+        {
+          "batch_ns": 346758537800186,
+          "wheel_ns": 346758526229831,
+          "age_ms": 11.569491,
+          "parent_expiry_ns": 346758567784952,
+          "grant_expiry_ns": 346758555794669,
+          "wheel_expiry_ns": 346758556229832,
+          "command_expiry_ns": 346758555794669,
+          "held_expiry_ns": 346758545787980,
+          "ready_ns": 346758537799322
+        }
+      ]
+    },
+    {
+      "run": "m124-hs-curve-phase-k1",
+      "variant": "final",
+      "wheel_phase": 0,
+      "session": "97EA2914-3C4E-4220-8329-52CA8893E8D0",
+      "nx_adapter_sha256": "0236b36a9edb5b5ee069cd621b054cfd94e1f1228af024a065ae1854120d2475",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 1668,
+      "expired_normal": 0,
+      "normal_s": 16.675986507,
+      "band_ms": 13631.945944,
+      "joint": false,
+      "protection": {
+        "at_ns": "1216637175826690",
+        "last_frame": "1956",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 1957,
+        "host_ns": 1216637175826690,
+        "due_ns": 1216637168399152,
+        "applied_ns": 1216637176515595
+      },
+      "first_local_drive_fault": {
+        "code": 5,
+        "observed_ns": 346876667376125,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 1956,
+          "source_ns": 346876648924838,
+          "dependency_ns": 346876637293954,
+          "voltage_v": 399.9786940884986,
+          "inverter_ready": true,
+          "local_fault": false
+        },
+        "source_age_ms": 18.451287,
+        "dependency_age_ms": 30.082171
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 166,
+        "consumed_during_normal_exposures": 166
+      },
+      "protection_frames": 3150,
+      "stop": {
+        "first_sample_speed_mps": null,
+        "first_applied_hold_ms": null,
+        "contactors_open_ms": null,
+        "first_positive_pressure_ms": null,
+        "physical_stop_ms": null,
+        "first_sample_delay_ms": null,
+        "post_request_sample_distance_m": null
+      },
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [
+        {
+          "frame": 1957,
+          "sequence": 29736,
+          "observed_nx_ns": 346876659255492,
+          "expiry_nx_ns": 346876667293955,
+          "sent_nx_ns": 346876659276773,
+          "received_host_ns": 1216637174864419,
+          "wire_latency_bounds_ns": [
+            30630,
+            706424
+          ],
+          "phase": "preview",
+          "reason": "native_command_interval_or_causal",
+          "attempts": 1,
+          "first_host_ns": 1216637175559503,
+          "last_host_ns": 1216637175559503,
+          "generation": 347,
+          "margin_ns": -5399562,
+          "wire_margin_ns": -4703643,
+          "nx_margin_ns": -3982819,
+          "freshness_ns": 2576376,
+          "instant_shape_error": "command parent, P05 or expiry",
+          "limiting": [
+            "front-1-steering.command",
+            "rear-1-drive.command"
+          ],
+          "command_seq": [
+            1668,
+            1669,
+            1668
+          ],
+          "root_seq": [
+            834,
+            834,
+            834
+          ]
+        }
+      ],
+      "first_rejection_counts": {
+        "preview:native_command_interval_or_causal": 6,
+        "ingress -> preview:native_command_interval_or_causal": 5
+      },
+      "controller_allocations": 1670,
+      "wheel_wait_slots": 122,
+      "ready_over_10ms_with_held_cover": 0,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 1670,
+          "min": 0.002112,
+          "max": 13.392644,
+          "p5": 0.002592,
+          "p50": 5.158823,
+          "p95": 10.196297
+        },
+        "central_actual_rx_to_allocation": {
+          "count": 1670,
+          "min": 0.004576,
+          "max": 4.173249,
+          "p5": 0.006912,
+          "p50": 1.399574,
+          "p95": 1.80599
+        },
+        "controller_input_to_allocation": {
+          "count": 1670,
+          "min": 2.792464,
+          "max": 23.408523,
+          "p5": 3.58054,
+          "p50": 12.940149,
+          "p95": 13.921087
+        },
+        "controller_input_to_release": {
+          "count": 1670,
+          "min": 2.755111,
+          "max": 13.593156,
+          "p5": 3.402393,
+          "p50": 3.616898,
+          "p95": 3.721038
+        },
+        "controller_phase_on_grid": {
+          "count": 1670,
+          "min": 2.000494,
+          "max": 2.000494,
+          "p5": 2.000494,
+          "p50": 2.000494,
+          "p95": 2.000494
+        },
+        "controller_release_to_accepted": {
+          "count": 1670,
+          "min": 0.012241,
+          "max": 0.259131,
+          "p5": 0.018944,
+          "p50": 0.057835,
+          "p95": 0.227327
+        },
+        "first_slot_controller_phase": {
+          "count": 835,
+          "min": 2.000494,
+          "max": 2.000494,
+          "p5": 2.000494,
+          "p50": 2.000494,
+          "p95": 2.000494
+        },
+        "grant_issued_to_allocation": {
+          "count": 1670,
+          "min": 0.588855,
+          "max": 5.974342,
+          "p5": 0.604407,
+          "p50": 1.003366,
+          "p95": 1.215823
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 1670,
+          "min": 0.588247,
+          "max": 1.615294,
+          "p5": 0.603159,
+          "p50": 0.843937,
+          "p95": 1.203886
+        },
+        "nx_wire_to_central_actual_rx": {
+          "count": 1670,
+          "min": 0.687451,
+          "max": 8.21862,
+          "p5": 0.77987,
+          "p50": 0.805439,
+          "p95": 1.014567
+        },
+        "reason_0_when_observed": {
+          "count": 1670,
+          "min": 0.00048,
+          "max": 0.0032,
+          "p5": 0.000608,
+          "p50": 0.001056,
+          "p95": 0.001984
+        },
+        "reason_2_when_observed": {
+          "count": 1670,
+          "min": 0.778654,
+          "max": 1.226863,
+          "p5": 0.818592,
+          "p50": 1.007623,
+          "p95": 1.211407
+        },
+        "reason_4_when_observed": {
+          "count": 1670,
+          "min": 0.586646,
+          "max": 1.614174,
+          "p5": 0.601303,
+          "p50": 0.841984,
+          "p95": 1.202383
+        },
+        "reason_5_when_observed": {
+          "count": 122,
+          "min": 0.181767,
+          "max": 5.155271,
+          "p5": 0.193127,
+          "p50": 0.398703,
+          "p95": 2.190036
+        },
+        "reason_6_when_observed": {
+          "count": 138,
+          "min": 0.136773,
+          "max": 0.415344,
+          "p5": 0.192903,
+          "p50": 0.391183,
+          "p95": 0.410064
+        },
+        "request_to_first_allocation": {
+          "count": 835,
+          "min": 0.014545,
+          "max": 5.189867,
+          "p5": 0.022957,
+          "p50": 0.213742,
+          "p95": 0.419513
+        },
+        "request_to_subsequent_allocation": {
+          "count": 835,
+          "min": 9.601649,
+          "max": 13.599181,
+          "p5": 9.617441,
+          "p50": 9.828309,
+          "p95": 10.416892
+        },
+        "root_to_allocation": {
+          "count": 1670,
+          "min": 0.014545,
+          "max": 13.599181,
+          "p5": 0.027122,
+          "p50": 5.189867,
+          "p95": 10.401346
+        },
+        "slot_to_allocation": {
+          "count": 1670,
+          "min": 1.602143,
+          "max": 7.190361,
+          "p5": 1.798731,
+          "p50": 2.037949,
+          "p95": 2.419395
+        },
+        "slot_to_grant_issued": {
+          "count": 1670,
+          "min": 1.007985,
+          "max": 1.234203,
+          "p5": 1.011712,
+          "p50": 1.196979,
+          "p95": 1.218375
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 835,
+          "min": -7.999506,
+          "max": -7.999506,
+          "p5": -7.999506,
+          "p50": -7.999506,
+          "p95": -7.999506
+        },
+        "wheel_age_at_ready": {
+          "count": 1670,
+          "min": 2.418612,
+          "max": 15.544715,
+          "p5": 3.28972,
+          "p50": 3.677305,
+          "p95": 4.06941
+        },
+        "wheel_source_to_allocation": {
+          "count": 1670,
+          "min": 2.420404,
+          "max": 15.546187,
+          "p5": 3.290361,
+          "p50": 3.678331,
+          "p95": 4.070374
+        },
+        "wheel_source_to_nx_wire": {
+          "count": 1670,
+          "min": 0.999555,
+          "max": 3.850237,
+          "p5": 1.241255,
+          "p50": 1.444115,
+          "p95": 2.958042
+        },
+        "wheel_wait_after_root": {
+          "count": 1670,
+          "min": 0.0,
+          "max": 5.155271,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.392335
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 122,
+          "min": 0.181767,
+          "max": 5.155271,
+          "p5": 0.193127,
+          "p50": 0.398703,
+          "p95": 2.190036
+        },
+        "wheel_wait_all": {
+          "count": 1670,
+          "min": 0.0,
+          "max": 5.155271,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.392335
+        },
+        "wheel_wait_when_deferred": {
+          "count": 122,
+          "min": 0.181767,
+          "max": 5.155271,
+          "p5": 0.193127,
+          "p50": 0.398703,
+          "p95": 2.190036
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 1670,
+          "min": 0.014545,
+          "max": 13.599181,
+          "p5": 0.027122,
+          "p50": 5.189867,
+          "p95": 10.401346
+        },
+        "allocation_to_outputs": {
+          "count": 1670,
+          "min": 1.838055,
+          "max": 5.65209,
+          "p5": 2.212789,
+          "p50": 2.801708,
+          "p95": 3.653005
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 1670,
+          "min": 0.033281,
+          "max": 0.83008,
+          "p5": 0.128645,
+          "p50": 0.369454,
+          "p95": 0.672602
+        },
+        "first_batch_nx_margin": {
+          "count": 1670,
+          "min": -0.386744,
+          "max": 6.633931,
+          "p5": 4.132936,
+          "p50": 5.636004,
+          "p95": 6.239771
+        },
+        "first_batch_host_margin": {
+          "count": 1670,
+          "min": -1.093304,
+          "max": 6.222215,
+          "p5": 3.391489,
+          "p50": 5.10677,
+          "p95": 5.783999
+        },
+        "admission": {
+          "count": 1668,
+          "min": 0.295676,
+          "max": 3.344329,
+          "p5": 1.98815,
+          "p50": 2.309321,
+          "p95": 3.097651
+        },
+        "preview_to_stage": {
+          "count": 1668,
+          "min": 0.049467,
+          "max": 1.223891,
+          "p5": 0.055557,
+          "p50": 0.06071,
+          "p95": 0.078316
+        }
+      },
+      "first_batches_0_to_1ms": 0,
+      "complete_batches": 1670,
+      "raw_sha256": {
+        "trial/native-wire.bin": "75c8d79b94f1dc3da67ff342458d78c926c0f99887e0b31c1944d255aa9bb360",
+        "nx/carla-wire.bin": "089bfc9135f678e70340452f7c05d622fb2e11f9696a8cb76c26439125ee392d",
+        "nx/central-1.transport.csv": "e3022d5ee1960e5eaf7ed5d619f82edf55aabd2de52211cf6f8af9666ba71140",
+        "nx/central-1.events.csv": "bb323aee672c31ce0aeb55e05f77ab59629f743840dd7146e770111d27c896ef",
+        "nx/rear-1-drive.carla-input.csv": "c84da5c5d9b30cf83b6edc85ebce05fcd89543ddc931d9c63e967ce12b5fac76",
+        "engine-spool/receipt": "1420ccf435c8c261f4680d9719cfe7c064bb6a68433f5a28559ee15bf2375098",
+        "engine-spool/receipt.idx": "d3eee4b4bb0e8c4f1dde641bf2d57f490dd9569736216651128805b10f419271",
+        "trial/result.json": "6bba97a15650f2c1fb447b2adc981e517a686fbffdb55c54de30fdb20e6fbdfc",
+        "runtime-verdict.json": "af07c33c892822985642094d29e2b975dda6a817fc43c496cf4cad6059fb3616",
+        "integrated-audit.json": "92b50dfbf3ad6c993338ce34698dbfaeb1aaa34933ae92d1d9d4f35a2ad3bc52",
+        "shadow-delivery.json": "de656cd3f643f5469676bf1c3537bc6e09f3478bed5a442ebb3a36b56a379064"
+      },
+      "sibling_sha256": {
+        ".env": "b700d7710097ee62d7f9333c166f185f6942ff2ef3cb1753dfe9d719a626f428",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "b7560738805dc4680a938e0725ab601bce4f865dd09aac9b69cd2dcf60762276",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-k1-phase.json": "955948ca9abcd359fd74a81841da3843fafbc5054b1569b0324bb03f10981c85",
+        "review/phase-k1-slots.jsonl": "9501678a828d8662c71407f81851cf4fac5d3b34b500bc7b4b93a4659c902688",
+        "report/phase-k1.json": "49129798dde90ce367aca6b507c010e93885ec359a6468e6f363210fbaf1f39d",
+        "report/phase-k1.gates.jsonl": "02d4358279e89182d029d7cb9670f51fdcd109f84ce652a46507f0fad97acbde"
+      },
+      "old_wheel_samples": []
+    },
+    {
+      "run": "m124-hs-curve-phase-k2",
+      "variant": "final",
+      "wheel_phase": 0,
+      "session": "91B05818-D38D-460E-A9A5-2FFC3AA5E455",
+      "nx_adapter_sha256": "0236b36a9edb5b5ee069cd621b054cfd94e1f1228af024a065ae1854120d2475",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 798,
+      "expired_normal": 0,
+      "normal_s": 7.97519828,
+      "band_ms": 4930.431153,
+      "joint": false,
+      "protection": {
+        "at_ns": "1216786319398022",
+        "last_frame": "1100",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 1101,
+        "host_ns": 1216786319398022,
+        "due_ns": 1216786315031527,
+        "applied_ns": 1216786320140557
+      },
+      "first_local_drive_fault": {
+        "code": 5,
+        "observed_ns": 347025810928956,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 1100,
+          "source_ns": 347025794790567,
+          "dependency_ns": 347025780738140,
+          "voltage_v": 399.9782666378775,
+          "inverter_ready": true,
+          "local_fault": false
+        },
+        "source_age_ms": 16.138389,
+        "dependency_age_ms": 30.190816
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 79,
+        "consumed_during_normal_exposures": 79
+      },
+      "protection_frames": 4021,
+      "stop": {
+        "first_sample_speed_mps": null,
+        "first_applied_hold_ms": null,
+        "contactors_open_ms": null,
+        "first_positive_pressure_ms": null,
+        "physical_stop_ms": null,
+        "first_sample_delay_ms": null,
+        "post_request_sample_distance_m": null
+      },
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [
+        {
+          "frame": 1101,
+          "sequence": 15042,
+          "observed_nx_ns": 347025799484867,
+          "expiry_nx_ns": 347025804243196,
+          "sent_nx_ns": 347025799508388,
+          "received_host_ns": 1216786315201508,
+          "wire_latency_bounds_ns": [
+            186651,
+            789762
+          ],
+          "phase": "preview",
+          "reason": "native_command_interval_or_causal",
+          "attempts": 1,
+          "first_host_ns": 1216786315686124,
+          "last_host_ns": 1216786315686124,
+          "generation": 175,
+          "margin_ns": -8554553,
+          "wire_margin_ns": -8069355,
+          "nx_margin_ns": -7265193,
+          "freshness_ns": 2701519,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-steering.root",
+            "front-1-steering.root_age",
+            "front-1-brake.command",
+            "front-1-brake.root",
+            "front-1-brake.root_age",
+            "rear-1-drive.command",
+            "rear-1-drive.root",
+            "rear-1-drive.root_age"
+          ],
+          "command_seq": [
+            797,
+            797,
+            797
+          ],
+          "root_seq": [
+            398,
+            398,
+            398
+          ]
+        }
+      ],
+      "first_rejection_counts": {
+        "ingress -> preview:native_command_interval_or_causal": 3,
+        "preview:native_command_interval_or_causal": 3,
+        "ingress -> preview:native_permission_interval": 1,
+        "preview:native_permission_interval": 1
+      },
+      "controller_allocations": 800,
+      "wheel_wait_slots": 26,
+      "ready_over_10ms_with_held_cover": 0,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 800,
+          "min": 0.00208,
+          "max": 10.555703,
+          "p5": 0.002528,
+          "p50": 4.988737,
+          "p95": 9.97728
+        },
+        "central_actual_rx_to_allocation": {
+          "count": 800,
+          "min": 0.004864,
+          "max": 2.202676,
+          "p5": 0.019457,
+          "p50": 1.40367,
+          "p95": 1.813381
+        },
+        "controller_input_to_allocation": {
+          "count": 800,
+          "min": 3.416815,
+          "max": 23.789433,
+          "p5": 3.579244,
+          "p50": 13.342781,
+          "p95": 14.052839
+        },
+        "controller_input_to_release": {
+          "count": 800,
+          "min": 3.384355,
+          "max": 13.64856,
+          "p5": 3.491555,
+          "p50": 3.600776,
+          "p95": 13.287569
+        },
+        "controller_phase_on_grid": {
+          "count": 800,
+          "min": 2.026837,
+          "max": 2.026837,
+          "p5": 2.026837,
+          "p50": 2.026837,
+          "p95": 2.026837
+        },
+        "controller_release_to_accepted": {
+          "count": 800,
+          "min": 0.014052,
+          "max": 0.246189,
+          "p5": 0.018763,
+          "p50": 0.192143,
+          "p95": 0.218564
+        },
+        "first_slot_controller_phase": {
+          "count": 400,
+          "min": 2.026837,
+          "max": 2.026837,
+          "p5": 2.026837,
+          "p50": 2.026837,
+          "p95": 2.026837
+        },
+        "grant_issued_to_allocation": {
+          "count": 800,
+          "min": 0.607767,
+          "max": 6.181902,
+          "p5": 0.805823,
+          "p50": 1.021927,
+          "p95": 1.226991
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 800,
+          "min": 0.606839,
+          "max": 1.59955,
+          "p5": 0.804575,
+          "p50": 0.999495,
+          "p95": 1.21051
+        },
+        "nx_wire_to_central_actual_rx": {
+          "count": 800,
+          "min": 0.554198,
+          "max": 4.329479,
+          "p5": 0.740444,
+          "p50": 0.76611,
+          "p95": 1.155277
+        },
+        "reason_0_when_observed": {
+          "count": 800,
+          "min": 0.000448,
+          "max": 0.002848,
+          "p5": 0.000672,
+          "p50": 0.001056,
+          "p95": 0.001792
+        },
+        "reason_2_when_observed": {
+          "count": 800,
+          "min": 0.794399,
+          "max": 1.218991,
+          "p5": 0.816832,
+          "p50": 1.008839,
+          "p95": 1.031016
+        },
+        "reason_4_when_observed": {
+          "count": 800,
+          "min": 0.605207,
+          "max": 1.597566,
+          "p5": 0.802783,
+          "p50": 0.998055,
+          "p95": 1.208462
+        },
+        "reason_5_when_observed": {
+          "count": 26,
+          "min": 0.183463,
+          "max": 5.19252,
+          "p5": 0.210312,
+          "p50": 0.580246,
+          "p95": 2.588036
+        },
+        "reason_6_when_observed": {
+          "count": 184,
+          "min": 0.190407,
+          "max": 0.396239,
+          "p5": 0.192999,
+          "p50": 0.20596,
+          "p95": 0.221672
+        },
+        "request_to_first_allocation": {
+          "count": 400,
+          "min": 0.018187,
+          "max": 5.180518,
+          "p5": 0.022931,
+          "p50": 0.198127,
+          "p95": 0.400717
+        },
+        "request_to_subsequent_allocation": {
+          "count": 400,
+          "min": 9.601986,
+          "max": 10.583906,
+          "p5": 9.791725,
+          "p50": 9.983076,
+          "p95": 10.186375
+        },
+        "root_to_allocation": {
+          "count": 800,
+          "min": 0.018187,
+          "max": 10.583906,
+          "p5": 0.024768,
+          "p50": 5.180518,
+          "p95": 10.008304
+        },
+        "slot_to_allocation": {
+          "count": 800,
+          "min": 1.628823,
+          "max": 7.207355,
+          "p5": 1.820476,
+          "p50": 2.050325,
+          "p95": 2.411813
+        },
+        "slot_to_grant_issued": {
+          "count": 800,
+          "min": 1.007251,
+          "max": 1.227416,
+          "p5": 1.010006,
+          "p50": 1.022366,
+          "p95": 1.207693
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 400,
+          "min": -7.973163,
+          "max": -7.973163,
+          "p5": -7.973163,
+          "p50": -7.973163,
+          "p95": -7.973163
+        },
+        "wheel_age_at_ready": {
+          "count": 800,
+          "min": 2.971285,
+          "max": 9.433938,
+          "p5": 3.270932,
+          "p50": 3.623559,
+          "p95": 3.952614
+        },
+        "wheel_source_to_allocation": {
+          "count": 800,
+          "min": 2.972213,
+          "max": 9.43525,
+          "p5": 3.272116,
+          "p50": 3.624806,
+          "p95": 3.953414
+        },
+        "wheel_source_to_nx_wire": {
+          "count": 800,
+          "min": 0.97713,
+          "max": 5.546289,
+          "p5": 1.164009,
+          "p50": 1.413069,
+          "p95": 2.775402
+        },
+        "wheel_wait_after_root": {
+          "count": 800,
+          "min": 0.0,
+          "max": 5.178758,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 26,
+          "min": 0.183463,
+          "max": 5.178758,
+          "p5": 0.210312,
+          "p50": 0.580246,
+          "p95": 2.588036
+        },
+        "wheel_wait_all": {
+          "count": 800,
+          "min": 0.0,
+          "max": 5.19252,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_when_deferred": {
+          "count": 26,
+          "min": 0.183463,
+          "max": 5.19252,
+          "p5": 0.210312,
+          "p50": 0.580246,
+          "p95": 2.588036
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 799,
+          "min": 0.018187,
+          "max": 10.583906,
+          "p5": 0.024768,
+          "p50": 5.180518,
+          "p95": 10.009704
+        },
+        "allocation_to_outputs": {
+          "count": 799,
+          "min": 1.891689,
+          "max": 4.87782,
+          "p5": 2.258231,
+          "p50": 2.841261,
+          "p95": 3.652237
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 799,
+          "min": 0.053346,
+          "max": 0.703227,
+          "p5": 0.10698,
+          "p50": 0.364718,
+          "p95": 0.664314
+        },
+        "first_batch_nx_margin": {
+          "count": 799,
+          "min": 0.798122,
+          "max": 6.843379,
+          "p5": 4.800804,
+          "p50": 5.728601,
+          "p95": 6.217755
+        },
+        "first_batch_host_margin": {
+          "count": 799,
+          "min": 0.037089,
+          "max": 6.240406,
+          "p5": 4.163627,
+          "p50": 5.077078,
+          "p95": 5.686661
+        },
+        "admission": {
+          "count": 798,
+          "min": 1.774396,
+          "max": 3.382933,
+          "p5": 1.956918,
+          "p50": 2.296225,
+          "p95": 3.278437
+        },
+        "preview_to_stage": {
+          "count": 798,
+          "min": 0.048925,
+          "max": 0.287757,
+          "p5": 0.05656,
+          "p50": 0.065452,
+          "p95": 0.088746
+        }
+      },
+      "first_batches_0_to_1ms": 1,
+      "complete_batches": 799,
+      "raw_sha256": {
+        "trial/native-wire.bin": "ab1238c1fdc227d76dd7894118fe815db213aeba012d35545fa636625b5452f5",
+        "nx/carla-wire.bin": "38f6b4cd7e2d8f4ab072e26441d3c1f9bb2feb43209cd13f9fbb7eeefb3f76ba",
+        "nx/central-1.transport.csv": "9fd77b986c4418e920461d93b5117324ecd0bfa99d08f606877791ae65562e88",
+        "nx/central-1.events.csv": "ee78b22ca6b2c35fed9edce7c878a78ad54a5b84f9b5c1327f01bd82e0357ca9",
+        "nx/rear-1-drive.carla-input.csv": "080da33bd5bdb0afcd46ca43701ef1a3a2125d60896203530b879fa0c9189dc0",
+        "engine-spool/receipt": "9a605528613f2082063694dc4b9b132006984eaf3bca72cdf550004a0857327e",
+        "engine-spool/receipt.idx": "c2e72b1c5d6708d8ae1738315ca3d7a039ac8f97488e9690ccb8ee90309e99ee",
+        "trial/result.json": "f0e1ed60d48546ddd493ecbff2b9e8c9abb088156d09e764f8df673970dc7ec2",
+        "runtime-verdict.json": "483b1fc90001fe0e0f8cb3d840d6942785e4b638676433309c24db403f0db061",
+        "integrated-audit.json": "8a18a94e3fe552323ef9f2a805518334913f8bd667370409d7362ad567431ce1",
+        "shadow-delivery.json": "91e1ff3592d6e1923997fa01725ed2847d9ebfb47267087294c4b0840525fe74"
+      },
+      "sibling_sha256": {
+        ".env": "b700d7710097ee62d7f9333c166f185f6942ff2ef3cb1753dfe9d719a626f428",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "b7560738805dc4680a938e0725ab601bce4f865dd09aac9b69cd2dcf60762276",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-k2-phase.json": "7e6bfd450036947642eebfcb5ae6fec552b4f81757b0551d8810ad5357200f73",
+        "review/phase-k2-slots.jsonl": "d0e5d5970b18ba0a43149349af5ff8e3b1f07b55b2de68abc049064651b67212",
+        "report/phase-k2.json": "e9d6a431c7eb1747452c04fce10fea7e18bbb337027150f5381252552c705df9",
+        "report/phase-k2.gates.jsonl": "c88ebec24ac6fa94d6f8a7d68593d379c23085a17a607d7b45442f7391e210eb"
+      },
+      "old_wheel_samples": []
+    },
+    {
+      "run": "m124-hs-curve-phase-r2",
+      "variant": "final",
+      "wheel_phase": 1,
+      "session": "8722C1DB-3B69-41AD-86F6-68313F829AFE",
+      "nx_adapter_sha256": "0236b36a9edb5b5ee069cd621b054cfd94e1f1228af024a065ae1854120d2475",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 3428,
+      "expired_normal": 0,
+      "normal_s": 34.270913706,
+      "band_ms": 30178.98059,
+      "joint": true,
+      "protection": null,
+      "first_trip": null,
+      "first_local_drive_fault": {
+        "code": 14,
+        "observed_ns": 347188309884645,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 5120,
+          "source_ns": 347188302891105,
+          "dependency_ns": 347188291490456,
+          "voltage_v": 3.720266138188954e-28,
+          "inverter_ready": false,
+          "local_fault": false
+        },
+        "source_age_ms": 6.99354,
+        "dependency_age_ms": 18.394189
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 343,
+        "consumed_during_normal_exposures": 343
+      },
+      "protection_frames": 0,
+      "stop": {
+        "first_sample_speed_mps": 0.5059186172485352,
+        "first_applied_hold_ms": 1271.875516,
+        "contactors_open_ms": 1311.574594,
+        "first_positive_pressure_ms": 70.509976,
+        "physical_stop_ms": 1130.532016,
+        "first_sample_delay_ms": 1.546988,
+        "post_request_sample_distance_m": 0.30260465413744
+      },
+      "outcomes": {
+        "vehicle": "PASS",
+        "control": "PASS",
+        "timing": "PASS",
+        "normal_stop": "PASS",
+        "independent_protection": "NOT_EXERCISED",
+        "shutdown": "PASS",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [],
+      "first_rejection_counts": {
+        "preview:native_command_interval_or_causal": 2936,
+        "ingress -> preview:native_command_interval_or_causal": 516
+      },
+      "controller_allocations": 3303,
+      "wheel_wait_slots": 521,
+      "ready_over_10ms_with_held_cover": 0,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 3303,
+          "min": 0.00192,
+          "max": 9.81529,
+          "p5": 0.002336,
+          "p50": 0.005728,
+          "p95": 8.617484
+        },
+        "central_actual_rx_to_allocation": {
+          "count": 3303,
+          "min": 0.003808,
+          "max": 3.618347,
+          "p5": 0.006304,
+          "p50": 1.223408,
+          "p95": 2.416093
+        },
+        "controller_input_to_allocation": {
+          "count": 3303,
+          "min": 3.66725,
+          "max": 16.578878,
+          "p5": 6.450257,
+          "p50": 7.125154,
+          "p95": 15.345232
+        },
+        "controller_input_to_release": {
+          "count": 3303,
+          "min": 3.462787,
+          "max": 6.903104,
+          "p5": 5.992538,
+          "p50": 6.552143,
+          "p95": 6.707113
+        },
+        "controller_phase_on_grid": {
+          "count": 3303,
+          "min": 5.018796,
+          "max": 5.018796,
+          "p5": 5.018796,
+          "p50": 5.018796,
+          "p95": 5.018796
+        },
+        "controller_release_to_accepted": {
+          "count": 3303,
+          "min": 0.013057,
+          "max": 0.242606,
+          "p5": 0.018377,
+          "p50": 0.205304,
+          "p95": 0.224525
+        },
+        "first_slot_controller_phase": {
+          "count": 1652,
+          "min": 5.018796,
+          "max": 15.018796,
+          "p5": 5.018796,
+          "p50": 5.018796,
+          "p95": 5.018796
+        },
+        "grant_issued_to_allocation": {
+          "count": 3303,
+          "min": 0.973989,
+          "max": 4.249476,
+          "p5": 0.99015,
+          "p50": 4.00377,
+          "p95": 4.219747
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 3303,
+          "min": 0.62556,
+          "max": 2.642886,
+          "p5": 0.804831,
+          "p50": 1.004646,
+          "p95": 1.205935
+        },
+        "nx_wire_to_central_actual_rx": {
+          "count": 3303,
+          "min": 0.730684,
+          "max": 3.948921,
+          "p5": 0.914787,
+          "p50": 1.915146,
+          "p95": 3.515783
+        },
+        "reason_0_when_observed": {
+          "count": 3303,
+          "min": 0.000448,
+          "max": 0.005216,
+          "p5": 0.00064,
+          "p50": 0.00112,
+          "p95": 0.002176
+        },
+        "reason_2_when_observed": {
+          "count": 3303,
+          "min": 0.822688,
+          "max": 1.208398,
+          "p5": 0.989478,
+          "p50": 1.00967,
+          "p95": 1.025287
+        },
+        "reason_3_when_observed": {
+          "count": 1,
+          "min": 1.008167,
+          "max": 1.008167,
+          "p5": 1.008167,
+          "p50": 1.008167,
+          "p95": 1.008167
+        },
+        "reason_4_when_observed": {
+          "count": 3303,
+          "min": 0.62348,
+          "max": 2.641702,
+          "p5": 0.803231,
+          "p50": 1.003046,
+          "p95": 1.204398
+        },
+        "reason_5_when_observed": {
+          "count": 521,
+          "min": 0.180487,
+          "max": 7.981844,
+          "p5": 0.393007,
+          "p50": 1.778757,
+          "p95": 2.199957
+        },
+        "reason_6_when_observed": {
+          "count": 1651,
+          "min": 0.604887,
+          "max": 3.583434,
+          "p5": 3.002484,
+          "p50": 3.215644,
+          "p95": 3.412547
+        },
+        "reason_7_when_observed": {
+          "count": 1,
+          "min": 3.034452,
+          "max": 3.034452,
+          "p5": 3.034452,
+          "p50": 3.034452,
+          "p95": 3.034452
+        },
+        "request_to_first_allocation": {
+          "count": 1652,
+          "min": 0.015361,
+          "max": 0.245678,
+          "p5": 0.021054,
+          "p50": 0.207966,
+          "p95": 0.2278
+        },
+        "request_to_subsequent_allocation": {
+          "count": 1651,
+          "min": 6.993093,
+          "max": 10.016935,
+          "p5": 6.998142,
+          "p50": 7.022072,
+          "p95": 9.010125
+        },
+        "root_to_allocation": {
+          "count": 3303,
+          "min": 0.015361,
+          "max": 10.016935,
+          "p5": 0.023225,
+          "p50": 0.245678,
+          "p95": 8.812025
+        },
+        "slot_to_allocation": {
+          "count": 3303,
+          "min": 2.011889,
+          "max": 15.066094,
+          "p5": 2.018745,
+          "p50": 5.034701,
+          "p95": 5.243513
+        },
+        "slot_to_grant_issued": {
+          "count": 3303,
+          "min": 1.007103,
+          "max": 11.013201,
+          "p5": 1.010186,
+          "p50": 1.024879,
+          "p95": 1.035312
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 1651,
+          "min": -4.981204,
+          "max": -4.981204,
+          "p5": -4.981204,
+          "p50": -4.981204,
+          "p95": -4.981204
+        },
+        "wheel_age_at_ready": {
+          "count": 3303,
+          "min": 2.139809,
+          "max": 7.124194,
+          "p5": 2.594078,
+          "p50": 4.890734,
+          "p95": 6.882538
+        },
+        "wheel_source_to_allocation": {
+          "count": 3303,
+          "min": 2.14237,
+          "max": 7.125154,
+          "p5": 2.595204,
+          "p50": 4.89259,
+          "p95": 6.883338
+        },
+        "wheel_source_to_nx_wire": {
+          "count": 3303,
+          "min": 0.873842,
+          "max": 4.371592,
+          "p5": 1.046929,
+          "p50": 1.391113,
+          "p95": 2.934225
+        },
+        "wheel_wait_after_root": {
+          "count": 3303,
+          "min": 0.0,
+          "max": 2.99618,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 1.796933
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 478,
+          "min": 0.180487,
+          "max": 2.99618,
+          "p5": 0.395696,
+          "p50": 1.782117,
+          "p95": 2.200341
+        },
+        "wheel_wait_all": {
+          "count": 3303,
+          "min": 0.0,
+          "max": 7.981844,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 1.797253
+        },
+        "wheel_wait_when_deferred": {
+          "count": 521,
+          "min": 0.180487,
+          "max": 7.981844,
+          "p5": 0.393007,
+          "p50": 1.778757,
+          "p95": 2.199957
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 3429,
+          "min": 0.015361,
+          "max": 10.016935,
+          "p5": 0.023351,
+          "p50": 1.211631,
+          "p95": 8.811676
+        },
+        "allocation_to_outputs": {
+          "count": 3429,
+          "min": 2.082672,
+          "max": 5.487956,
+          "p5": 2.49536,
+          "p50": 2.884495,
+          "p95": 3.517031
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 3429,
+          "min": 0.084099,
+          "max": 0.752477,
+          "p5": 0.128773,
+          "p50": 0.433009,
+          "p95": 0.665466
+        },
+        "first_batch_nx_margin": {
+          "count": 3429,
+          "min": 1.284186,
+          "max": 6.567112,
+          "p5": 2.553677,
+          "p50": 3.349644,
+          "p95": 6.15916
+        },
+        "first_batch_host_margin": {
+          "count": 3429,
+          "min": 0.73101,
+          "max": 6.179164,
+          "p5": 1.940039,
+          "p50": 2.765884,
+          "p95": 5.620277
+        },
+        "admission": {
+          "count": 3428,
+          "min": 0.061804,
+          "max": 3.2605,
+          "p5": 1.81948,
+          "p50": 2.653219,
+          "p95": 3.1538
+        },
+        "preview_to_stage": {
+          "count": 3428,
+          "min": 0.046677,
+          "max": 0.200994,
+          "p5": 0.050863,
+          "p50": 0.062032,
+          "p95": 0.090744
+        }
+      },
+      "first_batches_0_to_1ms": 0,
+      "complete_batches": 3429,
+      "raw_sha256": {
+        "trial/native-wire.bin": "190849db6c535c3d855e731eaf8b0ef8e41f442dd6fe548f05f33e7ed909b830",
+        "nx/carla-wire.bin": "9d0b21c800f78954953106f817e0ac547f639f0572c127ab57c1ca26eb84b1c1",
+        "nx/central-1.transport.csv": "ad1f8858d8769c928176dd2b4fb9aed133ab8573ce5eea2a0160d9732b263212",
+        "nx/central-1.events.csv": "d87707c319cbe24634736fbd68caf3ea7c31115239abc3527a6594398d03375a",
+        "nx/rear-1-drive.carla-input.csv": "ac45a312427974e22b95391c3ece9a6001646542bd7bb3af33fab12cc1d981cf",
+        "engine-spool/receipt": "8306218363ac002a2262fe020c407656f67e65cefe89eeb27e9f59abd3b1025c",
+        "engine-spool/receipt.idx": "3be0cacc0ab977fc335e10d1289f3854ade60d6a175c794d636b0dd43c11131a",
+        "trial/result.json": "6e2a704adfad7993f2db40ea099e9ce10fbe3cdac18710797ef8eebcfcb35020",
+        "runtime-verdict.json": "0312e451721a7f22de2bddd31b56eb62fe729e7f19c0232bafca52c3be22ece6",
+        "integrated-audit.json": "ba889c22f2ba9601512ea5f2eeebfb546bd15bca8367939f360eb22d6cfcae5b",
+        "shadow-delivery.json": "1786325a7f13fb898a24a2769340e04a20d687fc29454870e63f3763e179996a"
+      },
+      "sibling_sha256": {
+        ".env": "3a097d90ed6a738efe5a1162df2e842f64fe5b66a12d457cd05c36fabdc39076",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "b7560738805dc4680a938e0725ab601bce4f865dd09aac9b69cd2dcf60762276",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-r2-phase.json": "695ac33af95734ef60f0be979e1c736868fa19a8b280ca03863131c98cdedcd2",
+        "review/phase-r2-slots.jsonl": "48d69a896f9190a8ccce60ab3b9b21aa82c4c751fe24981a7273397240b8e740",
+        "report/phase-r2.json": "6a00d9102a21591ff8f60c953ca7f1401a6e185123b3df1e4a222e67f03fe006",
+        "report/phase-r2.gates.jsonl": "8485ce1c5a395f4b57bb479ee536df314606e14afe8a733050840a80a44fc0a3"
+      },
+      "old_wheel_samples": []
+    },
+    {
+      "run": "m124-hs-curve-phase-r3",
+      "variant": "final",
+      "wheel_phase": 1,
+      "session": "F6615205-F599-4EC0-A9AB-1390DCE3234A",
+      "nx_adapter_sha256": "0236b36a9edb5b5ee069cd621b054cfd94e1f1228af024a065ae1854120d2475",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 1388,
+      "expired_normal": 0,
+      "normal_s": 13.870725104,
+      "band_ms": 10829.758401,
+      "joint": false,
+      "protection": {
+        "at_ns": "1217181871247568",
+        "last_frame": "1683",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 1684,
+        "host_ns": 1217181871247568,
+        "due_ns": 1217181866176370,
+        "applied_ns": 1217181872065001
+      },
+      "first_local_drive_fault": {
+        "code": 14,
+        "observed_ns": 347421368844788,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 1685,
+          "source_ns": 347421361332505,
+          "dependency_ns": 347421344842122,
+          "voltage_v": 399.97874953512144,
+          "inverter_ready": true,
+          "local_fault": false
+        },
+        "source_age_ms": 7.512283,
+        "dependency_age_ms": 24.002666
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 139,
+        "consumed_during_normal_exposures": 139
+      },
+      "protection_frames": 3427,
+      "stop": {
+        "first_sample_speed_mps": null,
+        "first_applied_hold_ms": null,
+        "contactors_open_ms": null,
+        "first_positive_pressure_ms": null,
+        "physical_stop_ms": null,
+        "first_sample_delay_ms": null,
+        "post_request_sample_distance_m": null
+      },
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [
+        {
+          "frame": 1684,
+          "sequence": 25053,
+          "observed_nx_ns": 347421349445577,
+          "expiry_nx_ns": 347421355991842,
+          "sent_nx_ns": 347421349471049,
+          "received_host_ns": 1217181865848875,
+          "wire_latency_bounds_ns": [
+            516292,
+            1374046
+          ],
+          "phase": "preview",
+          "reason": "native_command_interval_or_causal",
+          "attempts": 2,
+          "first_host_ns": 1217181866180619,
+          "last_host_ns": 1217181866216817,
+          "generation": 292,
+          "margin_ns": -7199797,
+          "wire_margin_ns": -6867654,
+          "nx_margin_ns": -5479208,
+          "freshness_ns": 2268339,
+          "instant_shape_error": null,
+          "limiting": [
+            "front-1-steering.command",
+            "front-1-brake.command",
+            "rear-1-drive.command"
+          ],
+          "command_seq": [
+            1387,
+            1387,
+            1387
+          ],
+          "root_seq": [
+            693,
+            693,
+            693
+          ]
+        }
+      ],
+      "first_rejection_counts": {
+        "ingress -> preview:native_command_interval_or_causal": 452,
+        "preview:native_command_interval_or_causal": 299,
+        "ingress -> preview:native_permission_interval": 1,
+        "preview:native_permission_interval": 2
+      },
+      "controller_allocations": 1390,
+      "wheel_wait_slots": 109,
+      "ready_over_10ms_with_held_cover": 0,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 1390,
+          "min": 0.001984,
+          "max": 11.832552,
+          "p5": 0.002368,
+          "p50": 0.006016,
+          "p95": 7.178965
+        },
+        "central_actual_rx_to_allocation": {
+          "count": 1390,
+          "min": 0.004224,
+          "max": 4.61109,
+          "p5": 0.008608,
+          "p50": 1.593502,
+          "p95": 2.410717
+        },
+        "controller_input_to_allocation": {
+          "count": 1390,
+          "min": 5.967003,
+          "max": 17.983142,
+          "p5": 6.525884,
+          "p50": 6.996915,
+          "p95": 13.781606
+        },
+        "controller_input_to_release": {
+          "count": 1390,
+          "min": 5.921343,
+          "max": 6.786593,
+          "p5": 6.453709,
+          "p50": 6.57641,
+          "p95": 6.679845
+        },
+        "controller_phase_on_grid": {
+          "count": 1390,
+          "min": 5.005843,
+          "max": 5.005843,
+          "p5": 5.005843,
+          "p50": 5.005843,
+          "p95": 5.005843
+        },
+        "controller_release_to_accepted": {
+          "count": 1390,
+          "min": 0.01575,
+          "max": 0.301166,
+          "p5": 0.019109,
+          "p50": 0.035087,
+          "p95": 0.217875
+        },
+        "first_slot_controller_phase": {
+          "count": 695,
+          "min": 5.005843,
+          "max": 15.005843,
+          "p5": 5.005843,
+          "p50": 5.005843,
+          "p95": 5.005843
+        },
+        "grant_issued_to_allocation": {
+          "count": 1390,
+          "min": 0.786014,
+          "max": 5.837345,
+          "p5": 0.820832,
+          "p50": 3.984122,
+          "p95": 4.188129
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 1390,
+          "min": 0.602295,
+          "max": 1.618814,
+          "p5": 0.793182,
+          "p50": 0.985766,
+          "p95": 1.034568
+        },
+        "nx_wire_to_central_actual_rx": {
+          "count": 1390,
+          "min": 0.732253,
+          "max": 3.374978,
+          "p5": 0.755101,
+          "p50": 1.161389,
+          "p95": 3.171386
+        },
+        "reason_0_when_observed": {
+          "count": 1390,
+          "min": 0.00048,
+          "max": 0.003264,
+          "p5": 0.000672,
+          "p50": 0.001088,
+          "p95": 0.001792
+        },
+        "reason_2_when_observed": {
+          "count": 1390,
+          "min": 0.86397,
+          "max": 1.09889,
+          "p5": 0.990086,
+          "p50": 1.010183,
+          "p95": 1.030248
+        },
+        "reason_3_when_observed": {
+          "count": 1,
+          "min": 1.015751,
+          "max": 1.015751,
+          "p5": 1.015751,
+          "p50": 1.015751,
+          "p95": 1.015751
+        },
+        "reason_4_when_observed": {
+          "count": 1390,
+          "min": 0.600791,
+          "max": 2.195605,
+          "p5": 0.791167,
+          "p50": 0.984134,
+          "p95": 1.033
+        },
+        "reason_5_when_observed": {
+          "count": 109,
+          "min": 0.176007,
+          "max": 7.77806,
+          "p5": 0.182119,
+          "p50": 0.394799,
+          "p95": 1.982925
+        },
+        "reason_6_when_observed": {
+          "count": 694,
+          "min": 1.201742,
+          "max": 3.467174,
+          "p5": 2.625542,
+          "p50": 3.191931,
+          "p95": 3.387522
+        },
+        "reason_7_when_observed": {
+          "count": 1,
+          "min": 3.037685,
+          "max": 3.037685,
+          "p5": 3.037685,
+          "p50": 3.037685,
+          "p95": 3.037685
+        },
+        "request_to_first_allocation": {
+          "count": 695,
+          "min": 0.018118,
+          "max": 0.307182,
+          "p5": 0.021888,
+          "p50": 0.037943,
+          "p95": 0.220537
+        },
+        "request_to_subsequent_allocation": {
+          "count": 695,
+          "min": 6.819175,
+          "max": 11.854669,
+          "p5": 6.83436,
+          "p50": 7.019282,
+          "p95": 7.259778
+        },
+        "root_to_allocation": {
+          "count": 1390,
+          "min": 0.018118,
+          "max": 11.854669,
+          "p5": 0.02314,
+          "p50": 0.307182,
+          "p95": 7.215533
+        },
+        "slot_to_allocation": {
+          "count": 1390,
+          "min": 1.825018,
+          "max": 15.059317,
+          "p5": 1.844341,
+          "p50": 5.023961,
+          "p95": 5.223057
+        },
+        "slot_to_grant_issued": {
+          "count": 1390,
+          "min": 1.010958,
+          "max": 11.018553,
+          "p5": 1.013894,
+          "p50": 1.026708,
+          "p95": 1.044628
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 695,
+          "min": -4.994157,
+          "max": -4.994157,
+          "p5": -4.994157,
+          "p50": -4.994157,
+          "p95": -4.994157
+        },
+        "wheel_age_at_ready": {
+          "count": 1390,
+          "min": 1.940377,
+          "max": 6.995635,
+          "p5": 2.726098,
+          "p50": 3.774275,
+          "p95": 6.757397
+        },
+        "wheel_source_to_allocation": {
+          "count": 1390,
+          "min": 1.943353,
+          "max": 6.996915,
+          "p5": 2.727186,
+          "p50": 3.775491,
+          "p95": 6.758165
+        },
+        "wheel_source_to_nx_wire": {
+          "count": 1390,
+          "min": 0.907677,
+          "max": 4.164846,
+          "p5": 1.11621,
+          "p50": 1.447289,
+          "p95": 2.807121
+        },
+        "wheel_wait_after_root": {
+          "count": 1390,
+          "min": 0.0,
+          "max": 5.014337,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 23,
+          "min": 0.176007,
+          "max": 5.014337,
+          "p5": 0.177318,
+          "p50": 0.801182,
+          "p95": 1.795525
+        },
+        "wheel_wait_all": {
+          "count": 1390,
+          "min": 0.0,
+          "max": 7.77806,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.378191
+        },
+        "wheel_wait_when_deferred": {
+          "count": 109,
+          "min": 0.176007,
+          "max": 7.77806,
+          "p5": 0.182119,
+          "p50": 0.394799,
+          "p95": 1.982925
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 1389,
+          "min": 0.018118,
+          "max": 8.83215,
+          "p5": 0.02314,
+          "p50": 0.307182,
+          "p95": 7.215312
+        },
+        "allocation_to_outputs": {
+          "count": 1389,
+          "min": 1.839014,
+          "max": 3.443396,
+          "p5": 2.056847,
+          "p50": 2.460543,
+          "p95": 3.061493
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 1389,
+          "min": 0.050274,
+          "max": 0.794814,
+          "p5": 0.102212,
+          "p50": 0.439153,
+          "p95": 0.678714
+        },
+        "first_batch_nx_margin": {
+          "count": 1389,
+          "min": 2.329701,
+          "max": 7.13747,
+          "p5": 2.763125,
+          "p50": 3.96954,
+          "p95": 6.729006
+        },
+        "first_batch_host_margin": {
+          "count": 1389,
+          "min": 1.247592,
+          "max": 6.474088,
+          "p5": 2.125217,
+          "p50": 3.481206,
+          "p95": 6.097788
+        },
+        "admission": {
+          "count": 1388,
+          "min": 0.349193,
+          "max": 3.14739,
+          "p5": 1.986311,
+          "p50": 2.846333,
+          "p95": 3.039093
+        },
+        "preview_to_stage": {
+          "count": 1388,
+          "min": 0.046487,
+          "max": 0.112015,
+          "p5": 0.049763,
+          "p50": 0.060251,
+          "p95": 0.071934
+        }
+      },
+      "first_batches_0_to_1ms": 0,
+      "complete_batches": 1389,
+      "raw_sha256": {
+        "trial/native-wire.bin": "63ee5a4e5f31da240014f29e4933c0be2aac3db6f42d32cf62c943f5312cf714",
+        "nx/carla-wire.bin": "849f705803d4656010d3fb7fb51d3bce522ec282c37ac9b06429df697b1d4120",
+        "nx/central-1.transport.csv": "abd88f72a14201dd170941b60578e79fce408aba557df907e71fbddeb9a22470",
+        "nx/central-1.events.csv": "dfb3520b13caae75ccb46377d22c12b7e7fb91bd49fa88cef5b0a856b90e56aa",
+        "nx/rear-1-drive.carla-input.csv": "74c6b6f66a9988d2a55fcb4baceb3a070570fd4c9f55af5aa3600e5f9d2b0660",
+        "engine-spool/receipt": "7e09a324d62966c452ed23dff66f0fefedf87267d0b3cab80a3524199dd9fba7",
+        "engine-spool/receipt.idx": "e80d1f37256646dcf3bd738b5c242e2096d874b972e7bde9aeaf4a3aab3effe1",
+        "trial/result.json": "e2a457a5466834b376917abf20c0db978c57dffe4d24940416608743b3f86c21",
+        "runtime-verdict.json": "c7fade1d274f3c6b41f677bc7e7971d90bd94bbb536a6ad91eb82d1946875c4d",
+        "integrated-audit.json": "6c914e78891c9e8b9c1325e90b518720c6093d45848c73ac3f8772c11d9746c0",
+        "shadow-delivery.json": "a1499ca5284d5cf1b75749d819e1ec7e2925dd2981cc19a6da42e16fb3cb3078"
+      },
+      "sibling_sha256": {
+        ".env": "3a097d90ed6a738efe5a1162df2e842f64fe5b66a12d457cd05c36fabdc39076",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "b7560738805dc4680a938e0725ab601bce4f865dd09aac9b69cd2dcf60762276",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-r3-phase.json": "f42c339a75011fea6f8b57f89cb22827c689b68466e6d9320ac0f80c406a530c",
+        "review/phase-r3-slots.jsonl": "83aee180c0d9b619dd2fb627c9dd6ffc58f95dc7b72d2de90bd940d7f6234e9d",
+        "report/phase-r3.json": "0e8c4fdb47c731f82e36ed588fd208e7fe342303305fd8624a9f58f0485e2422",
+        "report/phase-r3.gates.jsonl": "279a7e86d410a7815a045d1a9007cb28a5fa531f6b8075f2b650865cec8d0f22"
+      },
+      "old_wheel_samples": []
+    },
+    {
+      "run": "m124-hs-curve-phase-k3",
+      "variant": "final",
+      "wheel_phase": 0,
+      "session": "6CDC60BA-9BF3-4EFB-8D8E-0BCB2CFF2F26",
+      "nx_adapter_sha256": "0236b36a9edb5b5ee069cd621b054cfd94e1f1228af024a065ae1854120d2475",
+      "host_plant_sha256": "1b459d958a67dc32b13043b5e5a2fd9f0c6f8da62d311cb2e3adc6a2612d8692",
+      "ue": {
+        "installed": true,
+        "restored": false,
+        "sha256": "ad3a850c99b2be38388234ef068b64aa1e268b26bc6ffe3eff0c2e63170e3cf0"
+      },
+      "ue_restored": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "contract": {
+        "profile": "reference",
+        "hv_dependency_ns": 30000000
+      },
+      "video": {
+        "complete": true,
+        "pairs": 490
+      },
+      "frames": 4900,
+      "normal_frames": 881,
+      "expired_normal": 0,
+      "normal_s": 8.80124763,
+      "band_ms": 5760.008951,
+      "joint": false,
+      "protection": {
+        "at_ns": "1217322624129453",
+        "last_frame": "1166",
+        "predicate": "CARLA_server_trip"
+      },
+      "first_trip": {
+        "frame": 1167,
+        "host_ns": 1217322624129453,
+        "due_ns": 1217322618829914,
+        "applied_ns": 1217322624691315
+      },
+      "first_local_drive_fault": {
+        "code": 14,
+        "observed_ns": 347562119820162,
+        "held_hv": {
+          "epoch": 7,
+          "sequence": 1168,
+          "source_ns": 347562114078718,
+          "dependency_ns": 347562097729890,
+          "voltage_v": 399.9787495351213,
+          "inverter_ready": true,
+          "local_fault": false
+        },
+        "source_age_ms": 5.741444,
+        "dependency_age_ms": 22.090272
+      },
+      "watch_faults": {},
+      "normal_video": {
+        "scheduled_during_normal": 88,
+        "consumed_during_normal_exposures": 88
+      },
+      "protection_frames": 3938,
+      "stop": {
+        "first_sample_speed_mps": null,
+        "first_applied_hold_ms": null,
+        "contactors_open_ms": null,
+        "first_positive_pressure_ms": null,
+        "physical_stop_ms": null,
+        "first_sample_delay_ms": null,
+        "post_request_sample_distance_m": null
+      },
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "first_protected_frame_earliest_rejected_check": [
+        {
+          "frame": 1167,
+          "sequence": 16439,
+          "observed_nx_ns": 347562102451173,
+          "expiry_nx_ns": 347562108654001,
+          "sent_nx_ns": 347562102470726,
+          "received_host_ns": 1217322618364945,
+          "wire_latency_bounds_ns": [
+            26910,
+            638498
+          ],
+          "phase": "preview",
+          "reason": "native_command_interval_or_causal",
+          "attempts": 4,
+          "first_host_ns": 1217322618833738,
+          "last_host_ns": 1217322619006554,
+          "generation": 191,
+          "margin_ns": -6938980,
+          "wire_margin_ns": -6469624,
+          "nx_margin_ns": -5816726,
+          "freshness_ns": 2872593,
+          "instant_shape_error": null,
+          "limiting": [
+            "rear-1-drive.command"
+          ],
+          "command_seq": [
+            881,
+            881,
+            880
+          ],
+          "root_seq": [
+            440,
+            440,
+            440
+          ]
+        }
+      ],
+      "first_rejection_counts": {
+        "preview:native_command_interval_or_causal": 8,
+        "ingress -> preview:native_command_interval_or_causal": 3,
+        "preview:native_permission_interval": 3
+      },
+      "controller_allocations": 884,
+      "wheel_wait_slots": 42,
+      "ready_over_10ms_with_held_cover": 0,
+      "phase_ms": {
+        "accepted_to_allocation": {
+          "count": 884,
+          "min": 0.002272,
+          "max": 10.792639,
+          "p5": 0.002848,
+          "p50": 5.187112,
+          "p95": 10.455667
+        },
+        "central_actual_rx_to_allocation": {
+          "count": 884,
+          "min": 0.004128,
+          "max": 2.014894,
+          "p5": 0.00784,
+          "p50": 1.406007,
+          "p95": 1.802821
+        },
+        "controller_input_to_allocation": {
+          "count": 884,
+          "min": 2.941133,
+          "max": 24.067056,
+          "p5": 3.414928,
+          "p50": 13.498555,
+          "p95": 23.50904
+        },
+        "controller_input_to_release": {
+          "count": 884,
+          "min": 2.910836,
+          "max": 13.45269,
+          "p5": 3.344666,
+          "p50": 3.441873,
+          "p95": 13.312883
+        },
+        "controller_phase_on_grid": {
+          "count": 884,
+          "min": 1.805972,
+          "max": 1.805972,
+          "p5": 1.805972,
+          "p50": 1.805972,
+          "p95": 1.805972
+        },
+        "controller_release_to_accepted": {
+          "count": 884,
+          "min": 0.012492,
+          "max": 0.249552,
+          "p5": 0.016463,
+          "p50": 0.03114,
+          "p95": 0.231946
+        },
+        "first_slot_controller_phase": {
+          "count": 442,
+          "min": 1.805972,
+          "max": 1.805972,
+          "p5": 1.805972,
+          "p50": 1.805972,
+          "p95": 1.805972
+        },
+        "grant_issued_to_allocation": {
+          "count": 884,
+          "min": 0.78643,
+          "max": 6.004423,
+          "p5": 0.802175,
+          "p50": 0.99015,
+          "p95": 1.216335
+        },
+        "grant_issued_to_matching_poll": {
+          "count": 884,
+          "min": 0.784222,
+          "max": 1.811814,
+          "p5": 0.793823,
+          "p50": 0.827808,
+          "p95": 1.20427
+        },
+        "nx_wire_to_central_actual_rx": {
+          "count": 884,
+          "min": 0.673978,
+          "max": 3.316544,
+          "p5": 0.71046,
+          "p50": 0.906435,
+          "p95": 1.110763
+        },
+        "reason_0_when_observed": {
+          "count": 884,
+          "min": 0.000512,
+          "max": 0.003776,
+          "p5": 0.00064,
+          "p50": 0.001056,
+          "p95": 0.001792
+        },
+        "reason_2_when_observed": {
+          "count": 884,
+          "min": 0.797055,
+          "max": 1.227183,
+          "p5": 0.807135,
+          "p50": 1.008135,
+          "p95": 1.210127
+        },
+        "reason_4_when_observed": {
+          "count": 884,
+          "min": 0.779038,
+          "max": 1.81015,
+          "p5": 0.792351,
+          "p50": 0.826144,
+          "p95": 1.202639
+        },
+        "reason_5_when_observed": {
+          "count": 42,
+          "min": 0.198375,
+          "max": 5.181896,
+          "p5": 0.384494,
+          "p50": 0.585495,
+          "p95": 1.969356
+        },
+        "reason_6_when_observed": {
+          "count": 22,
+          "min": 0.204936,
+          "max": 0.221001,
+          "p5": 0.207208,
+          "p50": 0.216393,
+          "p95": 0.220616
+        },
+        "request_to_first_allocation": {
+          "count": 442,
+          "min": 0.015053,
+          "max": 5.215714,
+          "p5": 0.022225,
+          "p50": 0.054471,
+          "p95": 0.814764
+        },
+        "request_to_subsequent_allocation": {
+          "count": 442,
+          "min": 9.996182,
+          "max": 10.817777,
+          "p5": 10.004911,
+          "p50": 10.216262,
+          "p95": 10.616593
+        },
+        "root_to_allocation": {
+          "count": 884,
+          "min": 0.015053,
+          "max": 10.817777,
+          "p5": 0.024723,
+          "p50": 5.215714,
+          "p95": 10.608433
+        },
+        "slot_to_allocation": {
+          "count": 884,
+          "min": 1.802154,
+          "max": 7.021686,
+          "p5": 1.820615,
+          "p50": 2.020751,
+          "p95": 2.42501
+        },
+        "slot_to_grant_issued": {
+          "count": 884,
+          "min": 1.008371,
+          "max": 1.230166,
+          "p5": 1.013166,
+          "p50": 1.020147,
+          "p95": 1.218518
+        },
+        "subsequent_slot_controller_phase": {
+          "count": 442,
+          "min": -8.194028,
+          "max": -8.194028,
+          "p5": -8.194028,
+          "p50": -8.194028,
+          "p95": -8.194028
+        },
+        "wheel_age_at_ready": {
+          "count": 884,
+          "min": 2.827016,
+          "max": 5.132617,
+          "p5": 3.367304,
+          "p50": 3.618957,
+          "p95": 4.039798
+        },
+        "wheel_source_to_allocation": {
+          "count": 884,
+          "min": 2.829672,
+          "max": 5.134025,
+          "p5": 3.368072,
+          "p50": 3.620269,
+          "p95": 4.040918
+        },
+        "wheel_source_to_nx_wire": {
+          "count": 884,
+          "min": 0.856159,
+          "max": 4.424686,
+          "p5": 1.074377,
+          "p50": 1.330105,
+          "p95": 2.753594
+        },
+        "wheel_wait_after_root": {
+          "count": 884,
+          "min": 0.0,
+          "max": 5.181896,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_after_root_when_deferred": {
+          "count": 42,
+          "min": 0.198375,
+          "max": 5.181896,
+          "p5": 0.384494,
+          "p50": 0.585495,
+          "p95": 1.969356
+        },
+        "wheel_wait_all": {
+          "count": 884,
+          "min": 0.0,
+          "max": 5.181896,
+          "p5": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "wheel_wait_when_deferred": {
+          "count": 42,
+          "min": 0.198375,
+          "max": 5.181896,
+          "p5": 0.384494,
+          "p50": 0.585495,
+          "p95": 1.969356
+        }
+      },
+      "supply_ms": {
+        "root_to_allocation": {
+          "count": 882,
+          "min": 0.015053,
+          "max": 10.817777,
+          "p5": 0.024723,
+          "p50": 2.210834,
+          "p95": 10.60808
+        },
+        "allocation_to_outputs": {
+          "count": 882,
+          "min": 2.117042,
+          "max": 6.932555,
+          "p5": 2.49856,
+          "p50": 2.90952,
+          "p95": 3.527912
+        },
+        "last_central_sdk_to_outputs": {
+          "count": 882,
+          "min": 0.106884,
+          "max": 0.746557,
+          "p5": 0.171943,
+          "p50": 0.409456,
+          "p95": 0.703611
+        },
+        "first_batch_nx_margin": {
+          "count": 882,
+          "min": 0.652301,
+          "max": 6.588584,
+          "p5": 4.471647,
+          "p50": 5.273824,
+          "p95": 6.371808
+        },
+        "first_batch_host_margin": {
+          "count": 882,
+          "min": -0.651985,
+          "max": 6.179812,
+          "p5": 3.841528,
+          "p50": 4.742216,
+          "p95": 5.805094
+        },
+        "admission": {
+          "count": 881,
+          "min": 1.722843,
+          "max": 3.299329,
+          "p5": 1.845734,
+          "p50": 2.680018,
+          "p95": 3.193259
+        },
+        "preview_to_stage": {
+          "count": 881,
+          "min": 0.052078,
+          "max": 0.108301,
+          "p5": 0.056246,
+          "p50": 0.063052,
+          "p95": 0.076435
+        }
+      },
+      "first_batches_0_to_1ms": 1,
+      "complete_batches": 882,
+      "raw_sha256": {
+        "trial/native-wire.bin": "d539abe736ea28197179c505a536f3d4ca59b6ea5564e14041addef1280fedf6",
+        "nx/carla-wire.bin": "718a6d0455f98f068cd1f04e9aa585d5d7692ca9eea54edf2b7be738beb4eca0",
+        "nx/central-1.transport.csv": "da71f0f3c910b6e41e34497f23c8129e1c0e548a76a63fc85ea1912caaf64300",
+        "nx/central-1.events.csv": "49006715cc06925c67021d29f90ee450b81a1fc3c20c3d06fc430758cd7b9acc",
+        "nx/rear-1-drive.carla-input.csv": "223b0c9e5f5450dfce47e561dfb775c04f839d8868d7af08d601d57756d1b48c",
+        "engine-spool/receipt": "4b44e3ceedff4432c75495fe6391ecfbac9cb595c429d847dacad5cd49a7df60",
+        "engine-spool/receipt.idx": "9017ad46987b1af1eb63355f14a8f06a3cbb2b6feb8ebb6ce3864046c6f92ab4",
+        "trial/result.json": "1ed4eda98239c2873d5e14eaa45f7f9f12ed83811ce5a31aa6be9a71b4c5e6e6",
+        "runtime-verdict.json": "8ea42e784ec99a3b5afecab025a92b313cbf8ab9866b05de3511ac4126f5f77f",
+        "integrated-audit.json": "c9a7f9d844519c7150471b9152140537079bdfb25c17be2e558c184e80574bca",
+        "shadow-delivery.json": "ed6b57be8bd7a9b95b4ce7fd763fb8c16367e4ab8ecf51a538aab27cfa586354"
+      },
+      "sibling_sha256": {
+        ".env": "b700d7710097ee62d7f9333c166f185f6942ff2ef3cb1753dfe9d719a626f428",
+        ".install": "283e01521a024d7d878cf0c2661c8108647e4c3481f9c1cbbd0e52a26db110b4",
+        ".restore": "d80288cb9be1c1b2ebd2a9a16b2850a1a945143da0d0f7a8afa94f8fed6f79ef",
+        ".nx-sha256": "b7560738805dc4680a938e0725ab601bce4f865dd09aac9b69cd2dcf60762276",
+        ".host-sha256": "28a7f3860f162dd8f3358582355c92a0bc8e04343942dc3871e0d6a8a003c017"
+      },
+      "derived_sha256": {
+        "review/phase-k3-phase.json": "cc4985f370227690f0d4cb0fbca226b0decf8762ebc2ff2bf68295160b1df192",
+        "review/phase-k3-slots.jsonl": "5d346cdc8e698a6d7bc56fba0cb3b43dec41e84bc9d73b3f263b5ca20376975f",
+        "report/phase-k3.json": "14f8ec9c91b34ac1725408170db61fdb9bd9cb4974ba21e25000b41ea29f657c",
+        "report/phase-k3.gates.jsonl": "6f5dc565c05433f25ba282c5608db0da297ec06ff3a15a5d2c8632ca2a818997"
+      },
+      "old_wheel_samples": []
+    }
+  ],
+  "wheel_loss": {
+    "m124-hs-hvoff-straight-wheel": {
+      "passed": true,
+      "fault": "wheel",
+      "injection_ns": 1171516425048857,
+      "injection_latest_host_ns": 1171516425557291,
+      "detection_ns": 1171516448191797,
+      "authority_closed_and_protect_selected_ns": 1171516448191797,
+      "first_zero_wheel_torque_ns": 1171516448986273,
+      "first_1mpa_at_zero_ns": 1171516652945060,
+      "first_stopped_ns": 1171517063496132,
+      "protected_physics": 632,
+      "stationary_physics": 570,
+      "checks": {
+        "moving": true,
+        "detected": true,
+        "selected": true,
+        "response": true,
+        "latched": true,
+        "stop_hold": true,
+        "physical": true,
+        "ev": true,
+        "authority": true
+      },
+      "sensor_loss_qualification": {
+        "final_nx_bus_v": 1.52173e-11,
+        "drive_contract": {
+          "profile": "reference",
+          "hv_dependency_ns": 30000000
+        },
+        "parent_exits_and_leaf_end_records": true,
+        "physical_response": true,
+        "final_contactors_open": true,
+        "matching_end_ack": true,
+        "confirmed_hv_off": true,
+        "complete": true
+      },
+      "physical_speed_mps": 0.17708883285522461,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "host_plant_exit": 0,
+      "audit_sha256": "351ce4673e188f244aa8631de950bb1e7978becf3da57bece5ab6b4d9351ecb9"
+    },
+    "m124-hs-hvoff-straight-auth-wheel": {
+      "passed": true,
+      "fault": "wheel",
+      "injection_ns": 1212136493648150,
+      "injection_latest_host_ns": 1212136494046536,
+      "detection_ns": 1212136516761252,
+      "authority_closed_and_protect_selected_ns": 1212136516761252,
+      "first_zero_wheel_torque_ns": 1212136517409351,
+      "first_1mpa_at_zero_ns": 1212136721362039,
+      "first_stopped_ns": 1212137131912879,
+      "protected_physics": 631,
+      "stationary_physics": 569,
+      "checks": {
+        "moving": true,
+        "detected": true,
+        "selected": true,
+        "response": true,
+        "latched": true,
+        "stop_hold": true,
+        "physical": true,
+        "ev": true,
+        "authority": true
+      },
+      "sensor_loss_qualification": {
+        "final_nx_bus_v": 1.59975e-11,
+        "drive_contract": {
+          "profile": "reference",
+          "hv_dependency_ns": 30000000
+        },
+        "parent_exits_and_leaf_end_records": true,
+        "physical_response": true,
+        "final_contactors_open": true,
+        "matching_end_ack": true,
+        "confirmed_hv_off": true,
+        "complete": true
+      },
+      "physical_speed_mps": 0.1769107437133789,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "host_plant_exit": 0,
+      "audit_sha256": "b508c1d4b408be6c94043b3e9dfe9e7d9734ea0b9d9cdc896730df2c4235f017"
+    },
+    "m124-hs-hvoff-straight-phase-grid-wheel": {
+      "passed": true,
+      "fault": "wheel",
+      "injection_ns": 1217480449743436,
+      "injection_latest_host_ns": 1217480450029195,
+      "detection_ns": 1217480473053607,
+      "authority_closed_and_protect_selected_ns": 1217480473053607,
+      "first_zero_wheel_torque_ns": 1217480473586072,
+      "first_1mpa_at_zero_ns": 1217480677624060,
+      "first_stopped_ns": 1217481088176394,
+      "protected_physics": 630,
+      "stationary_physics": 568,
+      "checks": {
+        "moving": true,
+        "detected": true,
+        "selected": true,
+        "response": true,
+        "latched": true,
+        "stop_hold": true,
+        "physical": true,
+        "ev": true,
+        "authority": true
+      },
+      "sensor_loss_qualification": {
+        "final_nx_bus_v": 1.68177e-11,
+        "drive_contract": {
+          "profile": "reference",
+          "hv_dependency_ns": 30000000
+        },
+        "parent_exits_and_leaf_end_records": true,
+        "physical_response": true,
+        "final_contactors_open": true,
+        "matching_end_ack": true,
+        "confirmed_hv_off": true,
+        "complete": true
+      },
+      "physical_speed_mps": 0.1768303108215332,
+      "exits": {
+        "carla": 0,
+        "nx": 1
+      },
+      "host_plant_exit": 0,
+      "audit_sha256": "4495e0894f4b983010978f28e3516a222f626a3fb9d1c188dedf225e0d486e7e"
+    }
+  },
+  "regression": {
+    "native": {
+      "passed_percent": 100,
+      "failed": 0,
+      "total": 1722,
+      "sha256": "826cd26b8d4cdc715115d64678ddd02e1399006ac8036af4801c508407f54764"
+    },
+    "m4": {
+      "passed_percent": 100,
+      "failed": 0,
+      "total": 17,
+      "sha256": "03a6a509a70c784fa9cd46ed75cfe539f720caceed619b44ca8d188bdfd5f7c3"
+    },
+    "grid-tests": {
+      "passed_percent": 100,
+      "failed": 0,
+      "total": 3,
+      "sha256": "63407ab9d5977269d5f20220b7fbe0f5767fa4ffcc03832dd521b57eb3399a7a"
+    },
+    "clock": {
+      "count": 8,
+      "passed": true,
+      "sha256": "ec8a6150f097266554ef52c02cc2998b35a62bf8c8adb052b9124600823597c4"
+    },
+    "wire": {
+      "count": 4,
+      "passed": true,
+      "sha256": "feabb4add9e2ca3374e538560634d1ec97dc4f4ce89aab12f3d726e36ea9b2f6"
+    },
+    "wal": {
+      "cases": [
+        {
+          "case": "header",
+          "receipts": 0,
+          "settlements": 0,
+          "drained": false
+        },
+        {
+          "case": "receipt",
+          "receipts": 1,
+          "settlements": 0,
+          "drained": false
+        },
+        {
+          "case": "settled",
+          "receipts": 1,
+          "settlements": 1,
+          "drained": false
+        },
+        {
+          "case": "duplicate",
+          "receipts": 1,
+          "settlements": 1,
+          "drained": false
+        },
+        {
+          "case": "locked-writer",
+          "receipts": 0,
+          "settlements": 0,
+          "drained": false
+        },
+        {
+          "case": "clean",
+          "receipts": 1,
+          "settlements": 1,
+          "drained": true
+        }
+      ],
+      "sha256": "01c5641c7472fbb18e3375f6e85594fc7438546e5d5bf49e5a000c7c98f196c4"
+    }
+  },
+  "campaign_sha256": {
+    "grid-campaign": "e36b3cd54a72b485c0fc05cb5818cc81aa49555a8d19f4dd7253e5cd55296d01",
+    "grid-build.log": "d9c94cb1d2a0283a6866bd37c4872f857d1d2ecf1029f777fce873fba60ca6e2",
+    "grid-native-build.log": "44ae4b06976995d60501b885c3870ecc9e3779ada3d82b865699f855a93ed923",
+    "trial-sealed": "b436246833273781c9a2b9cbdfa5187cd960cccd80d8b84a93a8091ecab8cb84",
+    "run-grid": "39fd07d6ece48c7f3dd7e79e82711d3c9d85578cf55cc2c61a3a169601c6d64c",
+    "run-grid-power": "90f02cb38e66007140e5e2ef80a3c34c218de2874c6a1b871a8d46ff203ca048",
+    "receiver": "c91fb0bdc08ea9d73a2f83ed5ebf507858179bceb7bb8a625d3fb27d0b51b50f",
+    "grid-source/tests/integration/someip/front_adapter.cpp": "5641cee88f3f8e25746aa07c7ac84b9dbede9548ef1b513c8c8367163e3dad76"
+  }
+}

@@ -309,7 +309,8 @@ struct Owners final:session::CoordinatorPort {
     bool quiesce_central() noexcept override {gate.close();core.request_protection(now());port.protect();return true;}
     bool commit_central(central::CoordinatorSession s) noexcept override {
         if(proof) {
-            port.require_remote_wheel_headroom();
+            const auto* phase=std::getenv("STRATADRIVE_M12_WHEEL_PHASE");
+            port.require_remote_wheel_headroom(phase && std::string_view(phase)=="1");
             if(!core.align_allocation_releases((s.enable_ns+3*kMs)%(10*kMs)))return false;
         }
         return core.start_session(s);

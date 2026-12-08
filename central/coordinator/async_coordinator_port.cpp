@@ -19,7 +19,10 @@ bool AsyncCoordinatorPort::remote_inputs_ready(std::uint64_t due,std::uint64_t n
     // Leave time for Zone/CAN delivery, the actuator body, receiver return
     // and the complete upcoming 10 ms physical interval.
     const auto t=drive->wheel_speed->source_time_ns;
-    return t<=now && now-t<=10000000;
+    // Anchor the first real 50 Hz controller release to an acquisition from
+    // its due slot. Following releases stay on the original 20 ms grid.
+    return align_wheel_ ? controller_start_ready(due,now,t,permission->message.source_time_ns)
+                        : t<=now && now-t<=10000000;
 }
 bool AsyncCoordinatorPort::enable_wheel_renewal_wait() noexcept {
     if(session_.epoch || renewal_!=CommandRenewal::Host10ms)return false;
@@ -34,7 +37,7 @@ bool AsyncCoordinatorPort::initialize(CoordinatorSession s) {
         !front_.start_session(s.epoch,s.enable_ns) || !rear_.start_session(s.epoch,s.enable_ns)) return false;
     session_=s; observed_=now; failed_=false; fault_=AsyncTransportFault::None; fault_observation_.reset(); failed_operation_=-1; pending_={}; issued_={}; issued_next_=0; commands_.reset();
     deferred_vehicle_count_=0;
-    armed_={}; stopped_={}; arm_sent_=false; stop_.reset(); command_source_ns_=0; command_root_sequence_=0; traced_release_=command_expiry_ns_=0; traced_permission_=0; traced_readiness_=-1; return true;
+    armed_={}; stopped_={}; arm_sent_=false; stop_.reset(); command_source_ns_=0; vehicle_expiry_ns_=0; next_controller_release_=0; command_root_sequence_=0; traced_release_=command_expiry_ns_=0; traced_permission_=0; traced_readiness_=-1; return true;
 }
 bool AsyncCoordinatorPort::session_ready(CoordinatorSession s) noexcept {
     return !failed_ && s.epoch!=0 && s.epoch==session_.epoch && s.enable_ns==session_.enable_ns && !gate_.allows(s.epoch) &&
@@ -88,11 +91,14 @@ bool AsyncCoordinatorPort::authorize_vehicle(const VehicleRequest& root) noexcep
         if(deferred_vehicle_count_==deferred_vehicles_.size()){fail();return false;}
         const auto deadline=now+std::min(transport::kResultBudgetNs,root.expires_at_ns-now);
         deferred_vehicles_[deferred_vehicle_count_++]={root,now,deadline};
+        vehicle_expiry_ns_=root.expires_at_ns;
         if(trace_)transport::trace(trace_,"vehicle-authorization-deferred",now,7,
             transport::ZoneRequest{session_.epoch,0,now,deadline,root});
         return true;
     }
-    return post(0,root,root.expires_at_ns) && post(1,root,root.expires_at_ns);
+    if(!post(0,root,root.expires_at_ns) || !post(1,root,root.expires_at_ns))return false;
+    vehicle_expiry_ns_=root.expires_at_ns;
+    return true;
 }
 OperationStatus AsyncCoordinatorPort::arm_status(std::uint32_t epoch) noexcept {
     if(epoch!=session_.epoch || failed_ || !gate_.allows(epoch)) return OperationStatus::Rejected;
@@ -172,12 +178,27 @@ bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,s
     // dispatch window. A new request can extend an older root even on the
     // same wheel. The allocator derives its expiry from all original inputs.
     if(reason==0 && normal && remote_wheel_headroom_ &&
-       (!command_expiry_ns_ || (command_expiry_ns_>now && command_expiry_ns_-now>5000000)) &&
-       !remote_inputs_ready(due_release,now))reason=5;
+       (!command_expiry_ns_ || (command_expiry_ns_>now && command_expiry_ns_-now>5000000))) {
+        if (!align_wheel_) {
+            if (!remote_inputs_ready(due_release,now)) reason=5;
+        } else {
+            const auto drive = drive_.current_sample(now);
+            const auto wheel = drive && drive->wheel_speed ? drive->wheel_speed->source_time_ns : 0;
+            const bool recent = wheel && wheel <= now && now-wheel <= allocation_period(renewal_);
+            if (!command_expiry_ns_) {
+                if (!recent || wheel < due_release) reason=5;
+                else if (!controller_start_ready(due_release, now, wheel, received->message.source_time_ns)) reason=7;
+            } else if (!recent && !(next_controller_release_ &&
+                        wheel_covers_allocation(wheel, feedback::FeedbackTiming{}.actual_source_age_ns+1,
+                            release, now, command_expiry_ns_, grant->expires_at_ns, vehicle_expiry_ns_))) {
+                reason=5;
+            }
+        }
+    }
     // Keep a due allocator pending when the scheduled controller is about to
     // replace its root. Never extend the command already held by the Zones.
     if(reason==0 && normal && remote_wheel_headroom_ && next_controller_release_ &&
-       (next_controller_release_<=now || next_controller_release_-now<=2000000) &&
+       (next_controller_release_<=now || next_controller_release_-now<=(align_wheel_ ? host_controller_phase_ns : 2000000)) &&
        command_expiry_ns_>std::max(now,next_controller_release_) &&
        command_expiry_ns_-std::max(now,next_controller_release_)>5000000)reason=6;
     constexpr std::uint64_t dispatch_reserve_ns=2000000;
@@ -199,7 +220,17 @@ bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,s
         row.original_source_ns=out.drive_permission.source_time_ns;
         row.inner_deadline_ns=grant?grant->expires_at_ns:0;
         row.payload_source_ns=command_source_ns_;row.deadline_ns=command_expiry_ns_;row.outcome=reason;
-        trace_->record(row);traced_release_=release;traced_readiness_=reason;traced_permission_=out.drive_permission.sequence;
+        trace_->record(row);
+        if(remote_wheel_headroom_) {
+            const auto& accepted=drive_.last_accepted();
+            row.stage="allocation-wheel";
+            row.original_source_ns=accepted && accepted->message.wheel_speed ? accepted->message.wheel_speed->source_time_ns : 0;
+            row.token=accepted ? accepted->received_time_ns : 0;
+            row.inner_deadline_ns=next_controller_release_;
+            row.payload_source_ns=vehicle_expiry_ns_;
+            trace_->record(row);
+        }
+        traced_release_=release;traced_readiness_=reason;traced_permission_=out.drive_permission.sequence;
     }
     return reason==0;
 }
