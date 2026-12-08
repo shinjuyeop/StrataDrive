@@ -108,7 +108,9 @@ struct Owners final:session::CoordinatorPort {
         m12::Packet packet;
     };
     m7_functional::DeliveredCapture<DeliveredActual> captured;
-    central::SpeedRequest speed{.355, false, std::getenv("STRATADRIVE_CARLA_PLANT")
+    const bool controller100=std::getenv("STRATADRIVE_CARLA_PLANT") && std::getenv("STRATADRIVE_M12_CONTROLLER_HZ") &&
+        std::string_view(std::getenv("STRATADRIVE_M12_CONTROLLER_HZ"))=="100";
+    central::SpeedRequest speed{.355, false, controller100 ? central::SpeedPI::Profile::CarlaWall100Hz : std::getenv("STRATADRIVE_CARLA_PLANT")
         ? central::SpeedPI::Profile::CarlaWall : central::SpeedPI::Profile::Reference};
     std::unique_ptr<central::PurePursuit> pursuit;
     double target_mps=.5;
@@ -261,7 +263,8 @@ struct Owners final:session::CoordinatorPort {
                 double x,y;
                 while(file>>x>>y)points.push_back({x,y});
                 check(file.eof() && points.size()>=2,"frozen route input");
-                pursuit=std::make_unique<central::PurePursuit>(std::move(points),2.860470886230469);
+                pursuit=std::make_unique<central::PurePursuit>(std::move(points),2.860470886230469,
+                    controller100 ? central::PurePursuit::Profile::CarlaWall100Hz : central::PurePursuit::Profile::Reference);
             }
         }
         if(runtime::carla_streaming_enabled()){
@@ -500,6 +503,7 @@ struct Owners final:session::CoordinatorPort {
                     check(speed.start_session(epoch,plan.enable_ns),"initialize CARLA SpeedRequest");
                     if(pursuit)check(pursuit->start_session(epoch,plan.enable_ns),"initialize CARLA PurePursuit");
                     speed_slot=t;
+                    if(controller100)event("carla-controller-period",7,speed.period_ns(),speed_slot);
                 }
                 if(speed_slot && t>=speed_slot) {
                     const auto feedback=port.feedback();
@@ -508,59 +512,86 @@ struct Owners final:session::CoordinatorPort {
                     const bool allowed=core.decision().management.normal_allowed && grant &&
                         permission->message.epoch==epoch && grant->permission==can::BmsDrivePermission::AllowNormal &&
                         t<grant->expires_at_ns;
-                    if(t-speed_slot>=central::SpeedPI::kPeriodNs) {fail("carla-speed-missed-release");return;}
-                    // The M11 EKF requires ten real stationary GNSS fixes after its 250ms start interval.
-                    // This fixed fixture dwell holds a zero speed request without giving AI authority.
-                    const auto target=speed_slot<plan.enable_ns+stationary_init_ns ? 0.0 : target_mps;
-                    auto result=speed.step_derived(speed_slot,target,feedback.rear.drive_actual,allowed);
-                    const auto diagnose=[&] {
-                        const auto& drive=feedback.rear.drive_actual;
-                        event("speed-wheel-source",7,drive && drive->wheel_speed ? drive->wheel_speed->source_time_ns : 0,speed_slot);
-                        event("speed-grant-source",7,permission ? permission->message.source_time_ns : 0,grant ? grant->expires_at_ns : 0);
-                        event("speed-grant-allowed",7,allowed,core.decision().management.normal_allowed);
-                    };
-                    if(!result) {
-                        diagnose();
-                        event("speed-generation-reason",7,static_cast<unsigned>(speed.fault()),t);
-                        fail("carla-speed-generation");return;
-                    }
-                    if(pursuit){
-                        const auto pose=proof.route_pose();
-                        const auto& drive=feedback.rear.drive_actual;
-                        if(!pose || !drive || !drive->wheel_speed || !allowed){
-                            diagnose();event("speed-pose-source",7,pose ? pose->source_ns : 0,speed_slot);
-                            fail("carla-route-input");return;
+                    if(t-speed_slot>=speed.period_ns()) {fail("carla-speed-missed-release");return;}
+                    const auto sampled_pose=controller100 && pursuit ? proof.route_pose() : std::nullopt;
+                    const auto& previous=speed.success_observation();
+                    const auto& drive_actual=feedback.rear.drive_actual;
+                    bool held=false;
+                    if(controller100 && previous && allowed && drive_actual && drive_actual->wheel_speed) {
+                        const auto wheel=*drive_actual->wheel_speed;
+                        const auto old=*previous->input.wheel_speed;
+                        const bool same_wheel=wheel.source_time_ns==old.source_time_ns && wheel.value_rad_s==old.value_rad_s;
+                        bool same_pose=false, usable_pose=!pursuit;
+                        if(sampled_pose && pursuit->last_pose()) {
+                            const auto& pose=*sampled_pose;
+                            const auto& last=*pursuit->last_pose();
+                            same_pose=pose.frame==last.sequence && pose.source_ns==last.source_ns &&
+                                pose.x_m==last.x_m && pose.y_m==last.y_m && pose.yaw_rad==last.yaw_rad;
+                            usable_pose=(same_pose || (pose.frame>last.sequence && pose.source_ns>last.source_ns)) &&
+                                pose.source_ns<=speed_slot && speed_slot-pose.source_ns<=30*kMs;
                         }
-                        central::RoutePose input{epoch,pose->frame,pose->source_ns,pose->x_m,pose->y_m,pose->yaw_rad};
-                        const auto lateral=pursuit->step(speed_slot,input,.355*drive->wheel_speed->value_rad_s);
-                        if(!lateral){
-                            diagnose();event("speed-pose-source",7,input.source_ns,speed_slot);
-                            fail("carla-route-rejected");return;
+                        held=usable_pose && (same_wheel || same_pose) && (same_wheel || wheel.source_time_ns>old.source_time_ns) &&
+                            wheel.source_time_ns<=speed_slot && speed_slot-wheel.source_time_ns<=30*kMs;
+                    }
+                    if(held) {
+                        if(!speed.hold_release(speed_slot) || (pursuit && !pursuit->hold_release(speed_slot))) {
+                            fail("carla-controller-hold");return;
                         }
-                        result->request.curvature_inv_m=lateral->curvature_inv_m;
-                        result->input.source_time_ns=std::min(result->input.source_time_ns,input.source_ns);
-                        result->input.expires_at_ns=std::min(result->input.expires_at_ns,input.source_ns+60*kMs+1);
-                        result->request.expires_at_ns=std::min(result->request.expires_at_ns,result->input.expires_at_ns);
-                        event("carla-route-source",7,input.sequence,input.source_ns);
+                        event("carla-controller-held",7,speed_slot,drive_actual->wheel_speed->source_time_ns);
+                    } else {
+                        // The M11 EKF requires ten real stationary GNSS fixes after its 250ms start interval.
+                        // This fixed fixture dwell holds a zero speed request without giving AI authority.
+                        const auto target=speed_slot<plan.enable_ns+stationary_init_ns ? 0.0 : target_mps;
+                        auto result=speed.step_derived(speed_slot,target,feedback.rear.drive_actual,allowed);
+                        const auto diagnose=[&] {
+                            const auto& drive=feedback.rear.drive_actual;
+                            event("speed-wheel-source",7,drive && drive->wheel_speed ? drive->wheel_speed->source_time_ns : 0,speed_slot);
+                            event("speed-grant-source",7,permission ? permission->message.source_time_ns : 0,grant ? grant->expires_at_ns : 0);
+                            event("speed-grant-allowed",7,allowed,core.decision().management.normal_allowed);
+                        };
+                        if(!result) {
+                            diagnose();
+                            event("speed-generation-reason",7,static_cast<unsigned>(speed.fault()),t);
+                            fail("carla-speed-generation");return;
+                        }
+                        if(pursuit){
+                            const auto pose=controller100 ? sampled_pose : proof.route_pose();
+                            const auto& drive=feedback.rear.drive_actual;
+                            if(!pose || !drive || !drive->wheel_speed || !allowed){
+                                diagnose();event("speed-pose-source",7,pose ? pose->source_ns : 0,speed_slot);
+                                fail("carla-route-input");return;
+                            }
+                            central::RoutePose input{epoch,pose->frame,pose->source_ns,pose->x_m,pose->y_m,pose->yaw_rad};
+                            const auto lateral=pursuit->step(speed_slot,input,.355*drive->wheel_speed->value_rad_s);
+                            if(!lateral){
+                                diagnose();event("speed-pose-source",7,input.source_ns,speed_slot);
+                                fail("carla-route-rejected");return;
+                            }
+                            result->request.curvature_inv_m=lateral->curvature_inv_m;
+                            result->input.source_time_ns=std::min(result->input.source_time_ns,input.source_ns);
+                            result->input.expires_at_ns=std::min(result->input.expires_at_ns,input.source_ns+60*kMs+1);
+                            result->request.expires_at_ns=std::min(result->request.expires_at_ns,result->input.expires_at_ns);
+                            event("carla-route-source",7,input.sequence,input.source_ns);
+                        }
+                        const auto received=core.receive_vehicle(result->request,t,result->input);
+                        if(received!=central::CoordinatorReceive::Accepted) {
+                            diagnose();
+                            event("speed-parent-validity",7,result->input.source_time_ns,result->input.expires_at_ns);
+                            event("speed-receive-reason",7,static_cast<unsigned>(received),t);
+                            fail("carla-speed-coordinator");return;
+                        }
+                        event("carla-speed-request",7,result->input.source_time_ns,result->request.expires_at_ns);
+                        const auto& drive=feedback.rear.drive_actual;
+                        const bool at_target=allowed && drive && drive->wheel_speed &&
+                            std::abs(.355*drive->wheel_speed->value_rad_s-target_mps)<=.05;
+                        if(!at_target)in_speed_band_since=0;
+                        else if(!in_speed_band_since)in_speed_band_since=speed_slot;
+                        else if(!cruise_observed && speed_slot-in_speed_band_since>=plateau_ns) {
+                            cruise_observed=true;
+                            event("carla-target-held",7,in_speed_band_since,speed_slot);
+                        }
                     }
-                    const auto received=core.receive_vehicle(result->request,t,result->input);
-                    if(received!=central::CoordinatorReceive::Accepted) {
-                        diagnose();
-                        event("speed-parent-validity",7,result->input.source_time_ns,result->input.expires_at_ns);
-                        event("speed-receive-reason",7,static_cast<unsigned>(received),t);
-                        fail("carla-speed-coordinator");return;
-                    }
-                    event("carla-speed-request",7,result->input.source_time_ns,result->request.expires_at_ns);
-                    const auto& drive=feedback.rear.drive_actual;
-                    const bool at_target=allowed && drive && drive->wheel_speed &&
-                        std::abs(.355*drive->wheel_speed->value_rad_s-target_mps)<=.05;
-                    if(!at_target)in_speed_band_since=0;
-                    else if(!in_speed_band_since)in_speed_band_since=speed_slot;
-                    else if(!cruise_observed && speed_slot-in_speed_band_since>=plateau_ns) {
-                        cruise_observed=true;
-                        event("carla-target-held",7,in_speed_band_since,speed_slot);
-                    }
-                    speed_slot+=central::SpeedPI::kPeriodNs;
+                    speed_slot+=speed.period_ns();
                     port.next_controller_release(speed_slot);
                 }
             }

@@ -24,8 +24,8 @@ struct SpeedPIOutput {
     std::uint64_t source_ns;
 };
 
-// Read-only state observation supports model/code replay. Only initialize/step
-// change state; neither method issues session, command or actuator authority.
+// Read-only state observation supports model/code replay. The Controller
+// does not issue session or actuator authority.
 struct SpeedPIState {
     std::uint32_t epoch{0};
     double integral{0}, previous_mps2{0};
@@ -36,7 +36,8 @@ struct SpeedPIState {
 };
 
 // Hand-written C++ port of the independent m6-pi-v1 Python design model.
-// Single owner, binary64 round-to-nearest, fixed logical 20 ms releases.
+// Single owner, binary64 round-to-nearest. Reference runs at 20 ms.
+// The low-speed CARLA candidate uses fixed 10 ms releases.
 // The caller must validate runtime authority and map sensor/session identity.
 // A failed step has NO acceleration demand and latches until a newer INIT.
 class SpeedPI {
@@ -48,10 +49,15 @@ public:
     static constexpr double kMaxTargetMps = 40.0 / 3.6;
     static constexpr double kBrakingPreviewS = 0.12;
 
-    enum class Profile { Reference, CarlaWall };
+    enum class Profile { Reference, CarlaWall, CarlaWall100Hz };
     SpeedPI() = default;
     explicit SpeedPI(Profile profile) noexcept : profile_(profile) {}
 
+    std::uint64_t period_ns() const noexcept {
+        return profile_ == Profile::CarlaWall100Hz ? 10000000 : kPeriodNs;
+    }
+    // An on-time release without a new sensor input produces no demand.
+    bool hold_release(std::uint64_t now_ns) noexcept;
     bool initialize(std::uint32_t epoch) noexcept;
     SpeedPIOutput step(std::uint64_t now_ns, double target_mps,
                        const std::optional<SpeedSample>& sample, bool permission,

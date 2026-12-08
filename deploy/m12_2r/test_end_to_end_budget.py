@@ -22,6 +22,15 @@ class ParentGapsTest(unittest.TestCase):
         self.assertEqual(bound["lower_bound_gap_ms"]["max"], 24)
         self.assertEqual(bound["lower_bound_gap_ms"]["min"], 4)
 
+    def test_100hz_overlap_is_zero_and_a_held_release_still_counts(self):
+        roots = [100 * MS, 110 * MS, 130 * MS]
+        first = {root: root + 3 * MS for root in roots}
+        bound = parent_gaps(roots, first, [], 12 * MS, period=10 * MS)
+        self.assertEqual(bound["positive_pairs"], 1)
+        self.assertEqual(bound["matched_pairs"], 2)
+        self.assertEqual(bound["lower_bound_gap_ms"]["min"], 0)
+        self.assertEqual(bound["lower_bound_gap_ms"]["max"], 5)
+
     def test_unobserved_transition_has_no_measured_duration(self):
         bound = parent_gaps([100 * MS, 120 * MS], {100 * MS: 103 * MS}, [], 12 * MS)
         self.assertEqual(bound["observed_adjacent_pairs"], 1)

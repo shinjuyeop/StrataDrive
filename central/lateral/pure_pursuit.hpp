@@ -19,7 +19,10 @@ struct PursuitOutput {
 };
 class PurePursuit {
 public:
-    explicit PurePursuit(std::vector<RoutePoint> route,double wheelbase_m);
+    enum class Profile { Reference, CarlaWall100Hz };
+    explicit PurePursuit(std::vector<RoutePoint> route,double wheelbase_m,Profile profile=Profile::Reference);
+    const std::optional<RoutePose>& last_pose() const { return last_pose_; }
+    bool hold_release(std::uint64_t now);
     bool start_session(std::uint32_t epoch,std::uint64_t enable_ns);
     std::optional<PursuitOutput> step(std::uint64_t now_ns,const RoutePose& pose,double speed_mps,
         double max_lookahead_m=std::numeric_limits<double>::infinity(),
@@ -29,6 +32,7 @@ private:
     const std::vector<RoutePoint> route_;
     std::vector<double> distance_;
     const double wheelbase_;
+    const std::uint64_t period_ns_;
     std::uint32_t epoch_=0;
     std::uint64_t enable_=0;
     std::optional<std::uint64_t> last_ns_;

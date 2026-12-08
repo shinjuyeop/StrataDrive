@@ -254,9 +254,17 @@ def audit(run, details):
     if checks or len(chosen) != normal:
         raise ValueError("unmatched UE gate or physics observation")
     verdict = json.loads((run / "runtime-verdict.json").read_text())
+    if "normal" not in verdict or "frames" not in verdict:
+        raise ValueError(f"incomplete original runtime verdict: {verdict.get('errors', [])}")
     if normal != verdict["normal"] or trace_frames != verdict["frames"]:
         raise ValueError("trace coverage differs from runtime verdict")
-    camera = json.loads((run / "shadow-delivery.json").read_text())
+    camera_path = run / "shadow-delivery.json"
+    video = None
+    if camera_path.exists():
+        camera = json.loads(camera_path.read_text())
+        video = dict(complete=camera["complete"], pairs=camera["matched_physical"])
+    elif "-nullrhi" not in [arg.lower() for arg in json.loads((run / "server-trial.json").read_text())["argv"]]:
+        raise ValueError("missing camera delivery audit")
     boundary = trial / "native-first-boundary.csv"
     protection = next(iter(read_csv(boundary)), None) if boundary.is_file() else None
     if first_trip and (not protection or int(protection["at_ns"]) != first_trip["host_ns"]):
@@ -264,7 +272,7 @@ def audit(run, details):
     return dict(run=run.name, session=binding["run"], contract=verdict["drive_contract"],
                 normal_frames=normal, expired_normal=expired, normal_s=(normal_end-first_normal)/1e9 if normal else 0,
                 band_ms=verdict["band_ms"], protection=protection, first_trip=first_trip, joint=verdict["joint"],
-                video=dict(complete=camera["complete"], pairs=camera["matched_physical"]),
+                video=video,
                 normal_outputs=n_wire, complete_batches=len(batches), first_batches_0_to_1ms=near_first,
                 repeated_outputs_0_to_1ms=near_repeat, physical_receipts_with_trace=trace_frames,
                 first_rejection_counts=dict(transition_counts), earliest_rejections=first_examples,

@@ -10,8 +10,8 @@ namespace {
 constexpr double pi=3.14159265358979323846;
 double wrap(double angle) {return std::atan2(std::sin(angle),std::cos(angle));}
 }
-PurePursuit::PurePursuit(std::vector<RoutePoint> route,double wheelbase)
-    :route_(std::move(route)),wheelbase_(wheelbase) {
+PurePursuit::PurePursuit(std::vector<RoutePoint> route,double wheelbase,Profile profile)
+    :route_(std::move(route)),wheelbase_(wheelbase),period_ns_(profile==Profile::CarlaWall100Hz ? 10000000 : 20000000) {
     if(route_.size()<2 || route_.size()>2001 || !std::isfinite(wheelbase) || wheelbase<1 || wheelbase>5)
         throw std::invalid_argument("route geometry");
     distance_.reserve(route_.size());distance_.push_back(0);
@@ -29,11 +29,17 @@ bool PurePursuit::start_session(std::uint32_t epoch,std::uint64_t enable) {
     if(epoch<=epoch_ || enable<enable_ || (last_ns_ && enable<*last_ns_))return false;
     epoch_=epoch;enable_=enable;last_ns_.reset();last_pose_.reset();progress_=angle_=0;fault_=false;return true;
 }
+bool PurePursuit::hold_release(std::uint64_t now) {
+    if (period_ns_ != 10000000 || fault_ || !last_ns_ || now <= *last_ns_ || now-*last_ns_ != period_ns_)
+        return false;
+    last_ns_ = now;
+    return true;
+}
 std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose& p,double speed,double max_lookahead,
         std::optional<RoutePoint> approved_goal) {
     const auto fail=[&]() -> std::optional<PursuitOutput> {fault_=true;return std::nullopt;};
     if(fault_ || !epoch_ || p.epoch!=epoch_ || now<enable_ ||
-       (last_ns_ && (now<*last_ns_ || now-*last_ns_!=20000000)) ||
+       (last_ns_ && (now<*last_ns_ || now-*last_ns_!=period_ns_)) ||
        p.source_ns<enable_ || p.source_ns>now || now-p.source_ns>30000000 ||
        (last_pose_ && (p.sequence<=last_pose_->sequence || p.source_ns<=last_pose_->source_ns)) ||
        !std::isfinite(p.x_m) || !std::isfinite(p.y_m) || !std::isfinite(p.yaw_rad) || std::abs(p.yaw_rad)>pi ||
@@ -63,7 +69,8 @@ std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose
     if(local_x<=.1 || dx*dx+dy*dy<.01)return fail();
     const double wanted=std::atan(wheelbase_*2*local_y/(dx*dx+dy*dy));
     const double bounded=std::clamp(wanted,-.3,.3);
-    const double selected=std::clamp(bounded,angle_-.02,angle_+.02); // 1 rad/s, 20ms
+    const double max_step=static_cast<double>(period_ns_)*1e-9; // 1 rad/s
+    const double selected=std::clamp(bounded,angle_-max_step,angle_+max_step);
     angle_=selected;progress_=std::max(progress_,s);last_pose_=p;last_ns_=now;
     return PursuitOutput{std::tan(selected)/wheelbase_,s,cross,heading,lookahead,p.source_ns,selected!=wanted};
 }

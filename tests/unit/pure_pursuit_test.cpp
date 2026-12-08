@@ -104,3 +104,20 @@ TEST(PurePursuit, KinematicCurveTrackingPreservesTwentyMillisecondContract) {
 }
 } // namespace
 } // namespace stratadrive::central
+
+TEST(CarlaController100Hz, SteeringSlewUsesTenMillisecondsAndHeldPoseDoesNotAdvance) {
+    using namespace stratadrive::central;
+    std::vector<RoutePoint> route;
+    for(int i=0;i<100;++i)route.push_back({i*.5,0});
+    PurePursuit p(std::move(route),2.86,PurePursuit::Profile::CarlaWall100Hz);
+    ASSERT_TRUE(p.start_session(1,0));
+    auto first=p.step(10000000,{1,1,9000000,0,.2,0},.5);
+    ASSERT_TRUE(first);
+    EXPECT_NEAR(std::atan(2.86*first->curvature_inv_m),-.01,1e-12);
+    ASSERT_TRUE(p.hold_release(20000000));
+    EXPECT_EQ(p.last_pose()->source_ns,9000000u);
+    auto next=p.step(30000000,{1,2,29000000,.01,.2,0},.5);
+    ASSERT_TRUE(next);
+    EXPECT_NEAR(std::atan(2.86*next->curvature_inv_m),-.02,1e-12);
+    EXPECT_FALSE(p.step(40000000,{1,2,29000000,.01,.2,0},.5));
+}

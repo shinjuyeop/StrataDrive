@@ -31,6 +31,8 @@ public:
     std::optional<DerivedVehicleRequest> step_derived(std::uint64_t now_ns, double target_mps,
         const std::optional<can::DriveMessage>& current, bool permission,
         std::optional<PropulsionSelection> selection = std::nullopt) noexcept;
+    std::uint64_t period_ns() const noexcept { return pi_.period_ns(); }
+    bool hold_release(std::uint64_t now) noexcept { return fault_ == SpeedRequestFault::None && pi_.hold_release(now); }
     SpeedRequestFault fault() const noexcept { return fault_; }
     const SpeedPIState& state() const noexcept { return pi_.state(); }
     const std::optional<SpeedRequestFaultObservation>& fault_observation() const noexcept { return observation_; }

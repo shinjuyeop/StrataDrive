@@ -16,12 +16,19 @@ bool SpeedPI::initialize(std::uint32_t epoch) noexcept {
     return true;
 }
 
+bool SpeedPI::hold_release(std::uint64_t now) noexcept {
+    if (profile_ != Profile::CarlaWall100Hz || state_.fault || !state_.last_ns ||
+        now <= *state_.last_ns || now - *state_.last_ns != period_ns()) return false;
+    state_.last_ns = now;
+    return true;
+}
+
 SpeedPIReason SpeedPI::validate(std::uint64_t now_ns, double target_mps,
                                 const std::optional<SpeedSample>& sample, bool permission) const noexcept {
     // Preserve the Python model's rejection precedence, including fault latch.
     if (state_.epoch == 0) return SpeedPIReason::Uninitialized;
     if (state_.fault) return SpeedPIReason::Latched;
-    if (state_.last_ns && (now_ns < *state_.last_ns || now_ns - *state_.last_ns != kPeriodNs)) {
+    if (state_.last_ns && (now_ns < *state_.last_ns || now_ns - *state_.last_ns != period_ns())) {
         return SpeedPIReason::SampleTime;
     }
     if (!permission) return SpeedPIReason::Permission;
@@ -51,14 +58,14 @@ SpeedPIOutput SpeedPI::step(std::uint64_t now_ns, double target_mps,
         return {std::nullopt, false, reason, state_.integral, sample ? sample->source_ns : 0};
     }
 
-    constexpr double dt = static_cast<double>(kPeriodNs) * 1e-9;
+    const double dt = static_cast<double>(period_ns()) * 1e-9;
     const double rate = state_.target_mps ? (target_mps - *state_.target_mps) / dt : 0.0;
     const double reference = std::max(0.0, target_mps + kBrakingPreviewS * std::min(0.0, rate));
     const double error = reference - sample->speed_mps;
     // The wall Plant converts acceleration demand to wheel torque. Its measured
     // acceleration response leaves accumulated integral at the target crossing.
-    const double kp = profile_ == Profile::CarlaWall ? 1.4 : kKp;
-    const double ki = profile_ == Profile::CarlaWall ? 0.08 : kKi;
+    const double kp = profile_ != Profile::Reference ? 1.4 : kKp;
+    const double ki = profile_ != Profile::Reference ? 0.08 : kKi;
     const double raw = rate + kp * error + state_.integral;
     const double bounded = std::max(kLowMps2, std::min(kHighMps2, raw));
     const double output = std::max(state_.previous_mps2 - kSlewMps3 * dt,

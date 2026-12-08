@@ -2,19 +2,14 @@
 import argparse
 from bisect import bisect_left
 from collections import defaultdict
-import csv
 import json
 from pathlib import Path
 
 from audit_integrated import frame, nx_wire, proof_bytes, records, sent_observations
 from clock_profile import Profile
 from command_supply import distribution
+from controller_releases import issued, period_ns, rows
 from timing_contract import MS
-
-
-def rows(path):
-    with path.open() as stream:
-        yield from csv.DictReader(stream)
 
 
 def acquisitions(run):
@@ -62,8 +57,24 @@ def focus_wheel(run, wheels, slot):
 
 
 def audit(run, out, focus=None):
+    period = period_ns(run)
+    parents, held = issued(run)
     wheels = acquisitions(run)
-    controllers = [r for r in rows(run / "nx/central-1.events.csv") if r["event"] == "carla-speed-request"]
+    events = list(rows(run / "nx/central-1.events.csv"))
+    controllers = [r for r in events if r["event"] == "carla-speed-request"]
+    poses = [r for r in events if r["event"] == "carla-route-source"]
+    if any(source not in wheels for source, _ in parents.values()) or any(source not in wheels for source in held.values()):
+        raise ValueError("Controller input absent from original physical sensor stream")
+    if poses:
+        if len(poses) != len(controllers):
+            raise ValueError("Controller and route input counts differ")
+        last_frame = -1
+        for pose, request in zip(poses, controllers):
+            frame, source = int(pose["value"]), int(pose["deadline"])
+            if (source not in wheels or wheels[source]["frame"] != frame or frame <= last_frame
+                    or int(request["value"]) > source or int(pose["ns"]) > int(request["ns"])):
+                raise ValueError("Controller pose differs from original frame/source")
+            last_frame = frame
     callbacks = [int(r["ns"]) for r in controllers]
     trace = list(rows(run / "nx/central-1.transport.csv"))
     samples = {int(r["ns"]): r for r in trace if r["event"] == "allocation-wheel"}
@@ -82,9 +93,11 @@ def audit(run, out, focus=None):
         if event != "central-enqueued" or (row["operation"], row["peer"], row["decision"]) != ("3", "0", "1"):
             continue
         root, batch = int(row["original_source"]), int(row["payload_source"])
-        i = bisect_left(callbacks, root)
-        if i == len(controllers) or callbacks[i] > batch or callbacks[i] >= root + 20*MS:
+        if root not in parents:
             continue  # pre-controller or NormalStop
+        i = bisect_left(callbacks, root)
+        if i == len(controllers) or callbacks[i] > batch or callbacks[i] >= root + period:
+            raise ValueError(f"missing Controller callback for {root}")
         changes = pending.pop(last_due, [])
         if not changes or changes[-1]["decision"] != "0":
             raise ValueError(f"no ready job for {batch}")

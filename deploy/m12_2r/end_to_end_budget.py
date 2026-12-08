@@ -6,8 +6,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from audit_integrated import admitted, proof_bytes, records, sent_observations
-from allocation_phase import rows
 from clock_profile import Profile
+from controller_load import audit as controller_load
+from controller_releases import issued, period_ns, rows
 from command_supply import distribution, path_inputs, receipts
 from frame_authority import stages
 from timing_contract import MS, PERIOD, packet_limits
@@ -77,7 +78,7 @@ def wire_window(near, trip, clock, span, binding, wheel_values):
     return window
 
 
-def parent_gaps(roots, first_new_root, due_bounds, span):
+def parent_gaps(roots, first_new_root, due_bounds, span, period=20*MS):
     """Lower bound on gaps between the old parent's last start and any new-parent Outputs."""
     floor_roots = sorted(first_new_root)
     # Include transitions in which one generation was skipped or a later
@@ -88,7 +89,7 @@ def parent_gaps(roots, first_new_root, due_bounds, span):
     gaps, transport, inside = [], [], set()
     pairs = 0
     for old, new in zip(roots, roots[1:]):
-        if new-old != 20*MS:
+        if (new-old) % period or new <= old:
             continue
         pairs += 1
         i = bisect_left(floor_roots, new)
@@ -98,7 +99,7 @@ def parent_gaps(roots, first_new_root, due_bounds, span):
         if sent < new:
             raise ValueError("new parent on wire before release")
         last_start = old + 30*MS - span
-        gaps.append(sent-last_start)
+        gaps.append(max(0, sent-last_start))
         transport.append(sent-new)
         # A physical due lies strictly inside even allowing for clock error.
         j = bisect_right(due_bounds, (last_start, float("inf")))
@@ -106,7 +107,7 @@ def parent_gaps(roots, first_new_root, due_bounds, span):
             if due_bounds[j][1] < sent:
                 inside.add(j)
             j += 1
-    return dict(observed_adjacent_pairs=pairs, matched_pairs=len(gaps), due_count=len(due_bounds),
+    return dict(positive_pairs=sum(gap > 0 for gap in gaps), observed_adjacent_pairs=pairs, matched_pairs=len(gaps), due_count=len(due_bounds),
                       due_strictly_in_gap=len(inside), lower_bound_gap_ms=distribution(gaps),
                       next_root_to_first_wire_ms=distribution(transport))
 
@@ -135,7 +136,7 @@ def audit(run, slot_file, out):
                 matched_slots.add(batch)
     if not slots or len(matched_slots) != len(slots):
         raise ValueError("allocation slots missing from this run")
-    selected, trip, prev_cap = {}, None, None
+    selected, trip, prev_cap, last_normal = {}, None, None, None
     for r in receipts(run, binding):
         frame, due = int(r["frame"]), int(r["wall_release_ns"])
         state = r["original_actual"]
@@ -152,17 +153,20 @@ def audit(run, slot_file, out):
                                  applied=int(r["wall_applied_ns"]), expiry=int(r["original_nx_expiry"]),
                                  packets=n["actual"]+n["commands"]+n["release"]+n["credit"]+[n["permission"]])
             prev_cap = int(r["clock_applied_cap_ns"])
+            last_normal = frame
         elif trip is None and "host_protection_selected_ns" in state and prev_cap:
             trip = dict(frame=frame, due=due, first_pump=int(r["wall_first_due_pump_ns"]), previous_cap=prev_cap,
-                        cutoff=min(due+PERIOD, prev_cap), selected=int(state["host_protection_selected_ns"]),
+                        previous_normal_frame=last_normal, follows_normal=frame==last_normal+1,
+                        cutoff=min(due+PERIOD, prev_cap) if frame==last_normal+1 else None, selected=int(state["host_protection_selected_ns"]),
                         checks=r["normal_gate_checks"])
     due_times = [p["due"] for p in selected.values()]
-    if trip:
+    if trip and trip["follows_normal"]:
         due_times.append(trip["due"])
     due_bounds = sorted(clock.bounds(t) for t in due_times)
-    roots = sorted({slot["root_ns"] for slot in slots.values()})
+    parents, held = issued(run)
+    roots = sorted(parents)
     first_new_root = {}
-    wheel_values, first_cohort = {}, {}
+    wheel_values, first_cohort, feedback = {}, {}, {}
     metrics, limiting = defaultdict(list), Counter()
     tightest = None
     near = []
@@ -174,7 +178,7 @@ def audit(run, slot_file, out):
             wheel_values[clock.source(source)] = value
             continue
         obs, flags, packets, _ = proof_bytes(raw)
-        if trip and host < trip["cutoff"]:
+        if trip and trip["follows_normal"] and host < trip["cutoff"]:
             packet = (seq, host, sent, obs, flags, packets)
             if host <= trip["due"]:
                 near[:] = [packet]
@@ -190,6 +194,8 @@ def audit(run, slot_file, out):
         ids = tuple(c["command_nx"] for c in cmd)
         if len(set(ids)) == 1 and all(c["sequence"] == c["actual_causal"] for c in cmd) and flags[2:] == (255,255,255):
             first_cohort.setdefault(ids[0], sent)
+            if ids[0] in slots and all(c["actual_nx"] >= ids[0] for c in cmd):
+                feedback.setdefault(ids[0], sent)
         pick = selected.pop(obs, None)
         if not pick:
             continue
@@ -219,6 +225,11 @@ def audit(run, slot_file, out):
              "joint_time_margin":min(slack,stage["observation_slack_ns"]), "nx_wire_margin":expiry-1-sent-span, "wire_to_stage_host":pick["stage"]-host,
              "wire_to_wire_upper":bounds[1]-sent, "stage_to_apply":pick["applied"]-pick["stage"],
              "due_to_stage":pick["stage"]-pick["due"], "actual_wheel_age_at_stage_upper":row["stage_upper_nx"]-wheel}
+        if all(p["controller"] in parents for p in paths):
+            oldest_root = min(p["controller"] for p in paths)
+            oldest_input = min(parents[p["controller"]][0] for p in paths)
+            m["original_controller_to_stage_upper"] = row["stage_upper_nx"]-oldest_root
+            m["physical_input_to_stage_upper"] = row["stage_upper_nx"]-oldest_input
         if first:
             m["first_sequence_matched_to_selected_send"] = sent-first
         for p in paths:
@@ -231,9 +242,11 @@ def audit(run, slot_file, out):
     if selected:
         raise ValueError("selected physical observations missing on wire")
     if trip:
-        trip["wire_window"] = wire_window(near, trip, clock, span, binding, wheel_values)
-    root_bound = parent_gaps(roots, first_new_root, due_bounds, span)
-    return dict(run=run.name, session=binding["run"], selected_frames=applied_count, root_bound=root_bound, distributions_ms={
+        trip["wire_window"] = wire_window(near, trip, clock, span, binding, wheel_values) if trip["follows_normal"] else []
+    root_bound = parent_gaps(roots, first_new_root, due_bounds, span, period_ns(run))
+    root_bound.update(issued_parents=len(parents), held_releases=len(held))
+    return dict(run=run.name, session=binding["run"], selected_frames=applied_count, root_bound=root_bound,
+                controller_load=controller_load(run, parents, slots, leaves, feedback), distributions_ms={
         k:distribution(v) for k,v in metrics.items()}, limiting=limiting, tightest_selected=tightest, first_trip=trip)
 
 

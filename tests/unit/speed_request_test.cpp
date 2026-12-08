@@ -193,3 +193,37 @@ TEST(SpeedDiagnostics, SourceBoundaryAndPermissionPropagationNeverInventRootFaul
     EXPECT_EQ(ledger.events().back().native_reason,2U<<8);
 }
 } // namespace
+
+TEST(CarlaController100Hz, FixedReleasesHoldOriginalWheelAndExpiry) {
+    central::SpeedRequest request(.355, false, central::SpeedPI::Profile::CarlaWall100Hz);
+    ASSERT_TRUE(request.start_session(3,100*ms));
+    auto first=request.step_derived(110*ms,4,sample(105*ms),true);
+    ASSERT_TRUE(first);
+    EXPECT_DOUBLE_EQ(first->request.acceleration_mps2,.02);
+    EXPECT_EQ(first->input.expires_at_ns,165*ms+1);
+    ASSERT_TRUE(request.hold_release(120*ms));
+    EXPECT_EQ(request.success_observation()->request.expires_at_ns,first->request.expires_at_ns);
+    EXPECT_EQ(request.state().sample->source_ns,105*ms);
+    auto second=request.step_derived(130*ms,4,sample(125*ms),true);
+    ASSERT_TRUE(second);
+    EXPECT_EQ(second->request.sequence,first->request.sequence+1);
+    EXPECT_DOUBLE_EQ(second->request.acceleration_mps2,.04);
+    EXPECT_FALSE(request.step_derived(140*ms,4,sample(125*ms),true));
+}
+
+TEST(CarlaController100Hz, IntegralIsScaledPerSecondAndMissedGridIsRejected) {
+    central::SpeedPI fast(central::SpeedPI::Profile::CarlaWall100Hz);
+    central::SpeedPI reference(central::SpeedPI::Profile::CarlaWall);
+    ASSERT_TRUE(fast.initialize(3));
+    ASSERT_TRUE(reference.initialize(3));
+    central::SpeedSample wheel{3,1,100*ms,0};
+    auto one=reference.step(100*ms,.005,wheel,true);
+    auto a=fast.step(100*ms,.005,wheel,true);
+    auto b=fast.step(110*ms,.005,wheel,true);
+    ASSERT_TRUE(one.valid && a.valid && b.valid);
+    EXPECT_DOUBLE_EQ(one.integral,b.integral);
+    EXPECT_DOUBLE_EQ(a.integral,.08*.005*.01);
+    EXPECT_FALSE(reference.hold_release(110*ms));
+    EXPECT_FALSE(fast.hold_release(130*ms));
+    EXPECT_FALSE(fast.step(130*ms,.005,wheel,true).valid);
+}

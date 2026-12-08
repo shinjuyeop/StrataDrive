@@ -91,3 +91,5 @@ python3 deploy/m12_2r/allocation_phase.py "$run" "$out/slots.jsonl" > "$out/phas
 python3 deploy/m12_2r/end_to_end_budget.py "$run" "$out/slots.jsonl" "$out/selected.jsonl" > "$out/budget.json"
 python3 deploy/m12_2r/command_supply.py "$run" "$out/gates.jsonl" > "$out/supply.json"
 ```
+
+후속 시험에서 별도의 저속 100Hz Controller로 원래 입력·만료와 물리 예산을 유지한 상태의 공급 공백 및 반복성을 측정했다. [50Hz와 100Hz 실장 비교](m12-controller-100hz.md)
