@@ -6,7 +6,8 @@ namespace stratadrive::simulation {
 SessionResetEvidence reset_evidence(const OwnerSensors& s) { return {s.drive.wheel_speed,s.torque,s.power}; }
 AsyncLeafOwner::Actor AsyncLeafOwner::make_actor(transport::Leaf leaf,const LeafOwnerConfig& config) {
     if((config.drive_sensor_ingress!=DriveSensorIngress::ControlTick && config.drive_sensor_ingress!=DriveSensorIngress::BeforeIo) ||
-       (leaf!=transport::Leaf::Drive && (config.drive_sensor_ingress!=DriveSensorIngress::ControlTick || config.hv_dependency_age_ns)))
+       (leaf!=transport::Leaf::Drive && (config.drive_sensor_ingress!=DriveSensorIngress::ControlTick || config.hv_dependency_age_ns)) ||
+       (config.read_drive_sensors && config.drive_sensor_ingress!=DriveSensorIngress::BeforeIo))
         throw std::invalid_argument("Drive-specific leaf configuration");
     switch(leaf) {
     case transport::Leaf::Steering: { auto c=vecu::SteeringActuatorConfig{-.5,.5,-.3,.3,.1,1,50000000}; c.period_ns=1000000; return Actor{std::in_place_type<vecu::SteeringActuator>,c}; }
@@ -258,9 +259,14 @@ void AsyncLeafOwner::service_impl() {
     if(prepared_epoch_>epoch_) return;
     std::optional<OwnerSensors> s;
     const bool early=config_.drive_sensor_ingress==DriveSensorIngress::BeforeIo;
-    if(early) s=sensors_.read();
+    if(early) {
+        if(config_.read_drive_sensors)
+            if(auto latest=config_.read_drive_sensors()) sensors_.publish(*latest);
+        s=sensors_.read();
+    }
     const auto ingress_now=now_ns();
-    if(early && started_ && s) std::get<vecu::DriveController>(actor_).observe_local(s->drive,ingress_now);
+    if(early && started_ && s)
+        std::get<vecu::DriveController>(actor_).observe_local(s->drive,ingress_now,s->nx_validated_ns);
     if(command_expiry_ns_ && ingress_now>=command_expiry_ns_ && !expiry_reported_) {
         expiry_reported_=true;
         if(!expiry_observation_ && accepted_command_) expiry_observation_=transport::LeafAuthorityObservation{

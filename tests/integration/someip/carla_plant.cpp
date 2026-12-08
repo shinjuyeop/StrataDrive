@@ -183,31 +183,8 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 last_sensor=s.source_ns;
                 const auto dep=s.drive.hv ? s.drive.hv->input_time_ns : 0;
                 map_sensors(s,map);
-                if (fault_trial && !in_motion && s.torque && s.torque->torque_nm>10 &&
-                    s.drive.wheel_speed && s.drive.wheel_speed->value>0.5) {
-                    in_motion=true;
-                    signals.mark(folder/"carla-in-motion");
-                }
-                if (fault_trial && in_motion && s.pressure && s.pressure->pressure_pa>=1000000 &&
-                    s.torque && std::abs(s.torque->torque_nm)<=1)
-                    signals.mark(folder/"physical-protected");
-                if (frame != last_frame) {
-                    if(route) {
-                        pose.source_ns=map(pose.source_ns);
-                        pose_writer.publish(roles.pose_channel(),pose);
-                        planning.frame(h.run,h.session,h.application,h.actor,frame,pose.source_ns);
-                    }
-                    ++frames;
-                    audit << t << ',' << frame << ',' << last_sensor << ',' << s.source_ns << ',' << dep << ','
-                          << (s.drive.hv ? s.drive.hv->input_time_ns : 0) << ',' << lo << ',' << hi << ',';
-                    if (s.torque) audit << s.torque->torque_nm;
-                    audit << ',';
-                    if (s.pressure) audit << s.pressure->pressure_pa;
-                    audit << ',';
-                    if (s.power && s.power->bus_voltage_v) audit << *s.power->bus_voltage_v;
-                    audit << '\n';
-                }
-                last_frame = frame;
+                const auto mapped_dep=s.drive.hv ? s.drive.hv->input_time_ns : 0;
+                s.nx_validated_ns = now();
                 if(loss=="wheel" || loss=="hv") {
                     if(!frozen && s.drive.wheel_speed && s.drive.hv && s.torque &&
                        s.drive.wheel_speed->value>0.5 && s.torque->torque_nm>10) {
@@ -220,7 +197,35 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                         else s.drive.hv=frozen->drive.hv;
                     }
                 }
+                if(frame != last_frame && route) {
+                    pose.source_ns=map(pose.source_ns);
+                    pose_writer.publish(roles.pose_channel(),pose);
+                }
                 latest = s;
+                if (io.write_sensors(*latest))
+                    latest.reset();
+                if (fault_trial && !in_motion && s.torque && s.torque->torque_nm>10 &&
+                    s.drive.wheel_speed && s.drive.wheel_speed->value>0.5) {
+                    in_motion=true;
+                    signals.mark(folder/"carla-in-motion");
+                }
+                if (fault_trial && in_motion && s.pressure && s.pressure->pressure_pa>=1000000 &&
+                    s.torque && std::abs(s.torque->torque_nm)<=1)
+                    signals.mark(folder/"physical-protected");
+                if (frame != last_frame) {
+                    if(route)
+                        planning.frame(h.run,h.session,h.application,h.actor,frame,pose.source_ns);
+                    ++frames;
+                    audit << t << ',' << frame << ',' << last_sensor << ',' << s.source_ns << ',' << dep << ','
+                          << mapped_dep << ',' << lo << ',' << hi << ',';
+                    if (s.torque) audit << s.torque->torque_nm;
+                    audit << ',';
+                    if (s.pressure) audit << s.pressure->pressure_pa;
+                    audit << ',';
+                    if (s.power && s.power->bus_voltage_v) audit << *s.power->bus_voltage_v;
+                    audit << '\n';
+                }
+                last_frame = frame;
             } else if (h.kind == End) {
                 Time frame, count;
                 d.integer(frame);

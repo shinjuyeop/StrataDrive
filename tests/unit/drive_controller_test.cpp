@@ -256,6 +256,40 @@ TEST_F(DriveControllerTest, FirstFaultRetainsExpiredDependencyBeforeFreshReplace
     ASSERT_TRUE(controller.start_session(2,7,time_ns(140)));
     EXPECT_FALSE(controller.first_fault_observation());
 }
+TEST_F(DriveControllerTest, NxValidatedPairCanReplaceHeldPairAcrossTheOwnerRelease) {
+    for (const bool before_expiry : {true, false}) {
+        constexpr auto epoch = 1U;
+        vecu::DriveController drive{vecu::DriveControllerConfig{}};
+        ASSERT_TRUE(drive.start_session({epoch, 7, time_ns(100)}, vecu::DriveCommandStartup::NonDriving));
+        can::BmsTxState power_tx{can::BmsFrameKind::DriveBatteryLimits};
+        can::BmsTxState permission_tx{can::BmsFrameKind::DrivePermission};
+        auto power = limit_message(110);
+        power.epoch = epoch;
+        const auto power_frame = can::forward_bms_limits(power, power_tx);
+        ASSERT_TRUE(power_frame);
+        ASSERT_EQ(drive.receive_limits(*power_frame, time_ns(110)).decision, can::ActuatorReceiveDecision::Accepted);
+        can::BmsMessage permission;
+        permission.kind = can::BmsFrameKind::DrivePermission;
+        permission.epoch = epoch;
+        permission.source_time_ns = time_ns(110);
+        permission.local_state = can::ActuatorLocalState::Normal;
+        permission.origin = can::ActuatorOrigin::NormalPath;
+        permission.content = can::BmsDriveGrant{can::BmsDrivePermission::Inhibit, 0, 0, 0, time_ns(170)};
+        const auto permission_frame = can::encode_bms_frame(permission, permission_tx);
+        ASSERT_TRUE(permission_frame);
+        ASSERT_EQ(drive.receive_permission(*permission_frame, time_ns(110), nullptr).decision, can::ActuatorReceiveDecision::Accepted);
+
+        auto held = local(110);
+        held.hv->input_time_ns = time_ns(100);
+        ASSERT_EQ(drive.observe_local(held, time_ns(110)).hv, drive::SensorDecision::Accepted);
+        auto next = local(120);
+        next.hv->input_time_ns = time_ns(110);
+        const auto received = time_ns(130) + (before_expiry ? 0 : 1);
+        ASSERT_EQ(drive.observe_local(next, time_ns(131), received).hv, drive::SensorDecision::Accepted);
+        EXPECT_EQ(drive.decision().fault, before_expiry ? vecu::DriveGateFault::None : vecu::DriveGateFault::LocalInputsUnavailable);
+        EXPECT_EQ(drive.nx_sensor_handoffs(), before_expiry ? 1U : 0U);
+    }
+}
 TEST_F(DriveControllerTest, CachedPhysicalValuesCannotBeChangedOrReidentified) {
     step(10); auto s = local(10); s.wheel_speed->value = 21;
     const auto result = controller.observe_local(s, time_ns(20)); EXPECT_EQ(result.wheel_speed, drive::SensorDecision::Identity);

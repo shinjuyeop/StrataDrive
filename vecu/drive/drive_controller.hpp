@@ -67,7 +67,9 @@ public:
     can::DriveReceiveResult receive_command(const can::DriveFrame& frame, std::uint64_t now_ns);
     can::BmsReceiveResult receive_limits(const can::BmsFrame& frame, std::uint64_t now_ns);
     can::BmsReceiveResult receive_permission(const can::BmsFrame& frame, std::uint64_t now_ns, const can::BmsParentContext* parent);
-    drive::SensorResult observe_local(const drive::LocalSensors& sensors, std::uint64_t now_ns);
+    drive::SensorResult observe_local(const drive::LocalSensors& sensors, std::uint64_t now_ns,
+                                     std::uint64_t nx_validated_ns = 0);
+    std::uint64_t nx_sensor_handoffs() const { return nx_sensor_handoffs_; }
     void mark_continuity_lost(std::uint64_t now_ns);
     void request_local_protection(std::uint64_t now_ns); // trusted local port; no EV gate bypass
     bool prepare(std::uint64_t now_ns);
@@ -88,10 +90,11 @@ private:
     };
     bool clock(std::uint64_t now_ns);
     void fail(DriveGateFault fault, std::uint64_t now_ns);
-    Inputs monitor(std::uint64_t now_ns);
+    Inputs monitor(std::uint64_t now_ns, std::uint64_t local_age_at_ns = 0);
     void calculate(const Inputs& inputs);
     const DriveControllerConfig config_;
     const std::uint64_t hv_dependency_age_ns_;
+    std::uint64_t nx_sensor_handoffs_{0};
     can::DriveReceiver command_;
     can::BmsReceiver limits_, permission_;
     TorqueFeedback feedback_;

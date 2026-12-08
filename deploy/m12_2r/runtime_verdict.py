@@ -19,11 +19,15 @@ def stop_physics(run, start):
         with (run / 'trial/trace.jsonl').open() as stream:
             for line in stream:
                 row = json.loads(line)['receipt']
+                actual = row['original_actual']['admitted_actual']
+                # Protection can continue after the last certified NX clock
+                # observation. End stop timing at that receipt.
+                if actual['protection'] and 'nx_apply_earliest_ns' not in row:
+                    break
                 when = int(row['nx_apply_earliest_ns'])
                 if when < start:
                     continue
                 state = row['physics']
-                actual = row['original_actual']['admitted_actual']
                 if actual['protection']:
                     break
                 if first is None:

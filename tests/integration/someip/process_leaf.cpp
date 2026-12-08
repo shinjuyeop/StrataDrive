@@ -441,6 +441,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     runtime::LatestSnapshot<OwnerSensors> sensors;
     runtime::LatestSnapshot<OwnerActuation> output;
     LeafOwnerConfig config;
+    PlantIO io((folder / "sil-io" / "plant.bin").string());
     config.power_rejoin_open_command = i == static_cast<unsigned>(transport::Leaf::Power);
     m12::RoleWriter proof(folder,i+2);
     if(proof && i<3)config.motion_release=std::getenv("STRATADRIVE_CARLA_ACTUATOR_2MS")?
@@ -449,6 +450,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     if(proof && i<3)config.service_new_motion_command=true;
     if(proof && i==2) {
         config.drive_sensor_ingress=DriveSensorIngress::BeforeIo;
+        config.read_drive_sensors=[&io] { return io.read_sensors(); };
         const auto* profile=std::getenv("STRATADRIVE_M12_HV_PROFILE");
         if(profile && std::string(profile)!="reference") {
             require(std::string(profile)=="m12-wall10-hv50-v1" && std::getenv("STRATADRIVE_CARLA_PLANT") &&
@@ -464,7 +466,6 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
     Trace trace(prefix + ".transport.csv", 65536);
     actor.transport_trace(&trace);
     RemoteLeafEndpoint endpoint(role(i), actor, gate, link, agreement);
-    PlantIO io((folder / "sil-io" / "plant.bin").string());
     struct stat owner {};
     require(stat(folder.c_str(), &owner) == 0, "fixture directory ownership");
     if (getuid() == 0 && owner.st_uid != 0) {
@@ -633,6 +634,7 @@ int run_process_leaf(const fs::path &folder, const std::string &tag, unsigned i)
         if(auto drive=actor.drive_controller()) {
             std::ofstream first(prefix+".carla-drive-fault.json");
             m7_functional::write_drive_fault(first,drive->first_fault_observation());
+            std::ofstream(prefix+".nx-sensor-handoffs")<<drive->nx_sensor_handoffs()<<'\n';
         }
         physical->drain();
     }

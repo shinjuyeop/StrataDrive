@@ -94,7 +94,7 @@ case "$hv_profile" in
 esac
 export STRATADRIVE_M12_HV_PROFILE="$hv_profile"
 if [[ $controller_hz = 100 ]]; then
-    [[ $speed = 0.5 && -n $route && $hv_profile = reference && $wheel_phase = 0 && $eager = 0 ]]
+    [[ $speed = 0.5 && -n $route && $wheel_phase = 0 && $eager = 0 ]]
 fi
 printf '%s\n' "$controller_hz" >"$out/controller-hz.txt"
 printf '%s\n' "$controller_input_wait" >"$out/controller-input-wait.txt"

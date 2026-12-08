@@ -13,6 +13,7 @@
 #include "m4_faults.hpp"
 #include "leaf_authority_observation.hpp"
 #include "native_sensor_fault.hpp"
+#include <functional>
 
 namespace stratadrive::simulation {
 struct OwnerSensors {
@@ -23,6 +24,7 @@ struct OwnerSensors {
     drive::LocalSensors drive;
     std::optional<power::SensorSnapshot> power;
     battery::SensorSnapshot battery;
+    std::uint64_t nx_validated_ns{0}; // local ingress evidence, never serialized or used as a sensor source
 };
 SessionResetEvidence reset_evidence(const OwnerSensors& sensors);
 struct OwnerActuation {
@@ -45,6 +47,7 @@ struct LeafOwnerConfig {
     // 1 ms service. Only the remote fixture opts into faster feedback.
     bool service_new_motion_command = false;
     MotionRelease motion_release{MotionRelease::Nominal10ms};
+    std::function<std::optional<OwnerSensors>()> read_drive_sensors{};
 };
 // Fixed owner-local startup observations; original times, no clock/authority changes.
 struct LeafStartupObservation {

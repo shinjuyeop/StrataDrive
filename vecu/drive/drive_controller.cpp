@@ -72,6 +72,7 @@ bool DriveController::start_session(ActuatorSession session, DriveCommandStartup
         !permission_.start_session(application_epoch, enable_ns)) return false;
     epoch_ = application_epoch; model_epoch_ = model_epoch; enable_ns_ = last_observed_ns_ = last_tick_ns_ = enable_ns;
     sequence_ = 0; armed_ = stopped_ = false; decision_ = {}; first_fault_.reset();
+    nx_sensor_handoffs_ = 0;
     stop_.reset(enable_ns); last_torque_.reset();
     command_monitoring_ = startup == DriveCommandStartup::Immediate; startup_inputs_seen_ = false;
     speed_.reset(); speed_cursor_.reset(); hv_.reset(); hv_cursor_.reset(); permission_parent_.reset(); last_capability_input_ns_.reset();
@@ -119,12 +120,13 @@ void DriveController::fail(DriveGateFault fault, std::uint64_t now_ns) {
     decision_.active = false; decision_.selected_target_nm = 0;
     if (fault != DriveGateFault::ClockError) output_ = {drive::ActuationMode::Zero, 0, drive::TorqueEnvelope{0, 0}, now_ns};
 }
-DriveController::Inputs DriveController::monitor(std::uint64_t now_ns) {
+DriveController::Inputs DriveController::monitor(std::uint64_t now_ns, std::uint64_t local_age_at_ns) {
     Inputs in;
     if (command_monitoring_) in.command = command_.current_sample(now_ns);
     in.limits = limits_.current_sample(now_ns); in.permission = permission_.current_sample(now_ns);
-    if (speed_ && now_ns-speed_->identity.source_time_ns <= config_.local_age_ns && now_ns-speed_->input_time_ns <= config_.local_age_ns) in.speed = speed_;
-    if (hv_ && now_ns-hv_->identity.source_time_ns <= config_.local_age_ns && now_ns-hv_->input_time_ns <= hv_dependency_age_ns_) in.hv = hv_;
+    if (!local_age_at_ns) local_age_at_ns = now_ns;
+    if (speed_ && local_age_at_ns-speed_->identity.source_time_ns <= config_.local_age_ns && local_age_at_ns-speed_->input_time_ns <= config_.local_age_ns) in.speed = speed_;
+    if (hv_ && local_age_at_ns-hv_->identity.source_time_ns <= config_.local_age_ns && local_age_at_ns-hv_->input_time_ns <= hv_dependency_age_ns_) in.hv = hv_;
     if (in.speed && in.hv && std::max(in.speed->identity.source_time_ns, in.hv->identity.source_time_ns)-
         std::min(in.speed->identity.source_time_ns, in.hv->identity.source_time_ns) > config_.local_skew_ns) in.hv.reset();
     const bool limits_known = in.limits && in.limits->quality[0] == can::BmsFieldQuality::Usable && in.limits->quality[1] == can::BmsFieldQuality::Usable;
@@ -187,26 +189,38 @@ can::BmsReceiveResult DriveController::receive_permission(const can::BmsFrame& f
     }
     return result;
 }
-drive::SensorResult DriveController::observe_local(const drive::LocalSensors& sensors, std::uint64_t now_ns) {
+drive::SensorResult DriveController::observe_local(const drive::LocalSensors& sensors, std::uint64_t now_ns,
+                                                  std::uint64_t nx_validated_ns) {
     using drive::SensorDecision;
     if (!clock(now_ns)) {
         const auto reason = epoch_ == 0 ? SensorDecision::NotInitialized : SensorDecision::ClockError; return {reason, reason};
     }
-    monitor(now_ns);
     const SensorContext context{model_epoch_, enable_ns_, now_ns, config_.local_age_ns, config_.local_age_ns};
     drive::SensorResult result{SensorDecision::Unavailable, SensorDecision::Unavailable};
-    speed_.reset(); hv_.reset();
     if (sensors.wheel_speed) {
         result.wheel_speed = check(*sensors.wheel_speed, speed_cursor_, context);
         if (!std::isfinite(sensors.wheel_speed->value) || sensors.wheel_speed->value < 0 || sensors.wheel_speed->value > can::kDriveWheelSpeedWireMaxRadS) result.wheel_speed = SensorDecision::Value;
-        if (result.wheel_speed == SensorDecision::Accepted) speed_ = speed_cursor_ = sensors.wheel_speed;
     }
     if (sensors.hv) {
         result.hv = check(*sensors.hv, hv_cursor_, SensorContext{model_epoch_, enable_ns_, now_ns, config_.local_age_ns, hv_dependency_age_ns_});
         if (!std::isfinite(sensors.hv->value.bus_voltage_v) || sensors.hv->value.bus_voltage_v < 0 || sensors.hv->value.bus_voltage_v > 1000) result.hv = SensorDecision::Value;
-        if (result.hv == SensorDecision::Accepted) hv_ = hv_cursor_ = sensors.hv;
     }
+    // A valid replacement already at NX can bridge the interval between
+    // validation and this owner turn only if the held pair was live then.
+    const bool timely_pair = nx_validated_ns && nx_validated_ns <= now_ns &&
+        result.wheel_speed == SensorDecision::Accepted && result.hv == SensorDecision::Accepted &&
+        sensors.wheel_speed->identity.source_time_ns <= nx_validated_ns &&
+        sensors.hv->identity.source_time_ns <= nx_validated_ns;
+    const auto held = monitor(now_ns, timely_pair ? nx_validated_ns : now_ns);
+    const bool expired_at_read = timely_pair && held.speed && held.hv &&
+        (now_ns-held.speed->input_time_ns > config_.local_age_ns ||
+         now_ns-held.hv->identity.source_time_ns > config_.local_age_ns ||
+         now_ns-held.hv->input_time_ns > hv_dependency_age_ns_);
+    speed_.reset(); hv_.reset();
+    if (result.wheel_speed == SensorDecision::Accepted) speed_ = speed_cursor_ = sensors.wheel_speed;
+    if (result.hv == SensorDecision::Accepted) hv_ = hv_cursor_ = sensors.hv;
     monitor(now_ns);
+    if (expired_at_read && decision_.fault == DriveGateFault::None) ++nx_sensor_handoffs_;
     return result;
 }
 void DriveController::mark_continuity_lost(std::uint64_t now_ns) {
