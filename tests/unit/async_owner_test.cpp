@@ -1,5 +1,6 @@
 #include "async_coordinator_port.hpp"
 #include "async_zone_owner.hpp"
+#include "command_renewal.hpp"
 
 #include <gtest/gtest.h>
 #include <memory>
@@ -8,6 +9,20 @@
 namespace {
 using namespace stratadrive;
 constexpr std::uint64_t kMs=1000000,kStart=1000000000;
+TEST(CarlaControllerInput, OnlyAnOriginalPairCanSupplyAWaitingRelease) {
+    using central::CarlaControllerInput;
+    using central::carla_controller_input;
+    constexpr auto release=kStart+40*kMs;
+    constexpr auto wheel=release-170000;
+    EXPECT_EQ(carla_controller_input(release,release,wheel,wheel,false,false),CarlaControllerInput::Wait);
+    EXPECT_EQ(carla_controller_input(release,release+3800000,wheel,wheel,true,true),CarlaControllerInput::Ready);
+    EXPECT_EQ(carla_controller_input(release,release+3800000,wheel,wheel-10*kMs,true,true),CarlaControllerInput::Wait);
+    EXPECT_EQ(carla_controller_input(release,release+4*kMs,wheel,wheel,true,true),CarlaControllerInput::Ready);
+    EXPECT_EQ(carla_controller_input(release,release+4*kMs+1,wheel,wheel,true,true),CarlaControllerInput::Hold);
+    EXPECT_EQ(carla_controller_input(release,release+4*kMs,release+1,release+1,true,true),CarlaControllerInput::Hold);
+    EXPECT_EQ(carla_controller_input(release,release+4*kMs,release-26*kMs,release-26*kMs,false,true),CarlaControllerInput::Hold);
+    EXPECT_EQ(carla_controller_input(release,release+4*kMs,release-26*kMs-1,wheel,true,true),CarlaControllerInput::Invalid);
+}
 class Clock : public transport::Clock {
 public:
     std::uint64_t now{kStart};

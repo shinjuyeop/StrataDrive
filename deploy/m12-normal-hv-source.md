@@ -34,6 +34,8 @@ Town04_Opt 0.5m/s 곡선, RGB·Depth 960×576@10Hz, D-FINE Nano shadow, 기본 �
 
 S2와 기존 100Hz A는 새 배분과 실제 세 피드백이 함께 도착하는 시점을 개선할 근거가 된다. 다음 비교의 대상은 frame 467과 같은 새 wheel·pose가 Central에 준비된 시각부터 첫 적격 세 Actual이 UE에 도착하기까지다. wheel 대기를 없앨 때는 이전 wheel의 더 이른 만료도 함께 계산해야 한다. 50Hz Reference와 최종 직선·곡선 인수 판정은 기존 결과를 따른다.
 
+후속 회차에서는 [100Hz Controller의 같은 슬롯 입력 재확인](m12-controller-input-wait.md)을 구현하고 같은 곡선에서 대조했다.
+
 ## 검증·재현
 
 신규 두 회차 모두 이전 100Hz 시험과 동일한 Host·NX·UE 실행물을 썼다. 각 회차 후 원래 UE 모듈을 복원했고 SHA-256은 `099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134`였다. 물리 실행 중에는 기존 wire 기록만 사용했고 분석은 종료 후 수행했다.

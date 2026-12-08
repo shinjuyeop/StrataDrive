@@ -8,7 +8,7 @@ from pathlib import Path
 from audit_integrated import admitted, proof_bytes, records, sent_observations
 from clock_profile import Profile
 from controller_load import audit as controller_load
-from controller_releases import issued, period_ns, rows
+from controller_releases import input_waits, issued, period_ns, rows
 from command_supply import distribution, path_inputs, receipts
 from frame_authority import stages
 from timing_contract import MS, PERIOD, packet_limits
@@ -168,6 +168,7 @@ def audit(run, slot_file, out):
     first_new_root = {}
     wheel_values, first_cohort, feedback = {}, {}, {}
     metrics, limiting = defaultdict(list), Counter()
+    wheel_to_complete = {}
     tightest = None
     near = []
     applied_count = 0
@@ -194,8 +195,17 @@ def audit(run, slot_file, out):
         ids = tuple(c["command_nx"] for c in cmd)
         if len(set(ids)) == 1 and all(c["sequence"] == c["actual_causal"] for c in cmd) and flags[2:] == (255,255,255):
             first_cohort.setdefault(ids[0], sent)
-            if ids[0] in slots and all(c["actual_nx"] >= ids[0] for c in cmd):
-                feedback.setdefault(ids[0], sent)
+            if ids[0] in slots and ids[0] not in feedback and all(c["actual_nx"] >= ids[0] for c in cmd):
+                feedback[ids[0]] = sent
+                ready = next((r for r in reversed(slots[ids[0]].get("readiness", [])) if r["reason"] == 0), None)
+                if ready is not None and (wheel_rx := ready.get("central_actual_rx_ns")):
+                    host_upper = clock.bounds(host)[1]
+                    if not wheel_rx <= ids[0] <= sent <= host_upper:
+                        raise ValueError("complete batch predates Central's original wheel or wire send")
+                    wheel_to_complete[ids[0]] = wheel_rx
+                    metrics["central_wheel_to_allocation"].append(ids[0]-wheel_rx)
+                    metrics["central_wheel_to_first_three_actual_nx"].append(sent-wheel_rx)
+                    metrics["central_wheel_to_first_three_actual_host_upper"].append(host_upper-wheel_rx)
         pick = selected.pop(obs, None)
         if not pick:
             continue
@@ -232,6 +242,8 @@ def audit(run, slot_file, out):
             m["physical_input_to_stage_upper"] = row["stage_upper_nx"]-oldest_input
         if first:
             m["first_sequence_matched_to_selected_send"] = sent-first
+        if len(set(ids)) == 1 and ids[0] in wheel_to_complete:
+            m["central_wheel_to_selected_stage_upper"] = row["stage_upper_nx"]-wheel_to_complete[ids[0]]
         for p in paths:
             order = ["allocation","dispatched","zone","leaf_accepted","actual","central_sdk"]
             for a,b in zip(order, order[1:]):
@@ -246,6 +258,7 @@ def audit(run, slot_file, out):
     root_bound = parent_gaps(roots, first_new_root, due_bounds, span, period_ns(run))
     root_bound.update(issued_parents=len(parents), held_releases=len(held))
     return dict(run=run.name, session=binding["run"], selected_frames=applied_count, root_bound=root_bound,
+                controller_input_wait=input_waits(run, parents, held),
                 controller_load=controller_load(run, parents, slots, leaves, feedback), distributions_ms={
         k:distribution(v) for k,v in metrics.items()}, limiting=limiting, tightest_selected=tightest, first_trip=trip)
 

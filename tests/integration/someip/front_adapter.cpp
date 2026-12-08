@@ -110,11 +110,13 @@ struct Owners final:session::CoordinatorPort {
     m7_functional::DeliveredCapture<DeliveredActual> captured;
     const bool controller100=std::getenv("STRATADRIVE_CARLA_PLANT") && std::getenv("STRATADRIVE_M12_CONTROLLER_HZ") &&
         std::string_view(std::getenv("STRATADRIVE_M12_CONTROLLER_HZ"))=="100";
+    const bool controller_input_wait=controller100 && std::getenv("STRATADRIVE_M12_CONTROLLER_INPUT_WAIT") &&
+        std::string_view(std::getenv("STRATADRIVE_M12_CONTROLLER_INPUT_WAIT"))=="1";
     central::SpeedRequest speed{.355, false, controller100 ? central::SpeedPI::Profile::CarlaWall100Hz : std::getenv("STRATADRIVE_CARLA_PLANT")
         ? central::SpeedPI::Profile::CarlaWall : central::SpeedPI::Profile::Reference};
     std::unique_ptr<central::PurePursuit> pursuit;
     double target_mps=.5;
-    uint64_t speed_slot=0, in_speed_band_since=0;
+    uint64_t speed_slot=0, input_wait_slot=0, in_speed_band_since=0;
     const std::uint64_t plateau_ns=std::getenv("STRATADRIVE_PLATEAU_MS")?std::stoull(std::getenv("STRATADRIVE_PLATEAU_MS"))*kMs:500*kMs;
     const uint64_t stationary_init_ns=std::getenv("STRATADRIVE_M12_STATIONARY_INIT_MS")
         ? std::stoull(std::getenv("STRATADRIVE_M12_STATIONARY_INIT_MS"))*kMs : 0;
@@ -517,6 +519,8 @@ struct Owners final:session::CoordinatorPort {
                     const auto& previous=speed.success_observation();
                     const auto& drive_actual=feedback.rear.drive_actual;
                     bool held=false;
+                    bool wait_for_input=false;
+                    std::uint64_t held_wheel_source=0;
                     if(controller100 && previous && allowed && drive_actual && drive_actual->wheel_speed) {
                         const auto wheel=*drive_actual->wheel_speed;
                         const auto old=*previous->input.wheel_speed;
@@ -532,13 +536,37 @@ struct Owners final:session::CoordinatorPort {
                         }
                         held=usable_pose && (same_wheel || same_pose) && (same_wheel || wheel.source_time_ns>old.source_time_ns) &&
                             wheel.source_time_ns<=speed_slot && speed_slot-wheel.source_time_ns<=30*kMs;
+                        held_wheel_source=wheel.source_time_ns;
+                        if(controller_input_wait) {
+                            // Check provenance before retrying. Samples acquired after this
+                            // release can still be used in the next scheduled release.
+                            if(!same_wheel && wheel.source_time_ns<=old.source_time_ns) {
+                                fail("carla-speed-wheel-order");return;
+                            }
+                            const auto pose_source=sampled_pose ? sampled_pose->source_ns : wheel.source_time_ns;
+                            const bool pose_order=!pursuit || (sampled_pose && pursuit->last_pose() &&
+                                (same_pose || (sampled_pose->frame>pursuit->last_pose()->sequence &&
+                                 pose_source>pursuit->last_pose()->source_ns)));
+                            if(!pose_order) {fail("carla-speed-pose-order");return;}
+                            const auto decision=central::carla_controller_input(speed_slot,t,wheel.source_time_ns,
+                                pose_source,!same_wheel && !same_pose,input_wait_slot==speed_slot);
+                            if(decision==central::CarlaControllerInput::Invalid) {fail("carla-speed-input-age");return;}
+                            wait_for_input=decision==central::CarlaControllerInput::Wait;
+                            held=decision==central::CarlaControllerInput::Hold;
+                            if(held && t-old.source_time_ns>30*kMs) {fail("carla-speed-held-wheel-age");return;}
+                            if(wait_for_input && input_wait_slot!=speed_slot) {
+                                input_wait_slot=speed_slot;
+                                event("carla-controller-input-wait",7,speed_slot,speed_slot+central::carla_controller_input_wait_ns);
+                            }
+                            held_wheel_source=old.source_time_ns;
+                        }
                     }
                     if(held) {
                         if(!speed.hold_release(speed_slot) || (pursuit && !pursuit->hold_release(speed_slot))) {
                             fail("carla-controller-hold");return;
                         }
-                        event("carla-controller-held",7,speed_slot,drive_actual->wheel_speed->source_time_ns);
-                    } else {
+                        event("carla-controller-held",7,speed_slot,held_wheel_source);
+                    } else if(!wait_for_input) {
                         // The M11 EKF requires ten real stationary GNSS fixes after its 250ms start interval.
                         // This fixed fixture dwell holds a zero speed request without giving AI authority.
                         const auto target=speed_slot<plan.enable_ns+stationary_init_ns ? 0.0 : target_mps;
@@ -591,8 +619,10 @@ struct Owners final:session::CoordinatorPort {
                             event("carla-target-held",7,in_speed_band_since,speed_slot);
                         }
                     }
-                    speed_slot+=speed.period_ns();
-                    port.next_controller_release(speed_slot);
+                    if(!wait_for_input) {
+                        speed_slot+=speed.period_ns();
+                        port.next_controller_release(speed_slot);
+                    }
                 }
             }
             if(!proof && !stop_requested && !freeze_normal && core.decision().normal_armed && t>=core.next_allocation_ns() && vehicle_release!=allocation_release) {

@@ -62,3 +62,20 @@ def issued(run):
     if any(b <= a for a,b in zip(inputs, inputs[1:])):
         raise ValueError("new parent without a newer original input")
     return requests, held
+
+
+def input_waits(run, requests, held):
+    path = run / "controller-input-wait.txt"
+    enabled = path.is_file() and path.read_text().strip() == "1"
+    waiting_releases = set()
+    for row in rows(run / "nx/central-1.events.csv"):
+        if row["event"] != "carla-controller-input-wait":
+            continue
+        start, due, until = (int(row[key]) for key in ("ns", "value", "deadline"))
+        if not enabled or due in waiting_releases or until - due != 4 * MS or not due <= start <= until:
+            raise ValueError("invalid Controller input wait evidence")
+        waiting_releases.add(due)
+    return dict(enabled=enabled, waited=len(waiting_releases),
+                issued_after_wait=len(waiting_releases & requests.keys()),
+                held_after_wait=len(waiting_releases & held.keys()),
+                unfinished=len(waiting_releases - requests.keys() - held.keys()))

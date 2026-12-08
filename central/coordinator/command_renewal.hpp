@@ -26,6 +26,21 @@ constexpr bool controller_start_ready(std::uint64_t due, std::uint64_t now,
     return phase >= host_controller_phase_ns && grant_source >= now - phase && now - wheel <= period;
 }
 
+// A late arrival may supply an already scheduled release only if it was
+// acquired by that release. Neither the grid nor the root's authority moves.
+constexpr std::uint64_t carla_controller_input_wait_ns = 4000000;
+enum class CarlaControllerInput { Invalid, Ready, Wait, Hold };
+constexpr CarlaControllerInput carla_controller_input(std::uint64_t release, std::uint64_t now,
+        std::uint64_t wheel, std::uint64_t pose, bool new_pair, bool was_waiting) {
+    constexpr std::uint64_t max_age = 30000000;
+    if (now < release || wheel > now || pose > now ||
+        now - std::min(wheel, pose) > max_age) return CarlaControllerInput::Invalid;
+    const auto delay = now - release;
+    if (new_pair && wheel == pose && wheel <= release &&
+        (!was_waiting || delay <= carla_controller_input_wait_ns)) return CarlaControllerInput::Ready;
+    return delay < carla_controller_input_wait_ns ? CarlaControllerInput::Wait : CarlaControllerInput::Hold;
+}
+
 // The NX may schedule an already validated wheel sample in a due allocation
 // slot. This only chooses when to run the original allocator and never supplies
 // the expiry it will assign to a command.
