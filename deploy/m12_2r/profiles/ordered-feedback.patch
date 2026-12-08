@@ -1,5 +1,5 @@
 diff --git a/tests/integration/carla/m7_1g/remote_wall_plant.cpp b/tests/integration/carla/m7_1g/remote_wall_plant.cpp
-index 6793f10..0e9eb07 100644
+index 6793f10..36e6e50 100644
 --- a/tests/integration/carla/m7_1g/remote_wall_plant.cpp
 +++ b/tests/integration/carla/m7_1g/remote_wall_plant.cpp
 @@ -2,6 +2,7 @@
@@ -10,23 +10,45 @@ index 6793f10..0e9eb07 100644
  #include "publication_capture.hpp"
  #include <atomic>
  #include <cstdio>
-@@ -124,6 +125,7 @@ struct Link {
+@@ -124,6 +125,17 @@ struct Link {
      unsigned samples = 0;
      clock_bridge::Filter filter;
      clock_bridge::History* clock=nullptr;
 +    m7_native::OrderedProofQueue* ordered = nullptr;
++    static constexpr unsigned poll_limit = 32;
++    std::vector<m7_native::OrderedProofQueue::Item> pending;
++    bool ordered_overflow = false;
++    void publish_feedback(const m7_native::SharedProof& complete) {
++        if (ordered && !pending.empty()) {
++            ordered_overflow = !ordered->publish(pending.data(), unsigned(pending.size()), complete);
++            if (ordered_overflow) ordered = nullptr;
++            pending.clear();
++        }
++    }
      Time source(Time t) const {
          const auto mapped=clock ? clock->source(t,clock->snapshot()) : project(t,lower);
          demand(!t || mapped,"missing clock source generation");
-@@ -225,6 +227,7 @@ struct Link {
+@@ -157,7 +169,7 @@ struct Link {
+         stream.send_record(e);
+     }
+     void poll(bool startup) {
+-        for (unsigned i = 0; i < 32; ++i) {
++        for (unsigned i = 0; i < poll_limit; ++i) {
+             auto b = stream.receive();
+             if (!b)
+                 break;
+@@ -225,6 +237,10 @@ struct Link {
                  received_observed = p.observed;
                  evidence.add(*b);
                  if (!discard_outputs) {
-+                    demand(!ordered || ordered->push(h.sequence, p), "ordered feedback queue full");
++                    if (ordered && __atomic_load_n(&ordered->enabled, __ATOMIC_ACQUIRE)) {
++                        demand(pending.size() < poll_limit, "undrained feedback batch");
++                        pending.push_back({h.sequence, p});
++                    }
                      motion_state = p;
                      outputs = o;
                      outputs_at = t;
-@@ -353,13 +356,15 @@ int main(int argc, char **argv) try {
+@@ -353,13 +369,18 @@ int main(int argc, char **argv) try {
      const bool route=std::getenv("STRATADRIVE_M12_ROUTE")!=nullptr;
      const auto profile=std::getenv("STRATADRIVE_BOUNDED_CLOCK");
      const bool bounded=profile && std::string(profile)=="1";
@@ -40,10 +62,38 @@ index 6793f10..0e9eb07 100644
 -    auto* clock_bridge=bounded?new(map) ClockWallBridge{}:nullptr;
 +    auto* ordered = bounded ? new(map) OrderedWallBridge{} : nullptr;
 +    auto* clock_bridge = ordered ? &ordered->original : nullptr;
-+    if (ordered) link.ordered = &ordered->fifo;
++    if (ordered) {
++        link.pending.reserve(Link::poll_limit);
++        link.ordered = &ordered->fifo;
++    }
      if(clock_bridge) link.clock=&clock_bridge->history;
      auto *route_bridge=route?(bounded?&clock_bridge->route:new(map) RouteWallBridge{}):nullptr;
      auto &remote = bounded?clock_bridge->route.original:route_bridge?route_bridge->original:*new(map) RemoteWallBridge{};
+@@ -499,6 +520,7 @@ int main(int argc, char **argv) try {
+             // once, before this owner latches the shared signal itself.
+             const char* boundary=nullptr;
+             if (authorized_once && !live) boundary="NX_authority";
++            else if (link.ordered_overflow) boundary="ordered_feedback_queue_full";
+             else if (trip) boundary="Plant_trip";
+             else if (wall_fault(&b.signal)) boundary="wall_signal";
+             else if (__atomic_load_n(&b.server_trip, __ATOMIC_ACQUIRE)) boundary="CARLA_server_trip";
+@@ -636,6 +658,8 @@ int main(int argc, char **argv) try {
+             const bool record_publication=streaming && last_published_sequence!=link.motion_sequence;
+             const bool capture_timing=record_publication && publications.timing();
+             const Time publish_begin=capture_timing?now():0;
++            link.publish_feedback(proof);
++            if (link.ordered_overflow) wall_trip(&b.signal);
+             publisher.publish(b.proof, proof);
+             if(record_publication) {
+                 publications.observe({link.motion_sequence,proof.observed,link.outputs_at,publish_begin,capture_timing?now():0});
+@@ -661,6 +685,7 @@ int main(int argc, char **argv) try {
+         demand(link.end_count==expected_frames && journal.durable_frame()==link.last_frame,
+                "incomplete physical horizon or final settlement");
+         demand(link.last_actual_frame == link.last_frame, "missing final physical Actual before End");
++        link.ordered = nullptr;
+         auto end = link.begin(End);
+         end.integer(link.last_frame);
+         auto durable = journal.durable_frame();
 diff --git a/tests/integration/carla/m7_1q/CMakeLists.txt b/tests/integration/carla/m7_1q/CMakeLists.txt
 index 69bb22f..95e0bfc 100644
 --- a/tests/integration/carla/m7_1q/CMakeLists.txt
@@ -57,20 +107,27 @@ index 69bb22f..95e0bfc 100644
      stratadrive_quality(m7_native_admission_test)
 diff --git a/tests/integration/carla/m7_1q/ordered_feedback_test.cpp b/tests/integration/carla/m7_1q/ordered_feedback_test.cpp
 new file mode 100644
-index 0000000..e55f688
+index 0000000..b207e76
 --- /dev/null
 +++ b/tests/integration/carla/m7_1q/ordered_feedback_test.cpp
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,105 @@
 +#include "ordered_feedback.hpp"
 +#include <gtest/gtest.h>
 +
 +using namespace stratadrive::m7_native;
 +
++namespace {
++bool publish_one(OrderedProofQueue& queue, Time sequence, const SharedProof& proof) {
++    OrderedProofQueue::Item item{sequence, proof};
++    return queue.publish(&item, 1, proof);
++}
++}
++
 +TEST(OrderedFeedback, FullQueuePreservesAllOriginalsAndCanWrap) {
 +    auto queue = std::make_unique<OrderedProofQueue>();
 +    SharedProof p{};
 +    p.permission.size = 1;
-+    EXPECT_TRUE(queue->push(1, p));
++    EXPECT_TRUE(publish_one(*queue, 1, p));
 +    EXPECT_EQ(queue->written, 0U);
 +    queue->enabled = 1;
 +    for (unsigned round = 0; round < 3; ++round) {
@@ -78,9 +135,9 @@ index 0000000..e55f688
 +        for (unsigned i = 0; i < queue->capacity; ++i) {
 +            p.observed = base + i + 1;
 +            p.permission.bytes[0] = i;
-+            ASSERT_TRUE(queue->push(2 * p.observed, p));
++            ASSERT_TRUE(publish_one(*queue, 2 * p.observed, p));
 +        }
-+        EXPECT_FALSE(queue->push(99999, p));
++        EXPECT_FALSE(publish_one(*queue, 99999, p));
 +        OrderedProofQueue::Item item{};
 +        for (unsigned i = 0; i < queue->capacity; ++i) {
 +            ASSERT_TRUE(queue->pop(item));
@@ -102,31 +159,65 @@ index 0000000..e55f688
 +    for (Time i = 1; i <= 32; ++i) {
 +        proof.actual[1].bytes[0] = i;
 +        ++proof.observed;
-+        ASSERT_TRUE(bridge->fifo.push(i, proof));
++        ASSERT_TRUE(publish_one(bridge->fifo, i, proof));
 +    }
 +    auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 +    bool ready = false;
 +    while (!ready && std::chrono::steady_clock::now() < until) {
 +        std::lock_guard<std::mutex> lock(worker.gate_mutex);
-+        ready = worker.ready(proof);
++        SharedProof selected;
++        ready = worker.selected(selected) && selected.observed == proof.observed &&
++                equal_feedback(selected, proof);
 +    }
 +    ASSERT_TRUE(ready);
 +    {
 +        std::lock_guard<std::mutex> lock(worker.gate_mutex);
 +        auto old = proof;
 +        --old.actual[1].bytes[0];
-+        EXPECT_FALSE(worker.ready(old));
++        SharedProof selected;
++        ASSERT_TRUE(worker.selected(selected));
++        EXPECT_FALSE(equal_feedback(selected, old));
++        EXPECT_TRUE(equal_feedback(selected, proof));
 +        EXPECT_FALSE(gate.started());
 +    }
-+    ASSERT_TRUE(bridge->fifo.push(32, proof));
++    ASSERT_TRUE(publish_one(bridge->fifo, 32, proof));
 +    while (!__atomic_load_n(&bridge->original.route.original.local.original.server_trip, __ATOMIC_ACQUIRE) &&
 +           std::chrono::steady_clock::now() < until) std::this_thread::yield();
 +    std::lock_guard<std::mutex> lock(worker.gate_mutex);
 +    ASSERT_STREQ(worker.failure, "ordered_feedback_sequence");
 +    EXPECT_FALSE(gate.started());
 +}
++
++TEST(OrderedFeedback, GameSelectsCompleteHostPublicationAfterFrameBoundaryRace) {
++    auto bridge = std::make_unique<OrderedWallBridge>();
++    Admission gate(42, 100, ClockPolicy::RemoteMonotonic);
++    OrderedFeedback worker(*bridge, gate, []() -> Time { return 500; });
++    OrderedProofQueue::Item batch[2]{};
++    for (unsigned i = 0; i < 2; ++i) {
++        batch[i].sequence = 101 + i;
++        batch[i].proof.observed = 210 + i;
++        batch[i].proof.actual[0].size = 1;
++        batch[i].proof.actual[0].bytes[0] = 20 + i;
++    }
++    SharedProof completed = batch[1].proof;
++    completed.energy_end = 9000;
++    completed.coils = 3;
++    completed.coil_source = 188;
++    ASSERT_TRUE(bridge->fifo.publish(batch, 2, completed));
++    SharedProof selected{};
++    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
++    do {
++        std::lock_guard<std::mutex> lock(worker.gate_mutex);
++        if (worker.selected(selected)) break;
++    } while (std::chrono::steady_clock::now() < until);
++    EXPECT_EQ(selected.observed, completed.observed);
++    EXPECT_TRUE(equal_feedback(selected, completed));
++    EXPECT_EQ(selected.energy_end, completed.energy_end);
++    EXPECT_EQ(selected.coils, completed.coils);
++    EXPECT_EQ(selected.coil_source, completed.coil_source);
++}
 diff --git a/tools/carla/m7_nodrive/M7NoDrivePort.cpp b/tools/carla/m7_nodrive/M7NoDrivePort.cpp
-index d6f6361..8290513 100644
+index d6f6361..8efcf87 100644
 --- a/tools/carla/m7_nodrive/M7NoDrivePort.cpp
 +++ b/tools/carla/m7_nodrive/M7NoDrivePort.cpp
 @@ -38,6 +38,7 @@
@@ -184,19 +275,20 @@ index d6f6361..8290513 100644
      if(fstat(Fd,&Info) || !S_ISREG(Info.st_mode) || Info.st_uid!=getuid() || Info.st_size!=static_cast<off_t>(MapSize)) {
        close(Fd);return Encode(Response(false,TEXT("wall_signal_file")));
      }
-@@ -849,6 +852,11 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
+@@ -849,6 +852,12 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
      stratadrive::clock_bridge::Range InitialClock;
      if(Remote && !S.Bounds(Initial,InitialClock)){S.CloseSignal();return Encode(Response(false,TEXT("initial_clock_range")));}
      S.NativeGate.reset(new stratadrive::m7_native::Admission(S.Application,Remote?InitialClock.low:Initial,Remote?stratadrive::m7_native::ClockPolicy::RemoteMonotonic:stratadrive::m7_native::ClockPolicy::HostMonotonic,StepNs(),Remote?InitialClock.high-InitialClock.low:0));
 +    if(Bounded) {
 +      auto* Ordered=static_cast<stratadrive::m7_native::OrderedWallBridge*>(M);
++      if(Ordered->version!=Ordered->publication_abi){S.CloseSignal();return Encode(Response(false,TEXT("ordered_feedback_abi")));}
 +      S.Feedback.reset(new stratadrive::m7_native::OrderedFeedback(*Ordered,*S.NativeGate,
 +          []() -> stratadrive::m7_native::Time { return WallNow(); }));
 +    }
      auto R=Response(true,TEXT("same_host_monotonic_new_init"));R->SetStringField(TEXT("wall_now_ns"),Dec(WallNow()));return Encode(R);
    }
    if(Op==TEXT("wall_gap")) {
-@@ -1194,6 +1202,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
+@@ -1194,6 +1203,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
           !FParse::Param(FCommandLine::Get(), TEXT("StrataM9ExternalLoad")))) {
        Latch(TEXT("diagnostic_load_profile")); return Encode(Response(false, S.Reason));
      }
@@ -204,7 +296,7 @@ index d6f6361..8290513 100644
      const Json* Proof = nullptr;
      stratadrive::m7_native::Input Parsed;
      const auto& Native=SharedNormal?*SharedNormal:Parsed;
-@@ -1411,10 +1420,32 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
+@@ -1411,10 +1421,34 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
      S.AwaitSettlement=false;
    }
    if(__atomic_load_n(&S.Bridge->stop,__ATOMIC_ACQUIRE) || S.WallFrames>=S.WallLimit)return PumpWaiting(PumpReason::Stopped);
@@ -227,9 +319,11 @@ index d6f6361..8290513 100644
 +    if(S.Feedback->failure && !S.WallNormal){Latch(UTF8_TO_TCHAR(S.Feedback->failure));return false;}
 +  }
    if(S.RemoteBridge && (wall_fault(S.Signal) || __atomic_load_n(&S.Bridge->server_trip,__ATOMIC_ACQUIRE)))return StageWallBrake(Episode);
-+  if(S.Feedback && !S.Feedback->ready(Shared)) {
-+    if(S.WallNormal && WallNow()>=std::min<uint64>(S.NextDue+StepNs(),S.WallExpiry))return StageWallBrake(Episode);
-+    return PumpWaiting(PumpReason::Ineligible,"await_ordered_feedback");
++  if(S.Feedback) {
++    // Settlement above used the live Host ledger. The gate and its exact completed
++    // Host proof now come from one snapshot, even when newer Outputs arrive.
++    if(!S.Feedback->selected(Shared))return PumpWaiting(PumpReason::ProofUnreadable);
++    if(S.FirstDuePump==S.LastPump)S.FirstDueObserved=Shared.observed;
 +  }
    Input Native;Output Actual;std::string Why;
    if(!restore(Shared,Native) || (S.RemoteBridge && !restore_remote_stop(Native))){Latch(TEXT("shared_proof_format"));return PumpWaiting(PumpReason::Invalid);}

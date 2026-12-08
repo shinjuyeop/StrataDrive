@@ -112,11 +112,16 @@ def measure(run):
     margins = defaultdict(list)
     protected_frame = None
     rejection = None
+    pump = None
     for r in receipts(run, binding):
         original = r["original_actual"]
         if protected_frame is None and margins and original["admitted_actual"]["protection"]:
             protected_frame = int(r["frame"])
             rejection = next((c for c in r["normal_gate_checks"] if c["reason"]), None)
+            at = int(r.get("wall_first_due_pump_ns", 0))
+            stamp = int(r.get("wall_first_due_observed_nx", 0))
+            if at and stamp:
+                pump = dict(first=at, observed=stamp, generation=clock.count(at))
         if not original["admitted_actual"]["normal"]:
             continue
         p = original["native"]
@@ -132,24 +137,32 @@ def measure(run):
         raise ValueError("normal receipt count differs from the wire audit")
     observed = {k: distribution(v) for k, v in sorted(margins.items())}
     failed = None
-    if rejection:
-        target = int(rejection["observed"])
+    first_pump_candidate = None
+    check = rejection or pump
+    if check:
+        target = int(check["observed"])
         for (kind, seq), _, raw in records(run / "trial/native-wire.bin", binding):
             if kind != 4:
                 continue
-            stamp, _, packets, _ = proof_bytes(raw)
+            stamp, flags, packets, _ = proof_bytes(raw)
             if stamp != target:
                 continue
+            if not flags[1] and not rejection:
+                break
             cmds, limits, _, _ = packet_limits(tuple(packets))
-            values = gate_headroom(clock, int(rejection["first"]), int(rejection["generation"]),
+            values = gate_headroom(clock, int(check["first"]), int(check["generation"]),
                                    span, stamp, cmds, limits, poses, stop)
-            failed = dict(frame=protected_frame, sequence=seq, phase=rejection["phase"], reason=rejection["reason"],
-                          margin_at_check_ms={k: v/MS for k, v in values.items()})
+            candidate = dict(frame=protected_frame, sequence=seq, margin_ms={k: v/MS for k, v in values.items()})
+            if rejection:
+                failed = dict(**candidate, phase=rejection["phase"], reason=rejection["reason"])
+            else:
+                first_pump_candidate = candidate
             break
-        if failed is None:
+        if rejection and failed is None:
             raise ValueError("unmatched rejected candidate")
     return dict(run=run.name, session=binding["run"], ingress=verify_ingress(run, binding),
-                admitted_stage_margin_ms=observed, first_protected_frame=protected_frame, first_rejection=failed)
+                admitted_stage_margin_ms=observed, first_protected_frame=protected_frame, first_rejection=failed,
+                projected_first_pump_without_rejection=first_pump_candidate)
 
 
 if __name__ == "__main__":

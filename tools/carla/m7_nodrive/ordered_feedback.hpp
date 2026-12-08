@@ -18,13 +18,20 @@ struct OrderedProofQueue {
     struct Item { Time sequence; SharedProof proof; };
     Item slots[capacity]{};
 
-    bool push(Time sequence, const SharedProof& proof) {
-        if (!__atomic_load_n(&enabled, __ATOMIC_ACQUIRE)) return true;
+    bool publish(const Item* items, unsigned count, const SharedProof& completed) {
+        if (!count || !__atomic_load_n(&enabled, __ATOMIC_ACQUIRE)) return true;
         const auto w = __atomic_load_n(&written, __ATOMIC_RELAXED);
-        if (w - __atomic_load_n(&consumed, __ATOMIC_ACQUIRE) >= capacity) return false;
-        slots[w % capacity] = {sequence, proof};
-        __atomic_store_n(&written, w + 1, __ATOMIC_RELEASE);
+        const auto used = w - __atomic_load_n(&consumed, __ATOMIC_ACQUIRE);
+        if (count > capacity || used > capacity - count) return false;
+        for (unsigned i = 0; i + 1 < count; ++i) slots[(w + i) % capacity] = items[i];
+        slots[(w + count - 1) % capacity] = {items[count - 1].sequence, completed};
+        // Only expose complete Host publications. Intermediate Outputs still advance the receiver.
+        __atomic_store_n(&written, w + count, __ATOMIC_RELEASE);
         return true;
+    }
+    unsigned available() const {
+        return unsigned(__atomic_load_n(&written, __ATOMIC_ACQUIRE) -
+                        __atomic_load_n(&consumed, __ATOMIC_RELAXED));
     }
     bool pop(Item& item) {
         const auto r = __atomic_load_n(&consumed, __ATOMIC_RELAXED);
@@ -35,8 +42,10 @@ struct OrderedProofQueue {
     }
 };
 struct OrderedWallBridge {
+    static constexpr Time publication_abi = 2;
     ClockWallBridge original{};
     OrderedProofQueue fifo{};
+    Time version = publication_abi;
 };
 inline bool equal_feedback_packet(const SharedPacket& a, const SharedPacket& b) {
     return a.size == b.size && a.size <= sizeof(a.bytes) && std::memcmp(a.bytes, b.bytes, a.size) == 0;
@@ -76,9 +85,12 @@ public:
         if (worker_.joinable()) worker_.join();
     }
     // Called with gate_mutex held. All session and source clocks are rechecked by Admission.
-    bool ready(const SharedProof& staged) const {
-        return sequence_ && latest_.observed >= staged.observed && equal_feedback(latest_, staged);
+    bool selected(SharedProof& proof) const {
+        if (!sequence_ || failure) return false;
+        proof = latest_;
+        return true;
     }
+
 private:
     OrderedWallBridge& bridge_;
     Admission& gate_;
@@ -118,9 +130,12 @@ private:
     void run() {
         OrderedProofQueue::Item item;
         while (!stop_.load()) {
-            if (bridge_.fifo.pop(item)) {
+            if (const auto count = bridge_.fifo.available()) {
                 std::lock_guard<std::mutex> lock(gate_mutex);
-                consume(item);
+                for (unsigned i = 0; i < count; ++i) {
+                    if (!bridge_.fifo.pop(item)) { reject("ordered_feedback_cursor"); break; }
+                    consume(item);
+                }
             } else {
                 std::this_thread::sleep_for(std::chrono::microseconds(100));
             }
