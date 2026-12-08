@@ -7,15 +7,16 @@ from pathlib import Path
 
 from allocation_phase import acquisitions
 from audit_host_supply import calls_within, read_engine_calls, state_path_delta, summary
-from controller_releases import issued
+from controller_releases import issued, late_roots
 
 
 def audit(run, focus):
     parents, held = issued(run)
     if not parents:
         raise ValueError("no Controller releases with an original input")
-    releases = sorted(parents.keys() | held.keys())
-    accepted = {source: root for root, (source, _) in parents.items()}
+    late = late_roots(run)
+    accepted = {source: late.get(root, root) for root, (source, _) in parents.items()}
+    releases = sorted(set(accepted.values()) | held.keys())
     wheels = {wheel["frame"]: wheel for wheel in acquisitions(run).values()}
     calls = read_engine_calls(run / "runtime/frame-sync.bin")
     calls.pop("frame_sync", None)

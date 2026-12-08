@@ -8,7 +8,7 @@ from pathlib import Path
 from audit_integrated import admitted, proof_bytes, records, sent_observations
 from clock_profile import Profile
 from controller_load import audit as controller_load
-from controller_releases import input_waits, issued, period_ns, rows
+from controller_releases import input_waits, issued, late_roots, period_ns, rows
 from command_supply import distribution, path_inputs, receipts
 from frame_authority import stages
 from timing_contract import MS, PERIOD, packet_limits
@@ -78,7 +78,7 @@ def wire_window(near, trip, clock, span, binding, wheel_values):
     return window
 
 
-def parent_gaps(roots, first_new_root, due_bounds, span, period=20*MS):
+def parent_gaps(roots, first_new_root, due_bounds, span, period=20*MS, late=None):
     """Lower bound on gaps between the old parent's last start and any new-parent Outputs."""
     floor_roots = sorted(first_new_root)
     # Include transitions in which one generation was skipped or a later
@@ -88,8 +88,10 @@ def parent_gaps(roots, first_new_root, due_bounds, span, period=20*MS):
         first_at_or_after[i] = min(first_at_or_after[i], first_at_or_after[i+1])
     gaps, transport, inside = [], [], set()
     pairs = 0
+    late = late or {}
     for old, new in zip(roots, roots[1:]):
-        if (new-old) % period or new <= old:
+        old_slot, new_slot = late.get(old, old), late.get(new, new)
+        if (new_slot-old_slot) % period or new_slot <= old_slot:
             continue
         pairs += 1
         i = bisect_left(floor_roots, new)
@@ -98,7 +100,7 @@ def parent_gaps(roots, first_new_root, due_bounds, span, period=20*MS):
         sent = first_at_or_after[i]
         if sent < new:
             raise ValueError("new parent on wire before release")
-        last_start = old + 30*MS - span
+        last_start = old_slot + 30*MS - span
         gaps.append(max(0, sent-last_start))
         transport.append(sent-new)
         # A physical due lies strictly inside even allowing for clock error.
@@ -255,7 +257,7 @@ def audit(run, slot_file, out):
         raise ValueError("selected physical observations missing on wire")
     if trip:
         trip["wire_window"] = wire_window(near, trip, clock, span, binding, wheel_values) if trip["follows_normal"] else []
-    root_bound = parent_gaps(roots, first_new_root, due_bounds, span, period_ns(run))
+    root_bound = parent_gaps(roots, first_new_root, due_bounds, span, period_ns(run), late_roots(run))
     root_bound.update(issued_parents=len(parents), held_releases=len(held))
     return dict(run=run.name, session=binding["run"], selected_frames=applied_count, root_bound=root_bound,
                 controller_input_wait=input_waits(run, parents, held),

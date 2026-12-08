@@ -1,4 +1,5 @@
 #include "speed_request.hpp"
+#include "../coordinator/command_renewal.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -25,8 +26,12 @@ void SpeedRequest::fail(SpeedRequestFault fault,std::uint64_t now,const std::opt
 }
 std::optional<VehicleRequest> SpeedRequest::step(std::uint64_t now, double target,
     const std::optional<can::DriveMessage>& current, bool permission,std::optional<PropulsionSelection> selection) noexcept {
-    const auto fail = [this,now,&current](SpeedRequestFault fault,SpeedPIReason reason=SpeedPIReason::Normal) -> std::optional<VehicleRequest> {
-        this->fail(fault,now,current,reason); return std::nullopt;
+    return step_sample(now, now, target, current, permission, selection);
+}
+std::optional<VehicleRequest> SpeedRequest::step_sample(std::uint64_t now, std::uint64_t observed, double target,
+    const std::optional<can::DriveMessage>& current, bool permission,std::optional<PropulsionSelection> selection) noexcept {
+    const auto fail = [this,observed,&current](SpeedRequestFault fault,SpeedPIReason reason=SpeedPIReason::Normal) -> std::optional<VehicleRequest> {
+        this->fail(fault,observed,current,reason); return std::nullopt;
     };
     if (fault_ != SpeedRequestFault::None) return std::nullopt;
     if (!pi_.state().epoch || now < enable_ns_) return fail(SpeedRequestFault::Session);
@@ -35,7 +40,7 @@ std::optional<VehicleRequest> SpeedRequest::step(std::uint64_t now, double targe
         !current->wheel_speed || !std::isfinite(current->wheel_speed->value_rad_s) ||
         current->wheel_speed->value_rad_s < 0 || current->wheel_speed->value_rad_s > 100) return fail(SpeedRequestFault::Feedback);
     const auto source = current->wheel_speed->source_time_ns;
-    if (source < enable_ns_ || source > now || now-source > kSourceAgeNs ||
+    if (source < enable_ns_ || source > observed || observed-source > kSourceAgeNs ||
         (pi_.state().sample && source <= pi_.state().sample->source_ns)) return fail(SpeedRequestFault::Source);
     if (sequence_ > std::numeric_limits<std::uint32_t>::max()) return fail(SpeedRequestFault::Sequence);
     // Wheel acquisitions have no separate sequence on the wire. Use their
@@ -64,7 +69,7 @@ std::optional<VehicleRequest> SpeedRequest::step(std::uint64_t now, double targe
         saturated=selection->limited;
         braking_saturated=selection->braking_limited;
     } else if(selection) return fail(SpeedRequestFault::PropulsionSelection);
-    const auto out = pi_.step(now, target, sample, permission,saturated,braking_saturated);
+    const auto out = pi_.step(now, target, sample, permission,saturated,braking_saturated,observed);
     if (!out.valid) return fail(SpeedRequestFault::Controller,out.reason);
     if(selection)last_selection_ns_=selection->selection_ns;
     const auto expiry = source > std::numeric_limits<std::uint64_t>::max()-kSourceAgeNs-1 ?
@@ -73,13 +78,18 @@ std::optional<VehicleRequest> SpeedRequest::step(std::uint64_t now, double targe
     // Zone admission already carry this oldest dependency and bound all children.
     const VehicleRequest request{current->epoch, static_cast<std::uint32_t>(sequence_++), source, expiry,
         *out.acceleration_mps2, 0, 0, target == 0};
-    success_=SpeedRequestSuccessObservation{current->epoch,enable_ns_,now,*current,request};
+    success_=SpeedRequestSuccessObservation{current->epoch,enable_ns_,observed,*current,request};
     return request;
 }
 std::optional<DerivedVehicleRequest> SpeedRequest::step_derived(std::uint64_t now,double target,
-    const std::optional<can::DriveMessage>& current,bool permission,std::optional<PropulsionSelection> selection) noexcept {
+    const std::optional<can::DriveMessage>& current,bool permission,std::optional<PropulsionSelection> selection,
+    std::optional<std::uint64_t> observed_ns) noexcept {
     const auto previous_success=success_;
-    auto request=step(now,target,current,permission,selection);
+    const auto observed=observed_ns.value_or(now);
+    if(observed_ns && (period_ns()!=10000000 || observed<now || observed-now>carla_late_input_wait_ns)) {
+        fail(SpeedRequestFault::Source,observed,current);return std::nullopt;
+    }
+    auto request=step_sample(now,observed,target,current,permission,selection);
     if(!request)return std::nullopt;
     const auto source=request->source_time_ns;
     if(now>std::numeric_limits<std::uint64_t>::max()-kSourceAgeNs-1 ||
@@ -89,7 +99,8 @@ std::optional<DerivedVehicleRequest> SpeedRequest::step_derived(std::uint64_t no
     // The 30ms current-feedback gate above remains independent of the model's
     // 60ms validity for a derived result. Both clocks survive allocation.
     const VehicleInputDependency input{source,source+SpeedPI::kMaxAgeNs+1};
-    request->source_time_ns=now;
+    // Preserve the slot's deadline even when the actual input and issuance occur later.
+    request->source_time_ns=source>now ? observed : now;
     request->expires_at_ns=std::min(now+kSourceAgeNs+1,input.expires_at_ns);
     success_->request=*request;
     return DerivedVehicleRequest{*request,input};

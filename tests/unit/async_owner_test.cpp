@@ -23,6 +23,19 @@ TEST(CarlaControllerInput, OnlyAnOriginalPairCanSupplyAWaitingRelease) {
     EXPECT_EQ(carla_controller_input(release,release+4*kMs,release-26*kMs,release-26*kMs,false,true),CarlaControllerInput::Hold);
     EXPECT_EQ(carla_controller_input(release,release+4*kMs,release-26*kMs-1,wheel,true,true),CarlaControllerInput::Invalid);
 }
+
+TEST(CarlaControllerInput, LatePairUsesOnlyTheBoundedCurrentSlot) {
+    using central::CarlaControllerInput;
+    using central::carla_controller_input;
+    constexpr auto release=100*kMs;
+    constexpr auto late=release+1*kMs;
+    constexpr auto deadline=release+central::carla_late_input_wait_ns;
+    EXPECT_EQ(carla_controller_input(release,deadline,late,late,true,true,true),CarlaControllerInput::Ready);
+    EXPECT_EQ(carla_controller_input(release,deadline+1,late,late,true,true,true),CarlaControllerInput::Hold);
+    EXPECT_EQ(carla_controller_input(release,deadline,late,late,false,true,true),CarlaControllerInput::Hold);
+    EXPECT_EQ(carla_controller_input(release,deadline,late,late-1,true,true,true),CarlaControllerInput::Hold);
+    EXPECT_EQ(carla_controller_input(release,deadline,deadline+1,deadline+1,true,true,true),CarlaControllerInput::Invalid);
+}
 class Clock : public transport::Clock {
 public:
     std::uint64_t now{kStart};

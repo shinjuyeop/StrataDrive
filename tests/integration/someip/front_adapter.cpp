@@ -110,8 +110,10 @@ struct Owners final:session::CoordinatorPort {
     m7_functional::DeliveredCapture<DeliveredActual> captured;
     const bool controller100=std::getenv("STRATADRIVE_CARLA_PLANT") && std::getenv("STRATADRIVE_M12_CONTROLLER_HZ") &&
         std::string_view(std::getenv("STRATADRIVE_M12_CONTROLLER_HZ"))=="100";
-    const bool controller_input_wait=controller100 && std::getenv("STRATADRIVE_M12_CONTROLLER_INPUT_WAIT") &&
-        std::string_view(std::getenv("STRATADRIVE_M12_CONTROLLER_INPUT_WAIT"))=="1";
+    const std::string_view controller_wait_mode=std::getenv("STRATADRIVE_M12_CONTROLLER_INPUT_WAIT") ?
+        std::getenv("STRATADRIVE_M12_CONTROLLER_INPUT_WAIT") : "0";
+    const bool controller_late_input=controller100 && controller_wait_mode=="2";
+    const bool controller_input_wait=controller_late_input || (controller100 && controller_wait_mode=="1");
     central::SpeedRequest speed{.355, false, controller100 ? central::SpeedPI::Profile::CarlaWall100Hz : std::getenv("STRATADRIVE_CARLA_PLANT")
         ? central::SpeedPI::Profile::CarlaWall : central::SpeedPI::Profile::Reference};
     std::unique_ptr<central::PurePursuit> pursuit;
@@ -521,6 +523,7 @@ struct Owners final:session::CoordinatorPort {
                     bool held=false;
                     bool wait_for_input=false;
                     std::uint64_t held_wheel_source=0;
+                    std::optional<std::uint64_t> late_observation;
                     if(controller100 && previous && allowed && drive_actual && drive_actual->wheel_speed) {
                         const auto wheel=*drive_actual->wheel_speed;
                         const auto old=*previous->input.wheel_speed;
@@ -538,8 +541,7 @@ struct Owners final:session::CoordinatorPort {
                             wheel.source_time_ns<=speed_slot && speed_slot-wheel.source_time_ns<=30*kMs;
                         held_wheel_source=wheel.source_time_ns;
                         if(controller_input_wait) {
-                            // Check provenance before retrying. Samples acquired after this
-                            // release can still be used in the next scheduled release.
+                            // Require monotonically newer original inputs on both channels.
                             if(!same_wheel && wheel.source_time_ns<=old.source_time_ns) {
                                 fail("carla-speed-wheel-order");return;
                             }
@@ -549,15 +551,19 @@ struct Owners final:session::CoordinatorPort {
                                  pose_source>pursuit->last_pose()->source_ns)));
                             if(!pose_order) {fail("carla-speed-pose-order");return;}
                             const auto decision=central::carla_controller_input(speed_slot,t,wheel.source_time_ns,
-                                pose_source,!same_wheel && !same_pose,input_wait_slot==speed_slot);
+                                pose_source,!same_wheel && !same_pose,input_wait_slot==speed_slot,controller_late_input);
                             if(decision==central::CarlaControllerInput::Invalid) {fail("carla-speed-input-age");return;}
                             wait_for_input=decision==central::CarlaControllerInput::Wait;
                             held=decision==central::CarlaControllerInput::Hold;
                             if(held && t-old.source_time_ns>30*kMs) {fail("carla-speed-held-wheel-age");return;}
                             if(wait_for_input && input_wait_slot!=speed_slot) {
                                 input_wait_slot=speed_slot;
-                                event("carla-controller-input-wait",7,speed_slot,speed_slot+central::carla_controller_input_wait_ns);
+                                const auto wait_ns=controller_late_input ? central::carla_late_input_wait_ns :
+                                    central::carla_controller_input_wait_ns;
+                                event("carla-controller-input-wait",7,speed_slot,speed_slot+wait_ns);
                             }
+                            if(decision==central::CarlaControllerInput::Ready && wheel.source_time_ns>speed_slot)
+                                late_observation=t;
                             held_wheel_source=old.source_time_ns;
                         }
                     }
@@ -570,7 +576,7 @@ struct Owners final:session::CoordinatorPort {
                         // The M11 EKF requires ten real stationary GNSS fixes after its 250ms start interval.
                         // This fixed fixture dwell holds a zero speed request without giving AI authority.
                         const auto target=speed_slot<plan.enable_ns+stationary_init_ns ? 0.0 : target_mps;
-                        auto result=speed.step_derived(speed_slot,target,feedback.rear.drive_actual,allowed);
+                        auto result=speed.step_derived(speed_slot,target,feedback.rear.drive_actual,allowed,std::nullopt,late_observation);
                         const auto diagnose=[&] {
                             const auto& drive=feedback.rear.drive_actual;
                             event("speed-wheel-source",7,drive && drive->wheel_speed ? drive->wheel_speed->source_time_ns : 0,speed_slot);
@@ -590,7 +596,8 @@ struct Owners final:session::CoordinatorPort {
                                 fail("carla-route-input");return;
                             }
                             central::RoutePose input{epoch,pose->frame,pose->source_ns,pose->x_m,pose->y_m,pose->yaw_rad};
-                            const auto lateral=pursuit->step(speed_slot,input,.355*drive->wheel_speed->value_rad_s);
+                            const auto lateral=pursuit->step(speed_slot,input,.355*drive->wheel_speed->value_rad_s,
+                                std::numeric_limits<double>::infinity(),std::nullopt,late_observation);
                             if(!lateral){
                                 diagnose();event("speed-pose-source",7,input.source_ns,speed_slot);
                                 fail("carla-route-rejected");return;
@@ -608,6 +615,7 @@ struct Owners final:session::CoordinatorPort {
                             event("speed-receive-reason",7,static_cast<unsigned>(received),t);
                             fail("carla-speed-coordinator");return;
                         }
+                        if(late_observation)event("carla-controller-late-root",7,speed_slot,result->request.source_time_ns);
                         event("carla-speed-request",7,result->input.source_time_ns,result->request.expires_at_ns);
                         const auto& drive=feedback.rear.drive_actual;
                         const bool at_target=allowed && drive && drive->wheel_speed &&

@@ -20,7 +20,7 @@ eager=${STRATADRIVE_M12_EAGER_OUTPUTS:-0}
 controller_hz=${STRATADRIVE_M12_CONTROLLER_HZ:-50}
 [[ $controller_hz = 50 || $controller_hz = 100 ]]
 controller_input_wait=${STRATADRIVE_M12_CONTROLLER_INPUT_WAIT:-0}
-[[ $controller_input_wait = 0 || ( $controller_input_wait = 1 && $controller_hz = 100 ) ]]
+[[ $controller_input_wait = 0 || ( ( $controller_input_wait = 1 || $controller_input_wait = 2 ) && $controller_hz = 100 ) ]]
 socket_timing=${STRATADRIVE_M12_PLANT_SOCKET_TIMING:-0}
 [[ $socket_timing = 0 || $socket_timing = 1 ]]
 wheel_phase=${STRATADRIVE_M12_WHEEL_PHASE:-0}

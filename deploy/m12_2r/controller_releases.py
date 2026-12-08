@@ -4,6 +4,7 @@ from bisect import bisect_right
 from pathlib import Path
 
 MS = 1_000_000
+WAIT_NS = {"1": 4 * MS, "2": 4_500_000}
 
 
 def rows(path: Path):
@@ -19,8 +20,26 @@ def period_ns(run):
     return 1000 * MS // hz
 
 
+def wait_mode(run):
+    path = run / "controller-input-wait.txt"
+    return path.read_text().strip() if path.is_file() else "0"
+
+
+def late_roots(run):
+    roots = {}
+    mode = wait_mode(run)
+    for row in rows(run / "nx/central-1.events.csv"):
+        if row["event"] == "carla-controller-late-root":
+            seen, slot, root = (int(row[key]) for key in ("ns", "value", "deadline"))
+            if mode != "2" or not slot < root <= slot + WAIT_NS["2"] or root > seen or root in roots:
+                raise ValueError("invalid late Controller root")
+            roots[root] = slot
+    return roots
+
+
 def issued(run):
     period = period_ns(run)
+    late = late_roots(run)
     enqueued = {}
     for r in rows(run / "nx/central-1.transport.csv"):
         if r["event"] == "vehicle-authorization-deferred" or (
@@ -46,13 +65,17 @@ def issued(run):
             if i < 0:
                 raise ValueError("accepted parent absent from transport")
             root = times[i]
+            slot = late.get(root, root)
             dep, expiry = int(r["value"]), int(r["deadline"])
             if (not 0 <= accepted-root < period or root in requests or expiry != enqueued[root]
-                    or not 0 <= root-dep <= 30*MS or expiry != min(root+30*MS+1, dep+60*MS+1)):
+                    or not 0 <= root-dep <= 30*MS or expiry != min(slot+30*MS+1, dep+60*MS+1)
+                    or (root in late and dep <= slot)):
                 raise ValueError("parent or input validity mismatch")
             requests[root] = (dep, expiry)
-    scheduled = sorted(requests.keys() | held.keys())
-    if held.keys() & requests.keys() or any(b-a != period for a,b in zip(scheduled, scheduled[1:])):
+    if late.keys() - requests.keys():
+        raise ValueError("late root missing its accepted request")
+    scheduled = sorted([late.get(root, root) for root in requests] + list(held))
+    if any(b-a != period for a,b in zip(scheduled, scheduled[1:])):
         raise ValueError("skipped or duplicated scheduled release")
     if period == 10*MS and scheduled and profile != [(period, scheduled[0])]:
         raise ValueError("100 Hz configuration and observed runtime disagree")
@@ -65,17 +88,18 @@ def issued(run):
 
 
 def input_waits(run, requests, held):
-    path = run / "controller-input-wait.txt"
-    enabled = path.is_file() and path.read_text().strip() == "1"
+    wait = WAIT_NS.get(wait_mode(run))
+    late = late_roots(run)
+    scheduled = {late.get(root, root) for root in requests}
     waiting_releases = set()
     for row in rows(run / "nx/central-1.events.csv"):
         if row["event"] != "carla-controller-input-wait":
             continue
         start, due, until = (int(row[key]) for key in ("ns", "value", "deadline"))
-        if not enabled or due in waiting_releases or until - due != 4 * MS or not due <= start <= until:
+        if not wait or due in waiting_releases or until - due != wait or not due <= start <= until:
             raise ValueError("invalid Controller input wait evidence")
         waiting_releases.add(due)
-    return dict(enabled=enabled, waited=len(waiting_releases),
-                issued_after_wait=len(waiting_releases & requests.keys()),
+    return dict(enabled=wait is not None, waited=len(waiting_releases), late_roots=len(late),
+                issued_after_wait=len(waiting_releases & scheduled),
                 held_after_wait=len(waiting_releases & held.keys()),
-                unfinished=len(waiting_releases - requests.keys() - held.keys()))
+                unfinished=len(waiting_releases - scheduled - held.keys()))

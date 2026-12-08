@@ -27,9 +27,9 @@ if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then
         *) exit 2;;
     esac
     case ${STRATADRIVE_M12_CONTROLLER_INPUT_WAIT:-0} in
-        1)
+        1|2)
             [[ ${STRATADRIVE_M12_CONTROLLER_HZ:-50} = 100 ]]
-            args+=(STRATADRIVE_M12_CONTROLLER_INPUT_WAIT=1);;
+            args+=("STRATADRIVE_M12_CONTROLLER_INPUT_WAIT=$STRATADRIVE_M12_CONTROLLER_INPUT_WAIT");;
         0) ;;
         *) exit 2;;
     esac

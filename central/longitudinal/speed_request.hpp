@@ -30,7 +30,8 @@ public:
         std::optional<PropulsionSelection> selection = std::nullopt) noexcept;
     std::optional<DerivedVehicleRequest> step_derived(std::uint64_t now_ns, double target_mps,
         const std::optional<can::DriveMessage>& current, bool permission,
-        std::optional<PropulsionSelection> selection = std::nullopt) noexcept;
+        std::optional<PropulsionSelection> selection = std::nullopt,
+        std::optional<std::uint64_t> observed_ns = std::nullopt) noexcept;
     std::uint64_t period_ns() const noexcept { return pi_.period_ns(); }
     bool hold_release(std::uint64_t now) noexcept { return fault_ == SpeedRequestFault::None && pi_.hold_release(now); }
     SpeedRequestFault fault() const noexcept { return fault_; }
@@ -40,6 +41,9 @@ public:
     static constexpr double kWheelRadiusM = .3;
     static constexpr std::uint64_t kSourceAgeNs = 30000000;
 private:
+    std::optional<VehicleRequest> step_sample(std::uint64_t slot, std::uint64_t observed, double target,
+        const std::optional<can::DriveMessage>& current, bool permission,
+        std::optional<PropulsionSelection> selection) noexcept;
     void fail(SpeedRequestFault, std::uint64_t, const std::optional<can::DriveMessage>&,
               SpeedPIReason = SpeedPIReason::Normal) noexcept;
     const double wheel_radius_m_;

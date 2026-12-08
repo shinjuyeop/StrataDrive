@@ -61,12 +61,13 @@ public:
     bool initialize(std::uint32_t epoch) noexcept;
     SpeedPIOutput step(std::uint64_t now_ns, double target_mps,
                        const std::optional<SpeedSample>& sample, bool permission,
-                       bool propulsion_saturated = false, bool braking_saturated = false) noexcept;
+                       bool propulsion_saturated = false, bool braking_saturated = false,
+                       std::optional<std::uint64_t> observed_ns = std::nullopt) noexcept;
     const SpeedPIState& state() const noexcept { return state_; }
 
 private:
     SpeedPIReason validate(std::uint64_t now_ns, double target_mps,
-                           const std::optional<SpeedSample>& sample, bool permission) const noexcept;
+                           const std::optional<SpeedSample>& sample, bool permission, std::uint64_t observed_ns) const noexcept;
     Profile profile_{Profile::Reference};
     SpeedPIState state_;
 };

@@ -10,6 +10,17 @@ constexpr std::uint64_t dt=20000000;
 std::vector<RoutePoint> straight() {
     std::vector<RoutePoint> r;for(int i=0;i<=400;++i)r.push_back({i*.5,0});return r;
 }
+TEST(PurePursuit, LatePoseLeavesTheScheduledControlGridIntact) {
+    constexpr std::uint64_t ms=1000000;
+    PurePursuit p(straight(),2.86,PurePursuit::Profile::CarlaWall100Hz);
+    ASSERT_TRUE(p.start_session(1,0));
+    ASSERT_TRUE(p.step(10*ms,{1,1,9*ms,.1,0,0},.5));
+    const auto late=p.step(20*ms,{1,2,21*ms,.2,0,0},.5,
+                           std::numeric_limits<double>::infinity(),std::nullopt,24*ms);
+    ASSERT_TRUE(late);
+    EXPECT_EQ(late->source_ns,21*ms);
+    EXPECT_TRUE(p.step(30*ms,{1,3,29*ms,.3,0,0},.5));
+}
 TEST(PurePursuit, StraightAndCorrectionSigns) {
     for(double offset:{-.02,0.,.02}) {
         PurePursuit p(straight(),2.86);ASSERT_TRUE(p.start_session(1,0));

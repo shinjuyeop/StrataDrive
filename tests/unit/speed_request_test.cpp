@@ -11,6 +11,19 @@ can::DriveMessage sample(std::uint64_t source) {
     m.torque_nm=0; m.wheel_speed=can::DriveWheelSpeed{10,source};
     return m;
 }
+TEST(SpeedRequestCarla, LateWheelRetainsItsSourceAndTheScheduledExpiry) {
+    central::SpeedRequest c(.355,false,central::SpeedPI::Profile::CarlaWall100Hz);
+    ASSERT_TRUE(c.start_session(3,100*ms));
+    ASSERT_TRUE(c.step_derived(110*ms,.5,sample(109*ms),true));
+    const auto late=c.step_derived(120*ms,.5,sample(121*ms),true,std::nullopt,124*ms);
+    ASSERT_TRUE(late);
+    EXPECT_EQ(late->input.source_time_ns,121*ms);
+    EXPECT_EQ(late->input.expires_at_ns,181*ms+1);
+    EXPECT_EQ(late->request.source_time_ns,124*ms);
+    EXPECT_EQ(late->request.expires_at_ns,150*ms+1);
+    EXPECT_EQ(c.state().last_ns,120*ms);
+    EXPECT_TRUE(c.step_derived(130*ms,.5,sample(129*ms),true));
+}
 TEST(SpeedRequestPropulsion, PreviousSelectionIdentityRequiredAndFaultLatches) {
     for(int fault=0;fault<8;++fault) {
         central::SpeedRequest c(.355,true);ASSERT_TRUE(c.start_session(3,100*ms));

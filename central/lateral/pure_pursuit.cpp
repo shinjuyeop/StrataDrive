@@ -1,4 +1,5 @@
 #include "pure_pursuit.hpp"
+#include "../coordinator/command_renewal.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -36,11 +37,13 @@ bool PurePursuit::hold_release(std::uint64_t now) {
     return true;
 }
 std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose& p,double speed,double max_lookahead,
-        std::optional<RoutePoint> approved_goal) {
+        std::optional<RoutePoint> approved_goal,std::optional<std::uint64_t> observed_ns) {
     const auto fail=[&]() -> std::optional<PursuitOutput> {fault_=true;return std::nullopt;};
+    const auto observed=observed_ns.value_or(now);
     if(fault_ || !epoch_ || p.epoch!=epoch_ || now<enable_ ||
+       (observed_ns && (period_ns_!=10000000 || observed<now || observed-now>carla_late_input_wait_ns)) ||
        (last_ns_ && (now<*last_ns_ || now-*last_ns_!=period_ns_)) ||
-       p.source_ns<enable_ || p.source_ns>now || now-p.source_ns>30000000 ||
+       p.source_ns<enable_ || p.source_ns>observed || observed-p.source_ns>30000000 ||
        (last_pose_ && (p.sequence<=last_pose_->sequence || p.source_ns<=last_pose_->source_ns)) ||
        !std::isfinite(p.x_m) || !std::isfinite(p.y_m) || !std::isfinite(p.yaw_rad) || std::abs(p.yaw_rad)>pi ||
        !std::isfinite(speed) || speed<0 || speed>40/3.6)return fail();

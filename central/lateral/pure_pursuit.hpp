@@ -26,7 +26,8 @@ public:
     bool start_session(std::uint32_t epoch,std::uint64_t enable_ns);
     std::optional<PursuitOutput> step(std::uint64_t now_ns,const RoutePose& pose,double speed_mps,
         double max_lookahead_m=std::numeric_limits<double>::infinity(),
-        std::optional<RoutePoint> approved_goal=std::nullopt);
+        std::optional<RoutePoint> approved_goal=std::nullopt,
+        std::optional<std::uint64_t> observed_ns=std::nullopt);
     bool faulted() const {return fault_;}
 private:
     const std::vector<RoutePoint> route_;

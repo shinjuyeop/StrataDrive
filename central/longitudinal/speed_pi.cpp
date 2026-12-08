@@ -24,7 +24,7 @@ bool SpeedPI::hold_release(std::uint64_t now) noexcept {
 }
 
 SpeedPIReason SpeedPI::validate(std::uint64_t now_ns, double target_mps,
-                                const std::optional<SpeedSample>& sample, bool permission) const noexcept {
+                                const std::optional<SpeedSample>& sample, bool permission, std::uint64_t observed_ns) const noexcept {
     // Preserve the Python model's rejection precedence, including fault latch.
     if (state_.epoch == 0) return SpeedPIReason::Uninitialized;
     if (state_.fault) return SpeedPIReason::Latched;
@@ -35,7 +35,8 @@ SpeedPIReason SpeedPI::validate(std::uint64_t now_ns, double target_mps,
     if (!std::isfinite(target_mps) || target_mps < 0 || target_mps > kMaxTargetMps) return SpeedPIReason::Target;
     if (!sample || !std::isfinite(sample->speed_mps) || sample->speed_mps < 0) return SpeedPIReason::InvalidSpeed;
     if (sample->epoch != state_.epoch) return SpeedPIReason::Epoch;
-    if (sample->source_ns > now_ns || now_ns - sample->source_ns > kMaxAgeNs) return SpeedPIReason::SourceAge;
+    if (observed_ns < now_ns || sample->source_ns > observed_ns ||
+        observed_ns - sample->source_ns > kMaxAgeNs) return SpeedPIReason::SourceAge;
     if (state_.sample) {
         const auto& old = *state_.sample;
         const bool same = sample->epoch == old.epoch && sample->sequence == old.sequence &&
@@ -51,8 +52,8 @@ SpeedPIReason SpeedPI::validate(std::uint64_t now_ns, double target_mps,
 
 SpeedPIOutput SpeedPI::step(std::uint64_t now_ns, double target_mps,
                            const std::optional<SpeedSample>& sample, bool permission, bool propulsion_saturated,
-                           bool braking_saturated) noexcept {
-    const auto reason = validate(now_ns, target_mps, sample, permission);
+                           bool braking_saturated, std::optional<std::uint64_t> observed_ns) noexcept {
+    const auto reason = validate(now_ns, target_mps, sample, permission, observed_ns.value_or(now_ns));
     if (reason != SpeedPIReason::Normal) {
         state_.fault = true;
         return {std::nullopt, false, reason, state_.integral, sample ? sample->source_ns : 0};
