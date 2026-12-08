@@ -21,6 +21,31 @@ def stopped():
         raise RuntimeError('cannot replace a live engine module')
 
 
+def stage_interframe_engine(plugin, out):
+    source = plugin/'Source/Carla/Game/CarlaEngine.cpp'
+    text = source.read_text()
+    header = '#include "Carla/M7NoDrive/M7NoDrivePort.h"'
+    pre = '      // process RPC commands\n'
+    snapshot = '    WorldObserver.BroadcastTick(*CurrentEpisode, DeltaSeconds, bMapChanged, LightUpdatePending);\n'
+    sensors = '    CurrentEpisode->GetSensorManager().PostPhysTick(World, TickType, DeltaSeconds);\n'
+    post = '    ResetSimulationState();\n  }\n}\n'
+    replacements = {
+        header: f'#include "{out / "M7NoDrivePort.h"}"',
+        pre: '      if (CurrentEpisode && CurrentEpisode->GetWorld() == World)\n'
+             '        M7NoDrive::MarkInterFrame(M7NoDrive::InterFramePhase::CarlaPreTick);\n' + pre,
+        snapshot: snapshot + '    M7NoDrive::MarkInterFrame(M7NoDrive::InterFramePhase::SnapshotComplete);\n',
+        sensors: sensors + '    M7NoDrive::MarkInterFrame(M7NoDrive::InterFramePhase::SensorsComplete);\n',
+        post: '    ResetSimulationState();\n'
+              '    M7NoDrive::MarkInterFrame(M7NoDrive::InterFramePhase::CarlaPostTickComplete);\n  }\n}\n',
+    }
+    for anchor, replacement in replacements.items():
+        if text.count(anchor) != 1:
+            raise ValueError(f"unexpected CARLA interframe source at {anchor.strip()}")
+        text = text.replace(anchor, replacement)
+    (out/source.name).write_text(text)
+    return source
+
+
 def main(a):
     root=Path(__file__).resolve().parents[3];own=Path(__file__).resolve().parent
     engine=a.engine.resolve()/'Engine';plugin=a.source.resolve()/'Unreal/CarlaUE4/Plugins/Carla'
@@ -44,8 +69,8 @@ def main(a):
                     'M7NoDrivePort.cpp','M7NoDriveWork.cpp')
     for source in staged_sources:
         text=(own/source).read_text()
-        for name in ('M7NoDrivePort.h','M7NoDriveModelConstants.h'):
-            text=text.replace('"'+name+'"','"'+str(external/name)+'"')
+        constants='M7NoDriveModelConstants.h'
+        text=text.replace('"'+constants+'"','"'+str(external/constants)+'"')
         (out/source).write_text(text)
     def stage_camera(name,kind):
         camera=plugin/'Source/Carla/Sensor'/(name+'.cpp')
@@ -62,7 +87,7 @@ def main(a):
         shutil.copy2(own/'wall_camera_readback.inc',out)
         depth=stage_camera('DepthCamera','depth')
         rgb=stage_camera('SceneCaptureCamera','rgb')
-    staged_headers=('M7NoDriveMovement.h','ordered_spool.hpp','solver_journal.hpp','native_admission.hpp',
+    staged_headers=('M7NoDrivePort.h','M7NoDriveMovement.h','ordered_spool.hpp','solver_journal.hpp','native_admission.hpp',
                     'wall_bridge.hpp','bounded_clock.hpp','state_path_profile.hpp','owner_wait_profile.hpp','gc_profile.hpp','structured_json.hpp')
     # Stage the paired admission/bridge headers together so pragma-once binds
     # one identity; never accidentally link the installed older diagnostic.
@@ -120,7 +145,28 @@ def main(a):
         commands.append([str(compiler),*camera_args])
         local_response.write_text(local_response.read_text().replace(str(baseline_camera),str(generated)+'.o'))
         additional_inputs=[pinned,rgb,depth,own/'wall_camera_readback.inc']
+    if a.wall_engine_timing:
+        carla_engine = stage_interframe_engine(plugin, out)
+        engine_unity = intermediate/'Module.Carla.1_of_4.cpp'
+        engine_sources = engine_unity.read_text()
+        if engine_sources.count(str(carla_engine)) != 1:
+            raise ValueError("unexpected CARLA engine unity membership")
+        generated = out/engine_unity.name
+        generated.write_text(engine_sources.replace(str(carla_engine), str(out/carla_engine.name)))
+        engine_args = [str(generated) if x==str(local) else str(generated)+'.o' if x==str(obj)
+                       else '-MF'+str(out/'engine.d') if x.startswith('-MF') else x for x in args]
+        commands.append([str(compiler), *engine_args])
+        link_objects = local_response.read_text()
+        if link_objects.count(str(engine_unity)+'.o') != 1:
+            raise ValueError("unexpected CARLA engine link object")
+        local_response.write_text(link_objects.replace(str(engine_unity)+'.o', str(generated)+'.o'))
+        additional_inputs.extend((carla_engine, engine_unity))
     commands += [link,['strip','--strip-debug',str(out/installed.name)]]
+    if a.wall_engine_timing:
+        frame_sync_source=own/'frame_sync_timing.cpp'
+        commands.append(['c++','-std=c++17','-O2','-fPIC','-shared',str(frame_sync_source),
+                         '-o',str(out/'frame-sync.so'),'-ldl'])
+        additional_inputs.append(frame_sync_source)
     for i,command in enumerate(commands):
         with (out/f'build-{i}.log').open('w') as log:
             subprocess.run(command,cwd=engine/'Source',stdout=log,stderr=subprocess.STDOUT,check=True,timeout=300)
@@ -143,6 +189,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser()
     for name in ('engine','source','output'):p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--wall-camera',action='store_true',help='include the optional RGB/depth wall readback comparison')
+    p.add_argument('--wall-engine-timing',action='store_true',help='include optional interframe CARLA timing points')
     p.add_argument('--baseline-copy',type=Path,help='verified original for isolated compilation during another trial')
     g=p.add_mutually_exclusive_group();g.add_argument('--install',action='store_true');g.add_argument('--restore',action='store_true')
     main(p.parse_args())

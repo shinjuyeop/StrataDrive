@@ -263,6 +263,8 @@ def main(arguments=None, collection_server=None):
         argv.append("-StrataM12CompactWallReceipt")
     if a.m12_absolute_grid and os.environ.get("STRATADRIVE_M12_STATE_PATH") == "1":
         argv.append(f"-StrataM12StatePathFrames={a.ticks}")
+        if os.environ.get("STRATADRIVE_M12_INTERFRAME") == "1":
+            argv.append("-StrataM12InterFrame")
     if a.cameras:
         argv.append("-StrataM7SensorFrame5")
         readback=os.environ.get("STRATADRIVE_M12_CAMERA_READBACK")
@@ -321,10 +323,18 @@ def main(arguments=None, collection_server=None):
         release=(a.runtime/"closed-session.release").resolve()
         if release.exists():raise RuntimeError("closed session marker already exists")
         env["STRATADRIVE_M12_CLOSE_GATE"]=str(release)
-    if a.rpc_nodelay:
-        if not a.rpc_nodelay.is_file():raise FileNotFoundError(a.rpc_nodelay)
+    frame_sync_probe = os.environ.get("STRATADRIVE_M12_FRAME_SYNC_PROBE")
+    preload = a.rpc_nodelay
+    server_env = env
+    if frame_sync_probe:
+        if not a.m12_absolute_grid or previous_episode is not None or preload:
+            raise RuntimeError("frame sync timing requires a fresh M12 wall engine")
+        preload = Path(frame_sync_probe)
+        server_env = dict(env, STRATADRIVE_M12_FRAME_SYNC_LOG=str((a.runtime/"frame-sync.bin").resolve()))
+    if preload:
+        if not preload.is_file():raise FileNotFoundError(preload)
         if env.get("LD_PRELOAD"):raise RuntimeError("refuse to replace existing LD_PRELOAD")
-        env["LD_PRELOAD"]=str(a.rpc_nodelay.resolve())
+        server_env["LD_PRELOAD"]=str(preload.resolve())
     report = dict(status="FAIL", argv=argv, started_utc=datetime.now(timezone.utc).isoformat(),
                   startup_budget_seconds=a.route_startup_seconds, normal_driving_enabled=False, owner_key="ephemeral child environment; value never recorded")
     def sha(path):
@@ -339,8 +349,8 @@ def main(arguments=None, collection_server=None):
             a.engine/"Engine/Plugins/Runtime/PhysXVehicles/Binaries/Linux/libUE4Editor-PhysXVehicles.so",
             a.source/"Unreal/CarlaUE4/Plugins/Carla/Binaries/Linux/libUE4Editor-Carla.so",
             a.source/"Unreal/CarlaUE4/Plugins/Carla/Binaries/Linux/libUE4Editor-M7Native.so")}
-    if a.rpc_nodelay:
-        report["executed_artifact_sha256"][str(a.rpc_nodelay.resolve())]=sha(a.rpc_nodelay)
+    if preload:
+        report["executed_artifact_sha256"][str(preload.resolve())]=sha(preload)
     if a.native_actual:
         # Freeze exact child inputs before server startup; a subsequent IDE build
         # must not silently change the executable behind the recorded hash.
@@ -431,7 +441,7 @@ def main(arguments=None, collection_server=None):
             report["argv"] = server.args
         else:
             with (a.runtime/"server.log").open("w") as log:
-                server = subprocess.Popen(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
+                server = subprocess.Popen(argv, env=server_env, stdout=log, stderr=subprocess.STDOUT,
                                           start_new_session=True,preexec_fn=allow_owned_debugger if a.shutdown_diagnostic else None)
         report["pid"] = server.pid
         deadline = time.monotonic()+a.route_startup_seconds

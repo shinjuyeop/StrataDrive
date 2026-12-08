@@ -251,6 +251,9 @@ def main():
                     if a.m12_absolute_grid and os.environ.get('STRATADRIVE_M12_STATE_PATH')=='1':
                         require('state_path' in reply,'complete engine state path')
                         entry['state_path']=reply['state_path']
+                        if os.environ.get('STRATADRIVE_M12_INTERFRAME')=='1':
+                            phases=reply['state_path'].get('interframe',{})
+                            require('carla_post_tick_done' in phases,'installed CARLA interframe probe')
                     if streaming:
                         trace_file.write(json.dumps(entry,separators=(',',':'))+'\n')
                         captured+=1

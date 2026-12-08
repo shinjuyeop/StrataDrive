@@ -136,12 +136,67 @@ def state_path_delta(path, applied, acquired_begin, postphysics=None):
                 start_cpu=int(begin["processor"]), end_cpu=int(end["processor"]), **delta)
 
 
+def read_frame_sync(path):
+    if not path.is_file():
+        return [], []
+    header = struct.Struct("=3Q")
+    row = struct.Struct("=9Q")
+    with path.open("rb") as stream:
+        version, count, omitted = header.unpack(stream.read(header.size))
+        if version != 1 or omitted or not 0 < count <= 120000:
+            raise ValueError("invalid or incomplete frame sync trace")
+        sync = []
+        for _ in range(count):
+            start, cpu, voluntary, involuntary, end, cpu_end, vol_end, invol_end, lag = row.unpack(stream.read(row.size))
+            if (not 0 < start <= end or cpu > cpu_end or voluntary > vol_end or involuntary > invol_end
+                    or lag not in (0, 1) or (sync and start < sync[-1]["end_ns"])):
+                raise ValueError("invalid frame sync stamps")
+            sync.append(dict(begin_ns=start, end_ns=end, wall_ns=end-start, cpu_ns=cpu_end-cpu,
+                             voluntary=vol_end-voluntary, involuntary=invol_end-involuntary, one_frame_lag=bool(lag)))
+    return [r["begin_ns"] for r in sync], sync
+
+
+def interframe_delta(path, sync_starts, sync_rows):
+    names = ("complete", "snapshot_done", "sensors_done", "carla_post_tick_done",
+             "engine_end_frame", "engine_begin_frame", "carla_pre_tick", "next_pump")
+    marks = {"complete": path["scheduling"]["complete"], **path["interframe"]}
+    keys = ("wall_ns", "cpu_ns", "voluntary", "involuntary")
+    # The terminal frame may have no successor. Retain available adjacent
+    # boundaries and count complete chains separately.
+    events = {name: {k: int(marks[name][k]) for k in keys} for name in names if name in marks}
+    segments = {}
+    for start, end in zip(names, names[1:]):
+        if start not in events or end not in events:
+            continue
+        delta = {k: events[end][k]-events[start][k] for k in keys}
+        if any(value < 0 for value in delta.values()):
+            raise ValueError(f"regressing interframe timing at {start} to {end}")
+        segments[f"{start}_to_{end}"] = delta | {
+            "wall_minus_thread_cpu_ns": max(0, delta["wall_ns"]-delta["cpu_ns"])}
+    elapsed = None
+    if "next_pump" in events:
+        elapsed = events["next_pump"]["wall_ns"]-events["complete"]["wall_ns"]
+        if elapsed < 0:
+            raise ValueError("next pump occurred before interframe source")
+    sync = []
+    if sync_rows and "carla_post_tick_done" in events and "engine_end_frame" in events:
+        start = events["carla_post_tick_done"]["wall_ns"]
+        end = events["engine_end_frame"]["wall_ns"]
+        sync = [r for r in sync_rows[bisect_right(sync_starts, start-1):bisect_right(sync_starts, end)]
+                if r["end_ns"] <= end]
+    return dict(complete=len(events)==len(names), elapsed_ns=elapsed, events=events, segments=segments, frame_sync=sync)
+
+
 def measure_game_thread(run, focus=None):
     normal = []
     witness = None
     captured = 0
     last_normal = None
     first_protected = None
+    interframes = []
+    per_segment = defaultdict(list)
+    sync_starts, sync_rows = read_frame_sync(run / "runtime/frame-sync.bin")
+    longest_interframe = None
     with (run / "trial/trace.jsonl").open() as stream:
         for line in stream:
             entry = json.loads(line)
@@ -154,6 +209,12 @@ def measure_game_thread(run, focus=None):
             sample = dict(frame=frame, **state_path_delta(
                 entry["state_path"], int(receipt["wall_applied_ns"]),
                 int(receipt["physics_acquisition_begin_ns"]), int(post) if post is not None else None))
+            if "interframe" in entry["state_path"]:
+                sample["interframe"] = interframe_delta(entry["state_path"], sync_starts, sync_rows)
+                timing = sample["interframe"]
+                if timing["complete"] and (longest_interframe is None or
+                                           timing["elapsed_ns"] > longest_interframe["interframe"]["elapsed_ns"]):
+                    longest_interframe = dict(sample, normal=bool(receipt["original_actual"]["admitted_actual"]["normal"]))
             outside = entry["state_path"]["owner_wait"]["outside"]
             begin, end = outside["longest_begin"], outside["longest_end"]
             if int(begin["valid"]) and int(end["valid"]):
@@ -167,17 +228,31 @@ def measure_game_thread(run, focus=None):
             if receipt["original_actual"]["admitted_actual"]["normal"]:
                 normal.append(sample)
                 last_normal = sample
+                if "interframe" in sample:
+                    interframes.append(sample)
+                    for stage, value in sample["interframe"]["segments"].items():
+                        per_segment[stage].append(value["wall_ns"])
             if first_protected is None and "host_protection_selected_ns" in receipt["original_actual"]:
                 first_protected = sample
             if frame == focus:
                 witness = sample
     if not captured or (focus is not None and witness is None):
         raise ValueError("UE game-thread trace is empty or misses the requested frame")
+    complete_interframes = [r for r in interframes if r["interframe"]["complete"]]
+    complete_interframes.sort(key=lambda r: -r["interframe"]["elapsed_ns"])
+    frame_sync = [row["wall_ns"] for sample in interframes for row in sample["interframe"]["frame_sync"]]
     return dict(run=run.name, frames=captured, last_normal=last_normal, first_protected=first_protected, focus=witness,
                 elapsed_ms=summary([r["wall_ns"] for r in normal]),
                 cpu_ms=summary([r["cpu_ns"] for r in normal]),
                 wall_minus_thread_cpu_ms=summary([r["wall_minus_thread_cpu_ns"] for r in normal]),
-                slowest=sorted(normal, key=lambda r: -r["wall_ns"])[:5])
+                slowest=sorted(normal, key=lambda r: -r["wall_ns"])[:5],
+                normal_interframe_complete=len(complete_interframes),
+                normal_interframe_observations=len(interframes),
+                interframe_segments_ms={name: summary(values) for name, values in per_segment.items()},
+                normal_frame_sync_ms=summary(frame_sync),
+                captured_frame_sync_calls=len(sync_rows),
+                longest_interframe=longest_interframe,
+                slowest_interframes=complete_interframes[:5])
 
 
 def measure(run, focus=None):

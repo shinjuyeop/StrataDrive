@@ -218,6 +218,9 @@ struct State {
   stratadrive::m7_native::OwnerPath ActivePath;
   stratadrive::m7_native::OwnerStamp PumpExit;
   std::unique_ptr<stratadrive::m7_native::OwnerPath[]> Paths;
+  using InterFrameRow = std::array<stratadrive::m7_native::OwnerStamp, static_cast<unsigned>(InterFramePhase::Count)>;
+  std::unique_ptr<InterFrameRow[]> InterFrames;
+  bool InterFrameOpen=false;
   void CloseSignal() {if(Signal){munmap(const_cast<stratadrive::m7_native::WallSignal*>(Signal),ClockBridge?sizeof(*ClockBridge):RouteBridge?sizeof(*RouteBridge):RemoteBridge?sizeof(*RemoteBridge):RuntimeBridge?sizeof(*RuntimeBridge):Bridge?sizeof(*Bridge):sizeof(*Signal));Signal=nullptr;Bridge=nullptr;RuntimeBridge=nullptr;RemoteBridge=nullptr;RouteBridge=nullptr;ClockBridge=nullptr;ClockCount=StageClockCount=0;OriginalExpiry=0;Deadlines={};CapGeneration=0;}}
   ~State() {CloseSignal();}
   FM7WheelEffort Effort, LastEffort;
@@ -234,6 +237,19 @@ struct State {
 };
 State S;
 FDelegateHandle GcBeginHandle,GcTrimHandle,GcEndHandle;
+FDelegateHandle InterFrameBeginHandle,InterFrameEndHandle;
+void StopInterFrameProfile() {
+  if(InterFrameBeginHandle.IsValid())FCoreDelegates::OnBeginFrame.Remove(InterFrameBeginHandle);
+  if(InterFrameEndHandle.IsValid())FCoreDelegates::OnEndFrame.Remove(InterFrameEndHandle);
+  InterFrameBeginHandle.Reset();InterFrameEndHandle.Reset();
+  S.InterFrameOpen=false;
+}
+void StartInterFrameProfile() {
+  StopInterFrameProfile();
+  if(!S.InterFrames)return;
+  InterFrameBeginHandle=FCoreDelegates::OnBeginFrame.AddLambda([] {MarkInterFrame(InterFramePhase::EngineBeginFrame);});
+  InterFrameEndHandle=FCoreDelegates::OnEndFrame.AddLambda([] {MarkInterFrame(InterFramePhase::EngineEndFrame);});
+}
 void StopGcProfile() {
   if(GcBeginHandle.IsValid())FCoreUObjectDelegates::GetPreGarbageCollectDelegate().Remove(GcBeginHandle);
   if(GcEndHandle.IsValid())FCoreUObjectDelegates::GetPostGarbageCollect().Remove(GcEndHandle);
@@ -543,6 +559,13 @@ Json StructuredSelfCheck() {
 }
 
 bool IsLocked() { return S.Locked; }
+
+void MarkInterFrame(InterFramePhase Phase) {
+  if(!S.InterFrameOpen || !S.InterFrames || !S.PathCount || !S.Bridge)return;
+  auto& Stamp=S.InterFrames[S.PathCount-1][static_cast<unsigned>(Phase)];
+  if(!Stamp.valid)Stamp=stratadrive::m7_native::owner_stamp();
+  if(Phase==InterFramePhase::NextPump)S.InterFrameOpen=false;
+}
 bool RejectLegacyRpc(const char* Name)
 {
   if (!S.Locked) return false;
@@ -728,6 +751,10 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     StartGcProfile();
     S.PathCount=0;S.PathCapacity=EndurancePath?Endurance:RemotePathFrames;S.ActivePath={};S.PumpExit={};
     S.Paths.reset(S.ProfilePath?new stratadrive::m7_native::OwnerPath[S.PathCapacity]{}:nullptr);
+    S.InterFrameOpen=false;
+    S.InterFrames.reset(RemotePath && FParse::Param(FCommandLine::Get(),TEXT("StrataM12InterFrame")) ?
+      new State::InterFrameRow[S.PathCapacity]{}:nullptr);
+    StartInterFrameProfile();
     S.IngressCapacity=Endurance?uint64(Endurance)*5+4096:4096;
     S.ProofReader={};S.ReceiptWriter={};S.WallWait.Empty();S.WallIngress.reset(S.Wall && !S.Spool?new WallIngressEntry[S.IngressCapacity]{}:nullptr);S.IngressCount=0;S.IngressProof={};
     S.Work = NativeFlag && FParse::Param(FCommandLine::Get(), TEXT("StrataM7SolverWork"));
@@ -941,6 +968,16 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       auto Scheduling=Object();for(unsigned I=0;I<Saved.scheduling.size();++I)
         Scheduling->SetObjectField(Names[I],Stamp(Saved.scheduling[I]));
       Path->SetObjectField(TEXT("scheduling"),Scheduling);
+      if(S.InterFrames) {
+        const TCHAR* PhaseNames[]={TEXT("snapshot_done"),TEXT("sensors_done"),TEXT("carla_post_tick_done"),
+          TEXT("engine_end_frame"),TEXT("engine_begin_frame"),TEXT("carla_pre_tick"),TEXT("next_pump")};
+        auto InterFrame=Object();
+        for(unsigned I=0;I<S.InterFrames[Index].size();++I) {
+          const auto& Phase=S.InterFrames[Index][I];
+          if(Phase.valid)InterFrame->SetObjectField(PhaseNames[I],Stamp(Phase));
+        }
+        Path->SetObjectField(TEXT("interframe"),InterFrame);
+      }
       const auto Aggregate=[&](const stratadrive::m7_native::WaitAggregate& V)->Json {
         auto J=Object();J->SetStringField(TEXT("count"),Dec(V.count));J->SetStringField(TEXT("wall_ns"),Dec(V.wall));
         J->SetStringField(TEXT("cpu_ns"),Dec(V.cpu));J->SetStringField(TEXT("voluntary"),Dec(V.voluntary));
@@ -1029,6 +1066,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       if (!Episode.DestroyActor(S.ActorId)) return Encode(Response(false, TEXT("destroy_failed")));
     }
     S.Actor.Reset(); S.Movement.Reset(); S.Locked = false;S.CloseSignal();
+    StopInterFrameProfile();
     auto R = Response(true, TEXT("closed_actor_destroyed"));
     R->SetBoolField(TEXT("registry_actor_present"), Episode.FindCarlaActor(S.ActorId) != nullptr);
     return Encode(R);
@@ -1453,6 +1491,7 @@ bool PumpWall(UCarlaEpisode& Episode) {
   const bool Profile=S.ProfilePath && S.Bridge;
   OwnerStamp Begin{},End{};
   if(Profile) {
+    MarkInterFrame(InterFramePhase::NextPump);
     Begin=owner_stamp();
     if(S.PumpExit.valid)S.ActivePath.wait.outside.add(S.PumpExit,Begin);
   }
@@ -1810,7 +1849,10 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     // Start the next outside-pump interval at this completed receipt; the
     // physical tick already has its own per-phase scheduling observations.
     S.PumpExit=S.ActivePath.scheduling[static_cast<unsigned>(PathPhase::Complete)];
-    if(S.PathCount<S.PathCapacity)S.Paths[S.PathCount++]=S.ActivePath;
+    if(S.PathCount<S.PathCapacity) {
+      S.Paths[S.PathCount++]=S.ActivePath;
+      S.InterFrameOpen=bool(S.InterFrames);
+    }
     S.ActivePath={};
   }
 }
@@ -1819,6 +1861,7 @@ void Shutdown()
 {
   check(IsInGameThread());
   StopGcProfile();
+  StopInterFrameProfile();
   if (S.Locked) Latch(TEXT("engine_exit"));
   if (S.Spool) { S.Spool->Finish(); S.Spool.reset(); }
   S.CloseSignal();
@@ -1826,13 +1869,14 @@ void Shutdown()
   S.Receipt.Reset(); S.Pending.Reset();
   S.WallReceipts.Empty(); S.WallSettlements.Empty();
   S.Denied.Empty(); S.WallWait.Empty(); S.Reason.Empty(); S.Run.Empty();
-  S.Journal.reset(); S.WallIngress.reset(); S.Paths.reset();
+  S.Journal.reset(); S.WallIngress.reset(); S.Paths.reset(); S.InterFrames.reset(); S.InterFrameOpen=false;
   S.NativeGate.reset(); S.Steering.reset(); S.Brake.reset(); S.Drive.reset();
 }
 
 void EndEpisode()
 {
   StopGcProfile();
+  StopInterFrameProfile();
   if (S.Locked) Latch(TEXT("episode_ended"));
   S.Actor.Reset(); S.Movement.Reset();
   // Keep the gate closed across unexpected episode changes; no automatic INIT.
