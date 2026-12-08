@@ -79,3 +79,5 @@ export STRATADRIVE_M12_RECORDING=runtime STRATADRIVE_M12_SUPPLY_TIMING=1 STRATAD
 원본의 후보별 공급 여유는 각 빌드 소스의 `deploy/m12_2r/command_supply.py RUN NEW_GATE_JSONL`, 실제 적용 지연은 프로젝트의 `python3 deploy/m12_2r/applied_source_age.py RUN`으로 재생한다.
 
 실행 원본은 `/e/stratadrive-m12-4/m124-hs-{curve,straight}-receipt-rjoint*`, 각 빌드·실행 wrapper·수신 로그·후보별 여유는 같은 디스크의 `timing-30ec2e3f`에 있다. 최종 UE 모듈 SHA256은 `b7d406f9ebb22a0c9c737871a4717b4d21646e985be7546a9f89171ce003779e`다.
+
+같은 시간 계약에서 렌더 대기 중 Actual을 순서대로 검증한 후속 시험은 별도로 기록했다. [UE 순차 수신과 신호별 실측 여유](m12-ordered-feedback.md)

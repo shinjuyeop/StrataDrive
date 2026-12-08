@@ -93,6 +93,8 @@ def verify_ingress(run, binding):
     start, end = min(entries), max(entries)
     previous = None
     matched, missed = 0, 0
+    expected_order = iter(entries)
+    previous_receive = 0
     for (kind, _), arrival, raw in records(run / "trial/native-wire.bin", binding):
         if kind != 4:
             continue
@@ -102,6 +104,9 @@ def verify_ingress(run, binding):
         actual = packets[:3] + [packets[-1]]
         if observed in entries:
             at, original, _ = entries[observed]
+            if next(expected_order) != observed or at < previous_receive:
+                raise ValueError("UE processed original feedback out of wire order")
+            previous_receive = at
             if original != actual or at < arrival:
                 raise ValueError(f"ingress payload or arrival differs at {observed}")
             matched += 1
@@ -120,6 +125,7 @@ def verify_ingress(run, binding):
                 for c in calls if c["end_ns"] > c["begin_ns"]]
     longest = max(overlaps, key=lambda pair: pair[0]["wall_ns"], default=None)
     return dict(journal_changes=matched, accepted=len(times), missed_between_first_and_last=missed,
+                wire_order_and_receive_time_verified=True,
                 startup_permissions=startup_permissions(run, entries),
                 verified_while_in_frame_sync=sum(n for _, n in overlaps),
                 frame_sync_calls_with_ingress=sum(n > 0 for _, n in overlaps),

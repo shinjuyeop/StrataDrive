@@ -1,0 +1,1778 @@
+{
+  "base_commit": "2c5a0341476fb63e4e8c2676b59ae712a103dc3a",
+  "profile": "joint50-hv70-ordered",
+  "implementation_commits": {
+    "ordered-separate-latest": "b9c72667",
+    "ordered-complete-publication": "265361fe",
+    "bms100": "59bed7ec",
+    "bms100-exact-leaf-ack": "b7db5eb9"
+  },
+  "controller_hz": 100,
+  "physics_interval_ms": 10,
+  "reserve_ms": 2,
+  "target_mps": 0.5,
+  "normal_source_ms": 50,
+  "hv_dependency_ms": 70,
+  "proof_ms": 8,
+  "runs": [
+    {
+      "name": "m124-hs-straight-receipt-rordered01",
+      "variant": "ordered-separate-latest",
+      "session": "3AE72C95-4BDE-4C4F-967A-8411848D7F8F",
+      "trial": "normal",
+      "passed": true,
+      "frames": 4900,
+      "normal": 3431,
+      "normal_expired": 0,
+      "host_brake_frames": 0,
+      "ingress": {
+        "journal_changes": 25821,
+        "accepted": 25821,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 78,
+          "observed_by_ue": 40,
+          "missing": 38,
+          "first_normal_sequence": 78,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 20.028903
+        },
+        "verified_while_in_frame_sync": 181,
+        "frame_sync_calls_with_ingress": 136,
+        "longest_frame_sync_ms": 4.783557,
+        "ingress_during_longest_sync": 3
+      },
+      "first_rejection": null,
+      "first_protected_frame": null,
+      "projected_first_pump": null,
+      "verdict_sha256": "75d96374e9d48256a52a21303950a5b148925ffd01531bf768f1c725dec2202b",
+      "root_to_allocation_p95_ms": 0.616443,
+      "nx_margin_p05_ms": 13.436008,
+      "ue_margin_p05_ms": 10.978968,
+      "normal_s": 34.301022826,
+      "steady_s": 30.180010238,
+      "stop_complete_ms": 1886.775081,
+      "verdict_errors": [],
+      "margin_ms": {
+        "actual": {
+          "minimum": 28.427026,
+          "p05": 32.443214,
+          "count": 3431
+        },
+        "capability": {
+          "minimum": 32.191461,
+          "p05": 33.894211,
+          "count": 3431
+        },
+        "capability_dependency": {
+          "minimum": 18.196227,
+          "p05": 18.388863,
+          "count": 3431
+        },
+        "command": {
+          "minimum": 1.003011,
+          "p05": 10.978968,
+          "count": 3431
+        },
+        "command_age": {
+          "minimum": 22.307204,
+          "p05": 32.278764,
+          "count": 3431
+        },
+        "credit": {
+          "minimum": 34.627345,
+          "p05": 35.7156,
+          "count": 3431
+        },
+        "grant": {
+          "minimum": 10.811986,
+          "p05": 10.982811,
+          "count": 3431
+        },
+        "grant_dependency": {
+          "minimum": 18.196227,
+          "p05": 18.388863,
+          "count": 3431
+        },
+        "grant_root": {
+          "minimum": 20.798832,
+          "p05": 30.953519,
+          "count": 3431
+        },
+        "grant_root_age": {
+          "minimum": 20.794853,
+          "p05": 20.979489,
+          "count": 3431
+        },
+        "grant_source": {
+          "minimum": 30.789431,
+          "p05": 30.948454,
+          "count": 3431
+        },
+        "input": {
+          "minimum": 8.205613,
+          "p05": 18.387657,
+          "count": 3431
+        },
+        "pose_model_input": {
+          "minimum": 28.39426,
+          "p05": 38.338248,
+          "count": 3304
+        },
+        "proof_at_check": {
+          "minimum": 4.700471,
+          "p05": 6.476031,
+          "count": 3431
+        },
+        "root": {
+          "minimum": 20.798832,
+          "p05": 32.101603,
+          "count": 3431
+        },
+        "root_age": {
+          "minimum": 22.089431,
+          "p05": 32.101603,
+          "count": 3431
+        },
+        "wheel": {
+          "minimum": 28.152582,
+          "p05": 28.341886,
+          "count": 3431
+        }
+      },
+      "root_to_apply_p95_ms": 5.943547,
+      "camera_ai": {
+        "complete": true,
+        "frames": 490,
+        "matched_physical": 490
+      }
+    },
+    {
+      "name": "m124-hs-straight-receipt-rordered02-coil",
+      "variant": "ordered-separate-latest",
+      "session": "B41D9DA9-76A4-438E-A2C8-D8BB659AF255",
+      "trial": "coil_loss",
+      "passed": false,
+      "frames": 800,
+      "normal": 32,
+      "normal_expired": 0,
+      "host_brake_frames": 688,
+      "ingress": {
+        "journal_changes": 549,
+        "accepted": 549,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 75,
+          "observed_by_ue": 38,
+          "missing": 37,
+          "first_normal_sequence": 75,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 30.192615
+        },
+        "verified_while_in_frame_sync": 30,
+        "frame_sync_calls_with_ingress": 6,
+        "longest_frame_sync_ms": 37.578886,
+        "ingress_during_longest_sync": 21
+      },
+      "first_rejection": {
+        "frame": 314,
+        "sequence": 2194,
+        "margin_ms": {
+          "actual": 32.952671,
+          "command": -5.157343,
+          "root": -0.401344,
+          "root_age": -0.401344,
+          "command_age": 24.785996,
+          "input": -3.576178,
+          "wheel": -5.157343,
+          "capability": 34.707091,
+          "capability_dependency": -3.576178,
+          "grant": -3.576178,
+          "grant_source": 28.599682,
+          "grant_root": 38.594753,
+          "grant_root_age": 28.594754,
+          "grant_dependency": -3.576178,
+          "credit": 40.214881,
+          "pose_model_input": 4.842657,
+          "proof_at_check": 6.717858
+        },
+        "phase": "preview",
+        "reason": "native_wheel_interval"
+      },
+      "first_protected_frame": 314,
+      "projected_first_pump": null,
+      "verdict_sha256": "b698110958060b036ae46f71fa191092e1de65cd9bd3dd19aa4e03416d596f97",
+      "injected": false,
+      "audit_error": "StopIteration",
+      "camera_ai": {
+        "complete": true,
+        "frames": 80,
+        "matched_physical": 80
+      }
+    },
+    {
+      "name": "m124-hs-straight-receipt-rordered02b-coil",
+      "variant": "ordered-separate-latest",
+      "session": "A466A8D6-18C6-42C8-BA78-840C72AD5C21",
+      "trial": "coil_loss",
+      "passed": true,
+      "frames": 800,
+      "normal": 91,
+      "normal_expired": 0,
+      "host_brake_frames": 629,
+      "ingress": {
+        "journal_changes": 817,
+        "accepted": 817,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 74,
+          "observed_by_ue": 38,
+          "missing": 36,
+          "first_normal_sequence": 74,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 20.02358
+        },
+        "verified_while_in_frame_sync": 7,
+        "frame_sync_calls_with_ingress": 5,
+        "longest_frame_sync_ms": 2.759676,
+        "ingress_during_longest_sync": 2
+      },
+      "first_rejection": {
+        "frame": 373,
+        "sequence": 3100,
+        "margin_ms": {
+          "actual": 30.890281,
+          "command": -7.778126,
+          "root": 22.370608,
+          "root_age": 22.370608,
+          "command_age": 22.572912,
+          "input": -7.778126,
+          "wheel": 28.700169,
+          "capability": 32.516156,
+          "capability_dependency": -7.778126,
+          "grant": -7.778126,
+          "grant_source": 31.356909,
+          "grant_root": 31.354431,
+          "grant_root_age": 21.354432,
+          "grant_dependency": -7.778126,
+          "credit": 39.355389,
+          "pose_model_input": 28.67512,
+          "proof_at_check": 6.887977
+        },
+        "phase": "preview",
+        "reason": "native_permission_interval"
+      },
+      "first_protected_frame": 373,
+      "projected_first_pump": null,
+      "verdict_sha256": "04048f9068cdd55901e04309270ec8c53741a663e0214304a940e3501553f9cf",
+      "injected": true,
+      "protection_ms_from_injection": {
+        "detection": 62.366794,
+        "first_zero_wheel_torque": 62.620255,
+        "first_1mpa_at_zero": 268.315355,
+        "first_stopped": 679.265617
+      },
+      "checks": {
+        "moving": true,
+        "detected": true,
+        "selected": true,
+        "response": true,
+        "latched": true,
+        "stop_hold": true,
+        "physical": true,
+        "ev": true,
+        "authority": true
+      },
+      "skipped_wall_releases": 0,
+      "qualification": {
+        "final_nx_bus_v": 1.68177e-11,
+        "drive_contract": {
+          "profile": "m12-wall10-joint50-hv70-v1",
+          "hv_dependency_ns": 70000000
+        },
+        "parent_exits_and_leaf_end_records": true,
+        "physical_response": true,
+        "final_contactors_open": true,
+        "matching_end_ack": true,
+        "confirmed_hv_off": true,
+        "complete": true
+      },
+      "speed_mps": 0.17655603408813478,
+      "distance_m": 0.037055010504678874,
+      "camera_ai": {
+        "complete": true,
+        "frames": 80,
+        "matched_physical": 80
+      }
+    },
+    {
+      "name": "m124-hs-curve-receipt-rordered03",
+      "variant": "ordered-separate-latest",
+      "session": "EB2B8E43-F19A-4679-A42E-D8E76BCFD98F",
+      "trial": "normal",
+      "passed": true,
+      "frames": 4900,
+      "normal": 3432,
+      "normal_expired": 0,
+      "host_brake_frames": 0,
+      "ingress": {
+        "journal_changes": 24121,
+        "accepted": 24121,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 74,
+          "observed_by_ue": 38,
+          "missing": 36,
+          "first_normal_sequence": 74,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 20.197989
+        },
+        "verified_while_in_frame_sync": 6,
+        "frame_sync_calls_with_ingress": 4,
+        "longest_frame_sync_ms": 2.097582,
+        "ingress_during_longest_sync": 2
+      },
+      "first_rejection": null,
+      "first_protected_frame": null,
+      "projected_first_pump": null,
+      "verdict_sha256": "22982f0b09af0a3ef791348d0d23bf208c4db2b5ee5cfcf291dbd7884e5be0e6",
+      "root_to_allocation_p95_ms": 1.189039,
+      "nx_margin_p05_ms": 12.829685,
+      "ue_margin_p05_ms": 10.985912,
+      "normal_s": 34.311166903,
+      "steady_s": 30.180100168,
+      "stop_complete_ms": 1896.775627,
+      "verdict_errors": [],
+      "margin_ms": {
+        "actual": {
+          "minimum": 28.009064,
+          "p05": 32.926087,
+          "count": 3432
+        },
+        "capability": {
+          "minimum": 30.061498,
+          "p05": 33.918234,
+          "count": 3432
+        },
+        "capability_dependency": {
+          "minimum": 8.30641,
+          "p05": 18.406339,
+          "count": 3432
+        },
+        "command": {
+          "minimum": 1.369077,
+          "p05": 10.985912,
+          "count": 3432
+        },
+        "command_age": {
+          "minimum": 22.137838,
+          "p05": 32.171572,
+          "count": 3432
+        },
+        "credit": {
+          "minimum": 34.473633,
+          "p05": 35.773063,
+          "count": 3432
+        },
+        "grant": {
+          "minimum": 10.362138,
+          "p05": 11.020762,
+          "count": 3432
+        },
+        "grant_dependency": {
+          "minimum": 18.010333,
+          "p05": 18.408115,
+          "count": 3432
+        },
+        "grant_root": {
+          "minimum": 20.821897,
+          "p05": 30.983438,
+          "count": 3432
+        },
+        "grant_root_age": {
+          "minimum": 20.836329,
+          "p05": 21.021108,
+          "count": 3432
+        },
+        "grant_source": {
+          "minimum": 30.382616,
+          "p05": 30.988056,
+          "count": 3432
+        },
+        "input": {
+          "minimum": 8.30641,
+          "p05": 18.385268,
+          "count": 3432
+        },
+        "pose_model_input": {
+          "minimum": 28.42341,
+          "p05": 38.34516,
+          "count": 3304
+        },
+        "proof_at_check": {
+          "minimum": 5.756042,
+          "p05": 6.679742,
+          "count": 3432
+        },
+        "root": {
+          "minimum": 10.89493,
+          "p05": 31.240939,
+          "count": 3432
+        },
+        "root_age": {
+          "minimum": 20.964851,
+          "p05": 31.313592,
+          "count": 3432
+        },
+        "wheel": {
+          "minimum": 27.697275,
+          "p05": 28.373243,
+          "count": 3432
+        }
+      },
+      "root_to_apply_p95_ms": 6.746552,
+      "camera_ai": {
+        "complete": true,
+        "frames": 490,
+        "matched_physical": 490
+      }
+    },
+    {
+      "name": "m124-hs-straight-receipt-rordered04",
+      "variant": "ordered-separate-latest",
+      "session": "4DD45A5A-A72D-45F6-96FA-8B9D6FB2633D",
+      "trial": "normal",
+      "passed": true,
+      "frames": 4900,
+      "normal": 3431,
+      "normal_expired": 0,
+      "host_brake_frames": 0,
+      "ingress": {
+        "journal_changes": 26848,
+        "accepted": 26848,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 74,
+          "observed_by_ue": 38,
+          "missing": 36,
+          "first_normal_sequence": 74,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 20.608251
+        },
+        "verified_while_in_frame_sync": 186,
+        "frame_sync_calls_with_ingress": 136,
+        "longest_frame_sync_ms": 4.64321,
+        "ingress_during_longest_sync": 6
+      },
+      "first_rejection": null,
+      "first_protected_frame": null,
+      "projected_first_pump": null,
+      "verdict_sha256": "c389cf43400c265095b8ab1b97542948db68e66f0ebfec1abd267e557bd5acd9",
+      "root_to_allocation_p95_ms": 0.610635,
+      "nx_margin_p05_ms": 13.76213,
+      "ue_margin_p05_ms": 11.059981,
+      "normal_s": 34.300988618,
+      "steady_s": 30.180016125,
+      "stop_complete_ms": 1896.807967,
+      "verdict_errors": [],
+      "margin_ms": {
+        "actual": {
+          "minimum": 29.891073,
+          "p05": 32.532256,
+          "count": 3431
+        },
+        "capability": {
+          "minimum": 32.25776,
+          "p05": 33.830207,
+          "count": 3431
+        },
+        "capability_dependency": {
+          "minimum": 18.1374,
+          "p05": 18.40778,
+          "count": 3431
+        },
+        "command": {
+          "minimum": 1.313217,
+          "p05": 11.059981,
+          "count": 3431
+        },
+        "command_age": {
+          "minimum": 22.239265,
+          "p05": 32.163518,
+          "count": 3431
+        },
+        "credit": {
+          "minimum": 34.514674,
+          "p05": 35.613015,
+          "count": 3431
+        },
+        "grant": {
+          "minimum": 10.850541,
+          "p05": 11.060708,
+          "count": 3431
+        },
+        "grant_dependency": {
+          "minimum": 18.1374,
+          "p05": 18.40778,
+          "count": 3431
+        },
+        "grant_root": {
+          "minimum": 20.88317,
+          "p05": 31.034243,
+          "count": 3431
+        },
+        "grant_root_age": {
+          "minimum": 20.889272,
+          "p05": 21.064082,
+          "count": 3431
+        },
+        "grant_source": {
+          "minimum": 30.857264,
+          "p05": 31.030205,
+          "count": 3431
+        },
+        "input": {
+          "minimum": 8.570374,
+          "p05": 18.407169,
+          "count": 3431
+        },
+        "pose_model_input": {
+          "minimum": 28.830926,
+          "p05": 38.372784,
+          "count": 3304
+        },
+        "proof_at_check": {
+          "minimum": 5.202044,
+          "p05": 6.516674,
+          "count": 3431
+        },
+        "root": {
+          "minimum": 20.88317,
+          "p05": 31.991705,
+          "count": 3431
+        },
+        "root_age": {
+          "minimum": 22.05677,
+          "p05": 31.991705,
+          "count": 3431
+        },
+        "wheel": {
+          "minimum": 28.172251,
+          "p05": 28.371238,
+          "count": 3431
+        }
+      },
+      "root_to_apply_p95_ms": 6.050503,
+      "camera_ai": {
+        "complete": true,
+        "frames": 490,
+        "matched_physical": 490
+      }
+    },
+    {
+      "name": "m124-hs-curve-receipt-rordered05",
+      "variant": "ordered-separate-latest",
+      "session": "8C8BD319-2CE1-4821-8314-1A0E985DED7C",
+      "trial": "normal",
+      "passed": false,
+      "frames": 4900,
+      "normal": 759,
+      "normal_expired": 0,
+      "host_brake_frames": 4060,
+      "ingress": {
+        "journal_changes": 4606,
+        "accepted": 4606,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 75,
+          "observed_by_ue": 38,
+          "missing": 37,
+          "first_normal_sequence": 75,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 29.999577
+        },
+        "verified_while_in_frame_sync": 20,
+        "frame_sync_calls_with_ingress": 4,
+        "longest_frame_sync_ms": 9.560978,
+        "ingress_during_longest_sync": 5
+      },
+      "first_rejection": null,
+      "first_protected_frame": 1058,
+      "projected_first_pump": {
+        "frame": 1058,
+        "sequence": 14443,
+        "margin_ms": {
+          "actual": 30.076324,
+          "command": 5.749505,
+          "root": 25.728064,
+          "root_age": 25.728064,
+          "command_age": 27.723313,
+          "input": 5.749505,
+          "wheel": 22.781143,
+          "capability": 31.083929,
+          "capability_dependency": 5.749505,
+          "grant": 15.104085,
+          "grant_source": 35.123996,
+          "grant_root": 45.119227,
+          "grant_root_age": 35.119228,
+          "grant_dependency": 22.721146,
+          "credit": 36.125968,
+          "pose_model_input": 32.781143,
+          "proof_at_check": 6.777214
+        }
+      },
+      "verdict_sha256": "0acba0abc711ec2f3ef0a4fb00b82fb4dc07c6a697811a97851366ddf80b7cc9",
+      "root_to_allocation_p95_ms": 0.792028,
+      "nx_margin_p05_ms": 13.726381,
+      "ue_margin_p05_ms": 10.928228,
+      "normal_s": 7.611593676,
+      "steady_s": 4.555255565,
+      "stop_complete_ms": null,
+      "verdict_errors": [
+        "4ms front-1-brake.watch.csv",
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "physical grid",
+        "plateau and terminal hold",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch slots rear-1-bms.watch.csv",
+        "watch slots rear-1-drive.watch.csv",
+        "watch slots rear-1-power.watch.csv",
+        "watch slots rear-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv",
+        "watch span rear-1.native.watch.csv"
+      ],
+      "margin_ms": {
+        "actual": {
+          "minimum": 29.263424,
+          "p05": 32.072552,
+          "count": 759
+        },
+        "capability": {
+          "minimum": 32.17941,
+          "p05": 33.507389,
+          "count": 759
+        },
+        "capability_dependency": {
+          "minimum": 7.48539,
+          "p05": 18.34345,
+          "count": 759
+        },
+        "command": {
+          "minimum": 1.003629,
+          "p05": 10.928228,
+          "count": 759
+        },
+        "command_age": {
+          "minimum": 21.682076,
+          "p05": 31.771182,
+          "count": 759
+        },
+        "credit": {
+          "minimum": 35.08978,
+          "p05": 35.952608,
+          "count": 759
+        },
+        "grant": {
+          "minimum": 7.48539,
+          "p05": 10.931126,
+          "count": 759
+        },
+        "grant_dependency": {
+          "minimum": 7.48539,
+          "p05": 18.34345,
+          "count": 759
+        },
+        "grant_root": {
+          "minimum": 26.016229,
+          "p05": 30.921698,
+          "count": 759
+        },
+        "grant_root_age": {
+          "minimum": 16.01623,
+          "p05": 20.921699,
+          "count": 759
+        },
+        "grant_source": {
+          "minimum": 26.018009,
+          "p05": 30.884666,
+          "count": 759
+        },
+        "input": {
+          "minimum": 7.48539,
+          "p05": 18.343267,
+          "count": 759
+        },
+        "pose_model_input": {
+          "minimum": 15.969625,
+          "p05": 38.297042,
+          "count": 759
+        },
+        "proof_at_check": {
+          "minimum": 6.116626,
+          "p05": 6.747876,
+          "count": 759
+        },
+        "root": {
+          "minimum": 15.30865,
+          "p05": 31.665244,
+          "count": 759
+        },
+        "root_age": {
+          "minimum": 15.30865,
+          "p05": 31.665244,
+          "count": 759
+        },
+        "wheel": {
+          "minimum": 23.314805,
+          "p05": 28.302543,
+          "count": 759
+        }
+      },
+      "root_to_apply_p95_ms": 6.369173,
+      "camera_ai": {
+        "complete": true,
+        "frames": 490,
+        "matched_physical": 490
+      }
+    },
+    {
+      "name": "m124-hs-curve-receipt-rordered06",
+      "variant": "ordered-complete-publication",
+      "session": "D12060F3-12A4-43A0-ADF9-500A1D7C1CE1",
+      "trial": "normal",
+      "passed": false,
+      "frames": 4900,
+      "normal": 297,
+      "normal_expired": 0,
+      "host_brake_frames": 4521,
+      "ingress": {
+        "journal_changes": 1834,
+        "accepted": 1834,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 76,
+          "observed_by_ue": 39,
+          "missing": 37,
+          "first_normal_sequence": 76,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 20.028395
+        },
+        "verified_while_in_frame_sync": 26,
+        "frame_sync_calls_with_ingress": 6,
+        "longest_frame_sync_ms": 12.824887,
+        "ingress_during_longest_sync": 6
+      },
+      "first_rejection": {
+        "frame": 585,
+        "sequence": 6702,
+        "margin_ms": {
+          "actual": 30.707724,
+          "command": -0.973237,
+          "root": 26.89211,
+          "root_age": 26.89211,
+          "command_age": 26.929184,
+          "input": -0.973237,
+          "wheel": 22.286127,
+          "capability": 31.989293,
+          "capability_dependency": -0.973237,
+          "grant": -0.973237,
+          "grant_source": 35.877546,
+          "grant_root": 35.874804,
+          "grant_root_age": 25.874805,
+          "grant_dependency": -0.973237,
+          "credit": 36.27738,
+          "pose_model_input": 32.286127,
+          "proof_at_check": 6.878674
+        },
+        "phase": "preview",
+        "reason": "native_permission_interval"
+      },
+      "first_protected_frame": 585,
+      "projected_first_pump": null,
+      "verdict_sha256": "8ce878c439a50cd5a101c73e268ef83ec0243ad75004ab79f667f6b9a1ee4ab9",
+      "root_to_allocation_p95_ms": 0.234375,
+      "nx_margin_p05_ms": 13.593828,
+      "ue_margin_p05_ms": 10.971335,
+      "normal_s": 3.010234604,
+      "steady_s": 0.0,
+      "stop_complete_ms": null,
+      "verdict_errors": [
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "physical grid",
+        "plateau and terminal hold",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch slots rear-1-bms.watch.csv",
+        "watch slots rear-1-drive.watch.csv",
+        "watch slots rear-1-power.watch.csv",
+        "watch slots rear-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv",
+        "watch span rear-1.native.watch.csv"
+      ],
+      "margin_ms": {
+        "actual": {
+          "minimum": 30.546108,
+          "p05": 32.196018,
+          "count": 297
+        },
+        "capability": {
+          "minimum": 31.806323,
+          "p05": 33.722958,
+          "count": 297
+        },
+        "capability_dependency": {
+          "minimum": 1.462393,
+          "p05": 18.376654,
+          "count": 297
+        },
+        "command": {
+          "minimum": 0.809341,
+          "p05": 10.971335,
+          "count": 297
+        },
+        "command_age": {
+          "minimum": 21.995191,
+          "p05": 32.016664,
+          "count": 297
+        },
+        "credit": {
+          "minimum": 35.10878,
+          "p05": 35.65589,
+          "count": 297
+        },
+        "grant": {
+          "minimum": 1.462393,
+          "p05": 10.972679,
+          "count": 297
+        },
+        "grant_dependency": {
+          "minimum": 1.462393,
+          "p05": 18.376654,
+          "count": 297
+        },
+        "grant_root": {
+          "minimum": 30.785221,
+          "p05": 30.987212,
+          "count": 297
+        },
+        "grant_root_age": {
+          "minimum": 20.785222,
+          "p05": 20.987213,
+          "count": 297
+        },
+        "grant_source": {
+          "minimum": 25.6943,
+          "p05": 30.948092,
+          "count": 297
+        },
+        "input": {
+          "minimum": 1.462393,
+          "p05": 18.376654,
+          "count": 297
+        },
+        "pose_model_input": {
+          "minimum": 14.276005,
+          "p05": 38.349057,
+          "count": 297
+        },
+        "proof_at_check": {
+          "minimum": 6.006477,
+          "p05": 6.665134,
+          "count": 297
+        },
+        "root": {
+          "minimum": 7.643981,
+          "p05": 31.955175,
+          "count": 297
+        },
+        "root_age": {
+          "minimum": 7.643981,
+          "p05": 31.955175,
+          "count": 297
+        },
+        "wheel": {
+          "minimum": 18.427375,
+          "p05": 28.35125,
+          "count": 297
+        }
+      },
+      "root_to_apply_p95_ms": 6.08307,
+      "camera_ai": {
+        "complete": true,
+        "frames": 490,
+        "matched_physical": 490
+      }
+    },
+    {
+      "name": "m124-hs-straight-receipt-rordered07",
+      "variant": "ordered-complete-publication",
+      "session": "CD11F96E-4889-4BD8-9290-6A958ABE6B30",
+      "trial": "normal",
+      "passed": true,
+      "frames": 4900,
+      "normal": 3429,
+      "normal_expired": 0,
+      "host_brake_frames": 0,
+      "ingress": {
+        "journal_changes": 25132,
+        "accepted": 25132,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 76,
+          "observed_by_ue": 39,
+          "missing": 37,
+          "first_normal_sequence": 76,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 20.022628
+        },
+        "verified_while_in_frame_sync": 150,
+        "frame_sync_calls_with_ingress": 119,
+        "longest_frame_sync_ms": 6.235309,
+        "ingress_during_longest_sync": 1
+      },
+      "first_rejection": null,
+      "first_protected_frame": null,
+      "projected_first_pump": null,
+      "verdict_sha256": "3468b6b66e6dadba249090bcb2517edf304823441e6f9f1f37f2f6ee01dd2161",
+      "root_to_allocation_p95_ms": 0.636631,
+      "nx_margin_p05_ms": 13.605324,
+      "ue_margin_p05_ms": 10.919172,
+      "normal_s": 34.28102165,
+      "steady_s": 30.170003116,
+      "stop_complete_ms": 1856.791456,
+      "verdict_errors": [],
+      "margin_ms": {
+        "actual": {
+          "minimum": 29.558404,
+          "p05": 32.40832,
+          "count": 3429
+        },
+        "capability": {
+          "minimum": 32.164888,
+          "p05": 33.646138,
+          "count": 3429
+        },
+        "capability_dependency": {
+          "minimum": 18.231613,
+          "p05": 18.425899,
+          "count": 3429
+        },
+        "command": {
+          "minimum": 1.010292,
+          "p05": 10.919172,
+          "count": 3429
+        },
+        "command_age": {
+          "minimum": 22.082705,
+          "p05": 31.939089,
+          "count": 3429
+        },
+        "credit": {
+          "minimum": 34.206058,
+          "p05": 35.870363,
+          "count": 3429
+        },
+        "grant": {
+          "minimum": 10.75919,
+          "p05": 10.920977,
+          "count": 3429
+        },
+        "grant_dependency": {
+          "minimum": 18.231613,
+          "p05": 18.425899,
+          "count": 3429
+        },
+        "grant_root": {
+          "minimum": 20.830047,
+          "p05": 30.892191,
+          "count": 3429
+        },
+        "grant_root_age": {
+          "minimum": 20.766352,
+          "p05": 20.91763,
+          "count": 3429
+        },
+        "grant_source": {
+          "minimum": 30.762283,
+          "p05": 30.885323,
+          "count": 3429
+        },
+        "input": {
+          "minimum": 18.231613,
+          "p05": 18.425899,
+          "count": 3429
+        },
+        "pose_model_input": {
+          "minimum": 28.62898,
+          "p05": 38.375765,
+          "count": 3304
+        },
+        "proof_at_check": {
+          "minimum": 4.152999,
+          "p05": 6.346809,
+          "count": 3429
+        },
+        "root": {
+          "minimum": 20.830047,
+          "p05": 31.83609,
+          "count": 3429
+        },
+        "root_age": {
+          "minimum": 22.013532,
+          "p05": 31.83609,
+          "count": 3429
+        },
+        "wheel": {
+          "minimum": 28.210802,
+          "p05": 28.376804,
+          "count": 3429
+        }
+      },
+      "root_to_apply_p95_ms": 6.208071,
+      "camera_ai": {
+        "complete": true,
+        "frames": 490,
+        "matched_physical": 490
+      }
+    },
+    {
+      "name": "m124-hs-straight-receipt-rordered08-coil",
+      "variant": "ordered-complete-publication",
+      "session": "9411F8B7-D6C0-4B76-864E-DB8E54D46423",
+      "trial": "coil_loss",
+      "passed": true,
+      "frames": 800,
+      "normal": 91,
+      "normal_expired": 0,
+      "host_brake_frames": 626,
+      "ingress": {
+        "journal_changes": 865,
+        "accepted": 865,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 77,
+          "observed_by_ue": 39,
+          "missing": 38,
+          "first_normal_sequence": 77,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 29.984633
+        },
+        "verified_while_in_frame_sync": 4,
+        "frame_sync_calls_with_ingress": 3,
+        "longest_frame_sync_ms": 3.934805,
+        "ingress_during_longest_sync": 2
+      },
+      "first_rejection": {
+        "frame": 384,
+        "sequence": 3148,
+        "margin_ms": {
+          "actual": 29.658231,
+          "command": -7.66441,
+          "root": 21.997483,
+          "root_age": 21.997483,
+          "command_age": 22.201415,
+          "input": -7.66441,
+          "wheel": 28.540481,
+          "capability": 31.680997,
+          "capability_dependency": -7.66441,
+          "grant": -7.66441,
+          "grant_source": 31.193329,
+          "grant_root": 41.189776,
+          "grant_root_age": 31.189777,
+          "grant_dependency": -7.66441,
+          "credit": 40.190952,
+          "pose_model_input": 28.716645,
+          "proof_at_check": 6.981498
+        },
+        "phase": "preview",
+        "reason": "native_permission_interval"
+      },
+      "first_protected_frame": 384,
+      "projected_first_pump": null,
+      "verdict_sha256": "12cb6473509610f37470ba527234b266a9ce577561ae1418b0689fa262c2ea93",
+      "injected": true,
+      "protection_ms_from_injection": {
+        "detection": 63.074201,
+        "first_zero_wheel_torque": 63.614309,
+        "first_1mpa_at_zero": 268.385947,
+        "first_stopped": 689.302705
+      },
+      "checks": {
+        "moving": true,
+        "detected": true,
+        "selected": true,
+        "response": true,
+        "latched": true,
+        "stop_hold": true,
+        "physical": true,
+        "ev": true,
+        "authority": true
+      },
+      "skipped_wall_releases": 0,
+      "qualification": {
+        "final_nx_bus_v": 2.0538e-11,
+        "drive_contract": {
+          "profile": "m12-wall10-joint50-hv70-v1",
+          "hv_dependency_ns": 70000000
+        },
+        "parent_exits_and_leaf_end_records": true,
+        "physical_response": true,
+        "final_contactors_open": true,
+        "matching_end_ack": true,
+        "confirmed_hv_off": true,
+        "complete": true
+      },
+      "speed_mps": 0.17649145126342775,
+      "distance_m": 0.03726096596205338,
+      "camera_ai": {
+        "complete": true,
+        "frames": 80,
+        "matched_physical": 80
+      }
+    },
+    {
+      "name": "m124-hs-curve-receipt-rordered09",
+      "variant": "bms100",
+      "session": "C9FF0BCF-98FA-4612-BAEE-CD57AFD733FD",
+      "trial": "normal",
+      "passed": false,
+      "frames": 78,
+      "normal": 0,
+      "normal_expired": 0,
+      "host_brake_frames": 0,
+      "ingress": {
+        "journal_changes": 265,
+        "accepted": 264,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 73,
+          "observed_by_ue": 2,
+          "missing": 71,
+          "first_normal_sequence": 73,
+          "first_normal_accepted": false,
+          "longest_source_gap_ms": 729.992707
+        },
+        "verified_while_in_frame_sync": 0,
+        "frame_sync_calls_with_ingress": 0,
+        "longest_frame_sync_ms": 0.013238,
+        "ingress_during_longest_sync": 0
+      },
+      "first_rejection": null,
+      "first_protected_frame": null,
+      "projected_first_pump": null,
+      "verdict_sha256": "2e77e6bcba72d4aa3a411dcf159e1d813d344c4de382d523efcb4b0cf60d7810",
+      "root_to_allocation_p95_ms": null,
+      "nx_margin_p05_ms": null,
+      "ue_margin_p05_ms": null,
+      "normal_s": 0,
+      "steady_s": 0.0,
+      "stop_complete_ms": null,
+      "verdict_errors": [
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "clean engine process exit",
+        "full physical horizon",
+        "matching final settlement and EndAck",
+        "plateau and terminal hold"
+      ],
+      "margin_ms": {},
+      "camera_ai": {
+        "complete": true,
+        "frames": 8,
+        "matched_physical": 8
+      },
+      "bms_body_interval_median_ms": 10.000276,
+      "permission_at_startup": {
+        "first_outputs_sequence": 294,
+        "next_outputs_sequence": 1525,
+        "first_grant_source_ns": 369355576229076,
+        "next_grant_source_ns": 369356306221783,
+        "first_grant_sequence": 0,
+        "next_grant_sequence": 73,
+        "receiver_timeout_ms": 80,
+        "ue_rejection": "native_permission_receiver"
+      }
+    },
+    {
+      "name": "m124-hs-curve-receipt-rordered10",
+      "variant": "bms100-exact-leaf-ack",
+      "session": "284449F0-2A34-40A8-9E2F-EEC39E81700E",
+      "trial": "normal",
+      "passed": false,
+      "frames": 4900,
+      "normal": 593,
+      "normal_expired": 0,
+      "host_brake_frames": 4228,
+      "ingress": {
+        "journal_changes": 3744,
+        "accepted": 3744,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 74,
+          "observed_by_ue": 74,
+          "missing": 0,
+          "first_normal_sequence": 74,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 19.98132
+        },
+        "verified_while_in_frame_sync": 32,
+        "frame_sync_calls_with_ingress": 6,
+        "longest_frame_sync_ms": 23.607413,
+        "ingress_during_longest_sync": 11
+      },
+      "first_rejection": {
+        "frame": 880,
+        "sequence": 11662,
+        "margin_ms": {
+          "actual": 32.882879,
+          "command": -8.26059,
+          "root": 14.210986,
+          "root_age": 14.210986,
+          "command_age": 14.411266,
+          "input": -8.26059,
+          "wheel": 8.336168,
+          "capability": 34.10131,
+          "capability_dependency": 9.833725,
+          "grant": 9.833725,
+          "grant_source": 32.997522,
+          "grant_root": 42.993553,
+          "grant_root_age": 32.993554,
+          "grant_dependency": 9.833725,
+          "credit": 44.995073,
+          "pose_model_input": 18.336168,
+          "proof_at_check": 6.660069
+        },
+        "phase": "preview",
+        "reason": "native_command_interval_or_causal"
+      },
+      "first_protected_frame": 880,
+      "projected_first_pump": null,
+      "verdict_sha256": "df5ba4e4e608d3c85d39ad94c49d291306bcdfc350e9932966f00fe41d6ad958",
+      "root_to_allocation_p95_ms": 0.228782,
+      "nx_margin_p05_ms": 12.710113,
+      "ue_margin_p05_ms": 10.965199,
+      "normal_s": 5.969066747,
+      "steady_s": 2.914628205,
+      "stop_complete_ms": null,
+      "verdict_errors": [
+        "4ms rear-1-power.watch.csv",
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "physical grid",
+        "plateau and terminal hold",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch slots rear-1-bms.watch.csv",
+        "watch slots rear-1-drive.watch.csv",
+        "watch slots rear-1-power.watch.csv",
+        "watch slots rear-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv",
+        "watch span rear-1.native.watch.csv"
+      ],
+      "margin_ms": {
+        "actual": {
+          "minimum": 28.946683,
+          "p05": 32.919743,
+          "count": 593
+        },
+        "capability": {
+          "minimum": 29.656357,
+          "p05": 33.908687,
+          "count": 593
+        },
+        "capability_dependency": {
+          "minimum": 4.712617,
+          "p05": 28.320255,
+          "count": 593
+        },
+        "command": {
+          "minimum": 0.670107,
+          "p05": 10.965199,
+          "count": 593
+        },
+        "command_age": {
+          "minimum": 21.91775,
+          "p05": 32.267422,
+          "count": 593
+        },
+        "credit": {
+          "minimum": 34.607239,
+          "p05": 35.75331,
+          "count": 593
+        },
+        "grant": {
+          "minimum": 4.712617,
+          "p05": 10.969067,
+          "count": 593
+        },
+        "grant_dependency": {
+          "minimum": 4.712617,
+          "p05": 28.329959,
+          "count": 593
+        },
+        "grant_root": {
+          "minimum": 30.674307,
+          "p05": 30.978449,
+          "count": 593
+        },
+        "grant_root_age": {
+          "minimum": 20.674308,
+          "p05": 20.97845,
+          "count": 593
+        },
+        "grant_source": {
+          "minimum": 26.429428,
+          "p05": 30.932172,
+          "count": 593
+        },
+        "input": {
+          "minimum": 4.712617,
+          "p05": 28.306062,
+          "count": 593
+        },
+        "pose_model_input": {
+          "minimum": 13.42324,
+          "p05": 38.30854,
+          "count": 593
+        },
+        "proof_at_check": {
+          "minimum": 5.727416,
+          "p05": 6.607266,
+          "count": 593
+        },
+        "root": {
+          "minimum": 3.478712,
+          "p05": 32.112504,
+          "count": 593
+        },
+        "root_age": {
+          "minimum": 3.478712,
+          "p05": 32.112504,
+          "count": 593
+        },
+        "wheel": {
+          "minimum": 22.971903,
+          "p05": 28.323042,
+          "count": 593
+        }
+      },
+      "root_to_apply_p95_ms": 5.927275,
+      "camera_ai": {
+        "complete": true,
+        "frames": 490,
+        "matched_physical": 490
+      },
+      "bms_body_interval_median_ms": 10.000084,
+      "after_first_rejection": {
+        "rejected_sequence": 11662,
+        "command_sequences_at_rejection": [
+          593,
+          593,
+          593
+        ],
+        "first_partial_sequence": 11665,
+        "command_sequences_at_partial": [
+          593,
+          594,
+          594
+        ],
+        "partial_received_after_first_rejection_ms": 1.341012,
+        "first_complete_sequence": 11666,
+        "command_sequences_at_complete": [
+          594,
+          594,
+          594
+        ],
+        "complete_received_after_first_rejection_ms": 2.008568,
+        "original_margin_at_host_arrival_ms": 6.32519,
+        "previous_applied_expiry_vs_check_upper_ms": -15.193824,
+        "previous_stage_to_failed_preview_ms": 33.394602,
+        "intervening_frame_sync_ms": 23.607413
+      }
+    },
+    {
+      "name": "m124-hs-straight-receipt-rordered11-coil",
+      "variant": "bms100-exact-leaf-ack",
+      "session": "F9ECEA6C-2B8A-4B2C-9920-B9EE9164B8FD",
+      "trial": "coil_loss",
+      "passed": false,
+      "frames": 800,
+      "normal": 91,
+      "normal_expired": 0,
+      "host_brake_frames": 628,
+      "ingress": {
+        "journal_changes": 929,
+        "accepted": 929,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 75,
+          "observed_by_ue": 75,
+          "missing": 0,
+          "first_normal_sequence": 75,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 19.799809
+        },
+        "verified_while_in_frame_sync": 15,
+        "frame_sync_calls_with_ingress": 10,
+        "longest_frame_sync_ms": 3.8739,
+        "ingress_during_longest_sync": 3
+      },
+      "first_rejection": {
+        "frame": 382,
+        "sequence": 3119,
+        "margin_ms": {
+          "actual": 31.787427,
+          "command": -7.486378,
+          "root": 22.337963,
+          "root_age": 22.337963,
+          "command_age": 22.538372,
+          "input": -7.486378,
+          "wheel": 29.182881,
+          "capability": 32.339697,
+          "capability_dependency": -7.486378,
+          "grant": -7.486378,
+          "grant_source": 31.334248,
+          "grant_root": 41.328519,
+          "grant_root_age": 31.32852,
+          "grant_dependency": -7.486378,
+          "credit": 40.336863,
+          "pose_model_input": 28.717368,
+          "proof_at_check": 7.283832
+        },
+        "phase": "preview",
+        "reason": "native_permission_interval"
+      },
+      "first_protected_frame": 382,
+      "projected_first_pump": null,
+      "verdict_sha256": "9add633f6170fc19d0fd860cd8d32e8f244766d559cd3c39e97cb19046b2181f",
+      "injected": true,
+      "protection_ms_from_injection": {
+        "detection": 62.448249,
+        "first_zero_wheel_torque": 63.061267,
+        "first_1mpa_at_zero": 267.852312,
+        "first_stopped": 688.824424
+      },
+      "checks": {
+        "moving": true,
+        "detected": true,
+        "selected": true,
+        "response": true,
+        "latched": true,
+        "stop_hold": true,
+        "physical": false,
+        "ev": true,
+        "authority": true
+      },
+      "skipped_wall_releases": 67,
+      "qualification": {
+        "final_nx_bus_v": 1.85835e-11,
+        "drive_contract": {
+          "profile": "m12-wall10-joint50-hv70-v1",
+          "hv_dependency_ns": 70000000
+        },
+        "parent_exits_and_leaf_end_records": true,
+        "physical_response": false,
+        "final_contactors_open": true,
+        "matching_end_ack": true,
+        "confirmed_hv_off": true,
+        "complete": false
+      },
+      "speed_mps": 0.17654745101928712,
+      "distance_m": 0.037261019897785165,
+      "camera_ai": {
+        "complete": true,
+        "frames": 80,
+        "matched_physical": 80
+      },
+      "bms_body_interval_median_ms": 10.000021
+    },
+    {
+      "name": "m124-hs-straight-receipt-rordered12",
+      "variant": "bms100-exact-leaf-ack",
+      "session": "5256CB9B-B316-406B-9797-DF7767C5A766",
+      "trial": "normal",
+      "passed": true,
+      "frames": 4900,
+      "normal": 3430,
+      "normal_expired": 0,
+      "host_brake_frames": 0,
+      "ingress": {
+        "journal_changes": 26966,
+        "accepted": 26966,
+        "missed_between_first_and_last": 0,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 75,
+          "observed_by_ue": 75,
+          "missing": 0,
+          "first_normal_sequence": 75,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 20.021994
+        },
+        "verified_while_in_frame_sync": 259,
+        "frame_sync_calls_with_ingress": 190,
+        "longest_frame_sync_ms": 6.087111,
+        "ingress_during_longest_sync": 3
+      },
+      "first_rejection": null,
+      "first_protected_frame": null,
+      "projected_first_pump": null,
+      "verdict_sha256": "9aa2a9e5ad400687ba8ff78a7e262417a28efa456cb7826b5908496463b48a4e",
+      "root_to_allocation_p95_ms": 0.843269,
+      "nx_margin_p05_ms": 13.482528,
+      "ue_margin_p05_ms": 11.00566,
+      "normal_s": 34.290879563,
+      "steady_s": 30.180009352,
+      "stop_complete_ms": 1876.776429,
+      "verdict_errors": [],
+      "margin_ms": {
+        "actual": {
+          "minimum": 28.634359,
+          "p05": 32.374059,
+          "count": 3430
+        },
+        "capability": {
+          "minimum": 32.101282,
+          "p05": 33.776682,
+          "count": 3430
+        },
+        "capability_dependency": {
+          "minimum": 19.552462,
+          "p05": 28.371491,
+          "count": 3430
+        },
+        "command": {
+          "minimum": 1.05273,
+          "p05": 11.00566,
+          "count": 3430
+        },
+        "command_age": {
+          "minimum": 22.062828,
+          "p05": 32.003898,
+          "count": 3430
+        },
+        "credit": {
+          "minimum": 34.476672,
+          "p05": 35.831189,
+          "count": 3430
+        },
+        "grant": {
+          "minimum": 1.107058,
+          "p05": 11.006674,
+          "count": 3430
+        },
+        "grant_dependency": {
+          "minimum": 19.552462,
+          "p05": 28.371491,
+          "count": 3430
+        },
+        "grant_root": {
+          "minimum": 20.8877,
+          "p05": 30.980065,
+          "count": 3430
+        },
+        "grant_root_age": {
+          "minimum": 20.87815,
+          "p05": 21.004343,
+          "count": 3430
+        },
+        "grant_source": {
+          "minimum": 30.872939,
+          "p05": 30.983211,
+          "count": 3430
+        },
+        "input": {
+          "minimum": 18.353568,
+          "p05": 28.368099,
+          "count": 3430
+        },
+        "pose_model_input": {
+          "minimum": 28.740081,
+          "p05": 38.361147,
+          "count": 3304
+        },
+        "proof_at_check": {
+          "minimum": 5.221133,
+          "p05": 6.451669,
+          "count": 3430
+        },
+        "root": {
+          "minimum": 20.8877,
+          "p05": 31.923119,
+          "count": 3430
+        },
+        "root_age": {
+          "minimum": 22.046832,
+          "p05": 31.923119,
+          "count": 3430
+        },
+        "wheel": {
+          "minimum": 28.156948,
+          "p05": 28.364,
+          "count": 3430
+        }
+      },
+      "root_to_apply_p95_ms": 6.120779,
+      "camera_ai": {
+        "complete": true,
+        "frames": 490,
+        "matched_physical": 490
+      },
+      "bms_body_interval_median_ms": 10.0000045
+    }
+  ],
+  "build_sha256": {
+    "ordered-separate-latest": {
+      "host": "eddfa77de0388d55a3b34884d735e96bf77d17a79816c2dd2ea2aa9687680007",
+      "nx": "1da9eecbbc3a531d8c901fb471ce49aba2296601a86181162b36752837aa9b74",
+      "ue": "45fc482e34fe46d3ff50b0f7c2eb48f09e65d0228c1d845075b48bb978ed1e5b"
+    },
+    "ordered-complete-publication": {
+      "host": "ced76c9feeae8f8fe869fd207cdb30fa36b32634e7090c8791d47c2cdfaf7567",
+      "nx": "1da9eecbbc3a531d8c901fb471ce49aba2296601a86181162b36752837aa9b74",
+      "ue": "7cd063f4a7c322812371a96228c953ab576079ee05d46c1e9e9e036c02364fa2"
+    },
+    "bms100": {
+      "host": "ced76c9feeae8f8fe869fd207cdb30fa36b32634e7090c8791d47c2cdfaf7567",
+      "nx": "d5f931365d9844a267921087aa2c9e540b1832ebbed21de7b6b6c156c18515c9",
+      "ue": "7cd063f4a7c322812371a96228c953ab576079ee05d46c1e9e9e036c02364fa2"
+    },
+    "bms100-exact-leaf-ack": {
+      "host": "ced76c9feeae8f8fe869fd207cdb30fa36b32634e7090c8791d47c2cdfaf7567",
+      "nx": "5559741ec8af2adc76018cf660edf432876592126dd7daca757c8b6bcd2c58a2",
+      "ue": "7cd063f4a7c322812371a96228c953ab576079ee05d46c1e9e9e036c02364fa2"
+    }
+  },
+  "profiles": {
+    "ordered-separate-latest": "joint50-hv70-ordered at b9c72667",
+    "ordered-complete-publication": "joint50-hv70-ordered",
+    "bms100": "joint50-hv70-ordered-bms100",
+    "bms100-exact-leaf-ack": "joint50-hv70-ordered-bms100-ack"
+  },
+  "before": {
+    "rjoint05": {
+      "run": "m124-hs-straight-receipt-rjoint05",
+      "ingress": {
+        "journal_changes": 3784,
+        "accepted": 3783,
+        "missed_between_first_and_last": 886,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 75,
+          "observed_by_ue": 38,
+          "missing": 37,
+          "first_normal_sequence": 75,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 29.977014
+        },
+        "verified_while_in_frame_sync": 0,
+        "frame_sync_calls_with_ingress": 0,
+        "longest_frame_sync_ms": 35.900082,
+        "ingress_during_longest_sync": 0
+      },
+      "first_rejection": {
+        "frame": 873,
+        "sequence": 11625,
+        "margin_ms": {
+          "actual": 30.152378,
+          "command": -3.789673,
+          "root": -3.478885,
+          "root_age": -3.478885,
+          "command_age": 18.121415,
+          "input": -1.904969,
+          "wheel": -3.789673,
+          "capability": 31.793677,
+          "capability_dependency": -1.904969,
+          "grant": -1.904969,
+          "grant_source": 35.711402,
+          "grant_root": 35.710935,
+          "grant_root_age": 25.710936,
+          "grant_dependency": -1.904969,
+          "credit": 35.93216,
+          "pose_model_input": 6.210327,
+          "proof_at_check": 6.494441
+        },
+        "phase": "ingress",
+        "reason": "native_ingress_actual_receiver"
+      }
+    },
+    "rjoint03": {
+      "run": "m124-hs-curve-receipt-rjoint03",
+      "ingress": {
+        "journal_changes": 24123,
+        "accepted": 24123,
+        "missed_between_first_and_last": 4447,
+        "wire_order_and_receive_time_verified": true,
+        "startup_permissions": {
+          "drive_accepted": 75,
+          "observed_by_ue": 38,
+          "missing": 37,
+          "first_normal_sequence": 75,
+          "first_normal_accepted": true,
+          "longest_source_gap_ms": 30.180322
+        },
+        "verified_while_in_frame_sync": 0,
+        "frame_sync_calls_with_ingress": 0,
+        "longest_frame_sync_ms": 1.715606,
+        "ingress_during_longest_sync": 0
+      },
+      "first_rejection": null
+    }
+  }
+}
