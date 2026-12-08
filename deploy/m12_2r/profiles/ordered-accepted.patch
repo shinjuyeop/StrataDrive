@@ -1,0 +1,141 @@
+--- a/simulation/runtime/async_leaf_owner.hpp
++++ b/simulation/runtime/async_leaf_owner.hpp
+@@ -58,8 +58,15 @@
+     std::uint64_t first_body_source_ns{0},first_body_power_dependency_ns{0},first_body_battery_dependency_ns{0};
+     unsigned first_wait_mask{0};int first_body_fault{0};
+ };
++// Captured by the same owner that queues the accepted ACK; a Zone token can cover several CAN frames.
++struct AcceptedLeafRequest {
++    transport::LeafRequest request;
++    std::uint64_t completed_ns;
++};
++using AcceptedLeafRequests = session::SessionMailbox<AcceptedLeafRequest, transport::kBudget>;
+ class AsyncLeafOwner final : public session::ParticipantPort {
+ public:
++    void capture_accepted_requests(AcceptedLeafRequests& output) noexcept { accepted_requests_ = &output; }
+     void transport_trace(transport::TransportTrace* sink,bool outputs=true) {
+         trace_=sink; trace_outputs_=outputs;
+     } // before launch only
+@@ -96,6 +103,7 @@
+     void execution_deadline(bool enabled) { execution_deadline_=enabled; } // startup only
+     bool set_power_release_phase(std::uint64_t phase_ns) noexcept;
+ private:
++    AcceptedLeafRequests* accepted_requests_{nullptr};
+     transport::TransportTrace* trace_{nullptr};
+     bool trace_outputs_{true};
+     std::optional<transport::LeafRequest> traced_command_; // owner-local, diagnostic only
+--- a/simulation/runtime/async_leaf_owner.cpp
++++ b/simulation/runtime/async_leaf_owner.cpp
+@@ -186,7 +186,7 @@
+     const auto completed=now_ns();
+     const bool queued=link_.reports.push(transport::LeafResult{epoch_,r.token,completed,r.operation,ok});
+     if(trace_) transport::trace(trace_,"leaf-completed",completed,leaf_==transport::Leaf::Steering || leaf_==transport::Leaf::Brake?0:1,r,ok?1:-1);
+-    if(!queued) protect();
++    if (!queued || (ok && accepted_requests_ && !accepted_requests_->push({r, completed}))) protect();
+ }
+ void AsyncLeafOwner::output(std::uint64_t now) {
+     OwnerActuation out; out.epoch=epoch_; out.source_ns=now;
+--- a/tests/integration/someip/process_leaf.cpp
++++ b/tests/integration/someip/process_leaf.cpp
+@@ -464,9 +464,10 @@
+         }
+         std::ofstream(folder/"drive-hv-dependency-ns")<<config.hv_dependency_age_ns.value_or(30000000)<<'\n';
+     }
+-    std::array<std::optional<remote::OwnerMessage>,32> recent_requests;
++    AcceptedLeafRequests accepted_requests;
+     AsyncLeafOwner actor(static_cast<transport::Leaf>(i), clock, gate, link, sensors, output, state.bms,
+                          config);
++    if (proof) actor.capture_accepted_requests(accepted_requests);
+     Trace trace(prefix + ".transport.csv", 65536);
+     actor.transport_trace(&trace);
+     RemoteLeafEndpoint endpoint(role(i), actor, gate, link, agreement);
+@@ -552,8 +553,6 @@
+                     if (auto r = std::get_if<transport::LeafRequest>(&m->payload);
+                         r && r->operation == transport::LeafOperation::Frame)
+                         transport::trace(&trace, "socketcan-command-received", clock.now_ns(), i + 2, *r);
+-                    if(proof)if(auto q=std::get_if<transport::LeafRequest>(&m->payload))
+-                        recent_requests[q->token%recent_requests.size()]=*m;
+                     if (auto reply = endpoint.receive(*m))
+                         channel.send(*reply);
+                 }
+@@ -567,13 +566,16 @@
+                 if(proof) {
+                     const auto& payload=std::get<transport::LeafReport>(report->payload);
+                     if(auto result=std::get_if<transport::LeafResult>(&payload);result && result->accepted) {
+-                        const auto& original=recent_requests[result->token%recent_requests.size()];
+-                        require(bool(original),"Plant accepted request missing");
+-                        const auto& q=std::get<transport::LeafRequest>(original->payload);
+-                        require(q.token==result->token && q.epoch==result->epoch,"Plant accepted request scope");
++                        const auto accepted = accepted_requests.pop();
++                        require(accepted && !accepted_requests.failed(), "Plant accepted original missing");
++                        const auto& q = accepted->request;
++                        require(q.epoch == result->epoch && q.token == result->token &&
++                                q.operation == result->operation && accepted->completed_ns == result->source_ns,
++                                "Plant accepted original does not match result");
++                        const auto original = m12::packet({zone(i), role(i), kDomain, q});
+                         if(i<3 && q.operation==transport::LeafOperation::Stop) {
+                             require(q.lease && result->operation==q.operation &&
+-                                    m7_native::pack_remote_stop(m12::packet(*original),m12::packet(*report),
++                                    m7_native::pack_remote_stop(original,m12::packet(*report),
+                                                                proof.state.stationary_selection),
+                                     "Plant original stationary selection");
+                         }
+@@ -581,12 +583,12 @@
+                             const auto m=m12::metadata(q.frame);
+                             require(bool(m),"Plant accepted command metadata");
+                             auto& commands = proof.state.commands;
+-                            commands[m->sequence % commands.size()] = {m->sequence, m12::packet(*original)};
++                            commands[m->sequence % commands.size()] = {m->sequence, original};
+                             proof.state.latest_command = m->sequence;
+                         }
+                         if(i==2)if(auto f=std::get_if<can::BmsFrame>(&q.frame)) {
+                             auto m=can::decode_bms_frame(*f);
+-                            if(m && m->kind==can::BmsFrameKind::DrivePermission)proof.state.permission=m12::packet(*original);
++                            if(m && m->kind==can::BmsFrameKind::DrivePermission)proof.state.permission=original;
+                         }
+                     }
+                 }
+--- a/tests/unit/remote_leaf_test.cpp
++++ b/tests/unit/remote_leaf_test.cpp
+@@ -85,6 +85,41 @@
+     EXPECT_EQ(endpoint.diagnostic_evidence().accepted->plan.epoch,plan.epoch);
+     EXPECT_TRUE(endpoint.allowed());EXPECT_FALSE(send(r,session::Role::FrontZone));endpoint.poll();EXPECT_EQ(actor.received_commands(),0U);
+     const auto out=outputs[0].read();if(out && out->steering) { EXPECT_EQ(out->steering->mode,steering::ActuationMode::Hold); }
++}
++TEST_F(RemoteLeafTest, SharedZoneTokenKeepsEachAcceptedOriginalInResultOrder) {
++    ready();
++    arm();
++    simulation::AcceptedLeafRequests originals;
++    actor.capture_accepted_requests(originals);
++    const auto first = command();
++    auto second = first;
++    auto& second_frame = std::get<can::SteeringFrame>(second.frame);
++    auto newer = *can::decode_steering_frame(second_frame);
++    ++newer.sequence;
++    ++newer.source_time_ns;
++    newer.angle_rad = .08;
++    const auto encoded = can::encode_steering_frame(newer, tx);
++    ASSERT_TRUE(encoded);
++    second_frame = *encoded;
++    ++clock.logical;
++    EXPECT_FALSE(send(first, session::Role::FrontZone));
++    EXPECT_FALSE(send(second, session::Role::FrontZone));
++    endpoint.poll();
++    for (const auto* expected : std::array<const transport::LeafRequest*, 2>{&first, &second}) {
++        auto report = endpoint.take_report();
++        ASSERT_TRUE(report);
++        const auto& result = std::get<transport::LeafResult>(std::get<transport::LeafReport>(report->payload));
++        ASSERT_TRUE(result.accepted);
++        const auto original = originals.pop();
++        ASSERT_TRUE(original);
++        EXPECT_EQ(result.token, first.token);
++        EXPECT_EQ(original->completed_ns, result.source_ns);
++        EXPECT_EQ(std::get<can::SteeringFrame>(original->request.frame).payload,
++                  std::get<can::SteeringFrame>(expected->frame).payload);
++    }
++    EXPECT_FALSE(send(second, session::Role::FrontZone));
++    endpoint.poll();
++    EXPECT_FALSE(originals.pop());
+ }
+ TEST_F(RemoteLeafTest, ArmedOriginalFrameProducesOriginalActualAndCompositeExpiryProtects) {
+     ready();arm();const auto r=command();EXPECT_FALSE(send(r,session::Role::FrontZone));endpoint.poll();EXPECT_EQ(actor.received_commands(),1U);

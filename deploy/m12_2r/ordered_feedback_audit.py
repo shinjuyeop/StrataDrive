@@ -3,10 +3,11 @@ import argparse
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 import json
+import struct
 from pathlib import Path
 
 from audit_host_supply import read_engine_calls
-from audit_integrated import records, proof_bytes
+from audit_integrated import nx_wire, records, proof_bytes
 from clock_profile import Profile
 from command_supply import distribution, receipts
 from controller_releases import issued, rows
@@ -37,6 +38,52 @@ def route_sources(run):
             sources[root] = pose
             pose = None
     return sources, stop
+
+
+def startup_permissions(run, entries):
+    """Join original Drive ACKs to UE observations up to the first AllowNormal."""
+    seen = {}
+    last = None
+    for stamp in sorted(entries):
+        _, packets, accepted = entries[stamp]
+        packet = packets[-1]
+        if not packet or packet == last:
+            continue
+        last = packet
+        reader = nx_wire(packet, 1, 4, 5)
+        epoch, _, _, _, operation = reader.get("IQQQI")
+        tag = reader.get("B")
+        can_id, fd, flags, length = reader.get("IBBB")
+        if (operation, tag, can_id, fd, length) != (0, 3, 0x194, 1, 64) or flags not in (0, 4):
+            raise ValueError("unexpected Drive permission envelope")
+        payload = reader.take(64)
+        sequence, application, source = struct.unpack_from("<IIQ", payload, 4)
+        if application != epoch:
+            raise ValueError("Drive permission epoch differs from envelope")
+        key = (epoch, source)
+        seen[key] = sequence
+        if payload[:4] == bytes((1, 0, 1, 1)):
+            break
+    else:
+        return None
+
+    issued = {(int(r["epoch"]), int(r["original_source"])): int(r["peer"])
+              for r in rows(run / "nx/central-1.transport.csv") if r["event"] == "permission-issued"}
+    if any(issued.get(k) != seq for k, seq in seen.items()):
+        raise ValueError("UE startup grant differs from issued identity")
+    first, end = next(iter(seen)), key
+    acknowledged = set()
+    for r in rows(run / "nx/rear-1-drive.transport.csv"):
+        k = (int(r["epoch"]), int(r["payload_source"]))
+        if r["event"] == "leaf-completed" and r["decision"] == "1" and k in issued and first <= k <= end:
+            acknowledged.add(k)
+    if not seen.keys() <= acknowledged:
+        raise ValueError("UE startup grant lacks a corresponding accepted Drive original")
+    times = [source for _, source in seen]
+    return dict(drive_accepted=len(acknowledged), observed_by_ue=len(seen),
+                missing=len(acknowledged - seen.keys()), first_normal_sequence=sequence,
+                first_normal_accepted=bool(accepted),
+                longest_source_gap_ms=max((b-a for a,b in zip(times,times[1:])), default=0)/MS)
 
 
 def verify_ingress(run, binding):
@@ -73,6 +120,7 @@ def verify_ingress(run, binding):
                 for c in calls if c["end_ns"] > c["begin_ns"]]
     longest = max(overlaps, key=lambda pair: pair[0]["wall_ns"], default=None)
     return dict(journal_changes=matched, accepted=len(times), missed_between_first_and_last=missed,
+                startup_permissions=startup_permissions(run, entries),
                 verified_while_in_frame_sync=sum(n for _, n in overlaps),
                 frame_sync_calls_with_ingress=sum(n > 0 for _, n in overlaps),
                 longest_frame_sync_ms=longest[0]["wall_ns"]/MS if longest else None,
