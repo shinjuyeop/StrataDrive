@@ -1,0 +1,86 @@
+--- a/central/coordinator/command_renewal.hpp
++++ b/central/coordinator/command_renewal.hpp
+@@ -51,13 +51,15 @@
+ // the expiry it will assign to a command.
+ constexpr bool wheel_covers_allocation(std::uint64_t wheel, std::uint64_t lifetime,
+         std::uint64_t release, std::uint64_t now, std::uint64_t held_expiry,
+-        std::uint64_t grant_expiry, std::uint64_t root_expiry) {
++        std::uint64_t grant_expiry, std::uint64_t root_expiry, bool allow_wheel_limit = false) {
+     if (!wheel || wheel > now || release > now || wheel > std::numeric_limits<std::uint64_t>::max() - lifetime)
+         return false;
+     // Dispatching early must not trade the next physical slot for a shorter
+     // command. The original root and grant cap even a newly acquired wheel.
+-    const auto end = std::min(root_expiry, grant_expiry);
+-    if (wheel + lifetime < end) return false;
++    const auto upper = std::min(root_expiry, grant_expiry);
++    const auto wheel_end = wheel + lifetime;
++    if (!allow_wheel_limit && wheel_end < upper) return false;
++    const auto end = std::min(wheel_end, upper);
+     constexpr auto profile = CommandRenewal::Host10ms;
+     constexpr std::uint64_t dispatch_and_staging_reserves = 2000000 + 2000000;
+     return end > now && end > held_expiry && end - release > permission_support(profile) &&
+--- a/central/coordinator/async_coordinator_port.hpp
++++ b/central/coordinator/async_coordinator_port.hpp
+@@ -16,9 +16,10 @@
+     void transport_trace(transport::TransportTrace* sink) { trace_=sink; } // before launch only
+     AsyncCoordinatorPort(transport::Clock& clock,transport::RunGate& gate,transport::ZoneLink& front,transport::ZoneLink& rear,CommandRenewal renewal=CommandRenewal::Legacy20ms);
+     bool enable_wheel_renewal_wait() noexcept;
+-    void require_remote_wheel_headroom(bool align_wheel = false) {
++    void require_remote_wheel_headroom(bool align_wheel = false, bool allow_wheel_limit = false) {
+         remote_wheel_headroom_ = true;
+         align_wheel_ = align_wheel && renewal_ == CommandRenewal::Host10ms;
++        allow_wheel_limit_ = allow_wheel_limit && renewal_ == CommandRenewal::Host10ms;
+     }
+     void next_controller_release(std::uint64_t release) { next_controller_release_=release; }
+     bool remote_inputs_ready(std::uint64_t due,std::uint64_t now);
+@@ -69,6 +70,7 @@
+     const CommandRenewal renewal_;
+     std::uint64_t next_controller_release_=0, vehicle_expiry_ns_=0;
+     bool wait_for_wheel_renewal_{false},remote_wheel_headroom_{false}, align_wheel_{false};
++    bool allow_wheel_limit_{false};
+     transport::Clock& clock_; transport::RunGate& gate_;
+     std::array<transport::ZoneLink*,2> links_;
+     CoordinatorSession session_{}; std::uint64_t observed_{0},next_token_{1},completed_batches_{0}; bool failed_{false};
+--- a/central/coordinator/async_coordinator_port.cpp
++++ b/central/coordinator/async_coordinator_port.cpp
+@@ -180,7 +180,14 @@
+     if(reason==0 && normal && remote_wheel_headroom_ &&
+        (!command_expiry_ns_ || (command_expiry_ns_>now && command_expiry_ns_-now>5000000))) {
+         if (!align_wheel_) {
+-            if (!remote_inputs_ready(due_release,now)) reason=5;
++            if (!remote_inputs_ready(due_release,now)) {
++                const auto drive = drive_.current_sample(now);
++                const auto wheel = drive && drive->wheel_speed ? drive->wheel_speed->source_time_ns : 0;
++                const bool held_covers_dispatch = allow_wheel_limit_ && command_expiry_ns_ &&
++                    wheel_covers_allocation(wheel, feedback::FeedbackTiming{}.actual_source_age_ns + 1,
++                        release, now, command_expiry_ns_, grant->expires_at_ns, vehicle_expiry_ns_, true);
++                if (!held_covers_dispatch) reason=5;
++            }
+         } else {
+             const auto drive = drive_.current_sample(now);
+             const auto wheel = drive && drive->wheel_speed ? drive->wheel_speed->source_time_ns : 0;
+--- a/tests/integration/someip/front_adapter.cpp
++++ b/tests/integration/someip/front_adapter.cpp
+@@ -317,7 +317,8 @@
+     bool commit_central(central::CoordinatorSession s) noexcept override {
+         if(proof) {
+             const auto* phase=std::getenv("STRATADRIVE_M12_WHEEL_PHASE");
+-            port.require_remote_wheel_headroom(phase && std::string_view(phase)=="1");
++            const bool align_wheel = phase && std::string_view(phase) == "1";
++            port.require_remote_wheel_headroom(align_wheel, !align_wheel);
+             if(!core.align_allocation_releases((s.enable_ns+3*kMs)%(10*kMs)))return false;
+         }
+         return core.start_session(s);
+--- a/tests/unit/async_owner_test.cpp
++++ b/tests/unit/async_owner_test.cpp
+@@ -327,6 +327,10 @@
+     // The initial candidate lost 3.937 ms on frame 389 by selecting an old wheel.
+     EXPECT_FALSE(wheel_covers_allocation(kStart, lifetime, due, now, previous, grant, root+1));
+     EXPECT_TRUE(wheel_covers_allocation(kStart, lifetime, due, now, previous, root, grant));
++    EXPECT_TRUE(wheel_covers_allocation(kStart, lifetime, due, now, previous, grant, root+1, true));
++    EXPECT_FALSE(wheel_covers_allocation(kStart, lifetime, due, now, root, grant, root+1, true));
++    EXPECT_FALSE(wheel_covers_allocation(kStart, lifetime, due+1, now, previous, grant, root+1, true));
++    EXPECT_FALSE(wheel_covers_allocation(kStart, lifetime, due, root-14*kMs, previous, grant, root+1, true));
+     constexpr auto max = std::numeric_limits<std::uint64_t>::max();
+     EXPECT_FALSE(wheel_covers_allocation(max-1, lifetime, max-1, max, previous, max, max));
+ }
