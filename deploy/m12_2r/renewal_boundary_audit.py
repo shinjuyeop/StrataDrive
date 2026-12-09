@@ -35,6 +35,24 @@ def allocation_history(run, after, through):
                    and slot <= at and upper > max(held_end, slot + 18 * MS, at + 14 * MS))
 
 
+def power_inputs(run, grant_source, proof_source):
+    central = next((row for row in rows(run / "nx/central-1.transport.csv")
+                    if row["event"] == "permission-limit" and int(row["payload_source"]) == grant_source), None)
+    if central is None:
+        return None
+    samples = {}
+    for leaf in ("bms", "power", "drive"):
+        samples[leaf] = [
+            dict(release_from_proof_ms=(int(row["release_ns"]) - proof_source) / MS,
+                 dependency_from_proof_ms=(int(row["dependency"]) - proof_source) / MS)
+            for row in rows(run / f"nx/rear-1-{leaf}.carla-input.csv")
+            if abs(int(row["release_ns"]) - proof_source) <= 20 * MS
+        ]
+    return dict(grant_sequence=int(central["peer"]), grant_source_nx_ns=grant_source,
+                limit=int(central["decision"]), original_dependency_nx_ns=int(central["original_source"]),
+                original_expiry_nx_ns=int(central["inner_deadline"]), leaf_observations=samples)
+
+
 def measure(run):
     binding = json.loads((run / "trial/result.json").read_text())["binding"]
     clock = Profile(run)
@@ -87,6 +105,7 @@ def measure(run):
         batch = [command["sequence"] for command in commands]
         if stamp == original:
             result.update(rejected_outputs=seq, rejected_command_sequences=batch)
+            result["grant_support"] = power_inputs(run, limits["grant_source"] - 50 * MS - 1, original)
             continue
         if "rejected_outputs" not in result or batch == result["rejected_command_sequences"] or len(set(batch)) != 1:
             continue

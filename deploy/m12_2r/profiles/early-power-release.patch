@@ -1,0 +1,16 @@
+--- a/simulation/runtime/async_leaf_owner.cpp
++++ b/simulation/runtime/async_leaf_owner.cpp
+@@ -67,10 +67,10 @@
+         accepted_command_.reset(); expiry_observation_.reset(); command_success_.reset();
+         protection_selected_.reset(); native_input_omitted_=false;
+         next_body_=enable_+(leaf_==transport::Leaf::Bms?20000000ULL:10000000ULL);
+-        // The remote bridge slews its grid to the accepted application enable
+-        // plus 0.5 ms. Schedule Power at the midpoint before the next frame.
++        // The remote grid starts at enable + 0.5 ms. In this CARLA comparison,
++        // sample Power after BMS and before the 4 ms management release.
+         if(leaf_==transport::Leaf::Power && config_.power_between_remote_releases)
+-            next_body_+=5500000;
++            next_body_+=2500000;
+         else if(power_release_phase_) {
+             constexpr std::uint64_t period=10000000;
+             next_body_+=(*power_release_phase_+period-next_body_%period)%period;
