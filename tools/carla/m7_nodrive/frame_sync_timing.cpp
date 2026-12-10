@@ -216,7 +216,29 @@ extern "C" void _ZNK19FRenderCommandFence4WaitEb(const void* fence, bool game_ta
 extern "C" void _Z22FlushRenderingCommandsb(bool drain) {
     const int before = errno;
     static const auto original = resolve<void (*)(bool)>(__func__);
+    timespec start{}, end{};
+    const bool game_thread = syscall(SYS_gettid) == getpid();
+    if (game_thread)
+        clock_gettime(CLOCK_MONOTONIC, &start);
     measure(before, Phase::FlushRendering, 0, original, drain);
+    const int after = errno;
+    if (game_thread && clock_gettime(CLOCK_MONOTONIC, &end) == 0) {
+        const Word first = Word(start.tv_sec) * 1000000000 + Word(start.tv_nsec);
+        const Word last = Word(end.tv_sec) * 1000000000 + Word(end.tv_nsec);
+        if (first && last >= first + 5000000) {
+            void* caller = __builtin_return_address(0);
+            Dl_info info{};
+            if (dladdr(caller, &info) && info.dli_fname && info.dli_fbase) {
+                const auto offset = reinterpret_cast<std::uintptr_t>(caller) -
+                                    reinterpret_cast<std::uintptr_t>(info.dli_fbase);
+                std::fprintf(stderr, "M12_FLUSH_CALLER %llu %llu %u %s %llx %s\n",
+                             static_cast<unsigned long long>(first), static_cast<unsigned long long>(last),
+                             unsigned(drain), info.dli_fname, static_cast<unsigned long long>(offset),
+                             info.dli_sname ? info.dli_sname : "?");
+            }
+        }
+    }
+    errno = after;
 }
 
 extern "C" void _ZN9FViewport4DrawEb(void* viewport, bool present) {

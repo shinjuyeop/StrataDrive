@@ -25,6 +25,8 @@
 
 초기 회차 뒤 UE Launch가 기본 한 프레임 펜스에 맞춰 렌더 리소스를 해제한다는 점을 확인했다. 보완 후보는 그 정리 목록을 펜스 순서와 같이 최대 세 프레임 더 보관한다. 마지막에 기본 펜스로 동기화하고 보관 목록을 해제한다. Launch 연결이 없는 경우 preload는 기본 동기화를 호출한다. 보완 계측은 다른 렌더 펜스, 렌더 명령 flush와 viewport draw의 범위도 기록한다. [Launch 빌드](../tools/carla/m7_nodrive/build_m12_launch.py)
 
+정리 시점만 함께 맞춘 후보의 두 번째 짧은 직선 `c04`는 프레임 425에서 보호로 전환했다. 동기화는 0.025ms였고 그 앞의 별도 `FlushRenderingCommands`에서 108.085ms, 내부 펜스에서 108.047ms를 기다렸다. `q02`와 `c04` 서버 로그는 Slate 그리기 버퍼 대기를 기록했다. Slate의 기본 버퍼는 3개이며 버퍼를 얻지 못하면 전체 렌더 명령을 동기화한다. 최종 비교 빌드는 Slate 버퍼를 6개로 늘려 네 프레임 펜스 깊이를 수용한다. 기존 viewport 그리기, 카메라 해상도와 노출 시각을 사용한다. [Slate 빌드](../tools/carla/m7_nodrive/build_m12_slate.py)
+
 ## 짧은 영상 직선 비교
 
 정상 프레임 동기화 통계의 범위는 첫 승인부터 마지막 정상 물리 취득까지다. 보호 전환 프레임의 긴 대기는 별도 열에 적었다. NX 발행과 UE 승인 여유는 완성된 명령 묶음의 원래 유효기간으로 계산한 p05다.
@@ -68,6 +70,8 @@ python3 "$work/source/tools/carla/m7_nodrive/build_endurance.py" \
   --wall-camera --wall-engine-timing --wall-render-lead
 python3 "$work/source/tools/carla/m7_nodrive/build_m12_launch.py" \
   --engine "$CARLA_ENGINE" --output "$work/launch"
+python3 "$work/source/tools/carla/m7_nodrive/build_m12_slate.py" \
+  --engine "$CARLA_ENGINE" --output "$work/slate"
 python3 "$work/source/deploy/m12_2r/audit_render_release.py" "$RUN" --frame 2534
 ```
 

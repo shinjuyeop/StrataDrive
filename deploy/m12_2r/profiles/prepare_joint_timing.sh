@@ -32,7 +32,7 @@ for patch in "${patches[@]}"; do
     (cd -- "$dest" && git apply --no-index --check "$patch" && git apply --no-index "$patch")
 done
 if [[ $profile == *-early-power ]]; then
-    cp -- "$repo/tools/carla/m7_nodrive/"{build_endurance.py,build_m12_launch.py,build_m12_vulkan_timing.py,m12_vulkan_timing.hpp,frame_sync_timing.cpp,wall_render_lead.hpp} \
+    cp -- "$repo/tools/carla/m7_nodrive/"{build_endurance.py,build_m12_launch.py,build_m12_slate.py,build_m12_vulkan_timing.py,m12_vulkan_timing.hpp,frame_sync_timing.cpp,wall_render_lead.hpp} \
         "$dest/tools/carla/m7_nodrive/"
     cp -- "$here/../"{audit_host_supply.py,audit_render_release.py} "$dest/deploy/m12_2r/"
 fi

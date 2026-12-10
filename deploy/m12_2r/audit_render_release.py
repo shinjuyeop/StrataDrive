@@ -20,6 +20,7 @@ def overlaps(start, end, lower, upper):
 def render_events(path):
     capture = re.compile(r"M12_CAPTURE (rgb|depth) (\d+) ((?:\d+ ){4}\d+)")
     vulkan = re.compile(r"M12_VULKAN (\w+) (\d+) (\d+) (\d+) (\d+)")
+    flush = re.compile(r"M12_FLUSH_CALLER (\d+) (\d+) ([01]) (.+) ([0-9a-f]+) (\S+)")
     with path.open(errors="replace") as stream:
         for line in stream:
             if match := capture.fullmatch(line.strip()):
@@ -35,6 +36,13 @@ def render_events(path):
                 if not start < end:
                     raise ValueError("invalid Vulkan timing")
                 yield dict(phase=phase, tid=tid, begin_ns=start, end_ns=end, cpu_ns=cpu)
+            elif match := flush.fullmatch(line.strip()):
+                start, end, drain, binary, offset, symbol = match.groups()
+                start, end = int(start), int(end)
+                if not start < end:
+                    raise ValueError("invalid render flush timing")
+                yield dict(phase="flush_caller", begin_ns=start, end_ns=end, drain=bool(int(drain)),
+                           binary=binary, offset_hex=offset, symbol=symbol)
 
 
 def measure(run, focus):
