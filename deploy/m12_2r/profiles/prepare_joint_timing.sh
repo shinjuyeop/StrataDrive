@@ -36,7 +36,7 @@ if [[ $profile == *-early-power ]]; then
         "$dest/tools/carla/m7_nodrive/"
     cp -- "$here/../"{audit_host_supply.py,audit_render_release.py} "$dest/deploy/m12_2r/"
     cp -- "$repo/simulation/runtime/"{native_execution_watch.hpp,execution_continuity.hpp} "$dest/simulation/runtime/"
-    cp -- "$here/../"{audit_runtime_profile.py,applied_source_age.py,command_supply.py} "$dest/deploy/m12_2r/"
+    cp -- "$here/../"{audit_runtime_profile.py,applied_source_age.py,command_supply.py,test_runtime_profile.py} "$dest/deploy/m12_2r/"
     (cd -- "$dest" && git apply --no-index --check "$here/bounded-runtime.patch" && git apply --no-index "$here/bounded-runtime.patch")
 fi
 # The CARLA builder checks the original recipe, linker response and object digests.

@@ -16,6 +16,9 @@ WATCHES = {
     "central-1.native", "front-1.native", "rear-1.native", "plant-1.native",
     "front-1-brake", "front-1-steering", "rear-1-bms", "rear-1-drive", "rear-1-power",
 }
+SHUTDOWN_ERRORS = {
+    "matching final settlement and EndAck", "HV contactors after Complete", "NormalStop", "Host Plant exit",
+}
 
 
 def read(path):
@@ -111,6 +114,48 @@ def watches(run):
     return results
 
 
+def fixture_failed_only_on_deadline(nx, exits):
+    """The NX fixture folds 4ms metrics into its aggregate exit status."""
+    if (exits != {"carla": 0, "nx": 1} or nx.get("case") != "normal" or nx.get("pass") is not False
+            or not nx.get("three_ecu") or not nx.get("vcan")):
+        return False
+    try:
+        parents = {p["role"]: p for p in nx["processes"]}
+        if len(parents) != len(nx["processes"]) or set(parents) != {"central", "front", "rear", "plant"}:
+            return False
+        if any(p["exit"] != 0 or not p["summary"]["pass"] or
+               (role != "plant" and not p["summary"]["orderly_stop"]) for role, p in parents.items()):
+            return False
+        capture = nx["packet_capture"]
+        if (any(nx.get(flag) for flag in ("error", "forced_cleanup", "capture_forced_cleanup", "sanitizer_diagnostics", "sdk_errors"))
+                or not nx["load_control"] or not nx["bootstrap_audit"]["all_succeeded"]
+                or not capture["normal_exit"] or capture["socket_drops"] or capture["overflow"] or nx["ip_data_packets"] < 4
+                or not all(nx[name]["pass"] for name in ("terminal_drain", "rear", "renewal"))
+                or ("sdk_observation" in nx and not nx["sdk_observation"]["complete"])):
+            return False
+        central, front = parents["central"]["summary"], parents["front"]["summary"]
+        if (central["pre_shutdown_protection"] or central["release_ack_mask"] != 255
+                or front["pre_shutdown_protection"] < central["protected_ns"]
+                or min(front["brake_applied"], front["steering_applied"]) < 10):
+            return False
+        native_errors = set(nx["native"]["errors"])
+        deadline_errors = {"unexpected native deadline miss: " + p["file"]
+                           for p in nx["native"]["processes"] if p["misses"]}
+        if native_errors != deadline_errors or bool(native_errors) == nx["native"]["pass"]:
+            return False
+        leaves = nx["process_leaves"]["leaves"]
+        if (set(leaves) != {"brake", "steering", "drive", "bms", "power"}
+                or not all(r["fifo"] and r["can_tx"] > 0 for r in leaves.values())
+                or any(not 10 <= leaves[name]["commands"] <= leaves[name]["can_rx"]
+                       for name in ("brake", "steering", "drive"))):
+            return False
+        leaf_misses = any(leaf["misses"] for leaf in leaves.values())
+        return (central["normal_stop_complete"] > central["armed_ns"] > 0 and
+                leaf_misses != nx["process_leaves"]["pass"] and bool(native_errors or leaf_misses))
+    except (KeyError, TypeError):
+        return False
+
+
 def audit(run):
     if (run / "timing-profile.txt").read_text().strip() != "bounded-v1":
         raise ValueError("bounded-v1 was not selected for this trial")
@@ -146,12 +191,19 @@ def audit(run):
         strict = read(run / "runtime-verdict.json")
         errors = [e for e in strict["errors"] if e != "physical grid" and not e.startswith("4ms ")]
         route = read(run / "route-audit.json")
-        outcomes = strict["outcomes"]
+        outcomes = strict["outcomes"].copy()
+        timing_exit = {"NX fixture", "CARLA/NX exit"} <= set(errors) and fixture_failed_only_on_deadline(
+            read(run / "nx/result.json"), read(run / "exits.json"))
+        if timing_exit:
+            errors = [e for e in errors if e not in ("NX fixture", "CARLA/NX exit")]
+            if not SHUTDOWN_ERRORS.intersection(errors):
+                outcomes["shutdown"] = "PASS"
         function = all(outcomes[name] == "PASS" for name in
                        ("vehicle", "control", "normal_stop", "shutdown", "recording", "lifecycle"))
         verdict = dict(function_passed=not errors and function and evidence, strict_passed=strict["joint"],
                        strict_errors=strict["errors"], function_errors=errors, plateau_s=strict["band_ms"]/1000,
-                       normal_frames=strict["normal"], outcomes=outcomes, route=route, nx_resources=strict.get("board"))
+                       normal_frames=strict["normal"], timing_only_nx_fixture_exit=timing_exit,
+                       strict_outcomes=strict["outcomes"], outcomes=outcomes, route=route, nx_resources=strict.get("board"))
     guard = set(watching) == WATCHES and all(w["healthy"] for w in watching.values())
     latency = source_latency(run) if packets["original_packet_comparison"] == "PASS" and packets["nx_normal_intervals"] else None
     return dict(profile="bounded-v1", **verdict, physical=mechanics, watches=watching, source_latency=latency, evidence_ok=evidence,
