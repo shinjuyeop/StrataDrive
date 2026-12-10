@@ -20,6 +20,7 @@
 | M11 | **M11 CLOSED — Simulation-time Functional Integration**. M11-1~5 기능 수용 완료. | [추정 pose](test-plan/evidence/m11_localization_v1/README.md) · [metric scene](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프](test-plan/evidence/m11_classical_v1/README.md) · [Learned 독립 평가·shadow](test-plan/evidence/m11_learned_v1/README.md) · [Learned 권한·보호](test-plan/evidence/m11_supervisor_v1/README.md) · [F04 최종 판정](test-plan/evidence/m11_following_v1/README.md) |
 | M12 | **부분 수용**. ARM64 native·모델, NX/Host 분산 simulation-time 주행, 실제 Actuation/Actual 및 독립 보호를 검증했다. 저속 카메라·AI Shadow에서 새 실행 연속성 기준을 비교했고, 30초 동일 조건 반복과 장시간 운용은 미수용이다. | [M12 시간 요구와 인수 결과](../deploy/m12-runtime-qualification.md) · [이전 엄격 프로파일](../deploy/m12-render-fence.md) · [RB1 비영상](../deploy/m12-runtime-rebaseline.md) · [R3 원래 판정](../deploy/m12-v3-acceptance.md) |
 | M13-0 | **부분 수용**. 0.5m/s 비영상 직선과 960×576 AI Shadow 곡선에서 각각 30초·5분 운영 인수를 통과했다. 15·30분과 정상 정차 후 재출발의 실제 통합은 미검증이다. | [운영 Runtime](../deploy/m13-operating-runtime.md) · [로드맵](roadmap.md) |
+| M13 장시간 운영 | Host 중심 저장과 30초 비영상 양단 인수를 확인했다. 장시간 경로 및 AI 운용은 동일 기록 정책에서 별도 판정한다. | [저장과 운행 결과](../deploy/m13-endurance-runtime.md) |
 
 ## 최신 M10 판단
 

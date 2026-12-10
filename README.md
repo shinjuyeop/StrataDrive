@@ -15,6 +15,8 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 **M11 시뮬레이션 시간 기능 통합은 완료했고, M12 Orin NX 통합은 부분 수용 상태입니다.**
 Host–Orin NX–CARLA에서 분산 제어와 실제 물리 보호를 확인했습니다. M13-0 운영 후보는 0.5m/s 비영상 직선과 960×576 AI Shadow 곡선의 5분 주행·정차·HV-off·EndAck 및 양단 종료를 각각 통과했습니다. 같은 실행물의 반복 운용과 15·30분 범위는 추가 인수 항목입니다. [M13-0 운영 Runtime](deploy/m13-operating-runtime.md) · [M12 인수 결과](deploy/m12-runtime-qualification.md) · [프로젝트 상태](docs/project-status.md)
 
+Host 중심 기록을 붙인 저속 비영상 30초 시험에서 원본 무결성·정차·양단 종료를 확인했습니다. 영상과 장시간 운용은 이 기록 구성을 별도로 검증합니다. [장시간 운용과 저장 시험](deploy/m13-endurance-runtime.md)
+
 ## 아키텍처
 
 아래 그림은 공통 ECU 책임과 CARLA 연동의 논리적 데이터 경로다.
