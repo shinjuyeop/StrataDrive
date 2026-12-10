@@ -159,10 +159,13 @@ class MetricSensors(LocalizationSensors):
                     (*owner, self.last, frame),
                 )
             )
-            latest = db.execute(
-                "SELECT MAX(r.end) FROM receipt r,session s WHERE s.run=? AND s.session=? AND s.actor=?",
+            # WallJournal commits receipts in frame order with contiguous physics time.
+            latest_row = db.execute(
+                "SELECT (SELECT end FROM receipt ORDER BY frame DESC LIMIT 1) "
+                "FROM session WHERE run=? AND session=? AND actor=?",
                 owner,
-            ).fetchone()[0]
+            ).fetchone()
+            latest = latest_row[0] if latest_row else None
         except sqlite3.OperationalError as exc:
             if "locked" not in str(exc):
                 raise

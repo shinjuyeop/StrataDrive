@@ -14,8 +14,8 @@ sources=(
     central/coordinator/vehicle_coordinator.{cpp,hpp}
     zone/gateway/async_zone_owner.{cpp,hpp}
     tools/carla/m7_nodrive/{M7NoDrivePort.cpp,bounded_clock.hpp}
-    tests/integration/carla/{m7_wall_carla_probe.py,m7_1g/remote_wall_plant.cpp,m7_1g/wall_journal.cpp}
-    tests/integration/someip/carla_plant.cpp
+    tests/integration/carla/{m7_wall_carla_probe.py,m7_1g/remote_wall_plant.cpp,m7_1g/wall_journal.cpp,m12_metric_capture.py}
+    tests/integration/someip/{carla_plant.cpp,process_leaf.cpp,renewal_oracle.py}
     deploy/m12_2r/{audit_integrated,runtime_verdict}.py
 )
 for source in "${sources[@]}"; do

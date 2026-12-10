@@ -9,7 +9,11 @@ def renewal_oracle(folder,three=False,epoch=None,target=None,central_prefix=None
     def require(ok,why):
         if not ok:out['pass']=False;out['errors'].append(why)
     def read(name):
-        with (folder/name).open() as f:return list(csv.DictReader(f))
+        with (folder/name).open() as f:
+            rows=list(csv.DictReader(f))
+        if any(None in row or None in row.values() for row in rows):
+            raise ValueError('incomplete CSV row in '+name)
+        return rows
     margins=[]
     try:
         central=central_prefix or ('central-1-rejoined' if epoch else 'central-1')

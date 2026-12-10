@@ -11,6 +11,7 @@
 #include "someip/owner_message_binding.hpp"
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <cstring>
 #include <fstream>
@@ -207,14 +208,18 @@ struct Child {
     pid_t pid = -1;
     std::unique_ptr<Channel> channel;
     std::unique_ptr<NativeMonitorObserver> observer;
+    std::chrono::steady_clock::time_point drain_deadline{};
     ~Child() {
         channel.reset();
         if (pid > 0) {
-            // An orderly peer close gives the owner time to publish protection.
-            for (unsigned i = 0; i < 100; ++i) {
+            const auto deadline = drain_deadline == std::chrono::steady_clock::time_point{}
+                ? std::chrono::steady_clock::now() + std::chrono::seconds(1) : drain_deadline;
+            for (;;) {
                 auto r = waitpid(pid, nullptr, WNOHANG);
                 if (r == pid || (r < 0 && errno == ECHILD))
                     return;
+                if (std::chrono::steady_clock::now() >= deadline)
+                    break;
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
             kill(pid, SIGKILL);
@@ -228,6 +233,7 @@ struct ProcessLeaves::Impl {
     transport::TransportTrace &trace;
     Mapping common{true};
     unsigned first, last;
+    const fs::path plant_end;
     bool injected = false;
     std::array<Child, 5> children;
     std::future<void> replacement;
@@ -236,8 +242,17 @@ struct ProcessLeaves::Impl {
     ~Impl() {
         if (replacement.valid())
             replacement.wait();
+        // EndAck certifies the final settled physical frame. The remaining
+        // work is closing the Leaf channels and exporting their original logs.
+        // A single deadline bounds draining the entire group of children.
+        std::error_code error;
+        const bool sealed = fs::exists(plant_end, error);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         for (auto &child : children)
             child.channel.reset();
+        if (sealed)
+            for (auto &child : children)
+                child.drain_deadline = deadline;
     }
     void spawn(const fs::path &folder, const std::string &tag, unsigned i) {
         int ends[2];
@@ -281,7 +296,7 @@ struct ProcessLeaves::Impl {
         child.pid = launched;
     }
     Impl(const fs::path &folder, const std::string &tag, unsigned z, transport::TransportTrace &sink)
-        : trace(sink), first(z ? 2 : 0), last(z ? 5 : 2) {
+        : trace(sink), first(z ? 2 : 0), last(z ? 5 : 2), plant_end(folder / "carla-plant-ended") {
         for (unsigned i = first; i < last; ++i)
             spawn(folder,tag,i);
         const auto until = runtime_support::now_ns() + 1000000000;

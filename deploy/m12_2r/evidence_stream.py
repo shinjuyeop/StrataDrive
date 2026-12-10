@@ -20,6 +20,7 @@ import zlib
 CHUNK = 4 * 1024 * 1024
 HEADER_LIMIT = 16 * 1024
 STOP_BYTES = 1536 * 1024 * 1024
+SEALED_STOP_BYTES = 2560 * 1024 * 1024
 TRANSFER_STALL_NS = 10_000_000_000
 LIVE_SEND_BYTES_S = 4 * 1024 * 1024
 VERIFIED_STORAGE_FAULT = 2
@@ -141,6 +142,11 @@ def local_used(folder):
     return (volume.f_blocks - volume.f_bfree) * volume.f_frsize
 
 
+def plant_ended(folder):
+    # The Plant writes this marker only after it has flushed the validated EndAck.
+    return (folder / "carla-plant-ended").exists()
+
+
 def guard(folder):
     """Run independently of the transfer, including when the channel is blocked."""
     last_sample = 0
@@ -151,10 +157,11 @@ def guard(folder):
         samples.write("nx_monotonic_ns,allocated_bytes\n")
         while not (folder / ".evidence-closed").exists():
             now, used = time.monotonic_ns(), local_used(folder)
-            if now - last_sample >= 1_000_000_000 or used >= STOP_BYTES:
+            limit = SEALED_STOP_BYTES if plant_ended(folder) else STOP_BYTES
+            if now - last_sample >= 1_000_000_000 or used >= limit:
                 samples.write(f"{now},{used}\n")
                 last_sample = now
-            if used >= STOP_BYTES:
+            if used >= limit:
                 request_stop(folder, "NX evidence volume crossed its stop limit")
                 return 1
             if heartbeat.exists():
@@ -197,7 +204,7 @@ def send(folder, source, sink):
     try:
         while True:
             closed = (folder / ".evidence-closed").exists()
-            live = not closed and not (folder / "carla-plant-ended").exists()
+            live = not closed and not plant_ended(folder)
             peak = max(peak, local_used(folder))
             heartbeat.touch()
             for path in sorted(folder.iterdir()):

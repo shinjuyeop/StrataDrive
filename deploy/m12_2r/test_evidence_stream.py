@@ -8,8 +8,8 @@ import unittest
 from unittest.mock import patch
 import zlib
 
-from evidence_stream import (CHUNK, VERIFIED_STORAGE_FAULT, collect, digest, open_evidence, receive,
-                             recover, store_cache, write_header)
+from evidence_stream import (CHUNK, SEALED_STOP_BYTES, STOP_BYTES, VERIFIED_STORAGE_FAULT, collect,
+                             digest, guard, open_evidence, receive, recover, store_cache, write_header)
 
 
 class EvidenceStreamTest(unittest.TestCase):
@@ -70,6 +70,21 @@ class EvidenceStreamTest(unittest.TestCase):
         manifest = json.loads((self.root / "evidence-storage.json").read_text())
         self.assertTrue(manifest["storage_fault"])
         self.assertEqual(manifest["sha256"], {"traffic.pcap": digest(raw)})
+
+    def test_volume_at_driving_limit_requests_protection(self):
+        with patch("evidence_stream.local_used", return_value=STOP_BYTES):
+            self.assertEqual(guard(self.root), 1)
+        self.assertTrue((self.root / "stop-plant").exists())
+
+    def test_sealed_drain_has_bounded_headroom(self):
+        (self.root / "carla-plant-ended").touch()
+        with patch("evidence_stream.local_used", side_effect=[STOP_BYTES, SEALED_STOP_BYTES]), \
+                patch("evidence_stream.time.sleep") as sleep:
+            self.assertEqual(guard(self.root), 1)
+        sleep.assert_called_once()
+        samples = (self.root / "evidence-volume.csv").read_text().splitlines()
+        self.assertEqual(int(samples[-1].split(",")[1]), SEALED_STOP_BYTES)
+        self.assertTrue((self.root / "stop-plant").exists())
 
     @patch("evidence_stream.os.nice")
     @patch("evidence_stream.subprocess.Popen")
