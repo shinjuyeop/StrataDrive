@@ -26,7 +26,9 @@ for source in "${sources[@]}"; do
     fi
     cat "$scratch/result" > "$dest/$source"
 done
-cp "$repo/deploy/m12_2r/audit_operating_end.py" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/"{audit_operating_end,evidence_stream}.py "$dest/deploy/m12_2r/"
+cp "$repo/tests/integration/carla/m8_route_contract.py" "$dest/tests/integration/carla/"
+cp "$repo/tests/integration/carla/scenarios/m13_endurance30_v1.json" "$dest/tests/integration/carla/scenarios/"
 python3 - "$dest" <<'PY'
 import sys
 from pathlib import Path
@@ -115,7 +117,42 @@ export STRATADRIVE_CARLA_PLANT=1''')
 replace(integrated, 'STRATADRIVE_CARLA_PLANT=1 bash $nxsrc',
         'STRATADRIVE_CARLA_PLANT=1 STRATADRIVE_M13_OPERATING=1 '
         'STRATADRIVE_M13_EXECUTION=$STRATADRIVE_M13_EXECUTION '
-        'STRATADRIVE_M13_END_AT_HOLD=$STRATADRIVE_M13_END_AT_HOLD bash $nxsrc')
+        'STRATADRIVE_M13_END_AT_HOLD=$STRATADRIVE_M13_END_AT_HOLD '
+        'STRATADRIVE_M13_EVIDENCE_STREAM=$evidence_stream bash $nxsrc')
+replace(integrated, 'ecus=$!\nfor _', '''ecus=$!
+collector=
+if ((evidence_stream)); then
+    python3 "$repo/deploy/m12_2r/evidence_stream.py" collect "$out/nx" --report "$out" --peer "$peer" \\
+        --remote-script "$absolute/$nxsrc/deploy/m12_2r/evidence_stream.py" \\
+        --remote-folder "$absolute/results/$label" >"$out/evidence-collect.log" 2>&1 &
+    collector=$!
+fi
+for _''')
+replace(integrated, 'if ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.ready',
+        'if { [[ -z $collector || -f $out/evidence-stream.ready ]]; } && '\
+        'ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.ready')
+replace(integrated, 'host_status=0;nx_status=0', '''host_status=0;nx_status=0;storage_ok=1''')
+replace(integrated, 'rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclude=plant.sock "$peer:$remote/" "$out/nx/"', '''if [[ -n $collector ]]; then
+    wait "$collector" || storage_ok=0
+    if [[ -s $out/evidence-storage.json && -f $out/evidence-excludes.txt ]]; then
+        rsync_opts=(--rsync-path='sudo -n rsync' --no-specials --no-devices
+                    --exclude=plant.sock --exclude=sil-io --exclude='/.evidence-*'
+                    --exclude-from="$out/evidence-excludes.txt")
+        rsync -a "${rsync_opts[@]}" "$peer:$remote/" "$out/nx/" || storage_ok=0
+        rsync -rlcn --out-format='%i %n' "${rsync_opts[@]}" "$peer:$remote/" "$out/nx/" \\
+            >"$out/evidence-rsync-differences.txt" || storage_ok=0
+        [[ ! -s $out/evidence-rsync-differences.txt ]] || storage_ok=0
+        if ((storage_ok)); then
+            sync -f "$out/nx"
+            ssh "${ssh_opts[@]}" "$peer" "sudo -n umount '$absolute/results/$label' && rmdir '$absolute/results/$label'" \\
+                >"$out/evidence-nx-cleanup.log" 2>&1 || storage_ok=0
+        fi
+    else
+        storage_ok=0
+    fi
+else
+    rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclude=plant.sock "$peer:$remote/" "$out/nx/"
+fi''')
 replace(integrated, 'normal_ok=1\n', '''normal_ok=1
 wire_cap=$ticks
 if actual_ticks=$(python3 "$repo/deploy/m12_2r/audit_operating_end.py" "$out" "$ticks"); then
@@ -128,16 +165,17 @@ replace(integrated, '--ticks "$ticks" --plateau-ms "$plateau" --target-mps "$spe
         '--ticks "$ticks" --wire-cap "$wire_cap" --plateau-ms "$plateau" --target-mps "$speed" "${route_audit[@]}"')
 replace(integrated, '>"$out/stability.json" || normal_ok=0', '>"$out/stability.json" || true')
 replace(integrated, '>"$out/route-audit.json" || normal_ok=0', '>"$out/route-audit.json" || true')
+replace(integrated, '>"$out/runtime-verdict.json"', '>"$out/runtime-verdict.json" || true')
 replace(integrated, '''    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json"
     (( host_status == 0 && shadow_ok && evidence_ok ))''', '''    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json" || true
     operating_ok=1
     python3 "$repo/deploy/m12_2r/audit_runtime_profile.py" "$out" >"$out/bounded-verdict.json" || operating_ok=0
-    (( host_status == 0 && shadow_ok && evidence_ok && operating_ok ))''')
+    (( host_status == 0 && shadow_ok && evidence_ok && operating_ok && storage_ok ))''')
 replace(integrated, '(( normal_ok && shadow_ok && evidence_ok && host_status == 0 && nx_status == 0 ))',
         '''# Keep the strict evidence and use the selected policy for the runner exit.
 operating_ok=1
 python3 "$repo/deploy/m12_2r/audit_runtime_profile.py" "$out" >"$out/bounded-verdict.json" || operating_ok=0
-(( normal_ok && shadow_ok && evidence_ok && host_status == 0 && operating_ok ))''')
+(( normal_ok && shadow_ok && evidence_ok && host_status == 0 && operating_ok && storage_ok ))''')
 replace('deploy/m12_2r/run_ecus.sh', '    component=${STRATADRIVE_CARLA_COMPONENT_FAULT:-}', '''
     [[ ${STRATADRIVE_M13_OPERATING:-0} = 1 && ${STRATADRIVE_M12_TIMING_PROFILE:-strict} = bounded-v1 ]]
     [[ ${STRATADRIVE_M13_EXECUTION:-} = service-v2 ]]
@@ -147,4 +185,45 @@ replace('deploy/m12_2r/run_ecus.sh', '    component=${STRATADRIVE_CARLA_COMPONEN
         *) exit 2;;
     esac
     component=${STRATADRIVE_CARLA_COMPONENT_FAULT:-}''')
+replace(integrated, 'export STRATADRIVE_M13_EXECUTION=service-v2', '''export STRATADRIVE_M13_EXECUTION=service-v2
+evidence_stream=${STRATADRIVE_M13_EVIDENCE_STREAM:-0}
+[[ $evidence_stream = 0 || $evidence_stream = 1 ]]''')
+replace(integrated, 'case "$route" in ""|curve|straight) ;; *) exit 2;; esac',
+        'case "$route" in ""|curve|straight|endurance) ;; *) exit 2;; esac')
+replace(integrated, 'route_args=(--wall-route-profile "$repo/tests/integration/carla/scenarios/m8_${route}30_v1.json")',
+        '''profile="m8_${route}30_v1.json"
+    if [[ $route = endurance ]]; then profile=m13_endurance30_v1.json; fi
+    route_args=(--wall-route-profile "$repo/tests/integration/carla/scenarios/$profile")''')
+
+nx_runner = 'deploy/m12_2r/run_ecus.sh'
+replace(nx_runner, 'out=$(realpath "$3")', '''out=$(realpath "$3")
+storage_guard=
+if [[ ${STRATADRIVE_M13_EVIDENCE_STREAM:-0} = 1 ]]; then
+    [[ ${STRATADRIVE_M13_OPERATING:-0} = 1 ]]
+    sudo -n mount -t tmpfs -o "size=3072m,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev" tmpfs "$out"
+    touch "$out/.evidence-stream"
+    nice -n 15 python3 "$repo/deploy/m12_2r/evidence_stream.py" guard "$out" &
+    storage_guard=$!
+fi
+finish_recording() {
+    if [[ -n ${thermal:-} ]]; then
+        kill "$thermal" "$metrics" 2>/dev/null || true
+        wait "$thermal" "$metrics" 2>/dev/null || true
+    fi
+    if [[ -n $storage_guard ]]; then
+        touch "$out/.evidence-closed"
+        wait "$storage_guard" || true
+    fi
+}
+trap finish_recording EXIT''')
+replace(nx_runner, '''    trap 'kill "$thermal" "$metrics" 2>/dev/null || true; wait "$thermal" "$metrics" 2>/dev/null || true' EXIT\n''', '')
+replace(nx_runner, 'case "$STRATADRIVE_M12_ROUTE" in curve|straight)',
+        'case "$STRATADRIVE_M12_ROUTE" in curve|straight|endurance)')
+replace(nx_runner, '        profiles="$repo/tests/integration/carla"', '''        profiles="$repo/tests/integration/carla"
+        scenario="m8_${STRATADRIVE_M12_ROUTE}30_v1.json"
+        if [[ $STRATADRIVE_M12_ROUTE = endurance ]]; then scenario=m13_endurance30_v1.json; fi''')
+runner = root / nx_runner
+runner.write_text(runner.read_text().replace('"$profiles/scenarios/m8_${STRATADRIVE_M12_ROUTE}30_v1.json"',
+                                             '"$profiles/scenarios/$scenario"'))
+
 PY

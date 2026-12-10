@@ -73,7 +73,11 @@ def pose_from_snapshot(transform, route, carla):
 
 def wall_route(path):
     """Select a fixed contiguous sector of the frozen M8 route for low-speed wall runs."""
-    digest=hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    raw = Path(path).read_bytes()
+    digest=hashlib.sha256(raw).hexdigest()
+    if digest == 'a4e2f8e005754925606fcf650a8701172184de8b38f047b68e20ed1156e2cc2d':
+        route = json.loads(raw)
+        return dict(route, start_index=0, original_sha256=digest)
     sectors={'d21f0bf96b7572373995e95bb8ad6bd2f2902c2d63a75ee6ce1a073f93e1ee1c':160,
              'd4a00933dacfabc7574a1737b2e602b57fed19eb16f5ec8b0a900af61c84e533':0}
     first=sectors[digest]
