@@ -7,7 +7,46 @@
     "nx_archived_allocated_bytes": 68201644032,
     "archive": "nx-m12-2r-164048f5.tar.zst",
     "sha256": "576cb923dc5f7378f3a945c3d5a7c496f37093b172d02f398df90dff4097f925",
-    "tar_compare_exit": 0
+    "tar_compare_exit": 0,
+    "posttrial_archives": [
+      {
+        "archive": "m12-1b-offline-inputs.tar.zst",
+        "allocated_before_bytes": 6430978048,
+        "sha256": "efc63c01af2f7b86a2540f5f1bdef01c1427a61c4731d4148100aa7de6e9e758"
+      },
+      {
+        "archive": "m12-2r-accc3029-results.tar.zst",
+        "allocated_before_bytes": 604880896,
+        "sha256": "2964eac047d3c1b096ba4242ce30f2dac2048b10f63061c3f5f376dde43f6a9a"
+      },
+      {
+        "archive": "m12-2b-ab286832-results.tar.zst",
+        "allocated_before_bytes": 439021568,
+        "sha256": "56271b176d4ac3f33f829d0fbeb5c31e712cdefeee695385db2610895f7a9391"
+      },
+      {
+        "archive": "m12-2b-5afb78a5-results.tar.zst",
+        "allocated_before_bytes": 303312896,
+        "sha256": "90b9e211e1e148a312284170a509f9613b841c2a3446e1aaba1b3f79426d9119"
+      },
+      {
+        "archive": "m12-2b-93e76a32-results.tar.zst",
+        "allocated_before_bytes": 220344320,
+        "sha256": "942d4bad0142750febb42a5df5a49d3eafdcc107b6f295264366323ace00ab1d"
+      },
+      {
+        "archive": "m13-storage-trial-assembled-source.tar.zst",
+        "allocated_before_bytes": 34746368,
+        "sha256": "5c5e286d2e8c5827074d9795e53cab43c8400386058c725a5d0d219b74743a4e"
+      },
+      {
+        "archive": "m13-storage-trial-build.tar.zst",
+        "allocated_before_bytes": 9973760,
+        "sha256": "b39ca98657ec4d8ff100afbd397438727a4dcdfe4a4467992b93239a65d16f07"
+      }
+    ],
+    "nvme_available_after_posttrial_bytes": 76136939520,
+    "tmpfs_available_after_posttrial_bytes": 4442632192
   },
   "endurance_acceptance": {
     "minutes_15": "failed",
@@ -51,6 +90,15 @@
       "shadow": null,
       "motion_mission": null,
       "route": null,
+      "storage_devices": {
+        "devices": {
+          "wire": "8:17",
+          "wal": "259:4",
+          "engine_spool": "8:17"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
       "failure_evidence": null,
       "ai_pose": null,
       "authority_end": null,
@@ -154,6 +202,15 @@
       "shadow": null,
       "motion_mission": null,
       "route": null,
+      "storage_devices": {
+        "devices": {
+          "wire": "8:17",
+          "wal": "259:4",
+          "engine_spool": "8:17"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
       "failure_evidence": null,
       "ai_pose": null,
       "authority_end": null,
@@ -307,6 +364,15 @@
         "progress_m": 16.5155034533442,
         "curved_band_s": 0.0,
         "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "8:1"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
       },
       "failure_evidence": null,
       "ai_pose": null,
@@ -530,6 +596,15 @@
         "curved_band_s": 26.75,
         "maximum_front_steer_rad": 0.10285402834415436
       },
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "8:1"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
       "failure_evidence": null,
       "ai_pose": null,
       "authority_end": null,
@@ -589,6 +664,15 @@
       },
       "motion_mission": null,
       "route": null,
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "8:1"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
       "failure_evidence": null,
       "ai_pose": null,
       "authority_end": null,
@@ -610,6 +694,15 @@
       "shadow": null,
       "motion_mission": null,
       "route": null,
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "8:1"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
       "failure_evidence": null,
       "ai_pose": null,
       "authority_end": null,
@@ -737,6 +830,15 @@
         }
       },
       "route": null,
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "8:1"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
       "failure_evidence": null,
       "ai_pose": null,
       "authority_end": null,
@@ -915,6 +1017,15 @@
         "curved_band_s": 30.150000000000002,
         "maximum_front_steer_rad": 0.10285402834415436
       },
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "8:1"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
       "failure_evidence": null,
       "ai_pose": null,
       "authority_end": 7465,
@@ -1042,6 +1153,15 @@
         }
       },
       "route": null,
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "8:1"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
       "failure_evidence": {
         "verified_original_receipts": 60760,
         "normal_frames": 30626,
@@ -1303,6 +1423,15 @@
         "curved_band_s": 0.0,
         "maximum_front_steer_rad": 0.10285402834415436
       },
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "8:1"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
       "failure_evidence": {
         "verified_original_receipts": 4800,
         "normal_frames": 1732,
@@ -1559,6 +1688,15 @@
       },
       "motion_mission": null,
       "route": null,
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "8:1"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
       "failure_evidence": null,
       "ai_pose": {
         "stationary_init_ms": 2500,
@@ -1748,6 +1886,15 @@
         "progress_m": 8.13298441993488,
         "curved_band_s": 0.0,
         "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "8:1"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
       },
       "failure_evidence": {
         "verified_original_receipts": 4800,
