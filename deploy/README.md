@@ -1,5 +1,7 @@
 # M12 Orin NX 실행 준비
 
+최신 저속 Runtime의 시간 요구 분류, 동일 실행물 비교 및 부분 수용 범위는 [M12 저속 통합 Runtime 시간 계약 재검토](m12-runtime-qualification.md)를 따른다.
+
 Orin NX 저속 비영상 wall-clock 개발 계측은 RB1에서 시작했다. 기록 프로파일 선택, 기준 원본 재생, 보드 시험의 조건과 복원 절차는 [Runtime 재기준화](m12-runtime-rebaseline.md)에서 관리한다. M12-4에서는 필수 wire 쓰기 지연과 정차 후 Front 실행 누락을 확인했다. 사전 할당 후보의 첫 독립 인수는 실패했다. [M12-4 시험 조건과 결과](m12-4-runtime.md)
 
 기준은 `962d2c3e`의 2K·10Hz Reference와 M11 simulation-time 기능 판정이다.

@@ -1,5 +1,7 @@
 # M12 렌더 펜스와 10ms 물리 실행
 
+최신 저속 Runtime은 별도의 실행 연속성 기준으로 비교했다. 이 문서의 strict 결과와 원본 계측은 당시 판정으로 보존한다. [M12 시간 계약 재검토와 부분 수용](m12-runtime-qualification.md)
+
 비교 기준은 `af9b6f53`에 기록한 기존 Wheel 재사용 및 Power 위상 조정 후보이다. 0.5m/s, 960×576 RGB·Depth와 Orin NX AI shadow, Controller·Allocation·BMS 100Hz, 물리 10ms와 320 solver, 50/70/8ms 시간 계약, 2ms 예비 시간, 2/4ms 독립 감시를 사용했다. [인계 결과](m12-allocation-and-render.md)
 
 ## 원본 프레임 재확인

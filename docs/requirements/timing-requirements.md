@@ -8,6 +8,12 @@ Host 주기·통신·실행 감시와 CARLA simulation/wall, 인지 stage 지연
 M1의 local CAN timeout/expiry fixture 부분 측정은 별도로 기록한다. Rate와 100 ms 검출
 상한은 engineering starting point이며 production timing 보장이 아니다.
 
+## M12 저속 bounded Runtime 후보
+
+960×576 AI Shadow의 Host–Orin NX–CARLA 시험에 `bounded-v1`을 추가했다. 2ms 실행 기회와 각 원래 슬롯의 4ms 목표는 기록한다. 독립 보호는 제어 완료 공백 10ms와 감시 완료 공백 8ms를 별도로 판정한다. 늦은 완료는 이미 발생한 공백을 지우지 못한다. 기존 strict 프로파일은 원래 슬롯 기준으로 판정한다.
+
+물리 모델의 스텝은 10ms다. bounded 인수에서는 실제 wall 실행과 취득 간격 각각 최대 25ms, 15ms 초과 실행 간격 연속 1개 이하, 누락률 0.5% 이하 및 RTF 0.97~1.03을 함께 검사한다. SYS-COM-001/003의 100ms 통신 상실 검출 상한, 실제 보호 선택·응답 상한, 원천·인과·만료, 12ms prospective 물리 권한 및 독립 감시 구조를 적용한다. [기준 비교와 인수 보고서](../../deploy/m12-runtime-qualification.md) · [ADR-0131](../archive/design-decisions.md#adr-0131)
+
 ## Logical rate baseline
 
 | 단계 | Rate | Period | 적용 의미 |

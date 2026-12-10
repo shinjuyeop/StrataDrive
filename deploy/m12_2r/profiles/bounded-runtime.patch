@@ -9,20 +9,22 @@
  : "${CARLA_ENGINE:?}" "${CARLA_SOURCE:?}" "${CARLA_PY:?}" "${CARLA_FIXTURE:?}" "${M12_REMOTE_PLANT:?}"
  repo=$(cd "$(dirname "$0")/../.." && pwd)
  mkdir -m700 -- "$3"
-@@ -79,7 +79,11 @@
+@@ -79,7 +79,13 @@
  [[ $nxbuild =~ ^build(-[a-zA-Z0-9_-]+)?$ ]]
  if [[ -n $route ]]; then
      route_args=(--wall-route-profile "$repo/tests/integration/carla/scenarios/m8_${route}30_v1.json")
 -    [[ -z $fault && -z $component ]]
-+    [[ -z $fault ]]
-+    if [[ -n $component ]]; then
-+        [[ ${STRATADRIVE_M12_TIMING_PROFILE:-strict} = bounded-v1 && $route = straight &&
-+           ( $component = central-stop || $component = socketcan-bus-loss || $component = socketcan-crc ) ]]
++    if [[ -n $fault || -n $component ]]; then
++        [[ ${STRATADRIVE_M12_TIMING_PROFILE:-strict} = bounded-v1 && $route = straight && $ticks = 800 ]]
++        case "$fault:$component" in
++            link:|:central-stop|:socketcan-bus-loss|:socketcan-crc) ;;
++            *) exit 2 ;;
++        esac
 +    fi
  fi
  stream=${STRATADRIVE_CARLA_STREAM:-0}
  [[ $stream = 0 || $stream = 1 ]]
-@@ -94,6 +98,14 @@
+@@ -94,6 +100,14 @@
  esac
  [[ $hv_profile = m12-wall10-joint50-hv70-v1 && $controller_hz = 100 && $bounded = 1 && $fast = 0 ]]
  export STRATADRIVE_M12_HV_PROFILE="$hv_profile"
@@ -37,7 +39,7 @@
  if [[ $controller_hz = 100 ]]; then
      [[ $speed = 0.5 && -n $route && $wheel_phase = 0 && $eager = 0 ]]
  fi
-@@ -196,7 +208,7 @@
+@@ -196,7 +210,7 @@
  elif ((stream)) && [[ -n ${wal_dir:-} ]]; then
      ln -s -- "$wal_dir/native-wire.bin" "$out/trial/native-wire.bin"
  fi

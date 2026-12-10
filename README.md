@@ -12,8 +12,8 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 통신 손실·오래된 입력·실행 지연에 대한 반응을 확인하는 데 초점을 둔다.
 요구사항부터 인터페이스, 시험, 실행 증거까지 연결해 검증 조건과 한계를 기록한다.
 
-**현재 수용 범위는 M11 시뮬레이션 시간 기능 통합입니다.** 실시간 검증과 Orin NX 실행은
-M12에서 진행합니다. Orin NX 저속 Runtime의 직선 0.5m/s는 8초·30초 각각 3회 통과했습니다. 30초 곡선의 첫 개선 후보는 정차 후 Front 실행 누락으로 인수에 실패했습니다. [M12-4 실측](deploy/m12-4-runtime.md) · [RB1 실측](deploy/m12-runtime-rebaseline.md) · [프로젝트 상태](docs/project-status.md) · [M12 실행 안내](deploy/README.md)
+**M11 시뮬레이션 시간 기능 통합은 완료했고, M12 Orin NX 통합은 부분 수용 상태입니다.**
+Host–Orin NX–CARLA에서 분산 제어와 실제 물리 보호를 확인했습니다. 0.5m/s 카메라·AI Shadow의 30초 반복 인수와 장시간 운용은 미수용입니다. M13의 SIL 회귀와 요구사항 추적성 검토는 시작할 수 있습니다. [M12 시간 요구와 인수 결과](deploy/m12-runtime-qualification.md) · [이전 비영상 RB1 실측](deploy/m12-runtime-rebaseline.md) · [프로젝트 상태](docs/project-status.md) · [M12 실행 안내](deploy/README.md)
 
 ## 아키텍처
 

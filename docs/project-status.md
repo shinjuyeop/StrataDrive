@@ -1,6 +1,6 @@
 # 프로젝트 상태
 
-최신 실측 기준은 **2026-12-07**이다.
+최신 실측 기준은 **2026-12-10**이다.
 이 문서가 현재 구현·수용 범위와 다음 작업의 기준이다. 실행 중인 미기록 변경은 완료로 세지 않는다.
 
 ## 단계별 현재 판정
@@ -18,8 +18,8 @@
 | M9 | **선언한 유한 Host·simulation10ms 기능 범위 CLOSED / wall·Target·장기 운용 별도** | [진단 계약](interfaces/diagnostics.md) · [마감 검증·원본·제한](test-plan/evidence/m9_followup/README.md) |
 | M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
 | M11 | **M11 CLOSED — Simulation-time Functional Integration**. M11-1~5 기능 수용 완료. | [추정 pose](test-plan/evidence/m11_localization_v1/README.md) · [metric scene](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프](test-plan/evidence/m11_classical_v1/README.md) · [Learned 독립 평가·shadow](test-plan/evidence/m11_learned_v1/README.md) · [Learned 권한·보호](test-plan/evidence/m11_supervisor_v1/README.md) · [F04 최종 판정](test-plan/evidence/m11_following_v1/README.md) |
-| M12 | **M12-1 ARM64 native·모델 동등성 확인** · M12-2 NX/Host F01·F04 simulation-time 분산 주행 확인 · M12-2B Plant 위상 복구와 Host 독립 보호 검증 · NX 8개 ECU의 CARLA 정상 Actuation/Actual 실측 · v3 R3 FAIL · RB1 0.5m/s 직선 8초·30초 각각 3/3, 곡선 30초 2/3 · M12-3 저속 비영상 계측 확보 · 직선 1.0m/s 단계별 정차 1/1, 2.0m/s RB1 wire 실패, M12-4 재시험 NX Plant 시한 초과 · M12-4 사전 할당 후보 곡선 인수 0/1, 정차 후 NX Front 슬롯 누락 · M12-5 OPEN | [M12-2 분산 기능 실측](../deploy/m12-2-orin-nx.md) · [M12-2B 종료 검증](../deploy/m12-2b-closeout-orin-nx.md) · [M12-2R 실측](../deploy/m12-2r-orin-nx.md) · [R3 최종 v3 인수](../deploy/m12-v3-acceptance.md) · [RB1 회차별 실측](../deploy/m12-runtime-rebaseline.md) · [M12-4 곡선·wire 실측](../deploy/m12-4-runtime.md) · [R3 시간 계약](../deploy/m12-r3-timing.md) · [M12-1 배포](../deploy/m12-1-orin-nx.md) |
-| M13 | PLANNED | [로드맵](roadmap.md) |
+| M12 | **부분 수용**. ARM64 native·모델, NX/Host 분산 simulation-time 주행, 실제 Actuation/Actual 및 독립 보호를 검증했다. 저속 카메라·AI Shadow에서 새 실행 연속성 기준을 비교했고, 30초 동일 조건 반복과 장시간 운용은 미수용이다. | [M12 시간 요구와 인수 결과](../deploy/m12-runtime-qualification.md) · [이전 엄격 프로파일](../deploy/m12-render-fence.md) · [RB1 비영상](../deploy/m12-runtime-rebaseline.md) · [R3 원래 판정](../deploy/m12-v3-acceptance.md) |
+| M13 | **착수 가능**. SIL 회귀·요구사항 추적성·검증 범위 공개부터 진행한다. | [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
 
@@ -75,7 +75,9 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 고정30km/h fixture·추진 포화·정상 정지를 [종료 검토](archive/milestone-reviews.md#m8)와
 [마감 무결성](test-plan/evidence/m8_closeout/README.md)으로 확인했다. 전체 Reference·wall·Target은 별도다.
 
-## 다음 작업
+## M12 이력과 M13 착수 범위
+
+M13에서 기존 simulation-time 기능과 독립 보호의 요구사항·시험·원본 연결을 점검한다. 960×576 AI Shadow 반복 인수는 Central 권한·피드백 교체와 NX 실행 중단의 실제 기능 영향을 확인하는 별도 항목이다. 2K Reference wall-clock과 AI Active 폐루프도 각 조건에서 별도 수용한다. [후속 작업](../deploy/m12-runtime-qualification.md#수용-범위와-후속)
 
 M12-2에서 Orin NX native·모델과 Host CARLA를 연결해 동일 2K·10Hz Reference의
 F01·F04를 simulation-time에서 검증했다. M12-2B에서 CARLA의 1ms Plant

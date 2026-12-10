@@ -1,5 +1,7 @@
 # 로드맵과 미결정 항목
 
+M12는 Host–Orin NX–CARLA 분산 통합과 실측된 보호 범위까지 부분 수용한다. M13의 SIL 회귀·추적성 작업은 착수할 수 있다. 960×576 AI Shadow의 30초 반복과 장시간 운용, 2K Reference wall-clock, AI Active 폐루프는 조건별 검증으로 남긴다. [최신 M12 인수](../deploy/m12-runtime-qualification.md)
+
 M12-RB에서 봉인 v3 13회를 재생하고 NX 저속 직선 8초·30초를 각각 3/3 통과했다. 30초 곡선은 2/3이다. M12-4에서 Host wire 쓰기의 파일 대기를 확인했고, 같은 매체에 공간을 미리 확보한 후보는 독립 곡선 인수에서 정차 후 NX Front 슬롯을 누락했다. 실행 시작 구간의 2ms 경계와 정차 후 CPU 경합에 의한 Front 누락을 재현했다. 정차 완료 epoch에 한정해 Front의 남은 4ms 기한을 사용했고, 차량 RGB·Depth부터 NX 추론·Host shadow 관측까지 같은 노출로 연결했다. Drive 최초 거부는 HV dependency 30ms 초과로 확인됐다. 연속 490쌍을 실제 NX Metric World Model에 연결했고 F04 고정입력에서 planner와 supervisor까지 검증했다. 비영상 정차 후 최종 정산과 AI 정상 주행 30초 공동 인수는 남아 있다. 2.0m/s 직선에서는 NX Plant 본문 지연을 별도로 추적한다. M13은 실제 저속 wall 제어·보호와 simulation-time AI를 각각 판정한다. M14는 ODD 재정의 후 20→40→60km/h로 확장한다. [연속 AI·Runtime 결과](../deploy/m12-4-continuous-ai.md) · [정차·카메라 비교](../deploy/m12-4-stationary-shadow.md) · [M12-4 결과](../deploy/m12-4-runtime.md) · [운영 프로파일](../deploy/m12-runtime-rebaseline.md) · [속도 단계별 검증](../deploy/m12-review.md#m14)
 
 현재 구현·검증·OPEN은 [프로젝트 상태](project-status.md)에서 관리한다.
@@ -15,8 +17,8 @@ M12-RB에서 봉인 v3 13회를 재생하고 NX 저속 직선 8초·30초를 각
 | --- | --- |
 | M10 | 2K·10Hz Host SIL의 [Simulation-time Functional Integration CLOSED](test-plan/evidence/m10_simulation_stop_v1/README.md). [Wall-clock 실시간 통합은 Partial / OPEN](test-plan/evidence/m10_stop_closeout_v1/README.md)이며 M12로 이관했다. |
 | M11 | **CLOSED — Simulation-time Functional Integration**. 4204의 선행차 추종, Learned 실제 권한, Classical 전환 및 보호를 기능 시험에서 수용했다. [F04 최종 결과](test-plan/evidence/m11_following_v1/README.md) · [단계별 게이트](test-plan/m11-functional-protocol.md#단계와-종료-기준) |
-| M12 | Orin NX 단독에 동일 Reference를 우선 배포하고 profile별 최적화·재검증한다. Thor 독립 배포와 동일 기준 비교는 장비 사용 가능 이후 수행한다. M10에서 이관한 2K·10Hz wall-clock 정상 정차·인계·HV-off·Complete와 동일 조건 반복을 포함한다. |
-| M13 | 전체 SIL/V&V·회귀·추적성 검토와 검증된 범위·제약 공개 |
+| M12 | 저속 분산 통합 부분 수용. 960×576 Shadow의 30초 직선·곡선 반복과 장시간 안정성, 2K·10Hz Reference wall-clock 및 AI Active 폐루프는 별도 미수용 항목으로 관리한다. Thor 비교는 장비 사용 가능 이후 진행한다. |
+| M13 | 기존 SIL 기능의 요구사항–코드–시험 추적성, 실제 보호 회귀, 검증 범위와 제약을 정리한다. 남은 M12 Runtime 조건을 독립 추적한다. |
 
 M8은 모델/코드 동등성과 차량 성능을 따로 판정한다. AI는 trajectory/target speed/risk를
 제안하고 safety 검사·Classical Controller를 거친다. Actuator를 직접 제어하지 않는다.
@@ -38,7 +40,7 @@ shadow를 완료했다. M11-5는 실제 Learned 사용, Classical 전환, 보호
 | TBD-01 | CAN layout·scaling·Data ID·sequence / 통신 | M1 Host DBC/P05 구현됨. Wire/schema 변경 시 재검증 |
 | TBD-02 | 차체·차륜 geometry, 단위·부호·actuation mapping / 모델·interface | M6 모델과 M7 V1 선택됨. 실제 차량 calibration·다른 blueprint는 후속 |
 | TBD-03 | actuator 응답·보호·저속 hold·물리 오차 / plant | M6 fixture·M7 가상 EV 범위 결정. OEM·전체 ODD 수용은 별도 |
-| TBD-04 | clock·freshness·job/monitor deadline·측정 / timing | M7 기능은 simulation domain 수용(ADR-0065). CARLA wall5-hv50-v1은 HV source30ms/dependency50ms 분리(ADR-0066);wheel/Actual·owner2ms/4ms·M6 유지. M10 HV50/cache 이후 진단은 ADR-0066을 명시적으로 선택; 기본 HV30ms와 과거 실패는 유지. 전체 wall 안정화는 기능 수용과 별도 |
+| TBD-04 | clock·freshness·job/monitor deadline·측정 / timing | M7 기능은 simulation domain 수용(ADR-0065). 기존 CARLA wall5-hv50-v1과 기본 시간 계약을 보존한다. M12 `bounded-v1`은 2ms 실행 기회·4ms 목표와 10ms 제어·8ms 감시 공백을 구분하는 저속 SIL 후보로 검증했다. 전체 wall 운용과 차량 Target은 미수용이다. [ADR-0131](archive/design-decisions.md#adr-0131) |
 | TBD-05 | middleware·격리·bridge/discovery / 통신 | Host vSomeIP 3.7.6 검증, DDS 제어 gate CLOSED. NX는 같은 vSomeIP와 CAN/P05를 우선 검증하고 Host–NX는 독립 영상·제어/Actual·telemetry 연결을 사용한다. |
 | TBD-06 | 배분·충돌/가용성·local protection·DEGRADED / 차량 제어 | M4 component와 M8 고정 fixture의 회생/마찰 전환·차량 응답 검증. 전체 Reference·Target envelope는 후속 |
 | TBD-07 | CARLA/UE/client·map/route·tick·fidelity / simulation | 고정 source/Town03/V1의 simulation 기능 수용. 비영상 wall5ms는 제한 검증;영상·서버 종료·전체 renderer 안정성 OPEN; M8 고정 S01/S02/S03 경로 적합성 검증 |
