@@ -195,6 +195,8 @@ struct State {
     uint64 Proof=0, Work=0, EncodeBegin=0, EncodeEnd=0, Queued=0, Bytes=0;
   } PreviousReceipt;
   uint64 NextDue = 0, WallFrames = 0, WallLimit = 0, GapUntil = 0, WallNormal=0, WallProtected=0;
+  uint64 TerminalHoldFrames = 0;
+  bool CloseAfterHold = false;
   uint64 RpcBegin=0,MaxRpc=0,LastPump=0,MaxPumpGap=0;
   double WheelBegin = 0;
   FString WallWait;
@@ -843,6 +845,9 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       S.CloseSignal();return Encode(Response(false,TEXT("wall_signal_identity")));
     }
     S.WallLimit=Limit;S.NextDue=Initial+StepNs();S.RemotePhaseKnown=false;
+    S.CloseAfterHold=S.RemoteBridge && S.IndependentGrid && StepNs()==10000000 &&
+        FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M13_END_AT_HOLD"))==TEXT("1");
+    S.TerminalHoldFrames=0;
     S.ContainedCount=S.ContainedAt=S.ContainedProof=S.ContainedExpiry=S.ContainedTicket=0;
     S.FirstDuePump=S.FirstDueObserved=S.SelectedPump=S.AdmissionWall=S.StagedWall=0;
     S.MaxRpc=S.LastPump=S.MaxPumpGap=0;
@@ -1807,6 +1812,17 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     }
     else S.WallReceipts.Add(R);
     ++S.WallFrames;
+    if(S.CloseAfterHold) {
+      const auto& Vehicle = R->GetObjectField(TEXT("physics"));
+      const bool wheel_hold = std::all_of(std::begin(Completed.omega),std::end(Completed.omega),
+                                         [](double speed) { return std::abs(speed) <= .01; });
+      const bool held = Admitted->GetBoolField(TEXT("normal_stop")) && !Expired && wheel_hold &&
+          std::abs(Vehicle->GetNumberField(TEXT("body_forward_velocity_m_s"))) <= .01 &&
+          std::abs(Completed.torque) <= 1 && Admitted->GetNumberField(TEXT("pressure_pa")) >= 100000 &&
+          Completed.coil_source && (Completed.coils & 7) == 0;
+      S.TerminalHoldFrames = held ? S.TerminalHoldFrames + 1 : 0;
+      if(S.TerminalHoldFrames == 100) S.WallLimit = S.WallFrames;
+    }
     S.WallNormal+=Admitted->GetBoolField(TEXT("normal"))?1:0;S.WallProtected+=Admitted->GetBoolField(TEXT("protection"))?1:0;if(S.IndependentGrid) {
       // Reserve one future release. A missed slot never causes a burst of physics ticks.
       const uint64 CompletedAt=WallNow();
@@ -1837,6 +1853,8 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     }
     if(S.RouteBridge)S.PoseWriter.publish(S.RouteBridge->pose,RoutePose);
     S.ReceiptWriter.publish(S.Bridge->receipt,Completed);
+    if(S.CloseAfterHold && S.TerminalHoldFrames == 100)
+      __atomic_store_n(&S.Bridge->stop,Frame,__ATOMIC_RELEASE);
     if(S.TraceSupply) {S.PublishedAt=WallNow();S.PublishedFrame=Frame;S.PreviousReceipt=Timing;}
     if(S.ProfilePath)S.ActivePath.mark(PathPhase::PublishEnd);
   }

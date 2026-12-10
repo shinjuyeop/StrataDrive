@@ -30,14 +30,19 @@ bool AsyncZoneOwner::protect(ZoneScope scope,ProtectionCause cause,std::uint64_t
     const auto range=leaf_range(); for(auto i=range.first;i<range.second;++i) leaves_[i]->protection.request(epoch_);
     return leaf_selected();
 }
-void AsyncZoneOwner::protect_local() {
+void AsyncZoneOwner::protect_local(const char* reason) {
     if(epoch_==0) return;
     gate_.close(); // A local safety selection vetoes the shared normal path before Central observes status.
+    if(trace_ && !failed_) {
+        transport::TransportTraceRow row;
+        row.stage=reason;row.time_ns=now_ns();row.epoch=epoch_;row.peer=static_cast<std::size_t>(scope_);
+        trace_->record(row);
+    }
     failed_=true; pending_.reset(); commands_.request_protection(); if(power_) power_->mark_continuity_lost();
     protect(scope_,ProtectionCause::CoordinatorRequest,now_ns());
 }
 void AsyncZoneOwner::quiesce() {
-    if(epoch_!=0) protect_local();
+    if(epoch_!=0) protect_local("zone-quiesce");
     for(std::size_t i=0;i<transport::kBudget;++i) if(!central_.work.pop()) break;
 }
 bool AsyncZoneOwner::protected_selected() const { return failed_ && leaf_selected(); }
@@ -75,10 +80,10 @@ void AsyncZoneOwner::complete(const transport::ZoneRequest& r,bool accepted,std:
     const auto completed=now_ns();
     const bool queued=central_.results.push({r.epoch,r.token,completed,transport::operation(r.work),accepted,frames});
     if(trace_) transport::trace(trace_,"zone-result-enqueued",now_ns(),7,r,accepted?1:-1,completed);
-    if(!queued) protect_local();
-    if(!accepted && r.epoch==epoch_) protect_local();
+    if(!queued) protect_local("zone-result-queue-failed");
+    if(!accepted && r.epoch==epoch_) protect_local("zone-request-rejected");
 }
-void AsyncZoneOwner::forward(const transport::Feedback& f) { if(!drop_feedback && !central_.feedback.push(f)) protect_local(); }
+void AsyncZoneOwner::forward(const transport::Feedback& f) { if(!drop_feedback && !central_.feedback.push(f)) protect_local("zone-feedback-queue-failed"); }
 void AsyncZoneOwner::handle(const transport::ZoneRequest& r) {
     const auto now=now_ns();
     if(trace_) transport::trace(trace_,"zone-received",now,7,r);
@@ -122,8 +127,8 @@ void AsyncZoneOwner::handle(const transport::ZoneRequest& r) {
 void AsyncZoneOwner::report(transport::Leaf leaf,const transport::LeafReport& report_value) {
     if(const auto* ack=std::get_if<transport::LeafResult>(&report_value)) {
         if(ack->epoch!=epoch_) return;
-        if(ack->source_ns>now_ns()) { protect_local(); return; }
-        if(ack->operation==transport::LeafOperation::Frame) { if(!ack->accepted) protect_local(); return; }
+        if(ack->source_ns>now_ns()) { protect_local("zone-leaf-result-future-source"); return; }
+        if(ack->operation==transport::LeafOperation::Frame) { if(!ack->accepted) protect_local("zone-leaf-frame-rejected"); return; }
         if(!pending_ || ack->token!=pending_->token) return;
         const bool stop=std::holds_alternative<central::NormalStopPlan>(pending_->work);
         if(ack->source_ns<pending_->sent_ns || now_ns()>=pending_->deadline_ns || !ack->accepted ||
@@ -157,16 +162,21 @@ void AsyncZoneOwner::progress() {
 }
 void AsyncZoneOwner::service() {
     if(epoch_==0) return;
-    const auto now=now_ns(); if(now<observed_ || central_.failed() || central_.protection.pending(epoch_)) protect_local(); observed_=now;
+    const auto now=now_ns();
+    if(now<observed_) protect_local("zone-clock-regression");
+    else if(central_.failed()) protect_local("zone-central-channel-failed");
+    else if(central_.protection.pending(epoch_)) protect_local("zone-central-protection-request");
+    observed_=now;
     const auto range=leaf_range();
     for(auto l=range.first;l<range.second;++l) {
-        if(leaves_[l]->failed()) protect_local();
+        if(leaves_[l]->failed()) protect_local("zone-leaf-channel-failed");
         for(std::size_t i=0;i<transport::kBudget;++i) { const auto r=leaves_[l]->reports.pop(); if(!r) break; report(static_cast<transport::Leaf>(l),*r); }
     }
     for(std::size_t i=0;i<transport::kBudget;++i) { const auto r=central_.work.pop(); if(!r) break; handle(*r); }
     progress();
     const auto state=commands_.poll();
-    if(state.safety.cause!=ProtectionCause::None || (power_ && power_->poll().safety.cause!=ProtectionCause::None)) protect_local();
+    if(state.safety.cause!=ProtectionCause::None) protect_local("zone-command-gateway-protection");
+    else if(power_ && power_->poll().safety.cause!=ProtectionCause::None) protect_local("zone-power-gateway-protection");
     if(now-last_health_>=1000000ULL) {
         const auto sample_now=now_ns();
         const ZoneFeedbackInputs in{steering_.current_sample(sample_now),brake_.current_sample(sample_now),drive_.current_sample(sample_now),

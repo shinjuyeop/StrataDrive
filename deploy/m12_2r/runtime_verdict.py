@@ -160,7 +160,7 @@ def drive_contract(run):
     return dict(profile=expected or next(k for k,v in limits.items() if v==values[0]), hv_dependency_ns=values[0])
 
 
-def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
+def verdict(run, ticks, plateau, target, route=None, expected_profile=None, wire_cap=None):
     joint = check_run(run, ticks, plateau, target)
     errors = set(joint['errors'])
     actual = load(run / 'integrated-audit.json')
@@ -219,7 +219,7 @@ def verdict(run, ticks, plateau, target, route=None, expected_profile=None):
                 errors=joint['errors'], outcomes=outcomes, frames=frames, band_ms=joint['body_band_ms'],
                 stop_complete_ms=joint['normal_stop_ms'], stop=stop, normal=joint['normal'],
                 protection_frames=actual['host_brake_frames'], active_ratio=physics['active_ratio'],
-                bytes=files, wal=writer, recording=recording, wire_reservation=wire_reservation(run, ticks),
+                bytes=files, wal=writer, recording=recording, wire_reservation=wire_reservation(run, wire_cap or ticks),
                 plant_messages=plant_messages,
                 board=resource_peaks(run/'nx/tegrastats.log'), sdk=sdk_spans(run),
                 wire_writers={name: load(path) if path.exists() else None for name,path in
@@ -238,10 +238,13 @@ if __name__ == '__main__':
     p.add_argument('--target-mps', type=float, default=.5)
     p.add_argument('--route-audit', type=Path)
     p.add_argument('--profile', choices=('audit', 'runtime', 'debug'))
+    p.add_argument('--wire-cap', type=int, help='declared maximum frame count used for preallocation')
     args = p.parse_args()
+    if args.wire_cap is not None and args.wire_cap < args.ticks:
+        p.error('wire reservation cap is smaller than the physical result')
     try:
         result = verdict(args.run, args.ticks, args.plateau_ms, args.target_mps,
-                         args.route_audit, args.profile)
+                         args.route_audit, args.profile, args.wire_cap)
     except (OSError, ValueError, KeyError, AssertionError) as error:
         print(json.dumps(dict(run=args.run.name, joint=False, evidence_complete=False,
                               errors=[f"{type(error).__name__}: {error}"]), indent=2))

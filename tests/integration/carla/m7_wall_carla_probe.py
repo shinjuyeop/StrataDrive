@@ -160,6 +160,7 @@ def main():
         # on the game thread. The final status and stall/latch checks stay live.
         observe_native=(a.m12_absolute_grid and a.step_ms==10 and (not capture or shadow_config) and
                         a.fault=='none' and os.environ.get('STRATADRIVE_CARLA_PLANT')=='1')
+        close_after_hold = os.environ.get('STRATADRIVE_M13_END_AT_HOLD') == '1'
         if observe_native:rpc('wall_status')
         while time.monotonic()<deadline:
             r=native('GET');report['last_native']=r
@@ -167,7 +168,7 @@ def main():
             if observe_native:
                 count=r['completed_physics']
                 if count!=last_count:last_progress=time.monotonic();last_count=count
-                if count<a.ticks and time.monotonic()-last_progress<.6:
+                if not r.get('terminal_end_frame') and count<a.ticks and time.monotonic()-last_progress<.6:
                     time.sleep(.05)
                     continue
             status=rpc('wall_status');count=int(status['wall_frames'])
@@ -177,7 +178,14 @@ def main():
                 capture.show_live(snapshot.timestamp.elapsed_seconds,3.6*(velocity.x**2+velocity.y**2+velocity.z**2)**.5)
                 report['live_frames_shown']=capture.viewer.frames_shown
             if count!=last_count:last_progress=time.monotonic();last_count=count
-            if count>=a.ticks and not status['awaiting_ev_settlement']:break
+            if close_after_hold and r.get('terminal_end_frame') and not status['awaiting_ev_settlement']:
+                require(int(status['frame'])==r['terminal_end_frame'] and count==r['completed_physics'],
+                        'matching sealed final physical frame')
+                report['operating_terminal_frame']=r['terminal_end_frame']
+                break
+            if count>=a.ticks and not status['awaiting_ev_settlement']:
+                require(not close_after_hold, 'operating terminal hold did not complete within its maximum horizon')
+                break
             if a.step_ms==5 and int(status.get('wall_normal_intervals','0'))>=10 and not writers_checked:
                 foreign=carla.Client('127.0.0.1',2200);foreign.set_timeout(10)
                 checks={'begin_ns':time.monotonic_ns(),'normal_before':int(status['wall_normal_intervals'])}

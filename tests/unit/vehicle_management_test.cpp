@@ -50,6 +50,7 @@ void acknowledge(central::NormalDriveReadinessInputs& in, const central::Vehicle
 }
 class VehicleManagementTest : public ::testing::Test {
 protected:
+    explicit VehicleManagementTest(central::VehicleManagementConfig config = {}) : owner(config) {}
     central::VehicleManagement owner;
     std::optional<central::VehicleManagementOutput> output;
     std::uint32_t root_sequence{0};
@@ -305,6 +306,30 @@ TEST_F(VehicleManagementTest, StopWaitsForShutdownAckActualOpenContactsAndLowBus
     EXPECT_TRUE(owner.decision().power_off_confirmed); EXPECT_EQ(power().action, can::BmsPowerAction::KeepOff);
     EXPECT_EQ(owner.receive_request(root(60), ns(60)), LifecycleReceiveDecision::RestartRequired);
     step(70, can::BmsPowerState::Off); EXPECT_FALSE(owner.decision().normal_allowed); EXPECT_TRUE(owner.decision().power_off_confirmed);
+}
+class OperatingVehicleManagementTest : public VehicleManagementTest {
+protected:
+    OperatingVehicleManagementTest() : VehicleManagementTest([] {
+        central::VehicleManagementConfig config;
+        config.stationary_feedback = true;
+        return config;
+    }()) {}
+};
+TEST_F(OperatingVehicleManagementTest, KeepOffRequiresCurrentPowerButNoPropulsiveLimits) {
+    normal(); submit(30, can::BmsPowerAction::Shutdown); step(30);
+    step(40, can::BmsPowerState::Off);
+    ASSERT_EQ(owner.decision().state, VehicleManagementState::Stopped);
+
+    auto held = snapshot(50, can::BmsPowerState::Off);
+    held.front.steering_actual.reset();
+    held.rear.power_limits.reset();
+    output = owner.tick(held, ns(50));
+    ASSERT_TRUE(output);
+    EXPECT_TRUE(owner.decision().power_off_confirmed);
+    EXPECT_EQ(power().action, can::BmsPowerAction::KeepOff);
+
+    output = owner.tick(snapshot(60, can::BmsPowerState::HvReady), ns(60));
+    expect_fault(VehicleManagementFault::PowerAcknowledgement);
 }
 TEST_F(VehicleManagementTest, ShutdownRenewalsKeepOriginalStopPhaseAndCannotRestoreEnable) {
     normal(); submit(30,can::BmsPowerAction::Shutdown); step(30);

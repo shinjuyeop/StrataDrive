@@ -234,6 +234,9 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 d.finish();
                 demand(frame && frame == last_frame && durable == frame && count == frames,
                        "Host final durable frame/count mismatch");
+                if(const auto* mode = std::getenv("STRATADRIVE_M13_END_AT_HOLD"); mode && std::string_view(mode)=="1")
+                    demand(roles.stationary_epoch().load(std::memory_order_acquire)==scope.application,
+                           "operating End requires original stationary and HV-off confirmation");
                 end_received = now();
                 auto ack = record(EndAck);
                 ack.integer(frame);

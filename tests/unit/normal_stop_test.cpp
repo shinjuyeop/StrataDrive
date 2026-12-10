@@ -34,6 +34,7 @@ central::NormalDriveReadinessInputs inputs(std::uint32_t ms,StopReadings reading
 central::NormalStopRequest request(std::uint32_t ms) { return {{3,ms/10-1,ns(ms),ns(ms+60)},.02}; }
 class NormalStopTest : public ::testing::Test {
 protected:
+    explicit NormalStopTest(central::NormalStopConfig config = {}) : stop(config) {}
     central::NormalStop stop;
     central::VehicleManagementDecision management;
     void SetUp() override {
@@ -121,6 +122,44 @@ TEST_F(NormalStopTest, RequestMutationAndWrongEpochAreRejectedWithoutExtendingLi
 TEST_F(NormalStopTest, LossAfterConfirmedStopNeverFallsBackToDrivingOrShutdownSuccess) {
     confirm(); auto in=inputs(80,{1}); EXPECT_EQ(stop.receive_request(request(80),ns(80)),central::StopReceiveResult::Accepted);
     EXPECT_FALSE(stop.tick(in,management,ns(80))); EXPECT_EQ(stop.decision().fault,central::NormalStopFault::StopEvidenceLost);
+}
+class OperatingStopTest : public NormalStopTest {
+protected:
+    OperatingStopTest() : NormalStopTest([] {
+        central::NormalStopConfig config;
+        config.stationary_feedback = true;
+        return config;
+    }()) {}
+};
+TEST_F(OperatingStopTest, HandoffAllowsSeparateFreshBrakeWheelAndPowerWithoutDriveReadiness) {
+    const auto pending = confirm();
+    ASSERT_TRUE(stop.acknowledge_handoff(pending.lease, ns(70)));
+    auto sample = inputs(100);
+    sample.front.health.reset();
+    sample.front.steering_actual.reset();
+    sample.rear.power_limits.reset();
+    sample.rear.drive_actual->source_time_ns = ns(77);
+    sample.rear.drive_actual->wheel_speed->source_time_ns = ns(77);
+    const auto out = step(100, sample);
+    EXPECT_EQ(out.state, central::NormalStopState::PowerDown);
+    EXPECT_FALSE(out.vehicle);
+    EXPECT_EQ(out.lifecycle.action, can::BmsPowerAction::Shutdown);
+    EXPECT_EQ(out.ancestor.identity.source_time_ns, ns(100));
+}
+TEST_F(OperatingStopTest, HandoffStillRejectsAMissingBrake) {
+    const auto pending = confirm();
+    ASSERT_TRUE(stop.acknowledge_handoff(pending.lease, ns(70)));
+    auto sample = inputs(80);
+    sample.front.brake_actual.reset();
+    ASSERT_EQ(stop.receive_request(request(80), ns(80)), central::StopReceiveResult::Accepted);
+    EXPECT_FALSE(stop.tick(sample, management, ns(80)));
+    EXPECT_EQ(stop.decision().fault, central::NormalStopFault::FeedbackUnavailable);
+}
+TEST_F(OperatingStopTest, BrakingStillRequiresSteeringBeforeTheHandoff) {
+    auto sample = inputs(10);
+    sample.front.steering_actual.reset();
+    EXPECT_FALSE(stop.tick(sample, management, ns(10)));
+    EXPECT_EQ(stop.decision().fault, central::NormalStopFault::FeedbackUnavailable);
 }
 TEST_F(NormalStopTest, MissingActualAndLocalProtectionFailClosed) {
     auto in=inputs(10); in.front.brake_actual.reset(); EXPECT_FALSE(stop.tick(in,management,ns(10)));

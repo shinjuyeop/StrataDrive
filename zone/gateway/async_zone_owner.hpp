@@ -19,7 +19,7 @@ public:
         const std::array<transport::LeafLink*,transport::kLeaves>& leaves);
     bool initialize(std::uint32_t epoch,std::uint64_t enable_ns);
     void service();
-    void protect_local();
+    void protect_local(const char* reason = "local-protection-request");
     void quiesce();
     bool protected_selected() const;
     std::uint32_t epoch() const { return epoch_; }

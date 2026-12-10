@@ -391,7 +391,9 @@ int main(int argc, char **argv) try {
     SharedReader<WallApplied> applied_reader;
     std::optional<m7_external::Wheel> wheel;
     std::atomic<bool> done{false}, trip{false};
-    std::atomic<uint64_t> frames{0};
+    const auto* operating = std::getenv("STRATADRIVE_M13_END_AT_HOLD");
+    const bool close_after_hold = operating && std::string_view(operating) == "1";
+    std::atomic<uint64_t> frames{0}, terminal_end{0};
     std::this_thread::sleep_until(std::chrono::steady_clock::time_point(std::chrono::nanoseconds(initial)));
     std::cout << "{\"initial\":" << initial << ",\"bridge_bytes\":" << size
               << ",\"model_step_ns\":10000000,\"hv_dependency_ns\":" << (hv50?50000000:30000000) << ",\"service_period_ns\":500000}"
@@ -410,7 +412,8 @@ int main(int argc, char **argv) try {
                 trip = true;
                 std::cout << "{\"requested\":true}" << std::endl;
             } else if (line == "GET")
-                std::cout << "{\"owner\":\"OrinNX\",\"completed_physics\":" << frames.load() << "}" << std::endl;
+                std::cout << "{\"owner\":\"OrinNX\",\"completed_physics\":" << frames.load()
+                          << ",\"terminal_end_frame\":" << terminal_end.load() << "}" << std::endl;
             else {
                 trip = true;
                 break;
@@ -476,6 +479,15 @@ int main(int argc, char **argv) try {
         auto pending_final_actual = [&] {
             return connected && !discard_actual && frames.load() == expected_frames &&
                    link.last_actual_frame != link.last_frame;
+        };
+        const auto held_end_frame = [&] {
+            const auto marker = __atomic_load_n(&b.stop, __ATOMIC_ACQUIRE);
+            return close_after_hold && marker > 1 ? marker : 0;
+        };
+        const auto terminal_ready = [&] {
+            const auto terminal = held_end_frame();
+            return terminal && terminal == link.last_frame && terminal == link.last_actual_frame &&
+                   terminal == journal.durable_frame();
         };
         while (!done || pending_final_actual()) {
             link.stream.owner_entered();
@@ -641,8 +653,8 @@ int main(int argc, char **argv) try {
                 publications.observe({link.motion_sequence,proof.observed,link.outputs_at,publish_begin,capture_timing?now():0});
                 last_published_sequence=link.motion_sequence;
             }
-            if(connected && frames.load()==expected_frames && !pending_final_actual() &&
-               journal.durable_frame()==link.last_frame)break;
+            if(connected && (terminal_ready() || (frames.load()==expected_frames && !pending_final_actual() &&
+               journal.durable_frame()==link.last_frame)))break;
             // Publish an arriving proof immediately even between actuator releases.
             // The timeout still services the absolute model grid during link silence.
             const auto before_wait = now();
@@ -658,7 +670,8 @@ int main(int argc, char **argv) try {
         while (journal.durable_frame() != link.last_frame && now() < until)
             std::this_thread::sleep_for(std::chrono::microseconds(100));
         link.end_count = frames.load();
-        demand(link.end_count==expected_frames && journal.durable_frame()==link.last_frame,
+        demand((close_after_hold ? terminal_ready() && link.end_count <= expected_frames : link.end_count == expected_frames) &&
+               journal.durable_frame()==link.last_frame,
                "incomplete physical horizon or final settlement");
         demand(link.last_actual_frame == link.last_frame, "missing final physical Actual before End");
         auto end = link.begin(End);
@@ -674,6 +687,7 @@ int main(int argc, char **argv) try {
             if (!link.end_ack) std::this_thread::sleep_for(std::chrono::microseconds(100));
         }
         demand(link.end_ack, "NX terminal acknowledgement timeout");
+        if(close_after_hold) terminal_end.store(link.last_frame);
         std::ofstream closing(prefix + "-end.csv");
         closing << "frame,durable,count,sent_ns,ack_ns\n" << link.last_frame << ',' << journal.durable_frame()
                 << ',' << link.end_count << ',' << link.end_sent << ',' << link.end_ack << '\n';

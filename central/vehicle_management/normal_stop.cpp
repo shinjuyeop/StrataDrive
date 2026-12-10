@@ -78,7 +78,10 @@ std::optional<NormalStopPlan> NormalStop::tick(const NormalDriveReadinessInputs&
     if(last_tick_ && now-*last_tick_<config_.minimum_tick_interval_ns) return std::nullopt;
     last_tick_=now;
     const bool power_down=decision_.state==NormalStopState::PowerDown || decision_.state==NormalStopState::Complete;
-    if(in.epoch!=epoch_ || in.session_enable_ns!=enable_ || !(power_down?evaluate_vehicle_input_health(in,now):evaluate_normal_drive_readiness(in,now)).ready()) fail(NormalStopFault::FeedbackUnavailable,now);
+    const bool stationary = power_down && config_.stationary_feedback;
+    const bool feedback_ok = stationary ? stationary_feedback_available(in, now) :
+        (power_down ? evaluate_vehicle_input_health(in,now) : evaluate_normal_drive_readiness(in,now)).ready();
+    if(in.epoch!=epoch_ || in.session_enable_ns!=enable_ || !feedback_ok) fail(NormalStopFault::FeedbackUnavailable,now);
     if(management.fault!=VehicleManagementFault::None || (!power_down && !management.normal_allowed)) fail(NormalStopFault::UpstreamProtection,now);
     if(decision_.state==NormalStopState::FailSafe) return std::nullopt;
     const auto& d=*in.rear.drive_actual; const auto& b=*in.front.brake_actual;
@@ -88,7 +91,10 @@ std::optional<NormalStopPlan> NormalStop::tick(const NormalDriveReadinessInputs&
         fail(NormalStopFault::FeedbackUnavailable,now); return std::nullopt;
     }
     const auto oldest=std::min({d.wheel_speed->source_time_ns,d.source_time_ns,b.source_time_ns});
-    if(std::max({d.wheel_speed->source_time_ns,d.source_time_ns,b.source_time_ns})-oldest>20*kMs || (last_evidence_ && oldest<*last_evidence_)) {
+    // Handoff already proved a coherent stopped cohort. Independent current
+    // brake and wheel readings continue to guard the hold after that point.
+    if((!stationary && std::max({d.wheel_speed->source_time_ns,d.source_time_ns,b.source_time_ns})-oldest>20*kMs) ||
+       (last_evidence_ && oldest<*last_evidence_)) {
         fail(NormalStopFault::FeedbackUnavailable,now); return std::nullopt;
     }
     const bool stopped=d.wheel_speed->value_rad_s<=kStopSpeedRadS && std::abs(*d.torque_nm)<=kStopTorqueNm && *b.pressure_pa>=kStopPressurePa;

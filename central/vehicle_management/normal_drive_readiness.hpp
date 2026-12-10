@@ -61,4 +61,8 @@ NormalDriveReadiness evaluate_normal_drive_readiness(
 NormalDriveReadiness evaluate_vehicle_input_health(
     const NormalDriveReadinessInputs& inputs, std::uint64_t now_ns,
     const ReadinessTiming& timing = {});
+// After the authenticated stationary handoff, continue checking the original
+// brake, wheel/torque and power feedback used to hold the vehicle and de-energize it.
+bool stationary_feedback_available(const NormalDriveReadinessInputs& inputs,
+                                   std::uint64_t now_ns, const ReadinessTiming& timing = {});
 }  // namespace stratadrive::central

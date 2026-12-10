@@ -6,7 +6,11 @@
 
 namespace stratadrive::central {
 struct CoordinatorSession { std::uint32_t epoch; std::uint64_t enable_ns; };
-struct CoordinatorExecution { bool external_releases{false}; CommandRenewal renewal{CommandRenewal::Legacy20ms}; };
+struct CoordinatorExecution {
+    bool external_releases{false};
+    CommandRenewal renewal{CommandRenewal::Legacy20ms};
+    bool stationary_feedback{false};
+};
 enum class OperationStatus { Pending, Accepted, Rejected };
 enum class AsyncTransportFault { None,Clock,Continuity,Send,ResultMismatch,ResultLate,ResultRejected,ResultTimeout,FrameCount };
 // Original transport detector state, captured before closing authority. A

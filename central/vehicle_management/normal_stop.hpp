@@ -11,6 +11,7 @@ struct NormalStopConfig {
     double deceleration_mps2{1};
     std::uint64_t confirmation_ns{60000000}, braking_timeout_ns{5000000000ULL}, shutdown_timeout_ns{2000000000};
     std::uint64_t minimum_tick_interval_ns{10000000ULL};
+    bool stationary_feedback{false};
 };
 enum class NormalStopFault { None, ClockError, ControlDeadline, RequestLost, FeedbackUnavailable, StopEvidenceLost, HandoffExpired, ShutdownTimeout, BrakingTimeout, SequenceExhausted, UpstreamProtection };
 enum class StopReceiveResult { Accepted, Unchanged, Rejected, Latched };

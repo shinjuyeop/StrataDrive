@@ -67,4 +67,11 @@ NormalDriveReadiness evaluate_vehicle_input_health(
     const NormalDriveReadinessInputs& inputs, std::uint64_t now_ns, const ReadinessTiming& timing) {
     return evaluate(inputs, now_ns, timing, false);
 }
+bool stationary_feedback_available(const NormalDriveReadinessInputs& inputs,
+                                   std::uint64_t now_ns, const ReadinessTiming& timing) {
+    const feedback::SourceContext context{inputs.epoch, inputs.session_enable_ns, now_ns, timing};
+    return feedback::brake_available(inputs.front.brake_actual, context) &&
+        feedback::drive_available(inputs.rear.drive_actual, context) &&
+        feedback::power_available(inputs.rear.power_status, context, false);
+}
 }  // namespace stratadrive::central

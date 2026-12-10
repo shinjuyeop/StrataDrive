@@ -6,9 +6,9 @@
 namespace stratadrive::central {
 namespace {
 constexpr std::uint64_t kPeriod=10000000ULL, kGap=30000000ULL;
-VehicleManagementConfig management_config(CoordinatorExecution e) { VehicleManagementConfig c; if(e.external_releases) c.minimum_tick_interval_ns=1000000; return c; }
+VehicleManagementConfig management_config(CoordinatorExecution e) { VehicleManagementConfig c; if(e.external_releases) c.minimum_tick_interval_ns=1000000; c.stationary_feedback=e.stationary_feedback; return c; }
 AllocationConfig allocation_config(CoordinatorExecution e,AllocationConfig c) { c.minimum_tick_interval_ns=e.external_releases?1000000:allocation_period(e.renewal); return c; }
-NormalStopConfig stop_config(CoordinatorExecution e,NormalStopConfig c) { if(e.external_releases) c.minimum_tick_interval_ns=1000000; return c; }
+NormalStopConfig stop_config(CoordinatorExecution e,NormalStopConfig c) { if(e.external_releases) c.minimum_tick_interval_ns=1000000; c.stationary_feedback|=e.stationary_feedback; return c; }
 }
 VehicleCoordinator::VehicleCoordinator(CoordinatorPort& port,CoordinatorExecution e,const AllocationConfig& allocation,NormalStopConfig stop):port_(port),execution_(e),management_(management_config(e)),allocation_(allocation_config(e,allocation)),stop_(stop_config(e,stop)) {}
 bool VehicleCoordinator::align_allocation_releases(std::uint64_t phase_ns) noexcept {

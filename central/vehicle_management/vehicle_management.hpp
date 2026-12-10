@@ -25,6 +25,7 @@ struct VehicleManagementConfig {
     std::uint64_t startup_timeout_ns{3000000000ULL}, shutdown_timeout_ns{2000000000ULL};
     double off_bus_max_v{30}; // functional-SIL fixture, not an OEM calibration
     std::uint64_t minimum_tick_interval_ns{10000000ULL}; // call guard; external task remains 10 ms
+    bool stationary_feedback{false};
 };
 // Original source and exclusive bound that limited the issued grant. Diagnostic only.
 enum class PermissionLimit { OutputLifetime, LifecycleExpiry, LifecycleAge, AcknowledgedPower, FrontHealth, RearHealth, SteeringActual, BrakeActual, DriveActual, PowerStatus, PowerLimits, PowerInput, LimitsInput };

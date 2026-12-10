@@ -180,7 +180,9 @@ std::optional<VehicleManagementOutput> VehicleManagement::tick(const NormalDrive
     decision_.normal_readiness = evaluate_normal_drive_readiness(in, now, config_.readiness);
     const auto* status = power_status(in);
     if (source_protection(in)) fail(VehicleManagementFault::SourceProtection);
-    const bool healthy = decision_.input_health.ready();
+    const bool stationary = config_.stationary_feedback && (decision_.state == VehicleManagementState::Stopping ||
+        decision_.state == VehicleManagementState::Stopped);
+    const bool healthy = stationary ? stationary_feedback_available(in, now, config_.readiness) : decision_.input_health.ready();
     if (!healthy && (inputs_seen_ || now - enable_ns_ >= config_.initial_input_timeout_ns)) fail(VehicleManagementFault::InputsUnavailable);
     if (healthy) inputs_seen_ = true;
     const auto* enabled = healthy ? acknowledgement(in, now, can::BmsPowerAction::Enable) : nullptr;
@@ -190,6 +192,8 @@ std::optional<VehicleManagementOutput> VehicleManagement::tick(const NormalDrive
     const auto* shutdown = observed ? acknowledgement(in, now, can::BmsPowerAction::Shutdown) : nullptr;
     const auto* off_ack = shutdown ? shutdown : observed ? acknowledgement(in, now, can::BmsPowerAction::KeepOff) : nullptr;
     decision_.power_off_confirmed = observed && power_off(status, config_.off_bus_max_v) && off_ack;
+    if (stationary && decision_.state == VehicleManagementState::Stopped && !decision_.power_off_confirmed)
+        fail(VehicleManagementFault::PowerAcknowledgement);
 
     if (decision_.state == VehicleManagementState::Init && healthy) {
         if (*status->positive_contactor_closed || *status->negative_contactor_closed || *status->precharge_contactor_closed) {

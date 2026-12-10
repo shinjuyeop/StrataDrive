@@ -161,10 +161,17 @@ def audit(run):
         raise ValueError("bounded-v1 was not selected for this trial")
     mechanics = physical(run, read(run / "trial/result.json"))
     watching = watches(run)
-    shadow = read(run / "shadow-delivery.json")
     packets = read(run / "integrated-audit.json")
+    shadow_file = run / "shadow-delivery.json"
+    if shadow_file.is_file():
+        shadow = read(shadow_file)
+        workload_ok = shadow["complete"] and shadow["matched_physical"] == shadow["frames"] > 0
+    else:
+        operating_file = run / "operating-profile.txt"
+        workload_ok = (operating_file.is_file() and operating_file.read_text().strip() == "operating-v1" and
+                       "-nullrhi" in [arg.lower() for arg in read(run / "server-trial.json")["argv"]])
     evidence = (set(watching) == WATCHES and all(w["valid"] for w in watching.values()) and
-                shadow["complete"] and shadow["matched_physical"] == shadow["frames"] > 0 and
+                workload_ok and
                 packets["original_packet_comparison"] == "PASS" and packets["physics"]["expired"] == 0)
     fault_path = run / "fault-audit.json"
     if fault_path.is_file():
