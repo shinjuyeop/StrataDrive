@@ -8,6 +8,7 @@ from pathlib import Path
 from applied_source_age import measure as source_latency
 
 CONTROL_NS = 10_000_000
+OPERATING_CONTROL_NS = 20_000_000
 MONITOR_NS = 8_000_000
 NATIVE_PERIOD_NS = 2_000_000
 STEP_NS = 10_000_000
@@ -77,6 +78,13 @@ def physical(run, report):
 
 
 def watches(run):
+    profile = run / "execution-policy.txt"
+    owner_limit = CONTROL_NS
+    if profile.is_file():
+        if (profile.read_text().strip() != "service-v2" or
+                (run / "operating-profile.txt").read_text().strip() != "operating-v1"):
+            raise ValueError("unknown operating execution policy")
+        owner_limit = OPERATING_CONTROL_NS
     results = {}
     for prefix in sorted(WATCHES):
         def file(suffix):
@@ -93,11 +101,11 @@ def watches(run):
                 if start <= release and due <= end:
                     rows[name].append((release, due, started, complete))
         details = {}
-        valid = (policy["profile"] == "bounded-v1" and policy["owner_limit_ns"] == CONTROL_NS
+        valid = (policy["profile"] == "bounded-v1" and policy["owner_limit_ns"] == owner_limit
                  and policy["monitor_limit_ns"] == MONITOR_NS)
         healthy = not (status["fault_ns"] or policy["owner_gap_deadline_ns"] or policy["monitor_gap_deadline_ns"])
         expected = list(range(start, end - 4_000_000 + 1, NATIVE_PERIOD_NS))
-        for role, limit in (("owner", CONTROL_NS), ("monitor", MONITOR_NS)):
+        for role, limit in (("owner", owner_limit), ("monitor", MONITOR_NS)):
             ticks = [complete for _, _, _, complete in rows[role] if complete]
             gaps = [b-a for a,b in pairwise([start, *ticks])]
             valid &= bool(ticks) and [release for release, _, _, _ in rows[role]] == expected

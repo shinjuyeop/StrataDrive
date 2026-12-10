@@ -13,6 +13,10 @@ namespace fs = std::filesystem;
 int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signals) {
     simulation::PlantIO io((folder / "sil-io/plant.bin").string(), true);
     ProofMap roles(folder, true);
+    const auto control_gap_limit = simulation::native_control_continuity_limit();
+    const auto service_age_limit = control_gap_limit > simulation::control_continuity_ns ? control_gap_limit : 4000000;
+    const auto* operating = std::getenv("STRATADRIVE_M13_OPERATING");
+    const bool use_certified_clock_horizon = operating && std::string_view(operating) == "1";
     PlanningTap planning(folder);
     const char* loss_env=std::getenv("STRATADRIVE_M12_SENSOR_LOSS");
     const std::string loss=loss_env?loss_env:"";
@@ -49,6 +53,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
     m7_native::SharedWriter<m7_native::PhysicalRoutePose> pose_writer;
     Header scope;
     clock_bridge::Filter clock_filter;
+    Time nx_clock_expiry = 0;
     std::unique_ptr<clock_bridge::History> clock;
     clock_bridge::Exchange echo;
     bool fixed_actual=false;
@@ -138,8 +143,11 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 auto update=clock_filter.observe(x);
                 demand(update==clock_bridge::Update::waiting || update==clock_bridge::Update::published,
                        "NX inconsistent clock generation");
-                if(update==clock_bridge::Update::published)
+                if (update == clock_bridge::Update::published) {
                     demand(clock->append(clock_filter.published),"NX clock publication");
+                    if (use_certified_clock_horizon)
+                        nx_clock_expiry = clock_filter.published.conservative_peer_deadline();
+                }
             } else if (h.kind == Actual) {
                 wire.add(*raw);
                 uint64_t frame, lo, hi, at;
@@ -172,7 +180,8 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                            "Host/NX clock snapshot mismatch");
                     // Even for the slowest NX clock the Host lease cannot
                     // still be valid past this conservative NX deadline.
-                    const auto expires=clock->source(at+clock_bridge::second-1,n);
+                    const auto expires = use_certified_clock_horizon
+                        ? nx_clock_expiry : clock->source(at + clock_bridge::second - 1, n);
                     demand(expires && t<expires,"NX clock freshness");
                 } else {
                     fixed_actual=true;
@@ -268,7 +277,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
             for (unsigned i = 0; i < 8; ++i)
                 if (state[i].serviced) {
                     const auto &s = state[i];
-                    if (s.serviced <= p.observed && p.observed - s.serviced < 4000000 && !s.closed)
+                    if (s.serviced <= p.observed && p.observed - s.serviced < service_age_limit && !s.closed)
                         p.service |= 1U << i;
                     if (s.epoch == scope.application && s.allowed)
                         p.credit_mask |= 1U << i;

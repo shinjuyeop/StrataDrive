@@ -58,6 +58,24 @@ TEST_F(NativeContinuity, MonitorDetectsControlSilenceBeforeInputCanResume) {
     EXPECT_EQ(mapping.shared.fault_deadline, start + 10000000);
 }
 
+TEST_F(NativeContinuity, OperatingControlLimitAllowsShortWaitButCatchesSustainedSilence) {
+    auto& mapping = *publisher->bounded();
+    setenv("STRATADRIVE_M13_EXECUTION", "service-v2", 1);
+    NativeMonitorObserver operating{(directory / "watch.bin").string()};
+    const auto operating_limit = native_control_continuity_limit();
+    unsetenv("STRATADRIVE_M13_EXECUTION");
+    ASSERT_EQ(operating_limit, 20000000u);
+    EXPECT_EQ(native_control_continuity_limit(), control_continuity_ns);
+
+    mapping.monitor_progress.finish(start + 6000000, start, monitor_continuity_ns);
+    mapping.monitor_progress.finish(start + 12000000, start, monitor_continuity_ns);
+    mapping.monitor_progress.finish(start + 18000000, start, monitor_continuity_ns);
+    EXPECT_EQ(operating.poll(start + 16474788), 0u);
+    EXPECT_EQ(operating.poll(start + operating_limit - 1), 0u);
+    EXPECT_EQ(operating.poll(start + operating_limit), 42u);
+    EXPECT_EQ(mapping.shared.fault_deadline, start + operating_limit);
+}
+
 TEST_F(NativeContinuity, LegacyFileCannotBeOpenedAsBoundedOrViceVersa) {
     const auto path = (directory / "watch.bin").string();
     unsetenv("STRATADRIVE_M12_TIMING_PROFILE");

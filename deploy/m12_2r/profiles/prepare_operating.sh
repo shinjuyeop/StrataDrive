@@ -13,7 +13,7 @@ sources=(
     central/vehicle_management/{normal_drive_readiness,normal_stop,vehicle_management}.{cpp,hpp}
     central/coordinator/vehicle_coordinator.{cpp,hpp}
     zone/gateway/async_zone_owner.{cpp,hpp}
-    tools/carla/m7_nodrive/M7NoDrivePort.cpp
+    tools/carla/m7_nodrive/{M7NoDrivePort.cpp,bounded_clock.hpp}
     tests/integration/carla/{m7_wall_carla_probe.py,m7_1g/remote_wall_plant.cpp}
     tests/integration/someip/carla_plant.cpp
     deploy/m12_2r/runtime_verdict.py
@@ -52,13 +52,18 @@ replace(integrated, 'link:|:central-stop|:socketcan-bus-loss|:socketcan-crc)',
 replace(integrated, 'export STRATADRIVE_CARLA_PLANT=1', '''
 [[ $timing = bounded-v1 && $stream = 1 && $bounded = 1 && $speed = 0.5 && -n $route ]]
 export STRATADRIVE_M13_OPERATING=1 STRATADRIVE_M13_END_AT_HOLD=0
+export STRATADRIVE_M13_EXECUTION=service-v2
 if [[ -z $fault && -z $component && -z $loss ]]; then
     export STRATADRIVE_M13_END_AT_HOLD=1
 fi
 printf '%s\\n' 'operating-v1' > "$out/operating-profile.txt"
+printf '%s\\n' "$STRATADRIVE_M13_EXECUTION" > "$out/execution-policy.txt"
+printf '%s\\n' 'certified-horizon' > "$out/clock-policy.txt"
 export STRATADRIVE_CARLA_PLANT=1''')
 replace(integrated, 'STRATADRIVE_CARLA_PLANT=1 bash $nxsrc',
-        'STRATADRIVE_CARLA_PLANT=1 STRATADRIVE_M13_OPERATING=1 STRATADRIVE_M13_END_AT_HOLD=$STRATADRIVE_M13_END_AT_HOLD bash $nxsrc')
+        'STRATADRIVE_CARLA_PLANT=1 STRATADRIVE_M13_OPERATING=1 '
+        'STRATADRIVE_M13_EXECUTION=$STRATADRIVE_M13_EXECUTION '
+        'STRATADRIVE_M13_END_AT_HOLD=$STRATADRIVE_M13_END_AT_HOLD bash $nxsrc')
 replace(integrated, 'normal_ok=1\n', '''normal_ok=1
 wire_cap=$ticks
 if actual_ticks=$(python3 "$repo/deploy/m12_2r/audit_operating_end.py" "$out" "$ticks"); then
@@ -71,6 +76,8 @@ replace(integrated, '--ticks "$ticks" --plateau-ms "$plateau" --target-mps "$spe
         '--ticks "$ticks" --wire-cap "$wire_cap" --plateau-ms "$plateau" --target-mps "$speed" "${route_audit[@]}"')
 replace('deploy/m12_2r/run_ecus.sh', '    component=${STRATADRIVE_CARLA_COMPONENT_FAULT:-}', '''
     [[ ${STRATADRIVE_M13_OPERATING:-0} = 1 && ${STRATADRIVE_M12_TIMING_PROFILE:-strict} = bounded-v1 ]]
+    [[ ${STRATADRIVE_M13_EXECUTION:-} = service-v2 ]]
+    args+=(STRATADRIVE_M13_EXECUTION=service-v2)
     case "${STRATADRIVE_M13_END_AT_HOLD:-0}" in
         0|1) args+=(STRATADRIVE_M13_OPERATING=1 "STRATADRIVE_M13_END_AT_HOLD=${STRATADRIVE_M13_END_AT_HOLD:-0}");;
         *) exit 2;;

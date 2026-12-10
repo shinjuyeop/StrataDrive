@@ -26,6 +26,26 @@ struct Generation {
         out={Time(left),Time(right)};
         return true;
     }
+    Time conservative_peer_deadline() const {
+        Range range;
+        if (!bounds(at, range))
+            return 0;
+        auto certified = at;
+        auto end = std::min(max_time, at + second - 1);
+        if (bounds(end, range))
+            return range.low;
+
+        // The carried upper floor can only narrow with time. Once the
+        // widening drift bound fails, this generation stays uncertifiable.
+        while (certified + 1 < end) {
+            const auto middle = certified + (end - certified) / 2;
+            if (bounds(middle, range))
+                certified = middle;
+            else
+                end = middle;
+        }
+        return bounds(certified, range) ? range.low : 0;
+    }
 };
 
 enum class Update { waiting, published, malformed, stale, inconsistent, range, capacity };

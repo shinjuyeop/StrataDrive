@@ -24,6 +24,11 @@ inline bool bounded_execution_continuity() {
            matches("STRATADRIVE_CARLA_PLANT", "1") && matches("STRATADRIVE_TARGET_MPS", "0.5") &&
            matches("STRATADRIVE_BOUNDED_CLOCK", "1");
 }
+inline std::uint64_t native_control_continuity_limit() {
+    const auto* profile = std::getenv("STRATADRIVE_M13_EXECUTION");
+    return bounded_execution_continuity() && profile && std::string_view(profile) == "service-v2"
+        ? 20000000 : control_continuity_ns;
+}
 struct NativeWatchShared {
     std::atomic<std::uint64_t> generation{0},enable{0},stop{0},quiesced{0};
     std::atomic<std::uint32_t> epoch{0},fault_epoch{0};
@@ -35,12 +40,13 @@ struct NativeWatchBoundedMapping {
     ExecutionContinuity owner_progress, monitor_progress;
 };
 inline std::uint32_t watch_continuity(NativeWatchBoundedMapping& mapping, std::uint64_t generation,
-                                      std::uint64_t now, bool observe_monitor) {
+                                      std::uint64_t now, bool observe_monitor,
+                                      std::uint64_t owner_limit = control_continuity_ns) {
     auto& state = mapping.shared;
     const auto start = state.enable.load();
     const auto quiesced = state.quiesced.load();
     const auto through = std::min(now, quiesced ? std::min(quiesced, state.stop.load()) : state.stop.load());
-    const auto owner = mapping.owner_progress.missed(through, start, control_continuity_ns);
+    const auto owner = mapping.owner_progress.missed(through, start, owner_limit);
     const auto monitor = observe_monitor ? mapping.monitor_progress.missed(through, start, monitor_continuity_ns) : 0;
     if (generation != state.generation.load(std::memory_order_acquire)) return 0;
     if (owner || monitor) {
@@ -58,6 +64,7 @@ class NativeWatchChannel {
     NativeWatchShared* data_ = nullptr;
     NativeWatchBoundedMapping* bounded_ = nullptr;
     std::size_t size_ = 0;
+    const std::uint64_t owner_limit_ = native_control_continuity_limit();
 public:
     explicit NativeWatchChannel(const std::string& path, bool create = false) {
         fd_ = ::open(path.c_str(), O_RDWR | O_CLOEXEC | (create ? O_CREAT | O_EXCL : 0), 0600);
@@ -86,6 +93,7 @@ public:
     }
     NativeWatchShared& get() { return *data_; }
     NativeWatchBoundedMapping* bounded() { return bounded_; }
+    std::uint64_t owner_limit() const { return owner_limit_; }
     ~NativeWatchChannel() { munmap(data_, size_); ::close(fd_); }
     NativeWatchChannel(const NativeWatchChannel&) = delete;
 };
@@ -97,7 +105,7 @@ public:
     std::uint32_t poll(std::uint64_t now) {
         auto& s=channel_.get();const auto gen=s.generation.load(std::memory_order_acquire);
         if(!gen)return 0;
-        if (auto* bounded = channel_.bounded()) return watch_continuity(*bounded, gen, now, true);
+        if (auto* bounded = channel_.bounded()) return watch_continuity(*bounded, gen, now, true, channel_.owner_limit());
         if(streaming_watch()){
             if(gen!=generation_){generation_=gen;cursor_=0;}
             const auto enable=s.enable.load(),stop=s.stop.load(),q=s.quiesced.load();
@@ -200,7 +208,7 @@ public:
                     // monitor watches completed control bodies across slot boundaries.
                     const auto deadline=bounded?0:owner_jobs_->miss(detected);
                     if (bounded) {
-                        if (auto epoch = watch_continuity(*bounded, origin_, detected, false)) protect_(epoch);
+                        if (auto epoch = watch_continuity(*bounded, origin_, detected, false, channel_.owner_limit())) protect_(epoch);
                     }
                     if(deadline || !owner_jobs_->spool.ok() || !monitor_jobs_->spool.ok()){
                         auto& s=channel_.get();if(!s.fault_ns.load()){s.fault_deadline=deadline;s.fault_ns=detected;}
@@ -253,7 +261,7 @@ public:
             owner_cpu_=used;
             owner_jobs_->finish(job,end,used);
             if (auto* bounded = channel_.bounded(); bounded && job)
-                bounded->owner_progress.finish(end, bounded->shared.enable.load(), control_continuity_ns);
+                bounded->owner_progress.finish(end, bounded->shared.enable.load(), channel_.owner_limit());
         }
     }
     void stop(){if(!done_.exchange(true))channel_.get().quiesced=runtime_support::now_ns();if(monitor_thread_.joinable())monitor_thread_.join();}
@@ -264,7 +272,7 @@ public:
         std::ofstream info(prefix+".watch.json");auto& s=channel_.get();info<<"{\"origin\":"<<origin_<<",\"stop\":"<<stop_<<",\"quiesced\":"<<s.quiesced<<",\"fault_ns\":"<<s.fault_ns<<",\"fault_deadline\":"<<s.fault_deadline<<",\"fault_epoch\":"<<s.fault_epoch<<",\"owner_wake_gaps\":"<<gap_count_<<",\"max_owner_wake_lateness_ns\":"<<maximum_lateness_<<",\"monitor\":";monitor_info.write_json(info);info<<",\"owner\":";owner_info.write_json(info);info<<"}\n";
         if (auto* bounded = channel_.bounded()) {
             std::ofstream policy(prefix + ".continuity.json");
-            policy<<"{\"profile\":\"bounded-v1\",\"owner_limit_ns\":"<<control_continuity_ns
+            policy<<"{\"profile\":\"bounded-v1\",\"owner_limit_ns\":"<<channel_.owner_limit()
                   <<",\"monitor_limit_ns\":"<<monitor_continuity_ns
                   <<",\"owner_gap_deadline_ns\":"<<bounded->owner_progress.first_gap
                   <<",\"monitor_gap_deadline_ns\":"<<bounded->monitor_progress.first_gap<<"}\n";

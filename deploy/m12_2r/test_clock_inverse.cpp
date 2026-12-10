@@ -41,6 +41,25 @@ static void deadline_capacity() {
     assert(ledger.resolve(4000000,3000000,*h,1).host);
 }
 
+static void certified_peer_deadline() {
+    constexpr Time at = 2000000000;
+    const Generation narrow{at, -300000, 300000, 0};
+    Range range;
+    assert(narrow.bounds(at + second - 1, range));
+    assert(narrow.conservative_peer_deadline() == range.low);
+
+    const Generation wider{at, -900000, 900000, at + 1000000};
+    constexpr Time last_certified = at + 916666666;
+    assert(wider.bounds(at + 10000000, range));
+    assert(!wider.bounds(at + second - 1, range));
+    assert(wider.bounds(last_certified, range));
+    assert(wider.conservative_peer_deadline() == range.low);
+    assert(!wider.bounds(last_certified + 1, range));
+
+    const Generation invalid{at, -2000001, 2000000, 0};
+    assert(!invalid.conservative_peer_deadline());
+}
+
 int main() {
     auto h=std::make_unique<History>();
     Filter f;
@@ -73,5 +92,6 @@ int main() {
     }
     concurrent_publications();
     deadline_capacity();
+    certified_peer_deadline();
     std::cout<<"native inverse, immutable deadlines, large epoch and coherent publication passed\n";
 }

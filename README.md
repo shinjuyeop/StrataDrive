@@ -13,7 +13,7 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 요구사항부터 인터페이스, 시험, 실행 증거까지 연결해 검증 조건과 한계를 기록한다.
 
 **M11 시뮬레이션 시간 기능 통합은 완료했고, M12 Orin NX 통합은 부분 수용 상태입니다.**
-Host–Orin NX–CARLA에서 분산 제어와 실제 물리 보호를 확인했습니다. 0.5m/s 카메라·AI Shadow의 30초 반복 인수와 장시간 운용은 미수용입니다. M13의 SIL 회귀와 요구사항 추적성 검토는 시작할 수 있습니다. [M12 시간 요구와 인수 결과](deploy/m12-runtime-qualification.md) · [이전 비영상 RB1 실측](deploy/m12-runtime-rebaseline.md) · [프로젝트 상태](docs/project-status.md) · [M12 실행 안내](deploy/README.md)
+Host–Orin NX–CARLA에서 분산 제어와 실제 물리 보호를 확인했습니다. M13-0에서는 정차 인계와 정상 종료를 상태별로 검증하며, 0.5m/s 운영 후보의 장시간 SIL 운용을 평가합니다. [M13-0 운영 Runtime](deploy/m13-operating-runtime.md) · [M12 인수 결과](deploy/m12-runtime-qualification.md) · [프로젝트 상태](docs/project-status.md)
 
 ## 아키텍처
 

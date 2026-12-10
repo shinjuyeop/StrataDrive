@@ -14,6 +14,14 @@ M1의 local CAN timeout/expiry fixture 부분 측정은 별도로 기록한다. 
 
 물리 모델의 스텝은 10ms다. bounded 인수에서는 실제 wall 실행과 취득 간격 각각 최대 25ms, 15ms 초과 실행 간격 연속 1개 이하, 누락률 0.5% 이하 및 RTF 0.97~1.03을 함께 검사한다. SYS-COM-001/003의 100ms 통신 상실 검출 상한, 실제 보호 선택·응답 상한, 원천·인과·만료, 12ms prospective 물리 권한 및 독립 감시 구조를 적용한다. [기준 비교와 인수 보고서](../../deploy/m12-runtime-qualification.md) · [ADR-0131](../archive/design-decisions.md#adr-0131)
 
+## M13-0 정차 인계와 최종 프레임
+
+`operating-v1`의 정차 인계 이후에는 원래 Brake, Drive/Wheel, BMS power status 각각의 유효성을 사용한다. 보호 상태, 물리 정차, 접촉기 및 실제 HV-off는 독립적으로 확인한다. 연속 100개 물리 프레임 동안 정상 정차가 증명되면 그 프레임의 실제 Actual, durable frame과 정산 개수를 NX에서 대조한 뒤 EndAck로 종료한다. 설정한 최대 wall 시험 길이는 종료 안전망과 저장량 산정에 사용한다.
+
+운영 후보의 2차 실행 정책은 제어 완료 공백과 역할 서비스 증거의 한도를 20ms, 독립 감시 완료 공백을 8ms로 설정한다. 각 슬롯 4ms 완료는 성능을 측정하는 데 사용한다. 정상 proof의 8ms 기한, 별도 보호 proof와 만료 및 100ms 통신 손실 검출 상한은 각 원래 계약을 적용한다. [운영 인수 기준](../../deploy/m13-operating-runtime.md)
+
+운영 경로의 NX 시계 신선도는 새 세대의 최대 수명 1초와 불확실성 폭 4ms를 함께 만족하는 마지막 시각의 보수적인 NX 하한으로 검증한다. 정상 proof의 8ms와 원래 센서·명령 수명은 이 시계 증명의 발행 시각과 별도로 유지한다.
+
 ## Logical rate baseline
 
 | 단계 | Rate | Period | 적용 의미 |
