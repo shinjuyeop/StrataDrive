@@ -86,6 +86,39 @@
     },
     "unregistered_session_has_no_result": true
   },
+  "live_volume_projection": {
+    "measured_run": "silm15wal",
+    "phase": "while vehicle was under normal control",
+    "samples": [
+      {
+        "nominal_s": 0,
+        "sample_s": 0.0,
+        "allocated_bytes": 49152
+      },
+      {
+        "nominal_s": 300,
+        "sample_s": 299.652975749,
+        "allocated_bytes": 390561792
+      },
+      {
+        "nominal_s": 600,
+        "sample_s": 600.324474406,
+        "allocated_bytes": 752259072
+      },
+      {
+        "nominal_s": 900,
+        "sample_s": 899.928762755,
+        "allocated_bytes": 1104711680
+      }
+    ],
+    "observed_growth_bytes_s": 1189702.9722987341,
+    "projected_bytes_1800s": 2175529106,
+    "current_live_hard_stop": 1610612736
+  },
+  "leaf_drain_fixture": [
+    "reference: timeout stops child",
+    "sealed: slow child completed"
+  ],
   "sealed_drain_fixture": {
     "orin_sample_path": "/e/stratadrive-m13-endurance.3aHzdt/sealed-limit-orin.log",
     "allocated_bytes": 1782583296
@@ -2254,8 +2287,345 @@
         "entries_committed": 68406
       },
       "failure_evidence": null,
-      "ai_pose": null,
+      "ai_pose": {
+        "paired": 3419,
+        "nx_admitted": 1077,
+        "rejection_reasons": {
+          "6": 12,
+          "0": 3281,
+          "8": 126
+        },
+        "exposure_blocks": [
+          {
+            "captures": 600,
+            "nx_admitted": 505,
+            "physical_age_p50_ms": 92.950786,
+            "nx_inference_p50_ms": 56.021925,
+            "post_model_round_trip_p50_ms": 2.587239
+          },
+          {
+            "captures": 600,
+            "nx_admitted": 375,
+            "physical_age_p50_ms": 98.456097,
+            "nx_inference_p50_ms": 55.958946,
+            "post_model_round_trip_p50_ms": 7.687764
+          },
+          {
+            "captures": 600,
+            "nx_admitted": 162,
+            "physical_age_p50_ms": 102.917436,
+            "nx_inference_p50_ms": 55.631574,
+            "post_model_round_trip_p50_ms": 13.429434
+          },
+          {
+            "captures": 600,
+            "nx_admitted": 35,
+            "physical_age_p50_ms": 109.305622,
+            "nx_inference_p50_ms": 56.140874,
+            "post_model_round_trip_p50_ms": 18.832579
+          },
+          {
+            "captures": 600,
+            "nx_admitted": 0,
+            "physical_age_p50_ms": 118.305014,
+            "nx_inference_p50_ms": 55.582819,
+            "post_model_round_trip_p50_ms": 25.619523
+          },
+          {
+            "captures": 419,
+            "nx_admitted": 0,
+            "physical_age_p50_ms": 187.84436,
+            "nx_inference_p50_ms": 55.775067,
+            "post_model_round_trip_p50_ms": 28.833187
+          }
+        ]
+      },
       "authority_end": 34605,
+      "nx_archive_sha256": null
+    },
+    {
+      "run": "silv5idx",
+      "trial_exit": "0",
+      "process_exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "physical_frames": 34204,
+      "original_comparison": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 34204,
+        "normal": 34020,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 0.9999830237412161,
+        "tick_interval_ms": {
+          "count": 34203,
+          "mean": 10.000431154021577,
+          "p50": 9.99939,
+          "p95": 10.021255,
+          "p99": 10.048059,
+          "maximum": 17.368356,
+          "over_limit": 16074,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 34204,
+          "mean": 0.9189081481698047,
+          "p50": 0.879131,
+          "p95": 1.104384,
+          "p99": 1.328388,
+          "maximum": 5.591933,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "operating_acceptance": true,
+      "plateau_s": 300.150017124,
+      "operating_errors": [],
+      "storage": {
+        "state": "closed",
+        "sizes": {
+          "carla-wire.bin": 2211332181,
+          "traffic.pcap": 315788630,
+          "central-1.sdk-api.csv": 186035843,
+          "central-1.transport.csv": 131457278,
+          "rear-1.sdk-api.csv": 112939514,
+          "front-1.sdk-api.csv": 97102916,
+          "rear-1.transport.csv": 71362828,
+          "rear-1-drive.transport.csv": 58360312,
+          "front-1.transport.csv": 40431025,
+          "front-1-brake.transport.csv": 27149028,
+          "front-1-steering.transport.csv": 27148756,
+          "central-1.events.csv": 27128500,
+          "rear-1-power.transport.csv": 13448663,
+          "rear-1.events.csv": 6982233,
+          "central-1.native.watch.csv": 32787583,
+          "front-1-brake.watch.csv": 32809570,
+          "front-1-steering.watch.csv": 32810234,
+          "front-1.native.watch.csv": 32788166,
+          "plant-1.native.watch.csv": 32701769,
+          "rear-1-bms.watch.csv": 32786546,
+          "rear-1-drive.watch.csv": 32811215,
+          "rear-1-power.watch.csv": 32764024,
+          "rear-1.native.watch.csv": 32789632,
+          "front-1-brake.watch-552857121092782.monitor": 12323952,
+          "front-1-brake.watch-552857121092782.owner": 12323880,
+          "front-1-steering.watch-552857118374305.monitor": 12324024,
+          "front-1-steering.watch-552857118374305.owner": 12324024,
+          "front-1.events.csv": 3978633,
+          "rear-1-bms.transport.csv": 112,
+          "rear-1-bms.watch-552857120307118.monitor": 12323952,
+          "rear-1-bms.watch-552857120307118.owner": 12323952,
+          "rear-1-drive.watch-552857114434115.monitor": 12324168,
+          "rear-1-drive.watch-552857114434115.owner": 12324168,
+          "rear-1-power.watch-552857123829404.monitor": 12323808,
+          "rear-1-power.watch-552857123829404.owner": 12323808,
+          "watch-central.bin-552857352557258.monitor": 12315384,
+          "watch-central.bin-552857352557258.owner": 12315384,
+          "watch-front.bin-552857352611948.monitor": 12315528,
+          "watch-front.bin-552857352611948.owner": 12315528,
+          "watch-plant.bin-552857277511754.monitor": 12317976,
+          "watch-plant.bin-552857277511754.owner": 12317976,
+          "watch-rear.bin-552857352684591.monitor": 12315528,
+          "watch-rear.bin-552857352684591.owner": 12315528
+        },
+        "peak_bytes": 582963200,
+        "storage_fault": false,
+        "sha256": {
+          "carla-wire.bin": "d4fbabcb04c7da66f61d0d403a738cf57c9e5a63fe546240de4aac7c7f6d591c",
+          "traffic.pcap": "85670e5b16fce4d9803cf11e07b79c1ded828c2782a898baa859d31944e29cd4",
+          "central-1.sdk-api.csv": "8eb40490e67a4468dd37e40880ac322998d7692094f92dc7d733db8ac7b178ea",
+          "central-1.transport.csv": "13cfc47e1ab6cae67fa7d0e0380163d377428c8276263c976deb5a90b1ed79a6",
+          "rear-1.sdk-api.csv": "ae73bdb6d9b9e4d52a4961dc42b6a3aa72882fc7f978b404e2d025b7c165b228",
+          "front-1.sdk-api.csv": "b7396d9457746ca5d1d24b8f39cd2003feac3268af52ae01c36d537bf3c4abb7",
+          "rear-1.transport.csv": "93406c2e5620f8cc21a523a8e53cc648b5783f83e11290c368a6f0832b3a1b9d",
+          "rear-1-drive.transport.csv": "38e6a675d67dff93310e52e87950ab26b3b0b38e6db233ea196bf8be53d0b583",
+          "front-1.transport.csv": "a8f1abd868455b21eb097d4e7530a332a33ab9f0d9feaa138da333cdc5909b7a",
+          "front-1-brake.transport.csv": "372666c4d7398d51e2c82ec97f8ae944145555677887c297b17cec42dfb8cdf5",
+          "front-1-steering.transport.csv": "b9cfea858b9a5ec20e07e7dccc4de68175e93616af1cb773eb28cd4e759250df",
+          "central-1.events.csv": "34dd78896b42269620352572469ac550a9b298d0b4dff5d9144ff7cf9ea5ea2f",
+          "rear-1-power.transport.csv": "cd2819fedd0cfedb3237dedb349e845342cb97c615866ce606716d44f6700635",
+          "rear-1.events.csv": "bd1fe5f5236e9abf6d0708519e3a28412976474beb4d5c70b12f982a53c8cd31",
+          "central-1.native.watch.csv": "37c1d02e3f8e0b188cffbb82046eff1f36b9d745118b6d0fcef9c21e4c124e6b",
+          "front-1-brake.watch.csv": "66eb3399cdca4217fa4b1732a5857de3f68d5f72104bc8c10924ba6cfc0cc46b",
+          "front-1-steering.watch.csv": "6826e9320f2125ad4990936db8fb5f237427e41c4f2497003bdd701ca47d095a",
+          "front-1.native.watch.csv": "cc0d071ef7f6c1f2481b193f2a899899acea36a2b2fd4b1a02f0d130022d205c",
+          "plant-1.native.watch.csv": "d77a02d3334d4251e2c1aac047186ca7bbba09203134b5a26a5735d5f9531a43",
+          "rear-1-bms.watch.csv": "3c9050f9447b78fc439e49f901e6e059a64efbd88f53338c2a735ce595df52df",
+          "rear-1-drive.watch.csv": "701ae731f86eeb3d953ecbc4591eb64fd5d7344ceaa0343709b9566599078381",
+          "rear-1-power.watch.csv": "b83e222347c6d6e3511051e021f2df5a202f9f834f068d0a8c7aa746ad5b116a",
+          "rear-1.native.watch.csv": "019bb8243ac3692323c1c9bb87c12bda977c9f6ff773a53bad3b81eaeec3d254",
+          "front-1-brake.watch-552857121092782.monitor": "5f9266b1af9e8bf534d6c2ca227d0ae8b46f23c39d1c925a1418d70699af154d",
+          "front-1-brake.watch-552857121092782.owner": "047adf6d058341d8b68774c6e0a3866a83317ef05cfb9068262f92b56972c0fc",
+          "front-1-steering.watch-552857118374305.monitor": "ad1dd44f2f8b3db4987108286c988b9867fe766b130abca767b611a7b42268a8",
+          "front-1-steering.watch-552857118374305.owner": "a87d85b697ee5844f594b4a4c970c5b19702bc2f137bf29e693673c3f2695f99",
+          "front-1.events.csv": "746c2ef4648c8d06865108b849c528629306ab995ca376e85d4f2c060a650192",
+          "rear-1-bms.transport.csv": "3430bd89ecd4b0f7dfe8a75557eb0ed54bbe72f0f0af814cee7796d6faa96b92",
+          "rear-1-bms.watch-552857120307118.monitor": "51655ad0b242701018757820d5b6f1a666b5db925de55984b717ee835e66c8f0",
+          "rear-1-bms.watch-552857120307118.owner": "0ea1863912a5e5797c6b477e1cab0bdd21a9a850d4e0a145fcbefed5f0775577",
+          "rear-1-drive.watch-552857114434115.monitor": "298a02200870ff9cfcabd9af88e86693cd49f52454260324b939d4f4ec2900f2",
+          "rear-1-drive.watch-552857114434115.owner": "2c90336f2dcf2f3ec4f9590abd60d8a046beb8149498141172f1cf647da8563a",
+          "rear-1-power.watch-552857123829404.monitor": "04457bcf963ad53c1dc68caa577c36fec637a713f4a4f9be2b5872b3caa0a967",
+          "rear-1-power.watch-552857123829404.owner": "64e0ea039126e6b684eb8ffb8de9157267f7000a7489b79a22ccc68cd4c6231e",
+          "watch-central.bin-552857352557258.monitor": "ad2335aab33741467f31a095d4bcf730726ba1db735066982b268b6ceab1f4b9",
+          "watch-central.bin-552857352557258.owner": "c6be9d2268c7795f54ff3fc31dc786c69eaf055e1b8a94385e102a62a0d69f23",
+          "watch-front.bin-552857352611948.monitor": "7bb173719a65f7c301ec0aff309b33f032d8c444dd3c68fd366a1b0408a8c139",
+          "watch-front.bin-552857352611948.owner": "256b002ab03400d501894a4e0173cb7241e23163d55f042857fda1aab48f4aee",
+          "watch-plant.bin-552857277511754.monitor": "250b87409e9b9c135cf189003f09f1af994ef241dd57733fcc70fefe31b489d5",
+          "watch-plant.bin-552857277511754.owner": "57c6a1714a43c7edd54b077c5d64c44e4ef2f136737456effe3bca89f08c6f2a",
+          "watch-rear.bin-552857352684591.monitor": "ddae5d3df652e33d8054d54bc27005632951b5bf8e65e2573d13c501209d90fa",
+          "watch-rear.bin-552857352684591.owner": "06ce975ec303f6a584e4d2b7122c56db3415df34b2282b82d13f508f867fa50f"
+        },
+        "volume_sample_peak_bytes": 728604672
+      },
+      "host_binary_sha256": "5f5175387b273edda48c9816983459fbd0bcc5ce2837e21b04aaf875abb01b29",
+      "nx_binary_sha256": "179b10b9565b6358fefd65dec5c5238b82fb3bab42af0034e4e6d74b5d687a38",
+      "shadow": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 3421,
+        "matched_physical": 3421,
+        "scheduled_over_run": 3421,
+        "longest_covered_normal_0_5mps_band_s": 6.510001515,
+        "nx_metric_admitted": 3212,
+        "scheduled_during_normal": 3402,
+        "consumed_during_normal_exposures": 3402,
+        "physics_to_consume_ms": {
+          "p50": 90.211595,
+          "p95": 100.099393,
+          "p99": 108.228862,
+          "max": 171.189081
+        },
+        "within_100ms": 3242,
+        "within_scene_lifetime": 3421,
+        "maximum_valid_supply_gap_ms": 700.948845,
+        "maximum_uncovered_between_valid_scenes_ms": 594.597054,
+        "observations": 3421,
+        "fresh": 3223,
+        "motion_at_exposure": {
+          "normal": 3402,
+          "normal_moving": 3271
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 100.099393
+      },
+      "motion_mission": {
+        "passed": true,
+        "uninterrupted_seconds": {
+          "initial": 2.990004787,
+          "reduced": 2.990020523,
+          "hold": 2.990006689,
+          "restart": 2.990009215
+        }
+      },
+      "route": {
+        "passed": true,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 33892,
+        "samples_20hz": 6804,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5241935348510742,
+        "rear_wheel_peak_mps": 0.5242091840505599,
+        "overspeed_percent": 4.841836810111988,
+        "cross_track_p95_m": 0.005406677533391951,
+        "heading_p95_deg": 0.156727899478026,
+        "progress_m": 159.97960166694148,
+        "curved_band_s": 300.15000000000003,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "storage_devices": {
+        "devices": {
+          "wire": "8:1",
+          "wal": "259:4",
+          "engine_spool": "259:4"
+        },
+        "wire_timing_requested": false,
+        "wire_reserve_requested": true
+      },
+      "journal_writer": {
+        "queue_capacity": 256,
+        "batch_window_ns": 20000000,
+        "highwater": 46,
+        "batches": 12238,
+        "max_pickup_ns": 175018404,
+        "max_commit_ns": 184941730,
+        "writer_cpu_at_max_commit_ns": 122535,
+        "entries_offered": 68408,
+        "entries_committed": 68408
+      },
+      "failure_evidence": null,
+      "ai_pose": {
+        "paired": 3421,
+        "nx_admitted": 3212,
+        "rejection_reasons": {
+          "6": 12,
+          "0": 3390,
+          "8": 19
+        },
+        "exposure_blocks": [
+          {
+            "captures": 600,
+            "nx_admitted": 556,
+            "physical_age_p50_ms": 91.041226,
+            "nx_inference_p50_ms": 55.469791,
+            "post_model_round_trip_p50_ms": 0.80248
+          },
+          {
+            "captures": 600,
+            "nx_admitted": 566,
+            "physical_age_p50_ms": 90.552236,
+            "nx_inference_p50_ms": 55.273687,
+            "post_model_round_trip_p50_ms": 0.782031
+          },
+          {
+            "captures": 600,
+            "nx_admitted": 568,
+            "physical_age_p50_ms": 90.299701,
+            "nx_inference_p50_ms": 55.144385,
+            "post_model_round_trip_p50_ms": 0.774622
+          },
+          {
+            "captures": 600,
+            "nx_admitted": 569,
+            "physical_age_p50_ms": 89.774105,
+            "nx_inference_p50_ms": 55.631342,
+            "post_model_round_trip_p50_ms": 0.77927
+          },
+          {
+            "captures": 600,
+            "nx_admitted": 558,
+            "physical_age_p50_ms": 90.543017,
+            "nx_inference_p50_ms": 56.728084,
+            "post_model_round_trip_p50_ms": 0.776436
+          },
+          {
+            "captures": 421,
+            "nx_admitted": 395,
+            "physical_age_p50_ms": 89.639704,
+            "nx_inference_p50_ms": 55.439178,
+            "post_model_round_trip_p50_ms": 0.784787
+          }
+        ]
+      },
+      "authority_end": 34420,
       "nx_archive_sha256": null
     },
     {
