@@ -40,6 +40,14 @@ def replace(path, old, new):
         raise ValueError(f'unexpected frozen source: {path}')
     target.write_text(text.replace(old, new))
 
+admission = 'tools/carla/m7_nodrive/native_admission.hpp'
+replace(admission, 'ctx.expires_at_ns<=end || ctx.expires_at_ns>parent.expires_at_ns ||',
+        'ctx.expires_at_ns>parent.expires_at_ns ||')
+replace(admission, 'ctx.expires_at_ns>ctx.oldest_input_time_ns+70000001)return fail("native_command_interval_or_causal");',
+        '''ctx.expires_at_ns>ctx.oldest_input_time_ns+70000001)return fail("native_command_interval_or_causal");
+        if (ctx.expires_at_ns <= end)
+            return fail(ctx.expires_at_ns > now ? "native_command_expiry_within_interval" : "native_command_interval_or_causal");''')
+
 old = 'central::VehicleCoordinator core{port,{true,central::CommandRenewal::Host10ms}};'
 new = '''central::VehicleCoordinator core{port,{true,central::CommandRenewal::Host10ms, [] {
         const auto* mode = std::getenv("STRATADRIVE_M13_OPERATING");

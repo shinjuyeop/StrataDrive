@@ -197,6 +197,7 @@ struct State {
   uint64 NextDue = 0, WallFrames = 0, WallLimit = 0, GapUntil = 0, WallNormal=0, WallProtected=0;
   uint64 TerminalHoldFrames = 0;
   bool CloseAfterHold = false;
+  bool OperatingCommandHandover = false;
   uint64 RpcBegin=0,MaxRpc=0,LastPump=0,MaxPumpGap=0;
   double WheelBegin = 0;
   FString WallWait;
@@ -847,6 +848,8 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     S.WallLimit=Limit;S.NextDue=Initial+StepNs();S.RemotePhaseKnown=false;
     S.CloseAfterHold=S.RemoteBridge && S.IndependentGrid && StepNs()==10000000 &&
         FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M13_END_AT_HOLD"))==TEXT("1");
+    S.OperatingCommandHandover=S.ClockBridge && StepNs()==10000000 &&
+        FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M13_OPERATING"))==TEXT("1");
     S.TerminalHoldFrames=0;
     S.ContainedCount=S.ContainedAt=S.ContainedProof=S.ContainedExpiry=S.ContainedTicket=0;
     S.FirstDuePump=S.FirstDueObserved=S.SelectedPump=S.AdmissionWall=S.StagedWall=0;
@@ -1456,13 +1459,25 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
     if(Native.normal)S.RecordCheck("preview",Native.observed,Now,"remote_clock_expired");
     return PumpWaiting(PumpReason::Ineligible,"remote_clock_expired");
   }
+  const bool command_handover=S.OperatingCommandHandover && S.WallNormal && Native.normal && S.AppliedProof.normal;
+  const uint64 slot_cutoff=S.NextDue+StepNs();
+  uint64 handover_cutoff=slot_cutoff;
+  if(command_handover) {
+    // Use the existing 25ms SIL wall-gap bound. A pending renewal cannot
+    // carry earlier authority past its original, conservatively mapped expiry.
+    constexpr uint64 max_wall_gap_ns=25000000;
+    const uint64 prior_expiry=std::min<uint64>(S.WallExpiry,S.Deadline(S.OriginalExpiry,Now,true));
+    handover_cutoff=std::min<uint64>(S.AppliedWall+max_wall_gap_ns,prior_expiry);
+    if(Now>=handover_cutoff)return StageWallBrake(Episode);
+  }
   const bool eligible=S.NativeGate->eligible(Native,S.RemoteBridge?S.ReceiverNow(Now,Native.observed,StepNs()+reserve):Now,Actual,&Why,reserve);
   if(Native.normal)S.RecordCheck("preview",Native.observed,Now,eligible?"":Why.c_str());
   if(!eligible){S.WallWait=UTF8_TO_TCHAR(Why.c_str());if(S.RemoteBridge && S.WallNormal) {
       // NextDue is the earliest release, not a guarantee of a new proof.
-      // Wait only inside this slot and only while previous authority is live.
-      // No tick is staged here. All spans are rechecked on a later receipt.
-      const auto Cutoff=std::min<uint64>(S.NextDue+StepNs(),S.WallExpiry);
+      // A narrow prospective command expiry can wait for a new cohort while
+      // the prior authority is live. No tick is staged without full eligibility.
+      const bool wait_for_command=command_handover && Why=="native_command_expiry_within_interval";
+      const auto Cutoff=std::min<uint64>(wait_for_command?handover_cutoff:slot_cutoff,S.WallExpiry);
       if(Now>=Cutoff)return StageWallBrake(Episode);
     }
     return PumpWaiting(PumpReason::Ineligible,Why.c_str());}

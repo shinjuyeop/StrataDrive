@@ -318,9 +318,11 @@ private:
            parent.epoch!=application_ || !normal_mode(*m) || !covers(m->source_time_ns,now,end,age) ||
            !covers(parent.source_time_ns,now,end,age) || !covers(ctx.oldest_input_time_ns,now,end,70000000) ||
            ctx.oldest_input_time_ns>parent.source_time_ns || parent.source_time_ns>m->source_time_ns ||
-           m->source_time_ns>actual.source_time_ns || ctx.expires_at_ns<=end || ctx.expires_at_ns>parent.expires_at_ns ||
+           m->source_time_ns>actual.source_time_ns || ctx.expires_at_ns>parent.expires_at_ns ||
            ctx.expires_at_ns>m->source_time_ns+age+1 || ctx.expires_at_ns>parent.source_time_ns+age+1 ||
            ctx.expires_at_ns>ctx.oldest_input_time_ns+70000001)return fail("native_command_interval_or_causal");
+        if (ctx.expires_at_ns <= end)
+            return fail(ctx.expires_at_ns > now ? "native_command_expiry_within_interval" : "native_command_interval_or_causal");
         out.oldest_dependency=std::min(out.oldest_dependency,ctx.oldest_input_time_ns);
         out.exclusive_expiry=std::min(out.exclusive_expiry,ctx.expires_at_ns);return true;
     }

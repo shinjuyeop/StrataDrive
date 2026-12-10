@@ -96,6 +96,36 @@ TEST(M7NativeAdmission, MissingPacketIsDistinctFromCorruptBytesAndCannotHeal) {
         EXPECT_FALSE(gate.accept(trace.inputs[100],trace.inputs[100].observed,out));
     }
 }
+TEST(M7NativeAdmission, CommandHandoverCanWaitOnlyForAnUnexpiredCausalCommand) {
+    Trace trace;
+    native::Admission gate(42,trace.inputs.front().observed);
+    native::Output out;
+    for(unsigned i=0;i<100;++i) ASSERT_TRUE(gate.accept(trace.inputs[i],trace.inputs[i].observed,out));
+    const auto& original=trace.inputs[100];
+    const auto now=original.observed;
+    auto pending=original;
+    mutate(pending.commands[2],[&](auto& message) {
+        std::get<transport::LeafRequest>(message.payload).command->expires_at_ns=now+native::step;
+    });
+    std::string why;
+    EXPECT_FALSE(gate.eligible(pending,now,out,&why));
+    EXPECT_EQ(why,"native_command_expiry_within_interval");
+
+    auto invalid=pending;
+    mutate(invalid.commands[2],[](auto& message) {
+        ++std::get<transport::LeafRequest>(message.payload).command->parent.sequence;
+    });
+    EXPECT_FALSE(gate.eligible(invalid,now,out,&why));
+    EXPECT_EQ(why,"native_command_interval_or_causal");
+
+    mutate(pending.commands[2],[&](auto& message) {
+        std::get<transport::LeafRequest>(message.payload).command->expires_at_ns=now;
+    });
+    EXPECT_FALSE(gate.eligible(pending,now,out,&why));
+    EXPECT_EQ(why,"native_command_interval_or_causal");
+    ASSERT_TRUE(gate.accept(original,now,out))<<gate.error();
+    EXPECT_GT(out.exclusive_expiry,now+native::step);
+}
 TEST(M7NativeAdmission, SampledActualKeepsCurrentExpiryAndWholePhysicalSourceCoverage) {
     Trace trace;
     for(unsigned fault=0;fault<8;++fault) {
