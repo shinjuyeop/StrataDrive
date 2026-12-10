@@ -22,6 +22,7 @@ HEADER_LIMIT = 16 * 1024
 STOP_BYTES = 1536 * 1024 * 1024
 TRANSFER_STALL_NS = 10_000_000_000
 LIVE_SEND_BYTES_S = 4 * 1024 * 1024
+VERIFIED_STORAGE_FAULT = 2
 STREAMED = re.compile(
     r"carla-wire\.bin|traffic\.pcap|(?:central|front|rear|plant)-1(?:-[a-z]+)?\.sdk-api\.csv"
 )
@@ -365,7 +366,9 @@ def collect(folder, report, peer, remote_script, remote_folder):
         finally:
             child.stdin.close()
             child.stdout.close()
-        return status or child.wait()
+        if child.wait():
+            raise OSError("NX evidence sender did not exit cleanly")
+        return VERIFIED_STORAGE_FAULT if status else 0
 
 
 def main():

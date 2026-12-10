@@ -162,19 +162,23 @@ replace(integrated, 'if ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.
         'ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.ready')
 replace(integrated, 'host_status=0;nx_status=0', '''host_status=0;nx_status=0;storage_ok=1''')
 replace(integrated, 'rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclude=plant.sock "$peer:$remote/" "$out/nx/"', '''if [[ -n $collector ]]; then
-    wait "$collector" || storage_ok=0
-    if [[ -s $out/evidence-storage.json && -f $out/evidence-excludes.txt ]]; then
+    archive_status=0
+    wait "$collector" || archive_status=$?
+    if ((archive_status)); then storage_ok=0; fi
+    # Exit 2 preserves the failed trial while allowing cleanup of verified evidence.
+    if [[ $archive_status = 0 || $archive_status = 2 ]] &&
+        [[ -s $out/evidence-storage.json && -f $out/evidence-excludes.txt ]]; then
         rsync_opts=(--rsync-path='sudo -n rsync' --no-specials --no-devices
                     --exclude=plant.sock --exclude=sil-io --exclude='/.evidence-*'
                     --exclude-from="$out/evidence-excludes.txt")
-        rsync -a "${rsync_opts[@]}" "$peer:$remote/" "$out/nx/" || storage_ok=0
-        rsync -rlcn --out-format='%i %n' "${rsync_opts[@]}" "$peer:$remote/" "$out/nx/" \\
-            >"$out/evidence-rsync-differences.txt" || storage_ok=0
-        [[ ! -s $out/evidence-rsync-differences.txt ]] || storage_ok=0
-        if ((storage_ok)); then
-            sync -f "$out/nx"
+        if rsync -a "${rsync_opts[@]}" "$peer:$remote/" "$out/nx/" &&
+            rsync -rlcn --out-format='%i %n' "${rsync_opts[@]}" "$peer:$remote/" "$out/nx/" \\
+                >"$out/evidence-rsync-differences.txt" &&
+            [[ ! -s $out/evidence-rsync-differences.txt ]] && sync -f "$out/nx"; then
             ssh "${ssh_opts[@]}" "$peer" "sudo -n umount '$absolute/results/$label' && rmdir '$absolute/results/$label'" \\
                 >"$out/evidence-nx-cleanup.log" 2>&1 || storage_ok=0
+        else
+            storage_ok=0
         fi
     else
         storage_ok=0

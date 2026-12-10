@@ -5,13 +5,15 @@ from pathlib import Path
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 import zlib
 
-from evidence_stream import CHUNK, digest, open_evidence, receive, recover, store_cache, write_header
+from evidence_stream import (CHUNK, VERIFIED_STORAGE_FAULT, collect, digest, open_evidence, receive,
+                             recover, store_cache, write_header)
 
 
 class EvidenceStreamTest(unittest.TestCase):
-    def collect(self, chunks, sizes):
+    def collect(self, chunks, sizes, storage_fault=False):
         channel = BytesIO()
         write_header(channel, {"state": "ready"})
         for name, offset, raw, checksum in chunks:
@@ -19,7 +21,7 @@ class EvidenceStreamTest(unittest.TestCase):
             write_header(channel, dict(name=name, offset=offset, size=len(raw),
                                        packed=len(packed), sha256=checksum))
             channel.write(packed)
-        write_header(channel, dict(state="closed", sizes=sizes, peak_bytes=10, storage_fault=False))
+        write_header(channel, dict(state="closed", sizes=sizes, peak_bytes=10, storage_fault=storage_fault))
         channel.seek(0)
         return receive(self.root / "nx", channel, self.acks, self.root)
 
@@ -60,6 +62,26 @@ class EvidenceStreamTest(unittest.TestCase):
                  for actor in ("brake", "steering") for index in range(30)]
         chunks = [(name, 0, raw, digest(raw)) for name in names]
         self.assertEqual(self.collect(chunks, dict.fromkeys(names, len(raw))), 0)
+
+    def test_storage_fault_writes_verified_manifest(self):
+        raw = b"original fault evidence"
+        chunks = [("traffic.pcap", 0, raw, digest(raw))]
+        self.assertEqual(self.collect(chunks, {"traffic.pcap": len(raw)}, storage_fault=True), 1)
+        manifest = json.loads((self.root / "evidence-storage.json").read_text())
+        self.assertTrue(manifest["storage_fault"])
+        self.assertEqual(manifest["sha256"], {"traffic.pcap": digest(raw)})
+
+    @patch("evidence_stream.os.nice")
+    @patch("evidence_stream.subprocess.Popen")
+    @patch("evidence_stream.receive", return_value=1)
+    def test_collector_only_marks_fault_archive_verified_after_sender_exit(self, receive, start, nice):
+        sender = start.return_value.__enter__.return_value
+        sender.wait.return_value = 1
+        argv = (self.root / "nx", self.root, "orin", "/nx/evidence_stream.py", "/nx/results")
+        with self.assertRaisesRegex(OSError, "sender did not exit cleanly"):
+            collect(*argv)
+        sender.wait.return_value = 0
+        self.assertEqual(collect(*argv), VERIFIED_STORAGE_FAULT)
 
     def test_local_audit_reads_compressed_blocks_and_unexported_ranges(self):
         path = self.root / "front-1.transport.csv"
