@@ -449,6 +449,49 @@
       "samples": 307
     }
   },
+  "shadow_retry_physics": {
+    "last_frame": 30819,
+    "normal": 30427,
+    "first_normal_ns": 1408198962235896,
+    "last_normal_ns": 1408503242181921,
+    "normal_wall_s": 304.279946025,
+    "longest_band_s": 300.160030396,
+    "stop": 105,
+    "protected": 0,
+    "expired": 0,
+    "max_wall_gap_ns": 17740505,
+    "max_lateness_ns": 4505461,
+    "max_normal_lateness_ns": 3538818,
+    "rejected_previews": {
+      "native_command_interval_or_causal": 1
+    },
+    "late_normal_renewals": []
+  },
+  "shadow_retry_resources": {
+    "host": {
+      "UE4Editor": {
+        "samples": 298,
+        "mean_cpu_percent": 56.88367801210224,
+        "rss_change_bytes": 109314048,
+        "peak_rss_bytes": 4748386304
+      },
+      "m12_remote_wall_plant": {
+        "samples": 298,
+        "mean_cpu_percent": 11.130937523097865,
+        "rss_change_bytes": 16252928,
+        "peak_rss_bytes": 31457280
+      }
+    },
+    "nx": {
+      "temp_peak_c": 68.375,
+      "power_peak_w": 14.327,
+      "power_mean_w": 12.110587896253602,
+      "gpu_peak_percent": 98,
+      "samples": 347
+    }
+  },
+  "shadow_retry_available_before_bytes": 4445851648,
+  "recovered_original_bootstrap_sha256": "55b2a86f92fa77878719dc568a9aa4f532b1c1adda47ac21087c9d80fca5c810",
   "long_shadow_storage_interruption": {
     "run": "m13-operating-curve-dvideo05",
     "available_after_bytes": 0,
@@ -880,6 +923,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {
         "complete": true,
         "frames": 362,
@@ -912,6 +957,545 @@
         "shadow-delivery.json": "c0dbd856750fdcbfc6e4aad2660c664be25b51c0cc391dccc51dc04e2057622d"
       },
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-curve-dv5r",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-curve-dv5r",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 538743807271518,
+          "sdk_join_return": 538743808678906
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 538743802897955,
+          "sdk_join_return": 538743804573003
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 538743801200986,
+          "sdk_join_return": 538743802958566
+        }
+      ],
+      "peer_control_closed_ns": {
+        "front": 538743804699120,
+        "rear": 538743804129144
+      },
+      "trial_exit": "1",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "operating_terminal_frame": 30819,
+        "native_exit": 0,
+        "normal": 30427,
+        "protected": 0,
+        "completed_physics": 30615
+      },
+      "native_end": [
+        {
+          "frame": "30819",
+          "durable": "30819",
+          "count": "30615",
+          "sent_ns": "1408504296459179",
+          "ack_ns": "1408504296979009"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": true,
+        "strict_passed": false,
+        "strict_errors": [
+          "physical grid"
+        ],
+        "function_errors": [],
+        "plateau_s": 300.160030396,
+        "normal_frames": 30427,
+        "timing_only_nx_fixture_exit": false,
+        "strict_outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "FAIL",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "FAIL"
+        },
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "FAIL",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "FAIL"
+        },
+        "physical": {
+          "passed": true,
+          "frames": 30615,
+          "skipped": 2,
+          "real_time_factor": 0.9999111899647505,
+          "wall_interval_ns": {
+            "count": 30614,
+            "p95": 10023024,
+            "p99": 10057871,
+            "max": 17740505
+          },
+          "acquisition_interval_ns": {
+            "count": 30614,
+            "p95": 10219580,
+            "p99": 10374147,
+            "max": 17482812
+          },
+          "consecutive_intervals_over_15ms": 1,
+          "staging_to_actuation_ns": {
+            "count": 30427,
+            "p95": 54392,
+            "p99": 69952,
+            "max": 349120
+          },
+          "speed_error_abs_mps": {
+            "count": 30427,
+            "p95": 0.017800636291503857,
+            "p99": 0.1205078887939453,
+            "max": 0.500447159782052
+          },
+          "longest_band_speed_error_abs_mps": {
+            "count": 30015,
+            "p95": 0.014601211547851545,
+            "p99": 0.023637275695800763,
+            "max": 0.04989315032958985
+          },
+          "speed_peak_mps": 0.524324951171875,
+          "torque_delta_abs_nm": {
+            "count": 30426,
+            "p95": 0.10000000000000009,
+            "p99": 1.5000000000000002,
+            "max": 13
+          },
+          "steering_delta_abs_rad": {
+            "count": 30426,
+            "p95": 0.00010085385292768478,
+            "p99": 0.00010087713599205017,
+            "max": 0.012185836210846901
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-curve-dv5r",
+          "session": "9CC2778E-CA3C-43E6-9704-6D67FBD5F71C",
+          "root_to_apply_upper_ms": {
+            "count": 30427,
+            "min": 3.234368,
+            "max": 25.889081,
+            "p5": 3.649636,
+            "p50": 4.929404,
+            "p95": 14.045097,
+            "p99": 14.971457
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 30427,
+            "min": 5.788515,
+            "max": 23.487711,
+            "p5": 9.360375,
+            "p50": 9.638737,
+            "p95": 9.883408,
+            "p99": 9.982812
+          },
+          "stage_to_apply_ms": {
+            "count": 30427,
+            "min": 0.038384,
+            "max": 0.34912,
+            "p5": 0.040767,
+            "p50": 0.044381,
+            "p95": 0.054392,
+            "p99": 0.069952
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": true
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": {
+        "passed": false,
+        "checks": {
+          "stability": false,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 30301,
+        "samples_20hz": 6085,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.524324951171875,
+        "rear_wheel_peak_mps": 0.5243405643105506,
+        "overspeed_percent": 4.86811286211013,
+        "cross_track_p95_m": 0.0030914440745582854,
+        "heading_p95_deg": 0.0806206557221894,
+        "progress_m": 151.3738934006713,
+        "curved_band_s": 300.15000000000003,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "resources": {
+        "host": {
+          "UE4Editor": {
+            "samples": 303,
+            "cpu_mean_percent": 56.591919563633574,
+            "cpu_max_percent": 144.86446429821905,
+            "rss_first": 4634484736,
+            "rss_last": 4748910592,
+            "rss_peak": 4748910592,
+            "write_bytes_delta": 1908293632
+          },
+          "m12_remote_wall_plant": {
+            "samples": 300,
+            "cpu_mean_percent": 11.133065416065127,
+            "cpu_max_percent": 25.520586743731368,
+            "rss_first": 13500416,
+            "rss_last": 31457280,
+            "rss_peak": 31457280,
+            "write_bytes_delta": 3714023424
+          }
+        },
+        "nx": {
+          "rear-1-power": {
+            "samples": 289,
+            "cpu_mean_percent": 12.85570356326954,
+            "cpu_max_percent": 43.64618405951944,
+            "rss_first": 5210112,
+            "rss_last": 5865472,
+            "rss_peak": 5865472,
+            "write_bytes_delta": null
+          },
+          "front-1-brake": {
+            "samples": 289,
+            "cpu_mean_percent": 14.616164552599107,
+            "cpu_max_percent": 27.460187670711107,
+            "rss_first": 5079040,
+            "rss_last": 5603328,
+            "rss_peak": 5603328,
+            "write_bytes_delta": null
+          },
+          "rear-1-bms": {
+            "samples": 289,
+            "cpu_mean_percent": 12.404880496810737,
+            "cpu_max_percent": 25.631289726263937,
+            "rss_first": 5111808,
+            "rss_last": 5636096,
+            "rss_peak": 5636096,
+            "write_bytes_delta": null
+          },
+          "rear-1-drive": {
+            "samples": 289,
+            "cpu_mean_percent": 18.03431024305894,
+            "cpu_max_percent": 29.44354224767356,
+            "rss_first": 5111808,
+            "rss_last": 5636096,
+            "rss_peak": 5636096,
+            "write_bytes_delta": null
+          },
+          "front-1-steering": {
+            "samples": 289,
+            "cpu_mean_percent": 14.475982869156109,
+            "cpu_max_percent": 27.613394889347372,
+            "rss_first": 5111808,
+            "rss_last": 5636096,
+            "rss_peak": 5636096,
+            "write_bytes_delta": null
+          },
+          "rear": {
+            "samples": 287,
+            "cpu_mean_percent": 36.582664308818025,
+            "cpu_max_percent": 57.381551678411974,
+            "rss_first": 9568256,
+            "rss_last": 9437184,
+            "rss_peak": 9568256,
+            "write_bytes_delta": null
+          },
+          "front": {
+            "samples": 287,
+            "cpu_mean_percent": 31.15287595009804,
+            "cpu_max_percent": 53.22249658869796,
+            "rss_first": 9437184,
+            "rss_last": 9424896,
+            "rss_peak": 9437184,
+            "write_bytes_delta": null
+          },
+          "plant": {
+            "samples": 287,
+            "cpu_mean_percent": 18.946077675557053,
+            "cpu_max_percent": 49.50411568649805,
+            "rss_first": 10989568,
+            "rss_last": 24702976,
+            "rss_peak": 24702976,
+            "write_bytes_delta": null
+          },
+          "central": {
+            "samples": 287,
+            "cpu_mean_percent": 50.79810976759952,
+            "cpu_max_percent": 65.06915673417791,
+            "rss_first": 9437184,
+            "rss_last": 0,
+            "rss_peak": 9568256,
+            "write_bytes_delta": null
+          }
+        },
+        "board": {
+          "samples": 347,
+          "max_ram_mb": 2899,
+          "max_gpu_percent": 98,
+          "max_tj_c": 68.375,
+          "peak_board_w": 14.327,
+          "mean_board_w": 12.110587896253602,
+          "peak_mean_cpu_percent": 73.125,
+          "min_cpu_mhz": 729,
+          "max_cpu_mhz": 1984
+        },
+        "recording": {
+          "profile": "runtime",
+          "publication_eligible": 507804,
+          "publication_formatted": 0,
+          "publication_omitted": 507804,
+          "writer_failed": false,
+          "publication_highwater": 0,
+          "max_pickup_ns": 0,
+          "max_format_ns": 0
+        },
+        "wire_writers": {
+          "host": null,
+          "nx": null
+        }
+      },
+      "host_memory": {
+        "UE4Editor": {
+          "count": 303,
+          "first_rss_bytes": 4634484736,
+          "last_rss_bytes": 4748910592,
+          "peak_rss_bytes": 4748910592,
+          "sample_span_s": 308.039257052
+        },
+        "m12_remote_wall_plant": {
+          "count": 300,
+          "first_rss_bytes": 13500416,
+          "last_rss_bytes": 31457280,
+          "peak_rss_bytes": 31457280,
+          "sample_span_s": 304.988305965
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 30615,
+        "normal": 30427,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 0.9999408555857919,
+        "tick_interval_ms": {
+          "count": 30614,
+          "mean": 10.000888179231724,
+          "p50": 9.999593,
+          "p95": 10.023024,
+          "p99": 10.057871,
+          "maximum": 17.740505,
+          "over_limit": 14878,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 30615,
+          "mean": 0.9477013422505308,
+          "p50": 0.919639,
+          "p95": 1.145188,
+          "p99": 1.346821,
+          "maximum": 4.971523,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "runtime_errors": [
+        "physical grid"
+      ],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "shadow": {
+        "complete": true,
+        "frames": 3062,
+        "matched_physical": 3062,
+        "scheduled_over_run": 3062,
+        "scheduled_during_normal": 3042,
+        "consumed_during_normal_exposures": 3042,
+        "within_scene_lifetime": 3055
+      },
+      "fault": null,
+      "first_boundary": null,
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "3e9f7e8319dc87883015c5033173dba830039819f3e0ddc58e576f9b3e7ea004",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "86a76182f5ee93ced1a739ba166d23ea196b4b9f0132b08189c71a5e2b631e3b"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "4ff216122a3f32d26379156e0d70a3a55be3ae219c9f2fc468eec13b5f64ae1c",
+        "trial/trace.jsonl": "87a6c64e541669c91e6f77f6acca6aa7b25b59deee739c77eadbc3d652a21ab5",
+        "bounded-verdict.json": "87a293f26684ef10c00e323033ff4e615a07db66ee484a822c01d4cdf2e75550",
+        "integrated-audit.json": "b2de716dc562ed61ebfb654906497c91747dbcc8b4321265449bcb08caa1334f",
+        "shadow-delivery.json": "f2859c9fe7d122ae4c28a0a6505bc76586a6dd5c670e28d2e91c4cb19d2a196e"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-curve-dvideo05",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-curve-dvideo05",
+      "nx_processes": [],
+      "peer_control_closed_ns": {
+        "front": 537045149539613,
+        "rear": 537045149767910
+      },
+      "trial_exit": "1",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "operating_terminal_frame": 30825,
+        "native_exit": 0,
+        "normal": 30428,
+        "protected": 0,
+        "completed_physics": 30618
+      },
+      "native_end": [
+        {
+          "frame": "30825",
+          "durable": "30825",
+          "count": "30618",
+          "sent_ns": "1406805642271338",
+          "ack_ns": "1406805642684493"
+        }
+      ],
+      "verdict": {},
+      "watches": {
+        "count": 0,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 303,
+          "first_rss_bytes": 4679536640,
+          "last_rss_bytes": 4795928576,
+          "peak_rss_bytes": 4795928576,
+          "sample_span_s": 308.01209132
+        },
+        "m12_remote_wall_plant": {
+          "count": 300,
+          "first_rss_bytes": 13893632,
+          "last_rss_bytes": 31326208,
+          "peak_rss_bytes": 31326208,
+          "sample_span_s": 304.959703039
+        }
+      },
+      "original": null,
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 30618,
+        "normal": 30428,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000063618996529,
+        "tick_interval_ms": {
+          "count": 30617,
+          "mean": 10.000237061991704,
+          "p50": 9.999682,
+          "p95": 10.02406,
+          "p99": 10.067522,
+          "maximum": 12.488714,
+          "over_limit": 14955,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 30618,
+          "mean": 0.9546837556012803,
+          "p50": 0.9345615,
+          "p95": 1.154229,
+          "p99": 1.405704,
+          "maximum": 5.052186,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": false,
+      "runtime_errors": [
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "audit_error_log_sha256": "b2c500e2683b7b56c2cc2feeec0eeb3a7b650ea37dc82930136bf428509a9484",
+      "shadow": {
+        "complete": true,
+        "frames": 3062,
+        "matched_physical": 3062,
+        "scheduled_over_run": 3062,
+        "scheduled_during_normal": 3043,
+        "consumed_during_normal_exposures": 3043,
+        "within_scene_lifetime": 3053
+      },
+      "fault": null,
+      "first_boundary": null,
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "341b51e4473b04b1a60f79651eaae6e9ad76fa6769e6daeffdc77e4b790f5176",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "86a76182f5ee93ced1a739ba166d23ea196b4b9f0132b08189c71a5e2b631e3b"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "856160ea56a02249532f223a894e9c1713eb39db31003dc9cd6a83b62b02ac29",
+        "trial/trace.jsonl": "e0910f13224dcc18bab638b9173ff869e3c9a25022a7642b49d4a8e74ac06d15",
+        "bounded-verdict.json": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "integrated-audit.json": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "shadow-delivery.json": "b94644a5b2e754cac5ecf8b818afc0a15facd63acfb72829b196353ae64a6351"
+      },
+      "log_sha256": "9f32ca0b9d66d44a452202b23a328ddaef2ff5e75e01af33edfc80522c986869"
     },
     {
       "run": "m13-operating-curve-handover-shadow30",
@@ -1292,6 +1876,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {
         "complete": false,
         "frames": 362,
@@ -1348,6 +1934,8 @@
       "original": null,
       "physics": {},
       "evidence_complete": false,
+      "runtime_errors": [],
+      "audit_error_log_sha256": null,
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -1745,6 +2333,10 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [
+        "physical grid"
+      ],
+      "audit_error_log_sha256": "3b38571f2278c0226410b0aad4770218b0ca385d2f7b022c7fdf9817176d78d8",
       "shadow": {
         "complete": true,
         "frames": 362,
@@ -2202,6 +2794,38 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [
+        "4ms front-1-steering.watch.csv",
+        "4ms rear-1-power.watch.csv",
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch slots rear-1-bms.watch.csv",
+        "watch slots rear-1-drive.watch.csv",
+        "watch slots rear-1-power.watch.csv",
+        "watch slots rear-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv",
+        "watch span rear-1.native.watch.csv"
+      ],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": null,
       "first_boundary": "1397981681810415,20589,CARLA_server_trip",
@@ -2602,6 +3226,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -2829,6 +3455,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": {
         "stop_distance_from_motion_sample_m": 0.024688420709542108,
@@ -3089,6 +3717,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": {
         "stop_distance_from_motion_sample_m": 0.025216726704664242,
@@ -3370,6 +4000,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": {
         "stop_distance_from_motion_sample_m": 0.034185492559837244,
@@ -3913,6 +4545,38 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [
+        "4ms front-1-steering.watch.csv",
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "physical grid",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch slots rear-1-bms.watch.csv",
+        "watch slots rear-1-drive.watch.csv",
+        "watch slots rear-1-power.watch.csv",
+        "watch slots rear-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv",
+        "watch span rear-1.native.watch.csv"
+      ],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": null,
       "first_boundary": "1401717035094225,28276,CARLA_server_trip",
@@ -4140,6 +4804,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": {
         "stop_distance_from_motion_sample_m": 0.024289933817477103,
@@ -4421,6 +5087,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": {
         "stop_distance_from_motion_sample_m": 0.030325533923243726,
@@ -4740,6 +5408,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": {
         "stop_distance_from_motion_sample_m": 0.023294569259016365,
@@ -5176,6 +5846,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -5410,6 +6082,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": {
         "stop_distance_from_motion_sample_m": 0.024171959340934135,
@@ -5697,6 +6371,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": {
         "stop_distance_from_motion_sample_m": 0.028021081083892403,
@@ -6222,6 +6898,26 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv"
+      ],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": null,
       "first_boundary": "1395957846688885,12013,NX_authority",
@@ -6628,6 +7324,11 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [
+        "CARLA/NX exit",
+        "NX fixture"
+      ],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -7028,6 +7729,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -7255,6 +7958,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": {
         "stop_distance_from_motion_sample_m": 0.024883102952949997,
@@ -7335,6 +8040,8 @@
       "original": null,
       "physics": {},
       "evidence_complete": false,
+      "runtime_errors": [],
+      "audit_error_log_sha256": null,
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -7733,6 +8440,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -7981,6 +8690,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": {
         "stop_distance_from_motion_sample_m": 0.02784366160261264,
@@ -8476,6 +9187,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -8600,6 +9313,10 @@
         }
       },
       "evidence_complete": false,
+      "runtime_errors": [
+        "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+      ],
+      "audit_error_log_sha256": "70f947d138e1251dc78a02cc2b1a999d40eeff69a9c177899a2fbe78be455baa",
       "shadow": {},
       "fault": null,
       "first_boundary": "1396997651634665,2733,Plant_trip",
@@ -9000,6 +9717,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -9047,6 +9766,8 @@
       "original": null,
       "physics": {},
       "evidence_complete": false,
+      "runtime_errors": [],
+      "audit_error_log_sha256": null,
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -9442,6 +10163,8 @@
         }
       },
       "evidence_complete": true,
+      "runtime_errors": [],
+      "audit_error_log_sha256": "3b38571f2278c0226410b0aad4770218b0ca385d2f7b022c7fdf9817176d78d8",
       "shadow": {},
       "fault": null,
       "first_boundary": null,
@@ -9466,5 +10189,10 @@
       },
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
-  ]
+  ],
+  "operating_launcher_replay": {
+    "normal_with_legacy_grid_misses": 0,
+    "missing_runtime_evidence": 1,
+    "coil_with_legacy_grid_miss": 0
+  }
 }

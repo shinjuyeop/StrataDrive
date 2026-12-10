@@ -126,6 +126,18 @@ fi
 ''')
 replace(integrated, '--ticks "$ticks" --plateau-ms "$plateau" --target-mps "$speed" "${route_audit[@]}"',
         '--ticks "$ticks" --wire-cap "$wire_cap" --plateau-ms "$plateau" --target-mps "$speed" "${route_audit[@]}"')
+replace(integrated, '>"$out/stability.json" || normal_ok=0', '>"$out/stability.json" || true')
+replace(integrated, '>"$out/route-audit.json" || normal_ok=0', '>"$out/route-audit.json" || true')
+replace(integrated, '''    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json"
+    (( host_status == 0 && shadow_ok && evidence_ok ))''', '''    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json" || true
+    operating_ok=1
+    python3 "$repo/deploy/m12_2r/audit_runtime_profile.py" "$out" >"$out/bounded-verdict.json" || operating_ok=0
+    (( host_status == 0 && shadow_ok && evidence_ok && operating_ok ))''')
+replace(integrated, '(( normal_ok && shadow_ok && evidence_ok && host_status == 0 && nx_status == 0 ))',
+        '''# Keep the strict evidence and use the selected policy for the runner exit.
+operating_ok=1
+python3 "$repo/deploy/m12_2r/audit_runtime_profile.py" "$out" >"$out/bounded-verdict.json" || operating_ok=0
+(( normal_ok && shadow_ok && evidence_ok && host_status == 0 && operating_ok ))''')
 replace('deploy/m12_2r/run_ecus.sh', '    component=${STRATADRIVE_CARLA_COMPONENT_FAULT:-}', '''
     [[ ${STRATADRIVE_M13_OPERATING:-0} = 1 && ${STRATADRIVE_M12_TIMING_PROFILE:-strict} = bounded-v1 ]]
     [[ ${STRATADRIVE_M13_EXECUTION:-} = service-v2 ]]

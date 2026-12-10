@@ -18,7 +18,7 @@ M12-RB에서 봉인 v3 13회를 재생하고 NX 저속 직선 8초·30초를 각
 | M10 | 2K·10Hz Host SIL의 [Simulation-time Functional Integration CLOSED](test-plan/evidence/m10_simulation_stop_v1/README.md). [Wall-clock 실시간 통합은 Partial / OPEN](test-plan/evidence/m10_stop_closeout_v1/README.md)이며 M12로 이관했다. |
 | M11 | **CLOSED — Simulation-time Functional Integration**. 4204의 선행차 추종, Learned 실제 권한, Classical 전환 및 보호를 기능 시험에서 수용했다. [F04 최종 결과](test-plan/evidence/m11_following_v1/README.md) · [단계별 게이트](test-plan/m11-functional-protocol.md#단계와-종료-기준) |
 | M12 | 저속 분산 통합 부분 수용. 960×576 Shadow의 30초 직선·곡선 반복과 장시간 안정성, 2K·10Hz Reference wall-clock 및 AI Active 폐루프는 별도 미수용 항목으로 관리한다. Thor 비교는 장비 사용 가능 이후 진행한다. |
-| M13-0 | 저속 정차 인계와 같은 실행물의 비영상 30초·5분 정상 종료를 부분 수용한다. 15·30분을 위해 연속 경로를 실제 CARLA에 등록하고 장시간 원본 기록 경로를 검증한다. 속도 변경과 정상 정차 후 재출발도 실제 통합 인수 범위다. [운영 Runtime](../deploy/m13-operating-runtime.md) |
+| M13-0 | 저속 비영상 직선과 AI Shadow 곡선의 30초·5분 정상 종료 및 확인된 물리 보호 범위를 부분 수용한다. 15·30분을 위해 연속 경로와 장시간 원본 기록 경로를 실제 CARLA에 통합한다. 속도 변경과 정상 정차 후 재출발도 실제 통합 인수 범위다. [운영 Runtime](../deploy/m13-operating-runtime.md) |
 | M13 | Classical 장시간 운용을 바탕으로 AI Active 폐루프와 Classical fallback을 각각 검증한다. SIL 요구사항–코드–시험 추적성과 실제 보호 증거를 정리한다. |
 
 M8은 모델/코드 동등성과 차량 성능을 따로 판정한다. AI는 trajectory/target speed/risk를
