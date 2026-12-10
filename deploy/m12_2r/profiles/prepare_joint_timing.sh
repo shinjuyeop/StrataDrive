@@ -31,6 +31,11 @@ export GIT_CEILING_DIRECTORIES="$(dirname -- "$dest")"
 for patch in "${patches[@]}"; do
     (cd -- "$dest" && git apply --no-index --check "$patch" && git apply --no-index "$patch")
 done
+if [[ $profile == *-early-power ]]; then
+    cp -- "$repo/tools/carla/m7_nodrive/"{build_endurance.py,frame_sync_timing.cpp,wall_render_lead.hpp} \
+        "$dest/tools/carla/m7_nodrive/"
+    cp -- "$here/../"{audit_host_supply.py,audit_render_release.py} "$dest/deploy/m12_2r/"
+fi
 # The CARLA builder checks the original recipe, linker response and object digests.
 evidence=docs/test-plan/evidence/m10_readback_v1/build
 mkdir -p -- "$dest/$(dirname "$evidence")"

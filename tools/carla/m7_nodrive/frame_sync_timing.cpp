@@ -1,6 +1,7 @@
 // Opt-in timing for dynamically imported UE4 Linux game-thread calls.
 #include <cerrno>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -12,11 +13,16 @@
 
 namespace {
 using Word = std::uint64_t;
-constexpr Word Version = 2;
+constexpr Word Version = 3;
 constexpr Word Capacity = 120000;
 // On-disk tags consumed by audit_host_supply.py.
 enum class Phase : Word { FrameSync, CollisionTree, PhysicsStart, PhysicsEnd, WorldGc, GcPurge,
-                          VehicleUpdate, FlushStreaming };
+                          VehicleUpdate, FlushStreaming, FrameFenceBegin, FrameFenceWait };
+thread_local bool inside_frame_sync = false;
+using SelectFence = void* (*)(void*);
+using ResetFences = void (*)();
+thread_local SelectFence select_fence = nullptr;
+thread_local ResetFences reset_fences = nullptr;
 
 struct Stamp {
     Word wall, cpu, voluntary, involuntary;
@@ -120,10 +126,58 @@ void measure(int before, Phase phase, Word argument, Function original, Args... 
 
 }  // namespace
 
+extern "C" void StrataM12RenderLead(SelectFence select, ResetFences reset) {
+    select_fence = select;
+    if (!reset_fences)
+        std::fputs("M12_RENDER_LEAD armed\n", stderr);
+    reset_fences = reset;
+}
+
 extern "C" void _ZN13FFrameEndSync4SyncEb(void* sync, bool allows_frame_lag) {
     const int before = errno;
     static const auto original = resolve<void (*)(void*, bool)>(__func__);
-    measure(before, Phase::FrameSync, allows_frame_lag, original, sync, allows_frame_lag);
+    if (inside_frame_sync) {
+        measure(before, Phase::FrameSync, allows_frame_lag, original, sync, allows_frame_lag);
+        return;
+    }
+    inside_frame_sync = true;
+    const auto select = select_fence;
+    select_fence = nullptr;
+    if (allows_frame_lag && select) {
+        measure(before, Phase::FrameSync, 1, original, select(sync), true);
+    } else if (reset_fences) {
+        // A full stock fence drains earlier commands before destroying spare
+        // events. Use this path on the first frame outside the physics run.
+        measure(before, Phase::FrameSync, 0, original, sync, false);
+        reset_fences();
+        reset_fences = nullptr;
+        std::fputs("M12_RENDER_LEAD drained\n", stderr);
+    } else {
+        measure(before, Phase::FrameSync, allows_frame_lag, original, sync, allows_frame_lag);
+    }
+    inside_frame_sync = false;
+}
+
+extern "C" void _ZN19FRenderCommandFence10BeginFenceEb(void* fence, bool sync_to_gpu) {
+    const int before = errno;
+    static const auto original = resolve<void (*)(void*, bool)>(__func__);
+    if (inside_frame_sync) {
+        measure(before, Phase::FrameFenceBegin, 0, original, fence, sync_to_gpu);
+    } else {
+        errno = before;
+        original(fence, sync_to_gpu);
+    }
+}
+
+extern "C" void _ZNK19FRenderCommandFence4WaitEb(const void* fence, bool game_tasks) {
+    const int before = errno;
+    static const auto original = resolve<void (*)(const void*, bool)>(__func__);
+    if (inside_frame_sync) {
+        measure(before, Phase::FrameFenceWait, 0, original, fence, game_tasks);
+    } else {
+        errno = before;
+        original(fence, game_tasks);
+    }
 }
 
 extern "C" void _ZN6UWorld26EnsureCollisionTreeIsBuiltEv(void* world) {

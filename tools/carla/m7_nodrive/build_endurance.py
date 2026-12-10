@@ -60,6 +60,8 @@ def main(a):
         print(json.dumps(dict(installed=not a.restore,restored=a.restore,sha256=sha(installed))));return
     original_module=a.baseline_copy or installed
     if sha(original_module)!=baseline:raise ValueError('baseline module hash')
+    if a.wall_render_lead and not (a.wall_camera and a.wall_engine_timing):
+        raise ValueError("wall render lead requires the camera and engine timing build")
     out.mkdir(parents=True,exist_ok=False);shutil.copy2(original_module,out/'original.so')
     external=plugin/'Source/Carla/M7NoDrive'
     # Stage every member of the movement's unity with one canonical class header.
@@ -71,6 +73,15 @@ def main(a):
         text=(own/source).read_text()
         constants='M7NoDriveModelConstants.h'
         text=text.replace('"'+constants+'"','"'+str(external/constants)+'"')
+        if a.wall_render_lead and source == "M7NoDrivePort.cpp":
+            header = '#include "M7NoDrivePort.h"'
+            publication = '    S.ReceiptWriter.publish(S.Bridge->receipt,Completed);'
+            if text.count(header) != 1 or text.count(publication) != 1:
+                raise ValueError("unexpected wall physics publication point")
+            text = text.replace(header, header + '\n#include "wall_render_lead.hpp"')
+            text = text.replace(publication, publication +
+                                '\n    if (S.RemoteBridge && S.WallFrames < S.WallLimit)\n'
+                                '      M12WallRenderLead::PhysicsComplete();')
         (out/source).write_text(text)
     def stage_camera(name,kind):
         camera=plugin/'Source/Carla/Sensor'/(name+'.cpp')
@@ -89,6 +100,10 @@ def main(a):
         rgb=stage_camera('SceneCaptureCamera','rgb')
     staged_headers=('M7NoDrivePort.h','M7NoDriveMovement.h','ordered_spool.hpp','solver_journal.hpp','native_admission.hpp',
                     'wall_bridge.hpp','bounded_clock.hpp','state_path_profile.hpp','owner_wait_profile.hpp','gc_profile.hpp','structured_json.hpp')
+    if '#include "ordered_feedback.hpp"' in (out / "M7NoDrivePort.cpp").read_text():
+        staged_headers += ("ordered_feedback.hpp",)
+    if a.wall_render_lead:
+        staged_headers += ("wall_render_lead.hpp",)
     # Stage the paired admission/bridge headers together so pragma-once binds
     # one identity; never accidentally link the installed older diagnostic.
     for name in staged_headers:(out/name).write_text((own/name).read_text())
@@ -190,6 +205,7 @@ if __name__=='__main__':
     for name in ('engine','source','output'):p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--wall-camera',action='store_true',help='include the optional RGB/depth wall readback comparison')
     p.add_argument('--wall-engine-timing',action='store_true',help='include optional interframe CARLA timing points')
+    p.add_argument('--wall-render-lead',action='store_true',help='enable the isolated bounded frame-fence lead candidate')
     p.add_argument('--baseline-copy',type=Path,help='verified original for isolated compilation during another trial')
     g=p.add_mutually_exclusive_group();g.add_argument('--install',action='store_true');g.add_argument('--restore',action='store_true')
     main(p.parse_args())
