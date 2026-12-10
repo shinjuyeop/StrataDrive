@@ -23,6 +23,8 @@
 #include "HAL/IConsoleManager.h"
 #include "UObject/UObjectGlobals.h"
 #include "Engine/Engine.h"
+#include "RenderingThread.h"
+#include "RHICommandList.h"
 #include <time.h>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -926,6 +928,19 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
   if(Op==TEXT("wall_stream_finish")){
     if(!S.Spool || !S.Bridge || !__atomic_load_n(&S.Bridge->stop,__ATOMIC_ACQUIRE) || S.AwaitSettlement)
       return Encode(Response(false,TEXT("stream_finish_context")));
+    bool DrainTerminalCamera=false;
+    if(J->TryGetBoolField(TEXT("drain_terminal_camera"),DrainTerminalCamera) && DrainTerminalCamera) {
+      if(!S.CloseAfterHold || S.TerminalHoldFrames!=100 || S.WallFrames!=S.WallLimit ||
+         !FParse::Param(FCommandLine::Get(),TEXT("StrataM12CameraReadback")))
+        return Encode(Response(false,TEXT("terminal_camera_drain_context")));
+      // The final exposure can share the sealed physics frame. Submit and
+      // retire its GPU readback while the remote sensor listeners are open.
+      ENQUEUE_RENDER_COMMAND(StrataTerminalCameraDrain)([](FRHICommandListImmediate& Cmd) {
+        Cmd.SubmitCommandsHint();
+        Cmd.BlockUntilGPUIdle();
+      });
+      FlushRenderingCommands();
+    }
     return Encode(Response(S.Spool->Finish(),TEXT("stream_drain")));
   }
   if(Op==TEXT("wall_trace")) {

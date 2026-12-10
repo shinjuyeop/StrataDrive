@@ -236,12 +236,16 @@ def main():
             try:
                 final=rpc('describe');count=int(final['wall_frames']);report['completed_physics']=count
                 if a.m12_absolute_grid:report['skipped_wall_releases']=int(final['wall_grid_skipped'])
+                terminal_camera = streaming and shadow_config and report.get('operating_terminal_frame')
+                if terminal_camera:
+                    require(rpc('wall_stream_finish', drain_terminal_camera=True)['ok'],
+                            'sealed physics and terminal camera drain')
                 if shadow_config:
                     # The socket peer can close once the last live sensor exposure drains.
                     # Exporting thousands of durable solver records can take minutes.
                     capture.finish(int(final['frame']))
                     shadow_stopped=True
-                if streaming:require(rpc('wall_stream_finish')['ok'],'bounded engine evidence drain')
+                if streaming and not terminal_camera:require(rpc('wall_stream_finish')['ok'],'bounded engine evidence drain')
                 ingress=ArrayFile(a.output/'ingress.json') if streaming else []
                 for index in range(int(final.get('wall_ingress_count','0'))):
                     reply=rpc('wall_ingress',index=str(index));require(reply['ok'],'complete CAN ingress history')
