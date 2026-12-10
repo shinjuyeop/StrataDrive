@@ -32,18 +32,27 @@ def distribution(values):
 
 def physical(run, report):
     steps, acquisitions, requests, speeds, torques, steering = [], [], [], [], [], []
+    band, longest_band = [], []
     with (run / "trial/trace.jsonl").open() as stream:
         for line in stream:
             row = json.loads(line)["receipt"]
             actual = row["original_actual"]["admitted_actual"]
             steps.append(int(row["wall_applied_ns"]))
             acquisitions.append(int(row["physics_acquisition_end_ns"]))
+            speed = row["physics"]["body_forward_velocity_m_s"]
+            if actual["normal"] and abs(speed - .5) <= .05:
+                band.append(abs(speed - .5))
+            else:
+                if len(band) > len(longest_band):
+                    longest_band = band
+                band = []
             if actual["normal"]:
-                speeds.append(row["physics"]["body_forward_velocity_m_s"])
+                speeds.append(speed)
                 torques.append(actual["torque_nm"])
                 steering.append(row["physics"]["wheels"][0]["set_steer_right_rad"])
                 if row.get("wall_stage_admission_ns"):
                     requests.append(steps[-1] - int(row["wall_stage_admission_ns"]))
+    longest_band = max(band, longest_band, key=len)
     gaps = [b - a for a, b in pairwise(steps)]
     acquisition_gaps = [b - a for a, b in pairwise(acquisitions)]
     run_length = most = 0
@@ -58,7 +67,8 @@ def physical(run, report):
     return dict(passed=bool(qualified), frames=len(steps), skipped=skips, real_time_factor=rtf,
                 wall_interval_ns=distribution(gaps), acquisition_interval_ns=distribution(acquisition_gaps),
                 consecutive_intervals_over_15ms=most, staging_to_actuation_ns=distribution(requests),
-                speed_error_abs_mps=distribution(abs(v-.5) for v in speeds), speed_peak_mps=max(speeds, default=None),
+                speed_error_abs_mps=distribution(abs(v - .5) for v in speeds),
+                longest_band_speed_error_abs_mps=distribution(longest_band), speed_peak_mps=max(speeds, default=None),
                 torque_delta_abs_nm=distribution(abs(b-a) for a,b in pairwise(torques)),
                 steering_delta_abs_rad=distribution(abs(b-a) for a,b in pairwise(steering)))
 
@@ -76,22 +86,23 @@ def watches(run):
         with file(".watch.csv").open() as stream:
             for row in csv.DictReader(stream):
                 name = "monitor" if int(row["owner"]) == 9 else "owner"
-                release, due, complete = (int(row[key]) for key in ("release", "deadline", "end"))
+                release, due, started, complete = (int(row[key]) for key in ("release", "deadline", "start", "end"))
                 if start <= release and due <= end:
-                    rows[name].append((release, due, complete))
+                    rows[name].append((release, due, started, complete))
         details = {}
         valid = (policy["profile"] == "bounded-v1" and policy["owner_limit_ns"] == CONTROL_NS
                  and policy["monitor_limit_ns"] == MONITOR_NS)
         healthy = not (status["fault_ns"] or policy["owner_gap_deadline_ns"] or policy["monitor_gap_deadline_ns"])
         expected = list(range(start, end - 4_000_000 + 1, NATIVE_PERIOD_NS))
         for role, limit in (("owner", CONTROL_NS), ("monitor", MONITOR_NS)):
-            ticks = [complete for _, _, complete in rows[role] if complete]
+            ticks = [complete for _, _, _, complete in rows[role] if complete]
             gaps = [b-a for a,b in pairwise([start, *ticks])]
-            valid &= bool(ticks) and [release for release, _, _ in rows[role]] == expected
+            valid &= bool(ticks) and [release for release, _, _, _ in rows[role]] == expected
             healthy &= bool(gaps) and all(0 <= gap < limit for gap in gaps)
             details[role] = dict(completions=len(ticks), target_4ms_misses=sum(
-                not release <= complete <= due for release,due,complete in rows[role]),
-                completion_from_release_ns=distribution(complete-release for release,_,complete in rows[role] if complete),
+                not release <= started <= complete <= due for release, due, started, complete in rows[role]),
+                start_from_release_ns=distribution(started - release for release, _, started, _ in rows[role] if started),
+                completion_from_release_ns=distribution(complete - release for release, _, _, complete in rows[role] if complete),
                 completion_gap_ns=distribution(gaps))
         results[prefix] = dict(valid=valid, healthy=valid and healthy, fault_ns=status["fault_ns"],
                                fault_deadline_ns=status["fault_deadline"],
@@ -121,10 +132,15 @@ def audit(run):
                     and strict["host_plant_exit"] == 0 and packets["physics"]["frames"] == mechanics["frames"] == 800)
         verdict = dict(function_passed=bool(response and evidence), strict_passed=strict["passed"],
                        fault=strict.get("fault"), protection_checks=checks)
+        if terminal:
+            verdict["terminal_protection"] = terminal
+        if strict.get("causal_bus_observation"):
+            verdict["causal_bus_observation"] = strict["causal_bus_observation"]
         if checks:
             injected = strict["injection_ns"]
             verdict["response_ms"] = {key: (strict[key] - injected) / 1e6 for key in
-                                      ("detection_ns", "first_zero_wheel_torque_ns", "first_1mpa_at_zero_ns", "first_stopped_ns")}
+                                      ("detection_ns", "authority_closed_and_protect_selected_ns",
+                                       "first_zero_wheel_torque_ns", "first_1mpa_at_zero_ns", "first_stopped_ns")}
             verdict["stop_distance_m"] = strict["stop_distance_from_motion_sample_m"]
     else:
         strict = read(run / "runtime-verdict.json")

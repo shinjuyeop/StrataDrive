@@ -14,12 +14,12 @@ from release_windows import changed_ingress
 from timing_contract import LEAVES, MS, PERIOD, packet_limits, read_csv
 
 
-def distribution(values):
+def distribution(values, quantiles=(5, 50, 95)):
     if not values:
         return {"count": 0}
     ordered = sorted(values)
     return dict(count=len(values), min=ordered[0] / MS, max=ordered[-1] / MS,
-                **{f"p{q}": ordered[math.ceil(len(ordered) * q / 100) - 1] / MS for q in (5, 50, 95)})
+                **{f"p{q}": ordered[math.ceil(len(ordered) * q / 100) - 1] / MS for q in quantiles})
 
 
 def receipts(run, binding):

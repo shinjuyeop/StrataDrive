@@ -7,6 +7,8 @@ from clock_profile import Profile
 from command_supply import distribution, receipts
 from timing_contract import packet_limits
 
+LATENCY_QUANTILES = (5, 50, 95, 99)
+
 
 def measure(run):
     binding = json.loads((run / "trial/result.json").read_text())["binding"]
@@ -31,8 +33,10 @@ def measure(run):
         stage_delays.append(at - int(row["wall_stage_admission_ns"]))
     if len(root_ages) != audit["nx_normal_intervals"] or min(root_ages + wheel_ages + stage_delays, default=0) < 0:
         raise ValueError("original normal application count or event order")
-    return dict(run=run.name, session=binding["run"], root_to_apply_upper_ms=distribution(root_ages),
-                wheel_to_apply_upper_ms=distribution(wheel_ages), stage_to_apply_ms=distribution(stage_delays))
+    return dict(run=run.name, session=binding["run"],
+                root_to_apply_upper_ms=distribution(root_ages, LATENCY_QUANTILES),
+                wheel_to_apply_upper_ms=distribution(wheel_ages, LATENCY_QUANTILES),
+                stage_to_apply_ms=distribution(stage_delays, LATENCY_QUANTILES))
 
 
 if __name__ == "__main__":

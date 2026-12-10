@@ -43,6 +43,11 @@ stratadrive_unit_test(diagnostics_test
 stratadrive_unit_test(owner_schedule_test
     SOURCES tests/unit/owner_schedule_test.cpp
     LIBRARIES Threads::Threads)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    stratadrive_unit_test(native_execution_watch_test
+        SOURCES tests/unit/native_execution_watch_test.cpp
+        LIBRARIES m4_async_runtime)
+endif()
 stratadrive_unit_test(diagnostic_binding_test
     SOURCES tests/unit/diagnostic_binding_test.cpp
     LIBRARIES diagnostics_wire)
