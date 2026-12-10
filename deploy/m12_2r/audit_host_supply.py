@@ -137,7 +137,8 @@ def state_path_delta(path, applied, acquired_begin, postphysics=None):
 
 
 ENGINE_PHASES = ("frame_sync", "collision_tree", "physics_start", "physics_end", "world_gc", "gc_purge",
-                 "vehicle_update", "flush_streaming", "frame_fence_begin", "frame_fence_wait")
+                 "vehicle_update", "flush_streaming", "frame_fence_begin", "frame_fence_wait",
+                 "other_render_fence_wait", "flush_rendering", "viewport_draw")
 
 
 def read_engine_calls(path):
@@ -146,7 +147,7 @@ def read_engine_calls(path):
     header = struct.Struct("=3Q")
     with path.open("rb") as stream:
         version, count, omitted = header.unpack(stream.read(header.size))
-        if version not in (1, 2, 3) or omitted or not 0 < count <= 120000:
+        if version not in (1, 2, 3, 4) or omitted or not 0 < count <= 120000:
             raise ValueError("invalid or incomplete UE game-thread call trace")
         row = struct.Struct("=9Q" if version == 1 else "=10Q")
         calls = defaultdict(list)
@@ -154,7 +155,7 @@ def read_engine_calls(path):
         for _ in range(count):
             start, cpu, voluntary, involuntary, end, cpu_end, vol_end, invol_end, *tag = row.unpack(stream.read(row.size))
             phase, flag = (0, tag[0]) if version == 1 else tag
-            phase_count = len(ENGINE_PHASES) if version == 3 else 8
+            phase_count = {1: 1, 2: 8, 3: 10, 4: len(ENGINE_PHASES)}[version]
             if phase >= phase_count or flag not in (0, 1) or (flag and phase not in (0, 5)):
                 raise ValueError("invalid UE game-thread call tag")
             name = ENGINE_PHASES[phase]

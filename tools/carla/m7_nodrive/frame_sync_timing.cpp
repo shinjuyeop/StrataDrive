@@ -13,16 +13,26 @@
 
 namespace {
 using Word = std::uint64_t;
-constexpr Word Version = 3;
+constexpr Word Version = 4;
 constexpr Word Capacity = 120000;
 // On-disk tags consumed by audit_host_supply.py.
 enum class Phase : Word { FrameSync, CollisionTree, PhysicsStart, PhysicsEnd, WorldGc, GcPurge,
-                          VehicleUpdate, FlushStreaming, FrameFenceBegin, FrameFenceWait };
+                          VehicleUpdate, FlushStreaming, FrameFenceBegin, FrameFenceWait,
+                          OtherFenceWait, FlushRendering, ViewportDraw };
 thread_local bool inside_frame_sync = false;
 using SelectFence = void* (*)(void*);
 using ResetFences = void (*)();
+using DestroyCleanup = void (*)(void*);
 thread_local SelectFence select_fence = nullptr;
-thread_local ResetFences reset_fences = nullptr;
+thread_local ResetFences next_reset = nullptr;
+thread_local ResetFences active_reset = nullptr;
+// Launch normally passes ownership of one previous cleanup list past Sync.
+// Keep the three additional lists until the corresponding stock fence retires.
+constexpr unsigned CleanupDelay = 3;
+thread_local void* cleanup_lists[CleanupDelay]{};
+thread_local unsigned next_cleanup = 0;
+thread_local bool collected_cleanup = false;
+thread_local DestroyCleanup destroy_cleanup = nullptr;
 
 struct Stamp {
     Word wall, cpu, voluntary, involuntary;
@@ -128,9 +138,21 @@ void measure(int before, Phase phase, Word argument, Function original, Args... 
 
 extern "C" void StrataM12RenderLead(SelectFence select, ResetFences reset) {
     select_fence = select;
-    if (!reset_fences)
-        std::fputs("M12_RENDER_LEAD armed\n", stderr);
-    reset_fences = reset;
+    next_reset = reset;
+}
+
+// Called by the pinned Launch overlay immediately before its normal Sync call.
+extern "C" void* StrataM12DelayFrameCleanup(void* cleanup, DestroyCleanup destroy) {
+    if (!select_fence)
+        return cleanup;
+    if (collected_cleanup || !cleanup || !destroy)
+        std::abort();
+    collected_cleanup = true;
+    destroy_cleanup = destroy;
+    void* eligible = cleanup_lists[next_cleanup];
+    cleanup_lists[next_cleanup] = cleanup;
+    next_cleanup = (next_cleanup + 1) % CleanupDelay;
+    return eligible;
 }
 
 extern "C" void _ZN13FFrameEndSync4SyncEb(void* sync, bool allows_frame_lag) {
@@ -143,15 +165,30 @@ extern "C" void _ZN13FFrameEndSync4SyncEb(void* sync, bool allows_frame_lag) {
     inside_frame_sync = true;
     const auto select = select_fence;
     select_fence = nullptr;
-    if (allows_frame_lag && select) {
+    const bool cleanup = collected_cleanup;
+    collected_cleanup = false;
+    if (allows_frame_lag && select && cleanup) {
+        if (!active_reset)
+            std::fputs("M12_RENDER_LEAD armed with deferred cleanup\n", stderr);
+        active_reset = next_reset;
         measure(before, Phase::FrameSync, 1, original, select(sync), true);
-    } else if (reset_fences) {
+    } else if (active_reset || cleanup) {
         // A full stock fence drains earlier commands before destroying spare
         // events. Use this path on the first frame outside the physics run.
         measure(before, Phase::FrameSync, 0, original, sync, false);
-        reset_fences();
-        reset_fences = nullptr;
+        const int after = errno;
+        if (active_reset)
+            active_reset();
+        active_reset = nullptr;
+        for (unsigned index = 0; index < CleanupDelay; ++index) {
+            void*& pending = cleanup_lists[(next_cleanup + index) % CleanupDelay];
+            if (pending)
+                destroy_cleanup(pending);
+            pending = nullptr;
+        }
+        next_cleanup = 0;
         std::fputs("M12_RENDER_LEAD drained\n", stderr);
+        errno = after;
     } else {
         measure(before, Phase::FrameSync, allows_frame_lag, original, sync, allows_frame_lag);
     }
@@ -172,12 +209,20 @@ extern "C" void _ZN19FRenderCommandFence10BeginFenceEb(void* fence, bool sync_to
 extern "C" void _ZNK19FRenderCommandFence4WaitEb(const void* fence, bool game_tasks) {
     const int before = errno;
     static const auto original = resolve<void (*)(const void*, bool)>(__func__);
-    if (inside_frame_sync) {
-        measure(before, Phase::FrameFenceWait, 0, original, fence, game_tasks);
-    } else {
-        errno = before;
-        original(fence, game_tasks);
-    }
+    measure(before, inside_frame_sync ? Phase::FrameFenceWait : Phase::OtherFenceWait,
+            0, original, fence, game_tasks);
+}
+
+extern "C" void _Z22FlushRenderingCommandsb(bool drain) {
+    const int before = errno;
+    static const auto original = resolve<void (*)(bool)>(__func__);
+    measure(before, Phase::FlushRendering, 0, original, drain);
+}
+
+extern "C" void _ZN9FViewport4DrawEb(void* viewport, bool present) {
+    const int before = errno;
+    static const auto original = resolve<void (*)(void*, bool)>(__func__);
+    measure(before, Phase::ViewportDraw, 0, original, viewport, present);
 }
 
 extern "C" void _ZN6UWorld26EnsureCollisionTreeIsBuiltEv(void* world) {

@@ -23,6 +23,8 @@
 
 후보는 원격 wall 물리 receipt를 발행한 뒤 다음 UE 프레임 종료에서 동작한다. 네 개의 UE 동기화 인스턴스를 순서대로 사용해 각 인스턴스가 기존 방식으로 자기 펜스를 기다린다. 프레임 동기화에 대한 물리의 대기는 네 프레임까지 미룰 수 있다. 주행 구간을 벗어날 때 기본 동기화로 밀린 렌더를 모두 처리한 뒤 추가 펜스를 해제한다. 후보는 `--wall-render-lead` 빌드에서 선택한다. [후보 빌드 옵션](../tools/carla/m7_nodrive/build_endurance.py) · [펜스 순환](../tools/carla/m7_nodrive/wall_render_lead.hpp)
 
+초기 회차 뒤 UE Launch가 기본 한 프레임 펜스에 맞춰 렌더 리소스를 해제한다는 점을 확인했다. 보완 후보는 그 정리 목록을 펜스 순서와 같이 최대 세 프레임 더 보관한다. 마지막에 기본 펜스로 동기화하고 보관 목록을 해제한다. Launch 연결이 없는 경우 preload는 기본 동기화를 호출한다. 보완 계측은 다른 렌더 펜스, 렌더 명령 flush와 viewport draw의 범위도 기록한다. [Launch 빌드](../tools/carla/m7_nodrive/build_m12_launch.py)
+
 ## 짧은 영상 직선 비교
 
 정상 프레임 동기화 통계의 범위는 첫 승인부터 마지막 정상 물리 취득까지다. 보호 전환 프레임의 긴 대기는 별도 열에 적었다. NX 발행과 UE 승인 여유는 완성된 명령 묶음의 원래 유효기간으로 계산한 p05다.
@@ -47,13 +49,15 @@
 
 ## 첫 30초 목표 직선
 
-`q01`은 4,900개 물리 구간과 카메라·AI 490쌍을 기록했고 물리 슬롯 누락은 0회였다. 정상 구간 렌더 동기화 최댓값은 0.187ms였다. 3,040개 정상 적용과 정속 27.340초 뒤 프레임 3334에서 보호로 전환했다. 직전 렌더 동기화는 0.010ms였다.
+`q01`은 초기 후보로 4,900개 물리 구간과 카메라·AI 490쌍을 기록했고 물리 슬롯 누락은 0회였다. 정상 구간 렌더 동기화 최댓값은 0.187ms였다. 3,040개 정상 적용과 정속 27.340초 뒤 프레임 3334에서 보호로 전환했다. 직전 렌더 동기화는 0.010ms였다.
 
 NX Front 실행 슬롯 15622의 첫 4ms 마감 초과를 독립 watchdog이 검출했다. 해당 실행은 마감보다 1.210ms 늦게 시작했다. Host는 마지막 정상 프레임 3333 이후 `NX_authority` 경계를 기록했다. 프레임 3334의 첫 확인 시점에 보인 묶음에는 원래 명령 여유 11.200ms가 남았다. 정상 정차와 종료 인수는 실패했다.
 
+초기 후보의 두 번째 회차 `q02`는 1671에서 `NX_authority`로 보호를 선택했다. 직전 CARLA post-tick 종료부터 UE end-frame까지 103.744ms 중 게임 스레드 CPU 사용은 3.781ms였다. 이 구간에서 기록된 `FFrameEndSync::Sync`는 0.028ms였다. 이후 80개 슬롯이 누락됐고, 첫 10개는 1672 앞이었다. 세 번째 직선 `q03`은 정속 30.170초, 물리 슬롯 누락 0회와 정상 정차·종료를 달성했다. 초기 후보의 실측은 보완 후보의 연속 인수 집계에서 제외했다.
+
 ## 재현과 회귀
 
-회귀에서 Power·BMS·원격 Leaf·배분 117개와 Python 계측·원본 감사 16개가 통과했다. 프레임 동기화 테스트 라이브러리는 13번의 기본 `Sync` 호출을 기록했고, 네 인스턴스의 재사용과 두 전환에서의 전체 펜스 대기를 확인했다.
+회귀에서 Power·BMS·원격 Leaf·배분 117개와 Python 계측·원본 감사 16개가 통과했다. 초기 펜스 회귀는 13번의 기본 `Sync` 호출을 기록했다. 보완 회귀는 Launch 연결 없이 기본 동기화로 복귀하는 경우와 네 인스턴스 순환 및 정리 목록 전체 해제를 10번의 `Sync` 호출로 확인했다.
 
 ```bash
 work=$(mktemp -d)
@@ -62,6 +66,8 @@ deploy/m12_2r/profiles/prepare_joint_timing.sh \
 python3 "$work/source/tools/carla/m7_nodrive/build_endurance.py" \
   --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" --output "$work/module" \
   --wall-camera --wall-engine-timing --wall-render-lead
+python3 "$work/source/tools/carla/m7_nodrive/build_m12_launch.py" \
+  --engine "$CARLA_ENGINE" --output "$work/launch"
 python3 "$work/source/deploy/m12_2r/audit_render_release.py" "$RUN" --frame 2534
 ```
 
