@@ -63,6 +63,7 @@ def measure(run, focus):
     missed = []
     normal = [row for row in receipt_rows if row["original_actual"]["admitted_actual"]["normal"]]
     first_protected_frame = None
+    seen_normal = False
     clock = Profile(run)
     for prev, row in pairwise(receipt_rows):
         frame = int(row["frame"])
@@ -73,7 +74,8 @@ def measure(run, focus):
         if skipped:
             missed.append(dict(previous_frame=prev_frame, frame=frame, skipped=skipped))
         protected = "host_protection_selected_ns" in row["original_actual"]
-        if first_protected_frame is None and protected and prev["original_actual"]["admitted_actual"]["normal"]:
+        seen_normal = seen_normal or prev["original_actual"]["admitted_actual"]["normal"]
+        if first_protected_frame is None and protected and seen_normal:
             first_protected_frame = frame
             focus.add(frame)
         if frame not in focus:
