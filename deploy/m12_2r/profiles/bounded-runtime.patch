@@ -1,0 +1,52 @@
+--- a/deploy/m12_2r/run_integrated.sh
++++ b/deploy/m12_2r/run_integrated.sh
+@@ -27,7 +27,7 @@
+ [[ $wheel_phase = 0 || $wheel_phase = 1 ]]
+ fast=${STRATADRIVE_CARLA_ACTUATOR_2MS:-0}
+ [[ $fast = 0 || $fast = 1 ]]
+-[[ $peer =~ ^[a-zA-Z0-9_.-]+$ && $peer != -* && $nx =~ ^stratadrive/[a-zA-Z0-9_-]+$ && $label =~ ^[a-zA-Z0-9_-]+$ ]]
++[[ $peer =~ ^[a-zA-Z0-9_.-]+$ && $peer != -* && $nx =~ ^(stratadrive/|/mnt/stratadrive-m12-bounded/)[a-zA-Z0-9_-]+$ && $label =~ ^[a-zA-Z0-9_-]+$ ]]
+ : "${CARLA_ENGINE:?}" "${CARLA_SOURCE:?}" "${CARLA_PY:?}" "${CARLA_FIXTURE:?}" "${M12_REMOTE_PLANT:?}"
+ repo=$(cd "$(dirname "$0")/../.." && pwd)
+ mkdir -m700 -- "$3"
+@@ -94,6 +94,14 @@
+ esac
+ [[ $hv_profile = m12-wall10-joint50-hv70-v1 && $controller_hz = 100 && $bounded = 1 && $fast = 0 ]]
+ export STRATADRIVE_M12_HV_PROFILE="$hv_profile"
++timing=${STRATADRIVE_M12_TIMING_PROFILE:-strict}
++case "$timing" in
++    strict) ;;
++    bounded-v1) [[ $bounded = 1 && $stream = 1 && $speed = 0.5 &&
++                    $hv_profile = m12-wall10-joint50-hv70-v1 && -n $route ]] ;;
++    *) exit 2 ;;
++esac
++printf '%s\n' "$timing" > "$out/timing-profile.txt"
+ if [[ $controller_hz = 100 ]]; then
+     [[ $speed = 0.5 && -n $route && $wheel_phase = 0 && $eager = 0 ]]
+ fi
+@@ -196,7 +204,7 @@
+ elif ((stream)) && [[ -n ${wal_dir:-} ]]; then
+     ln -s -- "$wal_dir/native-wire.bin" "$out/trial/native-wire.bin"
+ fi
+-ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_M12_CONTROLLER_HZ=$controller_hz STRATADRIVE_M12_CONTROLLER_INPUT_WAIT=$controller_input_wait STRATADRIVE_M12_PLANT_SOCKET_TIMING=$socket_timing STRATADRIVE_M12_WHEEL_PHASE=$wheel_phase STRATADRIVE_M12_EAGER_OUTPUTS=$eager STRATADRIVE_M12_STATIONARY_INIT_MS=$dwell STRATADRIVE_M12_SENSOR_LOSS=$loss STRATADRIVE_M12_LIVE_PLANNER=$live_planner STRATADRIVE_M12_HV_PROFILE=$hv_profile STRATADRIVE_M12_RECORDING=$STRATADRIVE_M12_RECORDING STRATADRIVE_BOUNDED_CLOCK=$bounded STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
++ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_M12_TIMING_PROFILE=$timing STRATADRIVE_M12_CONTROLLER_HZ=$controller_hz STRATADRIVE_M12_CONTROLLER_INPUT_WAIT=$controller_input_wait STRATADRIVE_M12_PLANT_SOCKET_TIMING=$socket_timing STRATADRIVE_M12_WHEEL_PHASE=$wheel_phase STRATADRIVE_M12_EAGER_OUTPUTS=$eager STRATADRIVE_M12_STATIONARY_INIT_MS=$dwell STRATADRIVE_M12_SENSOR_LOSS=$loss STRATADRIVE_M12_LIVE_PLANNER=$live_planner STRATADRIVE_M12_HV_PROFILE=$hv_profile STRATADRIVE_M12_RECORDING=$STRATADRIVE_M12_RECORDING STRATADRIVE_BOUNDED_CLOCK=$bounded STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
+ ecus=$!
+ for _ in {1..80}; do
+     if ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.ready && test -f $remote/front-1.ready && test -f $remote/rear-1.ready"; then
+--- a/deploy/m12_2r/run_ecus.sh
++++ b/deploy/m12_2r/run_ecus.sh
+@@ -45,6 +45,14 @@
+     recording=${STRATADRIVE_M12_RECORDING:-audit}
+     case "$recording" in audit|runtime|debug) ;; *) exit 2 ;; esac
+     args+=("STRATADRIVE_M12_RECORDING=$recording")
++    case "${STRATADRIVE_M12_TIMING_PROFILE:-strict}" in
++        strict) ;;
++        bounded-v1)
++            [[ ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 &&
++               ${STRATADRIVE_TARGET_MPS:-} = 0.5 && ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 ]]
++            args+=(STRATADRIVE_M12_TIMING_PROFILE=bounded-v1);;
++        *) exit 2;;
++    esac
+     component=${STRATADRIVE_CARLA_COMPONENT_FAULT:-}
+     case "$component:$4" in
+         :normal) ;;

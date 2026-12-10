@@ -1,9 +1,42 @@
 #include "../integration/someip/owner_schedule.hpp"
+#include "../../simulation/runtime/execution_continuity.hpp"
 #include <gtest/gtest.h>
 #include <deque>
 #include <vector>
 
 namespace {
+TEST(ExecutionContinuity, AShortInterruptionDoesNotLatchButAnExactBoundaryDoes) {
+    using namespace stratadrive::simulation;
+    ExecutionContinuity owner;
+    constexpr std::uint64_t start = 100000000;
+    owner.finish(start + 1000000, start, control_continuity_ns);
+    EXPECT_EQ(owner.missed(start + 10000000, start, control_continuity_ns), 0u);
+    owner.finish(start + 10000000, start, control_continuity_ns);
+    EXPECT_EQ(owner.missed(start + 20000000, start, control_continuity_ns), start + 20000000);
+}
+
+TEST(ExecutionContinuity, ADelayedObserverStillSeesTheFirstCompletedGap) {
+    using namespace stratadrive::simulation;
+    ExecutionContinuity monitor;
+    constexpr std::uint64_t start = 100000000;
+    monitor.finish(start + 2000000, start, monitor_continuity_ns);
+    monitor.finish(start + 11000000, start, monitor_continuity_ns);
+    monitor.finish(start + 12000000, start, monitor_continuity_ns);
+    EXPECT_EQ(monitor.missed(start + 13000000, start, monitor_continuity_ns), start + 10000000);
+    monitor.reset();
+    EXPECT_EQ(monitor.missed(start + 15000000, start + 13000000, monitor_continuity_ns), 0u);
+}
+
+TEST(ExecutionContinuity, UnstartedControlAndUnstartedMonitorHaveSeparateLimits) {
+    using namespace stratadrive::simulation;
+    ExecutionContinuity owner, monitor;
+    constexpr std::uint64_t start = 100000000;
+    EXPECT_EQ(owner.missed(start - 1, start, control_continuity_ns), 0u);
+    EXPECT_EQ(monitor.missed(start + 8000000, start, monitor_continuity_ns), start + 8000000);
+    EXPECT_EQ(owner.missed(start + 8000000, start, control_continuity_ns), 0u);
+    EXPECT_EQ(owner.missed(start + 10000000, start, control_continuity_ns), start + 10000000);
+}
+
 using stratadrive::someip::test::IngressTurn;
 using stratadrive::someip::test::StopRequestRelease;
 struct Network {
