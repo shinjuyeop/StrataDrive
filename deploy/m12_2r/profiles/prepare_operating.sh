@@ -16,7 +16,7 @@ sources=(
     tools/carla/m7_nodrive/{M7NoDrivePort.cpp,bounded_clock.hpp}
     tests/integration/carla/{m7_wall_carla_probe.py,m7_1g/remote_wall_plant.cpp}
     tests/integration/someip/carla_plant.cpp
-    deploy/m12_2r/runtime_verdict.py
+    deploy/m12_2r/{audit_integrated,runtime_verdict}.py
 )
 for source in "${sources[@]}"; do
     git -C "$repo" show "$ancestor:$source" > "$scratch/base"

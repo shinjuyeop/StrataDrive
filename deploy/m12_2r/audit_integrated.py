@@ -4,6 +4,7 @@ import binascii
 import csv
 import json
 import math
+import os
 from pathlib import Path
 import struct
 import sys
@@ -24,23 +25,29 @@ def trace_rows(path):
             yield json.loads(line)
 
 
-def records(path, binding):
+def wire_records(stream, binding):
     last = {}
+    while head := stream.read(16):
+        require(len(head) == 16, "truncated capture time or size")
+        stamp, size = struct.unpack("=QQ", head)
+        require(HEADER.size <= size <= 16384, "Plant record size")
+        offset = stream.tell()
+        raw = stream.read(size)
+        require(len(raw) == size, "truncated Plant record")
+        magic, kind, seq, session, actor, generation, epoch, *uuid = HEADER.unpack_from(raw)
+        require(magic == 0x4D313257414C4C01 and kind in (3, 4) and
+                (session, actor, generation, epoch) == (int(binding["session"]), int(binding["actor"]),
+                int(binding["physics"]["generation"]), int(binding["application"])) and
+                bytes(uuid).decode("ascii") == binding["run"], "Plant session scope")
+        require(seq > last.get(kind, 0), "Plant sequence regression")
+        last[kind] = seq
+        yield (kind, seq), stamp, offset, raw
+
+
+def records(path, binding):
     with path.open("rb") as stream:
-        while head := stream.read(16):
-            require(len(head) == 16, "truncated capture time or size")
-            stamp, size = struct.unpack("=QQ", head)
-            require(HEADER.size <= size <= 16384, "Plant record size")
-            raw = stream.read(size)
-            require(len(raw) == size, "truncated Plant record")
-            magic, kind, seq, session, actor, generation, epoch, *uuid = HEADER.unpack_from(raw)
-            require(magic == 0x4D313257414C4C01 and kind in (3, 4) and
-                    (session, actor, generation, epoch) == (int(binding["session"]), int(binding["actor"]),
-                    int(binding["physics"]["generation"]), int(binding["application"])) and
-                    bytes(uuid).decode("ascii") == binding["run"], "Plant session scope")
-            require(seq > last.get(kind, 0), "Plant sequence regression")
-            last[kind] = seq
-            yield (kind, seq), stamp, raw
+        for key, stamp, _, raw in wire_records(stream, binding):
+            yield key, stamp, raw
 
 
 def proof_bytes(raw):
@@ -223,25 +230,34 @@ def drive_fault(folder):
 
 
 def evaluate(run):
+    with (run / "trial/native-wire.bin").open("rb") as host_wire:
+        return _evaluate_capture(run, host_wire)
+
+
+def _evaluate_capture(run, host_wire):
     trial = run / "trial"
     journal = audit(trial)
     report = json.loads((trial / "result.json").read_text())
     binding = report["binding"]
     clock = Profile(run)
-    host = {}
-    received_at = {}
-    for key, t, raw in records(trial / "native-wire.bin", binding):
-        host[key] = raw
-        received_at[key] = t
-    nx = {key: raw for key, _, raw in records(run / "nx/carla-wire.bin", binding)}
+    host_index = {key: (offset, len(raw), stamp) for key, stamp, offset, raw in wire_records(host_wire, binding)}
+
+    def host_payload(key):
+        entry = host_index.get(key)
+        return os.pread(host_wire.fileno(), entry[1], entry[0]) if entry else None
+
+    unmatched_outputs = {key for key in host_index if key[0] == 4}
+    nx_sensor_keys = set()
     # On peer shutdown there may be an in-flight tail. A received record always
     # needs a matching original; an unreceived output cannot justify a tick.
-    for (kind, seq), raw in host.items():
-        if kind == 4:
-            require(nx.get((kind, seq)) == raw, "returned ARM64 output differs")
-    for (kind, seq), raw in nx.items():
-        if kind == 3:
-            require(host.get((kind, seq)) == raw, "received Host sensor differs")
+    for key, _, raw in records(run / "nx/carla-wire.bin", binding):
+        if key[0] == 3:
+            require(host_payload(key) == raw, "received Host sensor differs")
+            nx_sensor_keys.add(key)
+        elif key in unmatched_outputs:
+            require(host_payload(key) == raw, "returned ARM64 output differs")
+            unmatched_outputs.remove(key)
+    require(not unmatched_outputs, "returned ARM64 output differs")
     wire_wheels = {}
     observations = [{} for _ in range(4)]
     hv_sources = {}
@@ -259,33 +275,34 @@ def evaluate(run):
     adapter_inputs = {}
     widths = []
     identities = [{} for _ in range(4)]
-    for (kind, seq), raw in host.items():
-        if kind == 4:
-            observed, flags, packets, offset = proof_bytes(raw)
+    host_wire.seek(0)
+    for key, received_at, _, raw in wire_records(host_wire, binding):
+        if key[0] == 4:
+            observed, flags, _, offset = proof_bytes(raw)
             coil = coil_output(raw, offset)
             if coil:
                 epoch, source, bits = coil
-                require(coils.setdefault((epoch, source), (bits, received_at[kind, seq]))[0] == bits,
+                require(coils.setdefault((epoch, source), (bits, received_at))[0] == bits,
                         "mutated NX Power output")
             require(observed not in by_observed, "repeated proof assembly")
-            by_observed[observed] = flags, packets
+            by_observed[observed] = key
             if flags[1]:
-                normal_records.append((received_at[kind, seq], observed, flags, packets))
+                normal_records.append(key)
         else:
             _, low, high, at, host_source = struct.unpack_from(">QqqQQ", raw, HEADER.size)
             require(clock.bounds(host_source) == (host_source+low,host_source+high),"Host mapping differs from exchange")
             if clock.dynamic:
-                require(at in clock.bridge.starts and at<=received_at[kind, seq],"unknown mapping generation")
+                require(at in clock.bridge.starts and at<=received_at,"unknown mapping generation")
             widths.append(high-low)
             frame_no, values, hv = sent_observations(raw)
-            if (kind,seq) in nx:
+            if key in nx_sensor_keys:
                 adapter_inputs[frame_no,host_source]=(hv[1] if hv else 0,low,high)
             for role, sample in enumerate(values):
                 if sample:
                     source, value = sample
                     mapped=clock.source(source)
                     require(identities[role].setdefault(mapped,source)==source,"ambiguous projected source")
-                    first = observations[role].setdefault(source, (value, received_at[kind, seq]))
+                    first = observations[role].setdefault(source, (value, received_at))
                     require(first[0] == value, "held physical source changed value")
             source, value = values[3]
             if hv:
@@ -375,7 +392,7 @@ def evaluate(run):
         require(not local_frames, "normal authority after terminal brake")
         state = receipt["original_actual"]["native"]
         observed = int(state["observed_ns"])
-        flags, packets = by_observed[observed]
+        _, flags, packets, _ = proof_bytes(host_payload(by_observed[observed]))
         require(flags == tuple(int(state[k]) for k in ("enable_ns", "normal", "service_mask", "credit_mask", "release_mask")) and
                 packets == [*state["actual"], *state["commands"], *state["release"], *state["credit"], state["permission"]],
                 "physics proof differs from ARM64 bytes")
@@ -457,7 +474,9 @@ def evaluate(run):
     events = json.loads((trial / "events.json").read_text())
     reserve = next(int(e["response"]["wall_preview_reserve_ns"]) for e in events if e["op"] == "wall_status")
     first_candidate = None
-    for arrival, observed, flags, packets in normal_records:
+    for key in normal_records:
+        arrival = host_index[key][2]
+        observed, flags, packets, _ = proof_bytes(host_payload(key))
         proof = dict(actual=packets[:3], commands=packets[3:6], release=packets[6:14],
                      credit=packets[14:21], permission=packets[21])
         try:
@@ -468,7 +487,7 @@ def evaluate(run):
         first_candidate = arrival
         break
     return dict(physics=journal, host_brake_frames=local_frames, ecu_pids=sorted(pids), last_frame=last, nx_proofs_applied=nonempty, nx_normal_intervals=normal, nx_stationary_intervals=stationary,
-                nx_received_sensor_records=sum(k[0] == 3 for k in nx), host_received_output_records=len(by_observed),
+                nx_received_sensor_records=len(nx_sensor_keys), host_received_output_records=len(by_observed),
                 clock_width_ns=max(widths), original_packet_comparison="PASS",
                 verified_source_recoveries=matched_sources, preview_reserve_ns=reserve, received_normal_cohorts=len(normal_records), first_candidate_host_receive_ns=first_candidate, max_normal_abs_torque_nm=peak_torque,
                 max_normal_speed_mps=peak_speed, max_abs_normal_forward_speed_mps=peak_forward,
