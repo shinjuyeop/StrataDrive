@@ -47,6 +47,8 @@ new = '''central::VehicleCoordinator core{port,{true,central::CommandRenewal::Ho
     }()}};'''
 replace('tests/integration/someip/front_adapter.cpp', old, new)
 integrated = 'deploy/m12_2r/run_integrated.sh'
+replace(integrated, 'forward=(ssh "${ssh_opts[@]}" -o ControlPath=none',
+        'forward=(ssh "${ssh_opts[@]}" -v -o Ciphers=aes128-gcm@openssh.com -o ControlPath=none')
 replace(integrated, 'link:|:central-stop|:socketcan-bus-loss|:socketcan-crc)',
         'link:|actuation:|:central-stop|:front-stop|:rear-stop|:socketcan-bus-loss|:socketcan-crc)')
 replace(integrated, 'export STRATADRIVE_CARLA_PLANT=1', '''
@@ -59,6 +61,7 @@ fi
 printf '%s\\n' 'operating-v1' > "$out/operating-profile.txt"
 printf '%s\\n' "$STRATADRIVE_M13_EXECUTION" > "$out/execution-policy.txt"
 printf '%s\\n' 'certified-horizon' > "$out/clock-policy.txt"
+printf '%s\\n' 'aes128-gcm@openssh.com' > "$out/tunnel-policy.txt"
 export STRATADRIVE_CARLA_PLANT=1''')
 replace(integrated, 'STRATADRIVE_CARLA_PLANT=1 bash $nxsrc',
         'STRATADRIVE_CARLA_PLANT=1 STRATADRIVE_M13_OPERATING=1 '

@@ -65,6 +65,41 @@
     "first_stopped_ms": 825.699477,
     "stop_distance_from_last_normal_m": 0.12710329575313933
   },
+  "third_endurance_physics": {
+    "normal_frames": 20140,
+    "local_protected_frames": 11581,
+    "normal_wall_s": 201.389953377,
+    "speed_band_extent_s": 198.339992047,
+    "first_protection_host_ns": 1397981681810415,
+    "first_zero_torque_ms": 1.070231,
+    "first_zero_torque_and_1mpa_ms": 208.911062,
+    "first_stopped_ms": 809.484808,
+    "stop_distance_from_last_normal_m": 0.1250778986481612
+  },
+  "third_endurance_transport": {
+    "host_receive_gap_ns": 12211034,
+    "last_timely_output": 341159,
+    "next_output": 341160,
+    "worst_delay_approx_ns": 12023304,
+    "nx_payload_bytes_at_gap": 1065738471,
+    "raw_ue_boundaries_sha256": "599a851724e1cbe07c68df9e3e93b4bc7f180d0ceaa113d35fcb7ecfec57e06a",
+    "raw_nx_delivery_sha256": "d86f5953547ca830ae451e14dd0bf4dac0d8103b4bc8a135e0eb5cd32ce7de29",
+    "raw_host_delivery_sha256": "15c275fb384a79480cd1dad50adb720d22cff5e801419d4989b3fcafcdb1a2b3"
+  },
+  "ssh_key_exchange_probe": [
+    {
+      "cipher": "chacha20-poly1305@openssh.com",
+      "payload_bytes": 1120000000,
+      "exit": 0,
+      "rekeys": 1
+    },
+    {
+      "cipher": "aes128-gcm@openssh.com",
+      "payload_bytes": 1120000000,
+      "exit": 0,
+      "rekeys": 0
+    }
+  ],
   "test_cases": [
     {
       "run": "m13-operating-curve-smoke01",
@@ -72,6 +107,7 @@
       "trial_exit": "1",
       "execution_policy": "initial",
       "clock_policy": "full-horizon",
+      "tunnel_policy": "default-ssh",
       "raw": {},
       "native_end": null,
       "verdict": {},
@@ -110,6 +146,7 @@
       "trial_exit": "1",
       "execution_policy": "initial",
       "clock_policy": "full-horizon",
+      "tunnel_policy": "default-ssh",
       "raw": {
         "status": "EXECUTED_REQUIRES_AUDIT",
         "operating_terminal_frame": 3823,
@@ -479,11 +516,428 @@
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
+      "run": "m13-operating-straight-clock-endurance05",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-clock-endurance05",
+      "trial_exit": "1",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "default-ssh",
+      "raw": {
+        "status": "FAIL",
+        "native_exit": 1,
+        "completed_physics": 31800,
+        "error": "Traceback (most recent call last):\n  File \"/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-clock-endurance05/runtime/probe/m7_wall_carla_probe.py\", line 188, in main\n    require(not close_after_hold, 'operating terminal hold did not complete within its maximum horizon')\n  File \"/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-clock-endurance05/runtime/probe/m7_1p_bridge.py\", line 21, in require\n    raise RuntimeError(reason)\nRuntimeError: operating terminal hold did not complete within its maximum horizon\n"
+      },
+      "native_end": null,
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": false,
+        "strict_passed": false,
+        "strict_errors": [
+          "4ms front-1-steering.watch.csv",
+          "4ms rear-1-power.watch.csv",
+          "CARLA/NX exit",
+          "Host Plant exit",
+          "NX fixture",
+          "NormalStop",
+          "clean engine process exit",
+          "closed client session identity",
+          "gap after first normal command",
+          "matching final settlement and EndAck",
+          "plateau and terminal hold",
+          "released game thread schedule",
+          "unexpected Host protection",
+          "watch slots central-1.native.watch.csv",
+          "watch slots front-1-brake.watch.csv",
+          "watch slots front-1-steering.watch.csv",
+          "watch slots front-1.native.watch.csv",
+          "watch slots rear-1-bms.watch.csv",
+          "watch slots rear-1-drive.watch.csv",
+          "watch slots rear-1-power.watch.csv",
+          "watch slots rear-1.native.watch.csv",
+          "watch span central-1.native.watch.csv",
+          "watch span front-1-brake.watch.csv",
+          "watch span front-1-steering.watch.csv",
+          "watch span front-1.native.watch.csv",
+          "watch span rear-1-bms.watch.csv",
+          "watch span rear-1-drive.watch.csv",
+          "watch span rear-1-power.watch.csv",
+          "watch span rear-1.native.watch.csv"
+        ],
+        "function_errors": [
+          "CARLA/NX exit",
+          "Host Plant exit",
+          "NX fixture",
+          "NormalStop",
+          "clean engine process exit",
+          "closed client session identity",
+          "gap after first normal command",
+          "matching final settlement and EndAck",
+          "plateau and terminal hold",
+          "released game thread schedule",
+          "unexpected Host protection",
+          "watch slots central-1.native.watch.csv",
+          "watch slots front-1-brake.watch.csv",
+          "watch slots front-1-steering.watch.csv",
+          "watch slots front-1.native.watch.csv",
+          "watch slots rear-1-bms.watch.csv",
+          "watch slots rear-1-drive.watch.csv",
+          "watch slots rear-1-power.watch.csv",
+          "watch slots rear-1.native.watch.csv",
+          "watch span central-1.native.watch.csv",
+          "watch span front-1-brake.watch.csv",
+          "watch span front-1-steering.watch.csv",
+          "watch span front-1.native.watch.csv",
+          "watch span rear-1-bms.watch.csv",
+          "watch span rear-1-drive.watch.csv",
+          "watch span rear-1-power.watch.csv",
+          "watch span rear-1.native.watch.csv"
+        ],
+        "plateau_s": 198.339992047,
+        "normal_frames": 20140,
+        "timing_only_nx_fixture_exit": false,
+        "strict_outcomes": {
+          "vehicle": "FAIL",
+          "control": "FAIL",
+          "timing": "FAIL",
+          "normal_stop": "FAIL",
+          "independent_protection": "OBSERVED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "FAIL",
+          "endurance_300s": "FAIL"
+        },
+        "outcomes": {
+          "vehicle": "FAIL",
+          "control": "FAIL",
+          "timing": "FAIL",
+          "normal_stop": "FAIL",
+          "independent_protection": "OBSERVED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "FAIL",
+          "endurance_300s": "FAIL"
+        },
+        "physical": {
+          "passed": true,
+          "frames": 31800,
+          "skipped": 0,
+          "real_time_factor": 0.999978471972004,
+          "wall_interval_ns": {
+            "count": 31799,
+            "p95": 10009340,
+            "p99": 10046902,
+            "max": 12095622
+          },
+          "acquisition_interval_ns": {
+            "count": 31799,
+            "p95": 10142094,
+            "p99": 10272669,
+            "max": 12603412
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 20140,
+            "p95": 44994,
+            "p99": 56980,
+            "max": 106610
+          },
+          "speed_error_abs_mps": {
+            "count": 20140,
+            "p95": 0.02163379669189458,
+            "p99": 0.13216064453124998,
+            "max": 0.5000000562565219
+          },
+          "longest_band_speed_error_abs_mps": {
+            "count": 19835,
+            "p95": 0.01910110473632809,
+            "p99": 0.024151840209960973,
+            "max": 0.049802818298339824
+          },
+          "speed_peak_mps": 0.5243349838256836,
+          "torque_delta_abs_nm": {
+            "count": 20139,
+            "p95": 0.0,
+            "p99": 1.5,
+            "max": 11
+          },
+          "steering_delta_abs_rad": {
+            "count": 20139,
+            "p95": 0,
+            "p99": 9.99972180579789e-05,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-clock-endurance05",
+          "session": "D5199F34-727E-4665-92A6-7DCCCF139AA8",
+          "root_to_apply_upper_ms": {
+            "count": 20140,
+            "min": 3.623303,
+            "max": 15.02766,
+            "p5": 3.882937,
+            "p50": 4.838036,
+            "p95": 5.776921,
+            "p99": 13.792987
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 20140,
+            "min": 7.18021,
+            "max": 10.40881,
+            "p5": 9.571159,
+            "p50": 9.83217,
+            "p95": 10.023957,
+            "p99": 10.110063
+          },
+          "stage_to_apply_ms": {
+            "count": 20140,
+            "min": 0.03626,
+            "max": 0.10661,
+            "p5": 0.037351,
+            "p50": 0.039131,
+            "p95": 0.044994,
+            "p99": 0.05698
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": false
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": {
+        "passed": false,
+        "checks": {
+          "stability": false,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": false,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 20141,
+        "samples_20hz": 4028,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5243349838256836,
+        "rear_wheel_peak_mps": 0.5243670985102653,
+        "overspeed_percent": 4.873419702053061,
+        "cross_track_p95_m": 0.006723025826048676,
+        "heading_p95_deg": 0.0928656939369994,
+        "progress_m": 100.29998100758684,
+        "curved_band_s": 0.0,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "resources": {
+        "host": {
+          "UE4Editor": {
+            "samples": 431,
+            "cpu_mean_percent": 37.21348073546994,
+            "cpu_max_percent": 85.63905446270444,
+            "rss_first": 3009490944,
+            "rss_last": 3038588928,
+            "rss_peak": 3038588928,
+            "write_bytes_delta": 1729667072
+          },
+          "m12_remote_wall_plant": {
+            "samples": 313,
+            "cpu_mean_percent": 9.912736416579076,
+            "cpu_max_percent": 16.742154546608184,
+            "rss_first": 14024704,
+            "rss_last": 32899072,
+            "rss_peak": 32899072,
+            "write_bytes_delta": 3012681728
+          }
+        },
+        "nx": {
+          "rear-1-power": {
+            "samples": 193,
+            "cpu_mean_percent": 11.774544287968345,
+            "cpu_max_percent": 14.04740899746486,
+            "rss_first": 5111808,
+            "rss_last": 5505024,
+            "rss_peak": 5505024,
+            "write_bytes_delta": null
+          },
+          "rear-1-bms": {
+            "samples": 193,
+            "cpu_mean_percent": 12.588719514773823,
+            "cpu_max_percent": 16.183006530795854,
+            "rss_first": 5111808,
+            "rss_last": 5242880,
+            "rss_peak": 5242880,
+            "write_bytes_delta": null
+          },
+          "front-1-brake": {
+            "samples": 193,
+            "cpu_mean_percent": 13.446646474969942,
+            "cpu_max_percent": 29.553828980402013,
+            "rss_first": 5242880,
+            "rss_last": 5767168,
+            "rss_peak": 5767168,
+            "write_bytes_delta": null
+          },
+          "rear-1-drive": {
+            "samples": 193,
+            "cpu_mean_percent": 17.622147817798,
+            "cpu_max_percent": 22.883696422858236,
+            "rss_first": 5242880,
+            "rss_last": 5242880,
+            "rss_peak": 5242880,
+            "write_bytes_delta": null
+          },
+          "front-1-steering": {
+            "samples": 193,
+            "cpu_mean_percent": 13.945130124618748,
+            "cpu_max_percent": 30.55699370242707,
+            "rss_first": 5111808,
+            "rss_last": 5505024,
+            "rss_peak": 5505024,
+            "write_bytes_delta": null
+          },
+          "front": {
+            "samples": 192,
+            "cpu_mean_percent": 31.871782271226664,
+            "cpu_max_percent": 42.23537523317077,
+            "rss_first": 9699328,
+            "rss_last": 9699328,
+            "rss_peak": 9699328,
+            "write_bytes_delta": null
+          },
+          "plant": {
+            "samples": 193,
+            "cpu_mean_percent": 17.061166372647495,
+            "cpu_max_percent": 36.52687289442984,
+            "rss_first": 9306112,
+            "rss_last": 24637440,
+            "rss_peak": 24637440,
+            "write_bytes_delta": null
+          },
+          "central": {
+            "samples": 191,
+            "cpu_mean_percent": 47.392020908577074,
+            "cpu_max_percent": 54.59609523060197,
+            "rss_first": 9699328,
+            "rss_last": 9830400,
+            "rss_peak": 9830400,
+            "write_bytes_delta": null
+          },
+          "rear": {
+            "samples": 191,
+            "cpu_mean_percent": 34.34332732208226,
+            "cpu_max_percent": 41.87263758940426,
+            "rss_first": 9830400,
+            "rss_last": 9830400,
+            "rss_peak": 9830400,
+            "write_bytes_delta": null
+          }
+        },
+        "board": {
+          "samples": 227,
+          "max_ram_mb": 2360,
+          "max_gpu_percent": 0,
+          "max_tj_c": 62.125,
+          "peak_board_w": 11.333,
+          "mean_board_w": 9.193929515418501,
+          "peak_mean_cpu_percent": 74.375,
+          "min_cpu_mhz": 729,
+          "max_cpu_mhz": 1984
+        },
+        "recording": {
+          "profile": "runtime",
+          "publication_eligible": 339329,
+          "publication_formatted": 0,
+          "publication_omitted": 339329,
+          "writer_failed": false,
+          "publication_highwater": 0,
+          "max_pickup_ns": 0,
+          "max_format_ns": 0
+        },
+        "wire_writers": {
+          "host": null,
+          "nx": null
+        }
+      },
+      "host_memory": {
+        "UE4Editor": {
+          "count": 431,
+          "first_rss_bytes": 3009490944,
+          "last_rss_bytes": 3038588928,
+          "peak_rss_bytes": 3038588928,
+          "sample_span_s": 437.559025726
+        },
+        "m12_remote_wall_plant": {
+          "count": 313,
+          "first_rss_bytes": 14024704,
+          "last_rss_bytes": 32899072,
+          "peak_rss_bytes": 32899072,
+          "sample_span_s": 317.55281412
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "FAIL",
+        "frames": 31800,
+        "normal": 20140,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000089288314953,
+        "tick_interval_ms": {
+          "count": 31799,
+          "mean": 10.00021528491462,
+          "p50": 9.999924,
+          "p95": 10.00934,
+          "p99": 10.046902,
+          "maximum": 12.095622,
+          "over_limit": 15445,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 31800,
+          "mean": 0.5485954456603773,
+          "p50": 0.6219844999999999,
+          "p95": 0.863851,
+          "p99": 0.99741,
+          "maximum": 3.376378,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": null,
+      "first_boundary": "1397981681810415,20589,CARLA_server_trip",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "0bac08db16917141be5f526d31a947fcaf5219f8574b1fe444755e9aeefc5b09",
+      "nx_archive_sha256": "b4c16cd30807487afae3c809b9b59311d4d59ddcb85f4abb92f52954969d1205",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "956528bf72e3304e70b6dcaf8c0120e78314f219e6cf632565118010e6e9592d",
+        "trial/trace.jsonl": "e894ee82a13598c8633a8f9a758abfe63b16eb71efd3c6e22e5229fd3832218d",
+        "bounded-verdict.json": "e871b6489ca08f1602468038f0709c461743c854d40dde64a8902f5dc7b6509f",
+        "integrated-audit.json": "fe7715b29588f439dcdd61ee0ba9fa1fa24071dd6496b8a818fbe330326e5d76"
+      },
+      "log_sha256": "b956358b0b065e85479c90849f809a9d9405d455965689ab9dddc84bddb29e91"
+    },
+    {
       "run": "m13-operating-straight-clock-smoke04",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-clock-smoke04",
       "trial_exit": "0",
       "execution_policy": "service-v2",
       "clock_policy": "certified-horizon",
+      "tunnel_policy": "default-ssh",
       "raw": {
         "status": "EXECUTED_REQUIRES_AUDIT",
         "operating_terminal_frame": 4018,
@@ -851,6 +1305,7 @@
       "trial_exit": "1",
       "execution_policy": "initial",
       "clock_policy": "full-horizon",
+      "tunnel_policy": "default-ssh",
       "raw": {
         "status": "FAIL",
         "native_exit": 1,
@@ -1246,11 +1701,380 @@
       "log_sha256": "8889f622837523bbb8952db51dd6137044811b64231cd06ff412e3190a843b0f"
     },
     {
+      "run": "m13-operating-straight-gcm-smoke05",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-gcm-smoke05",
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "operating_terminal_frame": 3825,
+        "native_exit": 0,
+        "normal": 3431,
+        "protected": 0,
+        "completed_physics": 3619
+      },
+      "native_end": [
+        {
+          "frame": "3825",
+          "durable": "3825",
+          "count": "3619",
+          "sent_ns": "1399136561629072",
+          "ack_ns": "1399136562056140"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": true,
+        "strict_passed": true,
+        "strict_errors": [],
+        "function_errors": [],
+        "plateau_s": 30.179991417,
+        "normal_frames": 3431,
+        "timing_only_nx_fixture_exit": false,
+        "strict_outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "physical": {
+          "passed": true,
+          "frames": 3619,
+          "skipped": 0,
+          "real_time_factor": 0.9997996309794499,
+          "wall_interval_ns": {
+            "count": 3618,
+            "p95": 10009608,
+            "p99": 11145070,
+            "max": 11988560
+          },
+          "acquisition_interval_ns": {
+            "count": 3618,
+            "p95": 10148637,
+            "p99": 11163436,
+            "max": 13408945
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 3431,
+            "p95": 42807,
+            "p99": 48106,
+            "max": 76418
+          },
+          "speed_error_abs_mps": {
+            "count": 3431,
+            "p95": 0.27111074447631833,
+            "p99": 0.4977321895956993,
+            "max": 0.5004469304531812
+          },
+          "longest_band_speed_error_abs_mps": {
+            "count": 3019,
+            "p95": 0.024273376464843732,
+            "p99": 0.03636898040771486,
+            "max": 0.049819908142089864
+          },
+          "speed_peak_mps": 0.5243360900878906,
+          "torque_delta_abs_nm": {
+            "count": 3430,
+            "p95": 1.3999999999999915,
+            "p99": 1.5,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 3430,
+            "p95": 0.0,
+            "p99": 9.998050518333912e-05,
+            "max": 0.010494105517864227
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-gcm-smoke05",
+          "session": "14F274BF-6A8B-4E3D-9694-946C43241710",
+          "root_to_apply_upper_ms": {
+            "count": 3431,
+            "min": 5.277121,
+            "max": 6.828152,
+            "p5": 5.363748,
+            "p50": 5.480995,
+            "p95": 5.669984,
+            "p99": 6.610593
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 3431,
+            "min": 6.315933,
+            "max": 10.318262,
+            "p5": 9.610643,
+            "p50": 9.817825,
+            "p95": 9.997184,
+            "p99": 10.055592
+          },
+          "stage_to_apply_ms": {
+            "count": 3431,
+            "min": 0.035609,
+            "max": 0.076418,
+            "p5": 0.036573,
+            "p50": 0.038523,
+            "p95": 0.042807,
+            "p99": 0.048106
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": true
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": {
+        "passed": true,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 3304,
+        "samples_20hz": 687,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5243360900878906,
+        "rear_wheel_peak_mps": 0.5243681988120079,
+        "overspeed_percent": 4.873639762401583,
+        "cross_track_p95_m": 0.006646517144000067,
+        "heading_p95_deg": 0.08625773270895669,
+        "progress_m": 16.516890178572556,
+        "curved_band_s": 0.0,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "resources": {
+        "host": {
+          "UE4Editor": {
+            "samples": 39,
+            "cpu_mean_percent": 24.32204194420556,
+            "cpu_max_percent": 26.563080804529086,
+            "rss_first": 2956148736,
+            "rss_last": 2970959872,
+            "rss_peak": 2970959872,
+            "write_bytes_delta": 218214400
+          },
+          "m12_remote_wall_plant": {
+            "samples": 36,
+            "cpu_mean_percent": 9.635332627359915,
+            "cpu_max_percent": 10.81798314958686,
+            "rss_first": 14155776,
+            "rss_last": 27131904,
+            "rss_peak": 27131904,
+            "write_bytes_delta": 431460352
+          }
+        },
+        "nx": {
+          "rear-1-power": {
+            "samples": 35,
+            "cpu_mean_percent": 11.697613042813588,
+            "cpu_max_percent": 12.363106683880906,
+            "rss_first": 5242880,
+            "rss_last": 5505024,
+            "rss_peak": 5505024,
+            "write_bytes_delta": null
+          },
+          "rear-1-bms": {
+            "samples": 35,
+            "cpu_mean_percent": 12.50329400283614,
+            "cpu_max_percent": 13.319311903416734,
+            "rss_first": 5079040,
+            "rss_last": 5210112,
+            "rss_peak": 5210112,
+            "write_bytes_delta": null
+          },
+          "rear-1-drive": {
+            "samples": 35,
+            "cpu_mean_percent": 17.531198241019936,
+            "cpu_max_percent": 18.706219093824483,
+            "rss_first": 5242880,
+            "rss_last": 5242880,
+            "rss_peak": 5242880,
+            "write_bytes_delta": null
+          },
+          "front-1-steering": {
+            "samples": 35,
+            "cpu_mean_percent": 13.502358047175447,
+            "cpu_max_percent": 14.27028989631566,
+            "rss_first": 5111808,
+            "rss_last": 5242880,
+            "rss_peak": 5242880,
+            "write_bytes_delta": null
+          },
+          "front-1-brake": {
+            "samples": 35,
+            "cpu_mean_percent": 13.056759667788779,
+            "cpu_max_percent": 14.251944885958086,
+            "rss_first": 5111808,
+            "rss_last": 5373952,
+            "rss_peak": 5373952,
+            "write_bytes_delta": null
+          },
+          "front": {
+            "samples": 34,
+            "cpu_mean_percent": 30.35311826254015,
+            "cpu_max_percent": 31.38635033075593,
+            "rss_first": 9830400,
+            "rss_last": 9961472,
+            "rss_peak": 9961472,
+            "write_bytes_delta": null
+          },
+          "plant": {
+            "samples": 34,
+            "cpu_mean_percent": 16.363491962245845,
+            "cpu_max_percent": 17.141829073902574,
+            "rss_first": 9306112,
+            "rss_last": 20783104,
+            "rss_peak": 20783104,
+            "write_bytes_delta": null
+          },
+          "central": {
+            "samples": 34,
+            "cpu_mean_percent": 45.80230584043659,
+            "cpu_max_percent": 47.56598644743821,
+            "rss_first": 9568256,
+            "rss_last": 9568256,
+            "rss_peak": 9568256,
+            "write_bytes_delta": null
+          },
+          "rear": {
+            "samples": 33,
+            "cpu_mean_percent": 33.39609671316729,
+            "cpu_max_percent": 35.1922110300593,
+            "rss_first": 9830400,
+            "rss_last": 9830400,
+            "rss_peak": 9830400,
+            "write_bytes_delta": null
+          }
+        },
+        "board": {
+          "samples": 42,
+          "max_ram_mb": 1410,
+          "max_gpu_percent": 0,
+          "max_tj_c": 59.218,
+          "peak_board_w": 10.518,
+          "mean_board_w": 9.00157142857143,
+          "peak_mean_cpu_percent": 61.875,
+          "min_cpu_mhz": 729,
+          "max_cpu_mhz": 1984
+        },
+        "recording": {
+          "profile": "runtime",
+          "publication_eligible": 60300,
+          "publication_formatted": 0,
+          "publication_omitted": 60300,
+          "writer_failed": false,
+          "publication_highwater": 0,
+          "max_pickup_ns": 0,
+          "max_format_ns": 0
+        },
+        "wire_writers": {
+          "host": null,
+          "nx": null
+        }
+      },
+      "host_memory": {
+        "UE4Editor": {
+          "count": 39,
+          "first_rss_bytes": 2956148736,
+          "last_rss_bytes": 2970959872,
+          "peak_rss_bytes": 2970959872,
+          "sample_span_s": 38.644986382
+        },
+        "m12_remote_wall_plant": {
+          "count": 36,
+          "first_rss_bytes": 14155776,
+          "last_rss_bytes": 27131904,
+          "peak_rss_bytes": 27131904,
+          "sample_span_s": 35.597917719
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 3619,
+        "normal": 3431,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000606777365266,
+        "tick_interval_ms": {
+          "count": 3618,
+          "mean": 10.002004091763405,
+          "p50": 9.999929000000002,
+          "p95": 10.009608,
+          "p99": 11.14507,
+          "maximum": 11.98856,
+          "over_limit": 1776,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 3619,
+          "mean": 0.6696436919038409,
+          "p50": 0.644186,
+          "p95": 0.837299,
+          "p99": 0.964463,
+          "maximum": 3.571422,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": null,
+      "first_boundary": null,
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "0bac08db16917141be5f526d31a947fcaf5219f8574b1fe444755e9aeefc5b09",
+      "nx_archive_sha256": "4e54ea2ca1b7cd3327d2d607e7f711b156b72ab99a8f2daefdd06597cbc56f03",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "a910bc2c4f2f8e91034d87849a042a126fdb34c7309d18e86f54370052c3802c",
+        "trial/trace.jsonl": "488781aa2f3462b17cfd1ef6f8ee949e9bb83c172cc184cc4733ade772b161b6",
+        "bounded-verdict.json": "d588edd58715b4a1dce0367e2366eb339068cc7fe8609a50730bd9b1af6221fd",
+        "integrated-audit.json": "c4d4a97406371472a1281fa3a643d5c501fe04e6dcee16be4b21a43baad036a9"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
       "run": "m13-operating-straight-service-endurance05",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-service-endurance05",
       "trial_exit": "1",
       "execution_policy": "service-v2",
       "clock_policy": "full-horizon",
+      "tunnel_policy": "default-ssh",
       "raw": {
         "status": "FAIL",
         "native_exit": 1,
@@ -1342,6 +2166,7 @@
       "trial_exit": "0",
       "execution_policy": "service-v2",
       "clock_policy": "full-horizon",
+      "tunnel_policy": "default-ssh",
       "raw": {
         "status": "EXECUTED_REQUIRES_AUDIT",
         "operating_terminal_frame": 4017,
@@ -1709,6 +2534,7 @@
       "trial_exit": "1",
       "execution_policy": "initial",
       "clock_policy": "full-horizon",
+      "tunnel_policy": "default-ssh",
       "raw": {},
       "native_end": null,
       "verdict": {},
@@ -1747,6 +2573,7 @@
       "trial_exit": "1",
       "execution_policy": "initial",
       "clock_policy": "full-horizon",
+      "tunnel_policy": "default-ssh",
       "raw": {
         "status": "EXECUTED_REQUIRES_AUDIT",
         "operating_terminal_frame": 3964,
