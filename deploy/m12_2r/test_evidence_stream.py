@@ -2,11 +2,12 @@
 
 from io import BytesIO
 from pathlib import Path
+import json
 import tempfile
 import unittest
 import zlib
 
-from evidence_stream import digest, receive, write_header
+from evidence_stream import CHUNK, digest, open_evidence, receive, recover, store_cache, write_header
 
 
 class EvidenceStreamTest(unittest.TestCase):
@@ -59,6 +60,31 @@ class EvidenceStreamTest(unittest.TestCase):
                  for actor in ("brake", "steering") for index in range(30)]
         chunks = [(name, 0, raw, digest(raw)) for name in names]
         self.assertEqual(self.collect(chunks, dict.fromkeys(names, len(raw))), 0)
+
+    def test_local_audit_reads_compressed_blocks_and_unexported_ranges(self):
+        path = self.root / "front-1.transport.csv"
+        (self.root / ".evidence-local-audit-cache").touch()
+        (self.root / ".evidence-cache").mkdir()
+        first, middle, last = b"a" * CHUNK, b"b" * CHUNK, b"c" * CHUNK
+        path.write_bytes(bytes(CHUNK) + middle + bytes(CHUNK) + b"\ntail\n")
+        store_cache(path, 0, zlib.compress(first))
+        store_cache(path, 2 * CHUNK, zlib.compress(last))
+        with open_evidence(path) as stream:
+            self.assertEqual(stream.readline().encode(), first + middle + last + b"\n")
+            self.assertEqual(stream.read(), "tail\n")
+
+    def test_recovery_keeps_unacknowledged_tail(self):
+        prefix, recovered = self.root / "prefix", self.root / "recovered"
+        prefix.mkdir()
+        recovered.mkdir()
+        (recovered / ".evidence-closed").touch()
+        (prefix / "traffic.pcap").write_bytes(b"past")
+        (recovered / "traffic.pcap").write_bytes(bytes(4) + b"tail")
+        entry = dict(name="traffic.pcap", offset=0, size=4, sha256=digest(b"past"))
+        journal = self.root / "journal"
+        journal.write_text(json.dumps(entry) + "\n{")
+        self.assertEqual(recover(recovered, prefix, journal), {"traffic.pcap": 4})
+        self.assertEqual((recovered / "traffic.pcap").read_bytes(), b"pasttail")
 
 
 if __name__ == "__main__":

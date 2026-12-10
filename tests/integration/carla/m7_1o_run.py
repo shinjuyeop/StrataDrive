@@ -25,6 +25,7 @@ import traceback
 NATIVE_PROBE_SOURCES = (
     "m7_1q_probe.py",
     "m7_wall_carla_probe.py",
+    "m13_spool_export.py",
     "audit_m7_1r_work.py",
     "audit_m7_1q_native.py",
     "m7_1p_bridge.py",

@@ -26,8 +26,9 @@ for source in "${sources[@]}"; do
     fi
     cat "$scratch/result" > "$dest/$source"
 done
-cp "$repo/deploy/m12_2r/"{audit_operating_end,evidence_stream}.py "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/"{audit_operating_end,audit_endurance_mission,evidence_stream}.py "$dest/deploy/m12_2r/"
 cp "$repo/tests/integration/carla/m8_route_contract.py" "$dest/tests/integration/carla/"
+cp "$repo/tests/integration/carla/m13_spool_export.py" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/scenarios/m13_endurance30_v1.json" "$dest/tests/integration/carla/scenarios/"
 python3 - "$dest" <<'PY'
 import sys
@@ -49,6 +50,11 @@ replace(admission, 'ctx.expires_at_ns>ctx.oldest_input_time_ns+70000001)return f
         '''ctx.expires_at_ns>ctx.oldest_input_time_ns+70000001)return fail("native_command_interval_or_causal");
         if (ctx.expires_at_ns <= end)
             return fail(ctx.expires_at_ns > now ? "native_command_expiry_within_interval" : "native_command_interval_or_causal");''')
+replace('tests/integration/carla/m7_1o_run.py', '    "m7_wall_carla_probe.py",',
+        '    "m7_wall_carla_probe.py",\n    "m13_spool_export.py",')
+for client in ('m7_1o_run.py', 'm7_wall_carla_probe.py'):
+    replace(f'tests/integration/carla/{client}', 'os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve")',
+            'os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve", "endurance")')
 
 old = 'central::VehicleCoordinator core{port,{true,central::CommandRenewal::Host10ms}};'
 new = '''central::VehicleCoordinator core{port,{true,central::CommandRenewal::Host10ms, [] {
@@ -56,6 +62,26 @@ new = '''central::VehicleCoordinator core{port,{true,central::CommandRenewal::Ho
         return mode && std::string_view(mode) == "1";
     }()}};'''
 replace('tests/integration/someip/front_adapter.cpp', old, new)
+replace('tests/integration/someip/front_adapter.cpp', '    bool cruise_observed=false;', '''    bool cruise_observed=false;
+    const char* mission_setting = std::getenv("STRATADRIVE_M13_MISSION");
+    const bool endurance_mission = mission_setting && std::string_view(mission_setting) == "1";
+    std::uint64_t mission_origin = 0;''')
+replace('tests/integration/someip/front_adapter.cpp',
+        '                        const auto target=speed_slot<plan.enable_ns+stationary_init_ns ? 0.0 : target_mps;',
+        '''                        auto target = speed_slot < plan.enable_ns + stationary_init_ns ? 0.0 : target_mps;
+                        if (endurance_mission && speed_slot >= plan.enable_ns + stationary_init_ns) {
+                            if (!mission_origin) {
+                                mission_origin = speed_slot;
+                                event("carla-endurance-start", 7, mission_origin);
+                            }
+                            const auto elapsed = speed_slot - mission_origin;
+                            if (elapsed >= 22'000*kMs && elapsed < 34'000*kMs) target = 0.0;
+                            else if (elapsed >= 10'000*kMs && elapsed < 22'000*kMs) target = 0.3;
+                        }''')
+replace('tests/integration/someip/front_adapter.cpp', '                        const bool at_target=allowed && drive && drive->wheel_speed &&',
+        '''                        const bool mission_resumed = !endurance_mission ||
+                            (mission_origin && speed_slot - mission_origin >= 34'000*kMs);
+                        const bool at_target=mission_resumed && allowed && drive && drive->wheel_speed &&''')
 replace('tests/integration/someip/fixture_signals.hpp',
         'tag+".started",tag+".ready",tag+".failed",tag+".quiesced"};',
         'tag+".started",tag+".ready",tag+".failed",tag+".quiesced",tag+".control-closed"};')
@@ -108,6 +134,8 @@ export STRATADRIVE_M13_EXECUTION=service-v2
 if [[ -z $fault && -z $component && -z $loss ]]; then
     export STRATADRIVE_M13_END_AT_HOLD=1
 fi
+mission=${STRATADRIVE_M13_MISSION:-0}
+[[ $mission = 0 || ( $mission = 1 && $route = endurance && $ticks -ge $((plateau/10+5000)) && $STRATADRIVE_M13_END_AT_HOLD = 1 ) ]]
 printf '%s\\n' 'operating-v1' > "$out/operating-profile.txt"
 printf '%s\\n' "$STRATADRIVE_M13_EXECUTION" > "$out/execution-policy.txt"
 printf '%s\\n' 'certified-horizon' > "$out/clock-policy.txt"
@@ -118,7 +146,8 @@ replace(integrated, 'STRATADRIVE_CARLA_PLANT=1 bash $nxsrc',
         'STRATADRIVE_CARLA_PLANT=1 STRATADRIVE_M13_OPERATING=1 '
         'STRATADRIVE_M13_EXECUTION=$STRATADRIVE_M13_EXECUTION '
         'STRATADRIVE_M13_END_AT_HOLD=$STRATADRIVE_M13_END_AT_HOLD '
-        'STRATADRIVE_M13_EVIDENCE_STREAM=$evidence_stream bash $nxsrc')
+        'STRATADRIVE_M13_EVIDENCE_STREAM=$evidence_stream STRATADRIVE_M13_EVIDENCE_CACHE=$evidence_cache '
+        'STRATADRIVE_M13_MISSION=$mission bash $nxsrc')
 replace(integrated, 'ecus=$!\nfor _', '''ecus=$!
 collector=
 if ((evidence_stream)); then
@@ -154,6 +183,9 @@ else
     rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclude=plant.sock "$peer:$remote/" "$out/nx/"
 fi''')
 replace(integrated, 'normal_ok=1\n', '''normal_ok=1
+if ((mission)); then
+    python3 "$repo/deploy/m12_2r/audit_endurance_mission.py" "$out" >"$out/mission-audit.json" || normal_ok=0
+fi
 wire_cap=$ticks
 if actual_ticks=$(python3 "$repo/deploy/m12_2r/audit_operating_end.py" "$out" "$ticks"); then
     ticks=$actual_ticks
@@ -187,7 +219,9 @@ replace('deploy/m12_2r/run_ecus.sh', '    component=${STRATADRIVE_CARLA_COMPONEN
     component=${STRATADRIVE_CARLA_COMPONENT_FAULT:-}''')
 replace(integrated, 'export STRATADRIVE_M13_EXECUTION=service-v2', '''export STRATADRIVE_M13_EXECUTION=service-v2
 evidence_stream=${STRATADRIVE_M13_EVIDENCE_STREAM:-0}
-[[ $evidence_stream = 0 || $evidence_stream = 1 ]]''')
+[[ $evidence_stream = 0 || $evidence_stream = 1 ]]
+evidence_cache=${STRATADRIVE_M13_EVIDENCE_CACHE:-0}
+[[ $evidence_cache = 0 || ( $evidence_cache = 1 && $evidence_stream = 1 ) ]]''')
 replace(integrated, 'case "$route" in ""|curve|straight) ;; *) exit 2;; esac',
         'case "$route" in ""|curve|straight|endurance) ;; *) exit 2;; esac')
 replace(integrated, 'route_args=(--wall-route-profile "$repo/tests/integration/carla/scenarios/m8_${route}30_v1.json")',
@@ -201,6 +235,9 @@ storage_guard=
 if [[ ${STRATADRIVE_M13_EVIDENCE_STREAM:-0} = 1 ]]; then
     [[ ${STRATADRIVE_M13_OPERATING:-0} = 1 ]]
     sudo -n mount -t tmpfs -o "size=3072m,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev" tmpfs "$out"
+    if [[ ${STRATADRIVE_M13_EVIDENCE_CACHE:-0} = 1 ]]; then
+        touch "$out/.evidence-local-audit-cache"
+    fi
     touch "$out/.evidence-stream"
     nice -n 15 python3 "$repo/deploy/m12_2r/evidence_stream.py" guard "$out" &
     storage_guard=$!
@@ -219,11 +256,43 @@ trap finish_recording EXIT''')
 replace(nx_runner, '''    trap 'kill "$thermal" "$metrics" 2>/dev/null || true; wait "$thermal" "$metrics" 2>/dev/null || true' EXIT\n''', '')
 replace(nx_runner, 'case "$STRATADRIVE_M12_ROUTE" in curve|straight)',
         'case "$STRATADRIVE_M12_ROUTE" in curve|straight|endurance)')
+replace(nx_runner, '        profiles="$repo/tests/integration/carla"', '''        case ${STRATADRIVE_M13_MISSION:-0} in
+            0) ;;
+            1) [[ $STRATADRIVE_M12_ROUTE = endurance && $STRATADRIVE_M13_END_AT_HOLD = 1 ]]
+               args+=(STRATADRIVE_M13_MISSION=1);;
+            *) exit 2;;
+        esac
+        profiles="$repo/tests/integration/carla"''')
 replace(nx_runner, '        profiles="$repo/tests/integration/carla"', '''        profiles="$repo/tests/integration/carla"
         scenario="m8_${STRATADRIVE_M12_ROUTE}30_v1.json"
         if [[ $STRATADRIVE_M12_ROUTE = endurance ]]; then scenario=m13_endurance30_v1.json; fi''')
 runner = root / nx_runner
-runner.write_text(runner.read_text().replace('"$profiles/scenarios/m8_${STRATADRIVE_M12_ROUTE}30_v1.json"',
-                                             '"$profiles/scenarios/$scenario"'))
+runner_text = runner.read_text()
+old_scenario = '"$profiles/scenarios/m8_${STRATADRIVE_M12_ROUTE}30_v1.json"'
+if runner_text.count(old_scenario) != 2:
+    raise ValueError(f'unexpected frozen route lookups: {nx_runner}')
+runner.write_text(runner_text.replace(old_scenario, '"$profiles/scenarios/$scenario"'))
 
+local_audits = root / 'tests/integration/someip'
+(local_audits / 'evidence_stream.py').symlink_to('../../../deploy/m12_2r/evidence_stream.py')
+readers = {
+    'front_run.py': ("folder/'front-1.events.csv'", "folder/'central-1.events.csv'",
+                     "folder/(target+'-1.transport.csv')", "folder/'front-1.transport.csv'",
+                     "folder/'front-1-steering.transport.csv'"),
+    'rear_oracle.py': ("folder/'central-1.events.csv'", 'folder/name'),
+    'renewal_oracle.py': ('folder/name',),
+    'process_leaf_oracle.py': ('folder / (prefix + ".watch.csv")',),
+    'native_oracle.py': ("folder/(target+'-1.events.csv')", "Path(folder)/'front-1.events.csv'",
+                         "Path(folder)/'central-1.events.csv'"),
+    'sdk_outcomes.py': ("Path(folder)/'central-1.events.csv'",),
+    'physical_response.py': ('folder/name',),
+    'energy_oracle.py': ("folder/(prefix+'.events.csv')",),
+}
+for name, paths in readers.items():
+    source = 'tests/integration/someip/' + name
+    replace(source, 'import csv\n' if name != 'front_run.py' else 'import argparse\n',
+            'from evidence_stream import open_evidence\n' + ('import csv\n' if name != 'front_run.py' else 'import argparse\n'))
+    for path in paths:
+        replace(source, f'({path}).open()', f'open_evidence({path})')
+replace('tests/integration/someip/native_oracle.py', "path.with_suffix('.csv').open()", "open_evidence(path.with_suffix('.csv'))")
 PY

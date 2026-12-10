@@ -247,30 +247,51 @@ def main():
                     shadow_stopped=True
                 if streaming and not terminal_camera:require(rpc('wall_stream_finish')['ok'],'bounded engine evidence drain')
                 ingress=ArrayFile(a.output/'ingress.json') if streaming else []
-                for index in range(int(final.get('wall_ingress_count','0'))):
-                    reply=rpc('wall_ingress',index=str(index));require(reply['ok'],'complete CAN ingress history')
-                    ingress.append(reply)
-                if streaming:ingress.close()
-                else:(a.output/'ingress.json').write_text(json.dumps(ingress,indent=2)+'\n')
-                previous=binding['physics']
-                for index in range(count):
-                    reply=rpc('wall_trace',index=str(index));require(reply['ok'],'complete receipt history')
-                    receipt=reply['receipt'];raw=rpc('solver_trace',ticket=receipt['ticket'])
-                    require(raw['ok'],'complete solver history')
-                    entry={'index':index,'frame':int(receipt['frame'])-1,'physics':previous,
-                        'receipt':receipt,'raw_solver':raw,'settlement':reply.get('settlement')}
-                    if a.m12_absolute_grid:entry['storage_committed']=reply['storage_committed']
-                    if a.m12_absolute_grid and os.environ.get('STRATADRIVE_M12_STATE_PATH')=='1':
-                        require('state_path' in reply,'complete engine state path')
-                        entry['state_path']=reply['state_path']
-                        if os.environ.get('STRATADRIVE_M12_INTERFRAME')=='1':
-                            phases=reply['state_path'].get('interframe',{})
-                            require('carla_post_tick_done' in phases,'installed CARLA interframe probe')
-                    if streaming:
+                ingress_count=int(final.get('wall_ingress_count','0'))
+                sealed=report.get('operating_terminal_frame')
+                direct=(streaming and sealed and report.get('native_exit')==0 and
+                        os.environ.get('STRATADRIVE_M13_EXPORT_SPOOL')=='1' and
+                        os.environ.get('STRATADRIVE_M12_STATE_PATH')!='1')
+                if direct:
+                    from m13_spool_export import export
+                    last=rpc('wall_trace',index=str(count-1))
+                    require(last['ok'] and last['storage_committed'] and int(last['receipt']['frame'])==sealed,
+                            'engine confirmed durable final physical frame')
+                    raw=rpc('solver_trace',ticket=last['receipt']['ticket'])
+                    ingress_example=rpc('wall_ingress',index='0') if ingress_count else {}
+                    require(raw['ok'] and (not ingress_count or ingress_example['ok']), 'sealed evidence format')
+                    def append_trace(entry):
+                        nonlocal captured
                         trace_file.write(json.dumps(entry,separators=(',',':'))+'\n')
                         captured+=1
-                    else:rows.append(entry)
-                    previous=receipt['physics']
+                    export(Path(os.environ['STRATADRIVE_M12_EVIDENCE_DIR']),binding,count,ingress_count,
+                           sealed,raw,ingress_example,append_trace,ingress.append)
+                    report['physical_export']='sealed-ordered-spool'
+                else:
+                    for index in range(ingress_count):
+                        reply=rpc('wall_ingress',index=str(index));require(reply['ok'],'complete CAN ingress history')
+                        ingress.append(reply)
+                    previous=binding['physics']
+                    for index in range(count):
+                        reply=rpc('wall_trace',index=str(index));require(reply['ok'],'complete receipt history')
+                        receipt=reply['receipt'];raw=rpc('solver_trace',ticket=receipt['ticket'])
+                        require(raw['ok'],'complete solver history')
+                        entry={'index':index,'frame':int(receipt['frame'])-1,'physics':previous,
+                            'receipt':receipt,'raw_solver':raw,'settlement':reply.get('settlement')}
+                        if a.m12_absolute_grid:entry['storage_committed']=reply['storage_committed']
+                        if a.m12_absolute_grid and os.environ.get('STRATADRIVE_M12_STATE_PATH')=='1':
+                            require('state_path' in reply,'complete engine state path')
+                            entry['state_path']=reply['state_path']
+                            if os.environ.get('STRATADRIVE_M12_INTERFRAME')=='1':
+                                phases=reply['state_path'].get('interframe',{})
+                                require('carla_post_tick_done' in phases,'installed CARLA interframe probe')
+                        if streaming:
+                            trace_file.write(json.dumps(entry,separators=(',',':'))+'\n')
+                            captured+=1
+                        else:rows.append(entry)
+                        previous=receipt['physics']
+                if streaming:ingress.close()
+                else:(a.output/'ingress.json').write_text(json.dumps(ingress,indent=2)+'\n')
                 before=rpc('describe')['frame'];paused=rpc('pause');time.sleep(.05);after=rpc('describe')
                 report['pause']={'stable':before==after['frame'],'clear':after['physics']['inputs_zero'],'latched':paused['latched']}
                 report['reset']=rpc('reset');report['close']=rpc('close')

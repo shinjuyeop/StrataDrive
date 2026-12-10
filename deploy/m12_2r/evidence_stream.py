@@ -2,7 +2,9 @@
 
 import argparse
 import ctypes
+import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -19,16 +21,75 @@ CHUNK = 4 * 1024 * 1024
 HEADER_LIMIT = 16 * 1024
 STOP_BYTES = 1536 * 1024 * 1024
 TRANSFER_STALL_NS = 10_000_000_000
+LIVE_SEND_BYTES_S = 4 * 1024 * 1024
 STREAMED = re.compile(
     r"carla-wire\.bin|traffic\.pcap|(?:central|front|rear|plant)-1(?:-[a-z]+)?\.sdk-api\.csv"
 )
-AFTER_CLOSE = re.compile(r"(?:central|front|rear|plant)-1(?:-[a-z]+)?\.(?:events|transport|(?:native\.)?watch)\.csv")
+CACHED = re.compile(r"(?:central|front|rear|plant)-1(?:-[a-z]+)?\.(?:events|transport|(?:native\.)?watch)\.csv")
+AFTER_CLOSE = re.compile(r"(?:watch-(?:central|front|rear|plant)\.bin|(?:front|rear)-1-[a-z]+\.watch)-\d+\.(?:owner|monitor)")
 WATCH_INPUT = re.compile(r"(?:central|front|rear|plant)-1(?:-[a-z]+)?(?:\.native)?\.watch-\d+\.(?:owner|monitor)")
 
 
-def append_only(name, closed):
-    # The NX fixture reads watchdog and transport evidence during shutdown.
-    return STREAMED.fullmatch(name) or closed and (AFTER_CLOSE.fullmatch(name) or WATCH_INPUT.fullmatch(name))
+def append_only(name, closed, cache=False):
+    return (STREAMED.fullmatch(name) or (cache or closed) and CACHED.fullmatch(name)
+            or closed and (AFTER_CLOSE.fullmatch(name) or WATCH_INPUT.fullmatch(name)))
+
+
+def cache_path(path):
+    return path.parent / ".evidence-cache" / path.name
+
+
+class CachedEvidence(io.RawIOBase):
+    """Read the compressed prefix and live tail in original byte order."""
+
+    def __init__(self, path):
+        self.lock = cache_path(path).with_suffix(".lock").open("a+b")
+        fcntl.flock(self.lock, fcntl.LOCK_SH)
+        self.file = path.open("rb")
+        self.folder = cache_path(path)
+        self.offset = 0
+        self.pending = memoryview(b"")
+
+    def readable(self):
+        return True
+
+    def readinto(self, target):
+        if not self.pending:
+            if self.file.tell() != self.offset:
+                self.file.seek(self.offset)
+            prefix = self.folder / str(self.offset)
+            if prefix.is_file():
+                self.pending = memoryview(zlib.decompress(prefix.read_bytes()))
+                if len(self.pending) != CHUNK:
+                    raise ValueError("invalid local evidence cache block")
+            else:
+                count = self.file.readinto(memoryview(target)[:CHUNK - self.offset % CHUNK])
+                self.offset += count
+                return count
+        size = min(len(target), len(self.pending))
+        target[:size] = self.pending[:size]
+        self.pending = self.pending[size:]
+        self.offset += size
+        return size
+
+    def close(self):
+        self.file.close()
+        self.lock.close()
+        super().close()
+
+
+def open_evidence(path):
+    path = Path(path)
+    if CACHED.fullmatch(path.name) and (path.parent / ".evidence-local-audit-cache").exists():
+        return io.TextIOWrapper(io.BufferedReader(CachedEvidence(path)))
+    return path.open()
+
+
+def store_cache(path, offset, packed):
+    folder = cache_path(path)
+    folder.mkdir(mode=0o700, exist_ok=True)
+    with (folder / str(offset)).open("xb") as stream:
+        stream.write(packed)
 
 
 def write_header(stream, value):
@@ -45,6 +106,23 @@ def read_header(stream):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def send_payload(stream, data, *, live):
+    if not live:
+        stream.write(data)
+        stream.flush()
+        return
+    due = time.monotonic()
+    block_size = 64 * 1024
+    for start in range(0, len(data), block_size):
+        block = data[start:start + block_size]
+        stream.write(block)
+        stream.flush()
+        due += len(block) / LIVE_SEND_BYTES_S
+        delay = due - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
 
 
 def request_stop(folder, reason):
@@ -111,6 +189,9 @@ def send(folder, source, sink):
     identities = {}
     peak = 0
     heartbeat = folder / ".evidence-heartbeat"
+    cache = (folder / ".evidence-local-audit-cache").exists()
+    if cache:
+        (folder / ".evidence-cache").mkdir(mode=0o755, exist_ok=True)
     write_header(sink, {"state": "ready"})
     try:
         while True:
@@ -118,7 +199,7 @@ def send(folder, source, sink):
             peak = max(peak, local_used(folder))
             heartbeat.touch()
             for path in sorted(folder.iterdir()):
-                if not append_only(path.name, closed):
+                if not append_only(path.name, closed, cache):
                     continue
                 fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
                 with os.fdopen(fd, "r+b", buffering=0) as file:
@@ -139,13 +220,23 @@ def send(folder, source, sink):
                         entry = dict(name=path.name, offset=offset, size=size,
                                      packed=len(packed), sha256=digest(raw))
                         write_header(sink, entry)
-                        sink.write(packed)
-                        sink.flush()
+                        send_payload(sink, packed, live=not closed)
                         if read_header(source) != entry:
                             raise ValueError("Host evidence acknowledgement differs")
                         heartbeat.touch()
                         if size == CHUNK:
-                            punch(file, offset, size)
+                            if cache and not closed and CACHED.fullmatch(path.name):
+                                with cache_path(path).with_suffix(".lock").open("ab") as lock:
+                                    try:
+                                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                                    except BlockingIOError:
+                                        # A shutdown audit may already be reading. Keep its remaining tail.
+                                        pass
+                                    else:
+                                        store_cache(path, offset, packed)
+                                        punch(file, offset, size)
+                            else:
+                                punch(file, offset, size)
                         offset += size
                         remaining -= size
                         next_offset[path.name] = offset
@@ -173,6 +264,7 @@ def receive(folder, source, sink, report):
         sync_directory(report)
         while True:
             header = read_header(source)
+            observed = time.monotonic_ns()
             if header.get("state") == "closed":
                 if header["sizes"] != next_offset:
                     raise ValueError("Host and NX evidence lengths differ")
@@ -197,7 +289,8 @@ def receive(folder, source, sink, report):
                 hashes[name] = hashlib.sha256()
                 sync_directory(folder)
             hashes[name].update(raw)
-            journal.write(json.dumps(header, separators=(",", ":")) + "\n")
+            journal_row = dict(header, host_received_header_ns=observed, host_synced_payload_ns=time.monotonic_ns())
+            journal.write(json.dumps(journal_row, separators=(",", ":")) + "\n")
             journal.flush()
             os.fsync(journal.fileno())
             next_offset[name] = offset + size
@@ -228,7 +321,40 @@ def sync_directory(folder):
         os.close(fd)
 
 
+def recover(folder, prefix, journal):
+    """Restore acknowledged ranges into a separate copy of a closed NX volume."""
+    if not (folder / ".evidence-closed").is_file():
+        raise ValueError("recovery requires a copy of a closed NX volume")
+    next_offset = {}
+    with journal.open("rb") as entries:
+        for line in entries:
+            if not line.endswith(b"\n"):
+                # A producer cannot acknowledge a partially written journal entry.
+                break
+            entry = json.loads(line)
+            name, offset, size = (entry[k] for k in ("name", "offset", "size"))
+            if not append_only(name, closed=True) or offset != next_offset.get(name, 0) or not 0 < size <= CHUNK:
+                raise ValueError("invalid prior evidence journal range")
+            with (prefix / name).open("rb") as source:
+                source.seek(offset)
+                raw = source.read(size)
+            if len(raw) != size or digest(raw) != entry["sha256"]:
+                raise ValueError(f"lost or corrupt prior evidence: {name}@{offset}")
+            fd = os.open(folder / name, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "r+b") as file:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or offset + size > info.st_size:
+                    raise ValueError(f"unavailable NX recovery range: {name}@{offset}")
+                file.seek(offset)
+                file.write(raw)
+                file.flush()
+                os.fsync(fd)
+            next_offset[name] = offset + size
+    return next_offset
+
+
 def collect(folder, report, peer, remote_script, remote_folder):
+    os.nice(15)
     remote = shlex.join(["sudo", "-n", "nice", "-n", "15", "python3", remote_script, "send", remote_folder])
     command = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ControlPath=none",
                "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=2", "-o", "ServerAliveCountMax=3",
@@ -244,17 +370,24 @@ def collect(folder, report, peer, remote_script, remote_folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("send", "receive", "collect", "guard"))
+    parser.add_argument("mode", choices=("send", "receive", "collect", "guard", "recover"))
     parser.add_argument("folder", type=Path)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--peer")
     parser.add_argument("--remote-script")
     parser.add_argument("--remote-folder")
+    parser.add_argument("--prefix", type=Path)
+    parser.add_argument("--journal", type=Path)
     args = parser.parse_args()
     if args.mode == "guard":
         return guard(args.folder)
     if args.mode == "send":
         send(args.folder, sys.stdin.buffer, sys.stdout.buffer)
+        return 0
+    if args.mode == "recover":
+        if args.prefix is None or args.journal is None:
+            parser.error("recover requires --prefix and --journal")
+        print(json.dumps(dict(recovered_ranges=recover(args.folder, args.prefix, args.journal)), indent=2))
         return 0
     if args.report is None:
         parser.error("receive requires --report")
