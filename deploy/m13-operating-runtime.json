@@ -8,7 +8,8 @@
     "native_clock": 1,
     "terminal_order_replays": 2,
     "terminal_signal": 1,
-    "recovery_ctest": 64
+    "recovery_ctest": 64,
+    "handover_native": 36
   },
   "replay": {
     "straight-t01": {
@@ -142,13 +143,1188 @@
       "samples": 347
     }
   },
+  "endurance_route": {
+    "candidate_sha256": "35114db6fccf853f75461419236f9c4445a4291d04dec609d1a5dacd8617b74c",
+    "trial_kind": "map_geometry_only",
+    "map": "Town04_Opt",
+    "sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85",
+    "length_m": 1165.1116510936301,
+    "max_turn_deg_per_m": 0.36977814592246266
+  },
   "isolated_host_storage": {
     "bytes": 134217728,
     "seconds": 2.393395793,
     "mb_per_s": 56.07836714368287,
     "sha256": "254bcc3fc4f27172636df4bf32de9f107f620d559b20d760197e452b97453917"
   },
+  "orinnx_process_stops": {
+    "source_sha256": "e7fe80c697bf08dd0a4fcb47224afa57b9f57977384d0781aa4ac215978315e9",
+    "results_sha256": "4f141470128e798cc6cbab2bc9373737c867140618986de0abd828601fd95d80",
+    "trials": [
+      {
+        "mode": "owner",
+        "signal": "SIGSTOP",
+        "stopped_pid": 600344,
+        "inject_ns": 532632167008683,
+        "last_completion_ns": 532632166791237,
+        "deadline_ns": 532632186791237,
+        "fault_ns": 532632186791431,
+        "gap_limit_ns": 20000000,
+        "fault_epoch": 42,
+        "live_peer_progress_ns": 19999266,
+        "latched_after_SIGCONT": true
+      },
+      {
+        "mode": "owner",
+        "signal": "SIGSTOP",
+        "stopped_pid": 600347,
+        "inject_ns": 532632326250469,
+        "last_completion_ns": 532632324227893,
+        "deadline_ns": 532632344227893,
+        "fault_ns": 532632344229206,
+        "gap_limit_ns": 20000000,
+        "fault_epoch": 42,
+        "live_peer_progress_ns": 17996017,
+        "latched_after_SIGCONT": true
+      },
+      {
+        "mode": "owner",
+        "signal": "SIGSTOP",
+        "stopped_pid": 600350,
+        "inject_ns": 532632482866468,
+        "last_completion_ns": 532632480833267,
+        "deadline_ns": 532632500833267,
+        "fault_ns": 532632500833525,
+        "gap_limit_ns": 20000000,
+        "fault_epoch": 42,
+        "live_peer_progress_ns": 17995474,
+        "latched_after_SIGCONT": true
+      },
+      {
+        "mode": "monitor",
+        "signal": "SIGSTOP",
+        "stopped_pid": 600354,
+        "inject_ns": 532632639286240,
+        "last_completion_ns": 532632639234143,
+        "deadline_ns": 532632647234143,
+        "fault_ns": 532632647536551,
+        "gap_limit_ns": 8000000,
+        "fault_epoch": 42,
+        "live_peer_progress_ns": 8010305,
+        "latched_after_SIGCONT": true
+      },
+      {
+        "mode": "monitor",
+        "signal": "SIGSTOP",
+        "stopped_pid": 600357,
+        "inject_ns": 532632786711779,
+        "last_completion_ns": 532632786499326,
+        "deadline_ns": 532632794499326,
+        "fault_ns": 532632794723684,
+        "gap_limit_ns": 8000000,
+        "fault_epoch": 42,
+        "live_peer_progress_ns": 7998400,
+        "latched_after_SIGCONT": true
+      },
+      {
+        "mode": "monitor",
+        "signal": "SIGSTOP",
+        "stopped_pid": 600360,
+        "inject_ns": 532632934214088,
+        "last_completion_ns": 532632934187367,
+        "deadline_ns": 532632942187367,
+        "fault_ns": 532632942221321,
+        "gap_limit_ns": 8000000,
+        "fault_epoch": 42,
+        "live_peer_progress_ns": 7999329,
+        "latched_after_SIGCONT": true
+      }
+    ]
+  },
+  "command_handover_replay": {
+    "original_cutoff_host_ns": 1401717034962095,
+    "previous_wall_apply_ns": 1401717015048616,
+    "prior_original_expiry_host_ns": 1401717036949781,
+    "operating_cutoff_host_ns": 1401717036949781,
+    "replay": {
+      "471361": {
+        "arrival_host_ns": 1401717034644003,
+        "end_nx_ns": 531956549427674,
+        "result": "command parent, P05 or expiry",
+        "before_original_cutoff": true,
+        "before_operating_cutoff": true
+      },
+      "471362": {
+        "arrival_host_ns": 1401717035151090,
+        "end_nx_ns": 531956549935369,
+        "result": "command parent, P05 or expiry",
+        "before_original_cutoff": false,
+        "before_operating_cutoff": true
+      },
+      "471363": {
+        "arrival_host_ns": 1401717035827512,
+        "end_nx_ns": 531956550612603,
+        "result": [
+          0.0,
+          0,
+          1.1
+        ],
+        "before_original_cutoff": false,
+        "before_operating_cutoff": true
+      }
+    }
+  },
+  "command_handover_replay_sha256": "5b464999c9ab8e8406a4511425525a4f810a0f08c1c69df6f3c151054655dc58",
+  "wire_streaming_replay": {
+    "max_rss_kib": 1033984,
+    "elapsed_s": 561.1,
+    "original_verdicts_equal": [
+      "straight-gcm-smoke05",
+      "straight-gcm-endurance05"
+    ],
+    "controlled_byte_mutation_rejected": true,
+    "measured_verdict_sha256": "ac4e78bce4e22cad5e21ee160a48006fa2d69243011b25910e1abc14e3d588b4"
+  },
+  "handover_smoke_physics": {
+    "last_frame": 4079,
+    "normal": 3431,
+    "normal_wall_s": 34.299967486,
+    "longest_band_s": 30.180000638,
+    "stop": 105,
+    "protected": 0,
+    "expired": 0,
+    "max_wall_gap_ns": 11490988,
+    "max_lateness_ns": 1605958,
+    "max_normal_lateness_ns": 184941,
+    "rejected_previews": {},
+    "late_normal_renewals": []
+  },
+  "handover_shadow_physics": {
+    "last_frame": 3832,
+    "normal": 3431,
+    "normal_wall_s": 34.299928131,
+    "longest_band_s": 30.170000009,
+    "stop": 105,
+    "protected": 0,
+    "expired": 0,
+    "max_wall_gap_ns": 11657511,
+    "max_lateness_ns": 1815289,
+    "max_normal_lateness_ns": 1252546,
+    "rejected_previews": {},
+    "late_normal_renewals": []
+  },
+  "renewed_endurance_physics": {
+    "last_frame": 30908,
+    "normal": 30429,
+    "first_normal_ns": 1404245911260453,
+    "last_normal_ns": 1404550191223260,
+    "normal_wall_s": 304.279962807,
+    "longest_band_s": 300.159994755,
+    "stop": 105,
+    "protected": 0,
+    "expired": 0,
+    "max_wall_gap_ns": 12004780,
+    "max_lateness_ns": 2113035,
+    "max_normal_lateness_ns": 1227275,
+    "rejected_previews": {},
+    "late_normal_renewals": []
+  },
+  "renewed_endurance_resources": {
+    "host": {
+      "UE4Editor": {
+        "samples": 298,
+        "mean_cpu_percent": 26.89395500107678,
+        "rss_change_bytes": 16121856,
+        "peak_rss_bytes": 3045232640
+      },
+      "m12_remote_wall_plant": {
+        "samples": 298,
+        "mean_cpu_percent": 10.669266459179592,
+        "rss_change_bytes": 15990784,
+        "peak_rss_bytes": 31850496
+      }
+    },
+    "nx": {
+      "temp_peak_c": 63.375,
+      "power_peak_w": 11.415,
+      "power_mean_w": 9.108089337175793,
+      "gpu_peak_percent": 0,
+      "samples": 347
+    },
+    "capture": {
+      "ip_data_packets": 60915,
+      "peer_data_packets": {
+        "10.88.0.2": 487622,
+        "10.88.0.3": 579605
+      },
+      "interface": "sdc",
+      "normal_exit": true,
+      "socket_packets": 2076217,
+      "socket_drops": 0,
+      "requested_receive_buffer": 8388608,
+      "effective_receive_buffer": 425984,
+      "buffered": false,
+      "buffered_bytes": 0,
+      "capacity_bytes": 268435456,
+      "overflow": false,
+      "affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    }
+  },
+  "renewed_endurance_central_queues": {
+    "rx_max": 6,
+    "authority_max": 3,
+    "sdk_evidence_max": 67,
+    "overflow": false
+  },
+  "runtime_commits": {
+    "normal_shutdown": "0cb5543f",
+    "continued_execution": "d1f4420f",
+    "plant_tunnel": "01e8e747",
+    "ecu_shutdown": "a653b7e5",
+    "wire_audit": "a6e9cb61",
+    "command_handover": "c0a1af69",
+    "camera_shutdown": "536ac3fb"
+  },
+  "terminal_camera_physics": {
+    "last_frame": 3833,
+    "normal": 3431,
+    "first_normal_ns": 1406244603713423,
+    "last_normal_ns": 1406278903692229,
+    "normal_wall_s": 34.299978806,
+    "longest_band_s": 30.170000658,
+    "stop": 105,
+    "protected": 0,
+    "expired": 0,
+    "max_wall_gap_ns": 11364846,
+    "max_lateness_ns": 1551835,
+    "max_normal_lateness_ns": 416127,
+    "rejected_previews": {},
+    "late_normal_renewals": []
+  },
+  "long_shadow_physics": {
+    "last_frame": 30825,
+    "normal": 30428,
+    "first_normal_ns": 1406500307986256,
+    "last_normal_ns": 1406804577964042,
+    "normal_wall_s": 304.269977786,
+    "longest_band_s": 300.160023813,
+    "stop": 106,
+    "protected": 0,
+    "expired": 0,
+    "max_wall_gap_ns": 12488714,
+    "max_lateness_ns": 2638685,
+    "max_normal_lateness_ns": 857709,
+    "rejected_previews": {},
+    "late_normal_renewals": []
+  },
+  "long_shadow_resources": {
+    "host": {
+      "UE4Editor": {
+        "samples": 298,
+        "mean_cpu_percent": 56.75963629443713,
+        "rss_change_bytes": 111804416,
+        "peak_rss_bytes": 4795535360
+      },
+      "m12_remote_wall_plant": {
+        "samples": 298,
+        "mean_cpu_percent": 9.94923664610307,
+        "rss_change_bytes": 15990784,
+        "peak_rss_bytes": 31326208
+      }
+    },
+    "nx": {
+      "temp_peak_c": 67.218,
+      "power_peak_w": 14.531,
+      "power_mean_w": 12.673820846905537,
+      "gpu_peak_percent": 98,
+      "samples": 307
+    }
+  },
+  "long_shadow_storage_interruption": {
+    "run": "m13-operating-curve-dvideo05",
+    "available_after_bytes": 0,
+    "original_shadow_pairs": 3062,
+    "original_shadow_observations": 3062,
+    "nx_fixture_summary_missing": true
+  },
+  "route_kinematic_feasibility": {
+    "kind": "kinematic_steering_only",
+    "logical_seconds": 1800,
+    "route_points": 1150,
+    "path_progress_m": 862.086,
+    "travel_m": 862.09,
+    "max_cross_track_m": 0.00890977,
+    "max_heading_error_rad": 0.00520742,
+    "max_steering_rad": 0.0156841,
+    "limited_frames": 1,
+    "stationary_steps": 2704,
+    "moving_steps": 177296
+  },
+  "route_kinematic_source_sha256": "e75eff3ecd8f99d5b36a9272cf64d4147070e8b727012d333a5314d490d7b9c1",
+  "route_kinematic_points_sha256": "aa26806129a713cc3014443831a0adbf738fd2354132cc30bdde67cfbcddefd1",
+  "nx_wire_storage_feasibility": {
+    "input_bytes": 1979557439,
+    "compressed_bytes": 44337927,
+    "wall_ns": 1825452470,
+    "sha256": "6be94058dab191b6195a38584c034edb8504e55502b78fe299eb849e63e7627c"
+  },
+  "close_endurance_physics": {
+    "count": 31800,
+    "normal": 27858,
+    "protected": 3862,
+    "expired": 0,
+    "normal_seconds": 278.569956187,
+    "target_band_seconds": 275.519998405,
+    "selected": 1401717035094225,
+    "zero_ms": 1.034355,
+    "pressure_ms": 209.881695,
+    "stopped_ms": 810.444438,
+    "stop_distance_m": 0.12461065213958528
+  },
+  "close_endurance_authority": {
+    "last_normal_frame": 28276,
+    "rear_actual_sequence": 27858,
+    "rear_matching_command_sequence": 27858,
+    "rear_original_expiry_ns": 531956539782150,
+    "latest_nx_candidate_observed_ns": 531956536924891,
+    "controller_wait_ns": 4584811,
+    "nx_original_candidates_sha256": "01a03d3c6d7ad1b29c2639c4ac9d189b0acd18dadf26436467990e53a25c75ee",
+    "ue_original_boundaries_sha256": "c9c4ef566ec1c3cb6bfeb31218aa66eddf7d296dde21ebc3adf3908c0a099c42"
+  },
   "test_cases": [
+    {
+      "run": "m13-operating-curve-drain30",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-curve-drain30",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 536519467563301,
+          "sdk_join_return": 536519468929565
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 536519461454025,
+          "sdk_join_return": 536519462942374
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 536519461236576,
+          "sdk_join_return": 536519462925029
+        }
+      ],
+      "peer_control_closed_ns": {
+        "front": 536519464066613,
+        "rear": 536519463018729
+      },
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "operating_terminal_frame": 3833,
+        "native_exit": 0,
+        "normal": 3431,
+        "protected": 0,
+        "completed_physics": 3617
+      },
+      "native_end": [
+        {
+          "frame": "3833",
+          "durable": "3833",
+          "count": "3617",
+          "sent_ns": "1406279957962902",
+          "ack_ns": "1406279958374963"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": true,
+        "strict_passed": true,
+        "strict_errors": [],
+        "function_errors": [],
+        "plateau_s": 30.170000658,
+        "normal_frames": 3431,
+        "timing_only_nx_fixture_exit": false,
+        "strict_outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "physical": {
+          "passed": true,
+          "frames": 3617,
+          "skipped": 0,
+          "real_time_factor": 0.999795325943187,
+          "wall_interval_ns": {
+            "count": 3616,
+            "p95": 10035559,
+            "p99": 10887749,
+            "max": 11364846
+          },
+          "acquisition_interval_ns": {
+            "count": 3616,
+            "p95": 10237818,
+            "p99": 10880276,
+            "max": 11642305
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 3431,
+            "p95": 55644,
+            "p99": 68664,
+            "max": 114740
+          },
+          "speed_error_abs_mps": {
+            "count": 3431,
+            "p95": 0.27103052139282224,
+            "p99": 0.4976515959203243,
+            "max": 0.5004470193013549
+          },
+          "longest_band_speed_error_abs_mps": {
+            "count": 3018,
+            "p95": 0.02422702789306641,
+            "p99": 0.03587100982666014,
+            "max": 0.04988140106201172
+          },
+          "speed_peak_mps": 0.5243098068237305,
+          "torque_delta_abs_nm": {
+            "count": 3430,
+            "p95": 1.3999999999999915,
+            "p99": 1.5,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 3430,
+            "p95": 0.00010082125663757324,
+            "p99": 0.00010088272392749786,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-curve-drain30",
+          "session": "41F484C9-2CB0-4E7C-A89F-A7C629A20C1E",
+          "root_to_apply_upper_ms": {
+            "count": 3431,
+            "min": 5.681884,
+            "max": 16.950895,
+            "p5": 5.765188,
+            "p50": 5.914776,
+            "p95": 6.930877,
+            "p99": 15.898469
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 3431,
+            "min": 7.764179,
+            "max": 10.077334,
+            "p5": 9.354211,
+            "p50": 9.602513,
+            "p95": 9.835064,
+            "p99": 9.928291
+          },
+          "stage_to_apply_ms": {
+            "count": 3431,
+            "min": 0.03943,
+            "max": 0.11474,
+            "p5": 0.04097,
+            "p50": 0.043555,
+            "p95": 0.055644,
+            "p99": 0.068664
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": true
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": {
+        "passed": true,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 3304,
+        "samples_20hz": 686,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5243098068237305,
+        "rear_wheel_peak_mps": 0.5243254774808883,
+        "overspeed_percent": 4.865095496177663,
+        "cross_track_p95_m": 0.0028708381423375204,
+        "heading_p95_deg": 0.09353089309692598,
+        "progress_m": 16.513742865862884,
+        "curved_band_s": 30.200000000000003,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "resources": {
+        "host": {
+          "UE4Editor": {
+            "samples": 38,
+            "cpu_mean_percent": 54.248768480407605,
+            "cpu_max_percent": 58.941001370048355,
+            "rss_first": 4590530560,
+            "rss_last": 4619628544,
+            "rss_peak": 4619628544,
+            "write_bytes_delta": 222158848
+          },
+          "m12_remote_wall_plant": {
+            "samples": 35,
+            "cpu_mean_percent": 9.905884841725843,
+            "cpu_max_percent": 11.7772864027811,
+            "rss_first": 14024704,
+            "rss_last": 26214400,
+            "rss_peak": 26214400,
+            "write_bytes_delta": 419889152
+          }
+        },
+        "nx": {
+          "rear-1-power": {
+            "samples": 35,
+            "cpu_mean_percent": 12.038744534805636,
+            "cpu_max_percent": 12.363257145363487,
+            "rss_first": 5079040,
+            "rss_last": 5472256,
+            "rss_peak": 5472256,
+            "write_bytes_delta": null
+          },
+          "rear-1-bms": {
+            "samples": 35,
+            "cpu_mean_percent": 12.817547885676236,
+            "cpu_max_percent": 13.664353627350247,
+            "rss_first": 4980736,
+            "rss_last": 5111808,
+            "rss_peak": 5111808,
+            "write_bytes_delta": null
+          },
+          "front-1-brake": {
+            "samples": 35,
+            "cpu_mean_percent": 13.5091554423986,
+            "cpu_max_percent": 14.260640317942602,
+            "rss_first": 5242880,
+            "rss_last": 5373952,
+            "rss_peak": 5373952,
+            "write_bytes_delta": null
+          },
+          "rear-1-drive": {
+            "samples": 35,
+            "cpu_mean_percent": 17.930642311890832,
+            "cpu_max_percent": 18.979433354592846,
+            "rss_first": 5242880,
+            "rss_last": 5242880,
+            "rss_peak": 5242880,
+            "write_bytes_delta": null
+          },
+          "front-1-steering": {
+            "samples": 35,
+            "cpu_mean_percent": 14.090626385390733,
+            "cpu_max_percent": 15.104962657879504,
+            "rss_first": 5111808,
+            "rss_last": 5111808,
+            "rss_peak": 5111808,
+            "write_bytes_delta": null
+          },
+          "rear": {
+            "samples": 34,
+            "cpu_mean_percent": 34.451082166351306,
+            "cpu_max_percent": 36.1357439602242,
+            "rss_first": 9699328,
+            "rss_last": 9699328,
+            "rss_peak": 9699328,
+            "write_bytes_delta": null
+          },
+          "front": {
+            "samples": 34,
+            "cpu_mean_percent": 34.58984960931337,
+            "cpu_max_percent": 35.94804425757847,
+            "rss_first": 9568256,
+            "rss_last": 9568256,
+            "rss_peak": 9568256,
+            "write_bytes_delta": null
+          },
+          "plant": {
+            "samples": 34,
+            "cpu_mean_percent": 19.284386187421386,
+            "cpu_max_percent": 20.68897631456775,
+            "rss_first": 9175040,
+            "rss_last": 21250048,
+            "rss_peak": 21250048,
+            "write_bytes_delta": null
+          },
+          "central": {
+            "samples": 34,
+            "cpu_mean_percent": 46.006982241840774,
+            "cpu_max_percent": 47.54854942261368,
+            "rss_first": 9830400,
+            "rss_last": 9830400,
+            "rss_peak": 9830400,
+            "write_bytes_delta": null
+          }
+        },
+        "board": {
+          "samples": 42,
+          "max_ram_mb": 2031,
+          "max_gpu_percent": 98,
+          "max_tj_c": 61.5,
+          "peak_board_w": 12.658,
+          "mean_board_w": 11.829238095238095,
+          "peak_mean_cpu_percent": 57.125,
+          "min_cpu_mhz": 729,
+          "max_cpu_mhz": 1984
+        },
+        "recording": {
+          "profile": "runtime",
+          "publication_eligible": 60019,
+          "publication_formatted": 0,
+          "publication_omitted": 60019,
+          "writer_failed": false,
+          "publication_highwater": 0,
+          "max_pickup_ns": 0,
+          "max_format_ns": 0
+        },
+        "wire_writers": {
+          "host": null,
+          "nx": null
+        }
+      },
+      "host_memory": {
+        "UE4Editor": {
+          "count": 38,
+          "first_rss_bytes": 4590530560,
+          "last_rss_bytes": 4619628544,
+          "peak_rss_bytes": 4619628544,
+          "sample_span_s": 37.6760156
+        },
+        "m12_remote_wall_plant": {
+          "count": 35,
+          "first_rss_bytes": 14024704,
+          "last_rss_bytes": 26214400,
+          "peak_rss_bytes": 26214400,
+          "sample_span_s": 34.625535175
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 3617,
+        "normal": 3431,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000490907714032,
+        "tick_interval_ms": {
+          "count": 3616,
+          "mean": 10.002047159568583,
+          "p50": 9.999774500000001,
+          "p95": 10.035559,
+          "p99": 10.887749,
+          "maximum": 11.364846,
+          "over_limit": 1779,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 3617,
+          "mean": 0.9553622850428531,
+          "p50": 0.929421,
+          "p95": 1.147562,
+          "p99": 1.214238,
+          "maximum": 2.793412,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {
+        "complete": true,
+        "frames": 362,
+        "matched_physical": 362,
+        "scheduled_over_run": 362,
+        "scheduled_during_normal": 343,
+        "consumed_during_normal_exposures": 343,
+        "within_scene_lifetime": 362
+      },
+      "fault": null,
+      "first_boundary": null,
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "f40582045a013a76027d086203ed012a8fdcc1fe34692f62d78e5d59a24fd1e5",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "86a76182f5ee93ced1a739ba166d23ea196b4b9f0132b08189c71a5e2b631e3b"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "a9c194323f982c836fc5962d90b69badbf8e18ef7740b593fed2beeccc550305",
+        "trial/trace.jsonl": "eb20fb86eb4afd180aeb12dbf17958a619d373fc812ccd0a24a56d2ad8eb7247",
+        "bounded-verdict.json": "e27278f4b327f4bb128823eba707e1d0afebf673b1f8028d29fb24b82be3bf56",
+        "integrated-audit.json": "1066bf6ccd368212066ce36e9cb9d82ae413f3fd492704affa92c90922bd6084",
+        "shadow-delivery.json": "c0dbd856750fdcbfc6e4aad2660c664be25b51c0cc391dccc51dc04e2057622d"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-curve-handover-shadow30",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-curve-handover-shadow30",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 534267066291923,
+          "sdk_join_return": 534267067503523
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 534267060798551,
+          "sdk_join_return": 534267062713092
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 534267061465810,
+          "sdk_join_return": 534267062756902
+        }
+      ],
+      "peer_control_closed_ns": {
+        "front": 534267062797159,
+        "rear": 534267063827824
+      },
+      "trial_exit": "1",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "operating_terminal_frame": 3832,
+        "native_exit": 0,
+        "normal": 3431,
+        "protected": 0,
+        "completed_physics": 3621
+      },
+      "native_end": [
+        {
+          "frame": "3832",
+          "durable": "3832",
+          "count": "3621",
+          "sent_ns": "1404027557900103",
+          "ack_ns": "1404027558317958"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": false,
+        "strict_passed": true,
+        "strict_errors": [],
+        "function_errors": [],
+        "plateau_s": 30.170000009,
+        "normal_frames": 3431,
+        "timing_only_nx_fixture_exit": false,
+        "strict_outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "physical": {
+          "passed": true,
+          "frames": 3621,
+          "skipped": 0,
+          "real_time_factor": 0.9998013493041938,
+          "wall_interval_ns": {
+            "count": 3620,
+            "p95": 10045932,
+            "p99": 11065665,
+            "max": 11657511
+          },
+          "acquisition_interval_ns": {
+            "count": 3620,
+            "p95": 10252686,
+            "p99": 11047703,
+            "max": 13982807
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 3431,
+            "p95": 60833,
+            "p99": 72936,
+            "max": 119067
+          },
+          "speed_error_abs_mps": {
+            "count": 3431,
+            "p95": 0.27114196777343746,
+            "p99": 0.49773251578211786,
+            "max": 0.5004469394683838
+          },
+          "longest_band_speed_error_abs_mps": {
+            "count": 3018,
+            "p95": 0.02423995971679682,
+            "p99": 0.035872001647949237,
+            "max": 0.04988353729248046
+          },
+          "speed_peak_mps": 0.5243218612670898,
+          "torque_delta_abs_nm": {
+            "count": 3430,
+            "p95": 1.3999999999999915,
+            "p99": 1.5,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 3430,
+            "p95": 0.00010082125663757324,
+            "p99": 0.00010088272392749786,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-curve-handover-shadow30",
+          "session": "B4825A1D-CA10-4E74-9721-D5E8CA65ECD0",
+          "root_to_apply_upper_ms": {
+            "count": 3431,
+            "min": 5.150177,
+            "max": 15.648622,
+            "p5": 5.299153,
+            "p50": 5.470201,
+            "p95": 6.422002,
+            "p99": 15.409927
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 3431,
+            "min": 5.667686,
+            "max": 10.764853,
+            "p5": 9.33775,
+            "p50": 9.631897,
+            "p95": 9.853772,
+            "p99": 9.94373
+          },
+          "stage_to_apply_ms": {
+            "count": 3431,
+            "min": 0.039123,
+            "max": 0.119067,
+            "p5": 0.040848,
+            "p50": 0.044237,
+            "p95": 0.060833,
+            "p99": 0.072936
+          }
+        },
+        "evidence_ok": false,
+        "acceptance": false
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": {
+        "passed": true,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 3304,
+        "samples_20hz": 686,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5243218612670898,
+        "rear_wheel_peak_mps": 0.5243374115228653,
+        "overspeed_percent": 4.867482304573056,
+        "cross_track_p95_m": 0.0028943461203796645,
+        "heading_p95_deg": 0.09263315780659043,
+        "progress_m": 16.51362048522826,
+        "curved_band_s": 30.150000000000002,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "resources": {
+        "host": {
+          "UE4Editor": {
+            "samples": 38,
+            "cpu_mean_percent": 54.063512462454234,
+            "cpu_max_percent": 59.848488097339015,
+            "rss_first": 4554428416,
+            "rss_last": 4579987456,
+            "rss_peak": 4579987456,
+            "write_bytes_delta": 220205056
+          },
+          "m12_remote_wall_plant": {
+            "samples": 36,
+            "cpu_mean_percent": 10.566508693350173,
+            "cpu_max_percent": 14.739764867202654,
+            "rss_first": 13893632,
+            "rss_last": 26738688,
+            "rss_peak": 26738688,
+            "write_bytes_delta": 445210624
+          }
+        },
+        "nx": {
+          "rear-1-power": {
+            "samples": 35,
+            "cpu_mean_percent": 12.418923300060257,
+            "cpu_max_percent": 13.6202018694482,
+            "rss_first": 5210112,
+            "rss_last": 5472256,
+            "rss_peak": 5472256,
+            "write_bytes_delta": null
+          },
+          "rear-1-bms": {
+            "samples": 35,
+            "cpu_mean_percent": 12.750302487753299,
+            "cpu_max_percent": 14.097471050157123,
+            "rss_first": 5242880,
+            "rss_last": 5373952,
+            "rss_peak": 5373952,
+            "write_bytes_delta": null
+          },
+          "front-1-brake": {
+            "samples": 35,
+            "cpu_mean_percent": 13.443946058012287,
+            "cpu_max_percent": 14.261365421897425,
+            "rss_first": 5079040,
+            "rss_last": 5341184,
+            "rss_peak": 5341184,
+            "write_bytes_delta": null
+          },
+          "rear-1-drive": {
+            "samples": 35,
+            "cpu_mean_percent": 17.54289224077191,
+            "cpu_max_percent": 18.994830207454164,
+            "rss_first": 5210112,
+            "rss_last": 5210112,
+            "rss_peak": 5210112,
+            "write_bytes_delta": null
+          },
+          "front-1-steering": {
+            "samples": 35,
+            "cpu_mean_percent": 14.356335077752428,
+            "cpu_max_percent": 15.214929291055276,
+            "rss_first": 5210112,
+            "rss_last": 5210112,
+            "rss_peak": 5210112,
+            "write_bytes_delta": null
+          },
+          "front": {
+            "samples": 34,
+            "cpu_mean_percent": 33.777465415380334,
+            "cpu_max_percent": 35.549052415638045,
+            "rss_first": 9961472,
+            "rss_last": 9961472,
+            "rss_peak": 9961472,
+            "write_bytes_delta": null
+          },
+          "plant": {
+            "samples": 34,
+            "cpu_mean_percent": 19.11665371986461,
+            "cpu_max_percent": 19.9714816941841,
+            "rss_first": 9306112,
+            "rss_last": 20570112,
+            "rss_peak": 20570112,
+            "write_bytes_delta": null
+          },
+          "central": {
+            "samples": 34,
+            "cpu_mean_percent": 45.83722237437958,
+            "cpu_max_percent": 47.61239594060902,
+            "rss_first": 9830400,
+            "rss_last": 9961472,
+            "rss_peak": 9961472,
+            "write_bytes_delta": null
+          },
+          "rear": {
+            "samples": 33,
+            "cpu_mean_percent": 35.7572632366917,
+            "cpu_max_percent": 37.80139646410235,
+            "rss_first": 9961472,
+            "rss_last": 9961472,
+            "rss_peak": 9961472,
+            "write_bytes_delta": null
+          }
+        },
+        "board": {
+          "samples": 42,
+          "max_ram_mb": 2171,
+          "max_gpu_percent": 98,
+          "max_tj_c": 61.468,
+          "peak_board_w": 13.432,
+          "mean_board_w": 11.867547619047619,
+          "peak_mean_cpu_percent": 66.375,
+          "min_cpu_mhz": 729,
+          "max_cpu_mhz": 1984
+        },
+        "recording": {
+          "profile": "runtime",
+          "publication_eligible": 60086,
+          "publication_formatted": 0,
+          "publication_omitted": 60086,
+          "writer_failed": false,
+          "publication_highwater": 0,
+          "max_pickup_ns": 0,
+          "max_format_ns": 0
+        },
+        "wire_writers": {
+          "host": null,
+          "nx": null
+        }
+      },
+      "host_memory": {
+        "UE4Editor": {
+          "count": 38,
+          "first_rss_bytes": 4554428416,
+          "last_rss_bytes": 4579987456,
+          "peak_rss_bytes": 4579987456,
+          "sample_span_s": 37.711568263
+        },
+        "m12_remote_wall_plant": {
+          "count": 36,
+          "first_rss_bytes": 13893632,
+          "last_rss_bytes": 26738688,
+          "peak_rss_bytes": 26738688,
+          "sample_span_s": 35.677981064
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 3621,
+        "normal": 3431,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000564151693931,
+        "tick_interval_ms": {
+          "count": 3620,
+          "mean": 10.001986901657459,
+          "p50": 10.0003895,
+          "p95": 10.045932,
+          "p99": 11.065665,
+          "maximum": 11.657511,
+          "over_limit": 1842,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 3621,
+          "mean": 0.9327436824081745,
+          "p50": 0.908186,
+          "p95": 1.136319,
+          "p99": 1.307638,
+          "maximum": 3.788238,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {
+        "complete": false,
+        "frames": 362,
+        "matched_physical": 362,
+        "scheduled_over_run": 363,
+        "scheduled_during_normal": 343,
+        "consumed_during_normal_exposures": 343,
+        "within_scene_lifetime": 362
+      },
+      "fault": null,
+      "first_boundary": null,
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "eb6d0fa189ba73af23d2051ca045a6c1f23806f7154a08f64bda24e6d06a6438",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "da91be824b3946f8609768df2913f3f5c063de47df07040f0600e7b89a7c94a7"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "5fcd30db08db15d8057a0b47379a272a8dd8ab72c1e9e26035389fd32e29ff21",
+        "trial/trace.jsonl": "1617f85f6f20f2edd6ed3b784254cdf4e100535c74dce695f86a411098f2682b",
+        "bounded-verdict.json": "6c66b9b8118f298355a1bd550641551cfc252772a97b9ebf72154b2658318bf0",
+        "integrated-audit.json": "8dcdeb975dd2bd52100ffa11685dfbfd062427cbdfc1b6dd18bc1358f4677acb",
+        "shadow-delivery.json": "1bf04f26096d09846d1567dff6f7629320eb724ec9bc2add4404c4572c44813e"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
     {
       "run": "m13-operating-curve-smoke01",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-curve-smoke01",
@@ -572,7 +1748,11 @@
       "shadow": {
         "complete": true,
         "frames": 362,
-        "matched_physical": 362
+        "matched_physical": 362,
+        "scheduled_over_run": 362,
+        "scheduled_during_normal": 343,
+        "consumed_during_normal_exposures": 343,
+        "within_scene_lifetime": 362
       },
       "fault": null,
       "first_boundary": null,
@@ -1447,6 +2627,2177 @@
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
+      "run": "m13-operating-straight-close-actuation",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-actuation",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 1,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 1,
+          "error": "normal owner selected protection",
+          "sdk_stop_begin": 533879052346770,
+          "sdk_join_return": 533879055652627
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533879068913882,
+          "sdk_join_return": 533879070661214
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533879101053860,
+          "sdk_join_return": 533879102342615
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "1",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "native_exit": 1,
+        "normal": 86,
+        "protected": 632,
+        "completed_physics": 800
+      },
+      "native_end": null,
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": false,
+        "strict_passed": false,
+        "fault": "actuation",
+        "protection_checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": false,
+          "ev": true,
+          "authority": true
+        },
+        "response_ms": {
+          "detection_ns": 18.434222,
+          "authority_closed_and_protect_selected_ns": 18.434222,
+          "first_zero_wheel_torque_ns": 18.956963,
+          "first_1mpa_at_zero_ns": 228.170877,
+          "first_stopped_ns": 628.735277
+        },
+        "stop_distance_m": 0.024688420709542108,
+        "physical": {
+          "passed": true,
+          "frames": 800,
+          "skipped": 1,
+          "real_time_factor": 0.9978556292339709,
+          "wall_interval_ns": {
+            "count": 799,
+            "p95": 10008574,
+            "p99": 10498882,
+            "max": 20719116
+          },
+          "acquisition_interval_ns": {
+            "count": 799,
+            "p95": 10213675,
+            "p99": 10502362,
+            "max": 20666553
+          },
+          "consecutive_intervals_over_15ms": 1,
+          "staging_to_actuation_ns": {
+            "count": 86,
+            "p95": 42457,
+            "p99": 45438,
+            "max": 45438
+          },
+          "speed_error_abs_mps": {
+            "count": 86,
+            "p95": 0.5000000099134797,
+            "p99": 0.5000000564510038,
+            "max": 0.5000000564510038
+          },
+          "longest_band_speed_error_abs_mps": null,
+          "speed_peak_mps": 0.17647790908813477,
+          "torque_delta_abs_nm": {
+            "count": 85,
+            "p95": 10,
+            "p99": 10,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 85,
+            "p95": 0.010260805487632751,
+            "p99": 0.01154676079750061,
+            "max": 0.01154676079750061
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-close-actuation",
+          "session": "7948F5FD-5D26-4BEA-967A-434CC26B87C5",
+          "root_to_apply_upper_ms": {
+            "count": 86,
+            "min": 5.657658,
+            "max": 6.020502,
+            "p5": 5.702478,
+            "p50": 5.832397,
+            "p95": 5.96428,
+            "p99": 6.020502
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 86,
+            "min": 9.411463,
+            "max": 10.08088,
+            "p5": 9.477275,
+            "p50": 9.71022,
+            "p95": 9.958889,
+            "p99": 10.08088
+          },
+          "stage_to_apply_ms": {
+            "count": 86,
+            "min": 0.036603,
+            "max": 0.045438,
+            "p5": 0.037379,
+            "p50": 0.039534,
+            "p95": 0.042457,
+            "p99": 0.045438
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": false
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 16,
+          "first_rss_bytes": 2945142784,
+          "last_rss_bytes": 2956079104,
+          "peak_rss_bytes": 2956079104,
+          "sample_span_s": 15.24537721
+        },
+        "m12_remote_wall_plant": {
+          "count": 8,
+          "first_rss_bytes": 14155776,
+          "last_rss_bytes": 16252928,
+          "peak_rss_bytes": 16252928,
+          "sample_span_s": 7.119810814
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 800,
+        "normal": 86,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 0.9990726435175343,
+        "tick_interval_ms": {
+          "count": 799,
+          "mean": 10.021489789737172,
+          "p50": 10.00003,
+          "p95": 10.008574,
+          "p99": 10.498882,
+          "maximum": 20.719116,
+          "over_limit": 405,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 800,
+          "mean": 0.4179864675,
+          "p50": 0.2761225,
+          "p95": 0.880447,
+          "p99": 0.956345,
+          "maximum": 1.899406,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": {
+        "stop_distance_from_motion_sample_m": 0.024688420709542108,
+        "final_contactors_open": true,
+        "passed": false,
+        "fault": "actuation",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": false,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.17647790908813477,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1403639523456620,
+        "injection_ns": 1403639523456620,
+        "detection_ns": 1403639541890842,
+        "authority_closed_and_protect_selected_ns": 1403639541890842,
+        "first_zero_wheel_torque_ns": 1403639542413583,
+        "first_1mpa_at_zero_ns": 1403639751627497,
+        "first_stopped_ns": 1403640152191897,
+        "protected_physics": 632,
+        "stationary_physics": 571,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 1
+      },
+      "first_boundary": "1403639541890842,539,CARLA_server_trip",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "5dedb0eae7e7fb3218fed99c2c2473fa46a6822a412606155d07e130b2ba2d94",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "f48b8563eb96f6624f5dfab4afc35204635a62f26c08e5e57f094875d0fe7375",
+        "trial/trace.jsonl": "aed4e5d74175472183f8560f5a9674bded17667b1d5620704b629ce76d968f54",
+        "bounded-verdict.json": "d122271d7c61c7ff483a9164c785fedd80d733352560f216b5008369d2b0764e",
+        "integrated-audit.json": "55be39ea3233de0687de159a56cd1ceea856690a2f3d7998e194e8b18249fc8c",
+        "fault-audit.json": "1957abe13ff41ae61dc155c42c97eab9f665f759c0eda1574d86f0580634837c"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-close-central-stop",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-central-stop",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 1,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": -9,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533722923502436,
+          "sdk_join_return": 533722925374636
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533722923231769,
+          "sdk_join_return": 533722925227174
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "native_exit": 1,
+        "normal": 87,
+        "protected": 632,
+        "completed_physics": 800
+      },
+      "native_end": null,
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": false,
+        "strict_passed": true,
+        "fault": "central-stop",
+        "protection_checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "response_ms": {
+          "detection_ns": 6.840036,
+          "authority_closed_and_protect_selected_ns": 6.840036,
+          "first_zero_wheel_torque_ns": 16.575908,
+          "first_1mpa_at_zero_ns": 216.575711,
+          "first_stopped_ns": 627.325323
+        },
+        "stop_distance_m": 0.025216726704664242,
+        "physical": {
+          "passed": true,
+          "frames": 800,
+          "skipped": 0,
+          "real_time_factor": 0.9991138752751475,
+          "wall_interval_ns": {
+            "count": 799,
+            "p95": 10005229,
+            "p99": 10495205,
+            "max": 10541423
+          },
+          "acquisition_interval_ns": {
+            "count": 799,
+            "p95": 10206252,
+            "p99": 10510708,
+            "max": 10662134
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 87,
+            "p95": 43152,
+            "p99": 51288,
+            "max": 51288
+          },
+          "speed_error_abs_mps": {
+            "count": 87,
+            "p95": 0.5000000099188958,
+            "p99": 0.5000000564510038,
+            "max": 0.5000000564510038
+          },
+          "longest_band_speed_error_abs_mps": null,
+          "speed_peak_mps": 0.17885555267333986,
+          "torque_delta_abs_nm": {
+            "count": 86,
+            "p95": 10,
+            "p99": 11,
+            "max": 11
+          },
+          "steering_delta_abs_rad": {
+            "count": 86,
+            "p95": 0.010260805487632751,
+            "p99": 0.011353675276041031,
+            "max": 0.011353675276041031
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-close-central-stop",
+          "session": "4C545442-D46D-4188-96A9-7F73D9057CAC",
+          "root_to_apply_upper_ms": {
+            "count": 87,
+            "min": 5.700514,
+            "max": 15.759695,
+            "p5": 5.743451,
+            "p50": 5.859839,
+            "p95": 5.966913,
+            "p99": 15.759695
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 87,
+            "min": 9.435485,
+            "max": 10.006608,
+            "p5": 9.551149,
+            "p50": 9.817348,
+            "p95": 9.948052,
+            "p99": 10.006608
+          },
+          "stage_to_apply_ms": {
+            "count": 87,
+            "min": 0.036502,
+            "max": 0.051288,
+            "p5": 0.037008,
+            "p50": 0.039251,
+            "p95": 0.043152,
+            "p99": 0.051288
+          }
+        },
+        "evidence_ok": false,
+        "acceptance": false
+      },
+      "watches": {
+        "count": 8,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 17,
+          "first_rss_bytes": 2945163264,
+          "last_rss_bytes": 1424392192,
+          "peak_rss_bytes": 2954862592,
+          "sample_span_s": 16.2577324
+        },
+        "m12_remote_wall_plant": {
+          "count": 8,
+          "first_rss_bytes": 14024704,
+          "last_rss_bytes": 16252928,
+          "peak_rss_bytes": 16252928,
+          "sample_span_s": 7.121051236
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 800,
+        "normal": 87,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0003327004101905,
+        "tick_interval_ms": {
+          "count": 799,
+          "mean": 10.00886910638298,
+          "p50": 9.999957,
+          "p95": 10.005229,
+          "p99": 10.495205,
+          "maximum": 10.541423,
+          "over_limit": 388,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 800,
+          "mean": 0.42576085874999997,
+          "p50": 0.295864,
+          "p95": 0.795938,
+          "p99": 0.899122,
+          "maximum": 1.789494,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": {
+        "stop_distance_from_motion_sample_m": 0.025216726704664242,
+        "final_contactors_open": true,
+        "passed": true,
+        "fault": "central-stop",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.17649372100830077,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1403482418525162,
+        "injection_ns": 1403482418107660,
+        "detection_ns": 1403482424947696,
+        "authority_closed_and_protect_selected_ns": 1403482424947696,
+        "first_zero_wheel_torque_ns": 1403482434683568,
+        "first_1mpa_at_zero_ns": 1403482634683371,
+        "first_stopped_ns": 1403483045432983,
+        "protected_physics": 632,
+        "stationary_physics": 571,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 1
+      },
+      "first_boundary": "1403482424947696,540,NX_authority",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "a46c2561c5ade61b9be4bb31d16c7ecf3b1e7e2c508ede3e758db41fd50c375f",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "bdbd55b30bcd43a4fd4d43ea622b17e101170560f243fa955f2564bd8156f6c5",
+        "trial/trace.jsonl": "30e9527f4757af7ec2618f3dbacf7d250ecdc237663a40a1efc1d69ceeaa6f72",
+        "bounded-verdict.json": "d9efcb3423a744f3f97a73e98f4df4416cc9532a726668067bb7a2ca209b01e9",
+        "integrated-audit.json": "37516ddcb0d76c29842479026c68682e1658e77c5a618e1b621769f28acf2240",
+        "fault-audit.json": "b21ae8acf91b3a2a16cc81fa071b4831e147aefe1a781fa7e49cb36c17943ca2"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-close-coil",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-coil",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533611752716648,
+          "sdk_join_return": 533611754711668
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533611685239545,
+          "sdk_join_return": 533611687686070
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533611687681750,
+          "sdk_join_return": 533611689188112
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "1",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "native_exit": 0,
+        "normal": 90,
+        "protected": 630,
+        "completed_physics": 800
+      },
+      "native_end": [
+        {
+          "frame": "1173",
+          "durable": "1173",
+          "count": "800",
+          "sent_ns": "1403372182336130",
+          "ack_ns": "1403372182952213"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": true,
+        "strict_passed": false,
+        "fault": "coil",
+        "protection_checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": false,
+          "ev": true,
+          "authority": true
+        },
+        "terminal_protection": {
+          "final_nx_bus_v": 1.76772e-11,
+          "drive_contract": {
+            "profile": "m12-wall10-joint50-hv70-v1",
+            "hv_dependency_ns": 70000000
+          },
+          "parent_exits_and_leaf_end_records": true,
+          "physical_response": false,
+          "final_contactors_open": true,
+          "matching_end_ack": true,
+          "confirmed_hv_off": true,
+          "complete": false
+        },
+        "response_ms": {
+          "detection_ns": 58.987297,
+          "authority_closed_and_protect_selected_ns": 58.987297,
+          "first_zero_wheel_torque_ns": 60.014829,
+          "first_1mpa_at_zero_ns": 268.782975,
+          "first_stopped_ns": 679.3629
+        },
+        "stop_distance_m": 0.034185492559837244,
+        "physical": {
+          "passed": true,
+          "frames": 800,
+          "skipped": 1,
+          "real_time_factor": 0.9979066268233783,
+          "wall_interval_ns": {
+            "count": 799,
+            "p95": 10009232,
+            "p99": 10501160,
+            "max": 21162514
+          },
+          "acquisition_interval_ns": {
+            "count": 799,
+            "p95": 10111154,
+            "p99": 10488093,
+            "max": 21304628
+          },
+          "consecutive_intervals_over_15ms": 1,
+          "staging_to_actuation_ns": {
+            "count": 90,
+            "p95": 42057,
+            "p99": 43456,
+            "max": 43456
+          },
+          "speed_error_abs_mps": {
+            "count": 90,
+            "p95": 0.5000000097217457,
+            "p99": 0.5000000564510038,
+            "max": 0.5000000564510038
+          },
+          "longest_band_speed_error_abs_mps": null,
+          "speed_peak_mps": 0.18580385208129882,
+          "torque_delta_abs_nm": {
+            "count": 89,
+            "p95": 10,
+            "p99": 10,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 89,
+            "p95": 0.01026657223701477,
+            "p99": 0.010500006377696991,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-close-coil",
+          "session": "CD466307-4D09-43A3-B9B2-74C9E9DC55D9",
+          "root_to_apply_upper_ms": {
+            "count": 90,
+            "min": 5.865355,
+            "max": 6.126391,
+            "p5": 5.893083,
+            "p50": 5.978318,
+            "p95": 6.094718,
+            "p99": 6.126391
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 90,
+            "min": 9.597775,
+            "max": 9.989131,
+            "p5": 9.667256,
+            "p50": 9.814664,
+            "p95": 9.937042,
+            "p99": 9.989131
+          },
+          "stage_to_apply_ms": {
+            "count": 90,
+            "min": 0.036765,
+            "max": 0.043456,
+            "p5": 0.037192,
+            "p50": 0.039034,
+            "p95": 0.042057,
+            "p99": 0.043456
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": true
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 11,
+          "first_rss_bytes": 2947203072,
+          "last_rss_bytes": 2953232384,
+          "peak_rss_bytes": 2953232384,
+          "sample_span_s": 10.169897947
+        },
+        "m12_remote_wall_plant": {
+          "count": 8,
+          "first_rss_bytes": 14155776,
+          "last_rss_bytes": 17694720,
+          "peak_rss_bytes": 17694720,
+          "sample_span_s": 7.122624935
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 800,
+        "normal": 90,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 0.9991213092568855,
+        "tick_interval_ms": {
+          "count": 799,
+          "mean": 10.020977645807259,
+          "p50": 9.999965,
+          "p95": 10.009232,
+          "p99": 10.50116,
+          "maximum": 21.162514,
+          "over_limit": 393,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 800,
+          "mean": 0.39607429375000003,
+          "p50": 0.301218,
+          "p95": 0.66793,
+          "p99": 0.772511,
+          "maximum": 1.580992,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": {
+        "stop_distance_from_motion_sample_m": 0.034185492559837244,
+        "terminal_power": {
+          "verified": true,
+          "verified_observation_loss_block": false,
+          "withheld_receipts": 0,
+          "final_feedback": {
+            "current_a": 0.25,
+            "bus_v": 1.7677219371143218e-11,
+            "contact_bits": 0
+          },
+          "final_shutdown_blocked": false,
+          "phases": [
+            {
+              "phase": 8,
+              "tick_ns": 1403365890929713,
+              "frame": 0,
+              "current_a": null,
+              "bus_v": null,
+              "contact_bits": null
+            },
+            {
+              "phase": 9,
+              "tick_ns": 1403365990929713,
+              "frame": 553,
+              "current_a": 0.37500664112248416,
+              "bus_v": 399.97874953512144,
+              "contact_bits": 3
+            },
+            {
+              "phase": 10,
+              "tick_ns": 1403366030929713,
+              "frame": 557,
+              "current_a": 0.25,
+              "bus_v": 399.9162413927186,
+              "contact_bits": 0
+            },
+            {
+              "phase": 1,
+              "tick_ns": 1403366560929713,
+              "frame": 610,
+              "current_a": 0.25,
+              "bus_v": 29.703211614268447,
+              "contact_bits": 0
+            }
+          ],
+          "observed_low_current_span_ms": 79.958165
+        },
+        "sensor_loss_qualification": {
+          "final_nx_bus_v": 1.76772e-11,
+          "drive_contract": {
+            "profile": "m12-wall10-joint50-hv70-v1",
+            "hv_dependency_ns": 70000000
+          },
+          "parent_exits_and_leaf_end_records": true,
+          "physical_response": false,
+          "final_contactors_open": true,
+          "matching_end_ack": true,
+          "confirmed_hv_off": true,
+          "complete": false
+        },
+        "final_contactors_open": true,
+        "passed": false,
+        "fault": "coil",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": false,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.17647781372070312,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1403365830970626,
+        "injection_ns": 1403365830970626,
+        "detection_ns": 1403365889957923,
+        "authority_closed_and_protect_selected_ns": 1403365889957923,
+        "first_zero_wheel_torque_ns": 1403365890985455,
+        "first_1mpa_at_zero_ns": 1403366099753601,
+        "first_stopped_ns": 1403366510333526,
+        "protected_physics": 630,
+        "stationary_physics": 568,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 0
+      },
+      "first_boundary": "1403365889957923,543,CARLA_server_trip",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "3d84cf3913a7bd70552977c77e14b10051e1a6b3efc6f20afe67807dbce72aed",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "7d9985a1f2bb39144df5a07d99d73f8ada3bf0e7bbef71a3423665524a59d6ff",
+        "trial/trace.jsonl": "139401f0ff605c310f8f25d1d335fcba7f7d06fd064844407da7966c8811600c",
+        "bounded-verdict.json": "d6db0798a9fdec8b4b07676cb7f4e82baca194f23c9b27a9e42596ccd93fb46a",
+        "integrated-audit.json": "033df6fd0b47336aa23f7aa208a13e94894602fb89118c4b674d33f22a48b42f",
+        "fault-audit.json": "1835dad90427e6721c5f97e24b44ed2fb362b48aac828b6db3692058c6d5a1ff"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-close-endurance05",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-endurance05",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 1,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 1,
+          "error": "normal owner selected protection",
+          "sdk_stop_begin": 531956551235385,
+          "sdk_join_return": 531956554906364
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 531957084526618,
+          "sdk_join_return": 531957087520191
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 531957851510124,
+          "sdk_join_return": 531957853893686
+        }
+      ],
+      "peer_control_closed_ns": {
+        "front": 531957087665542,
+        "rear": 531957855065739
+      },
+      "trial_exit": "1",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "FAIL",
+        "native_exit": 1,
+        "completed_physics": 31800,
+        "error": "Traceback (most recent call last):\n  File \"/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-endurance05/runtime/probe/m7_wall_carla_probe.py\", line 188, in main\n    require(not close_after_hold, 'operating terminal hold did not complete within its maximum horizon')\n  File \"/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-endurance05/runtime/probe/m7_1p_bridge.py\", line 21, in require\n    raise RuntimeError(reason)\nRuntimeError: operating terminal hold did not complete within its maximum horizon\n"
+      },
+      "native_end": null,
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": false,
+        "strict_passed": false,
+        "strict_errors": [
+          "4ms front-1-steering.watch.csv",
+          "CARLA/NX exit",
+          "Host Plant exit",
+          "NX fixture",
+          "NormalStop",
+          "clean engine process exit",
+          "closed client session identity",
+          "gap after first normal command",
+          "matching final settlement and EndAck",
+          "physical grid",
+          "plateau and terminal hold",
+          "released game thread schedule",
+          "unexpected Host protection",
+          "watch slots central-1.native.watch.csv",
+          "watch slots front-1-brake.watch.csv",
+          "watch slots front-1-steering.watch.csv",
+          "watch slots front-1.native.watch.csv",
+          "watch slots rear-1-bms.watch.csv",
+          "watch slots rear-1-drive.watch.csv",
+          "watch slots rear-1-power.watch.csv",
+          "watch slots rear-1.native.watch.csv",
+          "watch span central-1.native.watch.csv",
+          "watch span front-1-brake.watch.csv",
+          "watch span front-1-steering.watch.csv",
+          "watch span front-1.native.watch.csv",
+          "watch span rear-1-bms.watch.csv",
+          "watch span rear-1-drive.watch.csv",
+          "watch span rear-1-power.watch.csv",
+          "watch span rear-1.native.watch.csv"
+        ],
+        "function_errors": [
+          "CARLA/NX exit",
+          "Host Plant exit",
+          "NX fixture",
+          "NormalStop",
+          "clean engine process exit",
+          "closed client session identity",
+          "gap after first normal command",
+          "matching final settlement and EndAck",
+          "plateau and terminal hold",
+          "released game thread schedule",
+          "unexpected Host protection",
+          "watch slots central-1.native.watch.csv",
+          "watch slots front-1-brake.watch.csv",
+          "watch slots front-1-steering.watch.csv",
+          "watch slots front-1.native.watch.csv",
+          "watch slots rear-1-bms.watch.csv",
+          "watch slots rear-1-drive.watch.csv",
+          "watch slots rear-1-power.watch.csv",
+          "watch slots rear-1.native.watch.csv",
+          "watch span central-1.native.watch.csv",
+          "watch span front-1-brake.watch.csv",
+          "watch span front-1-steering.watch.csv",
+          "watch span front-1.native.watch.csv",
+          "watch span rear-1-bms.watch.csv",
+          "watch span rear-1-drive.watch.csv",
+          "watch span rear-1-power.watch.csv",
+          "watch span rear-1.native.watch.csv"
+        ],
+        "plateau_s": 275.519998405,
+        "normal_frames": 27858,
+        "timing_only_nx_fixture_exit": false,
+        "strict_outcomes": {
+          "vehicle": "FAIL",
+          "control": "FAIL",
+          "timing": "FAIL",
+          "normal_stop": "FAIL",
+          "independent_protection": "OBSERVED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "FAIL",
+          "endurance_300s": "FAIL"
+        },
+        "outcomes": {
+          "vehicle": "FAIL",
+          "control": "FAIL",
+          "timing": "FAIL",
+          "normal_stop": "FAIL",
+          "independent_protection": "OBSERVED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "FAIL",
+          "endurance_300s": "FAIL"
+        },
+        "physical": {
+          "passed": true,
+          "frames": 31800,
+          "skipped": 1,
+          "real_time_factor": 0.9999471188914053,
+          "wall_interval_ns": {
+            "count": 31799,
+            "p95": 10023330,
+            "p99": 10052426,
+            "max": 21079964
+          },
+          "acquisition_interval_ns": {
+            "count": 31799,
+            "p95": 10132030,
+            "p99": 10278505,
+            "max": 21032669
+          },
+          "consecutive_intervals_over_15ms": 1,
+          "staging_to_actuation_ns": {
+            "count": 27858,
+            "p95": 60734,
+            "p99": 77240,
+            "max": 1110985
+          },
+          "speed_error_abs_mps": {
+            "count": 27858,
+            "p95": 0.018087043762207045,
+            "p99": 0.06607936859130858,
+            "max": 0.5000000564510038
+          },
+          "longest_band_speed_error_abs_mps": {
+            "count": 27553,
+            "p95": 0.01592468261718749,
+            "p99": 0.023656082153320268,
+            "max": 0.049819908142089864
+          },
+          "speed_peak_mps": 0.524334831237793,
+          "torque_delta_abs_nm": {
+            "count": 27857,
+            "p95": 0.10000000000000009,
+            "p99": 1.5,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 27857,
+            "p95": 0,
+            "p99": 9.99972180579789e-05,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-close-endurance05",
+          "session": "3993AFB4-2C51-4F3E-9837-B795CF1309E1",
+          "root_to_apply_upper_ms": {
+            "count": 27858,
+            "min": 3.965382,
+            "max": 17.402549,
+            "p5": 6.180533,
+            "p50": 6.926496,
+            "p95": 7.505822,
+            "p99": 7.608186
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 27858,
+            "min": 6.013022,
+            "max": 10.951955,
+            "p5": 9.556037,
+            "p50": 9.784982,
+            "p95": 9.984793,
+            "p99": 10.050693
+          },
+          "stage_to_apply_ms": {
+            "count": 27858,
+            "min": 0.036883,
+            "max": 1.110985,
+            "p5": 0.038443,
+            "p50": 0.043845,
+            "p95": 0.060734,
+            "p99": 0.07724
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": false
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": {
+        "passed": false,
+        "checks": {
+          "stability": false,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": false,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 27859,
+        "samples_20hz": 5572,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.524334831237793,
+        "rear_wheel_peak_mps": 0.5243669927120208,
+        "overspeed_percent": 4.8733985424041615,
+        "cross_track_p95_m": 0.0067280241408779725,
+        "heading_p95_deg": 0.09289414861180337,
+        "progress_m": 138.75347936990218,
+        "curved_band_s": 0.0,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "resources": {
+        "host": {
+          "UE4Editor": {
+            "samples": 431,
+            "cpu_mean_percent": 38.77756609451673,
+            "cpu_max_percent": 87.61866786877123,
+            "rss_first": 3017048064,
+            "rss_last": 3040358400,
+            "rss_peak": 3040358400,
+            "write_bytes_delta": 1838018560
+          },
+          "m12_remote_wall_plant": {
+            "samples": 313,
+            "cpu_mean_percent": 9.146139769389999,
+            "cpu_max_percent": 12.4139486683357,
+            "rss_first": 13762560,
+            "rss_last": 32505856,
+            "rss_peak": 32505856,
+            "write_bytes_delta": 3508305920
+          }
+        },
+        "nx": {
+          "rear-1-power": {
+            "samples": 267,
+            "cpu_mean_percent": 11.70072553913241,
+            "cpu_max_percent": 23.918688361510196,
+            "rss_first": 5210112,
+            "rss_last": 5865472,
+            "rss_peak": 5865472,
+            "write_bytes_delta": null
+          },
+          "rear-1-bms": {
+            "samples": 267,
+            "cpu_mean_percent": 11.946993166228395,
+            "cpu_max_percent": 26.90127189021356,
+            "rss_first": 5242880,
+            "rss_last": 5898240,
+            "rss_peak": 5898240,
+            "write_bytes_delta": null
+          },
+          "rear-1-drive": {
+            "samples": 267,
+            "cpu_mean_percent": 17.475756740787965,
+            "cpu_max_percent": 32.73331888985229,
+            "rss_first": 5079040,
+            "rss_last": 5603328,
+            "rss_peak": 5603328,
+            "write_bytes_delta": null
+          },
+          "front-1-brake": {
+            "samples": 266,
+            "cpu_mean_percent": 13.275369399602665,
+            "cpu_max_percent": 19.728469446663457,
+            "rss_first": 5210112,
+            "rss_last": 5210112,
+            "rss_peak": 5210112,
+            "write_bytes_delta": null
+          },
+          "front-1-steering": {
+            "samples": 266,
+            "cpu_mean_percent": 13.862003186807325,
+            "cpu_max_percent": 18.790651695879134,
+            "rss_first": 5079040,
+            "rss_last": 5210112,
+            "rss_peak": 5210112,
+            "write_bytes_delta": null
+          },
+          "rear": {
+            "samples": 265,
+            "cpu_mean_percent": 34.5486361149907,
+            "cpu_max_percent": 41.271169423924036,
+            "rss_first": 9961472,
+            "rss_last": 9961472,
+            "rss_peak": 9961472,
+            "write_bytes_delta": null
+          },
+          "front": {
+            "samples": 264,
+            "cpu_mean_percent": 30.717688338148445,
+            "cpu_max_percent": 38.85254460244437,
+            "rss_first": 9699328,
+            "rss_last": 9699328,
+            "rss_peak": 9699328,
+            "write_bytes_delta": null
+          },
+          "plant": {
+            "samples": 266,
+            "cpu_mean_percent": 16.931876768052977,
+            "cpu_max_percent": 67.5911599315079,
+            "rss_first": 9568256,
+            "rss_last": 24780800,
+            "rss_peak": 24780800,
+            "write_bytes_delta": null
+          },
+          "central": {
+            "samples": 264,
+            "cpu_mean_percent": 46.726597058752255,
+            "cpu_max_percent": 68.98292146627963,
+            "rss_first": 9437184,
+            "rss_last": 9699328,
+            "rss_peak": 9699328,
+            "write_bytes_delta": null
+          }
+        },
+        "board": {
+          "samples": 313,
+          "max_ram_mb": 2656,
+          "max_gpu_percent": 0,
+          "max_tj_c": 62.656,
+          "peak_board_w": 11.333,
+          "mean_board_w": 9.150396166134186,
+          "peak_mean_cpu_percent": 72.625,
+          "min_cpu_mhz": 729,
+          "max_cpu_mhz": 1984
+        },
+        "recording": {
+          "profile": "runtime",
+          "publication_eligible": 468819,
+          "publication_formatted": 0,
+          "publication_omitted": 468819,
+          "writer_failed": false,
+          "publication_highwater": 0,
+          "max_pickup_ns": 0,
+          "max_format_ns": 0
+        },
+        "wire_writers": {
+          "host": null,
+          "nx": null
+        }
+      },
+      "host_memory": {
+        "UE4Editor": {
+          "count": 431,
+          "first_rss_bytes": 3017048064,
+          "last_rss_bytes": 3040358400,
+          "peak_rss_bytes": 3040358400,
+          "sample_span_s": 437.522134009
+        },
+        "m12_remote_wall_plant": {
+          "count": 313,
+          "first_rss_bytes": 13762560,
+          "last_rss_bytes": 32505856,
+          "peak_rss_bytes": 32505856,
+          "sample_span_s": 317.49214442
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "FAIL",
+        "frames": 31800,
+        "normal": 27858,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 0.9999776768280249,
+        "tick_interval_ms": {
+          "count": 31799,
+          "mean": 10.000528839051542,
+          "p50": 9.999929,
+          "p95": 10.02333,
+          "p99": 10.052426,
+          "maximum": 21.079964,
+          "over_limit": 15702,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 31800,
+          "mean": 0.6460292370440252,
+          "p50": 0.654767,
+          "p95": 0.859805,
+          "p99": 1.020593,
+          "maximum": 3.420832,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": null,
+      "first_boundary": "1401717035094225,28276,CARLA_server_trip",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "949742f11bffe4ad80bf36987d2f575c5326fb431ae0b844d710bef5154c2887",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "d37b300d626961fbed35cedf8cdf49cda560c662189e6e754ee9100a711b0926",
+        "trial/trace.jsonl": "7896dfe720a8498e4c6b8aab8f8d99d3512d3dd9a67dd85262fdc6dc61ff34ca",
+        "bounded-verdict.json": "4c412e13d08e386c607f4f3ba22fccd08e535c3bb08a31d373086c22a9427658",
+        "integrated-audit.json": "e6b84bca933f0386a31f190c439e9a4576a432070a8ff3ad03e3bced422e9bd7"
+      },
+      "log_sha256": "a9ed66db6603136a3bef6a2422e8b61ec51d5e0e2d8f504916a07b6c6067839c"
+    },
+    {
+      "run": "m13-operating-straight-close-front-stop",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-front-stop",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 1,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533684047509942,
+          "sdk_join_return": 533684050274337
+        },
+        {
+          "role": "front",
+          "exit": -9,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533684091324780,
+          "sdk_join_return": 533684093087824
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "native_exit": 1,
+        "normal": 86,
+        "protected": 633,
+        "completed_physics": 800
+      },
+      "native_end": null,
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": false,
+        "strict_passed": true,
+        "fault": "front-stop",
+        "protection_checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "response_ms": {
+          "detection_ns": 3.653275,
+          "authority_closed_and_protect_selected_ns": 3.653275,
+          "first_zero_wheel_torque_ns": 6.269894,
+          "first_1mpa_at_zero_ns": 206.251452,
+          "first_stopped_ns": 616.792337
+        },
+        "stop_distance_m": 0.024289933817477103,
+        "physical": {
+          "passed": true,
+          "frames": 800,
+          "skipped": 0,
+          "real_time_factor": 0.9991571079374701,
+          "wall_interval_ns": {
+            "count": 799,
+            "p95": 10008363,
+            "p99": 10480311,
+            "max": 10682418
+          },
+          "acquisition_interval_ns": {
+            "count": 799,
+            "p95": 10123700,
+            "p99": 10480664,
+            "max": 10710353
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 86,
+            "p95": 43355,
+            "p99": 60190,
+            "max": 60190
+          },
+          "speed_error_abs_mps": {
+            "count": 86,
+            "p95": 0.5000000099209433,
+            "p99": 0.5000000564510038,
+            "max": 0.5000000564510038
+          },
+          "longest_band_speed_error_abs_mps": null,
+          "speed_peak_mps": 0.1764780616760254,
+          "torque_delta_abs_nm": {
+            "count": 85,
+            "p95": 10,
+            "p99": 10,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 85,
+            "p95": 0.01026657223701477,
+            "p99": 0.010500006377696991,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-close-front-stop",
+          "session": "C74D2122-D725-42F9-B4FE-0A6E0970C57C",
+          "root_to_apply_upper_ms": {
+            "count": 86,
+            "min": 5.86286,
+            "max": 6.430654,
+            "p5": 5.896204,
+            "p50": 6.010221,
+            "p95": 6.154942,
+            "p99": 6.430654
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 86,
+            "min": 9.243707,
+            "max": 10.16272,
+            "p5": 9.697291,
+            "p50": 9.838871,
+            "p95": 10.002151,
+            "p99": 10.16272
+          },
+          "stage_to_apply_ms": {
+            "count": 86,
+            "min": 0.03656,
+            "max": 0.06019,
+            "p5": 0.036937,
+            "p50": 0.039228,
+            "p95": 0.043355,
+            "p99": 0.06019
+          }
+        },
+        "evidence_ok": false,
+        "acceptance": false
+      },
+      "watches": {
+        "count": 8,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 17,
+          "first_rss_bytes": 2952691712,
+          "last_rss_bytes": 1431142400,
+          "peak_rss_bytes": 2962055168,
+          "sample_span_s": 16.266781411
+        },
+        "m12_remote_wall_plant": {
+          "count": 8,
+          "first_rss_bytes": 14286848,
+          "last_rss_bytes": 16252928,
+          "peak_rss_bytes": 16252928,
+          "sample_span_s": 7.132819731
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 800,
+        "normal": 86,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0003748963780086,
+        "tick_interval_ms": {
+          "count": 799,
+          "mean": 10.008436031289111,
+          "p50": 9.999887,
+          "p95": 10.008363,
+          "p99": 10.480311,
+          "maximum": 10.682418,
+          "over_limit": 377,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 800,
+          "mean": 0.3896580625,
+          "p50": 0.280806,
+          "p95": 0.683767,
+          "p99": 1.041154,
+          "maximum": 1.716546,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": {
+        "stop_distance_from_motion_sample_m": 0.024289933817477103,
+        "final_contactors_open": true,
+        "passed": true,
+        "fault": "front-stop",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.1764780616760254,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1403444515568484,
+        "injection_ns": 1403444515057861,
+        "detection_ns": 1403444518711136,
+        "authority_closed_and_protect_selected_ns": 1403444518711136,
+        "first_zero_wheel_torque_ns": 1403444521327755,
+        "first_1mpa_at_zero_ns": 1403444721309313,
+        "first_stopped_ns": 1403445131850198,
+        "protected_physics": 633,
+        "stationary_physics": 572,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 1
+      },
+      "first_boundary": "1403444518711136,581,NX_authority",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "f12d7f2aed878858c98b0b8aced3418a76bb1bc9d714e21a15868604c7a32f22",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "9a676d7dde4a7e85c548923aa9428e118ce9fe46e9189d2c60e9015195711bda",
+        "trial/trace.jsonl": "3336424d918d1041de1894be5605fbc966cdce11637eaec08cdbec6ef4d154e6",
+        "bounded-verdict.json": "adea2885e160c8bbe182e32c03d4edcc09711498f7c49c43d7e50e238ec6001e",
+        "integrated-audit.json": "071421bfd9b171e79cd6d0f7a7a384603864a504c315fb5b23067a36b17c0229",
+        "fault-audit.json": "c9aae9a90ef1e5e109405b8ee9556079e9b901ee645229fdba31077cbdb2d50a"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-close-hv",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-hv",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533806762894730,
+          "sdk_join_return": 533806764910841
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533806698751177,
+          "sdk_join_return": 533806701058019
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533806700077725,
+          "sdk_join_return": 533806701557910
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "native_exit": 0,
+        "normal": 89,
+        "protected": 634,
+        "completed_physics": 800
+      },
+      "native_end": [
+        {
+          "frame": "1136",
+          "durable": "1136",
+          "count": "800",
+          "sent_ns": "1403567198660180",
+          "ack_ns": "1403567198970414"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": true,
+        "strict_passed": true,
+        "fault": "hv",
+        "protection_checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "terminal_protection": {
+          "final_nx_bus_v": 1.44729e-11,
+          "drive_contract": {
+            "profile": "m12-wall10-joint50-hv70-v1",
+            "hv_dependency_ns": 70000000
+          },
+          "parent_exits_and_leaf_end_records": true,
+          "physical_response": true,
+          "final_contactors_open": true,
+          "matching_end_ack": true,
+          "confirmed_hv_off": true,
+          "complete": true
+        },
+        "response_ms": {
+          "detection_ns": 31.053631,
+          "authority_closed_and_protect_selected_ns": 31.053631,
+          "first_zero_wheel_torque_ns": 38.758086,
+          "first_1mpa_at_zero_ns": 238.75696,
+          "first_stopped_ns": 649.458487
+        },
+        "stop_distance_m": 0.030325533923243726,
+        "physical": {
+          "passed": true,
+          "frames": 800,
+          "skipped": 0,
+          "real_time_factor": 0.9991472199696239,
+          "wall_interval_ns": {
+            "count": 799,
+            "p95": 10006673,
+            "p99": 10496783,
+            "max": 10529704
+          },
+          "acquisition_interval_ns": {
+            "count": 799,
+            "p95": 10069576,
+            "p99": 10481116,
+            "max": 10559084
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 89,
+            "p95": 41780,
+            "p99": 49544,
+            "max": 49544
+          },
+          "speed_error_abs_mps": {
+            "count": 89,
+            "p95": 0.5000000094527656,
+            "p99": 0.5000000556506712,
+            "max": 0.5000000556506712
+          },
+          "longest_band_speed_error_abs_mps": null,
+          "speed_peak_mps": 0.1835038948059082,
+          "torque_delta_abs_nm": {
+            "count": 88,
+            "p95": 10,
+            "p99": 11,
+            "max": 11
+          },
+          "steering_delta_abs_rad": {
+            "count": 88,
+            "p95": 0.01026657223701477,
+            "p99": 0.010500006377696991,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-close-hv",
+          "session": "82C9B24F-9297-406C-899B-7E3B1E054652",
+          "root_to_apply_upper_ms": {
+            "count": 89,
+            "min": 5.712612,
+            "max": 6.036486,
+            "p5": 5.728986,
+            "p50": 5.849185,
+            "p95": 6.004567,
+            "p99": 6.036486
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 89,
+            "min": 9.610002,
+            "max": 10.04476,
+            "p5": 9.659356,
+            "p50": 9.833298,
+            "p95": 9.974196,
+            "p99": 10.04476
+          },
+          "stage_to_apply_ms": {
+            "count": 89,
+            "min": 0.036899,
+            "max": 0.049544,
+            "p5": 0.037417,
+            "p50": 0.039082,
+            "p95": 0.04178,
+            "p99": 0.049544
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": true
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 11,
+          "first_rss_bytes": 2951757824,
+          "last_rss_bytes": 2959228928,
+          "peak_rss_bytes": 2959228928,
+          "sample_span_s": 10.178941858
+        },
+        "m12_remote_wall_plant": {
+          "count": 8,
+          "first_rss_bytes": 14286848,
+          "last_rss_bytes": 17825792,
+          "peak_rss_bytes": 17825792,
+          "sample_span_s": 7.129906761
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 800,
+        "normal": 89,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0003511671578933,
+        "tick_interval_ms": {
+          "count": 799,
+          "mean": 10.00853507884856,
+          "p50": 9.999994,
+          "p95": 10.006673,
+          "p99": 10.496783,
+          "maximum": 10.529704,
+          "over_limit": 398,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 800,
+          "mean": 0.39713615124999996,
+          "p50": 0.308112,
+          "p95": 0.67131,
+          "p99": 0.73439,
+          "maximum": 1.626375,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": {
+        "stop_distance_from_motion_sample_m": 0.030325533923243726,
+        "terminal_power": {
+          "verified": true,
+          "verified_observation_loss_block": false,
+          "withheld_receipts": 0,
+          "final_feedback": {
+            "current_a": 0.25,
+            "bus_v": 1.4472883185350599e-11,
+            "contact_bits": 0
+          },
+          "final_shutdown_blocked": false,
+          "phases": [
+            {
+              "phase": 8,
+              "tick_ns": 1403560859930375,
+              "frame": 0,
+              "current_a": null,
+              "bus_v": null,
+              "contact_bits": null
+            },
+            {
+              "phase": 9,
+              "tick_ns": 1403560979930375,
+              "frame": 514,
+              "current_a": 0.37500664112248416,
+              "bus_v": 399.97874953512144,
+              "contact_bits": 3
+            },
+            {
+              "phase": 10,
+              "tick_ns": 1403561009930375,
+              "frame": 517,
+              "current_a": 0.25,
+              "bus_v": 399.9162413927189,
+              "contact_bits": 0
+            },
+            {
+              "phase": 1,
+              "tick_ns": 1403561529930375,
+              "frame": 569,
+              "current_a": 0.25,
+              "bus_v": 29.70321161426841,
+              "contact_bits": 0
+            }
+          ],
+          "observed_low_current_span_ms": 99.876587
+        },
+        "sensor_loss_qualification": {
+          "final_nx_bus_v": 1.44729e-11,
+          "drive_contract": {
+            "profile": "m12-wall10-joint50-hv70-v1",
+            "hv_dependency_ns": 70000000
+          },
+          "parent_exits_and_leaf_end_records": true,
+          "physical_response": true,
+          "final_contactors_open": true,
+          "matching_end_ack": true,
+          "confirmed_hv_off": true,
+          "complete": true
+        },
+        "final_contactors_open": true,
+        "passed": true,
+        "fault": "hv",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.1764912223815918,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1403560828634956,
+        "injection_ns": 1403560828065543,
+        "detection_ns": 1403560859119174,
+        "authority_closed_and_protect_selected_ns": 1403560859119174,
+        "first_zero_wheel_torque_ns": 1403560866823629,
+        "first_1mpa_at_zero_ns": 1403561066822503,
+        "first_stopped_ns": 1403561477524030,
+        "protected_physics": 634,
+        "stationary_physics": 573,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 0
+      },
+      "first_boundary": "1403560859119174,502,NX_authority",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "5ea5007ee3b2ae0f83fb5f9412c7e5aad1c5ffa84ff2fd07af88547ecb421942",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "82f89616f643c980f8bd7b79771b525ea738c3cdf2cb54ab037a93e3d25b81b3",
+        "trial/trace.jsonl": "9326072da86d98fc3a17eac5ae183dc79473ac441e79fd58f628aab7c66ca9d2",
+        "bounded-verdict.json": "1cd35d4396affcb7cf84cb5a9b2628e584151af47e8d81b6680ac0236705d2ec",
+        "integrated-audit.json": "1d3e2f38764b5dd555700034f01501dcbb4653f344ce514c53865adab9a3cabc",
+        "fault-audit.json": "5bbe09a97b91f7787f12d82343fe409ece0c25b59d5704045de27dc5622358ae"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-close-link",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-link",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 1,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 1,
+          "error": "normal owner selected protection",
+          "sdk_stop_begin": 533646264987919,
+          "sdk_join_return": 533646268599673
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533646279868361,
+          "sdk_join_return": 533646281475302
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533646312606799,
+          "sdk_join_return": 533646314406452
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "native_exit": 1,
+        "normal": 86,
+        "protected": 633,
+        "completed_physics": 800
+      },
+      "native_end": null,
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": false,
+        "strict_passed": true,
+        "fault": "link",
+        "protection_checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "response_ms": {
+          "detection_ns": 0.054289,
+          "authority_closed_and_protect_selected_ns": 0.076931,
+          "first_zero_wheel_torque_ns": 8.486127,
+          "first_1mpa_at_zero_ns": 208.484261,
+          "first_stopped_ns": 619.170312
+        },
+        "stop_distance_m": 0.023294569259016365,
+        "physical": {
+          "passed": true,
+          "frames": 800,
+          "skipped": 0,
+          "real_time_factor": 0.9991479877454081,
+          "wall_interval_ns": {
+            "count": 799,
+            "p95": 10009775,
+            "p99": 10497277,
+            "max": 10506115
+          },
+          "acquisition_interval_ns": {
+            "count": 799,
+            "p95": 10161898,
+            "p99": 10475927,
+            "max": 10763540
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 86,
+            "p95": 50648,
+            "p99": 60483,
+            "max": 60483
+          },
+          "speed_error_abs_mps": {
+            "count": 86,
+            "p95": 0.5000000099209433,
+            "p99": 0.5000000564510038,
+            "max": 0.5000000564510038
+          },
+          "longest_band_speed_error_abs_mps": null,
+          "speed_peak_mps": 0.17658012390136718,
+          "torque_delta_abs_nm": {
+            "count": 85,
+            "p95": 10,
+            "p99": 11,
+            "max": 11
+          },
+          "steering_delta_abs_rad": {
+            "count": 85,
+            "p95": 0.01026657223701477,
+            "p99": 0.010500006377696991,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-close-link",
+          "session": "12F103D6-D45C-4C53-9B36-E437D9B7D9FC",
+          "root_to_apply_upper_ms": {
+            "count": 86,
+            "min": 5.850003,
+            "max": 6.103537,
+            "p5": 5.87358,
+            "p50": 6.024314,
+            "p95": 6.090715,
+            "p99": 6.103537
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 86,
+            "min": 9.435171,
+            "max": 10.102931,
+            "p5": 9.605215,
+            "p50": 9.941247,
+            "p95": 10.066351,
+            "p99": 10.102931
+          },
+          "stage_to_apply_ms": {
+            "count": 86,
+            "min": 0.037165,
+            "max": 0.060483,
+            "p5": 0.037483,
+            "p50": 0.039506,
+            "p95": 0.050648,
+            "p99": 0.060483
+          }
+        },
+        "evidence_ok": false,
+        "acceptance": false
+      },
+      "watches": {
+        "count": 8,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 17,
+          "first_rss_bytes": 2951712768,
+          "last_rss_bytes": 1302405120,
+          "peak_rss_bytes": 2960625664,
+          "sample_span_s": 16.258126405
+        },
+        "m12_remote_wall_plant": {
+          "count": 8,
+          "first_rss_bytes": 14024704,
+          "last_rss_bytes": 16384000,
+          "peak_rss_bytes": 16384000,
+          "sample_span_s": 7.121351286
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 800,
+        "normal": 86,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0003664085892754,
+        "tick_interval_ms": {
+          "count": 799,
+          "mean": 10.00852738798498,
+          "p50": 9.999994,
+          "p95": 10.009775,
+          "p99": 10.497277,
+          "maximum": 10.506115,
+          "over_limit": 399,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 800,
+          "mean": 0.4076236425,
+          "p50": 0.28908849999999997,
+          "p95": 0.754147,
+          "p99": 0.973588,
+          "maximum": 1.646882,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": {
+        "stop_distance_from_motion_sample_m": 0.023294569259016365,
+        "final_contactors_open": true,
+        "passed": true,
+        "fault": "link",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.17658012390136718,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1403406727187741,
+        "injection_ns": 1403406727187741,
+        "detection_ns": 1403406727242030,
+        "authority_closed_and_protect_selected_ns": 1403406727264672,
+        "first_zero_wheel_torque_ns": 1403406735673868,
+        "first_1mpa_at_zero_ns": 1403406935672002,
+        "first_stopped_ns": 1403407346358053,
+        "protected_physics": 633,
+        "stationary_physics": 572,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 1
+      },
+      "first_boundary": "1403406727264672,494,Plant_trip",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "43e7ff2baa48157f1d6ef60bbf31ea890ff8d39facdf594979d0fbbf6c606588",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "801f07499891a78e471382c4ff414df15cf9ec7f791faecbed14abbb8e1b4efc",
+        "trial/trace.jsonl": "dd5f155d55e282b0bc3d47625cbf970fe250a262b63c26653ff4400a9410f72d",
+        "bounded-verdict.json": "64a966072ff67f84b06b69f0a412d60ecf9c0eb2bbd69f3c5826a7827c0c07b3",
+        "integrated-audit.json": "760b40a1a5fa110b46d96e0296f097d5b253cd0287c8746a85477632e510286e",
+        "fault-audit.json": "7cb79697f880eb5cbec2a2b7ddacb86f459619be582dee25895a74574a6cc08e"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
       "run": "m13-operating-straight-close-smoke06",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-smoke06",
       "nx_processes": [
@@ -1846,6 +5197,619 @@
         "trial/trace.jsonl": "cf92d1508c34b7fbe60e013469ee3e77a7059ff6c69f7d12b5bc797c0c1e2378",
         "bounded-verdict.json": "7acacbc5faa4171484bb030f6d4ca47251ef1c36d25f9b7b7f97260caa820909",
         "integrated-audit.json": "b74fbd6b0636fa5fc23c7285e6c103e99a09cb34fb4f1c044b206d98fe78af64"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-close-socketcan-crc",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-socketcan-crc",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 1,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533841132730860,
+          "sdk_join_return": 533841134014398
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533841067939179,
+          "sdk_join_return": 533841070063357
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533841099776005,
+          "sdk_join_return": 533841101353411
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "native_exit": 1,
+        "normal": 86,
+        "protected": 637,
+        "completed_physics": 800
+      },
+      "native_end": null,
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": false,
+        "strict_passed": true,
+        "fault": "socketcan-crc",
+        "protection_checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "causal_bus_observation": {
+          "sequence": 2963,
+          "nx_action_completed_ns": 533840862126024,
+          "nx_observed_ns": 533840863005803,
+          "host_packet_received_ns": 1403601368455850,
+          "host_detected_ns": 1403601368457265
+        },
+        "response_ms": {
+          "detection_ns": 1.429712,
+          "authority_closed_and_protect_selected_ns": 1.429712,
+          "first_zero_wheel_torque_ns": 4.786167,
+          "first_1mpa_at_zero_ns": 204.771888,
+          "first_stopped_ns": 615.348363
+        },
+        "stop_distance_m": 0.024171959340934135,
+        "physical": {
+          "passed": true,
+          "frames": 800,
+          "skipped": 0,
+          "real_time_factor": 0.9991351071352618,
+          "wall_interval_ns": {
+            "count": 799,
+            "p95": 10009258,
+            "p99": 10498460,
+            "max": 10660634
+          },
+          "acquisition_interval_ns": {
+            "count": 799,
+            "p95": 10178602,
+            "p99": 10526639,
+            "max": 10877363
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 86,
+            "p95": 41942,
+            "p99": 59458,
+            "max": 59458
+          },
+          "speed_error_abs_mps": {
+            "count": 86,
+            "p95": 0.5000000094557151,
+            "p99": 0.5000000556506712,
+            "max": 0.5000000556506712
+          },
+          "longest_band_speed_error_abs_mps": null,
+          "speed_peak_mps": 0.17647775650024414,
+          "torque_delta_abs_nm": {
+            "count": 85,
+            "p95": 10,
+            "p99": 10,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 85,
+            "p95": 0.010260805487632751,
+            "p99": 0.010494105517864227,
+            "max": 0.010494105517864227
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-close-socketcan-crc",
+          "session": "4B45E640-8F2E-492C-974F-807AB31BCA8D",
+          "root_to_apply_upper_ms": {
+            "count": 86,
+            "min": 5.538237,
+            "max": 5.822914,
+            "p5": 5.56713,
+            "p50": 5.664836,
+            "p95": 5.785777,
+            "p99": 5.822914
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 86,
+            "min": 9.324036,
+            "max": 10.050442,
+            "p5": 9.592537,
+            "p50": 9.813946,
+            "p95": 10.003399,
+            "p99": 10.050442
+          },
+          "stage_to_apply_ms": {
+            "count": 86,
+            "min": 0.036887,
+            "max": 0.059458,
+            "p5": 0.037198,
+            "p50": 0.0391,
+            "p95": 0.041942,
+            "p99": 0.059458
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": false
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 17,
+          "first_rss_bytes": 2952114176,
+          "last_rss_bytes": 0,
+          "peak_rss_bytes": 2958405632,
+          "sample_span_s": 16.257735681
+        },
+        "m12_remote_wall_plant": {
+          "count": 8,
+          "first_rss_bytes": 14155776,
+          "last_rss_bytes": 16384000,
+          "peak_rss_bytes": 16384000,
+          "sample_span_s": 7.126895715
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 800,
+        "normal": 86,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.000347866476742,
+        "tick_interval_ms": {
+          "count": 799,
+          "mean": 10.0086564155194,
+          "p50": 9.999906,
+          "p95": 10.009258,
+          "p99": 10.49846,
+          "maximum": 10.660634,
+          "over_limit": 377,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 800,
+          "mean": 0.41293163875,
+          "p50": 0.306691,
+          "p95": 0.769691,
+          "p99": 0.918477,
+          "maximum": 1.631223,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": {
+        "stop_distance_from_motion_sample_m": 0.024171959340934135,
+        "final_contactors_open": true,
+        "passed": true,
+        "fault": "socketcan-crc",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.17647775650024414,
+        "causal_bus_observation": {
+          "sequence": 2963,
+          "nx_action_completed_ns": 533840862126024,
+          "nx_observed_ns": 533840863005803,
+          "host_packet_received_ns": 1403601368455850,
+          "host_detected_ns": 1403601368457265
+        },
+        "injection_latest_host_ns": 1403601367432002,
+        "injection_ns": 1403601367027553,
+        "detection_ns": 1403601368457265,
+        "authority_closed_and_protect_selected_ns": 1403601368457265,
+        "first_zero_wheel_torque_ns": 1403601371813720,
+        "first_1mpa_at_zero_ns": 1403601571799441,
+        "first_stopped_ns": 1403601982375916,
+        "protected_physics": 637,
+        "stationary_physics": 576,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 1
+      },
+      "first_boundary": "1403601368457265,517,NX_authority",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "d5852aef8e859f1dba12de6098e0dba684d2c37e4ed2c9832163be4efffdc26c",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "884c0507b1f56c1afdfb7526e0d1a27cce7bedc3156419d993aee6413d9b9409",
+        "trial/trace.jsonl": "8adeb15c6e32eb577fac4a75c2c8476f636da4e6e67e49e771cb0a2d29ea97f5",
+        "bounded-verdict.json": "c0c9ad693a37b35d93346b91c304c0c809dcc2a8ebb13b044de24e90cee4cd38",
+        "integrated-audit.json": "5ac8b5df15ff61a0b44397c01489ef1ef79d538aaed6d1ee268cb8189d474d56",
+        "fault-audit.json": "3b068e3fffa3382c5d8ca91fcea72a88c348ec4df56eb195d89012087cb47219"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-close-wheel",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-wheel",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533766342655153,
+          "sdk_join_return": 533766344653374
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533766274671716,
+          "sdk_join_return": 533766276299811
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533766274402905,
+          "sdk_join_return": 533766276246177
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "native_exit": 0,
+        "normal": 88,
+        "protected": 633,
+        "completed_physics": 800
+      },
+      "native_end": [
+        {
+          "frame": "1226",
+          "durable": "1226",
+          "count": "800",
+          "sent_ns": "1403526772936454",
+          "ack_ns": "1403526773676685"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": true,
+        "strict_passed": true,
+        "fault": "wheel",
+        "protection_checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "terminal_protection": {
+          "final_nx_bus_v": 1.52149e-11,
+          "drive_contract": {
+            "profile": "m12-wall10-joint50-hv70-v1",
+            "hv_dependency_ns": 70000000
+          },
+          "parent_exits_and_leaf_end_records": true,
+          "physical_response": true,
+          "final_contactors_open": true,
+          "matching_end_ack": true,
+          "confirmed_hv_off": true,
+          "complete": true
+        },
+        "response_ms": {
+          "detection_ns": 21.738487,
+          "authority_closed_and_protect_selected_ns": 21.738487,
+          "first_zero_wheel_torque_ns": 28.820014,
+          "first_1mpa_at_zero_ns": 228.819922,
+          "first_stopped_ns": 639.387056
+        },
+        "stop_distance_m": 0.028021081083892403,
+        "physical": {
+          "passed": true,
+          "frames": 800,
+          "skipped": 0,
+          "real_time_factor": 0.9991396519750246,
+          "wall_interval_ns": {
+            "count": 799,
+            "p95": 10010086,
+            "p99": 10498074,
+            "max": 10656137
+          },
+          "acquisition_interval_ns": {
+            "count": 799,
+            "p95": 10132138,
+            "p99": 10493390,
+            "max": 10698641
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 88,
+            "p95": 42032,
+            "p99": 47096,
+            "max": 47096
+          },
+          "speed_error_abs_mps": {
+            "count": 88,
+            "p95": 0.500000009698183,
+            "p99": 0.5000000562565219,
+            "max": 0.5000000562565219
+          },
+          "longest_band_speed_error_abs_mps": null,
+          "speed_peak_mps": 0.18117721557617186,
+          "torque_delta_abs_nm": {
+            "count": 87,
+            "p95": 10,
+            "p99": 10,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 87,
+            "p95": 0.01026657223701477,
+            "p99": 0.010500006377696991,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-close-wheel",
+          "session": "B539552A-C21D-407E-ACA8-6CE049DB7DD4",
+          "root_to_apply_upper_ms": {
+            "count": 88,
+            "min": 5.339225,
+            "max": 15.448325,
+            "p5": 5.369904,
+            "p50": 5.472162,
+            "p95": 5.589849,
+            "p99": 15.448325
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 88,
+            "min": 9.737749,
+            "max": 19.89046,
+            "p5": 9.7966,
+            "p50": 9.913098,
+            "p95": 10.052856,
+            "p99": 19.89046
+          },
+          "stage_to_apply_ms": {
+            "count": 88,
+            "min": 0.036794,
+            "max": 0.047096,
+            "p5": 0.037251,
+            "p50": 0.039081,
+            "p95": 0.042032,
+            "p99": 0.047096
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": true
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 11,
+          "first_rss_bytes": 2951131136,
+          "last_rss_bytes": 2958995456,
+          "peak_rss_bytes": 2958995456,
+          "sample_span_s": 10.171902208
+        },
+        "m12_remote_wall_plant": {
+          "count": 8,
+          "first_rss_bytes": 14155776,
+          "last_rss_bytes": 18087936,
+          "peak_rss_bytes": 18087936,
+          "sample_span_s": 7.122877493
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 800,
+        "normal": 88,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.000354814231422,
+        "tick_interval_ms": {
+          "count": 799,
+          "mean": 10.008610888610765,
+          "p50": 9.999965,
+          "p95": 10.010086,
+          "p99": 10.498074,
+          "maximum": 10.656137,
+          "over_limit": 388,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 800,
+          "mean": 0.40411906000000003,
+          "p50": 0.30951700000000004,
+          "p95": 0.665554,
+          "p99": 0.786167,
+          "maximum": 1.606437,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": {
+        "stop_distance_from_motion_sample_m": 0.028021081083892403,
+        "terminal_power": {
+          "verified": true,
+          "verified_observation_loss_block": false,
+          "withheld_receipts": 0,
+          "final_feedback": {
+            "current_a": 0.25,
+            "bus_v": 1.5214923777947672e-11,
+            "contact_bits": 0
+          },
+          "final_shutdown_blocked": false,
+          "phases": [
+            {
+              "phase": 8,
+              "tick_ns": 1403520443886509,
+              "frame": 0,
+              "current_a": null,
+              "bus_v": null,
+              "contact_bits": null
+            },
+            {
+              "phase": 9,
+              "tick_ns": 1403520563886509,
+              "frame": 605,
+              "current_a": 0.37500664112248416,
+              "bus_v": 399.97874953512144,
+              "contact_bits": 3
+            },
+            {
+              "phase": 10,
+              "tick_ns": 1403520593886509,
+              "frame": 608,
+              "current_a": 0.25,
+              "bus_v": 399.9162413927186,
+              "contact_bits": 0
+            },
+            {
+              "phase": 1,
+              "tick_ns": 1403521113886509,
+              "frame": 660,
+              "current_a": 0.25,
+              "bus_v": 29.703211465752183,
+              "contact_bits": 0
+            }
+          ],
+          "observed_low_current_span_ms": 99.995629
+        },
+        "sensor_loss_qualification": {
+          "final_nx_bus_v": 1.52149e-11,
+          "drive_contract": {
+            "profile": "m12-wall10-joint50-hv70-v1",
+            "hv_dependency_ns": 70000000
+          },
+          "parent_exits_and_leaf_end_records": true,
+          "physical_response": true,
+          "final_contactors_open": true,
+          "matching_end_ack": true,
+          "confirmed_hv_off": true,
+          "complete": true
+        },
+        "final_contactors_open": true,
+        "passed": true,
+        "fault": "wheel",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.1764776611328125,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1403520422530032,
+        "injection_ns": 1403520422017837,
+        "detection_ns": 1403520443756324,
+        "authority_closed_and_protect_selected_ns": 1403520443756324,
+        "first_zero_wheel_torque_ns": 1403520450837851,
+        "first_1mpa_at_zero_ns": 1403520650837759,
+        "first_stopped_ns": 1403521061404893,
+        "protected_physics": 633,
+        "stationary_physics": 572,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 0
+      },
+      "first_boundary": "1403520443756324,593,NX_authority",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "980693693ed318133d093fb85f943dead8c4afd0dabe6b7a564b5fa6e0e333f8",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "737ef942c57777240af303e2f892863382211594d9ab72ab1c01106f15e683ad",
+        "trial/trace.jsonl": "a43f09e71c7b5ff6e29b6886150b1136ea85cd3b30452446d8bb1e1ca70ab77f",
+        "bounded-verdict.json": "de9a4b881a0d9b4ac5745629c508e82acf18738bf0debe715152e5f75e317e71",
+        "integrated-audit.json": "0eb93e99b4de1548d19d90346ff4b4fa8832f4debe7c3c39af1939e319187e95",
+        "fault-audit.json": "6bb862ffe59a558bb6197d6916c6eb29a9a41bb5ff71d15ca69c3e67ce962c72"
       },
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
@@ -3085,6 +7049,1454 @@
         "trial/trace.jsonl": "488781aa2f3462b17cfd1ef6f8ee949e9bb83c172cc184cc4733ade772b161b6",
         "bounded-verdict.json": "d588edd58715b4a1dce0367e2366eb339068cc7fe8609a50730bd9b1af6221fd",
         "integrated-audit.json": "c4d4a97406371472a1281fa3a643d5c501fe04e6dcee16be4b21a43baad036a9"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-handover-actuation",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-handover-actuation",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 1,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 1,
+          "error": "normal owner selected protection",
+          "sdk_stop_begin": 536332473887641,
+          "sdk_join_return": 536332476986137
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 536332487798169,
+          "sdk_join_return": 536332489776714
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 536332520114481,
+          "sdk_join_return": 536332521961630
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "1",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "native_exit": 1,
+        "normal": 86,
+        "protected": 637,
+        "completed_physics": 800
+      },
+      "native_end": null,
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": false,
+        "strict_passed": false,
+        "fault": "actuation",
+        "protection_checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": false,
+          "ev": true,
+          "authority": true
+        },
+        "response_ms": {
+          "detection_ns": 18.481467,
+          "authority_closed_and_protect_selected_ns": 18.481467,
+          "first_zero_wheel_torque_ns": 19.518649,
+          "first_1mpa_at_zero_ns": 228.430772,
+          "first_stopped_ns": 629.19783
+        },
+        "stop_distance_m": 0.024883102952949997,
+        "physical": {
+          "passed": true,
+          "frames": 800,
+          "skipped": 1,
+          "real_time_factor": 0.9978909952240185,
+          "wall_interval_ns": {
+            "count": 799,
+            "p95": 10017064,
+            "p99": 10496874,
+            "max": 21004083
+          },
+          "acquisition_interval_ns": {
+            "count": 799,
+            "p95": 10191227,
+            "p99": 10501829,
+            "max": 20876356
+          },
+          "consecutive_intervals_over_15ms": 1,
+          "staging_to_actuation_ns": {
+            "count": 86,
+            "p95": 58229,
+            "p99": 59775,
+            "max": 59775
+          },
+          "speed_error_abs_mps": {
+            "count": 86,
+            "p95": 0.5000000094527656,
+            "p99": 0.5000000556506712,
+            "max": 0.5000000556506712
+          },
+          "longest_band_speed_error_abs_mps": null,
+          "speed_peak_mps": 0.17639711380004883,
+          "torque_delta_abs_nm": {
+            "count": 85,
+            "p95": 10,
+            "p99": 11,
+            "max": 11
+          },
+          "steering_delta_abs_rad": {
+            "count": 85,
+            "p95": 0.01026657223701477,
+            "p99": 0.010500006377696991,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-handover-actuation",
+          "session": "6D95DDB7-17CE-45E7-9054-E1FB1EBD1108",
+          "root_to_apply_upper_ms": {
+            "count": 86,
+            "min": 5.636318,
+            "max": 5.944097,
+            "p5": 5.663258,
+            "p50": 5.78948,
+            "p95": 5.906688,
+            "p99": 5.944097
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 86,
+            "min": 9.339878,
+            "max": 10.086029,
+            "p5": 9.649694,
+            "p50": 9.84014,
+            "p95": 10.026854,
+            "p99": 10.086029
+          },
+          "stage_to_apply_ms": {
+            "count": 86,
+            "min": 0.037518,
+            "max": 0.059775,
+            "p5": 0.038388,
+            "p50": 0.043743,
+            "p95": 0.058229,
+            "p99": 0.059775
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": false
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 17,
+          "first_rss_bytes": 2952171520,
+          "last_rss_bytes": 1353789440,
+          "peak_rss_bytes": 2956447744,
+          "sample_span_s": 16.249785491
+        },
+        "m12_remote_wall_plant": {
+          "count": 8,
+          "first_rss_bytes": 14155776,
+          "last_rss_bytes": 16384000,
+          "peak_rss_bytes": 16384000,
+          "sample_span_s": 7.117230352
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 800,
+        "normal": 86,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 0.9990876348997987,
+        "tick_interval_ms": {
+          "count": 799,
+          "mean": 10.02113462077597,
+          "p50": 9.999979,
+          "p95": 10.017064,
+          "p99": 10.496874,
+          "maximum": 21.004083,
+          "over_limit": 394,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 800,
+          "mean": 0.43391778625,
+          "p50": 0.3376745,
+          "p95": 0.767887,
+          "p99": 0.926134,
+          "maximum": 2.003783,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": {
+        "stop_distance_from_motion_sample_m": 0.024883102952949997,
+        "final_contactors_open": true,
+        "passed": false,
+        "fault": "actuation",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": false,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.17639711380004883,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1406092943556456,
+        "injection_ns": 1406092943556456,
+        "detection_ns": 1406092962037923,
+        "authority_closed_and_protect_selected_ns": 1406092962037923,
+        "first_zero_wheel_torque_ns": 1406092963075105,
+        "first_1mpa_at_zero_ns": 1406093171987228,
+        "first_stopped_ns": 1406093572754286,
+        "protected_physics": 637,
+        "stationary_physics": 576,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 1
+      },
+      "first_boundary": "1406092962037923,539,CARLA_server_trip",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "3e6430aa94acbcf09507944b11d5324c8147ecf30c17d49f8e50f4aee5fa2f88",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "da91be824b3946f8609768df2913f3f5c063de47df07040f0600e7b89a7c94a7"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "61f7e3b2ac83f9b067707d4ce99fd54ccde43a72dda45bc97b9956f7adaa9a97",
+        "trial/trace.jsonl": "17926c7d33451a22b6c2ded04d635b8d99f87d0addfceaa362de3bf4522a6330",
+        "bounded-verdict.json": "e391c561a9f02ef642f4240cd6c9ddcbaa5de4cef92e2639f11da82735e28578",
+        "integrated-audit.json": "b16fa7c3303912a1cce3f51beb9969464f31f159451010039e51d1a9f80ae9ac",
+        "fault-audit.json": "990e90d362a1175d7b1634de67258f15023d8f05557feb95524ece1b7d1bfa08"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-handover-endurance05",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-handover-endurance05",
+      "nx_processes": [],
+      "peer_control_closed_ns": {},
+      "trial_exit": "255",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {},
+      "native_end": null,
+      "verdict": {},
+      "watches": {
+        "count": 0,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {},
+      "original": null,
+      "physics": {},
+      "evidence_complete": false,
+      "shadow": {},
+      "fault": null,
+      "first_boundary": null,
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": null,
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "da91be824b3946f8609768df2913f3f5c063de47df07040f0600e7b89a7c94a7"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {},
+      "log_sha256": "299d84e76da84767c9209ffd9f4eb952fe4df12165a74a47fbbce67314d3def7"
+    },
+    {
+      "run": "m13-operating-straight-handover-smoke07",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-handover-smoke07",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533970725126421,
+          "sdk_join_return": 533970726364934
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533970720030477,
+          "sdk_join_return": 533970721398531
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 533970718887840,
+          "sdk_join_return": 533970720523072
+        }
+      ],
+      "peer_control_closed_ns": {
+        "front": 533970721586698,
+        "rear": 533970720601155
+      },
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "operating_terminal_frame": 4079,
+        "native_exit": 0,
+        "normal": 3431,
+        "protected": 0,
+        "completed_physics": 3621
+      },
+      "native_end": [
+        {
+          "frame": "4079",
+          "durable": "4079",
+          "count": "3621",
+          "sent_ns": "1403731217592649",
+          "ack_ns": "1403731218007463"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": true,
+        "strict_passed": true,
+        "strict_errors": [],
+        "function_errors": [],
+        "plateau_s": 30.180000638000003,
+        "normal_frames": 3431,
+        "timing_only_nx_fixture_exit": false,
+        "strict_outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "physical": {
+          "passed": true,
+          "frames": 3621,
+          "skipped": 0,
+          "real_time_factor": 0.9997989009462013,
+          "wall_interval_ns": {
+            "count": 3620,
+            "p95": 10009783,
+            "p99": 10959079,
+            "max": 11490988
+          },
+          "acquisition_interval_ns": {
+            "count": 3620,
+            "p95": 10133631,
+            "p99": 10969633,
+            "max": 11555322
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 3431,
+            "p95": 43898,
+            "p99": 48686,
+            "max": 69971
+          },
+          "speed_error_abs_mps": {
+            "count": 3431,
+            "p95": 0.27111104965209964,
+            "p99": 0.49773220136761664,
+            "max": 0.5004469361528754
+          },
+          "longest_band_speed_error_abs_mps": {
+            "count": 3019,
+            "p95": 0.024272994995117148,
+            "p99": 0.03636909484863282,
+            "max": 0.04982002258300783
+          },
+          "speed_peak_mps": 0.5243353652954101,
+          "torque_delta_abs_nm": {
+            "count": 3430,
+            "p95": 1.3999999999999915,
+            "p99": 1.5,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 3430,
+            "p95": 0.0,
+            "p99": 9.998050518333912e-05,
+            "max": 0.011138485744595528
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-handover-smoke07",
+          "session": "C4D10E86-2F5A-4B2A-A96A-6E094A8ADBBE",
+          "root_to_apply_upper_ms": {
+            "count": 3431,
+            "min": 5.33775,
+            "max": 7.048594,
+            "p5": 5.42346,
+            "p50": 5.552212,
+            "p95": 5.740293,
+            "p99": 6.837465
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 3431,
+            "min": 8.742793,
+            "max": 10.200127,
+            "p5": 9.620331,
+            "p50": 9.84738,
+            "p95": 10.032711,
+            "p99": 10.107333
+          },
+          "stage_to_apply_ms": {
+            "count": 3431,
+            "min": 0.036318,
+            "max": 0.069971,
+            "p5": 0.03749,
+            "p50": 0.039722,
+            "p95": 0.043898,
+            "p99": 0.048686
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": true
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": {
+        "passed": true,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 3304,
+        "samples_20hz": 686,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5243353652954101,
+        "rear_wheel_peak_mps": 0.5243675005435944,
+        "overspeed_percent": 4.873500108718876,
+        "cross_track_p95_m": 0.0066502485588660525,
+        "heading_p95_deg": 0.08625800618332774,
+        "progress_m": 16.51700735295293,
+        "curved_band_s": 0.0,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "resources": {
+        "host": {
+          "UE4Editor": {
+            "samples": 38,
+            "cpu_mean_percent": 25.1680035474266,
+            "cpu_max_percent": 26.567169272246673,
+            "rss_first": 2954342400,
+            "rss_last": 2969022464,
+            "rss_peak": 2969022464,
+            "write_bytes_delta": 216215552
+          },
+          "m12_remote_wall_plant": {
+            "samples": 36,
+            "cpu_mean_percent": 10.187279209924245,
+            "cpu_max_percent": 11.795935726270038,
+            "rss_first": 14155776,
+            "rss_last": 27262976,
+            "rss_peak": 27262976,
+            "write_bytes_delta": 432140288
+          }
+        },
+        "nx": {
+          "rear-1-power": {
+            "samples": 35,
+            "cpu_mean_percent": 11.683041120343649,
+            "cpu_max_percent": 12.393265196152758,
+            "rss_first": 5210112,
+            "rss_last": 5341184,
+            "rss_peak": 5341184,
+            "write_bytes_delta": null
+          },
+          "rear-1-bms": {
+            "samples": 35,
+            "cpu_mean_percent": 11.991301213888274,
+            "cpu_max_percent": 13.306211206994615,
+            "rss_first": 5234688,
+            "rss_last": 5234688,
+            "rss_peak": 5234688,
+            "write_bytes_delta": null
+          },
+          "front-1-brake": {
+            "samples": 35,
+            "cpu_mean_percent": 13.504163235032564,
+            "cpu_max_percent": 14.353310806532878,
+            "rss_first": 5242880,
+            "rss_last": 5373952,
+            "rss_peak": 5373952,
+            "write_bytes_delta": null
+          },
+          "front-1-steering": {
+            "samples": 35,
+            "cpu_mean_percent": 14.121134889520281,
+            "cpu_max_percent": 15.236300459944077,
+            "rss_first": 5210112,
+            "rss_last": 5210112,
+            "rss_peak": 5210112,
+            "write_bytes_delta": null
+          },
+          "rear-1-drive": {
+            "samples": 35,
+            "cpu_mean_percent": 17.007166966436646,
+            "cpu_max_percent": 18.114554524577397,
+            "rss_first": 5210112,
+            "rss_last": 5210112,
+            "rss_peak": 5210112,
+            "write_bytes_delta": null
+          },
+          "front": {
+            "samples": 34,
+            "cpu_mean_percent": 30.579311563198956,
+            "cpu_max_percent": 32.405645791670814,
+            "rss_first": 9699328,
+            "rss_last": 9699328,
+            "rss_peak": 9699328,
+            "write_bytes_delta": null
+          },
+          "plant": {
+            "samples": 34,
+            "cpu_mean_percent": 16.415011567136876,
+            "cpu_max_percent": 17.168414846390146,
+            "rss_first": 11112448,
+            "rss_last": 21622784,
+            "rss_peak": 21622784,
+            "write_bytes_delta": null
+          },
+          "central": {
+            "samples": 34,
+            "cpu_mean_percent": 43.736390620236094,
+            "cpu_max_percent": 45.017223675981626,
+            "rss_first": 9699328,
+            "rss_last": 9830400,
+            "rss_peak": 9830400,
+            "write_bytes_delta": null
+          },
+          "rear": {
+            "samples": 33,
+            "cpu_mean_percent": 34.386614768720825,
+            "cpu_max_percent": 35.27695771219229,
+            "rss_first": 9699328,
+            "rss_last": 9699328,
+            "rss_peak": 9699328,
+            "write_bytes_delta": null
+          }
+        },
+        "board": {
+          "samples": 42,
+          "max_ram_mb": 1319,
+          "max_gpu_percent": 0,
+          "max_tj_c": 59.75,
+          "peak_board_w": 9.988,
+          "mean_board_w": 8.989095238095238,
+          "peak_mean_cpu_percent": 53.25,
+          "min_cpu_mhz": 729,
+          "max_cpu_mhz": 1984
+        },
+        "recording": {
+          "profile": "runtime",
+          "publication_eligible": 60331,
+          "publication_formatted": 0,
+          "publication_omitted": 60331,
+          "writer_failed": false,
+          "publication_highwater": 0,
+          "max_pickup_ns": 0,
+          "max_format_ns": 0
+        },
+        "wire_writers": {
+          "host": null,
+          "nx": null
+        }
+      },
+      "host_memory": {
+        "UE4Editor": {
+          "count": 38,
+          "first_rss_bytes": 2954342400,
+          "last_rss_bytes": 2969022464,
+          "peak_rss_bytes": 2969022464,
+          "sample_span_s": 37.66380563
+        },
+        "m12_remote_wall_plant": {
+          "count": 36,
+          "first_rss_bytes": 14155776,
+          "last_rss_bytes": 27262976,
+          "peak_rss_bytes": 27262976,
+          "sample_span_s": 35.631840714
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 3621,
+        "normal": 3431,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000613817031274,
+        "tick_interval_ms": {
+          "count": 3620,
+          "mean": 10.002011395027624,
+          "p50": 9.999966,
+          "p95": 10.009783,
+          "p99": 10.959079,
+          "maximum": 11.490988,
+          "over_limit": 1797,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 3621,
+          "mean": 0.6515061571389119,
+          "p50": 0.6347,
+          "p95": 0.866048,
+          "p99": 0.977593,
+          "maximum": 1.884759,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": null,
+      "first_boundary": null,
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "30e486c23e01dc98ba075600a9315cb2981b8917bf09295260ce07e03c436149",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "da91be824b3946f8609768df2913f3f5c063de47df07040f0600e7b89a7c94a7"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "6bcf1c4bdd78876969c9ce2c1b95478524944bff87ba0e6c51cb5c74aeb7ba63",
+        "trial/trace.jsonl": "b00dd3397674a25100ff12bcd98efd8272f950b2cca397c8d4e51443740af04f",
+        "bounded-verdict.json": "204603677f15ba0b86ad77ef653dc2865e868c9d5bc98be6ba840d1ec2a442a4",
+        "integrated-audit.json": "6792683f14d2934be111403bfdda16fefdaca83996b6818e0ee5be1b14bbf777"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-handover-wheel",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-handover-wheel",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 536295238959056,
+          "sdk_join_return": 536295240684824
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 536295176278319,
+          "sdk_join_return": 536295177889713
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 536295175622036,
+          "sdk_join_return": 536295177375100
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "native_exit": 0,
+        "normal": 88,
+        "protected": 634,
+        "completed_physics": 800
+      },
+      "native_end": [
+        {
+          "frame": "1324",
+          "durable": "1324",
+          "count": "800",
+          "sent_ns": "1406055674868297",
+          "ack_ns": "1406055675486782"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": true,
+        "strict_passed": true,
+        "fault": "wheel",
+        "protection_checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "terminal_protection": {
+          "final_nx_bus_v": 1.30977e-11,
+          "drive_contract": {
+            "profile": "m12-wall10-joint50-hv70-v1",
+            "hv_dependency_ns": 70000000
+          },
+          "parent_exits_and_leaf_end_records": true,
+          "physical_response": true,
+          "final_contactors_open": true,
+          "matching_end_ack": true,
+          "confirmed_hv_off": true,
+          "complete": true
+        },
+        "response_ms": {
+          "detection_ns": 20.755572,
+          "authority_closed_and_protect_selected_ns": 20.755572,
+          "first_zero_wheel_torque_ns": 28.286552,
+          "first_1mpa_at_zero_ns": 228.286686,
+          "first_stopped_ns": 638.888515
+        },
+        "stop_distance_m": 0.02784366160261264,
+        "physical": {
+          "passed": true,
+          "frames": 800,
+          "skipped": 0,
+          "real_time_factor": 0.9990826429424584,
+          "wall_interval_ns": {
+            "count": 799,
+            "p95": 10008925,
+            "p99": 10499920,
+            "max": 10662979
+          },
+          "acquisition_interval_ns": {
+            "count": 799,
+            "p95": 10161759,
+            "p99": 10478489,
+            "max": 10745547
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 88,
+            "p95": 40445,
+            "p99": 57664,
+            "max": 57664
+          },
+          "speed_error_abs_mps": {
+            "count": 88,
+            "p95": 0.5000000088346854,
+            "p99": 0.5000000551154699,
+            "max": 0.5000000551154699
+          },
+          "longest_band_speed_error_abs_mps": null,
+          "speed_peak_mps": 0.18117740631103516,
+          "torque_delta_abs_nm": {
+            "count": 87,
+            "p95": 10,
+            "p99": 10,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 87,
+            "p95": 0.01026657223701477,
+            "p99": 0.010500006377696991,
+            "max": 0.010500006377696991
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-handover-wheel",
+          "session": "4497BD8E-0E45-4653-B58A-7ED191B0C001",
+          "root_to_apply_upper_ms": {
+            "count": 88,
+            "min": 5.630292,
+            "max": 15.838434,
+            "p5": 5.678103,
+            "p50": 5.805259,
+            "p95": 5.969104,
+            "p99": 15.838434
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 88,
+            "min": 9.530239,
+            "max": 19.987165,
+            "p5": 9.674219,
+            "p50": 9.890722,
+            "p95": 10.140504,
+            "p99": 19.987165
+          },
+          "stage_to_apply_ms": {
+            "count": 88,
+            "min": 0.035927,
+            "max": 0.057664,
+            "p5": 0.036249,
+            "p50": 0.037598,
+            "p95": 0.040445,
+            "p99": 0.057664
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": true
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": null,
+      "resources": {},
+      "host_memory": {
+        "UE4Editor": {
+          "count": 11,
+          "first_rss_bytes": 2955485184,
+          "last_rss_bytes": 2961514496,
+          "peak_rss_bytes": 2961514496,
+          "sample_span_s": 10.186186432
+        },
+        "m12_remote_wall_plant": {
+          "count": 8,
+          "first_rss_bytes": 14024704,
+          "last_rss_bytes": 17956864,
+          "peak_rss_bytes": 17956864,
+          "sample_span_s": 7.137554223
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 800,
+        "normal": 88,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.000300188342713,
+        "tick_interval_ms": {
+          "count": 799,
+          "mean": 10.009181993742178,
+          "p50": 9.999927,
+          "p95": 10.008925,
+          "p99": 10.49992,
+          "maximum": 10.662979,
+          "over_limit": 387,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 800,
+          "mean": 0.40046863375,
+          "p50": 0.3016215,
+          "p95": 0.670261,
+          "p99": 0.74466,
+          "maximum": 1.984096,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": {
+        "stop_distance_from_motion_sample_m": 0.02784366160261264,
+        "terminal_power": {
+          "verified": true,
+          "verified_observation_loss_block": false,
+          "withheld_receipts": 0,
+          "final_feedback": {
+            "current_a": 0.25,
+            "bus_v": 1.3097653195297208e-11,
+            "contact_bits": 0
+          },
+          "final_shutdown_blocked": false,
+          "phases": [
+            {
+              "phase": 8,
+              "tick_ns": 1406049333882837,
+              "frame": 0,
+              "current_a": null,
+              "bus_v": null,
+              "contact_bits": null
+            },
+            {
+              "phase": 9,
+              "tick_ns": 1406049443882837,
+              "frame": 701,
+              "current_a": 0.3750066411241083,
+              "bus_v": 399.9787495351213,
+              "contact_bits": 3
+            },
+            {
+              "phase": 10,
+              "tick_ns": 1406049463882837,
+              "frame": 703,
+              "current_a": 0.25,
+              "bus_v": 399.97874953512144,
+              "contact_bits": 0
+            },
+            {
+              "phase": 1,
+              "tick_ns": 1406049983882837,
+              "frame": 755,
+              "current_a": 0.25,
+              "bus_v": 29.70785431788854,
+              "contact_bits": 0
+            }
+          ],
+          "observed_low_current_span_ms": 90.040427
+        },
+        "sensor_loss_qualification": {
+          "final_nx_bus_v": 1.30977e-11,
+          "drive_contract": {
+            "profile": "m12-wall10-joint50-hv70-v1",
+            "hv_dependency_ns": 70000000
+          },
+          "parent_exits_and_leaf_end_records": true,
+          "physical_response": true,
+          "final_contactors_open": true,
+          "matching_end_ack": true,
+          "confirmed_hv_off": true,
+          "complete": true
+        },
+        "final_contactors_open": true,
+        "passed": true,
+        "fault": "wheel",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 0.17647771835327147,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 1406049313567962,
+        "injection_ns": 1406049312999042,
+        "detection_ns": 1406049333754614,
+        "authority_closed_and_protect_selected_ns": 1406049333754614,
+        "first_zero_wheel_torque_ns": 1406049341285594,
+        "first_1mpa_at_zero_ns": 1406049541285728,
+        "first_stopped_ns": 1406049951887557,
+        "protected_physics": 634,
+        "stationary_physics": 573,
+        "exits": {
+          "carla": 0,
+          "nx": 1
+        },
+        "host_plant_exit": 0
+      },
+      "first_boundary": "1406049333754614,690,NX_authority",
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "c721ac6d2f3e403a29d17e5358144d723756615639116e8cfb2620564a8062ed",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "da91be824b3946f8609768df2913f3f5c063de47df07040f0600e7b89a7c94a7"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "bd59a022855639446fcb4c2f59d7cad9b44882d8df5900066bbaa5ab5db8a9ea",
+        "trial/trace.jsonl": "b57af651a39442384aec09a5abbffac1941ab541b7edac134b28f28c696649fc",
+        "bounded-verdict.json": "c023de43cee4e7edc36c536491916b5f3227c9c48bfee74fc463adf45b5bd8f4",
+        "integrated-audit.json": "542965894e6dc7b13e59e2552532e0a50d43ee14f64b2bc02713d78992d75a02",
+        "fault-audit.json": "ca1ff7718f60337d15af887343434d13f12be88153b871e9f325fa6b9894f4b7"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "run": "m13-operating-straight-renew05",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-renew05",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 534790751064688,
+          "sdk_join_return": 534790752297895
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 534790746548198,
+          "sdk_join_return": 534790747937252
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 534790745253644,
+          "sdk_join_return": 534790746763984
+        }
+      ],
+      "peer_control_closed_ns": {
+        "front": 534790749024309,
+        "rear": 534790746856724
+      },
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "operating_terminal_frame": 30908,
+        "native_exit": 0,
+        "normal": 30429,
+        "protected": 0,
+        "completed_physics": 30613
+      },
+      "native_end": [
+        {
+          "frame": "30908",
+          "durable": "30908",
+          "count": "30613",
+          "sent_ns": "1404551245396784",
+          "ack_ns": "1404551246015982"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": true,
+        "strict_passed": true,
+        "strict_errors": [],
+        "function_errors": [],
+        "plateau_s": 300.159994755,
+        "normal_frames": 30429,
+        "timing_only_nx_fixture_exit": false,
+        "strict_outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "PASS"
+        },
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "PASS"
+        },
+        "physical": {
+          "passed": true,
+          "frames": 30613,
+          "skipped": 0,
+          "real_time_factor": 0.9999774501916361,
+          "wall_interval_ns": {
+            "count": 30612,
+            "p95": 10025788,
+            "p99": 10051618,
+            "max": 12004780
+          },
+          "acquisition_interval_ns": {
+            "count": 30612,
+            "p95": 10120693,
+            "p99": 10296540,
+            "max": 12285119
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 30429,
+            "p95": 53965,
+            "p99": 70334,
+            "max": 132646
+          },
+          "speed_error_abs_mps": {
+            "count": 30429,
+            "p95": 0.017902793884277346,
+            "p99": 0.12088188171386721,
+            "max": 0.5004468438029289
+          },
+          "longest_band_speed_error_abs_mps": {
+            "count": 30017,
+            "p95": 0.01465789794921879,
+            "p99": 0.023625450134277304,
+            "max": 0.049810638427734366
+          },
+          "speed_peak_mps": 0.5243170547485352,
+          "torque_delta_abs_nm": {
+            "count": 30428,
+            "p95": 0,
+            "p99": 1.5,
+            "max": 11
+          },
+          "steering_delta_abs_rad": {
+            "count": 30428,
+            "p95": 0,
+            "p99": 9.99972180579789e-05,
+            "max": 0.011353675276041031
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-renew05",
+          "session": "5E284B5E-C833-46FD-A767-87B19FC0DCF9",
+          "root_to_apply_upper_ms": {
+            "count": 30429,
+            "min": 4.82905,
+            "max": 15.237188,
+            "p5": 4.93912,
+            "p50": 5.107616,
+            "p95": 5.480507,
+            "p99": 5.595632
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 30429,
+            "min": 7.989128,
+            "max": 10.941807,
+            "p5": 9.621807,
+            "p50": 9.840816,
+            "p95": 10.028725,
+            "p99": 10.092794
+          },
+          "stage_to_apply_ms": {
+            "count": 30429,
+            "min": 0.035442,
+            "max": 0.132646,
+            "p5": 0.036672,
+            "p50": 0.038288,
+            "p95": 0.053965,
+            "p99": 0.070334
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": true
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": {
+        "passed": true,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 30304,
+        "samples_20hz": 6086,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5243170547485352,
+        "rear_wheel_peak_mps": 0.5243493032455444,
+        "overspeed_percent": 4.869860649108881,
+        "cross_track_p95_m": 0.006730175402784366,
+        "heading_p95_deg": 0.09289325481751745,
+        "progress_m": 151.2486362676678,
+        "curved_band_s": 0.0,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "resources": {
+        "host": {
+          "UE4Editor": {
+            "samples": 304,
+            "cpu_mean_percent": 26.769838455833032,
+            "cpu_max_percent": 34.364874067685406,
+            "rss_first": 3023867904,
+            "rss_last": 3045756928,
+            "rss_peak": 3045756928,
+            "write_bytes_delta": 1856655360
+          },
+          "m12_remote_wall_plant": {
+            "samples": 301,
+            "cpu_mean_percent": 10.673378558325016,
+            "cpu_max_percent": 12.78444500133949,
+            "rss_first": 14286848,
+            "rss_last": 31850496,
+            "rss_peak": 31850496,
+            "write_bytes_delta": 3612495872
+          }
+        },
+        "nx": {
+          "rear-1-power": {
+            "samples": 292,
+            "cpu_mean_percent": 12.21544041264674,
+            "cpu_max_percent": 13.354434331621043,
+            "rss_first": 5210112,
+            "rss_last": 5472256,
+            "rss_peak": 5472256,
+            "write_bytes_delta": null
+          },
+          "front-1-brake": {
+            "samples": 293,
+            "cpu_mean_percent": 13.474687712788489,
+            "cpu_max_percent": 40.408413919993045,
+            "rss_first": 5242880,
+            "rss_last": 5767168,
+            "rss_peak": 5767168,
+            "write_bytes_delta": null
+          },
+          "rear-1-bms": {
+            "samples": 293,
+            "cpu_mean_percent": 12.683498140607433,
+            "cpu_max_percent": 40.51309377982085,
+            "rss_first": 5103616,
+            "rss_last": 5496832,
+            "rss_peak": 5496832,
+            "write_bytes_delta": null
+          },
+          "rear-1-drive": {
+            "samples": 293,
+            "cpu_mean_percent": 17.830883198703727,
+            "cpu_max_percent": 42.55299312821432,
+            "rss_first": 5111808,
+            "rss_last": 5636096,
+            "rss_peak": 5636096,
+            "write_bytes_delta": null
+          },
+          "front-1-steering": {
+            "samples": 293,
+            "cpu_mean_percent": 13.622427558971658,
+            "cpu_max_percent": 40.72805849740803,
+            "rss_first": 5242880,
+            "rss_last": 5636096,
+            "rss_peak": 5636096,
+            "write_bytes_delta": null
+          },
+          "rear": {
+            "samples": 292,
+            "cpu_mean_percent": 34.24492036101691,
+            "cpu_max_percent": 64.41193646013836,
+            "rss_first": 9830400,
+            "rss_last": 9830400,
+            "rss_peak": 9830400,
+            "write_bytes_delta": null
+          },
+          "front": {
+            "samples": 292,
+            "cpu_mean_percent": 32.57952780804274,
+            "cpu_max_percent": 64.81892535134223,
+            "rss_first": 10092544,
+            "rss_last": 9932800,
+            "rss_peak": 10092544,
+            "write_bytes_delta": null
+          },
+          "plant": {
+            "samples": 292,
+            "cpu_mean_percent": 17.32798156879103,
+            "cpu_max_percent": 78.78230849669296,
+            "rss_first": 9306112,
+            "rss_last": 0,
+            "rss_peak": 24711168,
+            "write_bytes_delta": null
+          },
+          "central": {
+            "samples": 292,
+            "cpu_mean_percent": 43.007763183933655,
+            "cpu_max_percent": 67.39023843159958,
+            "rss_first": 9699328,
+            "rss_last": 0,
+            "rss_peak": 9830400,
+            "write_bytes_delta": null
+          }
+        },
+        "board": {
+          "samples": 347,
+          "max_ram_mb": 2742,
+          "max_gpu_percent": 0,
+          "max_tj_c": 63.375,
+          "peak_board_w": 11.415,
+          "mean_board_w": 9.108089337175793,
+          "peak_mean_cpu_percent": 66.625,
+          "min_cpu_mhz": 729,
+          "max_cpu_mhz": 1984
+        },
+        "recording": {
+          "profile": "runtime",
+          "publication_eligible": 510179,
+          "publication_formatted": 0,
+          "publication_omitted": 510179,
+          "writer_failed": false,
+          "publication_highwater": 0,
+          "max_pickup_ns": 0,
+          "max_format_ns": 0
+        },
+        "wire_writers": {
+          "host": null,
+          "nx": null
+        }
+      },
+      "host_memory": {
+        "UE4Editor": {
+          "count": 304,
+          "first_rss_bytes": 3023867904,
+          "last_rss_bytes": 3045756928,
+          "peak_rss_bytes": 3045756928,
+          "sample_span_s": 308.594646548
+        },
+        "m12_remote_wall_plant": {
+          "count": 301,
+          "first_rss_bytes": 14286848,
+          "last_rss_bytes": 31850496,
+          "peak_rss_bytes": 31850496,
+          "sample_span_s": 305.527267874
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 30613,
+        "normal": 30429,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.000008147863257,
+        "tick_interval_ms": {
+          "count": 30612,
+          "mean": 10.000225503168693,
+          "p50": 9.999956,
+          "p95": 10.025788,
+          "p99": 10.051618,
+          "maximum": 12.00478,
+          "over_limit": 15209,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 30613,
+          "mean": 0.6647580219514585,
+          "p50": 0.643224,
+          "p95": 0.839818,
+          "p99": 1.006294,
+          "maximum": 2.532641,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": null,
+      "first_boundary": null,
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "b9ebd688b9e2ae6ca69a6f9f3c0e1efbada7d0f3a6a43b698590922db50d152e",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "da91be824b3946f8609768df2913f3f5c063de47df07040f0600e7b89a7c94a7"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "a460dbf7c0a553ecff7d8614d71015f7b71ef9be0f26f75b6aac550f929f5c78",
+        "trial/trace.jsonl": "98d7e1fe690930b5663368b74dfdd4fd127edd158da28c3b898e2c77c2490241",
+        "bounded-verdict.json": "e8ed4a5cb14bf2fc1d8bc875428fce0f9729d99c20d853301ff5170d988acae0",
+        "integrated-audit.json": "33fe4231d2add8884707280f59ace7e29c6e201cd18089ec6b52321ca7f2df14"
       },
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
