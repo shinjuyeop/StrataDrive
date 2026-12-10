@@ -5,14 +5,17 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
 #include <mutex>
 #include <sched.h>
 #include <sqlite3.h>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
 #include <unistd.h>
+#include <vector>
 
 namespace stratadrive::m12 {
 namespace {
@@ -52,8 +55,12 @@ struct Entry {
 };
 } // namespace
 struct WallJournal::Impl {
+    static constexpr std::size_t reference_entries = 64;
+    static constexpr std::size_t operating_entries = 256;
+    static constexpr std::uint64_t operating_batch_ns = 20'000'000;
     sqlite3 *db = nullptr;
-    std::array<Entry, 64> queue{};
+    const std::uint64_t batch_ns;
+    std::vector<Entry> queue;
     std::atomic<std::uint64_t> head{0}, tail{0}, committed{0};
     std::atomic<bool> stopping{false}, failed{false};
     std::thread writer;
@@ -62,6 +69,10 @@ struct WallJournal::Impl {
     bool unresolved = false, producer_failed = false;
     const std::string stats_path;
     std::uint64_t highwater=0, batches=0, max_pickup_ns=0, max_commit_ns=0, cpu_at_max_commit_ns=0;
+    static std::uint64_t batch_window() {
+        const char* profile = std::getenv("STRATADRIVE_M13_OPERATING");
+        return profile && std::string_view(profile) == "1" ? operating_batch_ns : 0;
+    }
     static std::uint64_t stamp(clockid_t clock) {
         timespec t{};
         if(clock_gettime(clock,&t))throw std::runtime_error("journal clock");
@@ -70,7 +81,8 @@ struct WallJournal::Impl {
     void write_stats() const {
         if(stats_path.empty())return;
         std::ofstream stats(stats_path);
-        stats<<"{\"queue_capacity\":"<<queue.size()<<",\"highwater\":"<<highwater<<",\"batches\":"<<batches
+        stats<<"{\"queue_capacity\":"<<queue.size()<<",\"batch_window_ns\":"<<batch_ns
+             <<",\"highwater\":"<<highwater<<",\"batches\":"<<batches
              <<",\"max_pickup_ns\":"<<max_pickup_ns<<",\"max_commit_ns\":"<<max_commit_ns
              <<",\"writer_cpu_at_max_commit_ns\":"<<cpu_at_max_commit_ns<<",\"entries_offered\":"<<head.load()
              <<",\"entries_committed\":"<<tail.load()<<"}\n";
@@ -78,7 +90,8 @@ struct WallJournal::Impl {
         if(!stats)throw std::runtime_error("journal writer evidence");
     }
     Impl(const std::string &path, const m7_native::WallBridge &b)
-        :stats_path(std::getenv("STRATADRIVE_CARLA_STREAM") ? path+".writer.json" : "") {
+        : batch_ns(batch_window()), queue(batch_ns ? operating_entries : reference_entries),
+          stats_path(std::getenv("STRATADRIVE_CARLA_STREAM") ? path+".writer.json" : "") {
         const int fd = open(path.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
         if (fd < 0)
             throw std::runtime_error("wall journal requires a new output file");
@@ -122,11 +135,11 @@ struct WallJournal::Impl {
     void push(const Entry &e) {
         const auto w = head.load(std::memory_order_relaxed);
         const auto pending=w-tail.load(std::memory_order_acquire);
-        if (failed.load() || pending >= queue.size())
-            throw std::runtime_error("wall journal failed or full");
+        if (failed.load()) throw std::runtime_error("wall journal writer failed");
+        if (pending >= queue.size()) throw std::runtime_error("wall journal queue full");
         queue[w % queue.size()] = e;
         highwater=std::max(highwater,pending+1);
-        if(!stats_path.empty())queue[w % queue.size()].queued_ns=stamp(CLOCK_MONOTONIC);
+        if(batch_ns || !stats_path.empty())queue[w % queue.size()].queued_ns=stamp(CLOCK_MONOTONIC);
         head.store(w + 1, std::memory_order_release);
     }
     void run() noexcept {
@@ -141,12 +154,19 @@ struct WallJournal::Impl {
                 auto r = tail.load(std::memory_order_relaxed);
                 const auto done = stopping.load();
                 std::uint64_t settled_frame = 0;
-                const auto stop = head.load(std::memory_order_acquire);
+                auto stop = head.load(std::memory_order_acquire);
                 if (r == stop) {
                     if (done)
                         break;
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
                     continue;
+                }
+                // EV updates are already visible to the Plant. Group only the
+                // durable writes, keeping the earliest entry's wait bounded.
+                if (batch_ns && !done && stop-r < queue.size()/2) {
+                    const auto age = stamp(CLOCK_MONOTONIC)-queue[r%queue.size()].queued_ns;
+                    if (age < batch_ns) std::this_thread::sleep_for(std::chrono::nanoseconds(batch_ns-age));
+                    stop = head.load(std::memory_order_acquire);
                 }
                 if(!stats_path.empty())max_pickup_ns=std::max(max_pickup_ns,stamp(CLOCK_MONOTONIC)-queue[r%queue.size()].queued_ns);
                 exec(db, "BEGIN IMMEDIATE");

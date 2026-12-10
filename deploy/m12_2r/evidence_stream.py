@@ -197,6 +197,7 @@ def send(folder, source, sink):
     try:
         while True:
             closed = (folder / ".evidence-closed").exists()
+            live = not closed and not (folder / "carla-plant-ended").exists()
             peak = max(peak, local_used(folder))
             heartbeat.touch()
             for path in sorted(folder.iterdir()):
@@ -221,7 +222,7 @@ def send(folder, source, sink):
                         entry = dict(name=path.name, offset=offset, size=size,
                                      packed=len(packed), sha256=digest(raw))
                         write_header(sink, entry)
-                        send_payload(sink, packed, live=not closed)
+                        send_payload(sink, packed, live=live)
                         if read_header(source) != entry:
                             raise ValueError("Host evidence acknowledgement differs")
                         heartbeat.touch()
