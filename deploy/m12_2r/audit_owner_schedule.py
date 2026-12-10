@@ -96,7 +96,9 @@ def audit(run, capture):
     reported_cpus = {f'cpu{cpu}' for cpu in targets} | {f'cpu{cpu}' for cpu in capture['retained_ranges']}
     complete = (capture['covering_target_cpus'] and reported_cpus <= loss.keys()
                 and not any(any(v.values()) for v in loss.values()))
-    prefixes = {'front': 'front-1.native', 'power': 'rear-1-power', 'plant': 'plant-1.native'}
+    prefixes = {'front': 'front-1.native', 'power': 'rear-1-power', 'plant': 'plant-1.native',
+                'rear': 'rear-1.native', 'brake': 'front-1-brake', 'bms': 'rear-1-bms',
+                'steering': 'front-1-steering', 'drive': 'rear-1-drive'}
     for role in capture['tids']:
         prefix = prefixes[role]
         watch = json.loads((run/'nx'/f'{prefix}.watch.json').read_bytes())
@@ -115,16 +117,28 @@ def audit(run, capture):
                             overlapping_wake_gaps=[g for g in gaps if g['prior_start']<=end and g['actual']>=begin])
         if complete and watch['fault_deadline']:
             with (run/'nx'/f'{prefix}.watch.csv').open() as stream:
-                slot = next((row for row in csv.DictReader(stream)
-                             if row['owner'] != '9' and int(row['deadline']) == watch['fault_deadline']), None)
+                by_role = {('monitor' if row['owner'] == '9' else 'owner'): {k: int(v) for k, v in row.items()}
+                           for row in csv.DictReader(stream) if int(row['deadline']) == watch['fault_deadline']}
+            slot = by_role.get('owner')
             if slot is None:
                 result[role]['fault_slot_error'] = 'no exported owner row for this deadline'
                 continue
-            release, deadline = int(slot['release']), int(slot['deadline'])
+            release, deadline = slot['release'], slot['deadline']
             if begin <= release < deadline <= end:
+                result[role]['deadline_rows'] = {
+                    name: dict(row, within_deadline=release <= row['start'] <= row['end'] <= deadline)
+                    for name, row in by_role.items()
+                }
                 result[role]['fault_slot'] = dict(
-                    slot={k: int(v) for k, v in slot.items()},
+                    slot=slot,
                     **scheduled_during(capture, watch['owner']['observed_cpu'], release, deadline))
+                monitor_cpu = watch['monitor']['observed_cpu']
+                if monitor_cpu in targets:
+                    result[role]['monitor_scheduling'] = scheduled_during(capture, monitor_cpu, release, deadline)
+                    monitor_spans = owner_intervals(capture, watch['monitor']['tid'])
+                    result[role]['monitor_off_cpu'] = [
+                        span for span in monitor_spans if span['out_ns'] < deadline and span['in_ns'] > release
+                    ]
     return dict(run=run.name, trigger=capture['trigger'], window_ns=capture['window_ns'],
                 covering_target_cpus=capture['covering_target_cpus'], owners=result,
                 lost_events=loss,

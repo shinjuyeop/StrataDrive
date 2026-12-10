@@ -16,17 +16,25 @@ EVENT = re.compile(r'\[(\d+)\]\s+\S+\s+(\d+)\.(\d+):\s+(\w+):')
 INSTANCES = Path('/sys/kernel/tracing/instances')
 
 
-def wait_for_owners(run, deadline, include_plant=False):
+def wait_for_owners(run, deadline, include_plant=False, include_zone_owners=False):
     paths = {'front': ('front-1.signals.runtime.json', 'watch-front.bin'),
              'power': ('rear-1-power.pid.json', 'rear-1-power.watch')}
     if include_plant:
         paths['plant'] = ('plant-1.signals.runtime.json', 'watch-plant.bin')
+    if include_zone_owners:
+        paths.update({
+            'rear': ('rear-1.signals.runtime.json', 'watch-rear.bin'),
+            'brake': ('front-1-brake.pid.json', 'front-1-brake.watch'),
+            'steering': ('front-1-steering.pid.json', 'front-1-steering.watch'),
+            'drive': ('rear-1-drive.pid.json', 'rear-1-drive.watch'),
+            'bms': ('rear-1-bms.pid.json', 'rear-1-bms.watch'),
+        })
     while time.monotonic() < deadline:
         owners = {}
         try:
             for role, (name, channel) in paths.items():
                 record = json.loads((run/name).read_text())
-                if role in ('front', 'plant'):
+                if role in ('front', 'rear', 'plant'):
                     # The fixture's full process snapshot is taken after startup.
                     # Its signal worker publishes its TID before the owner starts.
                     status = (Path('/proc') / str(record['tid']) / 'status').read_text()
@@ -53,11 +61,18 @@ def read_header(stream):
                 fault_epoch=fault_epoch, fault=fault, deadline=deadline)
 
 
-def capture(run, timeout, include_plant=False):
+def capture(run, timeout, include_plant=False, include_zone_owners=False, include_monitor_cpu=False):
     deadline = time.monotonic() + timeout
-    owners = wait_for_owners(run, deadline, include_plant)
+    owners = wait_for_owners(run, deadline, include_plant, include_zone_owners)
     instance = INSTANCES / f'stratadrive-{os.getpid()}'
-    cpus = (2, 3, 6) if include_plant else (2, 6)
+    cpus = {2, 6}
+    if include_plant:
+        cpus.add(3)
+    if include_zone_owners:
+        cpus.update((4, 5, 7))
+    if include_monitor_cpu:
+        cpus.add(0)
+    cpus = tuple(sorted(cpus))
     cpu_filter = ' || '.join(f'CPU == {cpu}' for cpu in cpus)
     wake_filter = ' || '.join(f'target_cpu == {cpu}' for cpu in cpus)
     pid_filter = ' || '.join(f'common_pid == {pid}' for pid, _ in owners.values())
@@ -65,6 +80,17 @@ def capture(run, timeout, include_plant=False):
                'irq/irq_handler_entry': cpu_filter, 'irq/irq_handler_exit': cpu_filter,
                'irq/softirq_entry': cpu_filter, 'irq/softirq_exit': cpu_filter,
                'raw_syscalls/sys_enter': pid_filter, 'raw_syscalls/sys_exit': pid_filter}
+    before_ns, after_ns = 12_000_000, 6_000_000
+    if include_zone_owners or include_monitor_cpu:
+        # The integrated run can make many nonblocking I/O calls per turn.
+        # Limit syscall tracing to AArch64 futex and clock_nanosleep here.
+        if include_monitor_cpu:
+            pid_filter = f'CPU == 0 || ({pid_filter})'
+        blocked_calls = f'({pid_filter}) && (id == 98 || id == 115)'
+        filters['raw_syscalls/sys_enter'] = blocked_calls
+        filters['raw_syscalls/sys_exit'] = blocked_calls
+        filters['power/cpu_idle'] = cpu_filter
+        before_ns, after_ns = 20_000_000, 20_000_000
     with ExitStack() as stack:
         channels = {role: stack.enter_context(path.open('rb')) for role, (_, path) in owners.items()}
         instance.mkdir()
@@ -92,11 +118,11 @@ def capture(run, timeout, include_plant=False):
             time.sleep(.02)
         else:
             raise TimeoutError('guard or owner quiescence')
-        time.sleep(.008)
+        time.sleep(after_ns / 1_000_000_000 + .002)
         on.write_text('0')
         end = time.monotonic_ns()
         stats = {d.name: (d/'stats').read_text() for d in sorted((instance/'per_cpu').iterdir())}
-        window = [anchor-12_000_000, anchor+6_000_000]
+        window = [anchor-before_ns, anchor+after_ns]
         rows, ranges = [], {}
         with (instance/'trace').open() as stream:
             for line in stream:
@@ -121,8 +147,10 @@ if __name__ == '__main__':
     parser.add_argument('run', type=Path)
     parser.add_argument('--timeout', type=float, default=170)
     parser.add_argument('--plant', action='store_true', help='also trace the NX Plant owner on CPU 3')
+    parser.add_argument('--zone-owners', action='store_true', help='also trace Rear, Brake, Steering, Drive and BMS')
+    parser.add_argument('--monitor-cpu', action='store_true', help='also trace the watchdog threads on CPU 0')
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    report = capture(args.run.resolve(), args.timeout, args.plant)
+    report = capture(args.run.resolve(), args.timeout, args.plant, args.zone_owners, args.monitor_cpu)
     print(json.dumps(report, indent=2))
     raise SystemExit(0 if report['covering_target_cpus'] else 1)
