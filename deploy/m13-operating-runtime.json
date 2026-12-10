@@ -4,9 +4,11 @@
   "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D",
   "regressions": {
     "host_ctest": 161,
-    "python_verdict": 7,
-    "python_clock": 9,
-    "native_clock": 1
+    "python_deploy": 33,
+    "native_clock": 1,
+    "terminal_order_replays": 2,
+    "terminal_signal": 1,
+    "recovery_ctest": 64
   },
   "replay": {
     "straight-t01": {
@@ -100,14 +102,63 @@
       "rekeys": 0
     }
   ],
+  "gcm_endurance_receive": {
+    "nx_outputs": 510454,
+    "nx_to_host_payload_bytes": 1614166062,
+    "tunnel_key_exchanges": 1,
+    "after_startup": {
+      "p95_ns": 680325,
+      "p99_ns": 732316,
+      "max_ns": 7605171,
+      "largest_gap_border_sequences": [
+        35368,
+        35369
+      ]
+    }
+  },
+  "gcm_endurance_resources": {
+    "host": {
+      "UE4Editor": {
+        "rss_first": 3014369280,
+        "rss_last": 3031932928,
+        "rss_peak": 3031932928,
+        "samples": 301,
+        "mean_cpu_percent": 25.734132471193792
+      },
+      "m12_remote_wall_plant": {
+        "rss_first": 13762560,
+        "rss_last": 31850496,
+        "rss_peak": 31850496,
+        "samples": 301,
+        "mean_cpu_percent": 9.172293713942302
+      }
+    },
+    "nx": {
+      "ram_peak_mb": 2780,
+      "gpu_peak_percent": 0,
+      "temperature_peak_c": 63.218,
+      "power_peak_w": 11.537,
+      "power_mean_w": 9.139409221902017,
+      "samples": 347
+    }
+  },
+  "isolated_host_storage": {
+    "bytes": 134217728,
+    "seconds": 2.393395793,
+    "mb_per_s": 56.07836714368287,
+    "sha256": "254bcc3fc4f27172636df4bf32de9f107f620d559b20d760197e452b97453917"
+  },
   "test_cases": [
     {
       "run": "m13-operating-curve-smoke01",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-curve-smoke01",
+      "nx_processes": [],
+      "peer_control_closed_ns": {},
       "trial_exit": "1",
       "execution_policy": "initial",
       "clock_policy": "full-horizon",
       "tunnel_policy": "default-ssh",
+      "close_policy": "process-exit-before-central",
       "raw": {},
       "native_end": null,
       "verdict": {},
@@ -143,10 +194,42 @@
     {
       "run": "m13-operating-curve-smoke02",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-curve-smoke02",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 525858046381409,
+          "sdk_join_return": 525858047868091
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 525857881082435,
+          "sdk_join_return": 525857882622943
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 525857881023712,
+          "sdk_join_return": 525857882575549
+        }
+      ],
+      "peer_control_closed_ns": {},
       "trial_exit": "1",
       "execution_policy": "initial",
       "clock_policy": "full-horizon",
       "tunnel_policy": "default-ssh",
+      "close_policy": "process-exit-before-central",
       "raw": {
         "status": "EXECUTED_REQUIRES_AUDIT",
         "operating_terminal_frame": 3823,
@@ -518,10 +601,42 @@
     {
       "run": "m13-operating-straight-clock-endurance05",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-clock-endurance05",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 1,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 1,
+          "error": "normal owner selected protection",
+          "sdk_stop_begin": 528221180205584,
+          "sdk_join_return": 528221183829822
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 528221568697413,
+          "sdk_join_return": 528221571371469
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 528222135352591,
+          "sdk_join_return": 528222137501987
+        }
+      ],
+      "peer_control_closed_ns": {},
       "trial_exit": "1",
       "execution_policy": "service-v2",
       "clock_policy": "certified-horizon",
       "tunnel_policy": "default-ssh",
+      "close_policy": "process-exit-before-central",
       "raw": {
         "status": "FAIL",
         "native_exit": 1,
@@ -934,10 +1049,42 @@
     {
       "run": "m13-operating-straight-clock-smoke04",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-clock-smoke04",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 527832340875732,
+          "sdk_join_return": 527832343068170
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 527832179035421,
+          "sdk_join_return": 527832180305774
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 527832178025717,
+          "sdk_join_return": 527832179523376
+        }
+      ],
+      "peer_control_closed_ns": {},
       "trial_exit": "0",
       "execution_policy": "service-v2",
       "clock_policy": "certified-horizon",
       "tunnel_policy": "default-ssh",
+      "close_policy": "process-exit-before-central",
       "raw": {
         "status": "EXECUTED_REQUIRES_AUDIT",
         "operating_terminal_frame": 4018,
@@ -1300,12 +1447,447 @@
       "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
+      "run": "m13-operating-straight-close-smoke06",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-close-smoke06",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 531490690861773,
+          "sdk_join_return": 531490692083622
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 531490686265973,
+          "sdk_join_return": 531490687633589
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 531490685932805,
+          "sdk_join_return": 531490687502511
+        }
+      ],
+      "peer_control_closed_ns": {
+        "front": 531490687720953,
+        "rear": 531490687603988
+      },
+      "trial_exit": "0",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "control-close-before-artifacts",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "operating_terminal_frame": 4208,
+        "native_exit": 0,
+        "normal": 3431,
+        "protected": 0,
+        "completed_physics": 3617
+      },
+      "native_end": [
+        {
+          "frame": "4208",
+          "durable": "4208",
+          "count": "3617",
+          "sent_ns": "1401251177159135",
+          "ack_ns": "1401251177778518"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": true,
+        "strict_passed": true,
+        "strict_errors": [],
+        "function_errors": [],
+        "plateau_s": 30.180008198,
+        "normal_frames": 3431,
+        "timing_only_nx_fixture_exit": false,
+        "strict_outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "PASS",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "NOT_TESTED"
+        },
+        "physical": {
+          "passed": true,
+          "frames": 3617,
+          "skipped": 0,
+          "real_time_factor": 0.9998080390684635,
+          "wall_interval_ns": {
+            "count": 3616,
+            "p95": 10010065,
+            "p99": 10647376,
+            "max": 11330189
+          },
+          "acquisition_interval_ns": {
+            "count": 3616,
+            "p95": 10163700,
+            "p99": 10682247,
+            "max": 11682711
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 3431,
+            "p95": 42499,
+            "p99": 45309,
+            "max": 70977
+          },
+          "speed_error_abs_mps": {
+            "count": 3431,
+            "p95": 0.27109493255615236,
+            "p99": 0.4976835389435291,
+            "max": 0.5004468819126486
+          },
+          "longest_band_speed_error_abs_mps": {
+            "count": 3019,
+            "p95": 0.024245262145996094,
+            "p99": 0.03637714385986329,
+            "max": 0.0498280715942383
+          },
+          "speed_peak_mps": 0.5243075942993164,
+          "torque_delta_abs_nm": {
+            "count": 3430,
+            "p95": 1.3999999999999915,
+            "p99": 1.5,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 3430,
+            "p95": 0.0,
+            "p99": 9.998050518333912e-05,
+            "max": 0.011417683213949203
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-close-smoke06",
+          "session": "E865DBEC-284C-4A6B-913F-F8D7D4BBFEC1",
+          "root_to_apply_upper_ms": {
+            "count": 3431,
+            "min": 5.7219,
+            "max": 7.375752,
+            "p5": 5.813166,
+            "p50": 6.000816,
+            "p95": 6.257017,
+            "p99": 7.248654
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 3431,
+            "min": 9.057074,
+            "max": 10.210875,
+            "p5": 9.559523,
+            "p50": 9.7838,
+            "p95": 9.970731,
+            "p99": 10.035834
+          },
+          "stage_to_apply_ms": {
+            "count": 3431,
+            "min": 0.036049,
+            "max": 0.070977,
+            "p5": 0.037009,
+            "p50": 0.038698,
+            "p95": 0.042499,
+            "p99": 0.045309
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": true
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": {
+        "passed": true,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 3304,
+        "samples_20hz": 686,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5243075942993164,
+        "rear_wheel_peak_mps": 0.5243398025631905,
+        "overspeed_percent": 4.867960512638092,
+        "cross_track_p95_m": 0.006651573570049303,
+        "heading_p95_deg": 0.08627414784132718,
+        "progress_m": 16.516421408929457,
+        "curved_band_s": 0.0,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "resources": {
+        "host": {
+          "UE4Editor": {
+            "samples": 38,
+            "cpu_mean_percent": 25.34767979555603,
+            "cpu_max_percent": 27.54141088671463,
+            "rss_first": 2955698176,
+            "rss_last": 2970509312,
+            "rss_peak": 2970509312,
+            "write_bytes_delta": 223444992
+          },
+          "m12_remote_wall_plant": {
+            "samples": 35,
+            "cpu_mean_percent": 9.24228027637888,
+            "cpu_max_percent": 10.813256636621011,
+            "rss_first": 14286848,
+            "rss_last": 26607616,
+            "rss_peak": 26607616,
+            "write_bytes_delta": 418824192
+          }
+        },
+        "nx": {
+          "rear-1-power": {
+            "samples": 35,
+            "cpu_mean_percent": 11.907951956489468,
+            "cpu_max_percent": 12.926012114180967,
+            "rss_first": 5079040,
+            "rss_last": 5341184,
+            "rss_peak": 5341184,
+            "write_bytes_delta": null
+          },
+          "rear-1-bms": {
+            "samples": 35,
+            "cpu_mean_percent": 12.40855062376625,
+            "cpu_max_percent": 13.328749918975483,
+            "rss_first": 5111808,
+            "rss_last": 5242880,
+            "rss_peak": 5242880,
+            "write_bytes_delta": null
+          },
+          "front-1-brake": {
+            "samples": 35,
+            "cpu_mean_percent": 13.07606288530495,
+            "cpu_max_percent": 14.244765861209888,
+            "rss_first": 5242880,
+            "rss_last": 5373952,
+            "rss_peak": 5373952,
+            "write_bytes_delta": null
+          },
+          "front-1-steering": {
+            "samples": 35,
+            "cpu_mean_percent": 13.856448110295803,
+            "cpu_max_percent": 14.668415122191357,
+            "rss_first": 5107712,
+            "rss_last": 5107712,
+            "rss_peak": 5107712,
+            "write_bytes_delta": null
+          },
+          "rear-1-drive": {
+            "samples": 35,
+            "cpu_mean_percent": 17.278669944363294,
+            "cpu_max_percent": 19.65931817080896,
+            "rss_first": 5111808,
+            "rss_last": 5242880,
+            "rss_peak": 5242880,
+            "write_bytes_delta": null
+          },
+          "rear": {
+            "samples": 34,
+            "cpu_mean_percent": 33.76602157191185,
+            "cpu_max_percent": 38.60493620736263,
+            "rss_first": 9961472,
+            "rss_last": 9961472,
+            "rss_peak": 9961472,
+            "write_bytes_delta": null
+          },
+          "front": {
+            "samples": 34,
+            "cpu_mean_percent": 30.246292925845772,
+            "cpu_max_percent": 37.80003515667873,
+            "rss_first": 9699328,
+            "rss_last": 9830400,
+            "rss_peak": 9830400,
+            "write_bytes_delta": null
+          },
+          "plant": {
+            "samples": 34,
+            "cpu_mean_percent": 16.26888102166408,
+            "cpu_max_percent": 23.657719187625606,
+            "rss_first": 9306112,
+            "rss_last": 20533248,
+            "rss_peak": 20533248,
+            "write_bytes_delta": null
+          },
+          "central": {
+            "samples": 34,
+            "cpu_mean_percent": 46.80089926497192,
+            "cpu_max_percent": 54.10250943128473,
+            "rss_first": 9568256,
+            "rss_last": 9568256,
+            "rss_peak": 9568256,
+            "write_bytes_delta": null
+          }
+        },
+        "board": {
+          "samples": 42,
+          "max_ram_mb": 1282,
+          "max_gpu_percent": 0,
+          "max_tj_c": 59.968,
+          "peak_board_w": 10.844,
+          "mean_board_w": 9.06795238095238,
+          "peak_mean_cpu_percent": 64.75,
+          "min_cpu_mhz": 729,
+          "max_cpu_mhz": 1984
+        },
+        "recording": {
+          "profile": "runtime",
+          "publication_eligible": 60267,
+          "publication_formatted": 0,
+          "publication_omitted": 60267,
+          "writer_failed": false,
+          "publication_highwater": 0,
+          "max_pickup_ns": 0,
+          "max_format_ns": 0
+        },
+        "wire_writers": {
+          "host": null,
+          "nx": null
+        }
+      },
+      "host_memory": {
+        "UE4Editor": {
+          "count": 38,
+          "first_rss_bytes": 2955698176,
+          "last_rss_bytes": 2970509312,
+          "peak_rss_bytes": 2970509312,
+          "sample_span_s": 37.672074464
+        },
+        "m12_remote_wall_plant": {
+          "count": 35,
+          "first_rss_bytes": 14286848,
+          "last_rss_bytes": 26607616,
+          "peak_rss_bytes": 26607616,
+          "sample_span_s": 34.62266308
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 3617,
+        "normal": 3431,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000697181325027,
+        "tick_interval_ms": {
+          "count": 3616,
+          "mean": 10.001919977876106,
+          "p50": 9.9999775,
+          "p95": 10.010065,
+          "p99": 10.647376,
+          "maximum": 11.330189,
+          "over_limit": 1795,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 3617,
+          "mean": 0.6905500345590267,
+          "p50": 0.661401,
+          "p95": 0.875677,
+          "p99": 0.962226,
+          "maximum": 1.612019,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": null,
+      "first_boundary": null,
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "6b0deed48d2bf11acde8329dc72ea0180f7d89b6cd70de8c91eb1501b551ef49",
+      "nx_archive_sha256": "372fbdf09065efc0b196b44ccd64cc8b833808466e6c72cbaf3c6cb83e933c97",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "7b7dfba63e055da2b049c063bc9444aa1690e0479b968fb9a8e5d2dc43980584",
+        "trial/trace.jsonl": "cf92d1508c34b7fbe60e013469ee3e77a7059ff6c69f7d12b5bc797c0c1e2378",
+        "bounded-verdict.json": "7acacbc5faa4171484bb030f6d4ca47251ef1c36d25f9b7b7f97260caa820909",
+        "integrated-audit.json": "b74fbd6b0636fa5fc23c7285e6c103e99a09cb34fb4f1c044b206d98fe78af64"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
       "run": "m13-operating-straight-endurance05",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-endurance05",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 1,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 1,
+          "error": "normal owner selected protection",
+          "sdk_stop_begin": 526197351165915,
+          "sdk_join_return": 526197354544191
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 526197584868908,
+          "sdk_join_return": 526197587754493
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 526197950617288,
+          "sdk_join_return": 526197952761083
+        }
+      ],
+      "peer_control_closed_ns": {},
       "trial_exit": "1",
       "execution_policy": "initial",
       "clock_policy": "full-horizon",
       "tunnel_policy": "default-ssh",
+      "close_policy": "process-exit-before-central",
       "raw": {
         "status": "FAIL",
         "native_exit": 1,
@@ -1701,12 +2283,450 @@
       "log_sha256": "8889f622837523bbb8952db51dd6137044811b64231cd06ff412e3190a843b0f"
     },
     {
+      "run": "m13-operating-straight-gcm-endurance05",
+      "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-gcm-endurance05",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 1,
+          "error": "peer shutdown handshake timeout",
+          "sdk_stop_begin": 529866403179718,
+          "sdk_join_return": 529866404906409
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 529865405539114,
+          "sdk_join_return": 529865407403187
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 529865406594868,
+          "sdk_join_return": 529865407618588
+        }
+      ],
+      "peer_control_closed_ns": {},
+      "trial_exit": "1",
+      "execution_policy": "service-v2",
+      "clock_policy": "certified-horizon",
+      "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "process-exit-before-central",
+      "raw": {
+        "status": "EXECUTED_REQUIRES_AUDIT",
+        "operating_terminal_frame": 30927,
+        "native_exit": 0,
+        "normal": 30428,
+        "protected": 0,
+        "completed_physics": 30616
+      },
+      "native_end": [
+        {
+          "frame": "30927",
+          "durable": "30927",
+          "count": "30616",
+          "sent_ns": "1399625926151389",
+          "ack_ns": "1399625926563278"
+        }
+      ],
+      "verdict": {
+        "profile": "bounded-v1",
+        "function_passed": false,
+        "strict_passed": false,
+        "strict_errors": [
+          "CARLA/NX exit",
+          "NX fixture"
+        ],
+        "function_errors": [
+          "CARLA/NX exit",
+          "NX fixture"
+        ],
+        "plateau_s": 300.1599996,
+        "normal_frames": 30428,
+        "timing_only_nx_fixture_exit": false,
+        "strict_outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "FAIL"
+        },
+        "outcomes": {
+          "vehicle": "PASS",
+          "control": "PASS",
+          "timing": "PASS",
+          "normal_stop": "PASS",
+          "independent_protection": "NOT_EXERCISED",
+          "shutdown": "FAIL",
+          "recording": "PASS",
+          "lifecycle": "PASS",
+          "endurance_300s": "FAIL"
+        },
+        "physical": {
+          "passed": true,
+          "frames": 30616,
+          "skipped": 0,
+          "real_time_factor": 0.9999764487402049,
+          "wall_interval_ns": {
+            "count": 30615,
+            "p95": 10008567,
+            "p99": 10045490,
+            "max": 13125262
+          },
+          "acquisition_interval_ns": {
+            "count": 30615,
+            "p95": 10117045,
+            "p99": 10292718,
+            "max": 13203247
+          },
+          "consecutive_intervals_over_15ms": 0,
+          "staging_to_actuation_ns": {
+            "count": 30428,
+            "p95": 43404,
+            "p99": 53533,
+            "max": 1150152
+          },
+          "speed_error_abs_mps": {
+            "count": 30428,
+            "p95": 0.017916107177734397,
+            "p99": 0.12049877166748046,
+            "max": 0.5004468316212296
+          },
+          "longest_band_speed_error_abs_mps": {
+            "count": 30017,
+            "p95": 0.014664840698242143,
+            "p99": 0.023629341125488312,
+            "max": 0.049819908142089864
+          },
+          "speed_peak_mps": 0.5243360900878906,
+          "torque_delta_abs_nm": {
+            "count": 30427,
+            "p95": 0,
+            "p99": 1.5,
+            "max": 10
+          },
+          "steering_delta_abs_rad": {
+            "count": 30427,
+            "p95": 0,
+            "p99": 9.99972180579789e-05,
+            "max": 0.010494105517864227
+          }
+        },
+        "source_latency": {
+          "run": "m13-operating-straight-gcm-endurance05",
+          "session": "107F5FDB-FBCD-4D4E-83DD-6B9A1F1C3119",
+          "root_to_apply_upper_ms": {
+            "count": 30428,
+            "min": 3.980426,
+            "max": 15.68035,
+            "p5": 4.234888,
+            "p50": 5.010535,
+            "p95": 5.690399,
+            "p99": 5.798438
+          },
+          "wheel_to_apply_upper_ms": {
+            "count": 30428,
+            "min": 8.037713,
+            "max": 11.728017,
+            "p5": 9.645863,
+            "p50": 9.872107,
+            "p95": 10.050059,
+            "p99": 10.111111
+          },
+          "stage_to_apply_ms": {
+            "count": 30428,
+            "min": 0.036088,
+            "max": 1.150152,
+            "p5": 0.037341,
+            "p50": 0.038978,
+            "p95": 0.043404,
+            "p99": 0.053533
+          }
+        },
+        "evidence_ok": true,
+        "acceptance": false
+      },
+      "watches": {
+        "count": 9,
+        "faults": {}
+      },
+      "route": {
+        "passed": false,
+        "checks": {
+          "stability": false,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 30304,
+        "samples_20hz": 6086,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5243360900878906,
+        "rear_wheel_peak_mps": 0.5243681988120079,
+        "overspeed_percent": 4.873639762401583,
+        "cross_track_p95_m": 0.006729948905142433,
+        "heading_p95_deg": 0.09286498690569858,
+        "progress_m": 151.24879253077202,
+        "curved_band_s": 0.0,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "resources": {
+        "host": {
+          "UE4Editor": {
+            "samples": 304,
+            "cpu_mean_percent": 25.619493273652864,
+            "cpu_max_percent": 28.513018347083406,
+            "rss_first": 3010568192,
+            "rss_last": 3031932928,
+            "rss_peak": 3031932928,
+            "write_bytes_delta": 1889206272
+          },
+          "m12_remote_wall_plant": {
+            "samples": 301,
+            "cpu_mean_percent": 9.172293713942302,
+            "cpu_max_percent": 11.804540106198898,
+            "rss_first": 13762560,
+            "rss_last": 31850496,
+            "rss_peak": 31850496,
+            "write_bytes_delta": 3617243136
+          }
+        },
+        "nx": {
+          "rear-1-power": {
+            "samples": 292,
+            "cpu_mean_percent": 11.714441692302863,
+            "cpu_max_percent": 13.332842532352855,
+            "rss_first": 5111808,
+            "rss_last": 5505024,
+            "rss_peak": 5505024,
+            "write_bytes_delta": null
+          },
+          "rear-1-bms": {
+            "samples": 293,
+            "cpu_mean_percent": 12.221863966292332,
+            "cpu_max_percent": 45.79381434881768,
+            "rss_first": 5079040,
+            "rss_last": 5734400,
+            "rss_peak": 5734400,
+            "write_bytes_delta": null
+          },
+          "rear-1-drive": {
+            "samples": 293,
+            "cpu_mean_percent": 17.709370138198288,
+            "cpu_max_percent": 45.849530782540306,
+            "rss_first": 5242880,
+            "rss_last": 5636096,
+            "rss_peak": 5636096,
+            "write_bytes_delta": null
+          },
+          "front-1-brake": {
+            "samples": 293,
+            "cpu_mean_percent": 14.06733111310348,
+            "cpu_max_percent": 45.91034707574832,
+            "rss_first": 5242880,
+            "rss_last": 5767168,
+            "rss_peak": 5767168,
+            "write_bytes_delta": null
+          },
+          "front-1-steering": {
+            "samples": 293,
+            "cpu_mean_percent": 13.657609786239602,
+            "cpu_max_percent": 45.01463337617298,
+            "rss_first": 5111808,
+            "rss_last": 5636096,
+            "rss_peak": 5636096,
+            "write_bytes_delta": null
+          },
+          "central": {
+            "samples": 292,
+            "cpu_mean_percent": 44.85081595013315,
+            "cpu_max_percent": 53.09993237827937,
+            "rss_first": 9568256,
+            "rss_last": 9568256,
+            "rss_peak": 9699328,
+            "write_bytes_delta": null
+          },
+          "rear": {
+            "samples": 291,
+            "cpu_mean_percent": 34.08364865801001,
+            "cpu_max_percent": 60.60485719590395,
+            "rss_first": 9830400,
+            "rss_last": 9830400,
+            "rss_peak": 9830400,
+            "write_bytes_delta": null
+          },
+          "front": {
+            "samples": 291,
+            "cpu_mean_percent": 33.70501948818268,
+            "cpu_max_percent": 59.97945639769325,
+            "rss_first": 9699328,
+            "rss_last": 9568256,
+            "rss_peak": 9699328,
+            "write_bytes_delta": null
+          },
+          "plant": {
+            "samples": 291,
+            "cpu_mean_percent": 16.74203009544168,
+            "cpu_max_percent": 73.68854465789417,
+            "rss_first": 11460608,
+            "rss_last": 0,
+            "rss_peak": 24702976,
+            "write_bytes_delta": null
+          }
+        },
+        "board": {
+          "samples": 347,
+          "max_ram_mb": 2780,
+          "max_gpu_percent": 0,
+          "max_tj_c": 63.218,
+          "peak_board_w": 11.537,
+          "mean_board_w": 9.139409221902017,
+          "peak_mean_cpu_percent": 66.125,
+          "min_cpu_mhz": 729,
+          "max_cpu_mhz": 1984
+        },
+        "recording": {
+          "profile": "runtime",
+          "publication_eligible": 510216,
+          "publication_formatted": 0,
+          "publication_omitted": 510216,
+          "writer_failed": false,
+          "publication_highwater": 0,
+          "max_pickup_ns": 0,
+          "max_format_ns": 0
+        },
+        "wire_writers": {
+          "host": null,
+          "nx": null
+        }
+      },
+      "host_memory": {
+        "UE4Editor": {
+          "count": 304,
+          "first_rss_bytes": 3010568192,
+          "last_rss_bytes": 3031932928,
+          "peak_rss_bytes": 3031932928,
+          "sample_span_s": 308.315761889
+        },
+        "m12_remote_wall_plant": {
+          "count": 301,
+          "first_rss_bytes": 13762560,
+          "last_rss_bytes": 31850496,
+          "peak_rss_bytes": 31850496,
+          "sample_span_s": 305.267727628
+        }
+      },
+      "original": "PASS",
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 30616,
+        "normal": 30428,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000073673297227,
+        "tick_interval_ms": {
+          "count": 30615,
+          "mean": 10.0002355181447,
+          "p50": 9.999843,
+          "p95": 10.008567,
+          "p99": 10.04549,
+          "maximum": 13.125262,
+          "over_limit": 14798,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 30616,
+          "mean": 0.6664851590344917,
+          "p50": 0.640853,
+          "p95": 0.871794,
+          "p99": 0.967472,
+          "maximum": 2.436446,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "evidence_complete": true,
+      "shadow": {},
+      "fault": null,
+      "first_boundary": null,
+      "host_binary_sha256": "74aefaa0d134de0e68dfaa2e20d3788053c3c784cf5a7606fd9fc3340494fe4a",
+      "nx_binary_sha256": "0bac08db16917141be5f526d31a947fcaf5219f8574b1fe444755e9aeefc5b09",
+      "nx_archive_sha256": "0a11ae437b75336a603a32ea1129ccb4f793e15ccfdc9e6bafd7e036b70a11c8",
+      "carla_install": {
+        "installed": true,
+        "restored": false,
+        "sha256": "06c379fcddd8b120bd866ebb03b116b8b35693402a51551d5cee4ba3a978e495"
+      },
+      "carla_restore": {
+        "installed": false,
+        "restored": true,
+        "sha256": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134"
+      },
+      "sha256": {
+        "trial/result.json": "5b65712f39e1cd47e4905df1fac290bb53467332db949ecf30a7110a3f22946e",
+        "trial/trace.jsonl": "31c143a771f2f812e1dc4937858bb261b96c8df610e4f6236f2b058955c0b87b",
+        "bounded-verdict.json": "a0dd011269f4a47dab42dbd8fb44089d5246cba149b7d0355b2e1c9855a85230",
+        "integrated-audit.json": "ac4e78bce4e22cad5e21ee160a48006fa2d69243011b25910e1abc14e3d588b4"
+      },
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
       "run": "m13-operating-straight-gcm-smoke05",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-gcm-smoke05",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 529376258156214,
+          "sdk_join_return": 529376260360268
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 529376046336156,
+          "sdk_join_return": 529376047693905
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 529376045278515,
+          "sdk_join_return": 529376046756429
+        }
+      ],
+      "peer_control_closed_ns": {},
       "trial_exit": "0",
       "execution_policy": "service-v2",
       "clock_policy": "certified-horizon",
       "tunnel_policy": "aes128-gcm@openssh.com",
+      "close_policy": "process-exit-before-central",
       "raw": {
         "status": "EXECUTED_REQUIRES_AUDIT",
         "operating_terminal_frame": 3825,
@@ -2071,10 +3091,42 @@
     {
       "run": "m13-operating-straight-service-endurance05",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-service-endurance05",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 1,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 1,
+          "error": "normal owner selected protection",
+          "sdk_stop_begin": 527237167361006,
+          "sdk_join_return": 527237170758674
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 527237233766226,
+          "sdk_join_return": 527237236433690
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 527237345933203,
+          "sdk_join_return": 527237348254766
+        }
+      ],
+      "peer_control_closed_ns": {},
       "trial_exit": "1",
       "execution_policy": "service-v2",
       "clock_policy": "full-horizon",
       "tunnel_policy": "default-ssh",
+      "close_policy": "process-exit-before-central",
       "raw": {
         "status": "FAIL",
         "native_exit": 1,
@@ -2163,10 +3215,42 @@
     {
       "run": "m13-operating-straight-service-smoke03",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-service-smoke03",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 527020066675369,
+          "sdk_join_return": 527020068802556
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 527019903280341,
+          "sdk_join_return": 527019905285987
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 527019904782831,
+          "sdk_join_return": 527019906145893
+        }
+      ],
+      "peer_control_closed_ns": {},
       "trial_exit": "0",
       "execution_policy": "service-v2",
       "clock_policy": "full-horizon",
       "tunnel_policy": "default-ssh",
+      "close_policy": "process-exit-before-central",
       "raw": {
         "status": "EXECUTED_REQUIRES_AUDIT",
         "operating_terminal_frame": 4017,
@@ -2531,10 +3615,13 @@
     {
       "run": "m13-operating-straight-smoke01",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-smoke01",
+      "nx_processes": [],
+      "peer_control_closed_ns": {},
       "trial_exit": "1",
       "execution_policy": "initial",
       "clock_policy": "full-horizon",
       "tunnel_policy": "default-ssh",
+      "close_policy": "process-exit-before-central",
       "raw": {},
       "native_end": null,
       "verdict": {},
@@ -2570,10 +3657,42 @@
     {
       "run": "m13-operating-straight-smoke02",
       "artifacts": "/e/stratadrive-m12-4/m13-operating.DDdf7D/m13-operating-straight-smoke02",
+      "nx_processes": [
+        {
+          "role": "plant",
+          "exit": 0,
+          "error": null,
+          "sdk_stop_begin": null,
+          "sdk_join_return": null
+        },
+        {
+          "role": "central",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 525204617911280,
+          "sdk_join_return": 525204619292454
+        },
+        {
+          "role": "front",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 525204455185429,
+          "sdk_join_return": 525204456566475
+        },
+        {
+          "role": "rear",
+          "exit": 0,
+          "error": "",
+          "sdk_stop_begin": 525204454456376,
+          "sdk_join_return": 525204455912785
+        }
+      ],
+      "peer_control_closed_ns": {},
       "trial_exit": "1",
       "execution_policy": "initial",
       "clock_policy": "full-horizon",
       "tunnel_policy": "default-ssh",
+      "close_policy": "process-exit-before-central",
       "raw": {
         "status": "EXECUTED_REQUIRES_AUDIT",
         "operating_terminal_frame": 3964,

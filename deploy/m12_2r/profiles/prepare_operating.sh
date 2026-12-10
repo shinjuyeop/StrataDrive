@@ -46,6 +46,46 @@ new = '''central::VehicleCoordinator core{port,{true,central::CommandRenewal::Ho
         return mode && std::string_view(mode) == "1";
     }()}};'''
 replace('tests/integration/someip/front_adapter.cpp', old, new)
+replace('tests/integration/someip/fixture_signals.hpp',
+        'tag+".started",tag+".ready",tag+".failed",tag+".quiesced"};',
+        'tag+".started",tag+".ready",tag+".failed",tag+".quiesced",tag+".control-closed"};')
+replace('tests/integration/someip/front_adapter.cpp',
+        '    closing=now();net.stop();\n    if(owners && owners->event_stream){',
+        '''    closing=now();net.stop();
+    const auto* end_at_hold = std::getenv("STRATADRIVE_M13_END_AT_HOLD");
+    if (remote && test == "normal" && end_at_hold && std::string_view(end_at_hold) == "1")
+        signals.mark(folder / (tag + ".control-closed"));
+    if(owners && owners->event_stream){''')
+replace('tests/integration/someip/front_run.py',
+        '''            if central.poll() is None:
+                if split:
+                    for r in peers:(folder/('stop-'+r)).touch()
+                    for peer in peers.values():peer.wait(timeout=3)
+                else:
+                    for r,p in peers.items():(folder/('stop-'+r)).touch();p.wait(timeout=3)
+                (folder/'stop-central').touch()
+        central.wait(timeout=8)''',
+        '''            if central.poll() is None:
+                if case == 'normal' and os.environ.get('STRATADRIVE_M13_END_AT_HOLD') == '1':
+                    # A stopped peer can still be writing minutes of evidence.
+                    # Release the already-quiesced Central after SDK closure.
+                    closed_markers = [folder / (role + '-1.control-closed') for role in peers]
+                    for role in peers:
+                        (folder / ('stop-' + role)).touch()
+                    pilot.wait_for(lambda: all(marker.exists() for marker in closed_markers), 1)
+                    (folder / 'stop-central').touch()
+                    drain_timeout = max(3., int(os.environ['STRATADRIVE_NATIVE_DURATION_MS']) / 60000)
+                    for peer in peers.values():
+                        peer.wait(timeout=drain_timeout)
+                else:
+                    if split:
+                        for r in peers:(folder/('stop-'+r)).touch()
+                        for peer in peers.values():peer.wait(timeout=3)
+                    else:
+                        for r,p in peers.items():(folder/('stop-'+r)).touch();p.wait(timeout=3)
+                    (folder/'stop-central').touch()
+        central.wait(timeout=max(8., int(os.environ.get('STRATADRIVE_NATIVE_DURATION_MS','0')) / 60000)
+                     if os.environ.get('STRATADRIVE_M13_END_AT_HOLD') == '1' and case == 'normal' else 8)''')
 integrated = 'deploy/m12_2r/run_integrated.sh'
 replace(integrated, 'forward=(ssh "${ssh_opts[@]}" -o ControlPath=none',
         'forward=(ssh "${ssh_opts[@]}" -v -o Ciphers=aes128-gcm@openssh.com -o ControlPath=none')
@@ -62,6 +102,7 @@ printf '%s\\n' 'operating-v1' > "$out/operating-profile.txt"
 printf '%s\\n' "$STRATADRIVE_M13_EXECUTION" > "$out/execution-policy.txt"
 printf '%s\\n' 'certified-horizon' > "$out/clock-policy.txt"
 printf '%s\\n' 'aes128-gcm@openssh.com' > "$out/tunnel-policy.txt"
+printf '%s\\n' 'control-close-before-artifacts' > "$out/close-policy.txt"
 export STRATADRIVE_CARLA_PLANT=1''')
 replace(integrated, 'STRATADRIVE_CARLA_PLANT=1 bash $nxsrc',
         'STRATADRIVE_CARLA_PLANT=1 STRATADRIVE_M13_OPERATING=1 '

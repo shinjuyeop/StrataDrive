@@ -19,7 +19,7 @@
 | M10 | **CLOSED — Simulation-time Functional Integration** · **Wall-clock Real-time Integration — Partial / OPEN, deferred to M12** | [실제 폐루프 기능 시험 2회](test-plan/evidence/m10_simulation_stop_v1/README.md) · [200ms wall-clock 실측](test-plan/evidence/m10_stop_closeout_v1/README.md) |
 | M11 | **M11 CLOSED — Simulation-time Functional Integration**. M11-1~5 기능 수용 완료. | [추정 pose](test-plan/evidence/m11_localization_v1/README.md) · [metric scene](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프](test-plan/evidence/m11_classical_v1/README.md) · [Learned 독립 평가·shadow](test-plan/evidence/m11_learned_v1/README.md) · [Learned 권한·보호](test-plan/evidence/m11_supervisor_v1/README.md) · [F04 최종 판정](test-plan/evidence/m11_following_v1/README.md) |
 | M12 | **부분 수용**. ARM64 native·모델, NX/Host 분산 simulation-time 주행, 실제 Actuation/Actual 및 독립 보호를 검증했다. 저속 카메라·AI Shadow에서 새 실행 연속성 기준을 비교했고, 30초 동일 조건 반복과 장시간 운용은 미수용이다. | [M12 시간 요구와 인수 결과](../deploy/m12-runtime-qualification.md) · [이전 엄격 프로파일](../deploy/m12-render-fence.md) · [RB1 비영상](../deploy/m12-runtime-rebaseline.md) · [R3 원래 판정](../deploy/m12-v3-acceptance.md) |
-| M13-0 | **진행 중**. 0.5m/s 비영상 직선과 AI Shadow 곡선에서 30초 정속, 정차 및 종료를 실측했다. 첫 5분 시험은 Front 제어 완료 공백에서 보호가 전환됐다. | [운영 Runtime](../deploy/m13-operating-runtime.md) · [로드맵](roadmap.md) |
+| M13-0 | **진행 중**. 0.5m/s 비영상 직선과 AI Shadow 곡선에서 30초 정상 주행·종료를 실측했다. 수정한 터널로 직선 5분 정속과 정차·HV-off·EndAck를 확인했다. ECU 종료 인수와 장시간 확대를 진행 중이다. | [운영 Runtime](../deploy/m13-operating-runtime.md) · [로드맵](roadmap.md) |
 
 ## 최신 M10 판단
 
@@ -77,7 +77,7 @@ Wall/Target과 전체 renderer 안정성은 별도이며 [당시 종료 검토](
 
 ## M12 이력과 M13-0 운영 검증
 
-M13-0은 정차 인계 이후의 피드백과 종료의 최종 프레임 계약을 구현했다. 첫 5분 실측에서 정상 구동 114.600초 후 Front의 실행 연속성 감시가 보호를 선택했고, Host 물리 제동과 정지 응답을 기록했다. [운영 시험과 실패 경계](../deploy/m13-operating-runtime.md)
+M13-0은 정차 인계 이후의 피드백과 종료의 최종 프레임 계약을 구현했다. 실행 연속성, 시계 인증, Plant 스트림 공급을 개별 실측으로 검증했다. 개정 터널에서 300.160초 정속과 동일 최종 프레임의 EndAck를 확인했다. Central 종료 확인이 Zone 기록 배출을 기다리던 조건을 분리했다. [운영 시험과 실패 경계](../deploy/m13-operating-runtime.md)
 
 M13에서 기존 simulation-time 기능과 독립 보호의 요구사항·시험·원본 연결을 점검한다. 960×576 AI Shadow 반복 인수는 Central 권한·피드백 교체와 NX 실행 중단의 실제 기능 영향을 확인하는 별도 항목이다. 2K Reference wall-clock과 AI Active 폐루프도 각 조건에서 별도 수용한다. [후속 작업](../deploy/m12-runtime-qualification.md#수용-범위와-후속)
 
