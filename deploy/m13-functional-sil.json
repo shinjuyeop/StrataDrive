@@ -1351,12 +1351,38 @@
       "nx_binary_sha256": "9991195950ed5b285bd4b8be33e4deb06e8ac8878597456b84a1ddea4d2554be",
       "runtime_source_revision": "5f642eb83d25de1ff6a21c5b7f9e3cb26beaecfa",
       "partial_mission": {
-        "complete": true,
-        "samples": 300,
-        "min_mps": 0.45490184783935544,
-        "max_mps": 0.5270957183837891,
-        "mean_mps": 0.49361567408243817,
-        "continuous_good_s": 3.0
+        "initial": {
+          "complete": true,
+          "samples": 300,
+          "min_mps": 0.45490184783935544,
+          "max_mps": 0.5270957183837891,
+          "mean_mps": 0.49361567408243817,
+          "continuous_good_s": 3.0
+        },
+        "reduced": {
+          "complete": true,
+          "samples": 300,
+          "min_mps": 0.246842041015625,
+          "max_mps": 0.2948205184936523,
+          "mean_mps": 0.26761169420878095,
+          "continuous_good_s": 2.42
+        },
+        "hold": {
+          "complete": true,
+          "samples": 300,
+          "min_mps": -2.457909249642398e-07,
+          "max_mps": 6.931259122211486e-08,
+          "mean_mps": -1.189287215816274e-08,
+          "continuous_good_s": 3.0
+        },
+        "restart": {
+          "complete": true,
+          "samples": 300,
+          "min_mps": 0.4151185989379883,
+          "max_mps": 0.5188205337524414,
+          "mean_mps": 0.46339226150512697,
+          "continuous_good_s": 1.1
+        }
       },
       "partial_authority": {
         "last_logical_s": 14.949999666,
@@ -1387,7 +1413,21 @@
         "speed_pi": 18,
         "speed_request": 20,
         "speed_supervisor": 22
-      }
+      },
+      "mission_prefix": {
+        "sim_s": 44.009999016,
+        "physical_intervals": 4402,
+        "counts": {
+          "normal": 4321
+        },
+        "legacy_model_actual": 1062,
+        "learned_model_actual": 1028,
+        "audited_same_session_hold_receipts": 300,
+        "lineage_issues": {},
+        "elapsed_wall_s": 1382.957554435
+      },
+      "restart_motion_verified": true,
+      "restart_speed_tracking_criterion_met": false
     }
   }
 }
