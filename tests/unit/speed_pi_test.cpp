@@ -23,6 +23,25 @@ TEST(SpeedPIBraking, ExternalClippingFreezesNegativeIntegrationAndAllowsUnwind) 
     }
     EXPECT_GT(legacy.state().integral,before);
 }
+TEST(SpeedPIPropulsion, MissionCeilingStopsPositiveFeedforwardWhilePreservingSlew) {
+    SpeedPI normal, bounded;
+    ASSERT_TRUE(normal.initialize(1));
+    ASSERT_TRUE(bounded.initialize(1));
+    const double targets[] = {.40, .46, .50};
+    for (std::uint64_t i = 0; i < 3; ++i) {
+        const SpeedSample sample{1,i,i*SpeedPI::kPeriodNs,.53};
+        ASSERT_TRUE(normal.step(sample.source_ns,targets[i],sample,true).valid);
+        const auto output = bounded.step(sample.source_ns,targets[i],sample,true,false,false,std::nullopt,false);
+        ASSERT_TRUE(output.valid);
+        EXPECT_LE(*output.acceleration_mps2,0.);
+    }
+    EXPECT_GT(normal.state().previous_mps2,0.);
+    const SpeedSample recovered{1,3,3*SpeedPI::kPeriodNs,.47};
+    const auto output = bounded.step(recovered.source_ns,.50,recovered,true);
+    ASSERT_TRUE(output.valid);
+    EXPECT_GT(*output.acceleration_mps2,0.);
+    EXPECT_LE(*output.acceleration_mps2,SpeedPI::kSlewMps3 * .02);
+}
 TEST(SpeedPIPropulsion, ExternalClippingFreezesOnlyPositiveIntegration) {
     SpeedPI legacy,aware;legacy.initialize(1);aware.initialize(1);
     for(std::uint64_t i=0;i<500;++i) {

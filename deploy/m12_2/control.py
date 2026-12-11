@@ -9,7 +9,7 @@ import subprocess
 import time
 
 from physical_ai.perception.async_native_2k_v1 import MODEL_SHA256
-from wire import DOMAIN, monotonic, parse_json
+from wire import DOMAIN, ENDURANCE_TICKS, monotonic, parse_json
 
 SCOPE = (1, 42, 7)
 MODEL_PROFILE = re.compile(r"m11:control(?: [+-]?[\deE.]+){3}\Z")
@@ -21,8 +21,8 @@ def native_args(args, config, route, depth):
     actor, ticks = config["actor"], config["ticks"]
     planner = config.get("planner", "learned")
     cap = config.get("speed_cap_mps", 2.0)
-    endurance = config.get("case") == "endurance-5"
-    valid_horizon = (ticks == 30000 and planner == "learned" and config["fault"] == "none") if endurance else (
+    endurance = ENDURANCE_TICKS.get(config.get("case"))
+    valid_horizon = (ticks == endurance and planner == "learned" and config["fault"] == "none") if endurance else (
         type(ticks) is int and 1000 <= ticks <= 3000)
     if (type(actor) is not int or not 0 < actor < (1 << 32) or type(ticks) is not int
             or not valid_horizon or config["fault"] not in ("none", "timeout", "invalid", "both")
@@ -148,8 +148,9 @@ def serve(args, channel, slot, root, evidence):
     config = parse_json(body)
     if header["authority"] != "simulation-functional":
         raise ValueError("unsupported authority")
-    if config.get("case") == "endurance-5" and os.environ.get("STRATADRIVE_M12_ENDURANCE") != "1":
-        raise ValueError("endurance requires the bounded functional session scope")
+    endurance = ENDURANCE_TICKS.get(config.get("case"), 0)
+    if endurance != int(os.environ.get("STRATADRIVE_M12_ENDURANCE_TICKS", "0")):
+        raise ValueError("endurance requires the matching bounded functional session scope")
     owner = (config["episode"], config["actor"], config["rgb_sensor"], config["depth_sensor"])
     if (any(type(x) is not int or x <= 0 for x in owner) or owner[2] == owner[3]
             or type(config["wall_enable"]) is not int or config["wall_enable"] <= 0):

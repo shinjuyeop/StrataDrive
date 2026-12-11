@@ -392,7 +392,7 @@ def evaluate(trial, output, executable):
         result.update(cross_p95_m=p_cross,cross_max_m=max_cross,heading_p95_deg=p_heading,
                       steer_max_rad=angle,steer_slew_rad_s=slew)
         passed = result['progress_m']>=10 and p_cross<=.30 and max_cross<=.60 and p_heading<=3 and angle<=.3001 and slew<=1.001
-    elif case=='endurance-5':
+    elif case.startswith('endurance-'):
         cap=config['speed_cap_mps']
         mae=mean(abs(r['speed']-cap) for r in steady) if steady else None
         cross=p95([abs(r['cross']) for r in after])
@@ -415,8 +415,9 @@ def evaluate(trial, output, executable):
                 longest = max(consecutive,longest)
             mission[label] = longest*.01
         result['mission_uninterrupted_s'] = mission
-        passed = (len(steady)>=25499 and mae is not None and mae<=.10 and result['speed_max_mps']<=.60 and
-                  result['progress_m']>=120 and cross<=.30 and result['cross_max_m']<=.60 and
+        minimum_progress = config['ticks'] * .004
+        passed = (len(steady)>=config['ticks']-4501 and mae is not None and mae<=.10 and result['speed_max_mps']<=.60 and
+                  result['progress_m']>=minimum_progress and cross<=.30 and result['cross_max_m']<=.60 and
                   not result['normal_stop_intervals'] and all(duration>=2 for duration in mission.values()))
     elif case.startswith('f03'):
         stop=next((r for r in series if stop_intent_ns and r['ns']>=stop_intent_ns and abs(r['speed'])<=.05),None)

@@ -12,7 +12,7 @@ import traceback
 import control
 from slot import VisionSlot
 from vision import VisionWorker
-from wire import Session
+from wire import ENDURANCE_TICKS, Session
 
 
 def listener(port):
@@ -58,7 +58,10 @@ def main():
         synchronous = not shadow and os.environ.get("STRATADRIVE_M12_ACTIVE_CAMERA") != "1"
         camera_idle_s = 55 if synchronous and os.environ.get("STRATADRIVE_M12_HOST_EVIDENCE") == "1" else None
 
-        camera_count = 3010 if os.environ.get("STRATADRIVE_M12_ENDURANCE") == "1" else 310
+        ticks = int(os.environ.get("STRATADRIVE_M12_ENDURANCE_TICKS", "0"))
+        if ticks and (ticks not in ENDURANCE_TICKS.values() or camera_idle_s is None):
+            raise ValueError("endurance camera requires the bounded synchronous fixture")
+        camera_count = ticks // 10 + 10 if ticks else 310
 
         def camera():
             worker = VisionWorker(args.model, args.manifest, args.resize, args.output / "cuda-first-frame")

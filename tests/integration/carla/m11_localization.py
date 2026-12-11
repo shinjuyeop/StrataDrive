@@ -22,7 +22,7 @@ def configure(options, route):
     from m11_metric_camera import classical_case
     classical = classical_case(options)
     profile = json.loads(Path(path).read_text())
-    endurance = bool(classical and classical['name']=='endurance-5')
+    endurance = bool(classical and classical['name'].startswith('endurance-'))
     route_schema = ('m13-endurance-v1' if endurance else
                     'm11-collection-route-v1' if options.classical_collection else 'm8-curve30-v1')
     if (not route or route['schema'] != route_schema or not options.solver_work

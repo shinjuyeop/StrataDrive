@@ -6,6 +6,8 @@ import signal
 import socket
 import subprocess
 
+from wire import ENDURANCE_TICKS
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -27,7 +29,10 @@ def main():
                                        pass_fds=(connection.fileno(),))
             connection.close()
             try:
-                limit = 18000 if os.environ.get("STRATADRIVE_M12_ENDURANCE") == "1" else 1600
+                ticks = int(os.environ.get("STRATADRIVE_M12_ENDURANCE_TICKS", "0"))
+                if ticks and ticks not in ENDURANCE_TICKS.values():
+                    raise ValueError("unknown endurance Plant horizon")
+                limit = ticks * 3 // 5 if ticks else 1600
                 return process.wait(timeout=limit)
             finally:
                 if process.poll() is None:

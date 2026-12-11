@@ -92,7 +92,7 @@ bool SupervisedSpeedRequest::start_session(std::uint32_t epoch,std::uint64_t clo
 }
 std::optional<DerivedVehicleRequest> SupervisedSpeedRequest::step(std::uint64_t now,const std::optional<PlannerProposal>& p,
     const ClassicalSpeedProposal& fallback,const std::optional<can::DriveMessage>& current,const std::optional<AvailableForce>& force,
-    bool permission,std::optional<PropulsionSelection> selection) noexcept {
+    bool permission,std::optional<PropulsionSelection> selection,std::optional<double> mission_ceiling_mps) noexcept {
     if(latched_) return std::nullopt;
     decision_=supervisor_.select(now,p,fallback,permission);reference_.reset();
     const auto fail=[&](ProposalReason reason)->std::optional<DerivedVehicleRequest>{
@@ -105,7 +105,9 @@ std::optional<DerivedVehicleRequest> SupervisedSpeedRequest::step(std::uint64_t 
     const auto& wheel=*current->wheel_speed;
     reference_=governor_.step(now,*decision_.target_mps,{current->epoch,wheel.source_time_ns,wheel.source_time_ns,wheel.value_rad_s*radius_},*force);
     if(!reference_) return fail(ProposalReason::Reference);
-    auto request=controller_.step_derived(now,reference_->target_mps,current,permission,selection);
+    if(mission_ceiling_mps && !speed_valid(*mission_ceiling_mps))return fail(ProposalReason::Reference);
+    const bool propulsion_allowed = !mission_ceiling_mps || wheel.value_rad_s*radius_ <= *mission_ceiling_mps;
+    auto request=controller_.step_derived(now,reference_->target_mps,current,permission,selection,std::nullopt,propulsion_allowed);
     if(!request) return fail(ProposalReason::Controller);
     if(force->profile==ForceProfile::ReceiverPowerLimits) {
         request->input.source_time_ns=std::min(request->input.source_time_ns,decision_.oldest_source_ns);

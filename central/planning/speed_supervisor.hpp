@@ -49,7 +49,8 @@ public:
     bool start_session(std::uint32_t epoch,std::uint64_t clock_instance,std::uint64_t enable_ns) noexcept;
     std::optional<DerivedVehicleRequest> step(std::uint64_t now_ns,const std::optional<PlannerProposal>&,
         const ClassicalSpeedProposal&,const std::optional<can::DriveMessage>&,
-        const std::optional<AvailableForce>&,bool permission,std::optional<PropulsionSelection> selection=std::nullopt) noexcept;
+        const std::optional<AvailableForce>&,bool permission,std::optional<PropulsionSelection> selection=std::nullopt,
+        std::optional<double> mission_ceiling_mps=std::nullopt) noexcept;
     const SupervisedSpeed& decision() const noexcept { return decision_; }
     const std::optional<FeasibleReference>& reference() const noexcept { return reference_; }
     bool protection_required() const noexcept { return latched_; }

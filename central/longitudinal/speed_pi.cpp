@@ -52,7 +52,8 @@ SpeedPIReason SpeedPI::validate(std::uint64_t now_ns, double target_mps,
 
 SpeedPIOutput SpeedPI::step(std::uint64_t now_ns, double target_mps,
                            const std::optional<SpeedSample>& sample, bool permission, bool propulsion_saturated,
-                           bool braking_saturated, std::optional<std::uint64_t> observed_ns) noexcept {
+                           bool braking_saturated, std::optional<std::uint64_t> observed_ns,
+                           bool propulsion_allowed) noexcept {
     const auto reason = validate(now_ns, target_mps, sample, permission, observed_ns.value_or(now_ns));
     if (reason != SpeedPIReason::Normal) {
         state_.fault = true;
@@ -68,12 +69,13 @@ SpeedPIOutput SpeedPI::step(std::uint64_t now_ns, double target_mps,
     const double kp = profile_ != Profile::Reference ? 1.4 : kKp;
     const double ki = profile_ != Profile::Reference ? 0.08 : kKi;
     const double raw = rate + kp * error + state_.integral;
-    const double bounded = std::max(kLowMps2, std::min(kHighMps2, raw));
+    const double upper = propulsion_allowed ? kHighMps2 : 0.0;
+    const double bounded = std::clamp(raw, kLowMps2, upper);
     const double output = std::max(state_.previous_mps2 - kSlewMps3 * dt,
                                    std::min(state_.previous_mps2 + kSlewMps3 * dt, bounded));
     // Calculate output using the old integral. Both amplitude and slew limits
     // participate in conditional integration, in the same order as the model.
-    if ((raw - output) * error <= 0 && !(propulsion_saturated && error > 0) &&
+    if ((raw - output) * error <= 0 && !((propulsion_saturated || !propulsion_allowed) && error > 0) &&
         !(braking_saturated && error < 0)) state_.integral += ki * error * dt;
     state_.target_mps = target_mps;
     state_.last_ns = now_ns;

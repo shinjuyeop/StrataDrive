@@ -20,12 +20,13 @@ case "$case_name" in
     f03-car|f03-pedestrian) ticks=2000 ;;
     f04) ticks=2300 ;;
     f04-30) ticks=3000 ;;
-    endurance-5)
-        ticks=30000
+    endurance-5|endurance-15|endurance-30)
+        minutes=${case_name#endurance-}
+        ticks=$((minutes*6000))
         route=curve
         route_profile=tests/integration/carla/scenarios/m13_endurance30_v1.json
         endurance=1
-        nx_timeout=5h telemetry_timeout=5h
+        nx_timeout=${minutes}h telemetry_timeout=${minutes}h
         ;;
     *) exit 2 ;;
 esac
@@ -105,15 +106,16 @@ if [[ $endurance = 1 ]]; then
        ${STRATADRIVE_M12_ACTIVE_CAMERA:-0} = 0 && ${M12_LEARNED_FAULT:-none} = none &&
        ${STRATADRIVE_M12_CUT_AFTER:-0} = 0 && ${STRATADRIVE_M12_DROP_CAMERA_FROM:-0} = 0 ]]
     # Budget for the original uncropped RGB+Depth pairs, solver and EV logs.
-    python3 - "$output" <<'FREE'
+    python3 - "$output" "$minutes" <<'FREE'
 from shutil import disk_usage
 import sys
 
-if disk_usage(sys.argv[1]).free < 110 * (1 << 30):
-    raise SystemExit("endurance test requires 110 GiB of free Host evidence storage")
+required_gib = int(sys.argv[2]) * 22
+if disk_usage(sys.argv[1]).free < required_gib * (1 << 30):
+    raise SystemExit(f"endurance test requires {required_gib} GiB of free Host evidence storage")
 FREE
 fi
-export STRATADRIVE_M12_ENDURANCE=$endurance
+export STRATADRIVE_M12_ENDURANCE_TICKS=$((endurance*ticks))
 unset STRATADRIVE_M12_STREAM_PLANT
 if [[ $stream = 1 ]]; then
     [[ $merge = 0 ]]
@@ -147,7 +149,7 @@ ssh "${ssh_options[@]}" -N -R "127.0.0.1:$plant:127.0.0.1:$plant" "$host" >"$out
 pids+=("$!")
 ssh "${ssh_options[@]}" -N -L "127.0.0.1:$vision:127.0.0.1:$vision" "$host" >"$output/vision-ssh.log" 2>&1 &
 pids+=("$!")
-ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup STRATADRIVE_M12_ENDURANCE=$endurance; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can $evidence_wrapper timeout $nx_timeout bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
+ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup STRATADRIVE_M12_ENDURANCE_TICKS=$STRATADRIVE_M12_ENDURANCE_TICKS; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can $evidence_wrapper timeout $nx_timeout bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
 pids+=("$!")
 if [[ $host_evidence = 1 ]]; then
     python3 deploy/m12_2r/evidence_stream.py collect "$output/nx" --report "$output" --peer "$host" \

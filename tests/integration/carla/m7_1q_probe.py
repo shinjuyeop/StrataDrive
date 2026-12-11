@@ -114,7 +114,7 @@ def main():
     require(a.speed_terminal=="none" or (a.speed_loop and a.fault=="none"),"terminal speed scope")
     from m8_route_contract import load_route, pose_from_snapshot
     route=load_route(a.route_profile, collection=a.classical_collection,
-              endurance=bool(a.classical and a.metric_camera and a.metric_camera[1]=='endurance-5')) if a.route_profile else None
+              endurance=bool(a.classical and a.metric_camera and a.metric_camera[1].startswith('endurance-'))) if a.route_profile else None
     localization, route = configure(a, route)
     stop30=route is not None and route['schema']=='m8-normal-stop30-v1'
     require(a.diagnostic_fault is None or (stop30 and a.fault=='none' and a.speed_terminal=='none'),'diagnostic STOP30 scope')
@@ -177,7 +177,7 @@ def main():
     if a.scenario:
         report['scenario'] = dict(path=str(a.scenario),sha256=hashlib.sha256(a.scenario.read_bytes()).hexdigest(),text=a.scenario.read_text())
     events = []
-    endurance = bool(a.classical and a.metric_camera[1]=='endurance-5')
+    endurance = bool(a.classical and a.metric_camera[1].startswith('endurance-'))
     event_stream = gzip.open(a.output/'events.jsonl.gz', 'xt', compresslevel=1) if endurance else None
     client = carla.Client('127.0.0.1', a.rpc_port)
     client.set_timeout(10)

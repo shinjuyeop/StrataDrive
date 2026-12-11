@@ -20,14 +20,17 @@ class EnduranceScopeTest(unittest.TestCase):
                            fault="none", route="PROFILE M11-3\n0 0\n1 0\n", model_sha256=MODEL_SHA256,
                            loc_profile="m11:control 0 0 1.388", wider=False)
 
-    def test_five_minutes_at_low_speed(self):
-        command = native_args(self.args, self.config, self.route, self.depth)
-        self.assertEqual(command[command.index("--sim-horizon-ms") + 1], "300000")
-        self.assertEqual(self.route.read_text(), self.config["route"])
+    def test_registered_durations_at_low_speed(self):
+        for minutes in (5, 15, 30):
+            with self.subTest(minutes=minutes):
+                config = self.config | dict(case=f"endurance-{minutes}", ticks=minutes * 6000)
+                command = native_args(self.args, config, self.route, self.depth)
+                self.assertEqual(command[command.index("--sim-horizon-ms") + 1], str(minutes * 60000))
+                self.assertEqual(self.route.read_text(), config["route"])
 
     def test_requires_exact_case_horizon_cap_and_planner(self):
         for change in (dict(case=None), dict(ticks=30001), dict(speed_cap_mps=2),
-                       dict(planner="classical"), dict(fault="timeout")):
+                       dict(case="endurance-15"), dict(planner="classical"), dict(fault="timeout")):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 native_args(self.args, self.config | change, self.route, self.depth)
 

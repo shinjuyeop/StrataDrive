@@ -29,7 +29,8 @@ std::optional<VehicleRequest> SpeedRequest::step(std::uint64_t now, double targe
     return step_sample(now, now, target, current, permission, selection);
 }
 std::optional<VehicleRequest> SpeedRequest::step_sample(std::uint64_t now, std::uint64_t observed, double target,
-    const std::optional<can::DriveMessage>& current, bool permission,std::optional<PropulsionSelection> selection) noexcept {
+    const std::optional<can::DriveMessage>& current, bool permission,std::optional<PropulsionSelection> selection,
+    bool propulsion_allowed) noexcept {
     const auto fail = [this,observed,&current](SpeedRequestFault fault,SpeedPIReason reason=SpeedPIReason::Normal) -> std::optional<VehicleRequest> {
         this->fail(fault,observed,current,reason); return std::nullopt;
     };
@@ -69,7 +70,7 @@ std::optional<VehicleRequest> SpeedRequest::step_sample(std::uint64_t now, std::
         saturated=selection->limited;
         braking_saturated=selection->braking_limited;
     } else if(selection) return fail(SpeedRequestFault::PropulsionSelection);
-    const auto out = pi_.step(now, target, sample, permission,saturated,braking_saturated,observed);
+    const auto out = pi_.step(now, target, sample, permission,saturated,braking_saturated,observed,propulsion_allowed);
     if (!out.valid) return fail(SpeedRequestFault::Controller,out.reason);
     if(selection)last_selection_ns_=selection->selection_ns;
     const auto expiry = source > std::numeric_limits<std::uint64_t>::max()-kSourceAgeNs-1 ?
@@ -83,13 +84,13 @@ std::optional<VehicleRequest> SpeedRequest::step_sample(std::uint64_t now, std::
 }
 std::optional<DerivedVehicleRequest> SpeedRequest::step_derived(std::uint64_t now,double target,
     const std::optional<can::DriveMessage>& current,bool permission,std::optional<PropulsionSelection> selection,
-    std::optional<std::uint64_t> observed_ns) noexcept {
+    std::optional<std::uint64_t> observed_ns,bool propulsion_allowed) noexcept {
     const auto previous_success=success_;
     const auto observed=observed_ns.value_or(now);
     if(observed_ns && (period_ns()!=10000000 || observed<now || observed-now>carla_late_input_wait_ns)) {
         fail(SpeedRequestFault::Source,observed,current);return std::nullopt;
     }
-    auto request=step_sample(now,observed,target,current,permission,selection);
+    auto request=step_sample(now,observed,target,current,permission,selection,propulsion_allowed);
     if(!request)return std::nullopt;
     const auto source=request->source_time_ns;
     if(now>std::numeric_limits<std::uint64_t>::max()-kSourceAgeNs-1 ||

@@ -62,7 +62,8 @@ public:
     SpeedPIOutput step(std::uint64_t now_ns, double target_mps,
                        const std::optional<SpeedSample>& sample, bool permission,
                        bool propulsion_saturated = false, bool braking_saturated = false,
-                       std::optional<std::uint64_t> observed_ns = std::nullopt) noexcept;
+                       std::optional<std::uint64_t> observed_ns = std::nullopt,
+                       bool propulsion_allowed = true) noexcept;
     const SpeedPIState& state() const noexcept { return state_; }
 
 private:

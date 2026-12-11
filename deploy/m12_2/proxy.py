@@ -8,7 +8,7 @@ import sys
 import time
 
 from replay import connect
-from wire import DOMAIN, Session, fixed_json, parse_json
+from wire import DOMAIN, ENDURANCE_TICKS, Session, fixed_json, parse_json
 
 
 def sever_tunnels(mode):
@@ -51,7 +51,7 @@ def main(config_file, argv):
     cap, near, _, wider = shlex.split(options["--classical"])
     cap = float(cap)
     case = local.get("case")
-    endurance = case == "endurance-5"
+    endurance = case in ENDURANCE_TICKS
     if cap not in ((.5,) if endurance else (1.5, 2.0)) or near != "1" or wider not in ("0", "1"):
         raise ValueError("unregistered planning fixture")
     learned = "--learned-control" in options
