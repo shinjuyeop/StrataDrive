@@ -21,15 +21,16 @@ WALL_CLOCK = 0x4D31324E5857414C
 
 
 def force_input(packet, epoch, now):
-    _, owner, _, observed, sequence, source, expiry, profile, *bounds = packet
+    _, owner, sampled_slot, observed, sequence, source, expiry, profile, *bounds = packet
     if (
         owner != epoch
         or profile != 1  # AvailableForceEstimator emits ReceiverPowerLimits.
         or not all(math.isfinite(value) for value in bounds)
         or bounds[0] < 0 or bounds[1] < 0 or bounds[2] > bounds[3]
         or not sequence
-        or not 0 < source <= now < expiry
-        or observed < now
+        or not 0 < source <= sampled_slot <= observed < expiry
+        or not sampled_slot <= now < expiry
+        or (now != sampled_slot and observed > now)
         or now - source > 70_000_000
         or expiry - source > 70_000_001
     ):
@@ -37,9 +38,9 @@ def force_input(packet, epoch, now):
     return [owner, sequence, source, expiry, *bounds, profile]
 
 
-def project(snapshot, frames, ack, packet):
+def project(snapshot, frames, ack, packet, release=None):
     """Join exact physical frame/source identities. Retain simulation and wall expiries."""
-    slot = packet[2]
+    slot = packet[2] if release is None else release
     audit, samples, owner = snapshot
     run, session, _, ego, _, _, source_clock, *_ = owner
     epoch = packet[1]
@@ -138,6 +139,11 @@ class LivePlanning:
         self.args, self.metric = args, metric
         self.host_ack = None
         self.native_ack = None
+        self.metric_wake = None
+        if os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical":
+            self.metric_wake = socket.socketpair(type=socket.SOCK_DGRAM)
+            for endpoint in self.metric_wake:
+                endpoint.setblocking(False)
         self.stop = threading.Event()
         self.error = None
         self.thread = threading.Thread(target=self.run, name="NX-live-planning")
@@ -150,10 +156,18 @@ class LivePlanning:
                 not source <= scene["admitted_ns"] < scene["expires_ns"] <= source + 200_000_000):
             raise ValueError("native Active metric admission identity")
         self.native_ack = (frame, source, True, receipt)
+        if self.metric_wake:
+            try:
+                self.metric_wake[1].send(b"m")
+            except BlockingIOError:
+                pass  # A pending notification already wakes the same consumer.
 
     def close(self):
         self.stop.set()
         self.thread.join()
+        if self.metric_wake:
+            for endpoint in self.metric_wake:
+                endpoint.close()
         if self.error:
             raise RuntimeError("live planner failed") from self.error
 
@@ -180,7 +194,8 @@ class LivePlanning:
         pose_socket.bind((args.bind, args.port + 1))
         tap = stack.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM))
         engines = []
-        for extra in ([], [manifest, "nominal"]):
+        commands = ([manifest, "nominal"],) if active else ([], [manifest, "nominal"])
+        for extra in commands:
             proc = subprocess.Popen(
                 [planner, route, "0.5", *extra],
                 stdin=subprocess.PIPE,
@@ -232,6 +247,11 @@ class LivePlanning:
         previous = None
         last_offered_pose = 0
         last_attempt = last_scene = last_expiry = 0
+        last_force_packet = None
+        watches = [tap, pose_socket]
+        wake = self.metric_wake[0] if self.metric_wake else None
+        if wake:
+            watches.append(wake)
 
         def offer_pose(pose):
             nonlocal last_offered_pose
@@ -248,7 +268,7 @@ class LivePlanning:
             return True
 
         while not self.stop.is_set():
-            readable, _, _ = select.select([tap, pose_socket], [], [], 0.02)
+            readable, _, _ = select.select(watches, [], [], 0.02)
             if pose_socket in readable:
                 raw, peer = pose_socket.recvfrom(16384)
                 if peer[0] == args.target and frames:
@@ -269,34 +289,37 @@ class LivePlanning:
                                 state, _ = project(snapshot, frames, None,
                                                    (2, epoch, now, now, 0, 0, 0, 0, 0, 0, 0, 0))
                                 offer_pose(state["pose"])
-            if tap not in readable:
+            packet = None
+            if tap in readable:
+                raw = tap.recv(128)
+                (kind,) = struct.unpack_from("=Q", raw)
+                if kind == 1:
+                    _, session, epoch, ego, frame, wall, uid = FRAME.unpack(raw)
+                    frames[frame] = (wall, uid.decode(), session, epoch, ego, time.monotonic_ns())
+                    if len(frames) > 512:
+                        frames.popitem(last=False)
+                elif kind == 2:
+                    packet = last_force_packet = RELEASE.unpack(raw)
+                else:
+                    raise ValueError("unknown Central event")
+            metric_event = wake in readable
+            if metric_event:
+                for _ in range(8):
+                    try:
+                        wake.recv(1)
+                    except BlockingIOError:
+                        break
+                packet = last_force_packet
+            if packet is None:
                 continue
-            raw = tap.recv(128)
-            (kind,) = struct.unpack_from("=Q", raw)
-            if kind == 1:
-                _, session, epoch, ego, frame, wall, uid = FRAME.unpack(raw)
-                frames[frame] = (
-                    wall,
-                    uid.decode(),
-                    session,
-                    epoch,
-                    ego,
-                    time.monotonic_ns(),
-                )
-                if len(frames) > 512:
-                    frames.popitem(last=False)
-                continue
-            packet = RELEASE.unpack(raw)
-            if kind != 2:
-                raise ValueError("unknown Central event")
             received = time.monotonic_ns()
-            slot = packet[2]
+            slot = received if metric_event else packet[2]
             ack = self.native_ack if active else self.host_ack
             if active == "classical" and slot - last_attempt < 30_000_000:
                 continue
             snap = self.metric.snapshot()
             data, imu = (
-                project(admitted_snapshot(snap, previous, ack), frames, ack, packet)
+                project(admitted_snapshot(snap, previous, ack), frames, ack, packet, slot)
                 if snap
                 else (
                     dict(
@@ -325,13 +348,16 @@ class LivePlanning:
                     continue
                 last_attempt = slot
             line = replay_input(data)
-            for engine, request in zip(
-                engines,
-                (line, line + (" 1 " + " ".join(map(str, imu)) if imu else " 0")),
-            ):
+            learned_input = line + (" 1 " + " ".join(map(str, imu)) if imu else " 0")
+            inputs = (learned_input,) if active else (line, learned_input)
+            for engine, request in zip(engines, inputs):
                 engine.stdin.write(request + "\n")
                 engine.stdin.flush()
-            classic, learned = (json.loads(p.stdout.readline()) for p in engines)
+            if active:
+                learned = json.loads(engines[0].stdout.readline())
+                classic = learned["classical_audit"]
+            else:
+                classic, learned = (json.loads(p.stdout.readline()) for p in engines)
             ready = learned["prepared_ns"]
             deadline = learned["scheduled_ns"]
             emitted = time.monotonic_ns()
@@ -358,6 +384,8 @@ class LivePlanning:
             record = dict(
                 slot=slot,
                 provider=packet[3],
+                force_observation_slot=packet[2],
+                metric_event=metric_event,
                 received=received,
                 ready=ready,
                 classical_ready=learned.get("classical_prepared_ns"),

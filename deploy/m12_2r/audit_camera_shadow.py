@@ -122,6 +122,10 @@ def distribution(values):
 
 def timing(trial):
     images = exposures(trial)
+    sensors = trial / "sensors.json"
+    period = json.loads(sensors.read_bytes())["config"].get("period_frames", 10) if sensors.is_file() else 10
+    if type(period) is not int or period not in (7, 9, 10):
+        raise ValueError("unknown camera frame period")
     indices = {r["frame"]: r for r in images}
     observations = [
         json.loads(line)
@@ -156,7 +160,7 @@ def timing(trial):
     source_valid = 0
     gaps, uncovered = [], []
     previous_valid = None
-    phase = images[0]["frame"] % 10
+    phase = images[0]["frame"] % period
     with (trial / "trace.jsonl").open() as stream:
         for line in stream:
             receipt = json.loads(line)["receipt"]
@@ -178,7 +182,7 @@ def timing(trial):
                 longest_band = max(longest_band, apply - band_start)
             else:
                 band_start = None
-            if normal and frame % 10 == phase:
+            if normal and frame % period == phase:
                 normal_expected += 1
                 normal_received += frame in scenes
             if frame not in indices:
@@ -221,9 +225,10 @@ def timing(trial):
                     previous_valid = scene["consumed_ns"], acquired + 200_000_000
     if first is None:
         raise ValueError("no physical receipts")
-    expected = (last - phase) // 10 - (first - 1 - phase) // 10
+    expected = (last - phase) // period - (first - 1 - phase) // period
     return dict(
         frames=len(images),
+        camera_period_frames=period,
         matched_physical=len(joined),
         scheduled_over_run=expected,
         longest_covered_normal_0_5mps_band_s=longest_band / 1e9,
@@ -241,7 +246,7 @@ def timing(trial):
         frame_gaps=[
             (a["frame"], b["frame"])
             for a, b in zip(images, images[1:])
-            if b["frame"] - a["frame"] != 10
+            if b["frame"] - a["frame"] != period
         ],
         physical_acquisition_end_to_consume_p95_ms=(
             sorted(latencies)[math.ceil(0.95 * len(latencies)) - 1]

@@ -47,6 +47,15 @@ class WallPlanInputs(unittest.TestCase):
             with self.subTest(index=index, value=value):
                 self.assertIsNone(force_input(packet, 1, 1000))
 
+    def test_scene_event_reuses_original_force_without_renewing_it(self):
+        row, _ = project(self.snapshot, self.frames, self.ack, self.packet, release=1050)
+        self.assertEqual(row["release_ns"], 1050)
+        self.assertEqual(row["force"][2:4], [900, 1500])
+        self.assertEqual(row["scene"]["times"][:2], [900, 1100])
+        row, _ = project(self.snapshot, self.frames, self.ack, self.packet, release=1500)
+        self.assertIsNone(row["force"])
+        self.assertIsNone(row["scene"])
+
     def test_reject_unknown_sources_and_host_denial(self):
         for key, value in ((1, "other-run"), (2, 2), (3, 2), (4, 101), (5, 1001)):
             frame = list(self.frames[12])
@@ -85,6 +94,7 @@ class WallPlanInputs(unittest.TestCase):
     def test_native_admission_preserves_capture_and_receipt(self):
         live = LivePlanning.__new__(LivePlanning)
         live.native_ack = None
+        live.metric_wake = None
         scene = dict(accepted=True, frame=12, source_ns=200, admitted_ns=260, expires_ns=400)
         live.admit_metric(12, 200, scene, 990)
         self.assertEqual(live.native_ack, self.ack)

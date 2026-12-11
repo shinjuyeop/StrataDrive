@@ -30,6 +30,12 @@ class PairQueue(Queue):
 class WallShadow:
     def __init__(self, output, config):
         self.output, self.config = output, config
+        self.period_frames = config.get("period_frames", 10)
+        if type(self.period_frames) is not int or (self.period_frames != 10 and not (
+            self.period_frames == 9 and config.get("live_planner") and config.get("nx_metric")
+            and os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") in ("classical", "learned")
+        )):
+            raise ValueError("unsupported camera acquisition period")
         budget = config["frames"]
         if (budget != "run" and (type(budget) is not int or not 1 <= budget <= 128)) or config["mode"] not in ("capture", "infer"):
             raise ValueError("invalid shadow frame budget or mode")
@@ -103,10 +109,11 @@ class WallShadow:
                     ),
                 )
         mount = carla.Transform(carla.Location(x=1.6, z=1.7), carla.Rotation(pitch=-5))
+        sensor_tick = f"{self.period_frames * .01 - .000001:.6f}"
         for kind in ("rgb", "depth"):
             camera = bp.find("sensor.camera." + kind)
             for key, value in dict(
-                image_size_x="960", image_size_y="576", fov="90", sensor_tick="0.099999"
+                image_size_x="960", image_size_y="576", fov="90", sensor_tick=sensor_tick
             ).items():
                 camera.set_attribute(key, value)
             sensor = world.spawn_actor(camera, mount, attach_to=ego)
@@ -338,7 +345,7 @@ class WallShadow:
         deadline = time.monotonic() + .2
         while self.limit is None and time.monotonic() < deadline:
             with self.lock:
-                if self.last_pair is not None and 0 <= final_frame-self.last_pair < 10:
+                if self.last_pair is not None and 0 <= final_frame-self.last_pair < self.period_frames:
                     break
             time.sleep(.002)
         self.stop()

@@ -67,4 +67,44 @@ TEST(WallActivePlan, RenewalAndEpochOrderingPreserveExistingAuthority) {
     s.start_epoch(43);
     EXPECT_FALSE(s.ingest(p,1061*ms,true));
 }
+
+TEST(WallActivePlan, Aim13c7RecordedOrderFitsTheBounded100HzRelease) {
+    // NX timestamps in aim13c7/live-plan.jsonl and central-1.events.csv,
+    // rebased at 623224000000000 ns. The new plan is offered after the
+    // intervening 100 Hz slot and before the original request expires.
+    constexpr std::uint64_t old_expiry=454496426, old_slot=438934286;
+    constexpr std::uint64_t fast_slot=old_slot+10*ms, next_50hz=old_slot+20*ms;
+    constexpr std::uint64_t offered=451052818, allocation_fault=456749725;
+    m12::ActivePlanState state;
+    state.start_epoch(42);
+    auto old=position(454,394522808);
+    old.kind=m12::ActivePlanPacket::Plan;
+    old.sequence=28;old.release=403736426;old.decision=406066129;old.expiry=old_expiry;
+    old.scene_source=254496426;old.scene_expiry=old_expiry;old.force_source=374570931;
+    old.goal_x=.697;old.target=.412735849;old.minimum_deceleration=1.;
+    ASSERT_TRUE(state.ingest(old,406691467,false));
+    ASSERT_TRUE(state.ingest(position(458,434639578),435821341,false));
+    const central::AvailableForce current{42,2,424689426,493759782,1000,5000,0,200};
+    ASSERT_TRUE(state.select(old_slot,old_slot,458,434639578,current));
+    const auto too_short=state.select(fast_slot,fast_slot,458,434639578,current);
+    EXPECT_FALSE(too_short);
+    EXPECT_EQ(m12::active_release(fast_slot,fast_slot,old_expiry,bool(too_short),false),m12::ActiveRelease::Wait);
+
+    auto replacement=old;
+    replacement.frame=458;replacement.source=434639578;replacement.sequence=29;
+    replacement.release=448736426;replacement.decision=450224879;replacement.expiry=528736426;
+    replacement.scene_source=354527809;replacement.scene_expiry=554527809;replacement.force_source=424689426;
+    ASSERT_TRUE(state.ingest(replacement,offered,false));
+    EXPECT_FALSE(state.select(fast_slot,offered,458,434639578,current));
+    const auto selected=state.select(offered,offered,458,434639578,current);
+    ASSERT_TRUE(selected);
+    EXPECT_EQ(selected->sequence,29u);
+    EXPECT_EQ(selected->expiry,493759782u);
+    EXPECT_EQ(m12::active_release(fast_slot,offered,old_expiry,true,false),m12::ActiveRelease::Publish);
+    EXPECT_LT(old_expiry,allocation_fault);
+    EXPECT_LT(allocation_fault,next_50hz);
+    EXPECT_EQ(m12::active_release(fast_slot,old_expiry,old_expiry,true,false),m12::ActiveRelease::Protect);
+    EXPECT_EQ(m12::active_release(fast_slot,offered,old_expiry,true,true),m12::ActiveRelease::Protect);
+    EXPECT_EQ(m12::active_release(fast_slot,fast_slot+4500000,old_expiry,false,false),m12::ActiveRelease::Hold);
+}
 } // namespace

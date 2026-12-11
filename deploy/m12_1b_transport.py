@@ -146,8 +146,11 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
             conn.sendall(HEADER.pack(wire_mode, seq, frame, source_ns, len(rgb), len(depth), pair[0][1], pair[1][1]))
             conn.sendall(rgb)
             conn.sendall(depth)
+            barrier_ns = None
             if active:
+                barrier_start = now()
                 send_metric_barrier(conn, metric_barrier)
+                barrier_ns = now() - barrier_start
             sent = now()
             msg = json.loads(reply.readline())
             ack = now()
@@ -175,6 +178,7 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
             }
             rows.append(dict(trial=trial, mode=args.mode, rgb_bytes=len(rgb),
                              depth_bytes=len(depth), compress_ns=[rgb_done-start, ready-rgb_done],
+                             host_send_start_ns=start, host_metric_barrier_ns=barrier_ns,
                              send_ns=sent-ready, send_to_verified_ack_ns=ack-ready,
                              start_to_ack_ns=ack-start, **capture, **msg))
         conn.shutdown(socket.SHUT_WR)
@@ -183,6 +187,11 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
 
 def depth_mode(mode):
     return 1 if mode == 2 else mode
+
+
+def restore_frame(codec, mode, source, size, digest):
+    duration = codec.decompress(mode, source, size, digest)
+    return duration, now()
 
 
 def zoom_detections(detector, raw, width, height, full):
@@ -305,16 +314,19 @@ def receive(args):
                 if stream.readinto(memoryview(rgb_wire)[:rgb_size]) != rgb_size:
                     raise EOFError("partial RGB")
                 rgb_received = now()
-                first = pool.submit(rgb.decompress, mode, rgb_ptr, rgb_size, rgb_sha)
+                first = pool.submit(restore_frame, rgb, mode, rgb_ptr, rgb_size, rgb_sha)
                 if stream.readinto(memoryview(depth_wire)[:depth_size]) != depth_size:
                     raise EOFError("partial Depth")
                 depth_received = now()
-                second = pool.submit(depth.decompress, depth_mode(mode), depth_ptr, depth_size, depth_sha)
-                barrier = read_metric_barrier(stream) if active else None
-                codec_ns = [first.result(), second.result()]
+                second = pool.submit(restore_frame, depth, depth_mode(mode), depth_ptr, depth_size, depth_sha)
+                # RGB inference can overlap Depth restoration and arrival of
+                # the original pose/physics barrier. Metric still requires both.
+                rgb_restore_ns, rgb_restored = first.result()
+                if not active:
+                    depth_restore_ns, depth_restored = second.result()
                 ready = now()
                 result = dict(seq=seq, frame=frame, source_ns=source_ns, rx_ns=[rgb_received-start, depth_received-rgb_received],
-                              restore_ns=codec_ns, rx_to_pair_ns=ready-start)
+                              rx_to_rgb_ready_ns=ready-start)
                 if candidate:
                     raw = bytes(rgb.output)
                     detections, stages = detector.infer(raw)
@@ -329,6 +341,14 @@ def receive(args):
                 elif detector is not None:
                     packet = BgraPacket(FrameIdentity(42, 1, frame, source_ns), bytes(rgb.output), ready)
                     result["inference_stages_ns"] = infer(prepare, detector, packet)
+                if active:
+                    result["nx_inference_end_ns"] = now()
+                    depth_restore_ns, depth_restored = second.result()
+                    barrier_start = now()
+                    barrier = read_metric_barrier(stream)
+                    result["nx_metric_barrier_wait_ns"] = now() - barrier_start
+                result.update(restore_ns=[rgb_restore_ns, depth_restore_ns],
+                              rx_to_pair_ns=max(rgb_restored, depth_restored)-start)
                 result["nx_begin_ns"] = start
                 result["nx_result_ns"] = now()
                 conn.sendall((json.dumps(result)+"\n").encode())

@@ -2,6 +2,7 @@
 
 #include "available_force_reference.hpp"
 #include "pure_pursuit.hpp"
+#include "../../central/coordinator/command_renewal.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -36,6 +37,18 @@ struct ActiveReference {
 enum class ActiveRejection {
     None, IndependentInput, NoPlan, Force, PoseIdentity, PoseAge, Deadline, Anchor, Goal
 };
+
+enum class ActiveRelease { Publish, Wait, Hold, Protect };
+
+// The controller owns one calculation per grid slot. During that slot it may
+// observe an incoming replacement while the previously published root is live.
+constexpr ActiveRelease active_release(std::uint64_t slot, std::uint64_t now,
+                                      std::uint64_t old_expiry, bool ready, bool invalidated) {
+    if (invalidated || now < slot || now >= old_expiry) return ActiveRelease::Protect;
+    if (ready && now - slot <= central::carla_late_input_wait_ns) return ActiveRelease::Publish;
+    if (now - slot < central::carla_late_input_wait_ns) return ActiveRelease::Wait;
+    return ActiveRelease::Hold;
+}
 
 class ActivePlanState {
     static constexpr std::uint64_t ms = 1000000;
@@ -81,7 +94,7 @@ public:
             p.scene_source > p.source || p.scene_expiry < p.scene_source ||
             p.scene_expiry-p.scene_source != 200*ms || !p.force_source || p.force_source > p.release ||
             p.decision < p.release || p.expiry < p.release || p.expiry-p.release > 80*ms ||
-            p.expiry > p.scene_expiry || p.decision >= p.expiry || (p.model && !learned_enabled) ||
+            p.expiry > p.scene_expiry || now >= p.expiry || (p.model && !learned_enabled) ||
             !geometry(p) ||
             !std::isfinite(p.goal_x) || !std::isfinite(p.goal_y) ||
             !std::isfinite(p.target) || p.target < 0 || p.target > .5 ||
@@ -92,6 +105,8 @@ public:
         plan_ = p;
         return true;
     }
+    bool invalidated() const noexcept { return invalid_; }
+
     std::optional<ActiveReference> select(std::uint64_t slot, std::uint64_t now,
         std::uint64_t physical_frame, std::uint64_t physical_source,
         const central::AvailableForce& force,ActiveRejection* reason=nullptr) const noexcept {

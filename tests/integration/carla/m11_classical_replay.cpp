@@ -204,6 +204,10 @@ int main(int argc,char** argv) {
                              <<",\"classical_prepared_ns\":"<<classical_ready
                              <<",\"learned_prepared_ns\":"<<learned_ready
                              <<",\"decision_ns\":"<<decision;
+                    if(!active.empty()) {
+                        std::cout<<",\"classical_audit\":";
+                        classical_trace(std::cout,audit);
+                    }
                     if(!active.empty() && selected && !selected->candidate().normal_stop) {
                         const auto& p=selected->candidate();
                         const auto goal=selected->goal_world();

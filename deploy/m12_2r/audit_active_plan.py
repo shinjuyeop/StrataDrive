@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import csv
 import json
+import math
 from pathlib import Path
 
 from audit_integrated import frame, nx_wire, require
@@ -14,13 +15,42 @@ def rows(path):
             yield json.loads(line)
 
 
-def audit(run):
+def milliseconds(values):
+    if not values:
+        return {"samples": 0}
+    ordered = sorted(values)
+    return {"samples": len(ordered), **{label: round(ordered[math.ceil(len(ordered)*fraction)-1]/1e6, 6)
+            for label, fraction in (("p50", .5), ("p95", .95), ("max", 1.))}}
+
+
+def audit(run, plateau_ms=None):
     mode = (run / "planner-authority-profile.txt").read_text().strip()
     require(mode in ("classical", "learned"), "unsupported Active profile")
     binding = json.loads((run / "trial/result.json").read_text())["binding"]
     transport = {row["frame"]: row for row in json.loads((run / "trial/shadow-transport.json").read_text())}
+    observations = {row["frame"]: row for row in rows(run / "trial/shadow-observations.jsonl")}
     references = {}
+    stages = {key: [] for key in ("capture_to_rgb_depth_callback", "callback_to_transport", "compression",
+        "transmit_and_host_barrier", "nx_receive_and_restore", "inference", "native_metric", "capture_to_host_ack",
+        "capture_to_metric_on_planned_frames", "metric_to_decision", "decision_to_first_request",
+        "capture_to_first_physical_apply")}
+    for number, wire in transport.items():
+        observation = observations.get(number)
+        require(observation and observation["source_ns"] == wire["source_ns"], "transport exposure identity")
+        capture = observation.get("physics_acquired_end_ns")
+        callback = observation["pair_callback_ns"]
+        if capture is not None:
+            stages["capture_to_rgb_depth_callback"].append(callback-capture)
+            stages["capture_to_host_ack"].append(observation["ack_ns"]-capture)
+        if wire.get("host_send_start_ns") is not None:
+            stages["callback_to_transport"].append(wire["host_send_start_ns"]-callback)
+        stages["compression"].append(sum(wire["compress_ns"]))
+        stages["transmit_and_host_barrier"].append(wire["send_ns"])
+        stages["nx_receive_and_restore"].append(wire["rx_to_pair_ns"])
+        stages["inference"].append(wire["inference_stages_ns"][-1])
+        stages["native_metric"].append(wire["nx_metric_ns"])
     counts = Counter()
+    planned_scenes = {}
     for row in rows(run / "nx/live-plan.jsonl"):
         reference = row.get("active_reference")
         if not row.get("active_offered") or not reference:
@@ -51,9 +81,15 @@ def audit(run):
                 scene_end - scene == 200_000_000 and (not model or mode == "learned"),
                 "native Active reference changed before export")
         require((sequence, model) not in references, "duplicate native Active reference")
-        references[(sequence, model)] = (decision, expiry)
+        references[(sequence, model)] = (decision, expiry, row["scene"][2])
+        metric = row.get("native_metric_ack")
+        if metric and metric[0] not in planned_scenes:
+            planned_scenes[metric[0]] = (metric[3], scene_end)
+            stages["capture_to_metric_on_planned_frames"].append(metric[3]-scene)
+            stages["metric_to_decision"].append(decision-metric[3])
 
     accepted = {}
+    used = set()
     selected = None
     with (run / "nx/central-1.events.csv").open() as stream:
         for row in csv.DictReader(stream):
@@ -65,6 +101,9 @@ def audit(run):
                 original = references.get(selected)
                 require(original is not None and original[0] <= root <= int(row["ns"]) < expiry <= original[1] and
                         root not in accepted, "Central Active request authority")
+                if selected not in used:
+                    stages["decision_to_first_request"].append(root-original[0])
+                    used.add(selected)
                 accepted[root] = (selected, expiry)
                 selected = None
     require(selected is None, "incomplete Central Active selection")
@@ -72,6 +111,10 @@ def audit(run):
     first = last = None
     previous_frame = None
     moving_since = longest_moving_span = 0
+    band_since = longest_band = 0
+    previous_position = None
+    applied_plans = set()
+    distance = 0.
     peak_speed = 0.
     for row in rows(run / "trial/trace.jsonl"):
         receipt = row["receipt"]
@@ -79,8 +122,10 @@ def audit(run):
         applied = original["admitted_actual"]
         if not applied["normal"]:
             moving_since = 0
+            band_since = 0
+            counts["protected_frames"] += bool(applied.get("protection"))
             continue
-        command_sources = []
+        command_plans = []
         for role, raw in enumerate(original["native"]["commands"]):
             command = nx_wire(raw, int(role == 2), role + 2, 5)
             command.get("IQQQI")
@@ -90,20 +135,38 @@ def audit(run):
             if root in accepted:
                 selection, expires = accepted[root]
                 require(deadline <= expires, "Active command exceeds the Central deadline")
-                command_sources.append(selection[1])
-        if len(command_sources) != 3:
+                command_plans.append(selection)
+        if len(command_plans) != 3:
             require(not first or applied["torque_nm"] <= 0,
                     "propulsion after Active engagement without three witnessed parents")
             moving_since = 0
+            band_since = 0
             continue
         wall = int(receipt["wall_applied_ns"])
         first = first or wall
         last = wall
-        authority = "learned" if all(command_sources) else "classical" if not any(command_sources) else "mixed"
+        for selection in set(command_plans) - applied_plans:
+            capture = observations[references[selection][2]].get("physics_acquired_end_ns")
+            if capture is not None:
+                require(wall >= capture, "physical application precedes the plan's exposure")
+                stages["capture_to_first_physical_apply"].append(wall-capture)
+            applied_plans.add(selection)
+        command_models = [selection[1] for selection in command_plans]
+        authority = "learned" if all(command_models) else "classical" if not any(command_models) else "mixed"
         counts[authority] += 1
         speed = abs(receipt["physics"]["body_forward_velocity_m_s"])
         peak_speed = max(peak_speed, speed)
         physical_frame = int(receipt["frame"])
+        position = receipt["physics"]["body_world_position_m"][:2]
+        if previous_position is not None and previous_frame == physical_frame - 1:
+            distance += math.dist(position, previous_position)
+        previous_position = position
+        if .45 <= speed <= .55 and authority != "mixed":
+            if not band_since or previous_frame != physical_frame - 1:
+                band_since = wall
+            longest_band = max(longest_band, wall-band_since)
+        else:
+            band_since = 0
         if speed > .05:
             counts[f"{authority}_moving"] += 1
         if speed > .05 and authority == mode:
@@ -113,19 +176,28 @@ def audit(run):
         else:
             moving_since = 0
         previous_frame = physical_frame
+    scenes = sorted(planned_scenes.values())
+    gaps = [max(0, following[0]-previous[1]) for previous, following in zip(scenes, scenes[1:])]
+    witnessed = sum(counts[key] for key in ("classical", "learned", "mixed"))
     return dict(mode=mode, references_offered=len(references), requests_accepted=len(accepted),
                 physical=counts, applied_wall_span_s=(last-first)/1e9 if first else 0.,
                 longest_moving_span_s=longest_moving_span/1e9, peak_active_speed_m_s=peak_speed,
+                active_distance_m=distance, longest_active_target_band_s=longest_band/1e9,
+                learned_fraction=counts["learned"]/witnessed if witnessed else 0.,
+                plateau_verified=None if plateau_ms is None else longest_band >= plateau_ms*1_000_000,
+                observed_planned_scene_gaps_ms=milliseconds(gaps),
+                latency_ms={stage: milliseconds(values) for stage, values in stages.items()},
                 demonstrated=counts[f"{mode}_moving"] > 0)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
+    parser.add_argument("--plateau-ms", type=int)
     args = parser.parse_args()
     try:
-        result = audit(args.run)
+        result = audit(args.run, args.plateau_ms)
     except (OSError, ValueError, KeyError, RuntimeError) as exc:
         result = dict(demonstrated=False, audit_error=str(exc))
     print(json.dumps(result, indent=2))
-    raise SystemExit(0 if result["demonstrated"] else 1)
+    raise SystemExit(0 if result["demonstrated"] and result.get("plateau_verified") is not False else 1)
