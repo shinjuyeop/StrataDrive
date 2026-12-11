@@ -118,6 +118,7 @@ class MetricSensors(LocalizationSensors):
                 samples[sample.frame] = (source, value)
                 if len(samples) > 128:
                     del samples[next(iter(samples))]
+                self.condition.notify_all()
             if len(bucket) > 512:
                 del bucket[min(bucket)]
                 self.overflows += 1
@@ -140,7 +141,12 @@ class MetricSensors(LocalizationSensors):
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
                     sock.bind((config["bind"], 0))
                     sock.setblocking(False)
-                    while not self.live_stop.wait(0.003):
+                    while not self.live_stop.is_set():
+                        with self.condition:
+                            # The receipt can be published after the sensor callback.
+                            self.condition.wait(timeout=0.003)
+                        if self.live_stop.is_set():
+                            break
                         owner = identity["run"], int(identity["session"]), int(identity["ego"])
                         if self.live_receipts:
                             rows, _ = self.live_receipts.window(owner, last, None, 32)
@@ -207,6 +213,8 @@ class MetricSensors(LocalizationSensors):
 
     def close(self):
         self.live_stop.set()
+        with self.condition:
+            self.condition.notify_all()
         if self.live_worker:
             self.live_worker.join()
         super().close()

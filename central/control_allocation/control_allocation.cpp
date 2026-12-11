@@ -215,8 +215,8 @@ std::optional<AllocatedCommands> ControlAllocation::tick(const AllocationInputs&
     if (omega <= config_.low_speed_enter_rad_s) low_speed_ = true;
     else if (omega >= config_.low_speed_exit_rad_s) low_speed_ = false;
     const auto& limits = std::get<can::BmsPowerLimits>(in.feedback.rear.power_limits->message.content);
-    auto expiry = std::min({request_->expires_at_ns, add(request_->source_time_ns, config_.request_source_age_ns+1),
-        std::get<can::BmsDriveGrant>(in.permission->message.content).expires_at_ns});
+    auto expiry = std::min(request_->expires_at_ns, add(request_->source_time_ns, config_.request_source_age_ns+1));
+    auto critical_expiry = std::get<can::BmsDriveGrant>(in.permission->message.content).expires_at_ns;
     auto oldest = std::min({*readiness.oldest_input_time_ns, request_->source_time_ns,
         in.permission->message.source_time_ns, in.permission_parent->source_time_ns,
         std::get<can::BmsDriveGrant>(in.permission->message.content).input_time_ns, speed->source_time_ns});
@@ -226,7 +226,7 @@ std::optional<AllocatedCommands> ControlAllocation::tick(const AllocationInputs&
         if(request_input_->power)oldest=std::min(oldest,request_input_->power->source_time_ns);
     }
     const auto bound = [&](std::uint64_t source, std::uint64_t age) {
-        expiry = std::min(expiry, add(source, age+1)); oldest = std::min(oldest, source);
+        critical_expiry = std::min(critical_expiry, add(source, age+1)); oldest = std::min(oldest, source);
     };
     const auto& t = config_.readiness;
     bound(in.feedback.front.health->source_time_ns, t.zone_source_age_ns); bound(in.feedback.rear.health->source_time_ns, t.zone_source_age_ns);
@@ -240,7 +240,10 @@ std::optional<AllocatedCommands> ControlAllocation::tick(const AllocationInputs&
     bound(in.permission_parent->source_time_ns, t.bms_source_age_ns);
     bound(std::get<can::BmsDriveGrant>(in.permission->message.content).power_status_source_time_ns, t.bms_source_age_ns);
     bound(std::get<can::BmsDriveGrant>(in.permission->message.content).input_time_ns, t.bms_dependency_age_ns);
-    const auto critical_expiry = expiry;
+    // Monitor the current request and independent feedback separately. A
+    // replacement root does not renew the previously issued command or the
+    // original feedback, and the old root cannot expire either new authority.
+    expiry = std::min(expiry, critical_expiry);
     std::optional<std::uint64_t> regen_expiry;
 
     auto regen_limit = 0.0;
@@ -291,9 +294,10 @@ std::optional<AllocatedCommands> ControlAllocation::tick(const AllocationInputs&
         else episode_regen_nm_ = std::min({episode_regen_nm_, braking, regen_limit});
         motor_target = -episode_regen_nm_;
         if (episode_regen_nm_ > 0) {
-            bound(capability->source_time_ns, t.actual_source_age_ns); bound(capability->input_time_ns, t.bms_dependency_age_ns);
             regen_expiry = std::min(add(capability->source_time_ns,t.actual_source_age_ns+1),
                 add(capability->input_time_ns,t.bms_dependency_age_ns+1));
+            expiry = std::min(expiry, *regen_expiry);
+            oldest = std::min({oldest, capability->source_time_ns, capability->input_time_ns});
         }
         // Reserve the selected regen share while it builds. When it contracts,
         // subtract still-observed residual regen, never count a command as actual.

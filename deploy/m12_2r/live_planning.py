@@ -342,10 +342,10 @@ class LivePlanning:
                     # A pending input did not start a planning attempt. The next
                     # original force observation can already have the new scene.
                     continue
-                if scene and scene["stamp"][2] == last_scene and (
-                    last_expiry - slot > 30_000_000 or scene["times"][1] - last_expiry < 10_000_000
-                ):
-                    continue
+                if scene and scene["stamp"][2] == last_scene:
+                    candidate_expiry = min(slot + 80_000_000, scene["times"][1])
+                    if candidate_expiry - last_expiry < 10_000_000:
+                        continue
                 last_attempt = slot
             line = replay_input(data)
             learned_input = line + (" 1 " + " ".join(map(str, imu)) if imu else " 0")

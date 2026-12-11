@@ -121,6 +121,25 @@ TEST_F(ControlAllocationTest, PendingPollPreservesExclusiveSupportExpiryAndLatch
     EXPECT_TRUE(allocator.decision().protection_required);
     EXPECT_TRUE(allocator.start_session(4,expiry+1));EXPECT_FALSE(allocator.decision().protection_required);
 }
+TEST(ControlAllocationSession, TimelyRootReplacementDoesNotExpireIndependentFeedback) {
+    central::ControlAllocation a;
+    ASSERT_TRUE(a.start_session(3,kStart));
+    central::VehicleRequest root{3,0,ns(20),ns(30),.2,0,0,false};
+    ASSERT_EQ(a.receive_request(root,ns(20)),AllocationReceiveDecision::Accepted);
+    const auto old_command=a.tick(inputs(20),ns(20));
+    ASSERT_TRUE(old_command);
+    ASSERT_EQ(old_command->expires_at_ns,ns(30));
+
+    root.sequence=1;
+    root.source_time_ns=ns(25);
+    root.expires_at_ns=ns(55);
+    ASSERT_EQ(a.receive_request(root,ns(25)),AllocationReceiveDecision::Accepted);
+    a.poll(ns(30));
+    EXPECT_EQ(a.decision().fault,AllocationFault::None);
+    EXPECT_EQ(old_command->expires_at_ns,ns(30));
+    a.poll(ns(50));
+    EXPECT_EQ(a.decision().fault,AllocationFault::SupportExpired);
+}
 TEST(ControlAllocationSession, FreshGrantCannotBridgeExpiredSupportDuringNativeStopRenewal) {
     // Native TSan evidence: command at371501184, support expiry390823384,
     // matching next grant ready390857467. Preserve those relative instants.
