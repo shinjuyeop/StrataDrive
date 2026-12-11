@@ -27,6 +27,7 @@ for source in "${sources[@]}"; do
     cat "$scratch/result" > "$dest/$source"
 done
 cp "$repo/deploy/m12_2r/"{audit_operating_end,audit_endurance_mission,audit_host_fixture,evidence_stream}.py "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/runtime_sample.py" "$dest/deploy/m12_2r/"
 cp "$repo/tests/integration/someip/front_run.py" "$dest/tests/integration/someip/"
 cp "$repo/central/world_model/shadow_camera_input.py" "$dest/central/world_model/"
 cp "$repo/tests/integration/carla/m12_wall_shadow.py" "$dest/tests/integration/carla/"
@@ -55,6 +56,11 @@ replace(admission, 'ctx.expires_at_ns>ctx.oldest_input_time_ns+70000001)return f
             return fail(ctx.expires_at_ns > now ? "native_command_expiry_within_interval" : "native_command_interval_or_causal");''')
 replace('tests/integration/carla/m7_1o_run.py', '    "m7_wall_carla_probe.py",',
         '    "m7_wall_carla_probe.py",\n    "m13_spool_export.py",')
+replace('tests/integration/carla/m7_1o_run.py',
+        '        server_env = dict(env, STRATADRIVE_M12_FRAME_SYNC_LOG=str((a.runtime/"frame-sync.bin").resolve()))',
+        '''        server_env = dict(env)
+        if os.environ.get("STRATADRIVE_M13_FRAME_DIAGNOSTICS") != "streamed-supply":
+            server_env["STRATADRIVE_M12_FRAME_SYNC_LOG"] = str((a.runtime/"frame-sync.bin").resolve())''')
 for client in ('m7_1o_run.py', 'm7_wall_carla_probe.py'):
     replace(f'tests/integration/carla/{client}', 'os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve")',
             'os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve", "endurance")')
@@ -244,7 +250,7 @@ if ((ticks > 60000)); then
     # The optional UE task-state arrays are capped at 60,000 frames. Longer
     # runs retain supply timestamps and original physical data in the spool.
     unset STRATADRIVE_M12_STATE_PATH STRATADRIVE_M12_INTERFRAME
-    export STRATADRIVE_M12_SUPPLY_TIMING=1
+    export STRATADRIVE_M12_SUPPLY_TIMING=1 STRATADRIVE_M13_FRAME_DIAGNOSTICS=streamed-supply
     printf '%s\\n' 'streamed-supply' >"$out/frame-diagnostics.txt"
 fi''')
 replace(integrated, 'case "$route" in ""|curve|straight) ;; *) exit 2;; esac',

@@ -480,7 +480,10 @@ int main(int argc, char **argv) try {
     if(trace_supply)receipt_times.reserve(expected_frames);
     // Keep the most recent slow owner turns even after the optional
     // full socket trace reaches its recording horizon.
-    struct SlowTurn { Time begin, after_input, after_physics, before_wait, due, resumed; };
+    struct SlowTurn {
+        Time begin, after_input, after_physics, before_wait, due, resumed;
+        Time after_actual, after_proof, after_journal, after_publish;
+    };
     std::array<SlowTurn, 256> slow_turns{};
     std::size_t slow_count = 0;
     const char* first_boundary=nullptr;
@@ -643,6 +646,7 @@ int main(int argc, char **argv) try {
                 if (connected && !discard_actual) try { link.actual(link.last_frame, sensors, route_bridge?&physical_pose:nullptr); } catch (const std::exception& e) { disconnect(e); }
                 last_sensor = sensors.source_ns;
             }
+            const Time after_actual = trace_supply ? now() : 0;
             energy(proof, plant.audit());
             auto coils = plant.applied_coils();
             proof.coils = coils.close.positive + 2 * coils.close.negative + 4 * coils.close.precharge +
@@ -667,8 +671,10 @@ int main(int argc, char **argv) try {
                     brake_writer.publish(remote.brake,sample);
                 }
             }
+            const Time after_proof = trace_supply ? now() : 0;
             journal.observe(acquired ? &r : nullptr, acquired ? &applied : nullptr, proof);
             __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
+            const Time after_journal = trace_supply ? now() : 0;
             const bool record_publication=streaming && last_published_sequence!=link.motion_sequence;
             const bool capture_timing=record_publication && publications.timing();
             const Time publish_begin=capture_timing?now():0;
@@ -677,6 +683,7 @@ int main(int argc, char **argv) try {
                 publications.observe({link.motion_sequence,proof.observed,link.outputs_at,publish_begin,capture_timing?now():0});
                 last_published_sequence=link.motion_sequence;
             }
+            const Time after_publish = trace_supply ? now() : 0;
             if(connected && (terminal_ready() || (frames.load()==expected_frames && !pending_final_actual() &&
                journal.durable_frame()==link.last_frame)))break;
             // Publish an arriving proof immediately even between actuator releases.
@@ -689,7 +696,9 @@ int main(int argc, char **argv) try {
             if (trace_supply) {
                 const Time resumed = now();
                 if (before_wait - begin >= 2'000'000 || resumed > wake + 2'000'000)
-                    slow_turns[slow_count++ % slow_turns.size()] = {begin, t, after_physics, before_wait, wake, resumed};
+                    slow_turns[slow_count++ % slow_turns.size()] = {
+                        begin, t, after_physics, before_wait, wake, resumed,
+                        after_actual, after_proof, after_journal, after_publish};
             }
             if (link.stream.timing_enabled())
                 link.stream.owner_wait(before_wait, wake, now(), ready);
@@ -744,11 +753,14 @@ int main(int argc, char **argv) try {
     demand(reservation.release(),"release unused wire blocks");
     if(trace_supply) {
         std::ofstream turns(prefix + "-slow-turns.csv");
-        turns << "begin_ns,after_input_ns,after_physics_ns,before_wait_ns,due_ns,resumed_ns\n";
+        turns << "begin_ns,after_input_ns,after_physics_ns,before_wait_ns,due_ns,resumed_ns,"
+                 "after_actual_ns,after_proof_ns,after_journal_ns,after_publish_ns\n";
         for (auto i = slow_count - std::min(slow_count, slow_turns.size()); i < slow_count; ++i) {
             const auto& turn = slow_turns[i % slow_turns.size()];
             turns << turn.begin << ',' << turn.after_input << ',' << turn.after_physics << ','
-                  << turn.before_wait << ',' << turn.due << ',' << turn.resumed << '\n';
+                  << turn.before_wait << ',' << turn.due << ',' << turn.resumed << ','
+                  << turn.after_actual << ',' << turn.after_proof << ',' << turn.after_journal << ','
+                  << turn.after_publish << '\n';
         }
         turns.close();
         demand(bool(turns), "Host slow Plant turns evidence");

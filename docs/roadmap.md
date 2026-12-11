@@ -21,7 +21,7 @@ M12-RB에서 봉인 v3 13회를 재생하고 NX 저속 직선 8초·30초를 각
 | M13-0 | 저속 비영상 직선과 AI Shadow 곡선의 30초·5분 정상 종료 및 확인된 물리 보호 범위를 부분 수용한다. 15·30분을 위해 연속 경로와 장시간 원본 기록 경로를 실제 CARLA에 통합한다. 속도 변경과 정상 정차 후 재출발도 실제 통합 인수 범위다. [운영 Runtime](../deploy/m13-operating-runtime.md) |
 | M13 | Classical 장시간 운용을 바탕으로 AI Active 폐루프와 Classical fallback을 각각 검증한다. SIL 요구사항–코드–시험 추적성과 실제 보호 증거를 정리한다. |
 
-M13은 Host 중심 원본 기록, Town04 정차·재출발 및 카메라·AI Shadow 5분 인수를 검증했다. 비영상 15분의 물리·최종 정산을 확인했으며, 전체 인수에는 종료 기록이 필요하다. 영상 15분의 첫 보호는 물리 취득 이후의 공개 지연에서 발생했다. Host에서 Watchdog과 종료 원본을 감사하도록 옮겼다. 물리 공개를 앞당긴 뒤에는 Host Plant 소비 지연이 남았다. 장시간 운행과 Metric 장면을 사용하는 저속 AI 폐루프는 각각 검증한다. [최신 시험과 재현](../deploy/m13-host-audit.md) · [이전 시험 결과](../deploy/m13-endurance-runtime.md)
+M13은 Host 중심 기록으로 Town04의 정차·재출발과 카메라·AI Shadow 5분 인수를 검증했다. 새 Host 감사의 영상 30초 회차에서는 정상 정차와 양단 종료까지 확인했다. 영상 15분 재시험에서 명령 갱신 경계와 Host Plant 처리 지연을 발견했다. M14 속도 확장 전에는 저속 장시간 운행과 유효한 Metric 장면을 사용하는 실제 AI 권한·Classical fallback을 검증한다. [최신 시험과 재현](../deploy/m13-host-audit.md) · [이전 시험 결과](../deploy/m13-endurance-runtime.md)
 
 M8은 모델/코드 동등성과 차량 성능을 따로 판정한다. AI는 trajectory/target speed/risk를
 제안하고 safety 검사·Classical Controller를 거친다. Actuator를 직접 제어하지 않는다.

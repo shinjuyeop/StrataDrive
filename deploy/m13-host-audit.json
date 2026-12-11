@@ -379,6 +379,1194 @@
         "host_monotonic_ns": 1470273146568150,
         "planned_duration_acceptance": false
       }
+    },
+    {
+      "case": "silh15r",
+      "process_exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "evidence_state": {
+        "verified_files": 66,
+        "archived_bytes": 356344049,
+        "peak_bytes": 82063360,
+        "storage_fault": false,
+        "volume_peak_bytes": 74727424,
+        "volume_samples": [
+          [
+            0.0,
+            49152
+          ]
+        ],
+        "last_sample": [
+          35.132,
+          74727424
+        ]
+      },
+      "first_host_boundary": {
+        "at_ns": "1471280787843654",
+        "last_frame": "3529",
+        "predicate": "NX_authority"
+      },
+      "host_fixture_audit_exit": 1,
+      "host_fixture_audit_watches": 9,
+      "bounded_acceptance": false,
+      "bounded_function_passed": false,
+      "first_normal_frame": 291,
+      "first_protected_frame": 3530,
+      "last_normal_publication_ns": 303619,
+      "last_normal_queue_to_publish_ns": 1755,
+      "last_normal_publish_to_plant_ns": 36993869,
+      "first_protected_checks": [
+        {
+          "observed": "601520229234047",
+          "first": "1471280787588126",
+          "last": "1471280787588126",
+          "generation": "659",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": "native_ingress_context"
+        }
+      ],
+      "zero_torque_delay_ns": 512056,
+      "pressure_1MPa_delay_ns": 161547181,
+      "stationary_delay_ns": 161547181,
+      "physical_frames": 6057,
+      "normal_frames": 3239,
+      "normal_seconds": 32.39,
+      "longest_band_seconds": 7.59,
+      "expired_frames": 0,
+      "publication_ns": {
+        "median": 333216,
+        "p99": 1958389.8,
+        "max": 3118703
+      },
+      "host_read_ns": {
+        "median": 457904,
+        "p99": 706246.6,
+        "max": 36993869
+      },
+      "vision": {
+        "consumed": 606,
+        "shadow_100ms_and_metric": 502,
+        "original_planner_valid": 587,
+        "missing_physical_receipts_after_first_available": 0
+      },
+      "slow_host_turns": {
+        "retained": 4,
+        "near_protection": [
+          {
+            "begin_ns": 1471280744049336,
+            "after_input_ns": 1471280744054168,
+            "after_physics_ns": 1471280744058244,
+            "before_wait_ns": 1471280787367823,
+            "due_ns": 1471280787763680,
+            "resumed_ns": 1471280787369796
+          }
+        ]
+      },
+      "target_seconds": 900,
+      "experimental_command_renewal": true,
+      "trial_exit": 1,
+      "host_binary_sha256": "a2697f8d0f48e4268d61b87f1d8fd295e757754c077e6a9704f10203eccd5776",
+      "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3",
+      "operator_protected_close": {
+        "action": "existing native STOP after verified protected standstill",
+        "first_verified_hold_frame": 6160,
+        "last_verified_hold_frame": 6264,
+        "verified_frames": 105,
+        "host_monotonic_ns": 1471308141122558,
+        "planned_duration_acceptance": false
+      },
+      "host_stall": {
+        "after_physics_to_before_wait_ns": 43309579,
+        "poll_ns": 1973,
+        "socket_records_during_span": 0,
+        "runqueue_wait_delta_ns_at_sample_interval": 16623,
+        "minor_faults_delta_at_sample_interval": 2910,
+        "voluntary_switches_delta_at_sample_interval": 878,
+        "involuntary_switches_delta_at_sample_interval": 0
+      },
+      "module_sha256": "e36c56ab42b12fc31a8692de8ee7462e5eacb32df9aa1b7df74db1ee2d4ac48e"
+    },
+    {
+      "case": "silhpln",
+      "process_exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "evidence_state": {
+        "verified_files": 66,
+        "archived_bytes": 767845473,
+        "peak_bytes": 134213632,
+        "storage_fault": false,
+        "volume_peak_bytes": 112660480,
+        "volume_samples": [
+          [
+            0.0,
+            49152
+          ],
+          [
+            60.19,
+            91422720
+          ]
+        ],
+        "last_sample": [
+          73.232,
+          110067712
+        ]
+      },
+      "host_fixture_audit_exit": 0,
+      "host_fixture_audit_watches": 9,
+      "bounded_acceptance": true,
+      "bounded_function_passed": true,
+      "first_normal_frame": 287,
+      "physical_frames": 7204,
+      "normal_frames": 7017,
+      "normal_seconds": 70.17,
+      "longest_band_seconds": 30.18,
+      "expired_frames": 0,
+      "publication_ns": {
+        "median": 331681,
+        "p99": 574115.92,
+        "max": 685007
+      },
+      "host_read_ns": {
+        "median": 527047,
+        "p99": 919804.2,
+        "max": 1181305
+      },
+      "vision": {
+        "consumed": 721,
+        "shadow_100ms_and_metric": 662,
+        "original_planner_valid": 707,
+        "missing_physical_receipts_after_first_available": 2
+      },
+      "slow_host_turns": {
+        "retained": 0,
+        "near_protection": []
+      },
+      "target_seconds": 30,
+      "target_wall_seconds": 30.170016,
+      "end_ack_ns": 514224,
+      "trial_exit": 1,
+      "host_binary_sha256": "a2697f8d0f48e4268d61b87f1d8fd295e757754c077e6a9704f10203eccd5776",
+      "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3",
+      "live_plan_read_only": {
+        "normal_camera_coverage_s": 5.399998338,
+        "continuous_plateau_proven": false,
+        "releases": 1441,
+        "release_intervals_ns": {
+          "50000000": 1440
+        },
+        "source_errors": {
+          "timely admission": 2
+        },
+        "classical_candidates": 1174,
+        "learned_accepted": 1114,
+        "supervisor_authority": {
+          "1": 123,
+          "2": 95,
+          "3": 1197
+        },
+        "timely_authority": {
+          "1": 108,
+          "2": 89,
+          "3": 1098
+        },
+        "timely_normal_choices_with_normal_exposures": 197,
+        "classical_selections_with_late_learned": 47,
+        "first_protection": {
+          "slot": 601172532080087,
+          "reason": 3,
+          "pose": [
+            1,
+            5562282326850224460,
+            1426,
+            601172523385113
+          ],
+          "scene": [
+            1,
+            5562282326850224460,
+            1414,
+            601172403276727
+          ],
+          "force": [
+            1,
+            601172503324482,
+            601172503324482,
+            601172572235814,
+            1000.0,
+            5000.0,
+            -0.0,
+            200.0,
+            1
+          ],
+          "pose_ages_at_decision_ms": {
+            "imu": 20.025923,
+            "gnss": 40.086554,
+            "wheel": 20.025923
+          },
+          "scene_remaining_at_decision_ms": 59.865691
+        },
+        "release_to_output_ms": {
+          "p50": 10.976185,
+          "p95": 14.325963,
+          "p99": 17.715919,
+          "max": 22.54774
+        },
+        "source_to_output_ms": {
+          "p50": 151.054988,
+          "p95": 191.053351,
+          "p99": 192.720206,
+          "max": 201.252892
+        },
+        "demonstrated": false
+      }
+    },
+    {
+      "case": "silhref2",
+      "process_exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "evidence_state": {
+        "verified_files": 66,
+        "archived_bytes": 337995632,
+        "peak_bytes": 79138816,
+        "storage_fault": false,
+        "volume_peak_bytes": 86827008,
+        "volume_samples": [
+          [
+            0.0,
+            49152
+          ]
+        ],
+        "last_sample": [
+          33.102,
+          86827008
+        ]
+      },
+      "first_host_boundary": {
+        "at_ns": "1471771908430257",
+        "last_frame": "3382",
+        "predicate": "NX_authority"
+      },
+      "host_fixture_audit_exit": 1,
+      "host_fixture_audit_watches": 9,
+      "bounded_acceptance": false,
+      "bounded_function_passed": false,
+      "first_normal_frame": 291,
+      "first_protected_frame": 3383,
+      "last_normal_publication_ns": 353708,
+      "last_normal_queue_to_publish_ns": 1676,
+      "last_normal_publish_to_plant_ns": 20641571,
+      "first_protected_checks": [],
+      "zero_torque_delay_ns": 573627,
+      "pressure_1MPa_delay_ns": 187742886,
+      "stationary_delay_ns": 187742886,
+      "physical_frames": 6994,
+      "normal_frames": 3092,
+      "normal_seconds": 30.92,
+      "longest_band_seconds": 7.71,
+      "expired_frames": 0,
+      "publication_ns": {
+        "median": 323113.5,
+        "p99": 569964.47,
+        "max": 621349
+      },
+      "host_read_ns": {
+        "median": 422616.0,
+        "p99": 642680.44,
+        "max": 20641571
+      },
+      "vision": {
+        "consumed": 700,
+        "shadow_100ms_and_metric": 432,
+        "original_planner_valid": 588,
+        "missing_physical_receipts_after_first_available": 1
+      },
+      "slow_host_turns": {
+        "retained": 3,
+        "near_protection": [
+          {
+            "begin_ns": 1471771885504360,
+            "after_input_ns": 1471771885511366,
+            "after_physics_ns": 1471771885514983,
+            "before_wait_ns": 1471771908071747,
+            "due_ns": 1471771908382048,
+            "resumed_ns": 1471771908073306
+          }
+        ]
+      },
+      "target_seconds": 30,
+      "trial_exit": 1,
+      "live_plan_read_only": {
+        "normal_camera_coverage_s": 0.899997497,
+        "continuous_plateau_proven": false,
+        "releases": 635,
+        "release_intervals_ns": {
+          "50000000": 634
+        },
+        "source_errors": {},
+        "classical_candidates": 581,
+        "learned_accepted": 518,
+        "supervisor_authority": {
+          "1": 5,
+          "3": 604
+        },
+        "timely_authority": {
+          "1": 4,
+          "3": 552
+        },
+        "timely_normal_choices_with_normal_exposures": 4,
+        "classical_selections_with_late_learned": 0,
+        "first_protection": {
+          "slot": 601981223653086,
+          "reason": 3,
+          "pose": [
+            1,
+            5562282326850224460,
+            366,
+            601981214904546
+          ],
+          "scene": [
+            1,
+            5562282326850224460,
+            349,
+            601981044757875
+          ],
+          "force": [
+            1,
+            601981194930801,
+            601981194930801,
+            601981263826690,
+            1000.0,
+            5000.0,
+            -0.0,
+            200.0,
+            1
+          ],
+          "pose_ages_at_decision_ms": {
+            "imu": 20.315934,
+            "gnss": 90.40002,
+            "wheel": 20.315934
+          },
+          "scene_remaining_at_decision_ms": 9.537395
+        },
+        "release_to_output_ms": {
+          "p50": 12.212764,
+          "p95": 17.386029,
+          "p99": 19.708673,
+          "max": 22.493611
+        },
+        "source_to_output_ms": {
+          "p50": 189.038763,
+          "p95": 194.690018,
+          "p99": 197.98242,
+          "max": 201.162275
+        },
+        "demonstrated": true
+      },
+      "operator_protected_close": {
+        "action": "existing native STOP after verified protected standstill",
+        "first_verified_hold_frame": 7098,
+        "last_verified_hold_frame": 7202,
+        "verified_frames": 105,
+        "host_monotonic_ns": 1471810231510419,
+        "planned_duration_acceptance": false
+      },
+      "host_binary_sha256": "a2697f8d0f48e4268d61b87f1d8fd295e757754c077e6a9704f10203eccd5776",
+      "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3",
+      "planner_candidate": {
+        "native_exec_sha256": "2d8dc55c6664995be8b8a90db0f433adf1464e3d7004024d5e13e01db01a9ca0",
+        "candidate_patch_sha256": "7cb32c95856e1fbdd3df3f573e0ad616e293164c9f365a039577d82f49f7bee7",
+        "first_protection_decision_ns": 601981235220480,
+        "first_protection_slot_ns": 601981223653086,
+        "first_protection_admission_pose": [
+          1,
+          5562282326850224460,
+          367,
+          601981224947109
+        ],
+        "first_protection_admission_scene_expiry_ns": 601981244757875,
+        "adopted": false
+      }
+    },
+    {
+      "case": "silh30m",
+      "target_seconds": 1800,
+      "physical_frames": 0,
+      "trial_exit": 1,
+      "startup_error": "unknown HV profile",
+      "classification": "startup-only Host Plant build profile mismatch",
+      "host_binary_sha256": "90727d7aea04895ba1e95b1f2c80ce757b178278aada43c3c1aa6ebbcde4a87c"
+    },
+    {
+      "case": "silh30mx",
+      "process_exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "evidence_state": {
+        "verified_files": 66,
+        "archived_bytes": 374344752,
+        "peak_bytes": 84021248,
+        "storage_fault": false,
+        "volume_peak_bytes": 70168576,
+        "volume_samples": [
+          [
+            0.0,
+            49152
+          ]
+        ],
+        "last_sample": [
+          36.118,
+          70168576
+        ]
+      },
+      "first_host_boundary": {
+        "at_ns": "1472121206827810",
+        "last_frame": "3726",
+        "predicate": "NX_authority"
+      },
+      "host_fixture_audit_exit": 1,
+      "host_fixture_audit_watches": 9,
+      "first_normal_frame": 296,
+      "first_protected_frame": 3727,
+      "last_normal_publication_ns": 338570,
+      "last_normal_queue_to_publish_ns": 1666,
+      "last_normal_publish_to_plant_ns": 21131986,
+      "first_protected_checks": [],
+      "zero_torque_delay_ns": 123765,
+      "pressure_1MPa_delay_ns": 187401030,
+      "stationary_delay_ns": 187401030,
+      "physical_frames": 3978,
+      "normal_frames": 3431,
+      "normal_seconds": 34.31,
+      "longest_band_seconds": 7.71,
+      "expired_frames": 0,
+      "publication_ns": {
+        "median": 325272,
+        "p99": 496718.48,
+        "max": 712269
+      },
+      "host_read_ns": {
+        "median": 412573,
+        "p99": 641521.36,
+        "max": 21131986
+      },
+      "vision": {
+        "consumed": 398,
+        "shadow_100ms_and_metric": 309,
+        "original_planner_valid": 386,
+        "missing_physical_receipts_after_first_available": 0
+      },
+      "slow_host_turns": {
+        "retained": 1,
+        "near_protection": [
+          {
+            "begin_ns": 1472121183020819,
+            "after_input_ns": 1472121183025378,
+            "after_physics_ns": 1472121183028900,
+            "before_wait_ns": 1472121206465131,
+            "due_ns": 1472121206882643,
+            "resumed_ns": 1472121206466395,
+            "after_actual_ns": 1472121183028913,
+            "after_proof_ns": 1472121183028941,
+            "after_journal_ns": 1472121183028975,
+            "after_publish_ns": 1472121206465094
+          }
+        ]
+      },
+      "target_seconds": 1800,
+      "tick_cap": 185200,
+      "frame_diagnostics": "streamed-supply",
+      "trial_exit": 1,
+      "host_binary_sha256": "b5324ea702f0bb1889806c8ce53a3c0fe0839ce39d3ea5bd71fac5db664ad5a5",
+      "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3",
+      "operator_protected_close": {
+        "action": "existing native STOP after verified protected standstill",
+        "first_verified_hold_frame": 4082,
+        "last_verified_hold_frame": 4186,
+        "verified_frames": 105,
+        "host_monotonic_ns": 1472125972311320,
+        "planned_duration_acceptance": false
+      },
+      "host_slow_publication_section_ns": 23436119,
+      "wall_signal_storage": "ext4 file"
+    },
+    {
+      "case": "silh15tmp",
+      "process_exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "evidence_state": {
+        "verified_files": 66,
+        "archived_bytes": 375781251,
+        "peak_bytes": 85491712,
+        "storage_fault": false,
+        "volume_peak_bytes": 70422528,
+        "volume_samples": [
+          [
+            0.0,
+            49152
+          ]
+        ],
+        "last_sample": [
+          36.102,
+          69074944
+        ]
+      },
+      "first_host_boundary": {
+        "at_ns": "1472337050593654",
+        "last_frame": "3723",
+        "predicate": "CARLA_server_trip"
+      },
+      "host_fixture_audit_exit": 1,
+      "host_fixture_audit_watches": 9,
+      "first_normal_frame": 287,
+      "first_protected_frame": 3724,
+      "last_normal_publication_ns": 358688,
+      "last_normal_queue_to_publish_ns": 1604,
+      "last_normal_publish_to_plant_ns": 359802,
+      "first_protected_checks": [
+        {
+          "observed": "602576492823747",
+          "first": "1472337000901977",
+          "last": "1472337000901977",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576493423674",
+          "first": "1472337001628468",
+          "last": "1472337001628468",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576495823511",
+          "first": "1472337003987405",
+          "last": "1472337003987405",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576497021670",
+          "first": "1472337005217953",
+          "last": "1472337005217953",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576498222453",
+          "first": "1472337006352393",
+          "last": "1472337006352393",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576499421571",
+          "first": "1472337007498777",
+          "last": "1472337007498777",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576500031771",
+          "first": "1472337008137837",
+          "last": "1472337008137837",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576503033904",
+          "first": "1472337011109891",
+          "last": "1472337011109891",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576506622139",
+          "first": "1472337014704912",
+          "last": "1472337014704912",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576507822154",
+          "first": "1472337015937761",
+          "last": "1472337015937761",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576508422305",
+          "first": "1472337016561097",
+          "last": "1472337016561097",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576513221788",
+          "first": "1472337021296800",
+          "last": "1472337021296800",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576513823507",
+          "first": "1472337021916404",
+          "last": "1472337021916404",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576514422346",
+          "first": "1472337022531916",
+          "last": "1472337022531916",
+          "generation": "695",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576516823464",
+          "first": "1472337024994804",
+          "last": "1472337024994804",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576518025750",
+          "first": "1472337026121847",
+          "last": "1472337026121847",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576522824561",
+          "first": "1472337030942815",
+          "last": "1472337030942815",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576527022868",
+          "first": "1472337035165715",
+          "last": "1472337035165715",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576527623819",
+          "first": "1472337035789658",
+          "last": "1472337035789658",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576528233219",
+          "first": "1472337036336571",
+          "last": "1472337036336571",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576533026429",
+          "first": "1472337041075206",
+          "last": "1472337041075206",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576536636650",
+          "first": "1472337044862731",
+          "last": "1472337044862731",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576537823096",
+          "first": "1472337045989820",
+          "last": "1472337045989820",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576538422127",
+          "first": "1472337046504805",
+          "last": "1472337046504805",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602576541421187",
+          "first": "1472337049504063",
+          "last": "1472337049504063",
+          "generation": "696",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        }
+      ],
+      "zero_torque_delay_ns": 573977,
+      "pressure_1MPa_delay_ns": 189826473,
+      "stationary_delay_ns": 189826473,
+      "physical_frames": 4455,
+      "normal_frames": 3437,
+      "normal_seconds": 34.37,
+      "longest_band_seconds": 7.71,
+      "expired_frames": 0,
+      "publication_ns": {
+        "median": 328342,
+        "p99": 522964.52,
+        "max": 781940
+      },
+      "host_read_ns": {
+        "median": 408636,
+        "p99": 681644.08,
+        "max": 1007467
+      },
+      "vision": {
+        "consumed": 446,
+        "shadow_100ms_and_metric": 374,
+        "original_planner_valid": 434,
+        "missing_physical_receipts_after_first_available": 0
+      },
+      "slow_host_turns": {
+        "retained": 1,
+        "near_protection": []
+      },
+      "target_seconds": 900,
+      "wall_signal_storage": "tmpfs",
+      "trial_exit": 1,
+      "operator_protected_close": {
+        "action": "existing native STOP after verified protected standstill",
+        "first_verified_hold_frame": 4548,
+        "last_verified_hold_frame": 4652,
+        "verified_frames": 105,
+        "host_monotonic_ns": 1472346398801047,
+        "planned_duration_acceptance": false
+      },
+      "ue_first_boundary": {
+        "release_late_ns": 39888558,
+        "prior_expiry_overrun_ns": 16879878,
+        "valid_ingress_checks": 25,
+        "rgb_readback_ready_elapsed_ns": 56341595
+      },
+      "host_binary_sha256": "b5324ea702f0bb1889806c8ce53a3c0fe0839ce39d3ea5bd71fac5db664ad5a5",
+      "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3"
+    },
+    {
+      "case": "silh15lean",
+      "process_exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "evidence_state": {
+        "verified_files": 66,
+        "archived_bytes": 379167236,
+        "peak_bytes": 79249408,
+        "storage_fault": false,
+        "volume_peak_bytes": 79249408,
+        "volume_samples": [
+          [
+            0.0,
+            49152
+          ]
+        ],
+        "last_sample": [
+          37.109,
+          79249408
+        ]
+      },
+      "first_host_boundary": {
+        "at_ns": "1472556433796993",
+        "last_frame": "3762",
+        "predicate": "CARLA_server_trip"
+      },
+      "host_fixture_audit_exit": 1,
+      "host_fixture_audit_watches": 9,
+      "bounded_acceptance": false,
+      "bounded_function_passed": false,
+      "first_normal_frame": 290,
+      "first_protected_frame": 3763,
+      "last_normal_publication_ns": 328921,
+      "last_normal_queue_to_publish_ns": 1742,
+      "last_normal_publish_to_plant_ns": 556875,
+      "first_protected_checks": [
+        {
+          "observed": "602795880736340",
+          "first": "1472556387967302",
+          "last": "1472556387967302",
+          "generation": "702",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795883768746",
+          "first": "1472556391049992",
+          "last": "1472556391049992",
+          "generation": "702",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795884955960",
+          "first": "1472556392380436",
+          "last": "1472556392380436",
+          "generation": "702",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795886161255",
+          "first": "1472556393417632",
+          "last": "1472556393417632",
+          "generation": "702",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795886801472",
+          "first": "1472556394143114",
+          "last": "1472556394143114",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795887945069",
+          "first": "1472556395284473",
+          "last": "1472556395284473",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795890953378",
+          "first": "1472556398248641",
+          "last": "1472556398248641",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795895145572",
+          "first": "1472556402451288",
+          "last": "1472556402451288",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795895746076",
+          "first": "1472556403067115",
+          "last": "1472556403067115",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795900549719",
+          "first": "1472556407788065",
+          "last": "1472556407788065",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795901147758",
+          "first": "1472556408424677",
+          "last": "1472556408424677",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795904766554",
+          "first": "1472556412025547",
+          "last": "1472556412025547",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795905945928",
+          "first": "1472556413253289",
+          "last": "1472556413253289",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795911328153",
+          "first": "1472556418586431",
+          "last": "1472556418586431",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795911929425",
+          "first": "1472556419210389",
+          "last": "1472556419210389",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795914959687",
+          "first": "1472556422201194",
+          "last": "1472556422201194",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795915543677",
+          "first": "1472556422817986",
+          "last": "1472556422817986",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795916142804",
+          "first": "1472556423353390",
+          "last": "1472556423353390",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795920936591",
+          "first": "1472556428273951",
+          "last": "1472556428273951",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795925129010",
+          "first": "1472556432400774",
+          "last": "1472556432400774",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "602795925728841",
+          "first": "1472556432915067",
+          "last": "1472556432915067",
+          "generation": "703",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        }
+      ],
+      "zero_torque_delay_ns": 573692,
+      "pressure_1MPa_delay_ns": 183677631,
+      "stationary_delay_ns": 183677631,
+      "physical_frames": 4437,
+      "normal_frames": 3473,
+      "normal_seconds": 34.73,
+      "longest_band_seconds": 7.71,
+      "expired_frames": 0,
+      "publication_ns": {
+        "median": 322294,
+        "p99": 400061.86,
+        "max": 1704384
+      },
+      "host_read_ns": {
+        "median": 557950,
+        "p99": 697073.26,
+        "max": 1185632
+      },
+      "vision": {
+        "consumed": 444,
+        "shadow_100ms_and_metric": 396,
+        "original_planner_valid": 432,
+        "missing_physical_receipts_after_first_available": 0
+      },
+      "slow_host_turns": {
+        "retained": 2,
+        "near_protection": []
+      },
+      "target_seconds": 900,
+      "wall_signal_storage": "tmpfs",
+      "trial_exit": 1,
+      "vulkan_overlay": false,
+      "plant_socket_timing": false,
+      "operator_protected_close": {
+        "action": "existing native STOP after verified protected standstill",
+        "first_verified_hold_frame": 4535,
+        "last_verified_hold_frame": 4639,
+        "verified_frames": 105,
+        "host_monotonic_ns": 1472565233112454,
+        "planned_duration_acceptance": false
+      },
+      "ue_first_boundary": {
+        "release_late_ns": 36127521,
+        "prior_expiry_overrun_ns": 23019050,
+        "valid_ingress_checks": 21
+      },
+      "short_resource_sample": {
+        "nx_samples": 36,
+        "nx_max_ram_mb": 2250,
+        "nx_max_cpu_temp_c": 60.937,
+        "nx_max_gpu_temp_c": 59.375,
+        "nx_max_gpu_percent": 98,
+        "nx_max_power_mw": 12821,
+        "host_max_plant_rss_bytes": 18612224,
+        "host_evidence_block_median_ms": 125.437,
+        "host_evidence_block_max_ms": 603.848
+      },
+      "host_binary_sha256": "b5324ea702f0bb1889806c8ce53a3c0fe0839ce39d3ea5bd71fac5db664ad5a5",
+      "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3"
+    },
+    {
+      "case": "silhtmpsmk",
+      "process_exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "evidence_state": {
+        "verified_files": 66,
+        "archived_bytes": 167119882,
+        "peak_bytes": 45305856,
+        "storage_fault": false,
+        "volume_peak_bytes": 46059520,
+        "volume_samples": [
+          [
+            0.0,
+            49152
+          ]
+        ],
+        "last_sample": [
+          17.056,
+          45449216
+        ]
+      },
+      "host_fixture_audit_exit": 0,
+      "host_fixture_audit_watches": 9,
+      "bounded_acceptance": false,
+      "bounded_function_passed": false,
+      "first_normal_frame": 287,
+      "physical_frames": 1591,
+      "normal_frames": 1406,
+      "normal_seconds": 14.06,
+      "longest_band_seconds": 8.22,
+      "expired_frames": 0,
+      "publication_ns": {
+        "median": 324077.0,
+        "p99": 453837.15,
+        "max": 617668
+      },
+      "host_read_ns": {
+        "median": 437991.5,
+        "p99": 673487.1,
+        "max": 1117232
+      },
+      "vision": {
+        "consumed": 160,
+        "shadow_100ms_and_metric": 140,
+        "original_planner_valid": 148,
+        "missing_physical_receipts_after_first_available": 0
+      },
+      "slow_host_turns": {
+        "retained": 2,
+        "near_protection": []
+      },
+      "target_seconds": 8,
+      "wall_signal_storage": "tmpfs",
+      "end_ack_ns": 739263,
+      "trial_exit": 1,
+      "shutdown": "PASS",
+      "curve_exposure_s": 8.25,
+      "minimum_curve_exposure_s": 10.0,
+      "route_checks": {
+        "stability": true,
+        "route_identity": true,
+        "wire_pose": true,
+        "all_frames": true,
+        "nx_controller_sources": true,
+        "path": true,
+        "curve_exposure": false,
+        "speed": true
+      },
+      "video_evidence_complete": true,
+      "host_binary_sha256": "b5324ea702f0bb1889806c8ce53a3c0fe0839ce39d3ea5bd71fac5db664ad5a5",
+      "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3"
     }
   ],
   "vision_original_lifetime_recheck": {
@@ -410,5 +1598,17 @@
     "reference_passed": 35,
     "tests": 38,
     "baseline_failures_match": true
+  },
+  "duration_qualification": {
+    "video_15_minutes": "failed",
+    "video_30_minutes": "failed",
+    "wall_active": "open",
+    "m13_status": "partially_accepted",
+    "m14_speed_expansion": "gated"
+  },
+  "retention": {
+    "host_archive": "/e/stratadrive-m13-final.5NGvkg/host-stream-archive",
+    "nx_available_bytes_after_cleanup": 76041920512,
+    "host_archive_checksum_mismatches": 0
   }
 }

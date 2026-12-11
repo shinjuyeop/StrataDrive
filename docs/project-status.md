@@ -20,7 +20,7 @@
 | M11 | **M11 CLOSED — Simulation-time Functional Integration**. M11-1~5 기능 수용 완료. | [추정 pose](test-plan/evidence/m11_localization_v1/README.md) · [metric scene](test-plan/evidence/m11_metric_world_v1/README.md) · [Classical 폐루프](test-plan/evidence/m11_classical_v1/README.md) · [Learned 독립 평가·shadow](test-plan/evidence/m11_learned_v1/README.md) · [Learned 권한·보호](test-plan/evidence/m11_supervisor_v1/README.md) · [F04 최종 판정](test-plan/evidence/m11_following_v1/README.md) |
 | M12 | **부분 수용**. ARM64 native·모델, NX/Host 분산 simulation-time 주행, 실제 Actuation/Actual 및 독립 보호를 검증했다. 저속 카메라·AI Shadow에서 새 실행 연속성 기준을 비교했고, 30초 동일 조건 반복과 장시간 운용은 미수용이다. | [M12 시간 요구와 인수 결과](../deploy/m12-runtime-qualification.md) · [이전 엄격 프로파일](../deploy/m12-render-fence.md) · [RB1 비영상](../deploy/m12-runtime-rebaseline.md) · [R3 원래 판정](../deploy/m12-v3-acceptance.md) |
 | M13-0 | **부분 수용**. Host 기록 구성에서 Town04 속도 변경·정차 유지·재출발 및 카메라·AI Shadow 5분 인수를 통과했다. 비영상 15분에서 목표 대역·정상 정차·EndAck를 확인했으나 종료 기록 감사에 미달했다. 영상 15분 시도는 물리 피드백 공개 지연 후 보호로 전환했다. 30분과 AI Active는 미실행이다. | [운영 Runtime](../deploy/m13-operating-runtime.md) · [장시간 검증](../deploy/m13-endurance-runtime.md) |
-| M13 장시간 운영 | **부분 수용**. Host에서 종료 상태와 Watchdog 원본을 재생해 기존 감사를 수행했다. 짧은 영상·비영상 재시험에서 물리 결과 공개 뒤 Host Plant 수신 지연으로 보호가 발생했다. | [최신 실측과 Host 감사](../deploy/m13-host-audit.md) · [이전 운행 결과](../deploy/m13-endurance-runtime.md) |
+| M13 장시간 운영 | **부분 수용**. 영상 30초의 물리 운행·정상 종료와 Host Watchdog 감사를 확인했다. 영상 15분 비교에서 명령 갱신 경계 및 Host Plant 지연으로 보호가 발생했다. 영상 30분과 AI Active 폐루프 인수는 남아 있다. | [최신 실측과 Host 감사](../deploy/m13-host-audit.md) · [이전 운행 결과](../deploy/m13-endurance-runtime.md) |
 
 ## 최신 M10 판단
 

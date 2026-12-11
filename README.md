@@ -15,7 +15,7 @@ ECU의 판단과 외부 물리 모델을 분리하고, 명령이 실제 모델 �
 **M11 시뮬레이션 시간 기능 통합은 완료했고, M12 Orin NX 통합은 부분 수용 상태입니다.**
 Host–Orin NX–CARLA에서 분산 제어와 실제 물리 보호를 확인했습니다. M13-0 운영 후보는 0.5m/s 비영상 직선과 960×576 AI Shadow 곡선의 5분 주행·정차·HV-off·EndAck 및 양단 종료를 각각 통과했습니다. 같은 실행물의 반복 운용과 15·30분 범위는 추가 인수 항목입니다. [M13-0 운영 Runtime](deploy/m13-operating-runtime.md) · [M12 인수 결과](deploy/m12-runtime-qualification.md) · [프로젝트 상태](docs/project-status.md)
 
-Host 중심 기록에서 Town04의 감속·정차 유지·재출발과 카메라·AI Shadow 5분 운영 인수를 확인했습니다. 비영상 15분은 목표 속도 유지와 정상 정차·EndAck를 마쳤고, 종료 기록의 누락으로 전체 인수에는 미달했습니다. 영상 15분 시도는 물리 피드백 공개가 지연된 뒤 보호로 전환했습니다. [장시간 운용과 저장 시험](deploy/m13-endurance-runtime.md) · [Host 종료 감사와 최신 실측](deploy/m13-host-audit.md)
+Host 중심 기록에서 Town04의 감속·정차 유지·재출발과 카메라·AI Shadow 5분 운영 인수를 확인했습니다. 비영상 15분은 정상 정차·EndAck를 마쳤으나 당시 종료 감사에 미달했습니다. 새 Host 감사는 영상 30초 회차의 물리 정산과 양단 종료까지 확인했습니다. 영상 15·30분 운영과 실제 AI Active 폐루프는 인수가 남아 있습니다. [장시간 운용과 저장 시험](deploy/m13-endurance-runtime.md) · [Host 종료 감사와 최신 실측](deploy/m13-host-audit.md)
 
 ## 아키텍처
 

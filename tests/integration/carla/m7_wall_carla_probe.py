@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import select
 import subprocess
+import tempfile
 import time
 import traceback
 import carla
@@ -62,6 +63,7 @@ def main():
     rows=[];events=ArrayFile(a.output/'events.json') if streaming else []
     waits=ArrayFile(a.output/'native-waits.json') if streaming else []
     process=actor=world=original=None;bound=False;session=run=None
+    signal_directory = None
     shadow_config=os.environ.get('STRATADRIVE_M12_SHADOW_CONFIG')
     if shadow_config:
         from m12_wall_shadow import WallShadow
@@ -142,7 +144,15 @@ def main():
                 require(time.monotonic()<deadline,'NX ECU discovery timeout')
                 time.sleep(.02)
         model=int(binding['logical_begin_ns'])
-        signal=(a.output/'wall-signal').resolve()
+        if (os.environ.get('STRATADRIVE_CARLA_PLANT') == '1' and
+                os.environ.get('STRATADRIVE_M13_OPERATING') == '1'):
+            # The bridge carries live IPC only. File writeback must not stall
+            # the ordered proof or physical receipt on either side.
+            signal_directory = tempfile.TemporaryDirectory(prefix='stratadrive-wall-', dir='/dev/shm')
+            signal = Path(signal_directory.name) / 'wall-signal'
+            report['wall_signal_storage'] = 'tmpfs'
+        else:
+            signal=(a.output/'wall-signal').resolve()
         stderr=(a.output/'native.stderr').open('w')
         process=subprocess.Popen(['chrt','-f','18',str(a.native.resolve()),str(signal),str((a.output/'native').resolve()),str(a.scenario.resolve()),str(a.step_ms),str(a.hv_dependency_ms)],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
@@ -312,6 +322,8 @@ def main():
                 report['engine_close']=rpc('wall_closed_exit')
                 require(report['engine_close']['ok'],'engine close acknowledgement')
             except Exception:report['engine_close_error']=traceback.format_exc();report['status']='FAIL'
+        if signal_directory is not None:
+            signal_directory.cleanup()
         report['receipts']=captured if streaming else sum('receipt' in r for r in rows)
         if streaming:
             trace_file.close();events.close();waits.close()
