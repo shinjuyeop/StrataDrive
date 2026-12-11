@@ -71,6 +71,120 @@ def normal_prerequisite(folder,central):
     if central.poll() is not None:raise RuntimeError('Central exited before declared injection')
     return (folder/'control-established').exists() and (not os.environ.get('STRATADRIVE_NATIVE_DIAGNOSTICS') or (folder/'diagnostic-physical-normal').exists())
 
+AUDIT_SETTINGS = (
+    'STRATADRIVE_PROCESS_LEAVES', 'STRATADRIVE_DIAGNOSTIC_SERVICE', 'STRATADRIVE_CARLA_PLANT',
+    'STRATADRIVE_NATIVE_WATCH', 'STRATADRIVE_NATIVE_FIFO', 'STRATADRIVE_NATIVE_DIAGNOSTICS',
+    'STRATADRIVE_DIAGNOSTIC_EPOCHS', 'STRATADRIVE_DIAGNOSTIC_DROP_ACK',
+    'STRATADRIVE_SIMPLE_VEHICLE', 'STRATADRIVE_ENERGY_CYCLE',
+)
+
+
+def finish_audits(folder, result, settings):
+    case = result['case']
+    three = result['three_ecu']
+    target = result['fault_target']
+    vcan = result['vcan']
+    split = bool(settings.get('STRATADRIVE_PROCESS_LEAVES'))
+    service_profile = bool(settings.get('STRATADRIVE_DIAGNOSTIC_SERVICE'))
+    result['sanitizer_diagnostics']=any(pilot.sanitizer_errors(p.read_text(errors='replace')) for p in folder.glob('*.stderr'))
+    result['expected_sdk_faults'],result['unexpected_sdk_errors']=sdk_outcomes(folder,result)
+    result['sdk_errors']=bool(result['unexpected_sdk_errors'])
+    result['pass']=result['pass'] and result['load_control'] and not result.get('capture_forced_cleanup') and not result['forced_cleanup'] and not result['sanitizer_diagnostics'] and not result['sdk_errors'] and all(r.get('expected_abrupt_stop') or r.get('expected_model_failure') or (r['exit']==0 and r.get('summary',{}).get('pass') is True and (r['role']=='plant' or r.get('summary',{}).get('orderly_stop') is True)) for r in result['processes'])
+    try:
+        result['packet_capture']=json.loads((folder/'capture.json').read_text())
+        result['ip_data_packets']=result['packet_capture']['ip_data_packets']
+        result['pass']=result['pass'] and result['packet_capture']['normal_exit'] and result['packet_capture'].get('socket_drops',0)==0 and not result['packet_capture'].get('overflow',False)
+        if case!='ready-timeout' and result['ip_data_packets']<4:result['pass']=False
+    except (OSError,ValueError):result['pass']=False
+    summaries={r['role']:r.get('summary',{}) for r in result['processes'] if not r.get('expected_abrupt_stop') and (case not in ('close-full','overflow') or r['generation']==1)}
+    f=summaries.get('front',{});c=summaries.get('central',{})
+    retired=c.get('pending_cancelled')==0
+    if case=='normal' and settings.get('STRATADRIVE_CARLA_PLANT'):
+        from rear_oracle import carla_terminal_drain
+        result['terminal_drain']=carla_terminal_drain(folder,c)
+        retired=result['terminal_drain']['pass']
+    if case in ('normal','late','invalid','restart-live','central-rejoin'):result['pass']=result['pass'] and (c.get('pre_shutdown_protection',0)>=c.get('normal_stop_complete',0)>0 if service_profile else c.get('pre_shutdown_protection')==0) and retired and c.get('release_ack_mask')==255 and f.get('pre_shutdown_protection',0)>=c.get('protected_ns',0) and f.get('steering_applied',0)>=10 and f.get('brake_applied',0)>=10
+    if case=='close-full':
+        from native_oracle import close_full_oracle
+        result['close_full']=close_full_oracle(folder,f,c,result)
+        result['pass']=result['pass'] and result['close_full']['pass']
+    if case=='overflow':
+        from native_oracle import overflow_counters_ok
+        result['pass']=result['pass'] and overflow_counters_ok(f,c,result.get('post_full_restart',False))
+        import csv
+        with (folder/'front-1.events.csv').open() as stream:events=list(csv.DictReader(stream))
+        result['overflow_local_cause']=any(e['event']=='transport-overflow' and int(e['ns'])>=f.get('rx_overflow_ns',0) for e in events)
+        with (folder/'central-1.events.csv').open() as stream:central_events=list(csv.DictReader(stream))
+        result['no_prior_central_protection']=all(int(e['ns'])>f.get('pre_shutdown_protection',0) for e in central_events if e['event']=='protection-request')
+        result['pass']=result['pass'] and result['overflow_local_cause'] and result['no_prior_central_protection']
+    if case=='invalid':result['pass']=result['pass'] and f.get('pre_init_rejected',0)>=9 and f.get('state_violations')==0 and c.get('diagnostic_rejected')==2
+    if case=='restart-live':result['pass']=result['pass'] and result.get('surviving_central_rejoined',False) and c.get('epoch',0)>1 and c.get('release_ack_mask')==255 and c.get('diagnostic_rejected')==1 and result.get('survivor_pids_before')==result.get('survivor_pids_after')
+    if case=='central-rejoin':result['pass']=result['pass'] and result.get('central_rejoined',False) and c.get('epoch')==(3 if service_profile else 2) and result.get('survivor_pids_before')==result.get('survivor_pids_after')
+    if case=='delay':result['pass']=result['pass'] and f.get('expired_rejected',0)>0
+    if case=='model-delay':result['pass']=result['pass'] and any(r.get('expected_model_failure') for r in result['processes']) and f.get('pre_shutdown_protection',0)>0 and c.get('pre_shutdown_protection',0)>0
+    if case=='socketcan-bus-loss':
+        import csv
+        with (folder/(target+'-1.transport.csv')).open() as stream:
+            failures=[int(e['ns']) for e in csv.DictReader(stream) if e['event']=='socketcan-link-failed']
+        injected=int((folder/'inject').read_text())
+        result['socketcan_bus_loss']={'pass':len(failures)==1 and failures[0]>=injected,'detected_ns':failures}
+        result['pass']=result['pass'] and result['socketcan_bus_loss']['pass']
+    if case=='socketcan-crc':
+        import csv
+        with (folder/'front-1.transport.csv').open() as stream:
+            transport=list(csv.DictReader(stream))
+        if split:
+            with (folder/'front-1-steering.transport.csv').open() as stream:
+                transport.extend(csv.DictReader(stream))
+        injected=[e for e in transport if e['event']=='socketcan-crc-injected']
+        stages={e['event']:e for e in transport if len(injected)==1 and
+                e['epoch']==injected[0]['epoch'] and e['token']==injected[0]['token'] and
+                e['original_source']==injected[0]['original_source'] and
+                (e['event']!='leaf-completed' or e['decision']=='-1')}
+        causal=('socketcan-crc-injected','socketcan-command-sent','socketcan-command-received','leaf-completed')
+        accepted=all(name in stages for name in causal)
+        times=[int(stages[name]['ns']) for name in causal] if accepted else []
+        result['socketcan_crc']={'pass':accepted and times==sorted(times),'edge_ns':dict(zip(causal,times))}
+        result['pass']=result['pass'] and result['socketcan_crc']['pass']
+    if case=='central-stop':result['pass']=result['pass'] and f.get('pre_shutdown_protection',0)>0 and f.get('selected_ns',0)>0
+    if settings.get('STRATADRIVE_NATIVE_WATCH'):
+        from native_oracle import native_oracle
+        result['native']=native_oracle(folder,case,result,settings.get('STRATADRIVE_NATIVE_FIFO') is not None)
+        result['pass']=result['pass'] and result['native']['pass']
+    if settings.get('STRATADRIVE_NATIVE_DIAGNOSTICS'):
+        try:
+            result['diagnostics']={r:json.loads((folder/'native-diagnostics'/r/(r+('-2.json' if case in ('restart-live','central-rejoin') and r==target else '-1.json'))).read_text()) for r in ('central','front','rear')}
+            result['pass']=result['pass'] and all(r['pass'] for r in result['diagnostics'].values())
+            if settings.get('STRATADRIVE_DIAGNOSTIC_EPOCHS') and settings.get('STRATADRIVE_DIAGNOSTIC_DROP_ACK'):
+                result['pass']=result['pass'] and result['diagnostics']['central']['ack_omitted']
+        except (OSError,ValueError,KeyError) as e:
+            result['pass']=False;result['diagnostic_error']=str(e)
+    if split and case=='normal' and settings.get('STRATADRIVE_NATIVE_WATCH'):
+        from process_leaf_oracle import audit
+        try:
+            result['process_leaves']=audit(folder)
+        except (OSError, KeyError, ValueError) as e:
+            result['process_leaves']={'pass':False,'error':str(e)}
+        result['pass']=result['pass'] and result['process_leaves']['pass']
+    if case=='normal':
+        result['renewal']=renewal_oracle(folder,three=three)
+        result['pass']=result['pass'] and result['renewal']['pass']
+    if three:
+        from rear_oracle import rear_oracle
+        result['rear']=rear_oracle(folder,case,result,carla=bool(settings.get('STRATADRIVE_CARLA_PLANT')))
+        result['pass']=result['pass'] and result['rear']['pass']
+    if settings.get('STRATADRIVE_SIMPLE_VEHICLE'):
+        from vehicle_oracle import vehicle_oracle
+        result['vehicle']=vehicle_oracle(folder,case,
+            crash_ns=result.get('injected_crash',{}).get('ns') if vcan and case=='central-stop' else None)
+        result['pass']=result['pass'] and result['vehicle']['pass']
+    if settings.get('STRATADRIVE_ENERGY_CYCLE'):
+        from energy_oracle import energy_oracle
+        result['energy']=energy_oracle(folder,case,settings['STRATADRIVE_ENERGY_CYCLE'])
+        result['pass']=result['pass'] and result['energy']['pass']
+
+
+
 def inside(folder,binary,case):
     procs=[];streams=[];capture=None;loads=[];observation_captures=[]
     observing=bool(os.environ.get('STRATADRIVE_SDK_OBSERVATION'))
@@ -482,106 +596,15 @@ def inside(folder,binary,case):
             try:result['bootstrap_audit']=json.loads(audit.stdout)
             except ValueError:result['bootstrap_audit']={'integrity':False,'error':audit.stderr}
             result['pass']=result['pass'] and audit.returncode==0 and result['bootstrap_audit'].get('all_succeeded',False)
-        result['sanitizer_diagnostics']=any(pilot.sanitizer_errors(p.read_text(errors='replace')) for p in folder.glob('*.stderr'))
-        result['expected_sdk_faults'],result['unexpected_sdk_errors']=sdk_outcomes(folder,result)
-        result['sdk_errors']=bool(result['unexpected_sdk_errors'])
-        result['pass']=result['pass'] and result['load_control'] and not result.get('capture_forced_cleanup') and not result['forced_cleanup'] and not result['sanitizer_diagnostics'] and not result['sdk_errors'] and all(r.get('expected_abrupt_stop') or r.get('expected_model_failure') or (r['exit']==0 and r.get('summary',{}).get('pass') is True and (r['role']=='plant' or r.get('summary',{}).get('orderly_stop') is True)) for r in result['processes'])
-        try:
-            result['packet_capture']=json.loads((folder/'capture.json').read_text())
-            result['ip_data_packets']=result['packet_capture']['ip_data_packets']
-            result['pass']=result['pass'] and result['packet_capture']['normal_exit'] and result['packet_capture'].get('socket_drops',0)==0 and not result['packet_capture'].get('overflow',False)
-            if case!='ready-timeout' and result['ip_data_packets']<4:result['pass']=False
-        except (OSError,ValueError):result['pass']=False
-        summaries={r['role']:r.get('summary',{}) for r in result['processes'] if not r.get('expected_abrupt_stop') and (case not in ('close-full','overflow') or r['generation']==1)}
-        f=summaries.get('front',{});c=summaries.get('central',{})
-        retired=c.get('pending_cancelled')==0
-        if case=='normal' and os.environ.get('STRATADRIVE_CARLA_PLANT'):
-            from rear_oracle import carla_terminal_drain
-            result['terminal_drain']=carla_terminal_drain(folder,c)
-            retired=result['terminal_drain']['pass']
-        if case in ('normal','late','invalid','restart-live','central-rejoin'):result['pass']=result['pass'] and (c.get('pre_shutdown_protection',0)>=c.get('normal_stop_complete',0)>0 if service_profile else c.get('pre_shutdown_protection')==0) and retired and c.get('release_ack_mask')==255 and f.get('pre_shutdown_protection',0)>=c.get('protected_ns',0) and f.get('steering_applied',0)>=10 and f.get('brake_applied',0)>=10
-        if case=='close-full':
-            from native_oracle import close_full_oracle
-            result['close_full']=close_full_oracle(folder,f,c,result)
-            result['pass']=result['pass'] and result['close_full']['pass']
-        if case=='overflow':
-            from native_oracle import overflow_counters_ok
-            result['pass']=result['pass'] and overflow_counters_ok(f,c,result.get('post_full_restart',False))
-            import csv
-            with (folder/'front-1.events.csv').open() as stream:events=list(csv.DictReader(stream))
-            result['overflow_local_cause']=any(e['event']=='transport-overflow' and int(e['ns'])>=f.get('rx_overflow_ns',0) for e in events)
-            with (folder/'central-1.events.csv').open() as stream:central_events=list(csv.DictReader(stream))
-            result['no_prior_central_protection']=all(int(e['ns'])>f.get('pre_shutdown_protection',0) for e in central_events if e['event']=='protection-request')
-            result['pass']=result['pass'] and result['overflow_local_cause'] and result['no_prior_central_protection']
-        if case=='invalid':result['pass']=result['pass'] and f.get('pre_init_rejected',0)>=9 and f.get('state_violations')==0 and c.get('diagnostic_rejected')==2
-        if case=='restart-live':result['pass']=result['pass'] and result.get('surviving_central_rejoined',False) and c.get('epoch',0)>1 and c.get('release_ack_mask')==255 and c.get('diagnostic_rejected')==1 and result.get('survivor_pids_before')==result.get('survivor_pids_after')
-        if case=='central-rejoin':result['pass']=result['pass'] and result.get('central_rejoined',False) and c.get('epoch')==(3 if service_profile else 2) and result.get('survivor_pids_before')==result.get('survivor_pids_after')
-        if case=='delay':result['pass']=result['pass'] and f.get('expired_rejected',0)>0
-        if case=='model-delay':result['pass']=result['pass'] and any(r.get('expected_model_failure') for r in result['processes']) and f.get('pre_shutdown_protection',0)>0 and c.get('pre_shutdown_protection',0)>0
-        if case=='socketcan-bus-loss':
-            import csv
-            with (folder/(target+'-1.transport.csv')).open() as stream:
-                failures=[int(e['ns']) for e in csv.DictReader(stream) if e['event']=='socketcan-link-failed']
-            injected=int((folder/'inject').read_text())
-            result['socketcan_bus_loss']={'pass':len(failures)==1 and failures[0]>=injected,'detected_ns':failures}
-            result['pass']=result['pass'] and result['socketcan_bus_loss']['pass']
-        if case=='socketcan-crc':
-            import csv
-            with (folder/'front-1.transport.csv').open() as stream:
-                transport=list(csv.DictReader(stream))
-            if split:
-                with (folder/'front-1-steering.transport.csv').open() as stream:
-                    transport.extend(csv.DictReader(stream))
-            injected=[e for e in transport if e['event']=='socketcan-crc-injected']
-            stages={e['event']:e for e in transport if len(injected)==1 and
-                    e['epoch']==injected[0]['epoch'] and e['token']==injected[0]['token'] and
-                    e['original_source']==injected[0]['original_source'] and
-                    (e['event']!='leaf-completed' or e['decision']=='-1')}
-            causal=('socketcan-crc-injected','socketcan-command-sent','socketcan-command-received','leaf-completed')
-            accepted=all(name in stages for name in causal)
-            times=[int(stages[name]['ns']) for name in causal] if accepted else []
-            result['socketcan_crc']={'pass':accepted and times==sorted(times),'edge_ns':dict(zip(causal,times))}
-            result['pass']=result['pass'] and result['socketcan_crc']['pass']
-        if case=='central-stop':result['pass']=result['pass'] and f.get('pre_shutdown_protection',0)>0 and f.get('selected_ns',0)>0
         watch_snapshot('final')
         if (folder/'sil-io/plant.bin').exists():
             (folder/'plant-snapshot.bin').write_bytes((folder/'sil-io/plant.bin').read_bytes())
-        if os.environ.get('STRATADRIVE_NATIVE_WATCH'):
-            from native_oracle import native_oracle
-            result['native']=native_oracle(folder,case,result,os.environ.get('STRATADRIVE_NATIVE_FIFO') is not None)
-            result['pass']=result['pass'] and result['native']['pass']
-        if os.environ.get('STRATADRIVE_NATIVE_DIAGNOSTICS'):
-            try:
-                result['diagnostics']={r:json.loads((folder/'native-diagnostics'/r/(r+('-2.json' if case in ('restart-live','central-rejoin') and r==target else '-1.json'))).read_text()) for r in ('central','front','rear')}
-                result['pass']=result['pass'] and all(r['pass'] for r in result['diagnostics'].values())
-                if os.environ.get('STRATADRIVE_DIAGNOSTIC_EPOCHS') and os.environ.get('STRATADRIVE_DIAGNOSTIC_DROP_ACK'):
-                    result['pass']=result['pass'] and result['diagnostics']['central']['ack_omitted']
-            except (OSError,ValueError,KeyError) as e:
-                result['pass']=False;result['diagnostic_error']=str(e)
-        if split and case=='normal' and os.environ.get('STRATADRIVE_NATIVE_WATCH'):
-            from process_leaf_oracle import audit
-            try:
-                result['process_leaves']=audit(folder)
-            except (OSError, KeyError, ValueError) as e:
-                result['process_leaves']={'pass':False,'error':str(e)}
-            result['pass']=result['pass'] and result['process_leaves']['pass']
-        if case=='normal':
-            result['renewal']=renewal_oracle(folder,three=three)
-            result['pass']=result['pass'] and result['renewal']['pass']
-        if three:
-            from rear_oracle import rear_oracle
-            result['rear']=rear_oracle(folder,case,result,carla=bool(os.environ.get('STRATADRIVE_CARLA_PLANT')))
-            result['pass']=result['pass'] and result['rear']['pass']
-        if os.environ.get('STRATADRIVE_SIMPLE_VEHICLE'):
-            from vehicle_oracle import vehicle_oracle
-            result['vehicle']=vehicle_oracle(folder,case,
-                crash_ns=result.get('injected_crash',{}).get('ns') if vcan and case=='central-stop' else None)
-            result['pass']=result['pass'] and result['vehicle']['pass']
-        if os.environ.get('STRATADRIVE_ENERGY_CYCLE'):
-            from energy_oracle import energy_oracle
-            result['energy']=energy_oracle(folder,case,os.environ['STRATADRIVE_ENERGY_CYCLE'])
-            result['pass']=result['pass'] and result['energy']['pass']
-        pilot.save(folder/'result.json',result)
+        settings = {name: os.environ[name] for name in AUDIT_SETTINGS if name in os.environ}
+        if os.environ.get('STRATADRIVE_M13_HOST_AUDIT') == '1':
+            pilot.save(folder/'fixture-exit.json', {'version': 1, 'result': result, 'settings': settings})
+        else:
+            finish_audits(folder, result, settings)
+            pilot.save(folder/'result.json',result)
     return 0 if result['pass'] else 1
 
 def main():

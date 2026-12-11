@@ -30,11 +30,14 @@ STREAMED = re.compile(
 CACHED = re.compile(r"(?:central|front|rear|plant)-1(?:-[a-z]+)?\.(?:events|transport|(?:native\.)?watch)\.csv")
 AFTER_CLOSE = re.compile(r"(?:watch-(?:central|front|rear|plant)\.bin|(?:front|rear)-1-[a-z]+\.watch)-\d+\.(?:owner|monitor)")
 WATCH_INPUT = re.compile(r"(?:central|front|rear|plant)-1(?:-[a-z]+)?(?:\.native)?\.watch-\d+\.(?:owner|monitor)")
+POST_RUN = re.compile(r"carla-sensors\.csv|(?:central|front|rear|plant)-1(?:-[a-z]+)?\.(?:leaf-events|carla-input)\.csv")
 
 
-def append_only(name, closed, cache=False):
-    return (STREAMED.fullmatch(name) or (cache or closed) and CACHED.fullmatch(name)
-            or closed and (AFTER_CLOSE.fullmatch(name) or WATCH_INPUT.fullmatch(name)))
+def append_only(name, closed, cache=False, host_audit=False):
+    watchdog = name.removesuffix(".idx") if host_audit or closed else name
+    return (STREAMED.fullmatch(name) or (cache or closed or host_audit) and CACHED.fullmatch(name)
+            or (closed or host_audit) and (AFTER_CLOSE.fullmatch(watchdog) or WATCH_INPUT.fullmatch(watchdog))
+            or (closed or host_audit) and POST_RUN.fullmatch(name))
 
 
 def cache_path(path):
@@ -198,6 +201,9 @@ def send(folder, source, sink):
     peak = 0
     heartbeat = folder / ".evidence-heartbeat"
     cache = (folder / ".evidence-local-audit-cache").exists()
+    host_audit = (folder / ".evidence-host-audit").exists()
+    if cache and host_audit:
+        raise ValueError("Host audit does not use the NX audit cache")
     if cache:
         (folder / ".evidence-cache").mkdir(mode=0o755, exist_ok=True)
     write_header(sink, {"state": "ready"})
@@ -208,7 +214,7 @@ def send(folder, source, sink):
             peak = max(peak, local_used(folder))
             heartbeat.touch()
             for path in sorted(folder.iterdir()):
-                if not append_only(path.name, closed, cache):
+                if not append_only(path.name, closed, cache, host_audit):
                     continue
                 fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
                 with os.fdopen(fd, "r+b", buffering=0) as file:

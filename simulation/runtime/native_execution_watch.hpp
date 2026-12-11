@@ -148,6 +148,7 @@ public:
 class NativeExecutionWatch {
     NativeWatchChannel channel_;std::unique_ptr<M4ExecutionWatch> watch_;
     std::unique_ptr<RollingJobs> owner_jobs_,monitor_jobs_;bool exported_=false;std::thread monitor_thread_;
+    std::filesystem::path spool_path_;
     std::atomic<bool> done_{false},ready_{false};std::atomic<int> setup_error_{0};
     std::function<void(std::uint32_t)> protect_;
     std::function<void()> monitor_checkpoint_;
@@ -175,9 +176,9 @@ public:
       :channel_(channel),protect_(std::move(protect)),monitor_checkpoint_(std::move(checkpoint)),owner_(owner),origin_(origin),stop_(origin+duration),fifo_(fifo) {
         if(streaming_watch()) {
             const auto path=std::filesystem::path(channel);
-            const auto prefix=(path.parent_path().parent_path()/(path.filename().string()+"-"+std::to_string(origin))).string();
-            owner_jobs_=std::make_unique<RollingJobs>(prefix+".owner",origin+100000000,stop_,owner);
-            monitor_jobs_=std::make_unique<RollingJobs>(prefix+".monitor",origin+100000000,stop_,9);
+            spool_path_=path.parent_path().parent_path()/(path.filename().string()+"-"+std::to_string(origin));
+            owner_jobs_=std::make_unique<RollingJobs>(spool_path_.string()+".owner",origin+100000000,stop_,owner);
+            monitor_jobs_=std::make_unique<RollingJobs>(spool_path_.string()+".monitor",origin+100000000,stop_,9);
         } else watch_=std::make_unique<M4ExecutionWatch>(origin+100000000,stop_,(1U<<owner)|(1U<<9));
         auto& s=channel_.get();s.generation=0;s.enable=origin+100000000;s.stop=stop_;s.quiesced=0;s.epoch=0;s.fault_epoch=0;s.fault_ns=0;s.fault_deadline=0;
         if (auto* bounded = channel_.bounded()) {
@@ -266,10 +267,28 @@ public:
     }
     void stop(){if(!done_.exchange(true))channel_.get().quiesced=runtime_support::now_ns();if(monitor_thread_.joinable())monitor_thread_.join();}
     void write(const std::string& prefix) {
-        stop();if(exported_)return;std::ofstream out(prefix+".watch.csv");out<<"owner,slot,release,deadline,start,end,cpu,detected,requested\n";
-        if(owner_jobs_){write_wakes(prefix);auto& s=channel_.get();owner_jobs_->export_rows(out,s.quiesced,s.fault_deadline,s.fault_ns);monitor_jobs_->export_rows(out,s.quiesced,s.fault_deadline,s.fault_ns);}
-        if(watch_)for(auto r:watch_->rows()){if(r.owner==9)r.detected_ns=channel_.get().detected[r.slot].load();out<<r.owner<<','<<r.slot<<','<<r.release_ns<<','<<r.deadline_ns<<','<<r.start_ns<<','<<r.end_ns<<','<<r.cpu_ns<<','<<r.detected_ns<<','<<r.requested_wake_ns<<'\n';}
-        std::ofstream info(prefix+".watch.json");auto& s=channel_.get();info<<"{\"origin\":"<<origin_<<",\"stop\":"<<stop_<<",\"quiesced\":"<<s.quiesced<<",\"fault_ns\":"<<s.fault_ns<<",\"fault_deadline\":"<<s.fault_deadline<<",\"fault_epoch\":"<<s.fault_epoch<<",\"owner_wake_gaps\":"<<gap_count_<<",\"max_owner_wake_lateness_ns\":"<<maximum_lateness_<<",\"monitor\":";monitor_info.write_json(info);info<<",\"owner\":";owner_info.write_json(info);info<<"}\n";
+        stop();if(exported_)return;
+        const auto* mode=std::getenv("STRATADRIVE_M13_HOST_AUDIT");
+        const bool host_audit=owner_jobs_ && mode && std::string_view(mode)=="1";
+        auto& s=channel_.get();
+        if(owner_jobs_)write_wakes(prefix);
+        if(host_audit){
+            // Acknowledged file ranges may already have been reclaimed. The owner
+            // and monitor keep their independent live state and only seal the spools here.
+            static_assert(sizeof(M4ExecutionRow)==72,"Host Watchdog evidence ABI");
+            if(!owner_jobs_->spool.finish() || !monitor_jobs_->spool.finish())
+                throw std::runtime_error("rolling watchdog disk drain");
+        } else {
+            std::ofstream out(prefix+".watch.csv");out<<"owner,slot,release,deadline,start,end,cpu,detected,requested\n";
+            if(owner_jobs_){owner_jobs_->export_rows(out,s.quiesced,s.fault_deadline,s.fault_ns);monitor_jobs_->export_rows(out,s.quiesced,s.fault_deadline,s.fault_ns);}
+            if(watch_)for(auto r:watch_->rows()){if(r.owner==9)r.detected_ns=s.detected[r.slot].load();out<<r.owner<<','<<r.slot<<','<<r.release_ns<<','<<r.deadline_ns<<','<<r.start_ns<<','<<r.end_ns<<','<<r.cpu_ns<<','<<r.detected_ns<<','<<r.requested_wake_ns<<'\n';}
+            out.close();if(!out)throw std::runtime_error("write native watchdog rows");
+        }
+        std::ofstream info(prefix+".watch.json");info<<"{\"origin\":"<<origin_<<",\"stop\":"<<stop_<<",\"quiesced\":"<<s.quiesced<<",\"fault_ns\":"<<s.fault_ns<<",\"fault_deadline\":"<<s.fault_deadline<<",\"fault_epoch\":"<<s.fault_epoch<<",\"owner_wake_gaps\":"<<gap_count_<<",\"max_owner_wake_lateness_ns\":"<<maximum_lateness_<<",\"monitor\":";monitor_info.write_json(info);info<<",\"owner\":";owner_info.write_json(info);
+        if(host_audit)
+            info<<",\"raw\":{\"file\":\""<<spool_path_.filename().string()<<"\",\"role\":"<<owner_
+                <<",\"owner_rows\":"<<owner_jobs_->written<<",\"monitor_rows\":"<<monitor_jobs_->written<<'}';
+        info<<"}\n";
         if (auto* bounded = channel_.bounded()) {
             std::ofstream policy(prefix + ".continuity.json");
             policy<<"{\"profile\":\"bounded-v1\",\"owner_limit_ns\":"<<channel_.owner_limit()
@@ -279,7 +298,7 @@ public:
             policy.close();
             if (!policy) throw std::runtime_error("write native continuity evidence");
         }
-        out.close();info.close();if(!out || !info)throw std::runtime_error("write native watchdog evidence");exported_=true;
+        info.close();if(!info)throw std::runtime_error("write native watchdog evidence");exported_=true;
     }
     ~NativeExecutionWatch(){stop();}
 };

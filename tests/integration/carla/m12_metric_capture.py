@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import socket
 import threading
 import sqlite3
@@ -12,6 +13,61 @@ from pathlib import Path
 from m11_localization import LocalizationSensors
 
 CLOCK = 0x4D31314C4F434149
+RECEIPT_INDEX = struct.Struct("<QQ")
+
+
+class LiveReceipts:
+    """Read completed original physical records while the matching EV WAL commits."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.first = None
+        self.latest = None
+
+    def window(self, identity, after, through, limit):
+        try:
+            with (self.folder / "receipt.idx").open("rb") as index, (self.folder / "receipt").open("rb") as raw:
+                count = os.fstat(index.fileno()).st_size // RECEIPT_INDEX.size
+                if not count:
+                    return [], None
+
+                def read(position):
+                    index.seek(position * RECEIPT_INDEX.size)
+                    offset, size = RECEIPT_INDEX.unpack(index.read(RECEIPT_INDEX.size))
+                    if not 0 < size <= 1048576:
+                        raise ValueError("invalid live physical receipt extent")
+                    raw.seek(offset)
+                    data = raw.read(size)
+                    if len(data) != size:
+                        raise ValueError("incomplete indexed live physical receipt")
+                    return json.loads(data)
+
+                first = self.first or read(0)
+                self.first = first
+                if (first["run"], int(first["session"]), int(first["actor"])) != identity:
+                    return [], None
+                base = int(first["frame"])
+                cached = self.latest
+                last = cached[1] if cached and cached[0] == count else read(count - 1)
+                self.latest = (count, last)
+                rows = []
+                begin = max(after + 1 - base, 0)
+                end = min(count if through is None else through + 1 - base, count, begin + limit)
+                for position in range(begin, end):
+                    receipt = first if position == 0 else last if position == count - 1 else read(position)
+                    if ((receipt["run"], int(receipt["session"]), int(receipt["actor"])) != identity or
+                            int(receipt["frame"]) != base + position or not receipt["interval_work_valid"]):
+                        raise ValueError("live physical receipt identity")
+                    wheels = receipt["physics"]["wheels"]
+                    rows.append((base + position, int(receipt["work_end_ns"]),
+                                 struct.pack("=4d", *(wheel["solver_omega_rad_s"] for wheel in wheels)),
+                                 int(receipt["physics_acquisition_end_ns"])))
+                if ((last["run"], int(last["session"]), int(last["actor"])) != identity or
+                        int(last["frame"]) != base + count - 1 or not last["interval_work_valid"]):
+                    raise ValueError("latest live physical receipt identity")
+                return rows, int(last["work_end_ns"])
+        except FileNotFoundError:
+            return [], None
 
 
 class MetricSensors(LocalizationSensors):
@@ -27,6 +83,10 @@ class MetricSensors(LocalizationSensors):
         self.live_samples = None
         self.live_stop = threading.Event()
         self.live_worker = None
+        spool = output.parent / "engine-spool"
+        self.live_receipts = LiveReceipts(spool) if (
+            os.environ.get("STRATADRIVE_M13_LIVE_VISION_RECEIPTS") == "1" and spool.is_dir()
+        ) else None
         settings = dict(profile=profile, seed=11, initial_yaw_rad=self.yaw)
         super().__init__(
             world, ego, settings, route["rear_axle_actor_m"], route["points"][0], output
@@ -71,27 +131,24 @@ class MetricSensors(LocalizationSensors):
                     sock.bind((config["bind"], 0))
                     sock.setblocking(False)
                     while not self.live_stop.wait(0.003):
-                        if not (self.output / "native-ev.sqlite").exists():
-                            continue
-                        if db is None:
-                            db = sqlite3.connect(uri, uri=True, timeout=0)
-                        try:
-                            rows = list(
-                                db.execute(
+                        owner = identity["run"], int(identity["session"]), int(identity["ego"])
+                        if self.live_receipts:
+                            rows, _ = self.live_receipts.window(owner, last, None, 32)
+                        else:
+                            if not (self.output / "native-ev.sqlite").exists():
+                                continue
+                            if db is None:
+                                db = sqlite3.connect(uri, uri=True, timeout=0)
+                            try:
+                                rows = list(db.execute(
                                     "SELECT frame,end,omega,acquired_end FROM receipt,session "
                                     "WHERE run=? AND session=? AND actor=? AND frame>? ORDER BY frame LIMIT 32",
-                                    (
-                                        identity["run"],
-                                        identity["session"],
-                                        identity["ego"],
-                                        last,
-                                    ),
-                                )
-                            )
-                        except sqlite3.OperationalError as exc:
-                            if "locked" in str(exc) or "no such table" in str(exc):
-                                continue
-                            raise
+                                    (*owner, last),
+                                ))
+                            except sqlite3.OperationalError as exc:
+                                if "locked" in str(exc) or "no such table" in str(exc):
+                                    continue
+                                raise
                         if not rows:
                             continue
                         with self.condition:
@@ -147,9 +204,9 @@ class MetricSensors(LocalizationSensors):
             self.live_worker.join()
         super().close()
 
-    def barrier(self, db, capture):
-        frame = capture["frame"]
-        owner = capture["run"], capture["session"], capture["ego"]
+    def receipt_window(self, db, owner, frame):
+        if self.live_receipts:
+            return self.live_receipts.window(owner, self.last, frame, 513)
         try:
             rows = list(
                 db.execute(
@@ -170,6 +227,12 @@ class MetricSensors(LocalizationSensors):
             if "locked" not in str(exc):
                 raise
             rows, latest = [], None
+        return rows, latest
+
+    def barrier(self, db, capture):
+        frame = capture["frame"]
+        owner = capture["run"], int(capture["session"]), int(capture["ego"])
+        rows, latest = self.receipt_window(db, owner, frame)
         poses = []
         with self.condition:
             if self.error:
@@ -186,7 +249,8 @@ class MetricSensors(LocalizationSensors):
                         sample[1] if sample and abs(sample[0] - source) <= 1 else None
                     )
                 poses.append([number, source, *values, 0.355 * (left + right) / 2])
-        acquired = rows[-1][3] if rows and rows[-1][0] == frame else None
+        acquired = rows[-1][3] if (rows and rows[-1][0] == frame and
+                                   abs(rows[-1][1] - capture["source_ns"]) <= 1) else None
         meta = {
             k: capture[k]
             for k in (

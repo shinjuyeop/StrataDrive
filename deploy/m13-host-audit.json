@@ -1,0 +1,190 @@
+{
+  "baseline": "e1fa0789d687c7ae9cd3cba388dbc6164d622826",
+  "host_evidence_root": "/e/stratadrive-m13-final.5NGvkg",
+  "watchdog_reference_rows": 3080120,
+  "live_receipt_reference_frames": 34204,
+  "module_sha256": "2f4357967159c10cfe32c71d8414485b42f22453eeac28c0c142ab0a817eb3a3",
+  "replay": {
+    "source": "silv5idx original Host+NX video observations",
+    "boundary": "same binary receipt acquisition clock; original source duration",
+    "rejected": {
+      "native_reject:6": 12,
+      "native_valid_excluded_by_shadow_target": 178,
+      "native_reject:8": 19
+    },
+    "modes": {
+      "old_host_100ms": {
+        "scene_count": 3212,
+        "gap_count": 176,
+        "total_uncovered_ms": 17949.481498,
+        "max_uncovered_ms": 594.597054,
+        "first_last_frames": [
+          9617,
+          9687
+        ]
+      },
+      "original_scene_lifetime": {
+        "scene_count": 3390,
+        "gap_count": 191,
+        "total_uncovered_ms": 2930.253191,
+        "max_uncovered_ms": 286.412388,
+        "first_last_frames": [
+          32427,
+          32467
+        ]
+      }
+    }
+  },
+  "python_regressions": 51,
+  "cases": [
+    {
+      "case": "silh30",
+      "process_exits": {
+        "carla": 1,
+        "nx": 1
+      },
+      "evidence_state": {
+        "verified_files": 75,
+        "archived_bytes": 749690759,
+        "peak_bytes": 168595456,
+        "storage_fault": false,
+        "volume_peak_bytes": 168595456,
+        "volume_samples": [
+          [
+            0.0,
+            49152
+          ],
+          [
+            60.139,
+            89284608
+          ]
+        ],
+        "last_sample": [
+          68.159,
+          160219136
+        ]
+      },
+      "first_host_boundary": {
+        "at_ns": "1469398112208819",
+        "last_frame": "6889",
+        "predicate": "CARLA_server_trip"
+      },
+      "host_fixture_audit_exit": 2,
+      "first_normal_frame": 517,
+      "first_protected_frame": 6891,
+      "last_normal_publication_ns": 303771,
+      "last_normal_queue_to_publish_ns": 10162,
+      "last_normal_publish_to_plant_ns": 20581439,
+      "first_protected_checks": [
+        {
+          "observed": "599637577174861",
+          "first": "1469398111893652",
+          "last": "1469398111893652",
+          "generation": "1276",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": "native_ingress_context"
+        }
+      ],
+      "zero_torque_delay_ns": 941087,
+      "pressure_1MPa_delay_ns": 208180798,
+      "stationary_delay_ns": 408177590,
+      "physical_frames": 8200,
+      "normal_frames": 6374,
+      "normal_seconds": 63.74,
+      "longest_band_seconds": 26.52,
+      "expired_frames": 0,
+      "publication_ns": {
+        "median": 297690.0,
+        "p99": 346179.25,
+        "max": 697009
+      },
+      "host_read_ns": {
+        "median": 405609.0,
+        "p99": 723118.5,
+        "max": 20581439
+      },
+      "trial_exit": 1,
+      "host_binary_sha256": "5f5175387b273edda48c9816983459fbd0bcc5ce2837e21b04aaf875abb01b29",
+      "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3"
+    },
+    {
+      "case": "silh30v",
+      "process_exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "evidence_state": {
+        "verified_files": 66,
+        "archived_bytes": 656134974,
+        "peak_bytes": 111976448,
+        "storage_fault": false,
+        "volume_peak_bytes": 96600064,
+        "volume_samples": [
+          [
+            0.0,
+            49152
+          ],
+          [
+            60.215,
+            91828224
+          ]
+        ],
+        "last_sample": [
+          62.222,
+          92377088
+        ]
+      },
+      "first_host_boundary": {
+        "at_ns": "1469791354449166",
+        "last_frame": "6350",
+        "predicate": "CARLA_server_trip"
+      },
+      "host_fixture_audit_exit": 1,
+      "host_fixture_audit_watches": 9,
+      "first_normal_frame": 299,
+      "first_protected_frame": 6352,
+      "last_normal_publication_ns": 315755,
+      "last_normal_queue_to_publish_ns": 2220,
+      "last_normal_publish_to_plant_ns": 14738192,
+      "first_protected_checks": [
+        {
+          "observed": "600030819293068",
+          "first": "1469791354312617",
+          "last": "1469791354312617",
+          "generation": "1210",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": "native_ingress_context"
+        }
+      ],
+      "zero_torque_delay_ns": 783876,
+      "pressure_1MPa_delay_ns": 204011089,
+      "stationary_delay_ns": 404012040,
+      "physical_frames": 8200,
+      "normal_frames": 6053,
+      "normal_seconds": 60.53,
+      "longest_band_seconds": 21.62,
+      "expired_frames": 0,
+      "publication_ns": {
+        "median": 324079,
+        "p99": 579336.66,
+        "max": 2902399
+      },
+      "host_read_ns": {
+        "median": 430462,
+        "p99": 652216.42,
+        "max": 14738192
+      },
+      "vision": {
+        "consumed": 820,
+        "shadow_100ms_and_metric": 735,
+        "original_planner_valid": 808,
+        "missing_physical_receipts_after_first_available": 0
+      },
+      "trial_exit": 1,
+      "host_binary_sha256": "5f5175387b273edda48c9816983459fbd0bcc5ce2837e21b04aaf875abb01b29",
+      "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3"
+    }
+  ]
+}

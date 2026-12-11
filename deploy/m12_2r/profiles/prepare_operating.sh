@@ -26,7 +26,10 @@ for source in "${sources[@]}"; do
     fi
     cat "$scratch/result" > "$dest/$source"
 done
-cp "$repo/deploy/m12_2r/"{audit_operating_end,audit_endurance_mission,evidence_stream}.py "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/"{audit_operating_end,audit_endurance_mission,audit_host_fixture,evidence_stream}.py "$dest/deploy/m12_2r/"
+cp "$repo/tests/integration/someip/front_run.py" "$dest/tests/integration/someip/"
+cp "$repo/central/world_model/shadow_camera_input.py" "$dest/central/world_model/"
+cp "$repo/tests/integration/carla/m12_wall_shadow.py" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/m8_route_contract.py" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/m13_spool_export.py" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/scenarios/m13_endurance30_v1.json" "$dest/tests/integration/carla/scenarios/"
@@ -147,6 +150,7 @@ replace(integrated, 'STRATADRIVE_CARLA_PLANT=1 bash $nxsrc',
         'STRATADRIVE_M13_EXECUTION=$STRATADRIVE_M13_EXECUTION '
         'STRATADRIVE_M13_END_AT_HOLD=$STRATADRIVE_M13_END_AT_HOLD '
         'STRATADRIVE_M13_EVIDENCE_STREAM=$evidence_stream STRATADRIVE_M13_EVIDENCE_CACHE=$evidence_cache '
+        'STRATADRIVE_M13_HOST_AUDIT=$host_audit '
         'STRATADRIVE_M13_MISSION=$mission bash $nxsrc')
 replace(integrated, 'ecus=$!\nfor _', '''ecus=$!
 collector=
@@ -163,6 +167,7 @@ replace(integrated, 'if ssh "${ssh_opts[@]}" "$peer" "test -f $remote/central-1.
 replace(integrated, 'host_status=0;nx_status=0', '''host_status=0;nx_status=0;storage_ok=1''')
 replace(integrated, 'rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclude=plant.sock "$peer:$remote/" "$out/nx/"', '''if [[ -n $collector ]]; then
     archive_status=0
+    raw_verified=0
     wait "$collector" || archive_status=$?
     if ((archive_status)); then storage_ok=0; fi
     # Exit 2 preserves the failed trial while allowing cleanup of verified evidence.
@@ -175,6 +180,7 @@ replace(integrated, 'rsync -a --exclude=sil-io --exclude=epochs --exclude=bootst
             rsync -rlcn --out-format='%i %n' "${rsync_opts[@]}" "$peer:$remote/" "$out/nx/" \\
                 >"$out/evidence-rsync-differences.txt" &&
             [[ ! -s $out/evidence-rsync-differences.txt ]] && sync -f "$out/nx"; then
+            raw_verified=1
             ssh "${ssh_opts[@]}" "$peer" "sudo -n umount '$absolute/results/$label' && rmdir '$absolute/results/$label'" \\
                 >"$out/evidence-nx-cleanup.log" 2>&1 || storage_ok=0
         else
@@ -185,6 +191,12 @@ replace(integrated, 'rsync -a --exclude=sil-io --exclude=epochs --exclude=bootst
     fi
 else
     rsync -a --exclude=sil-io --exclude=epochs --exclude=bootstrap-incidents --exclude=plant.sock "$peer:$remote/" "$out/nx/"
+fi
+if ((host_audit && raw_verified)); then
+    audit_status=0
+    python3 "$repo/deploy/m12_2r/audit_host_fixture.py" "$out" >"$out/host-fixture-audit.log" 2>&1 || audit_status=$?
+    printf '%s\\n' "$audit_status" >"$out/host-fixture-audit.exit"
+    if ((audit_status > 1)); then storage_ok=0; fi
 fi''')
 replace(integrated, 'normal_ok=1\n', '''normal_ok=1
 if ((mission)); then
@@ -225,7 +237,16 @@ replace(integrated, 'export STRATADRIVE_M13_EXECUTION=service-v2', '''export STR
 evidence_stream=${STRATADRIVE_M13_EVIDENCE_STREAM:-0}
 [[ $evidence_stream = 0 || $evidence_stream = 1 ]]
 evidence_cache=${STRATADRIVE_M13_EVIDENCE_CACHE:-0}
-[[ $evidence_cache = 0 || ( $evidence_cache = 1 && $evidence_stream = 1 ) ]]''')
+[[ $evidence_cache = 0 || ( $evidence_cache = 1 && $evidence_stream = 1 ) ]]
+host_audit=${STRATADRIVE_M13_HOST_AUDIT:-$((evidence_stream && !evidence_cache))}
+[[ $host_audit = 0 || ( $host_audit = 1 && $evidence_stream = 1 && $evidence_cache = 0 ) ]]
+if ((ticks > 60000)); then
+    # The optional UE task-state arrays are capped at 60,000 frames. Longer
+    # runs retain supply timestamps and original physical data in the spool.
+    unset STRATADRIVE_M12_STATE_PATH STRATADRIVE_M12_INTERFRAME
+    export STRATADRIVE_M12_SUPPLY_TIMING=1
+    printf '%s\\n' 'streamed-supply' >"$out/frame-diagnostics.txt"
+fi''')
 replace(integrated, 'case "$route" in ""|curve|straight) ;; *) exit 2;; esac',
         'case "$route" in ""|curve|straight|endurance) ;; *) exit 2;; esac')
 replace(integrated, 'route_args=(--wall-route-profile "$repo/tests/integration/carla/scenarios/m8_${route}30_v1.json")',
@@ -242,6 +263,9 @@ if [[ ${STRATADRIVE_M13_EVIDENCE_STREAM:-0} = 1 ]]; then
     if [[ ${STRATADRIVE_M13_EVIDENCE_CACHE:-0} = 1 ]]; then
         touch "$out/.evidence-local-audit-cache"
     fi
+    if [[ ${STRATADRIVE_M13_HOST_AUDIT:-0} = 1 ]]; then
+        touch "$out/.evidence-host-audit"
+    fi
     touch "$out/.evidence-stream"
     nice -n 15 python3 "$repo/deploy/m12_2r/evidence_stream.py" guard "$out" &
     storage_guard=$!
@@ -257,6 +281,11 @@ finish_recording() {
     fi
 }
 trap finish_recording EXIT''')
+replace(nx_runner, 'if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then', '''if [[ ${STRATADRIVE_M13_HOST_AUDIT:-0} = 1 ]]; then
+    [[ -n $storage_guard ]]
+    args+=(STRATADRIVE_M13_HOST_AUDIT=1)
+fi
+if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then''')
 replace(nx_runner, '''    trap 'kill "$thermal" "$metrics" 2>/dev/null || true; wait "$thermal" "$metrics" 2>/dev/null || true' EXIT\n''', '')
 replace(nx_runner, 'case "$STRATADRIVE_M12_ROUTE" in curve|straight)',
         'case "$STRATADRIVE_M12_ROUTE" in curve|straight|endurance)')

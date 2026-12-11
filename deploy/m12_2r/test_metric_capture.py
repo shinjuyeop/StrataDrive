@@ -1,15 +1,17 @@
 from io import StringIO
+import json
 from pathlib import Path
 import sqlite3
 import struct
 import sys
+from tempfile import TemporaryDirectory
 from threading import Condition
 import unittest
 from unittest.mock import patch
 
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "tests/integration/carla"), *sys.path]):
-    from m12_metric_capture import MetricSensors
+    from m12_metric_capture import LiveReceipts, MetricSensors, RECEIPT_INDEX
 
 
 class MetricBarrierTest(unittest.TestCase):
@@ -25,6 +27,7 @@ class MetricBarrierTest(unittest.TestCase):
                             ((frame, frame * 10, struct.pack("=4d", 0, 0, 1, 1), 100 + frame)
                              for frame in range(11, 15)))
         self.sensor = MetricSensors.__new__(MetricSensors)
+        self.sensor.live_receipts = None
         self.sensor.last = 10
         self.sensor.queue = {"imu": {}, "gnss": {}}
         self.sensor.condition = Condition()
@@ -45,3 +48,24 @@ class MetricBarrierTest(unittest.TestCase):
         self.assertIsNone(result["state_source"])
         self.assertIsNone(result["acquired"])
         self.assertEqual(result["poses"], [])
+
+    def test_indexed_receipt_is_available_before_db_commit(self):
+        self.db.execute("DELETE FROM receipt WHERE frame = 12")
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self.sensor.live_receipts = LiveReceipts(folder)
+            with (folder / "receipt.idx").open("wb") as index, (folder / "receipt").open("wb") as raw:
+                for frame in range(11, 15):
+                    data = json.dumps(dict(run="run", session="1", actor="6", frame=str(frame),
+                                           interval_work_valid=True, work_end_ns=str(frame * 10),
+                                           physics_acquisition_end_ns=str(frame + 100),
+                                           physics=dict(wheels=[dict(solver_omega_rad_s=1)] * 4))).encode()
+                    index.write(RECEIPT_INDEX.pack(raw.tell(), len(data)))
+                    raw.write(data)
+                index.write(b"partial")
+            result = self.sensor.barrier(self.db, self.capture)
+            self.assertEqual(result["acquired"], 112)
+            self.assertEqual(result["state_source"], 140)
+            self.assertEqual([pose[:2] for pose in result["poses"]], [[11, 110], [12, 120]])
+            self.capture["session"] = 2
+            self.assertIsNone(self.sensor.barrier(self.db, self.capture)["acquired"])

@@ -2,7 +2,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from central.world_model.shadow_camera_input import observe
+from central.world_model.shadow_camera_input import metric_scene_available, observe
 
 
 class ShadowInput(unittest.TestCase):
@@ -54,6 +54,17 @@ class ShadowInput(unittest.TestCase):
                 self.assertRaises(ValueError),
             ):
                 self.read(200)
+
+    def test_planner_ack_uses_native_expiry_not_shadow_target(self):
+        scene = dict(accepted=True, frame=11, source_ns=800, admitted_ns=850, expires_ns=950)
+        observation = self.read(201)
+        self.assertFalse(observation['fresh'])
+        self.assertTrue(metric_scene_available(observation, scene))
+        self.assertFalse(metric_scene_available(self.read(250), scene))
+        self.assertFalse(metric_scene_available(observation, dict(scene, frame=12)))
+        self.assertFalse(metric_scene_available(observation, dict(scene, source_ns=801)))
+        self.capture['physics_acquired_end_ns'] = None
+        self.assertFalse(metric_scene_available(self.read(201), scene))
 
 
 if __name__ == "__main__":

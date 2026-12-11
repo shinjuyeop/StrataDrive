@@ -12,6 +12,7 @@
 #include <limits>
 #include <memory>
 #include <poll.h>
+#include <string_view>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <thread>
@@ -135,11 +136,26 @@ struct Link {
     bool discard_outputs = false;
     SourceHistory history;
     std::ofstream clock_log;
+    using ClockRow = std::array<Time, 4>;
+    std::unique_ptr<runtime::AsyncEvidence<ClockRow>> clock_evidence;
     // Bounded in-memory records; write the originals after leaving FIFO service.
     WireLog evidence;
     Link(int fd, Header h, const std::string &prefix)
         : stream(fd), scope(h), clock_log(prefix + "-clock.csv"), evidence(prefix + "-wire.bin") {
         clock_log << "a1,b2,b3,a4\n";
+        const auto* operating = std::getenv("STRATADRIVE_M13_OPERATING");
+        if (operating && std::string_view(operating) == "1")
+            clock_evidence = std::make_unique<runtime::AsyncEvidence<ClockRow>>(
+                [this](const ClockRow& exchange) { write_clock(exchange); });
+    }
+    void write_clock(const ClockRow& row) {
+        clock_log << row[0] << ',' << row[1] << ',' << row[2] << ',' << row[3] << '\n';
+        demand(bool(clock_log), "Host clock evidence write");
+    }
+    void finish_clock() {
+        if (clock_evidence) demand(clock_evidence->finish(), "Host clock evidence drain");
+        clock_log.close();
+        demand(bool(clock_log), "Host clock evidence close");
     }
     Encoder begin(Time kind) {
         auto h = scope;
@@ -176,7 +192,8 @@ struct Link {
                        "NX clock echo");
                 ping_pending = false;
                 const auto lo = int64_t(b3) - int64_t(t), hi = int64_t(b2) - int64_t(a);
-                clock_log << a << ',' << b2 << ',' << b3 << ',' << t << '\n';
+                if (clock_evidence) demand(clock_evidence->append({a, b2, b3, t}), "Host clock evidence queue full");
+                else write_clock({a, b2, b3, t});
                 if(clock) {
                     auto x=begin(ClockObservation);
                     x.integer(a); x.integer(b2); x.integer(b3); x.integer(t);
@@ -461,6 +478,11 @@ int main(int argc, char **argv) try {
     struct ReceiptTiming { Time frame, read, settle_begin, settle_end; };
     std::vector<ReceiptTiming> receipt_times;
     if(trace_supply)receipt_times.reserve(expected_frames);
+    // Keep the most recent slow owner turns even after the optional
+    // full socket trace reaches its recording horizon.
+    struct SlowTurn { Time begin, after_input, after_physics, before_wait, due, resumed; };
+    std::array<SlowTurn, 256> slow_turns{};
+    std::size_t slow_count = 0;
     const char* first_boundary=nullptr;
     Time boundary_frame=0, boundary_at=0;
     std::string error;
@@ -490,6 +512,7 @@ int main(int argc, char **argv) try {
                    terminal == journal.durable_frame();
         };
         while (!done || pending_final_actual()) {
+            const Time begin = trace_supply ? now() : 0;
             link.stream.owner_entered();
             auto previous_outputs = link.outputs;
             const auto previous_at = link.outputs_at;
@@ -613,6 +636,7 @@ int main(int argc, char **argv) try {
                     else if (!coil_loss) demand(!shutdown(plant_socket, SHUT_RDWR),"disconnect private Plant stream");
                 }
             }
+            const Time after_physics = trace_supply ? now() : 0;
             if (plant.sensors() && wheel && plant.sensors()->source_ns > last_sensor) {
                 auto sensors = *plant.sensors();
                 sensors.drive.wheel_speed = wheel;
@@ -662,6 +686,11 @@ int main(int argc, char **argv) try {
             const timespec timeout{0, static_cast<long>(wake - before_wait)};
             const int ready = ppoll(&incoming, connected ? 1 : 0, &timeout, nullptr);
             demand(ready >= 0 || errno == EINTR, "Plant input poll");
+            if (trace_supply) {
+                const Time resumed = now();
+                if (before_wait - begin >= 2'000'000 || resumed > wake + 2'000'000)
+                    slow_turns[slow_count++ % slow_turns.size()] = {begin, t, after_physics, before_wait, wake, resumed};
+            }
             if (link.stream.timing_enabled())
                 link.stream.owner_wait(before_wait, wake, now(), ready);
         }
@@ -709,10 +738,20 @@ int main(int argc, char **argv) try {
     publications.finish(prefix);
     journal.finish();
     __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
+    link.finish_clock();
     link.evidence.finish();
     link.stream.write_timing(prefix+"-socket-timing.csv");
     demand(reservation.release(),"release unused wire blocks");
     if(trace_supply) {
+        std::ofstream turns(prefix + "-slow-turns.csv");
+        turns << "begin_ns,after_input_ns,after_physics_ns,before_wait_ns,due_ns,resumed_ns\n";
+        for (auto i = slow_count - std::min(slow_count, slow_turns.size()); i < slow_count; ++i) {
+            const auto& turn = slow_turns[i % slow_turns.size()];
+            turns << turn.begin << ',' << turn.after_input << ',' << turn.after_physics << ','
+                  << turn.before_wait << ',' << turn.due << ',' << turn.resumed << '\n';
+        }
+        turns.close();
+        demand(bool(turns), "Host slow Plant turns evidence");
         std::ofstream log(prefix+"-receipt-timing.csv");
         log<<"frame,read_ns,settle_begin_ns,settle_end_ns\n";
         for(const auto& v:receipt_times)

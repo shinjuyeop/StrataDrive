@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from m12_1b_transport import send_pairs
-from shadow_camera_input import observe
+from shadow_camera_input import metric_scene_available, observe
 
 
 class PairQueue(Queue):
@@ -293,43 +293,39 @@ class WallShadow:
                                 "inference ACK does not identify the submitted images"
                             )
 
-                        # Read the durable physical acquisition on this Host clock. Missing
-                        # or busy evidence keeps this exposure out of the shadow scene.
-                        try:
-                            receipt = db.execute(
-                                "SELECT r.acquired_end FROM receipt r, session s "
-                                "WHERE r.frame=? AND abs(r.end-?)<=1 AND s.run=? AND s.session=? AND s.actor=?",
-                                (
-                                    meta["frame"],
-                                    meta["source_ns"],
-                                    meta["run"],
-                                    meta["session"],
-                                    meta["ego"],
-                                ),
-                            ).fetchone()
-                        except sqlite3.OperationalError as error:
-                            if "locked" not in str(error):
-                                raise
-                            receipt = None
-                        meta["physics_acquired_end_ns"] = (
-                            receipt[0] if receipt else None
-                        )
+                        if not (self.metric and self.metric.live_receipts):
+                            try:
+                                receipt = db.execute(
+                                    "SELECT r.acquired_end FROM receipt r, session s "
+                                    "WHERE r.frame=? AND abs(r.end-?)<=1 AND s.run=? AND s.session=? AND s.actor=?",
+                                    (meta["frame"], meta["source_ns"], meta["run"], meta["session"], meta["ego"]),
+                                ).fetchone()
+                            except sqlite3.OperationalError as error:
+                                if "locked" not in str(error):
+                                    raise
+                                receipt = None
+                            meta["physics_acquired_end_ns"] = receipt[0] if receipt else None
                         row = observe(
                             reply, pair[1][0], meta, 100_000_000, cfg["model_sha256"]
                         )
                         if "nx_metric" in reply:
                             scene = reply["nx_metric"]
-                            row["nx_metric_admitted"] = bool(scene.get("accepted") and row["fresh"] and
-                                scene["frame"] == meta["frame"] and scene["source_ns"] == meta["source_ns"])
+                            row["planner_scene_available"] = metric_scene_available(row, scene)
+                            row["nx_metric_admitted"] = row["fresh"] and row["planner_scene_available"]
                             row["nx_metric_reason"] = scene.get("reason", scene.get("unavailable"))
                         sink.write(
                             json.dumps(dict(**row, ack_ns=ack), allow_nan=False) + "\n"
                         )
 
-                        return bool(row.get("nx_metric_admitted"))
+                        return bool(row.get("planner_scene_available"))
 
-                    barrier = (lambda: self.metric.barrier(db, meta)) if self.metric else None
-                    send_pairs(args, stream, consume, metric_barrier=barrier)
+                    def barrier():
+                        physical = self.metric.barrier(db, meta)
+                        if self.metric.live_receipts:
+                            meta["physics_acquired_end_ns"] = physical["acquired"]
+                        return physical
+
+                    send_pairs(args, stream, consume, metric_barrier=barrier if self.metric else None)
                 else:
                     for _ in stream:
                         pass

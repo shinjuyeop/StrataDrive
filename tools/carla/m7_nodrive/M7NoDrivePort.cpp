@@ -1841,6 +1841,23 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
       }
     }
     else S.WallReceipts.Add(R);
+    // Make the checked physical snapshot available while recording/accounting
+    // for the next release continues on the game thread. Applied and pose must
+    // be visible first because the Host settles all three by the same frame.
+    const auto Publish = [&] {
+      if(S.ProfilePath)S.ActivePath.mark(PathPhase::PublishBegin);
+      if(S.RuntimeBridge) {
+        WallApplied Applied;Applied.frame=Frame;Applied.ticket=S.Ticket;Applied.application=S.Application;
+        Applied.expiry=S.WallExpiry;Applied.proof=S.AppliedProof;
+        Applied.angle=Admitted->GetNumberField(TEXT("angle_rad"));Applied.pressure=Admitted->GetNumberField(TEXT("pressure_pa"));
+        S.AppliedWriter.publish(S.RuntimeBridge->applied,Applied);
+      }
+      if(S.RouteBridge)S.PoseWriter.publish(S.RouteBridge->pose,RoutePose);
+      S.ReceiptWriter.publish(S.Bridge->receipt,Completed);
+      if(S.TraceSupply) {S.PublishedAt=WallNow();S.PublishedFrame=Frame;S.PreviousReceipt=Timing;}
+      if(S.ProfilePath)S.ActivePath.mark(PathPhase::PublishEnd);
+    };
+    if(S.OperatingCommandHandover)Publish();
     ++S.WallFrames;
     if(S.CloseAfterHold) {
       const auto& Vehicle = R->GetObjectField(TEXT("physics"));
@@ -1874,19 +1891,9 @@ void AfterTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
       }
       S.NextDue=Next;
     } else S.NextDue=StepNs()==5000000?S.Signal->initial+(S.WallFrames+1)*StepNs():S.AppliedWall+StepNs();
-    if(S.ProfilePath)S.ActivePath.mark(PathPhase::PublishBegin);
-    if(S.RuntimeBridge) {
-      WallApplied Applied;Applied.frame=Frame;Applied.ticket=S.Ticket;Applied.application=S.Application;
-      Applied.expiry=S.WallExpiry;Applied.proof=S.AppliedProof;
-      Applied.angle=Admitted->GetNumberField(TEXT("angle_rad"));Applied.pressure=Admitted->GetNumberField(TEXT("pressure_pa"));
-      S.AppliedWriter.publish(S.RuntimeBridge->applied,Applied);
-    }
-    if(S.RouteBridge)S.PoseWriter.publish(S.RouteBridge->pose,RoutePose);
-    S.ReceiptWriter.publish(S.Bridge->receipt,Completed);
+    if(!S.OperatingCommandHandover)Publish();
     if(S.CloseAfterHold && S.TerminalHoldFrames == 100)
       __atomic_store_n(&S.Bridge->stop,Frame,__ATOMIC_RELEASE);
-    if(S.TraceSupply) {S.PublishedAt=WallNow();S.PublishedFrame=Frame;S.PreviousReceipt=Timing;}
-    if(S.ProfilePath)S.ActivePath.mark(PathPhase::PublishEnd);
   }
   if (S.Work && !WorkValid) { Latch(TEXT("solver_work_incomplete")); return; }
   S.LastProtection = S.ProtectionEffort; S.LastEffort = S.Effort;

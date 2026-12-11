@@ -72,3 +72,16 @@ def observe(reply, depth, capture, max_age_ns, expected_model):
         fresh=fresh,
         objects=objects if fresh else [],
     )
+
+
+def metric_scene_available(observation, scene):
+    """Acknowledge the original Metric scene independently of the Shadow timing target."""
+    if (scene.get("accepted") is not True or scene["frame"] != observation["frame"] or
+            scene["source_ns"] != observation["source_ns"]):
+        return False
+    source = scene["source_ns"]
+    expiry = scene["expires_ns"]
+    age = observation["physical_age_ns"]
+    return (age is not None and observation["callback_age_ns"] >= 0 and
+            source <= scene["admitted_ns"] < expiry and
+            0 <= age < expiry - source <= 200_000_000)

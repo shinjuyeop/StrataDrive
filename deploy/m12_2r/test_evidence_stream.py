@@ -8,7 +8,8 @@ import unittest
 from unittest.mock import patch
 import zlib
 
-from evidence_stream import (CHUNK, SEALED_STOP_BYTES, STOP_BYTES, VERIFIED_STORAGE_FAULT, collect,
+from audit_host_fixture import INDEX, JOB, rolling_rows
+from evidence_stream import (CHUNK, SEALED_STOP_BYTES, STOP_BYTES, VERIFIED_STORAGE_FAULT, append_only, collect,
                              digest, guard, open_evidence, receive, recover, store_cache, write_header)
 
 
@@ -62,6 +63,29 @@ class EvidenceStreamTest(unittest.TestCase):
                  for actor in ("brake", "steering") for index in range(30)]
         chunks = [(name, 0, raw, digest(raw)) for name in names]
         self.assertEqual(self.collect(chunks, dict.fromkeys(names, len(raw))), 0)
+
+    def test_only_deferred_audit_reclaims_watchdog_and_event_prefixes_while_live(self):
+        for name in ('watch-central.bin-17.owner', 'rear-1-drive.watch-17.monitor.idx',
+                     'central-1.events.csv', 'rear-1-drive.leaf-events.csv', 'carla-sensors.csv'):
+            self.assertFalse(append_only(name, closed=False))
+            self.assertTrue(append_only(name, closed=False, host_audit=True))
+        self.assertFalse(append_only('sil-io/watch-central.bin', closed=False, host_audit=True))
+
+    def test_watchdog_replay_retains_original_sample_and_missing_slot(self):
+        raw, index = self.root / 'watch.owner', self.root / 'watch.owner.idx'
+        original = (7, 1, 12_000_000, 16_000_000, 12_000_300, 12_000_700, 400, 0, 12_000_000)
+        raw.write_bytes(JOB.pack(*original))
+        index.write_bytes(INDEX.pack(0, JOB.size))
+        parameters = (raw, index, 1, 7, 10_000_000, 14_000_000, 14_000_000, 15_000_000)
+        self.assertEqual(list(rolling_rows(*parameters)), [
+            (7, 0, 10_000_000, 14_000_000, 0, 0, 0, 15_000_000, 0), original,
+        ])
+        index.write_bytes(INDEX.pack(1, JOB.size))
+        with self.assertRaisesRegex(ValueError, 'index differs'):
+            list(rolling_rows(*parameters))
+        index.write_bytes(b'')
+        with self.assertRaisesRegex(ValueError, 'extent differs'):
+            list(rolling_rows(*parameters))
 
     def test_storage_fault_writes_verified_manifest(self):
         raw = b"original fault evidence"

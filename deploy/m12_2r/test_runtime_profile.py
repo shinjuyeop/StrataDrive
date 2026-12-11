@@ -38,6 +38,11 @@ class FixtureExitTest(unittest.TestCase):
         self.fixture["processes"][0]["exit"] = 1
         self.assertFalse(fixture_failed_only_on_deadline(self.fixture, self.exits))
 
+    def test_separate_host_oracle_exit_preserves_nx_process_status(self):
+        self.assertTrue(fixture_failed_only_on_deadline(self.fixture, {"carla": 0, "nx": 0}, audit_exit=1))
+        self.assertFalse(fixture_failed_only_on_deadline(self.fixture, {"carla": 0, "nx": 0}, audit_exit=2))
+        self.assertFalse(fixture_failed_only_on_deadline(self.fixture, self.exits, audit_exit=1))
+
     def test_preserve_watch_evidence_and_leaf_transport_failures(self):
         self.fixture["native"]["errors"].append("monitor placement/policy")
         self.assertFalse(fixture_failed_only_on_deadline(self.fixture, self.exits))

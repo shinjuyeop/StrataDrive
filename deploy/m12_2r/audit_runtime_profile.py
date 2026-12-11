@@ -122,9 +122,11 @@ def watches(run):
     return results
 
 
-def fixture_failed_only_on_deadline(nx, exits):
-    """The NX fixture folds 4ms metrics into its aggregate exit status."""
-    if (exits != {"carla": 0, "nx": 1} or nx.get("case") != "normal" or nx.get("pass") is not False
+def fixture_failed_only_on_deadline(nx, exits, audit_exit=None):
+    """The fixture oracle folds 4ms metrics into its aggregate status."""
+    fixture_failed = (exits == {"carla": 0, "nx": 1} if audit_exit is None else
+                      exits == {"carla": 0, "nx": 0} and audit_exit == 1)
+    if (not fixture_failed or nx.get("case") != "normal" or nx.get("pass") is not False
             or not nx.get("three_ecu") or not nx.get("vcan")):
         return False
     try:
@@ -207,8 +209,15 @@ def audit(run):
         errors = [e for e in strict["errors"] if e != "physical grid" and not e.startswith("4ms ")]
         route = read(run / "route-audit.json")
         outcomes = strict["outcomes"].copy()
-        timing_exit = {"NX fixture", "CARLA/NX exit"} <= set(errors) and fixture_failed_only_on_deadline(
-            read(run / "nx/result.json"), read(run / "exits.json"))
+        exits = read(run / "exits.json")
+        fixture_audit = run / "host-fixture-audit.exit"
+        if fixture_audit.is_file() and "NX fixture" in errors:
+            # In deferred mode the process exit is captured before the oracle runs.
+            timing_exit = fixture_failed_only_on_deadline(
+                read(run / "nx/result.json"), exits, int(fixture_audit.read_text().strip()))
+        else:
+            timing_exit = {"NX fixture", "CARLA/NX exit"} <= set(errors) and fixture_failed_only_on_deadline(
+                read(run / "nx/result.json"), exits)
         if timing_exit:
             errors = [e for e in errors if e not in ("NX fixture", "CARLA/NX exit")]
             if not SHUTDOWN_ERRORS.intersection(errors):
