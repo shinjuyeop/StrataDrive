@@ -16,7 +16,12 @@ from model import SpeedPI,Sample
 
 
 def power_status(packet,now):
-    q=wire(packet,1,7,9);check(q.get('B')==3 and q.get('IBBB')==(0x283,1,0,64),'original PowerStatus envelope')
+    q=wire(packet,1,7,9)
+    check(q.get('B')==3,'original PowerStatus role')
+    identifier,fd,flags,length=q.get('IBBB')
+    # Linux SocketCAN marks received FD frames with CANFD_FDF. Local owner
+    # envelopes can omit that transport flag; the original P05 bytes must match.
+    check((identifier,fd,length)==(0x283,1,64) and flags&~4==0,'original PowerStatus envelope')
     p=q.take(64)
     check(binascii.crc_hqx(p[:29]+p[31:]+struct.pack('<H',0x1302),0xffff)==int.from_bytes(p[29:31],'little'),'PowerStatus P05')
     seq,epoch,source,causal=struct.unpack_from('<IIQI',p,4)
