@@ -183,7 +183,6 @@ def evaluate(trial, output, executable):
     config = metadata['classical']
     server_receipt=trial.parent/'server-trial.json'
     learned=read_json(server_receipt).get('learned_manifest',{}) if server_receipt.exists() else {}
-    supervisor=SupervisionEvidence(learned['fault']) if learned.get('control') else None
     route_path = trial/'route.txt'
     route = Route(route_path)
     definition = read_json(trial/'frozen-route.json')
@@ -192,6 +191,9 @@ def evaluate(trial, output, executable):
     pairs = {r['frame']:r for r in json_rows(trial/'metric-pairs.jsonl')}
     camera = pair_audit(trial,list(pairs.values()),metadata)
     episode_origin = min(sensor_rows)
+    bridge = trial.parent/'bridge.json'
+    cruise = config['name'].startswith('endurance-') and bridge.is_file() and read_json(bridge).get('cruise_reference') is True
+    supervisor = SupervisionEvidence(learned['fault'], episode_origin if cruise else None) if learned.get('control') else None
     history, series, plans = [], [], {}
     omitted, command_intervals = [], 0
     pair_ages, controller_ages, selected_plan_ages = [], [], []

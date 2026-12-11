@@ -9,9 +9,19 @@ from audit_m7_1q_native import frame, wire
 MS = 1_000_000
 
 
+def endurance_mission_cap(elapsed_ns):
+    seconds = elapsed_ns / 1e9
+    if seconds < 17:
+        return .5 - .2 * min(max((seconds - 12) / 5, 0), 1)
+    if seconds < 30:
+        return .3 * min(max((30 - seconds) / 6, 0), 1)
+    return .5 * min(max((seconds - 36) / 4, 0), 1)
+
+
 class SupervisionEvidence:
-    def __init__(self, fault):
+    def __init__(self, fault, cruise_origin=None):
         self.fault = fault
+        self.cruise_origin = cruise_origin
         self.releases = {}
         self.learned = {}
         self.requests = {}
@@ -131,7 +141,19 @@ class SupervisionEvidence:
         a,b=trajectory[-1][:2]
         goal=(x+cos(yaw)*a-sin(yaw)*b,y+sin(yaw)*a+cos(yaw)*b)
         recorded=request.get('goal',[])
-        if (len(recorded)!=2 or not isclose(requested,request.get('target_mps', float('nan')),rel_tol=0,abs_tol=1e-6)
+        targets = [requested]
+        if self.cruise_origin is not None:
+            cap = endurance_mission_cap(stamp - self.cruise_origin)
+            targets = [min(cap, requested)]
+            _, route_cap, _, _, clear, gap, _, _, _, obstacle, stop = row['limits']
+            # The Classical cruise branch can advance the reference to one
+            # second only along the originally approved, clear trajectory.
+            if (request['kind'] == 0 and not obstacle and not stop and
+                    all(a[3] <= b[3] for a, b in zip(trajectory[:10], trajectory[1:11])) and
+                    hypot(*trajectory[10][:2]) + 1 <= min(clear, gap)):
+                targets.append(min(cap, route_cap, trajectory[10][3]))
+        if (len(recorded)!=2 or not any(isclose(value,request.get('target_mps', float('nan')),
+                                              rel_tol=0,abs_tol=1e-6) for value in targets)
                 or not isclose(hypot(goal[0]-recorded[0],goal[1]-recorded[1]),0,abs_tol=1e-6)):
             self.issues['trajectory_not_used'] += 1
 
