@@ -25,6 +25,8 @@ M13의 wall-clock 운영에서는 Host 중심 기록으로 Town04 정차·재출
 
 M13의 다음 AI 인수 범위는 원래 유효기간 안의 연속 장면 인계, Classical과 Learned의 실시간 물리 적용, 정상 정차 및 fallback·보호 재현이다. 짧은 반복에서 이 기준을 확인한 뒤 운행 시간을 확장한다. 4204의 학습 경로 상한은 1.5~2.0m/s였으므로 0.5m/s 운용은 실제 저속 목표와 위험 장면을 포함한 독립 검증이 필요하다. [실시간 후보와 저속 분포](../deploy/m13-active-runtime.md)
 
+후속 100Hz 권한 교체 후보에서 Classical의 실제 이동과 Learned 4302의 첫 실시간 물리 적용을 확인했다. 다음 관문은 새 계획을 수용한 뒤 Allocation·Zone에서 물리 적용 구간을 연속으로 덮는 것이다. 직선과 곡선에서 연속 목표 대역과 반복 종료를 확인한 뒤 30초, 5·15·30분 Active로 확장한다. 기능 SIL 정차·재출발과 고장 시험은 별도 결과로 판정한다. [후속 실측과 수용 범위](../deploy/m13-active-continuity.md)
+
 M8은 모델/코드 동등성과 차량 성능을 따로 판정한다. AI는 trajectory/target speed/risk를
 제안하고 safety 검사·Classical Controller를 거친다. Actuator를 직접 제어하지 않는다.
 Compute 비교는 같은 scenario/seed·요구·sensor/model/precision·SW revision을 먼저 고정한다.

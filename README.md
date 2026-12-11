@@ -19,6 +19,8 @@ Host 중심 기록에서 Town04의 감속·정차 유지·재출발과 카메라
 
 M13 후속 20Hz GNSS 곡선 실측에서 Host NVMe에 EV 원장을 두면 기능 SIL의 RTF가 0.0313에서 0.0517로 개선됐습니다. Town04 Classical 60초 시험에서는 0.5m/s 정속, 감속, 정차 유지와 재출발을 확인했습니다. 실시간 AI 후보는 별도 Central·Zone·Leaf에서 승인된 Planner 요청과 CARLA에 적용된 P05 명령을 대조합니다. [저속 제어와 실시간 AI 실측](deploy/m13-active-runtime.md)
 
+M13 후속은 `aim13c7`의 권한 인계를 원본으로 재생하고 100Hz 제어 슬롯에서 새 계획을 받는 구성을 시험했습니다. 저속 GRU 4301은 60초 기능 SIL에서 정상 정차·재출발을 완료했고, 실시간 가용력 조건을 추가 학습한 4302는 실시간 P05 3개 프레임에 적용됐습니다. Classical과 Learned의 실시간 연속 주행은 부분 수용 상태입니다. [권한 인계, 모델 비교와 운행 판정](deploy/m13-active-continuity.md)
+
 ## 아키텍처
 
 아래 그림은 공통 ECU 책임과 CARLA 연동의 논리적 데이터 경로다.
