@@ -1427,7 +1427,89 @@
         "elapsed_wall_s": 1382.957554435
       },
       "restart_motion_verified": true,
-      "restart_speed_tracking_criterion_met": false
+      "restart_speed_tracking_criterion_met": false,
+      "physical_prefix_120s": {
+        "sim_s": 120.009997317,
+        "wall_s": 3853.927700233,
+        "distance_m": 36.026090768353804,
+        "counts": {
+          "receipts": 12001,
+          "normal": 11920
+        },
+        "post_restart_mean_mps": 0.3165140266723633,
+        "post_restart_max_mps": 0.5149375534057617,
+        "post_restart_speed_mae_to_point_five": 0.18365795152791342
+      },
+      "controller_prefix_60_120s": {
+        "controller_releases": 2998,
+        "planner_mean_mps": 0.30142123149168615,
+        "governed_mean_mps": 0.29186900180215986,
+        "wheel_mean_mps": 0.29117341561040694,
+        "tracking_mae_mps": 0.025313649208637053,
+        "decision_counts": {
+          "(1, 0)": 2024,
+          "(0, 4)": 393,
+          "(0, 0)": 581
+        }
+      },
+      "mission_target_analysis": {
+        "initial": {
+          "releases": 150,
+          "selected": {
+            "(1, 0)": 150
+          },
+          "mean_planner_target_mps": 0.4530369476675987,
+          "mean_governed_target_mps": 0.4399718227982627,
+          "mean_wheel_mps": 0.493805,
+          "mae_to_governed_target_mps": 0.05383317720173726
+        },
+        "reduced": {
+          "releases": 150,
+          "selected": {
+            "(0, 0)": 64,
+            "(1, 0)": 26,
+            "(0, 4)": 60
+          },
+          "mean_planner_target_mps": 0.3030231213255726,
+          "mean_governed_target_mps": 0.2916926221959696,
+          "mean_wheel_mps": 0.2679066666666667,
+          "mae_to_governed_target_mps": 0.026687739482220234
+        },
+        "hold": {
+          "releases": 150,
+          "selected": {
+            "(0, 4)": 150
+          },
+          "mean_planner_target_mps": 0.04323615848478033,
+          "mean_governed_target_mps": 0,
+          "mean_wheel_mps": 0,
+          "mae_to_governed_target_mps": 0
+        },
+        "restart": {
+          "releases": 150,
+          "selected": {
+            "(1, 0)": 144,
+            "(0, 4)": 1,
+            "(0, 0)": 5
+          },
+          "mean_planner_target_mps": 0.4018878855497585,
+          "mean_governed_target_mps": 0.38179761441607807,
+          "mean_wheel_mps": 0.46407966666666667,
+          "mae_to_governed_target_mps": 0.0822820522505886
+        },
+        "later": {
+          "releases": 176,
+          "selected": {
+            "(1, 0)": 170,
+            "(0, 4)": 1,
+            "(0, 0)": 5
+          },
+          "mean_planner_target_mps": 0.41267870260327905,
+          "mean_governed_target_mps": 0.39385863028579116,
+          "mean_wheel_mps": 0.4542184659090909,
+          "mae_to_governed_target_mps": 0.061129163790516486
+        }
+      }
     }
   }
 }
