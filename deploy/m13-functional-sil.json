@@ -1285,7 +1285,7 @@
       }
     },
     "learned-endurance-5": {
-      "acceptance": null,
+      "acceptance": false,
       "launch_observed": true,
       "start_kst": "2026-12-11T14:55+09:00",
       "expected_physical_intervals": 30000,
@@ -1294,7 +1294,54 @@
       "arm64_functional_tests_passed": 43,
       "sim_target_s": 300,
       "max_wall_hours": 5,
-      "host_free_start_gib": 110
+      "host_free_start_gib": 110,
+      "actual_physical_intervals": 2168,
+      "settlements": 2168,
+      "normal_intervals": 1480,
+      "first_protection_logical_s": 15.602,
+      "first_protection": {
+        "physical_frame": 1619,
+        "localization_valid": true,
+        "localization_original_source_ns": 16134763951,
+        "protection_detected_ns": 16126764300,
+        "learned_goal_forward_m": 0.09076150495206434,
+        "min_goal_forward_m": 0.1,
+        "classical_goal_forward_m": 0.9420714494082446,
+        "scene_original_source_ns": 16034763954,
+        "learned_plan_original_expiry_ns": 16156764300
+      },
+      "first_cruise_quality": {
+        "complete": true,
+        "samples": 300,
+        "min_mps": 0.500222053527832,
+        "max_mps": 0.5740090560913086,
+        "mean_mps": 0.5370605335235595,
+        "continuous_good_s": 1.26
+      },
+      "terminal_ev_ack": {
+        "frame": 2226,
+        "end_ns": "22204763816",
+        "ticket": "2168",
+        "total_mechanical_j": 603.0681904382192,
+        "balance_j": -1.9969775166828185e-08,
+        "soc": 0.6299737378778377
+      },
+      "owner_exits": {
+        "carla": 1,
+        "host_plant": 0,
+        "nx": 143,
+        "evidence": 0
+      },
+      "host_evidence_sha256": {
+        "central.someip.csv": "6a8bc9160818c60673813e0ef9e6275afe2554c16af3e7817005a22bed6e4d7b",
+        "telemetry.jsonl": "8cf5f313cc46d81ad851e7be7fd2bca8da0efbaf70405ae959f64b0e8b9c540a",
+        "control.jsonl": "d7ab195eb3ed928c169e9aec58bc6a990f9734cf19259cca44f25255dfbfca52",
+        "front.someip.csv": "8425e56919683cebb58728435dc91cd391b48e0f502b5357af4782a8843c38ab",
+        "rear.someip.csv": "6f2b2f6a6c50e5cfc50b29dea59b3ef406205a18f2a0b863e66819947e219196",
+        "socketcan.csv": "a93f47ef1fd5099505172a1bbbdecd1abdcc454c47d5c5431d50b5d5aae759dc",
+        "vision.jsonl": "ceadbf7cb0835adcd4cebe4d38b5fbbc28dd11ab9f2a21169ff5fdf7ade77757"
+      },
+      "termination": "Stopped after confirming independent protection, 0Nm, 1MPa and ten stationary solver receipts"
     }
   }
 }
