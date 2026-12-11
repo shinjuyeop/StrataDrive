@@ -477,6 +477,241 @@
         "solver": 0
       },
       "rechecked_planning_exit": 0
+    },
+    "learned-f03-ped": {
+      "owner_exits": {
+        "carla": 1,
+        "host_plant": 143,
+        "nx": 143,
+        "evidence": 23
+      },
+      "validated": false,
+      "status": "FAIL",
+      "receipts": 0,
+      "settlements": 0,
+      "host_evidence": {
+        "peak_bytes": 4096,
+        "state": "closed",
+        "sha256": {},
+        "storage_fault": false
+      },
+      "nx_board": {
+        "samples": 573,
+        "max_ram_mb": 2858,
+        "max_gpu_percent": 99,
+        "max_tj_c": 58.218,
+        "peak_board_w": 14.752,
+        "mean_board_w": 5.800411867364748,
+        "peak_mean_cpu_percent": 28.125,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      },
+      "initial_auditor_exits": {
+        "planning": 1,
+        "transport": 1,
+        "solver": 1
+      },
+      "first_failure": "Installed CARLA module did not acknowledge the bounded walker fixture",
+      "cleanup_failure": "Old probe checked the fixture acknowledgement before tracking the locked owner",
+      "final_nx_cleanup": "Host archive verified and NX duplicate manually removed"
+    },
+    "learned-timeout": {
+      "owner_exits": {
+        "carla": 0,
+        "host_plant": 0,
+        "nx": 0,
+        "evidence": 0
+      },
+      "planning": {
+        "case": "f01",
+        "epoch": 42,
+        "frames": 1301,
+        "observed_plan_releases": 216,
+        "camera_pairs": 130,
+        "camera_lineage": {
+          "pairs_expected": 130,
+          "pairs_matched": 130,
+          "coverage": 1.0,
+          "source_period_ms": [
+            99.999997,
+            99.999998
+          ],
+          "barrier_wall_p95_ms": 924.299859
+        },
+        "protection_intervals": 0,
+        "first_protection": null,
+        "plan_scene_age_ms": {
+          "min": 42.000049,
+          "p50": 67.0001675,
+          "p95": 92.000264,
+          "p99": 92.000282,
+          "max": 92.000286
+        },
+        "controller_wheel_age_ms": {
+          "min": 12.000049,
+          "p50": 12.000169,
+          "p95": 12.000278,
+          "p99": 12.000287,
+          "max": 12.00029
+        },
+        "controller_plan_age_ms": {
+          "min": 10.0,
+          "p50": 30.0,
+          "p95": 50.0,
+          "p99": 50.0,
+          "max": 50.0
+        },
+        "camera_barrier_wall_ms": {
+          "min": 812.468727,
+          "p50": 894.3952995,
+          "p95": 924.299859,
+          "p99": 962.80076,
+          "max": 1023.088409
+        },
+        "authority_audited_intervals": 1077,
+        "corridor_half_width_m": [
+          1.25
+        ],
+        "near_blind_spawn_target_forward_m": null,
+        "rejections": {},
+        "progress_m": 15.150684947648827,
+        "speed_max_mps": 2.0339067077636717,
+        "replay_matching_rows": 216,
+        "teacher": {
+          "rows": 216,
+          "valid": 216,
+          "complete_histories": 205
+        },
+        "plateau_mae_mps": 0.006368193562825528,
+        "plateau_frames": 300,
+        "passed": true,
+        "nominal_physics_passed": true,
+        "supervisor": {
+          "eligible": 512,
+          "learned_actual": 494,
+          "classical_actual": 18,
+          "normal_stop_requests": 0,
+          "usage": 0.96484375,
+          "excluded_normal_stop": 0,
+          "excluded_after_stop_lease": 0,
+          "learned_dispositions": {
+            "0:0": 11,
+            "10:0": 202,
+            "4:0": 3
+          },
+          "adjusted_requests": 0,
+          "minimum_retained_velocity": 1,
+          "median_retained_velocity": 1,
+          "lineage_issues": {},
+          "before_protection": {
+            "eligible": 512,
+            "learned_actual": 494,
+            "usage": 0.96484375,
+            "accepted": 202,
+            "evaluated": 205
+          },
+          "fault": "timeout",
+          "detected_ns": 5207226192,
+          "fallback_ms": 0.0,
+          "recovery": {
+            "release_ns": 5447226192,
+            "decision_ns": 5467226192,
+            "authority": 2,
+            "reason": 0,
+            "recovery": 3,
+            "injected": 0,
+            "live_reason": 1,
+            "clear_m": 0,
+            "obstacle_gap_m": 0,
+            "stop_distance_m": 0
+          },
+          "fallback_actual_ms": 7.999907,
+          "recovery_actual_ns": 5475226093,
+          "rejected_status": 4,
+          "three_accepted": true,
+          "steering_slew_rad_s": 1.0000000000000002,
+          "acceleration_range_mps2": [
+            0.3171310424804674,
+            0.3400878906250071
+          ],
+          "passed": true,
+          "inference_wall_ms": {
+            "min": 1.989874,
+            "p50": 3.2641015,
+            "p95": 3.33012,
+            "p99": 3.388043,
+            "max": 3.674487
+          }
+        }
+      },
+      "validated": true,
+      "host_evidence": {
+        "peak_bytes": 19779584,
+        "state": "closed",
+        "sha256": {
+          "central.someip.csv": "b41ffdf898d6eb2139f95365bdebc7bd5fb41f603204c25c73b20e52f78c151f",
+          "control.jsonl": "02cde422d8edec0d6cac1c4855d4417466c904296c0bc042977bf5b2d04bdcab",
+          "front.someip.csv": "70c229a7de2d678131b0680a9b1ef6d2d703fbef021ac9b58b1fddba543272f7",
+          "rear.someip.csv": "45e480584464b1496921c2d8d3438bf565dd91f232b1365b910657c051b5a7c5",
+          "socketcan.csv": "460d90dd392480b64fe87e7b55a958f24ae2ede309b7912780e025ef8ef53886",
+          "telemetry.jsonl": "37f907abbab09908b9eb90063e2e4a4e0196aaf9f209097da15b52e0a3ff0d21",
+          "vision.jsonl": "0edfbd3d37c8bb6ce351b98e1329221f078cdd71e65bb269dd0f03cd661e84ab"
+        },
+        "storage_fault": false
+      },
+      "transport": {
+        "physical_intervals": 1300,
+        "simulation_per_wall": 0.030655483127176395,
+        "actuation_boundaries": 1301,
+        "plant_batches": 1300,
+        "plant_samples": 12999
+      },
+      "solver": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 1300,
+        "independently_verified_settlements": 1300,
+        "max_abs_energy_balance_j": 2.117667463608086e-08,
+        "native_actual_audit": {
+          "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+          "admission_profile": "whole-interval-v1",
+          "receipts": 1300,
+          "normal_intervals": 1219,
+          "empty_init_intervals": 4,
+          "max_whole_interval_source_age_ns": 20000000,
+          "min_command_expiry_margin_ns": 1,
+          "max_wheel_quantization_error_rad_s": 0.004995493888854785,
+          "torque_nm_range": [
+            -9.8,
+            221.70000000000002
+          ],
+          "final_forward_velocity_m_s": 1.9957858276367189,
+          "interval_work_valid": true,
+          "protection_intervals": 0,
+          "normal_stop_intervals": 0
+        }
+      },
+      "nx_board": {
+        "samples": 1757,
+        "max_ram_mb": 3253,
+        "max_gpu_percent": 99,
+        "max_tj_c": 58.562,
+        "peak_board_w": 14.589,
+        "mean_board_w": 6.7152396129766645,
+        "peak_mean_cpu_percent": 26.25,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      },
+      "perception": {
+        "provider_nodes": {
+          "CUDAExecutionProvider": 6020
+        },
+        "prepare_and_inference_wall_p50_ms": 239.0066285
+      },
+      "initial_auditor_exits": {
+        "planning": 0,
+        "transport": 0,
+        "solver": 0
+      }
     }
   }
 }

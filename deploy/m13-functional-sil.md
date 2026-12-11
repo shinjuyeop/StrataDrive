@@ -22,7 +22,7 @@ deploy/m12_2/run_distributed.sh "$SSH_ALIAS" "$NX_ROOT" "$NEW_LEARNED" f02 11 "$
 
 `f02`는 곡선, `f03-car`와 `f03-pedestrian`은 각각 정지 차량과 보행자 대응이다. `f04-30`은 기존 추종 기준을 적용하는 18~21초 구간을 포함한다. 선행차 목표 속도를 22~24초에 1.0에서 0.65m/s로 낮추고 27~30초의 실제 선행차·자차 속도와 오차, 최소 간격으로 응답을 판정한다. 이전 추종 기준, 최소 간격 1m, 늦은 구간의 속도 오차 MAE 0.25m/s와 자차 속도 0.9m/s 미만, 원본 인지·물리·정산 대조를 요구한다.
 
-`f04-30`의 감속 시나리오에는 아래의 격리 CARLA 시험 모듈을 사용한다. 엔진이 정지된 상태에서만 설치하고 시험 종료 후 원래 모듈을 복구한다. 시뮬레이션 권한이 연결된 선행차 한 대의 속도 참조만 각 10ms 물리 스텝 안에서 바꾼다. 엔진의 본차 제어와 외부 변경 요청 차단은 기존 검사를 적용한다.
+`f04-30`의 감속과 `f03-pedestrian`의 횡단에는 아래의 격리 CARLA 시험 모듈을 사용한다. 엔진이 정지된 상태에서만 설치하고 시험 종료 후 원래 모듈을 복구한다. 선행차 감속은 지정한 차량 한 대의 속도 참조를 각 10ms 물리 스텝 안에서 바꾼다. 보행자는 기존과 같이 지정한 논리 프레임에 횡단을 끝낸다. 엔진의 본차 제어와 외부 변경 요청 차단은 기존 검사를 적용한다.
 
 ```bash
 module=(python3 tools/carla/m7_nodrive/build_endurance.py --engine "$CARLA_ENGINE" \
@@ -31,6 +31,7 @@ module=(python3 tools/carla/m7_nodrive/build_endurance.py --engine "$CARLA_ENGIN
 (
     "${module[@]}" --install || exit
     trap '"${module[@]}" --restore' EXIT
+    deploy/m12_2/run_distributed.sh "$SSH_ALIAS" "$NX_ROOT" "$NEW_PEDESTRIAN" f03-pedestrian 11 "$PEDESTRIAN_PORT"
     deploy/m12_2/run_distributed.sh "$SSH_ALIAS" "$NX_ROOT" "$NEW_FOLLOW" f04-30 29 "$FOLLOW_PORT"
 )
 ```
@@ -76,6 +77,12 @@ Host 증거를 사용하는 동기 기능 모드에서는 노출 사이의 대�
 `learned-f03-car` seed 29는 20초·2,000개 물리 스텝에서 정지 차량을 인식하고 NormalStop을 완료했다. 첫 정차 판단의 자차 속도는 1.512m/s였다. 실제 제동 응답은 논리 시간 78.0ms, 0.05m/s 이하 도달은 1.628초, 시험 전체 최소 간격은 4.370m였다. 정상 정차 유지, Stop ACK 및 P05 원본의 HV-off를 확인했다. 보호는 0건이다. 정차 인계 전에 감사한 278개 중 Learned가 273개(98.20%)에 적용됐다. 카메라 200쌍과 물리·EV 정산을 대조하고 양단이 정상 종료했다.
 
 최초 감사는 실제 SocketCAN이 붙인 CANFD_FDF 표시를 로컬 owner의 고정 플래그와 비교해 중단됐다. 같은 원본을 다시 읽고 Linux의 FD 표시를 허용한 뒤 CAN ID, 길이, P05, 취득 시각 및 접촉기 상태를 모두 검사했다. 이전 감사 종료 상태와 재감사 결과를 함께 보존한다. [기계 판독 결과](m13-functional-sil.json)
+
+첫 보행자 실행은 Host에 설치된 이전 CARLA 모듈에서 횡단 종료 바인딩을 반환하지 않아 물리 스텝 0에서 중단됐다. 실패 응답 전후의 바인딩 상태를 기록하고, 주행 권한이 발행되기 전에 중단된 회차는 소유한 원격 리스너를 종료한 뒤 남은 증거를 보관한다. 횡단 인수에는 기능 모듈로 실행한 회차만 사용한다.
+
+## Learned 시간 초과와 Classical fallback
+
+`learned-timeout` seed 29의 13초 직선 기능 시험에서 Learned 예측 시간 초과를 주입했다. Supervisor는 같은 결정에서 유효한 Classical을 선택했고, 8.0ms 뒤 원래 Classical 명령이 CARLA 물리에 적용됐다. 세 개의 유효한 Learned 결과를 관측한 뒤 첫 검출로부터 268.0ms에 Learned 적용이 재개됐다. 총 512개 적용 중 Learned는 494개, Classical은 18개였다. 속도 유지 MAE 0.00637m/s와 보호 전환 0건을 기록했다. 스트림·물리 및 보관 감사와 양단 정상 종료를 확인했다.
 
 Wall-clock 트랙은 영상 처리·렌더링 공백, 간헐적 36~40ms UE 물리 실행 지연, 장면 만료와 Planner 실행 경계, 영상 15·30분의 반복성을 추적한다. 기능 시험에서 기존 장면 수명과 원래 Wheel·IMU 시간을 검사하고 wall-clock 대기는 별도로 기록한다. 현재 30초 기능 시험의 물리 루프 속도 기준으로 5분의 논리 운행에는 약 2시간 45분이 걸린다.
 

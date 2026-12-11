@@ -189,6 +189,13 @@ python3 tests/integration/carla/m7_1o_run.py \
     --classical profiles/m11-classical-v1.json --metric-camera profiles/m11-metric-world-v1.json "$case_name" \
     "$DFINE_REFERENCE/models/dfine-960.onnx" "$DFINE_REFERENCE/models.json" \
     "${planner_args[@]}" --rpc-port "$base_port" || carla_status=$?
+# A probe that fails before admitting any physics may never connect to either
+# listener. Close the owned listeners so that diagnostics can be sealed now.
+if (( carla_status != 0 && host_evidence == 1 )) && [[ ! -s $output/telemetry.jsonl ]] && \
+    ! compgen -G "$output/ev-ledger/intent-*" >/dev/null; then
+    ssh "${ssh_options[@]}" "$host" "cd $nx && bash src/deploy/m12_2/functional_nx.sh abort $run" || true
+    kill "${pids[0]}" 2>/dev/null || true
+fi
 # CARLA's only writer has completed cleanup. Verify the plant and target owners.
 plant_status=0
 wait "${pids[0]}" || plant_status=$?
@@ -200,17 +207,19 @@ archive_results() {
     local -a rsync_options=(-e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
                             --exclude-from="$output/evidence-excludes.txt" --exclude='/.evidence-*')
     local -a board_logs=("$remote.before" "$remote.after" "$remote.run" "$remote.tegrastats")
+    local -a board_options=(-e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes')
+    if (( nx_status != 0 )); then board_options+=(--ignore-missing-args); fi
     [[ -s $output/evidence-storage.json ]] || return 1
     rsync -a "${rsync_options[@]}" -- "$remote/" "$output/nx/" || return
     rsync -rcn "${rsync_options[@]}" --out-format='%i %n' -- "$remote/" "$output/nx/" \
         >"$output/evidence-metadata-differences.txt" || return
     [[ ! -s $output/evidence-metadata-differences.txt ]] || return 1
-    rsync -a -e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes' -- "${board_logs[@]}" "$output/nx/" || return
-    rsync -rcn --out-format='%i %n' -e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes' \
+    rsync -a "${board_options[@]}" -- "${board_logs[@]}" "$output/nx/" || return
+    rsync -rcn --out-format='%i %n' "${board_options[@]}" \
         -- "${board_logs[@]}" "$output/nx/" >"$output/evidence-board-differences.txt" || return
     [[ ! -s $output/evidence-board-differences.txt ]] || return 1
     sync -f "$output/nx" || return
-    ssh "${ssh_options[@]}" "$host" "cd $nx && sudo -n umount results/$run && rmdir results/$run && rm -- results/$run.before results/$run.after results/$run.run results/$run.tegrastats"
+    ssh "${ssh_options[@]}" "$host" "cd $nx && sudo -n umount results/$run && rmdir results/$run && rm -f -- results/$run.before results/$run.after results/$run.run results/$run.tegrastats"
 }
 if [[ -n $collector ]]; then
     wait "$collector" || archive_status=$?

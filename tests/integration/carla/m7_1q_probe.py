@@ -298,13 +298,13 @@ def main():
             }
         binding = rpc('bind', actor=str(actor.id), application='42', model_sha256=model_hash,
                       **walker_binding, **lead_binding)
+        bound, session, run = binding['locked'], binding['session'], binding['run']
+        report['binding'] = dict(binding)
         if walker_binding:
             case('finite_pedestrian_script', binding.get('fixture_walker_stop_after') ==
                  walker_binding['fixture_walker_stop_after'])
         if lead_binding:
             case('finite_lead_script', binding.get('fixture_lead_actor') == lead_binding['fixture_lead']['actor'])
-        bound, session, run = binding['locked'], binding['session'], binding['run']
-        report['binding'] = dict(binding)
         report['admission_profile']='sampled-actual-v1' if a.sampled_actual else 'whole-interval-v1'
         case('admission_profile_binding',binding.get('admission_profile','whole-interval-v1')==report['admission_profile'])
         native_route=a.output/'route.txt'
