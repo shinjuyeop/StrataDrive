@@ -28,6 +28,9 @@ def audit(run):
                 counts[f'native_selection_{row["supervisor"][0]}'] += 1
             continue
         epoch, _, pose, release, expiry, decision, sequence, model, scene, scene_end, force = reference[:11]
+        if "active_pose_ordered" in row:
+            require(row["active_pose_ordered"] and row["active_pose_frame"] >= reference[1],
+                    "Active plan was exported before its original pose")
         if "native_metric_ack" in row:
             frame_number, source, admitted, receipt = row["native_metric_ack"]
             wire = transport[frame_number]

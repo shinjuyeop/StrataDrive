@@ -232,6 +232,21 @@ class LivePlanning:
         previous = None
         last_offered_pose = 0
         last_attempt = last_scene = last_expiry = 0
+
+        def offer_pose(pose):
+            nonlocal last_offered_pose
+            if not pose or pose["status"] != 1:
+                return False
+            epoch, _, frame, source = pose["stamp"]
+            if frame <= last_offered_pose:
+                return True
+            imu, gnss, wheel = pose["sources"]
+            if not offer(ACTIVE.pack(1, epoch, frame, source, *([0] * 8),
+                                     imu, wheel, gnss, *pose["state"][:3], *([0.] * 4))):
+                return False
+            last_offered_pose = frame
+            return True
+
         while not self.stop.is_set():
             readable, _, _ = select.select([tap, pose_socket], [], [], 0.02)
             if pose_socket in readable:
@@ -253,13 +268,7 @@ class LivePlanning:
                             if snapshot:
                                 state, _ = project(snapshot, frames, None,
                                                    (2, epoch, now, now, 0, 0, 0, 0, 0, 0, 0, 0))
-                                pose = state["pose"]
-                                if pose and pose["status"] == 1:
-                                    _, _, frame, source = pose["stamp"]
-                                    imu, gnss, wheel = pose["sources"]
-                                    if offer(ACTIVE.pack(1, epoch, frame, source, *([0] * 8),
-                                                         imu, wheel, gnss, *pose["state"][:3], *([0.] * 4))):
-                                        last_offered_pose = frame
+                                offer_pose(state["pose"])
             if tap not in readable:
                 continue
             raw = tap.recv(128)
@@ -304,6 +313,12 @@ class LivePlanning:
                 previous = snap
             scene = data["scene"]
             if active == "classical":
+                pose = data["pose"]
+                unavailable = (pose and pose["status"] != 1) or (scene and scene["status"] == 2)
+                if not unavailable and not (pose and scene and data["capture_pose"] and data["force"]):
+                    # A pending input did not start a planning attempt. The next
+                    # original force observation can already have the new scene.
+                    continue
                 if scene and scene["stamp"][2] == last_scene and (
                     last_expiry - slot > 30_000_000 or scene["times"][1] - last_expiry < 10_000_000
                 ):
@@ -331,7 +346,9 @@ class LivePlanning:
             )
             reference = learned.get("active_reference")
             offered = False
-            if active and reference and usable:
+            if active and reference and usable and offer_pose(data["pose"]):
+                # Use the same socket to publish a pose at least as recent as
+                # the plan anchor before exporting the dependent plan.
                 offered = offer(ACTIVE.pack(2, *reference[:11], 0, 0, 0, *reference[11:]))
                 if offered and active == "classical":
                     last_scene, last_expiry = scene["stamp"][2], reference[4]
@@ -398,6 +415,7 @@ class LivePlanning:
                 authority="controller-candidate" if active else "shadow",
                 active_reference=reference,
                 active_offered=offered,
+                active_pose_ordered=bool(offered and reference and last_offered_pose >= reference[1]),
                 active_pose_frame=last_offered_pose if active else None,
                 active_stop=learned.get("active_stop", False),
             )

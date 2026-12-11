@@ -10,7 +10,7 @@ Classical 후보는 자유 경로에서 이미 승인된 1초 궤적 속도를 �
 
 Learned가 실제 선택된 기록 2,025건의 평균 2초 지점 속도는 0.007m/s였다. 저장한 공식 GRU 학습 8,981개 창과 검증 3,070개 창에는 0.50m/s 이하 경로 상한이 없었다. 두 분할의 실제 경로 상한은 1.50~2.00m/s였다. 좁은 저속 상한에서 4204가 감속하는 현상은 단기 참조 차이만으로 설명되지 않는다. 모델의 속도 출력은 원래 독립 검사를 적용한다.
 
-Town04 60초 실측 `classical-cruise-3`은 논리 물리 6,000구간을 완료했다. 초기 정속 Wheel 평균은 0.501m/s, 감속 정속은 0.300m/s, 재출발은 0.508m/s였다. 정차 유지 3초 동안 Wheel 속도와 토크 0, 실제 제동압 100kPa를 기록했다. 선언한 정속·감속·정차·재출발 네 구간에서 각각 3초 연속 목표 대역을 충족했다. 후반 0.5m/s에서 차체 속도 평균 절대 오차는 0.00059m/s, 전체 실제 진행 거리는 20.34m, 횡오차 p95는 0.0248m였다. 보호 전환은 0건이며 원본 Classical 판정 1,156개가 ARM64 재생과 일치했다. CARLA·Host Plant·NX·보관 종료 코드는 모두 0이었다.
+Town04 60초 실측 `classical-cruise-3`은 논리 물리 6,000구간을 완료했다. 초기 정속 Wheel 평균은 0.501m/s, 감속 정속은 0.300m/s, 재출발은 0.508m/s였다. 정차 유지 3초 동안 Wheel 속도와 토크 0, 실제 제동압 100kPa를 기록했다. 선언한 정속·감속·정차·재출발 네 구간에서 각각 3초 연속 목표 대역을 충족했다. 후반 0.5m/s에서 차체 속도 평균 절대 오차는 0.00059m/s, 전체 실제 진행 거리는 20.34m, 횡오차 p95는 0.0248m였다. 보호 전환은 0건이며 원본 Classical 판정 1,156개가 ARM64 재생과 일치했다. 전체 solver·EV 정산 6,000개와 CAN/SOME-IP 원본 감사가 통과했고 CARLA·Host Plant·NX·보관 종료 코드는 모두 0이었다. [기계 판독 결과](m13-active-runtime.json)
 
 첫 시도는 새 NX 경로에 결과 디렉터리가 없어서 시작하지 못했다. 두 번째 시도는 다른 빌드의 Host Plant를 사용해 Actuation 열거형에서 거부됐고 물리 영수증은 0건이었다. 세 번째 시도에서 검증 소스로 Host와 NX를 각각 빌드해 실행했고 두 실패 원본도 E에 보관했다.
 
@@ -45,8 +45,12 @@ Town04 60초 기능 시험은 실제 GNSS 1,200개를 50ms 간격으로 기록�
 | `aim13c3` | 같은 경로, 초기 정차 상태에서 승인 대기 | Classical 요청 2건, 물리 3프레임 | 기존 후보 만료까지 4.77ms, 다음 10ms 승인 불가 |
 | `aim13c4` | Town04 곡선 자유 주행, 원본 영상·pose 선행 전송 | Classical 요청 1건, 물리 1프레임 | 원래 장면 만료까지 약 5.7ms |
 | `aim13l1` | Town06 직선 자유 주행, Learned 모드 | Classical fallback 요청 2건, 물리 3프레임 | 다음 10ms를 덮을 계획 권한 없음 |
+| `aim13c5` | Town06 직선, 장면 준비와 권한에 따른 Classical 실행 | Classical 요청 3건, 물리 5프레임 | 기존 장면까지 5.36ms, 다음 장면이 기존 만료보다 17.47ms 늦게 준비됨 |
+| `aim13c6` | 같은 직선, 입력 대기 중 계획 시도 제한을 적용하지 않음 | Classical 요청 1건, 물리 1프레임 | 계획이 pose 455를 먼저 가리켰고 당시 송신을 확인한 pose는 454였음 |
+| `aim13c7` | 같은 직선, 원본 pose를 먼저 송신 | Classical 요청 4건, 물리 6프레임 | 새 계획 준비 후 기존 명령 만료와 다음 50Hz Controller 실행 사이에서 Central Allocation `RequestLost` |
+| `aim13c8` | 같은 직선, 카메라 70ms 시험 | Classical 요청 3건, 물리 5프레임 | 해당 계획 만료까지 5.83ms로 다음 물리 구간 승인 불가 |
 
-각 회차는 실제 물리 프레임과 P05 parent를 대조했다. 마지막 세 회차에서 계획이 실제 차량 제어 경로에 도달했으며 속도 0.05m/s를 넘는 해당 권한의 지속 운행은 확인하지 못했다. 이 회차의 60초는 보호 상태를 포함한 원본 수집 길이다. 30초 정상 주행이나 정상 정차·종료 인수로 집계하지 않는다.
+각 회차에서 실제 물리 프레임과 P05 parent를 대조했다. Planner 권한을 실제 제어 명령과 연결했으며 이 권한으로 움직인 속도는 0.05m/s 이하였다. 기록한 60초에는 보호 정차 유지가 포함된다. 실시간 Classical·Learned 정상 운행과 정차·종료는 미수용이다.
 
 20Hz GNSS와 조기 메타데이터를 사용한 곡선 `aim13c4`의 600쌍에서 영상 추론 단계의 p50/p95/p99는 41.02/41.73/42.74ms, 네이티브 Metric은 4.30/5.33/7.21ms였다. `aim13c3`, `aim13c4`, `aim13l1`의 첫 보호 영수증은 토크 0Nm를 기록했다. 첫 영수증에서 실제 제동압 1MPa까지 184.04~184.56ms였고 이 기간 이동은 없었다. 세 회차의 보호는 실제 0.05m/s 이하 출발 구간에서 발생했다.
 
@@ -58,10 +62,18 @@ Town04 60초 기능 시험은 실제 GNSS 1,200개를 50ms 간격으로 기록�
 
 Classical 후보는 새 네이티브 장면 승인 또는 기존 계획 교체 필요 시 현재 힘·pose를 읽어 계획한다. 실제 힘 샘플을 최대 5ms 간격으로 관측하고, 두 Planner 시도 사이에 최소 30ms를 둔다. 이미 승인된 계획을 봐서 같은 장면의 갱신이 권한을 10ms 이상 늘릴 수 있을 때만 다시 계산한다. 10ms 계산 기한 안에 검증을 마친 계획을 기다림 없이 제공한다. Learned 비교의 원래 50ms 입력 이력은 유지한다. 새 결과도 원래 센서·장면·힘·계획 만료 안에서 사용한다.
 
+`aim13c5`의 장면 공급이 끊긴 프레임 452에서는 NX 모델 실행이 61.54ms였고 원래 노출부터 네이티브 장면 승인까지 116.55ms였다. 같은 10Hz 공급에서 기존 장면이 덮을 수 있는 새 영상의 계산 시간은 100ms다. `aim13c6`에서는 아직 원본 입력이 대기 중인 관측에서 계획 시도 간격을 소진하지 않도록 했다. 다음 최초 거부는 pose 인계 순서에서 발생했다. 계획이 사용한 실제 pose를 같은 로컬 소켓으로 먼저 송신한 뒤 계획을 제공하도록 수정했고, 송신하지 못한 pose에 의존하는 계획은 대기한다.
+
+`aim13c7`에서 새 장면은 이전 명령 만료 7.20ms 전 확인됐고 새 계획은 4.27ms 전에 완성됐다. 다음 Controller release는 기존 명령 만료 4.44ms 뒤였고, Central Allocation은 만료 약 2.25ms 뒤 `RequestLost`를 기록했다. `aim13c8`의 70ms 취득 비교에서는 예정 857쌍 중 큐 포화로 42쌍이 누락됐고 노출에서 Host 소비까지의 p95는 238.52ms였다. 실시간 후보는 100ms 취득 설정을 사용한다. 70ms 시험의 소스, 설정 및 원본은 Host E에 보관했다.
+
 ## 검증 재현
 
 기능 곡선 비교는 원래 `f02`와 `STRATADRIVE_M12_FUNCTIONAL_GNSS_HZ=20`을 사용한다. 빠른 Host 원장 장치를 지정할 때 `STRATADRIVE_M13_FUNCTIONAL_LEDGER_ROOT`에 기존 NVMe 디렉터리를 설정한다. Town04 60초 Classical은 `STRATADRIVE_M12_PLANNER=classical`, `STRATADRIVE_M13_CRUISE_REFERENCE=1`, `STRATADRIVE_M12_LIVE_CAN=1`, `STRATADRIVE_M12_LIVE_SOMEIP=1`, `STRATADRIVE_M12_STREAM_PLANT=1`, `STRATADRIVE_M12_HOST_EVIDENCE=1`을 함께 지정하고 `deploy/m12_2/run_distributed.sh`에 `endurance-1 11`을 전달한다. 속도·영상·권한·solver·정산은 기존 독립 감사에서 판정한다. [기존 기능 SIL 준비와 감사](m13-functional-sil.md)
 
 실시간에서는 `deploy/m12_2r/profiles/prepare_operating.sh`의 소스로 Host와 NX를 준비한다. 양단에 `STRATADRIVE_M13_WALL_ACTIVE=classical` 또는 `learned`, `STRATADRIVE_M12_LIVE_PLANNER=1`, 50Hz Controller를 설정한다. Host의 영상 구성은 `nx_metric`과 `live_planner`를 사용한다. NX의 `deploy/m12_1b_transport.py receive`는 등록된 960×576 후보와 기존 모델 해시, 네이티브 Metric 실행물 및 `--live-planner`의 시험 디렉터리·Planner 실행물·Learned manifest·동일 route를 사용한다. Run 출력의 `nx/live-plan.jsonl`, `nx/central-1.events.csv`, `trial/shadow-transport.json`과 `trial/trace.jsonl`을 `python3 deploy/m12_2r/audit_active_plan.py "$RUN"`으로 대조한다. [운영 준비](m13-operating-runtime.md#검증-순서) · [Host 기록 준비](m13-host-audit.md)
 
-기록은 Host E 볼륨에서 감사한다. 위 네 wall-clock 회차의 NX 임시 기록 최대 점유는 각각 14.36, 14.97, 15.03, 15.09MB였다. 네 회차에서 호스트 원본 검증과 NX 임시 저장 해제를 확인했다. Host Native 회귀의 물리 admission 36건은 모두 통과했다. 운영 생성 소스의 ARM64 38건은 기존과 동일하게 35건이 통과했다. 5ms 전용 기준의 합성 Actuator age가 31.49ms였고, 두 preview 시험에서는 기존 고정 소스와 마찬가지로 saved wait가 0건이었다. 10ms Active 후보의 보호·주행 판정에 이 세 실패를 성공으로 집계하지 않았다. [기존 비교 회귀](m13-host-audit.md#회귀와-검증-범위)
+기록은 Host E 볼륨에서 감사한다. 전체 wall-clock 여덟 회차의 NX 임시 기록 최대 점유는 회차별 14.36~15.21MB였으며, Town04 60초 기능 시험은 25.94MB였다. 호스트 원본 검증과 해당 시험의 NX 임시 저장 해제를 확인했다. Host Native 회귀의 물리 admission 36건은 모두 통과했다. 운영 생성 소스의 ARM64 38건은 기존과 동일하게 35건이 통과했다. 5ms 전용 기준의 합성 Actuator age가 31.49ms였고, 두 preview 시험에서는 기존 고정 소스와 마찬가지로 saved wait가 0건이었다. 세 실패의 기존 판정을 보존한다. [기존 비교 회귀](m13-host-audit.md#회귀와-검증-범위)
+
+## 인수 판정
+
+60초 저속 Classical 기능 SIL, 20Hz GNSS 취득·추정, 기능 처리량 개선 범위를 수용한다. wall-clock Active 후보는 실제 권한과 물리 적용의 연결까지 확인했다. 분산 실시간 Learned 물리 적용, 움직이는 상태에서의 실시간 fallback·고장 보호, 30초 반복 및 영상 Active 5·15·30분은 미수용이다. 5분 기능 AI Active와 15·30분 기능 반복도 남아 있다. 다음 실시간 검증은 실제 장면의 처리 꼬리 지연과 Controller 교체 경계가 연속 물리 권한을 제공하는지 함께 확인한다. M14 속도 확대의 인수 판정은 보류한다. [실측 요약](m13-active-runtime.json)

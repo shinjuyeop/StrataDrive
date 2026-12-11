@@ -1,0 +1,632 @@
+{
+  "base_revision": "8d5590b1",
+  "learned_model_revision": 4204,
+  "learned_model_sha256": "0c449b5466233e4d139bf00eafdcabee7085894bfc45be866358c64b17e921fe",
+  "functional_speed_replay": {
+    "releases": 1200,
+    "validated": 1200,
+    "unmodified_plans": 1200,
+    "before_mean_mps": 0.32414655902230605,
+    "preview_mean_mps": 0.5,
+    "preview_at_goal": 1200,
+    "outcome": "recorded-input replay, no physical acceleration or pose was recomputed"
+  },
+  "training_coverage": {
+    "train": {
+      "windows": 8981,
+      "cap_min": 1.5,
+      "cap_max": 2.0,
+      "cap_at_or_below_point_five": 0,
+      "lower_speed_at_any_cap": 1462,
+      "target_between_point_four_and_point_six": 649
+    },
+    "validation": {
+      "windows": 3070,
+      "cap_min": 1.5,
+      "cap_max": 2.0,
+      "cap_at_or_below_point_five": 0,
+      "lower_speed_at_any_cap": 523,
+      "target_between_point_four_and_point_six": 241
+    }
+  },
+  "learned_original_low_speed_replay": {
+    "releases": 436,
+    "windows": {
+      "initial_plateau": {
+        "count": 60,
+        "statuses": {
+          "4": 8,
+          "10": 52
+        },
+        "endpoint_forward_m": 0.38440127269579816,
+        "target_mps": 0.4816470644794978,
+        "endpoint_speed_mps": 0.00411243149294303,
+        "nonsteerable": 0
+      },
+      "reduced_plateau": {
+        "count": 60,
+        "statuses": {
+          "10": 60
+        },
+        "endpoint_forward_m": 0.14325308178861937,
+        "target_mps": 0.27334157650669416,
+        "endpoint_speed_mps": 0,
+        "nonsteerable": 5
+      }
+    }
+  },
+  "functional_curve_20hz": {
+    "physical_intervals": 1300,
+    "ev_settlements": 1300,
+    "learned_applied": 507,
+    "learned_assessed": 512,
+    "e_rtf": 0.03126715445,
+    "nvme_rtf": 0.05168053086,
+    "e_ledger_p50_ms": 61.740697,
+    "nvme_ledger_p50_ms": 13.883586,
+    "e_ledger_p95_ms": 89.606787,
+    "nvme_ledger_p95_ms": 15.835358,
+    "exits": {
+      "carla": 0,
+      "host_plant": 0,
+      "nx": 0,
+      "evidence": 0
+    }
+  },
+  "regressions": {
+    "python_wall": 55,
+    "python_functional": 10,
+    "host_native_functional": 49,
+    "host_localization": 6,
+    "host_native_admission": 36,
+    "operating_arm64_native_admission_pass": 35,
+    "operating_arm64_native_admission_total": 38
+  },
+  "wall": {
+    "aim13c2": {
+      "verdict": {
+        "mode": "classical",
+        "references_offered": 27,
+        "requests_accepted": 0,
+        "physical": {},
+        "applied_wall_span_s": 0.0,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 0.0,
+        "demonstrated": false
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "paired": 600,
+      "camera_period_frames": 10,
+      "camera_queue_full": 0,
+      "camera_inference_ms": {
+        "p50": 41.143168,
+        "p95": 42.612922,
+        "p99": 47.040617,
+        "max": 71.808735
+      },
+      "native_metric_ms": {
+        "p50": 4.349772,
+        "p95": 5.091978,
+        "p99": 7.158428,
+        "max": 11.159995
+      },
+      "capture_to_metric_ms": {
+        "p50": 100.317411,
+        "p95": 106.962397,
+        "p99": 106.962397,
+        "max": 106.962397
+      },
+      "capture_to_metric_samples": 16,
+      "gnss_samples": 1199,
+      "gnss_frame_gaps": {
+        "5": 1198
+      },
+      "latest_active_rejection": null,
+      "first_protected_torque_nm": 0,
+      "protection_receipt_to_1mpa_ms": 180.016024,
+      "storage_peak_nx_bytes": 14360576,
+      "storage_state": "closed",
+      "runtime-verdict": {
+        "run": "aim13c2",
+        "session": "FDA6C080-37C2-478A-9B7E-7F21B54F8661",
+        "joint": false,
+        "frames": 6000,
+        "band_ms": 0.0,
+        "normal": 170,
+        "protection_frames": 5745,
+        "active_ratio": 0.9990403339055391
+      }
+    },
+    "aim13c3": {
+      "verdict": {
+        "mode": "classical",
+        "references_offered": 28,
+        "requests_accepted": 2,
+        "physical": {
+          "classical": 3
+        },
+        "applied_wall_span_s": 0.020012659,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 0.0,
+        "demonstrated": false
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "paired": 600,
+      "camera_period_frames": 10,
+      "camera_queue_full": 0,
+      "camera_inference_ms": {
+        "p50": 41.415121,
+        "p95": 42.312405,
+        "p99": 48.262338,
+        "max": 59.22719
+      },
+      "native_metric_ms": {
+        "p50": 4.5269,
+        "p95": 5.566941,
+        "p99": 8.365005,
+        "max": 9.995726
+      },
+      "capture_to_metric_ms": {
+        "p50": 94.568897,
+        "p95": 111.138414,
+        "p99": 111.138414,
+        "max": 111.138414
+      },
+      "capture_to_metric_samples": 16,
+      "gnss_samples": 1199,
+      "gnss_frame_gaps": {
+        "5": 1198
+      },
+      "latest_active_rejection": 6,
+      "first_protected_torque_nm": 0,
+      "protection_receipt_to_1mpa_ms": 184.042448,
+      "storage_peak_nx_bytes": 14970880,
+      "storage_state": "closed",
+      "runtime-verdict": {
+        "run": "aim13c3",
+        "session": "2F9B59E2-0E1C-4009-A37E-D9583FF3CBDF",
+        "joint": false,
+        "frames": 6000,
+        "band_ms": 0.0,
+        "normal": 175,
+        "protection_frames": 5741,
+        "active_ratio": 0.9998722471366904
+      }
+    },
+    "aim13c4": {
+      "verdict": {
+        "mode": "classical",
+        "references_offered": 27,
+        "requests_accepted": 1,
+        "physical": {
+          "native_selection_1": 1,
+          "classical": 1
+        },
+        "applied_wall_span_s": 0.0,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 0.0,
+        "demonstrated": false
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "paired": 600,
+      "camera_period_frames": 10,
+      "camera_queue_full": 0,
+      "camera_inference_ms": {
+        "p50": 41.020352,
+        "p95": 41.726716,
+        "p99": 42.740293,
+        "max": 48.649904
+      },
+      "native_metric_ms": {
+        "p50": 4.301067,
+        "p95": 5.329428,
+        "p99": 7.212127,
+        "max": 9.070537
+      },
+      "capture_to_metric_ms": {
+        "p50": 89.384062,
+        "p95": 95.888691,
+        "p99": 95.888691,
+        "max": 95.888691
+      },
+      "capture_to_metric_samples": 16,
+      "gnss_samples": 1199,
+      "gnss_frame_gaps": {
+        "5": 1198
+      },
+      "latest_active_rejection": 6,
+      "first_protected_torque_nm": 0,
+      "protection_receipt_to_1mpa_ms": 184.492695,
+      "storage_peak_nx_bytes": 15028224,
+      "storage_state": "closed",
+      "runtime-verdict": {
+        "run": "aim13c4",
+        "session": "76DED495-A946-4F23-9BCE-C39A541CA1C0",
+        "joint": false,
+        "frames": 6000,
+        "band_ms": 0.0,
+        "normal": 179,
+        "protection_frames": 5741,
+        "active_ratio": 1.000033948286539
+      }
+    },
+    "aim13l1": {
+      "verdict": {
+        "mode": "learned",
+        "references_offered": 28,
+        "requests_accepted": 2,
+        "physical": {
+          "classical": 3
+        },
+        "applied_wall_span_s": 0.019997962,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 0.0,
+        "demonstrated": false
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "paired": 600,
+      "camera_period_frames": 10,
+      "camera_queue_full": 0,
+      "camera_inference_ms": {
+        "p50": 40.705363,
+        "p95": 41.535476,
+        "p99": 42.992718,
+        "max": 51.558627
+      },
+      "native_metric_ms": {
+        "p50": 4.315275,
+        "p95": 5.368565,
+        "p99": 6.564901,
+        "max": 9.118347
+      },
+      "capture_to_metric_ms": {
+        "p50": 92.459102,
+        "p95": 100.54232,
+        "p99": 100.54232,
+        "max": 100.54232
+      },
+      "capture_to_metric_samples": 16,
+      "gnss_samples": 1199,
+      "gnss_frame_gaps": {
+        "5": 1198
+      },
+      "latest_active_rejection": 6,
+      "first_protected_torque_nm": 0,
+      "protection_receipt_to_1mpa_ms": 184.555655,
+      "storage_peak_nx_bytes": 15085568,
+      "storage_state": "closed",
+      "runtime-verdict": {
+        "run": "aim13l1",
+        "session": "A037CDA1-14DB-4DB1-9D6C-7AEC7316D07A",
+        "joint": false,
+        "frames": 6000,
+        "band_ms": 0.0,
+        "normal": 179,
+        "protection_frames": 5741,
+        "active_ratio": 1.000048084146382
+      }
+    },
+    "aim13c5": {
+      "verdict": {
+        "mode": "classical",
+        "references_offered": 21,
+        "requests_accepted": 3,
+        "physical": {
+          "classical": 5
+        },
+        "applied_wall_span_s": 0.040000013,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 0.0,
+        "demonstrated": false
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "paired": 600,
+      "camera_period_frames": 10,
+      "camera_queue_full": 0,
+      "camera_inference_ms": {
+        "p50": 40.42566,
+        "p95": 41.262428,
+        "p99": 43.45632,
+        "max": 66.899352
+      },
+      "native_metric_ms": {
+        "p50": 4.287731,
+        "p95": 5.312702,
+        "p99": 6.278215,
+        "max": 10.015556
+      },
+      "capture_to_metric_ms": {
+        "p50": 93.849638,
+        "p95": 116.547892,
+        "p99": 116.547892,
+        "max": 116.547892
+      },
+      "capture_to_metric_samples": 16,
+      "gnss_samples": 1199,
+      "gnss_frame_gaps": {
+        "5": 1198
+      },
+      "latest_active_rejection": 6,
+      "first_protected_torque_nm": 0,
+      "protection_receipt_to_1mpa_ms": 194.59116,
+      "storage_peak_nx_bytes": 14946304,
+      "storage_state": "closed",
+      "runtime-verdict": {
+        "run": "aim13c5",
+        "session": "2A886F51-0370-4BF0-ADBB-4F7A32FFE573",
+        "joint": false,
+        "frames": 6000,
+        "band_ms": 0.0,
+        "normal": 179,
+        "protection_frames": 5741,
+        "active_ratio": 1.0000525767653459
+      }
+    },
+    "aim13c6": {
+      "verdict": {
+        "mode": "classical",
+        "references_offered": 28,
+        "requests_accepted": 1,
+        "physical": {
+          "classical": 1
+        },
+        "applied_wall_span_s": 0.0,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 0.0,
+        "demonstrated": false
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "paired": 600,
+      "camera_period_frames": 10,
+      "camera_queue_full": 0,
+      "camera_inference_ms": {
+        "p50": 40.97908,
+        "p95": 41.844424,
+        "p99": 42.708781,
+        "max": 46.420555
+      },
+      "native_metric_ms": {
+        "p50": 4.368309,
+        "p95": 5.343166,
+        "p99": 6.936032,
+        "max": 9.85337
+      },
+      "capture_to_metric_ms": {
+        "p50": 91.545219,
+        "p95": 99.367263,
+        "p99": 99.367263,
+        "max": 99.367263
+      },
+      "capture_to_metric_samples": 16,
+      "gnss_samples": 1199,
+      "gnss_frame_gaps": {
+        "5": 1198
+      },
+      "latest_active_rejection": 4,
+      "first_protected_torque_nm": 0,
+      "protection_receipt_to_1mpa_ms": 180.006726,
+      "storage_peak_nx_bytes": 14450688,
+      "storage_state": "closed",
+      "runtime-verdict": {
+        "run": "aim13c6",
+        "session": "77C7B485-A43C-4488-9D2B-90CF6B299EF0",
+        "joint": false,
+        "frames": 6000,
+        "band_ms": 0.0,
+        "normal": 176,
+        "protection_frames": 5744,
+        "active_ratio": 1.0000505290875223
+      }
+    },
+    "aim13c7": {
+      "verdict": {
+        "mode": "classical",
+        "references_offered": 29,
+        "requests_accepted": 4,
+        "physical": {
+          "classical": 6
+        },
+        "applied_wall_span_s": 0.049986086,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 0.0,
+        "demonstrated": false
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "paired": 600,
+      "camera_period_frames": 10,
+      "camera_queue_full": 0,
+      "camera_inference_ms": {
+        "p50": 41.119006,
+        "p95": 41.983872,
+        "p99": 42.801155,
+        "max": 49.714275
+      },
+      "native_metric_ms": {
+        "p50": 4.347891,
+        "p95": 5.356221,
+        "p99": 6.442121,
+        "max": 7.589465
+      },
+      "capture_to_metric_ms": {
+        "p50": 93.161424,
+        "p95": 101.804502,
+        "p99": 101.804502,
+        "max": 101.804502
+      },
+      "capture_to_metric_samples": 16,
+      "gnss_samples": 1199,
+      "gnss_frame_gaps": {
+        "5": 1198
+      },
+      "latest_active_rejection": null,
+      "first_protected_torque_nm": 0,
+      "protection_receipt_to_1mpa_ms": 208.737342,
+      "storage_peak_nx_bytes": 15056896,
+      "storage_state": "closed",
+      "runtime-verdict": {
+        "run": "aim13c7",
+        "session": "7AFB1711-35BF-4F13-98FF-A636EBA4BD21",
+        "joint": false,
+        "frames": 6000,
+        "band_ms": 0.0,
+        "normal": 176,
+        "protection_frames": 5741,
+        "active_ratio": 0.9998787001127363
+      }
+    },
+    "aim13c8": {
+      "verdict": {
+        "mode": "classical",
+        "references_offered": 26,
+        "requests_accepted": 3,
+        "physical": {
+          "classical": 5
+        },
+        "applied_wall_span_s": 0.03996493,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 0.0,
+        "demonstrated": false
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "paired": 815,
+      "camera_period_frames": 7,
+      "camera_queue_full": 42,
+      "camera_inference_ms": {
+        "p50": 40.47673,
+        "p95": 41.2454,
+        "p99": 41.719981,
+        "max": 50.629627
+      },
+      "native_metric_ms": {
+        "p50": 4.23003,
+        "p95": 5.074512,
+        "p99": 6.525195,
+        "max": 8.797865
+      },
+      "capture_to_metric_ms": {
+        "p50": 108.568957,
+        "p95": 128.319657,
+        "p99": 128.901711,
+        "max": 128.901711
+      },
+      "capture_to_metric_samples": 23,
+      "gnss_samples": 1198,
+      "gnss_frame_gaps": {
+        "5": 1197
+      },
+      "latest_active_rejection": 6,
+      "first_protected_torque_nm": 0,
+      "protection_receipt_to_1mpa_ms": 204.529329,
+      "storage_peak_nx_bytes": 15208448,
+      "storage_state": "closed",
+      "runtime-verdict": {
+        "run": "aim13c8",
+        "session": "65545255-4899-4657-8520-64AB1B34CCC0",
+        "joint": false,
+        "frames": 6000,
+        "band_ms": 0.0,
+        "normal": 179,
+        "protection_frames": 5739,
+        "active_ratio": 0.9995475828637923
+      }
+    }
+  },
+  "functional_town04_60s": {
+    "exits": {
+      "carla": 0,
+      "host_plant": 0,
+      "nx": 0,
+      "evidence": 0
+    },
+    "cruise-summary": {
+      "frames": 6001,
+      "frame_gaps": 0,
+      "gnss_samples": 1200,
+      "gnss_frame_gaps": [
+        5
+      ],
+      "gnss_mean_period_ms": 49.999998882402004,
+      "missing_control": 81,
+      "max_localization_protection_ns": 0,
+      "windows": {
+        "initial": {
+          "count": 300,
+          "mean_mps": 0.5007866666666666,
+          "mae_mps": 0.0018666666666666307,
+          "max_abs_torque_nm": 4.3,
+          "min_pressure_pa": 0
+        },
+        "reduced": {
+          "count": 300,
+          "mean_mps": 0.30011699999999997,
+          "mae_mps": 0.0017729999999999968,
+          "max_abs_torque_nm": 2.7,
+          "min_pressure_pa": 0
+        },
+        "hold": {
+          "count": 300,
+          "mean_mps": 0,
+          "mae_mps": 0.0,
+          "max_abs_torque_nm": 0,
+          "min_pressure_pa": 100000
+        },
+        "restart": {
+          "count": 300,
+          "mean_mps": 0.5076026666666666,
+          "mae_mps": 0.007602666666666637,
+          "max_abs_torque_nm": 0,
+          "min_pressure_pa": 0
+        },
+        "final": {
+          "count": 1500,
+          "mean_mps": 0.5000435333333333,
+          "mae_mps": 0.0008995333333332818,
+          "max_abs_torque_nm": 14.100000000000001,
+          "min_pressure_pa": 0
+        }
+      },
+      "stock_audit": true,
+      "protection_intervals": 0,
+      "progress_m": 20.339223489255446,
+      "cross_p95_m": 0.024786602202856944,
+      "heading_p95_deg": 0.5587552467507568,
+      "steer_slew_rad_s": 1.0000000000000009,
+      "steady_body_mae_mps": 0.0005938959757486973,
+      "mission_uninterrupted_s": {
+        "initial": 3.0,
+        "reduced": 3.0,
+        "hold": 3.0,
+        "restart": 3.0
+      },
+      "replay_matching_rows": 1156,
+      "rtf": 0.04998503055132038,
+      "solver_intervals": 6000,
+      "settlements": 6000,
+      "raw_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK"
+    }
+  }
+}
