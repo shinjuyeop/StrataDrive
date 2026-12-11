@@ -23,6 +23,12 @@
 namespace stratadrive::m7_functional {
 namespace {
 constexpr Time endurance_horizon_ms = 300000;
+double endurance_mission_cap(Time elapsed) {
+    const double seconds = double(elapsed) / 1e9;
+    if (seconds < 17.) return .5 - .2 * std::clamp((seconds - 12.) / 5., 0., 1.);
+    if (seconds < 30.) return .3 * std::clamp((30. - seconds) / 6., 0., 1.);
+    return .5 * std::clamp((seconds - 36.) / 4., 0., 1.);
+}
 using Role=session::Role;
 central::AllocationConfig allocation(bool speed) {
     central::AllocationConfig c;
@@ -683,9 +689,13 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                     }
                     if(!lateral_audit) {protect_central();require(false,"route control rejected");}
                 }
-                const auto target=classical?(estimate_required?classical->plan->speed_at(now):0):
+                const auto plan_target=classical?(estimate_required?classical->plan->speed_at(now):0):
                     pursuit || localization_curvature?
                     route_speed.step(now-speed_origin,tracking?lateral_audit->progress_m:0):speed_target(now-speed_origin);
+                // A mission cap only reduces the selected target. Current plan, Wheel, pose,
+                // force and grant are still prerequisites during standstill and departure.
+                const auto target=horizon_ms==endurance_horizon_ms?
+                    std::min(plan_target,endurance_mission_cap(now-start)):plan_target;
                 speed_selection=antiwindup && speed_audit?core.decision().allocation.propulsion_selection:std::nullopt;
                 saturation_used=antiwindup && (!speed_audit || (speed_selection && speed_selection->limited));
                 braking_saturation_used=antiwindup && (!speed_audit || (speed_selection && speed_selection->braking_limited));

@@ -399,9 +399,25 @@ def evaluate(trial, output, executable):
         result.update(plateau_mae_mps=mae, plateau_frames=len(steady), cross_p95_m=cross,
                       cross_max_m=max(abs(r['cross']) for r in after),
                       normal_stop_intervals=sum(r['normal_stop'] for r in series))
-        passed = (len(steady)>=28999 and mae is not None and mae<=.10 and result['speed_max_mps']<=.60 and
+        mission = {}
+        for label, begin, until, target in (
+                ('initial', 7, 10, .5), ('reduced', 19, 22, .3),
+                ('hold', 31, 34, 0.), ('restart', 41, 44, .5)):
+            consecutive = longest = 0
+            for row in series:
+                if not begin <= row['t'] < until:
+                    continue
+                speed_good = abs(row['speed']-target) <= (.01 if label=='hold' else .05)
+                if label=='hold':
+                    speed_good = (speed_good and row['drive_torque_nm'] is not None and
+                        abs(row['drive_torque_nm'])<=1 and (row['pressure_pa'] or 0)>=100000)
+                consecutive = consecutive+1 if speed_good and row['normal'] and not row['protection'] else 0
+                longest = max(consecutive,longest)
+            mission[label] = longest*.01
+        result['mission_uninterrupted_s'] = mission
+        passed = (len(steady)>=25499 and mae is not None and mae<=.10 and result['speed_max_mps']<=.60 and
                   result['progress_m']>=120 and cross<=.30 and result['cross_max_m']<=.60 and
-                  not result['normal_stop_intervals'])
+                  not result['normal_stop_intervals'] and all(duration>=2 for duration in mission.values()))
     elif case.startswith('f03'):
         stop=next((r for r in series if stop_intent_ns and r['ns']>=stop_intent_ns and abs(r['speed'])<=.05),None)
         delay=(first_causal_brake['applied_ns']-stop_intent_ns)/1e6 if first_causal_brake and stop_intent_ns else None
