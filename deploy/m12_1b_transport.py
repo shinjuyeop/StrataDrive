@@ -7,6 +7,7 @@ import ctypes as c
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import socket
 import struct
@@ -14,10 +15,26 @@ import time
 
 BYTES = 2560 * 1536 * 4
 HEADER = struct.Struct("!IQQQII32s32s")
+METRIC_BARRIER_BYTES = 262144
+ACTIVE_METRIC = 6
 
 
 def now():
     return time.monotonic_ns()
+
+
+def send_metric_barrier(conn, barrier):
+    meta = json.dumps(barrier(), allow_nan=False).encode()
+    if len(meta) > METRIC_BARRIER_BYTES:
+        raise ValueError("metric barrier size")
+    conn.sendall(meta + b"\n")
+
+
+def read_metric_barrier(stream):
+    message = stream.readline(METRIC_BARRIER_BYTES + 2)
+    if not message.endswith(b"\n") or len(message) > METRIC_BARRIER_BYTES + 1:
+        raise ValueError("invalid metric barrier length")
+    return json.loads(message)
 
 
 class Codec:
@@ -113,6 +130,12 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
             second = stack.enter_context(Codec(args.library,size))
             pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
         live = getattr(args,"live_planner",False)
+        active = bool(getattr(args, "active_metric", False))
+        if active and not (live and metric_barrier and on_reply):
+            raise ValueError("Active transport requires live planning and metric evidence")
+        if active:
+            conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        wire_mode = ACTIVE_METRIC if active else 5 if live else 4 if metric_barrier else args.mode
         for seq, (trial, frame, source_ns, pair, local_capture) in enumerate(pairs, 1):
             start = now()
             pending = pool.submit(second.compress,depth_mode(args.mode),pair[1][0]) if pool else None
@@ -120,19 +143,19 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
             rgb_done = now()
             depth = pending.result() if pending else codec.compress(depth_mode(args.mode), pair[1][0])
             ready = now()
-            conn.sendall(HEADER.pack(5 if live else 4 if metric_barrier else args.mode, seq, frame, source_ns, len(rgb), len(depth), pair[0][1], pair[1][1]))
+            conn.sendall(HEADER.pack(wire_mode, seq, frame, source_ns, len(rgb), len(depth), pair[0][1], pair[1][1]))
             conn.sendall(rgb)
             conn.sendall(depth)
+            if active:
+                send_metric_barrier(conn, metric_barrier)
             sent = now()
             msg = json.loads(reply.readline())
             ack = now()
             if (msg["seq"], msg["frame"], msg["source_ns"]) != (seq, frame, source_ns):
                 raise ValueError("ack identity")
             if metric_barrier:
-                meta = json.dumps(metric_barrier(), allow_nan=False).encode()
-                if len(meta) > 262144:
-                    raise ValueError("metric barrier size")
-                conn.sendall(meta + b"\n")
+                if not active:
+                    send_metric_barrier(conn, metric_barrier)
                 metric = json.loads(reply.readline())
                 if (metric["seq"], metric["frame"], metric["source_ns"]) != (seq, frame, source_ns):
                     raise ValueError("native metric ACK identity")
@@ -241,6 +264,9 @@ def receive(args):
             metric = NativeMetricShadow(args.metric_executable)
             stack.callback(metric.close)
         live = None
+        active = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE", "") in ("classical", "learned")
+        if active and not args.live_planner:
+            raise ValueError("Active transport requires live planning")
         if args.live_planner:
             if not metric:
                 raise ValueError("live planning requires native metric input")
@@ -259,12 +285,14 @@ def receive(args):
             if peer[0] != args.target:
                 raise ValueError("unexpected test peer")
             conn.settimeout(15)
+            if active:
+                conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             expected = 1
             while header := stream.read(HEADER.size):
                 mode, seq, frame, source_ns, rgb_size, depth_size, rgb_sha, depth_sha = HEADER.unpack(header)
-                if (mode == 5) != bool(live):
+                if (mode in (5, ACTIVE_METRIC)) != bool(live) or (mode == ACTIVE_METRIC) != active:
                     raise ValueError("live planning transport profile mismatch")
-                wants_metric = mode in (4,5)
+                wants_metric = mode in (4, 5, ACTIVE_METRIC)
                 if wants_metric != bool(metric):
                     raise ValueError("metric transport profile mismatch")
                 if wants_metric:
@@ -282,6 +310,7 @@ def receive(args):
                     raise EOFError("partial Depth")
                 depth_received = now()
                 second = pool.submit(depth.decompress, depth_mode(mode), depth_ptr, depth_size, depth_sha)
+                barrier = read_metric_barrier(stream) if active else None
                 codec_ns = [first.result(), second.result()]
                 ready = now()
                 result = dict(seq=seq, frame=frame, source_ns=source_ns, rx_ns=[rgb_received-start, depth_received-rgb_received],
@@ -304,18 +333,21 @@ def receive(args):
                 result["nx_result_ns"] = now()
                 conn.sendall((json.dumps(result)+"\n").encode())
                 if metric:
-                    message = stream.readline(262146)
-                    if not message.endswith(b"\n") or len(message) > 262145:
-                        raise ValueError("invalid metric barrier length")
+                    if not active:
+                        barrier = read_metric_barrier(stream)
                     start = now()
-                    scene = metric.ingest(json.loads(message), result, memoryview(depth.output).cast("B"), overlapping=bool(live))
+                    scene = metric.ingest(barrier, result, memoryview(depth.output).cast("B"), overlapping=bool(live))
+                    end = now()
+                    if active:
+                        live.admit_metric(frame, source_ns, scene, end)
                     conn.sendall((json.dumps(dict(seq=seq,frame=frame,source_ns=source_ns,
-                                                 duration_ns=now()-start,nx_end_ns=now(),scene=scene))+"\n").encode())
+                                                 duration_ns=end-start,nx_end_ns=end,scene=scene))+"\n").encode())
                     if live:
                         admission = json.loads(stream.readline(256))
-                        if admission[:3] != [seq,frame,source_ns] or type(admission[3]) is not bool:
+                        if (not isinstance(admission, list) or len(admission) != 4 or
+                                admission[:3] != [seq,frame,source_ns] or type(admission[3]) is not bool):
                             raise ValueError("Host metric admission identity")
-                        live.ack = (frame,source_ns,admission[3],now())
+                        live.host_ack = (frame,source_ns,admission[3],now())
 
 
 def main():

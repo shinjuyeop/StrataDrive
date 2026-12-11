@@ -1,4 +1,4 @@
-"""Read-only NX wall releases from Central, physical receipts from Plant, and M11 planning."""
+"""Join NX wall releases, original Plant receipts and native M11 planning."""
 from collections import OrderedDict
 from contextlib import ExitStack
 import json
@@ -16,6 +16,7 @@ from audit_m11_classical import replay_input
 
 FRAME = struct.Struct("=6Q36s4x")
 RELEASE = struct.Struct("=8Q4d")
+ACTIVE = struct.Struct("=15Q7d")
 WALL_CLOCK = 0x4D31324E5857414C
 
 
@@ -119,7 +120,7 @@ def project(snapshot, frames, ack, packet):
 
 
 def admitted_snapshot(current, previous, ack):
-    """Keep the last admitted capture while a newer native scene awaits its Host ACK."""
+    """Keep the audited capture while a newer scene awaits admission."""
     if not current or not previous or not ack or not ack[2]:
         return current
     audit, samples, owner = current
@@ -135,11 +136,20 @@ def admitted_snapshot(current, previous, ack):
 class LivePlanning:
     def __init__(self, args, metric):
         self.args, self.metric = args, metric
-        self.ack = None
+        self.host_ack = None
+        self.native_ack = None
         self.stop = threading.Event()
         self.error = None
         self.thread = threading.Thread(target=self.run, name="NX-live-planning")
         self.thread.start()
+
+    def admit_metric(self, frame, source, scene, receipt):
+        if scene.get("accepted") is not True:
+            return
+        if ((scene["frame"], scene["source_ns"]) != (frame, source) or
+                not source <= scene["admitted_ns"] < scene["expires_ns"] <= source + 200_000_000):
+            raise ValueError("native Active metric admission identity")
+        self.native_ack = (frame, source, True, receipt)
 
     def close(self):
         self.stop.set()
@@ -160,6 +170,9 @@ class LivePlanning:
     def observe(self, stack):
         args = self.args
         folder, planner, manifest, route = map(Path, args.live_planner)
+        active = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE", "")
+        if active not in ("", "classical", "learned"):
+            raise ValueError("invalid wall planner mode")
         frames = OrderedDict()
         pose_socket = stack.enter_context(
             socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -178,6 +191,7 @@ class LivePlanning:
                     os.environ,
                     STRATADRIVE_REPLAY_PROFILE_FOLLOWING="1",
                     STRATADRIVE_LIVE_PLAN_SLOT="1",
+                    STRATADRIVE_M13_WALL_ACTIVE=active if extra else "",
                 ),
             )
 
@@ -207,7 +221,17 @@ class LivePlanning:
         tap.bind(str(endpoint))
         stack.callback(endpoint.unlink, missing_ok=True)
         out = stack.enter_context((folder / "live-plan.jsonl").open("x"))
+        target = str(folder / "active.sock")
+        def offer(payload):
+            try:
+                tap.sendto(payload, socket.MSG_DONTWAIT, target)
+                return True
+            except (FileNotFoundError, ConnectionRefusedError, BlockingIOError):
+                return False
+
         previous = None
+        last_offered_pose = 0
+        last_attempt = last_scene = last_expiry = 0
         while not self.stop.is_set():
             readable, _, _ = select.select([tap, pose_socket], [], [], 0.02)
             if pose_socket in readable:
@@ -223,6 +247,19 @@ class LivePlanning:
                         ego,
                     ) and session == epoch:
                         self.metric.push(meta, overlapping=True)
+                        if active and self.metric.last_pose > last_offered_pose:
+                            snapshot = self.metric.snapshot()
+                            now = time.monotonic_ns()
+                            if snapshot:
+                                state, _ = project(snapshot, frames, None,
+                                                   (2, epoch, now, now, 0, 0, 0, 0, 0, 0, 0, 0))
+                                pose = state["pose"]
+                                if pose and pose["status"] == 1:
+                                    _, _, frame, source = pose["stamp"]
+                                    imu, gnss, wheel = pose["sources"]
+                                    if offer(ACTIVE.pack(1, epoch, frame, source, *([0] * 8),
+                                                         imu, wheel, gnss, *pose["state"][:3], *([0.] * 4))):
+                                        last_offered_pose = frame
             if tap not in readable:
                 continue
             raw = tap.recv(128)
@@ -245,7 +282,9 @@ class LivePlanning:
                 raise ValueError("unknown Central event")
             received = time.monotonic_ns()
             slot = packet[2]
-            ack = self.ack
+            ack = self.native_ack if active else self.host_ack
+            if active == "classical" and slot - last_attempt < 30_000_000:
+                continue
             snap = self.metric.snapshot()
             data, imu = (
                 project(admitted_snapshot(snap, previous, ack), frames, ack, packet)
@@ -263,6 +302,13 @@ class LivePlanning:
             )
             if snap and ack and ack[2] and snap[0]["scene"] and snap[0]["scene"]["stamp"][2:] == list(ack[:2]):
                 previous = snap
+            scene = data["scene"]
+            if active == "classical":
+                if scene and scene["stamp"][2] == last_scene and (
+                    last_expiry - slot > 30_000_000 or scene["times"][1] - last_expiry < 10_000_000
+                ):
+                    continue
+                last_attempt = slot
             line = replay_input(data)
             for engine, request in zip(
                 engines,
@@ -280,9 +326,18 @@ class LivePlanning:
                 ready <= deadline
                 and scene
                 and force
-                and self.ack == ack
+                and (self.native_ack if active else self.host_ack) == ack
                 and emitted < min(scene["times"][1], force[3], slot + 50_000_000)
             )
+            reference = learned.get("active_reference")
+            offered = False
+            if active and reference and usable:
+                offered = offer(ACTIVE.pack(2, *reference[:11], 0, 0, 0, *reference[11:]))
+                if offered and active == "classical":
+                    last_scene, last_expiry = scene["stamp"][2], reference[4]
+            elif active and (learned.get("active_stop") or (selection and selection[0] == 3)):
+                offered = offer(ACTIVE.pack(3, packet[1], 0, 0, 0, 0,
+                                            learned["decision_ns"], *([0] * 8), *([0.] * 7)))
             record = dict(
                 slot=slot,
                 provider=packet[3],
@@ -299,7 +354,9 @@ class LivePlanning:
                 original_pose=snap[0]["pose"]["stamp"]
                 if snap and snap[0]["pose"]
                 else None,
-                host_ack=ack,
+                host_ack=self.host_ack if active else ack,
+                native_metric_ack=ack if active else None,
+                reactive_release=active == "classical",
                 pose=data["pose"]["stamp"] if data["pose"] else None,
                 scene=scene["stamp"] if scene else None,
                 scene_expiry=scene["times"][1] if scene else None,
@@ -338,6 +395,10 @@ class LivePlanning:
                 latest_loc_frame=next(reversed(snap[1])) if snap else None,
                 supervisor=selection,
                 timely_selection=selection if usable else None,
-                authority="shadow",
+                authority="controller-candidate" if active else "shadow",
+                active_reference=reference,
+                active_offered=offered,
+                active_pose_frame=last_offered_pose if active else None,
+                active_stop=learned.get("active_stop", False),
             )
             out.write(json.dumps(record, allow_nan=False) + "\n")

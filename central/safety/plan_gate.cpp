@@ -12,9 +12,10 @@ double wrap(double a) noexcept {return std::atan2(std::sin(a),std::cos(a));}
 std::optional<ValidatedPlan> PlanGate::evaluate(const PlanCandidate& p,const PlanningInput& in,
         const MetricWorldModel& world,PlanReason& reason) noexcept {
     reason=PlanReason::Identity;
-    if(p.sequence<=last_sequence_ || (last_sequence_ && (p.release_ns<=last_release_ ||
-            (p.release_ns-last_release_)%kPlannerPeriodNs ||
-            (!allow_missing_ && p.release_ns-last_release_!=kPlannerPeriodNs))) ||
+    const auto interval=p.release_ns>last_release_?p.release_ns-last_release_:0;
+    const bool release_order=minimum_interval_ns_?interval>=minimum_interval_ns_:
+        interval && interval%kPlannerPeriodNs==0 && (allow_missing_ || interval==kPlannerPeriodNs);
+    if(p.sequence<=last_sequence_ || (last_sequence_ && !release_order) ||
        (last_sequence_ && (p.anchor.frame<=last_frame_ || p.anchor.source_ns<=last_source_ ||
             p.anchor.epoch!=scene_.epoch || p.anchor.clock!=scene_.clock ||
             !same_pair(p.pair,pair_) || p.capture.epoch!=scene_.epoch || p.capture.clock!=scene_.clock ||
@@ -108,6 +109,20 @@ double ValidatedPlan::speed_at(std::uint64_t now) const noexcept {
     const double v=plan_.trajectory[i].v_mps+(offset-i)*
         (plan_.trajectory[i+1].v_mps-plan_.trajectory[i].v_mps);
     return std::min(v,plan_.target_speed_mps);
+}
+double ValidatedPlan::tracking_speed_at(std::uint64_t now,double requested_speed,
+        const PlanningLimits& live) const noexcept {
+    if(!std::isfinite(requested_speed) || requested_speed<0 || now<plan_.release_ns ||
+       now>=plan_.expires_ns || plan_.normal_stop)return 0;
+    const auto scheduled=std::min(requested_speed,speed_at(now));
+    if(plan_.kind!=PlannerKind::Classical || limits_.obstacle || live.reason!=PlanReason::None ||
+       live.obstacle || live.stop)return scheduled;
+    constexpr std::size_t cruise_knot=10; // one second of the already approved trajectory
+    for(std::size_t i=1;i<=cruise_knot;++i)
+        if(plan_.trajectory[i].v_mps<plan_.trajectory[i-1].v_mps)return scheduled;
+    const auto& preview=plan_.trajectory[cruise_knot];
+    if(magnitude(preview)+1>std::min(live.clear_m,live.obstacle_gap_m))return scheduled;
+    return std::min({requested_speed,preview.v_mps,live.speed_cap_mps});
 }
 RoutePoint ValidatedPlan::goal_world() const noexcept {
     const auto& point=plan_.trajectory.back();

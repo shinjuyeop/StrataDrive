@@ -20,7 +20,7 @@ case "$case_name" in
     f03-car|f03-pedestrian) ticks=2000 ;;
     f04) ticks=2300 ;;
     f04-30) ticks=3000 ;;
-    endurance-5|endurance-15|endurance-30)
+    endurance-1|endurance-5|endurance-15|endurance-30)
         minutes=${case_name#endurance-}
         ticks=$((minutes*6000))
         route=curve
@@ -47,6 +47,9 @@ esac
 gnss_hz=${STRATADRIVE_M12_FUNCTIONAL_GNSS_HZ:-10}
 [[ $gnss_hz = 10 || $gnss_hz = 20 ]]
 [[ $gnss_hz = 10 || -z ${STRATADRIVE_M12_ARCHIVE:-} ]]
+cruise=${STRATADRIVE_M13_CRUISE_REFERENCE:-0}
+[[ $cruise = 0 || ( $cruise = 1 && $endurance = 1 && -z ${STRATADRIVE_M12_ARCHIVE:-} ) ]]
+[[ $case_name != endurance-1 || $cruise = 1 ]]
 : "${CARLA_ENGINE:?}" "${CARLA_SOURCE:?}" "${CARLA_PY:?}" "${CARLA_FIXTURE:?}" "${DFINE_REFERENCE:?}" "${HOST_BUILD:?}" "${HOST_CODEC:?}"
 control=$((base_port+10)) vision=$((base_port+11)) plant=$((base_port+12))
 mkdir -- "$output"
@@ -56,19 +59,20 @@ run=$(python3 -c 'from secrets import token_hex; print(token_hex(16))')
 ssh_options=(-n -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=5 -o ControlMaster=no)
 ctl_host="$HOST_BUILD/tests/integration/carla/m7_1g/m7_wheel_shadow"
 plant_host="$HOST_BUILD/tests/integration/carla/m7_1h/m12_plant_owner"
-binary=$(ssh "${ssh_options[@]}" "$host" "cd $nx && sha256sum build/native/tests/integration/carla/m7_1g/m7_wheel_shadow" | cut -d' ' -f1)
+binary=$(ssh "${ssh_options[@]}" "$host" "cd $nx && mkdir -p -- results && sha256sum build/native/tests/integration/carla/m7_1g/m7_wheel_shadow" | cut -d' ' -f1)
 digest=b865ac0f2597afd6fcb9e887ed7738e98e7690ecb4d5cebf42724a3e6b384884
 [[ $(sha256sum "$DFINE_REFERENCE/models/dfine-960.onnx" | cut -d' ' -f1) = "$digest" ]]
 umask 077
 export PYTHONPATH="$repo:$repo/deploy:$repo/deploy/m12_2${PYTHONPATH:+:$PYTHONPATH}"
 export STRATADRIVE_M12_BRIDGE="$output/bridge.json"
-python3 - "$STRATADRIVE_M12_BRIDGE" "$run" "$control" "$vision" "$HOST_CODEC" "$repo/deploy/m12_2/proxy.py" "$binary" "$digest" "$case_name" "$planner" "$ticks" "$gnss_hz" <<'PY'
+python3 - "$STRATADRIVE_M12_BRIDGE" "$run" "$control" "$vision" "$HOST_CODEC" "$repo/deploy/m12_2/proxy.py" "$binary" "$digest" "$case_name" "$planner" "$ticks" "$gnss_hz" "$cruise" <<'PY'
 import json,sys
 from pathlib import Path
-out, run, control, vision, codec, proxy, binary, model, case, planner, ticks, gnss_hz = sys.argv[1:]
+out, run, control, vision, codec, proxy, binary, model, case, planner, ticks, gnss_hz, cruise = sys.argv[1:]
 Path(out).write_text(json.dumps(dict(run=run,control_port=int(control),vision_port=int(vision),
     codec=str(Path(codec).resolve()),proxy=proxy,target_binary_sha256=binary,model_sha256=model,
-    case=case,planner=planner,expected_physical_intervals=int(ticks),gnss_hz=int(gnss_hz)))+"\n")
+    case=case,planner=planner,expected_physical_intervals=int(ticks),gnss_hz=int(gnss_hz),
+    cruise_reference=cruise=="1"))+"\n")
 PY
 pids=()
 collector=
@@ -81,6 +85,10 @@ cleanup() {
         kill "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
     done
+    if [[ -n ${ledger:-} && -L ${STRATADRIVE_M12_LATCH_DIR:-} ]] &&
+        rmdir -- "$ledger" 2>/dev/null; then
+        unlink -- "$STRATADRIVE_M12_LATCH_DIR"
+    fi
 }
 trap cleanup EXIT
 profile=${STRATADRIVE_M12_TRACE_PLANT:-0}
@@ -105,7 +113,7 @@ if [[ $live_can = 1 ]]; then
     remote_can="bash src/deploy/m12_2/run_can_fixture.sh sd${run:0:8}f sd${run:0:8}r"
 fi
 if [[ $endurance = 1 ]]; then
-    [[ $host_evidence = 1 && $planner = learned && $shadow = 0 && $live_someip = 1 &&
+    [[ $host_evidence = 1 && ( $planner = learned || $cruise = 1 ) && $shadow = 0 && $live_someip = 1 &&
        ${STRATADRIVE_M12_ACTIVE_CAMERA:-0} = 0 && ${M12_LEARNED_FAULT:-none} = none &&
        ${STRATADRIVE_M12_CUT_AFTER:-0} = 0 && ${STRATADRIVE_M12_DROP_CAMERA_FROM:-0} = 0 ]]
     # Budget for the original uncropped RGB+Depth pairs, solver and EV logs.
@@ -134,10 +142,18 @@ startup=${STRATADRIVE_M12_STARTUP_SECONDS:-600}
 export STRATADRIVE_M12_STARTUP_SECONDS="$startup"
 [[ $profile = 0 || $profile = 1 ]]
 if [[ $profile = 1 ]]; then export STRATADRIVE_M12_PLANT_HOST_TRACE="$output/plant-rpc-host.csv"; fi
+ledger=
 if [[ ${STRATADRIVE_M12_HOST_RECOVERY:-0} = 1 ]]; then
     export STRATADRIVE_M12_LATCH_DIR="$output/ev-ledger"
     export STRATADRIVE_M12_HOST_PLANT_BINARY="$plant_host"
-    mkdir -- "$STRATADRIVE_M12_LATCH_DIR"
+    if [[ -n ${STRATADRIVE_M13_FUNCTIONAL_LEDGER_ROOT:-} ]]; then
+        ledger_root=$(realpath -e -- "$STRATADRIVE_M13_FUNCTIONAL_LEDGER_ROOT")
+        ledger=$(mktemp -d -- "$ledger_root/functional-ev-$run.XXXXXXXX")
+        ln -s -- "$ledger" "$STRATADRIVE_M12_LATCH_DIR"
+        stat -c '%d %n' "$ledger" "$output" >"$output/ledger-devices.txt"
+    else
+        mkdir -- "$STRATADRIVE_M12_LATCH_DIR"
+    fi
 fi
 if [[ ${STRATADRIVE_M12_HOST_PROTECT:-0} = 1 ]]; then
     [[ $stream = 1 && -z ${STRATADRIVE_M12_ARCHIVE:-} && $active = 0 ]]
@@ -262,6 +278,36 @@ if [[ -n $collector ]]; then
     if (( archive_status == 0 )); then
         archive_results || archive_status=$?
     fi
+    if (( archive_status == 0 )) && [[ -f $output/nx/telemetry.jsonl ]]; then
+        # The live observer can race reclamation of acknowledged tmpfs blocks.
+        # Keep its output and publish the verified original at the regular path.
+        mv -- "$output/telemetry.jsonl" "$output/telemetry-live.jsonl"
+        ln -s -- nx/telemetry.jsonl "$output/telemetry.jsonl"
+    fi
+fi
+archive_ledger() {
+    # Publish the fast ledger only after its producer and terminal recovery
+    # have stopped. Keep the working copy whenever archive verification fails.
+    local ledger_archive="$output/ev-ledger.archive"
+    mkdir -- "$ledger_archive" || return
+    rsync -a -- "$ledger/" "$ledger_archive/" || return
+    rsync -rcn --out-format='%i %n' -- "$ledger/" "$ledger_archive/" \
+        >"$output/ledger-archive-differences.txt" || return
+    [[ ! -s $output/ledger-archive-differences.txt ]] || return
+    sync -f "$ledger_archive" || return
+    unlink -- "$STRATADRIVE_M12_LATCH_DIR" || return
+    if ! mv -T -- "$ledger_archive" "$STRATADRIVE_M12_LATCH_DIR"; then
+        ln -s -- "$ledger" "$STRATADRIVE_M12_LATCH_DIR"
+        return 1
+    fi
+    sync -f "$output" || return
+    find "$ledger" -maxdepth 1 -type f -delete || return
+    rmdir -- "$ledger"
+}
+host_ledger_status=0
+if [[ -n $ledger ]]; then
+    archive_ledger || host_ledger_status=$?
+    printf '%s\n' "$host_ledger_status" >"$output/ledger-archive.exit"
 fi
 printf '{"carla":%d,"host_plant":%d,"nx":%d,"evidence":%d}\n' \
     "$carla_status" "$plant_status" "$nx_status" "$archive_status" >"$output/exits.json"
@@ -269,4 +315,4 @@ if [[ ${STRATADRIVE_M12_HOST_PROTECT:-0} = 1 && ${STRATADRIVE_M12_CUT_AFTER:-0} 
     python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "PASS_HOST_LOCAL_PROTECTION")' "$output/trial/result.json"; then
     nx_status=0
 fi
-(( carla_status == 0 && plant_status == 0 && nx_status == 0 && archive_status == 0 ))
+(( carla_status == 0 && plant_status == 0 && nx_status == 0 && archive_status == 0 && host_ledger_status == 0 ))

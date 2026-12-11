@@ -15,6 +15,7 @@ class PlanningTap {
   int fd_ = -1;
   sockaddr_un destination_{};
   std::uint64_t next_ = 0;
+  std::uint64_t period_ = 50000000;
   template <class T> void publish(const T &data) const noexcept {
     if (fd_ >= 0)
       (void)::sendto(fd_, &data, sizeof(data), MSG_DONTWAIT | MSG_NOSIGNAL,
@@ -26,6 +27,9 @@ public:
   explicit PlanningTap(const std::filesystem::path &folder) {
     if (!std::getenv("STRATADRIVE_M12_LIVE_PLANNER"))
       return;
+    if (const auto* mode=std::getenv("STRATADRIVE_M13_WALL_ACTIVE");
+        mode && std::strcmp(mode,"classical")==0)
+      period_=5000000;
     const auto path = (folder / "plan.sock").string();
     if (path.size() >= sizeof(destination_.sun_path))
       throw std::invalid_argument("planner socket path");
@@ -56,12 +60,11 @@ public:
     if (fd_ < 0 || !feedback.epoch || !feedback.session_enable_ns ||
         observed < feedback.session_enable_ns)
       return;
-    constexpr std::uint64_t period = 50000000;
     const auto slot =
-        observed - (observed - feedback.session_enable_ns) % period;
+        observed - (observed - feedback.session_enable_ns) % period_;
     if (slot < next_)
       return;
-    next_ = slot + period;
+    next_ = slot + period_;
     const auto force =
         enabled ? estimator.estimate(feedback, slot) : std::nullopt;
     struct Packet {

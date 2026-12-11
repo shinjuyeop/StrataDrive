@@ -4,6 +4,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <future>
@@ -78,10 +79,20 @@ int main(int argc,char** argv) {
         const PlanningRoute route(points,config);
         const ClassicalPlanner planner(route);
         const MetricWorldModel world;
-        PlanGate gate(route);
+        const auto* active_setting=std::getenv("STRATADRIVE_M13_WALL_ACTIVE");
+        const auto active=active_setting?std::string(active_setting):"";
+        const bool reactive=active=="classical";
+        const auto minimum_release=reactive?30'000'000ULL:0ULL;
+        PlanGate gate(route,!active.empty(),minimum_release);
+        const auto* cruise_setting=std::getenv("STRATADRIVE_M13_REPLAY_CRUISE_MPS");
+        const double cruise=cruise_setting?std::stod(cruise_setting):0.;
+        if(!std::isfinite(cruise) || cruise<0 || cruise>config.speed_cap_mps)
+            throw std::runtime_error("cruise reference outside route cap");
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-        PlanSupervisor replay_supervisor(route);
+        PlanSupervisor replay_supervisor(route,!active.empty(),minimum_release);
         const bool live=std::getenv("STRATADRIVE_LIVE_PLAN_SLOT")!=nullptr;
+        if(!active.empty() && (!live || (active!="classical" && active!="learned") || argc!=5))
+            throw std::runtime_error("Active planner requires the live planning fixture");
         using Clock=std::chrono::steady_clock;
         const auto wall=[](){return static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count());};
@@ -120,20 +131,12 @@ int main(int argc,char** argv) {
 #endif
             std::string extra;
             if(!in || in>>extra)throw std::runtime_error("classical replay input");
-#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
             std::optional<ValidatedPlan> classic;
-#endif
             if(flags==15) {
                 const PlanningInput data{audit.release_ns,*audit.pose,*audit.scene,*audit.capture_pose,*audit.force};
                 audit.candidate=planner.plan(data,world,++seq,audit.limits);
                 audit.reason=audit.limits.reason;
-                if(audit.candidate) {
-#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-                    if(profile_following)classic=gate.evaluate(*audit.candidate,data,world,audit.reason);
-                    else
-#endif
-                        gate.evaluate(*audit.candidate,data,world,audit.reason);
-                }
+                if(audit.candidate)classic=gate.evaluate(*audit.candidate,data,world,audit.reason);
                 for(std::size_t i=0;i<audit.scene->count;++i)
                     audit.relative[i]=world.relative(*audit.scene,audit.scene->tracks[i],*audit.pose,audit.release_ns,true);
             }
@@ -144,7 +147,7 @@ int main(int argc,char** argv) {
                 auto* force=audit.force?&*audit.force:nullptr;
                 const auto classical_ready=live?wall():audit.release_ns+kPlanSlotNs;
                 shadow->release(audit.release_ns,pose,scene,audit.capture_pose?&*audit.capture_pose:nullptr,
-                    force,imu?&*imu:nullptr);
+                    force,imu?&*imu:nullptr,reactive?LearnedTestFault::Timeout:LearnedTestFault::None);
                 if(pose && fault=="epoch")++pose->stamp.epoch;
                 if(pose && fault=="clock")++pose->stamp.clock;
                 if(scene && fault=="stale")scene->expires_ns=audit.release_ns+kPlanSlotNs;
@@ -158,25 +161,32 @@ int main(int argc,char** argv) {
                 // A pending learned result cannot hold a ready Classical candidate past its slot.
                 std::future<std::uint64_t> pending;
                 std::uint64_t learned_ready=0;
-                if(live && flags==15) {
+                if(live && flags==15 && !reactive) {
                     pending=std::async(std::launch::async,finish_learned);
                     if(pending.wait_until(deadline)==std::future_status::ready)learned_ready=pending.get();
                 } else learned_ready=finish_learned();
-                if(live)std::this_thread::sleep_until(deadline);
+                if(live && !reactive)std::this_thread::sleep_until(deadline);
                 const auto decision=live?wall():scheduled;
                 const PlanSupervisor* selection=nullptr;
+                const ValidatedPlan* selected=nullptr;
                 auto prepared=classical_ready;
                 if(profile_following && fault=="nominal") {
-                    if(flags==15) {
+                    const bool common_ready=flags==15 && (
+                        active.empty() || (pose->valid_at(decision) &&
+                        scene->status!=MetricStatus::Unavailable && scene->expires_ns>decision &&
+                        scene->expires_ns-decision>=kPlanSlotNs && force->expires_ns>decision));
+                    if(common_ready) {
                         activated=true;
                         if(classical_ready>scheduled)classic.reset();
                         const bool learned_on_time=learned_ready && learned_ready<=scheduled;
-                        replay_supervisor.admit(audit.release_ns,scheduled,std::move(classic),
-                            learned_on_time?shadow->approved():std::nullopt);
-                        replay_supervisor.select({decision,*pose,*scene,*audit.capture_pose,*force},world);
+                        replay_supervisor.admit(audit.release_ns,reactive?decision:scheduled,std::move(classic),
+                            learned_on_time && active!="classical"?shadow->approved():std::nullopt);
+                        selected=replay_supervisor.select({decision,*pose,*scene,*audit.capture_pose,*force},world);
                         selection=&replay_supervisor;
                         if(selection->authority()==PlanAuthority::Learned)prepared=learned_ready;
-                    } else if(live && activated) {
+                    } else if(live && activated &&
+                              (active.empty() || (pose && pose->status!=LocalizationStatus::Valid) ||
+                               (scene && scene->status==MetricStatus::Unavailable))) {
                         replay_supervisor.protect(PlanReason::Input);
                         selection=&replay_supervisor;
                     }
@@ -193,11 +203,35 @@ int main(int argc,char** argv) {
                     std::cout<<record<<",\"prepared_ns\":"<<prepared
                              <<",\"classical_prepared_ns\":"<<classical_ready
                              <<",\"learned_prepared_ns\":"<<learned_ready
-                             <<",\"decision_ns\":"<<decision<<'}';
+                             <<",\"decision_ns\":"<<decision;
+                    if(!active.empty() && selected && !selected->candidate().normal_stop) {
+                        const auto& p=selected->candidate();
+                        const auto goal=selected->goal_world();
+                        const PlanningInput input{decision,*pose,*scene,*audit.capture_pose,*force};
+                        const auto limits=route.limits(input,world);
+                        std::cout<<",\"active_reference\":["<<p.anchor.epoch<<','<<p.anchor.frame
+                            <<','<<p.anchor.source_ns<<','<<p.release_ns<<','<<p.expires_ns<<','<<decision
+                            <<','<<p.sequence<<','<<p.model_revision<<','<<p.capture.source_ns<<','<<scene->expires_ns
+                            <<','<<p.force_source_ns<<','<<p.anchor_state[0]<<','<<p.anchor_state[1]<<','<<p.anchor_state[2]
+                            <<','<<goal.x_m<<','<<goal.y_m
+                            <<','<<selected->tracking_speed_at(decision,config.speed_cap_mps,limits)
+                            <<','<<selected->limits().deceleration_mps2<<']';
+                    } else if(!active.empty() && selected) {
+                        std::cout<<",\"active_stop\":true";
+                    }
+                    std::cout<<'}';
                 } else learned_trace(std::cout,*result,selection);
             } else
 #endif
-            classical_trace(std::cout,audit);
+            if(cruise_setting && classic) {
+                std::ostringstream record;
+                record<<std::setprecision(17);
+                classical_trace(record,audit);
+                auto text=record.str();
+                text.pop_back();
+                std::cout<<text<<",\"tracking_speed_mps\":"
+                    <<classic->tracking_speed_at(audit.release_ns,cruise,audit.limits)<<'}';
+            } else classical_trace(std::cout,audit);
             std::cout<<'\n';
         }
         return 0;

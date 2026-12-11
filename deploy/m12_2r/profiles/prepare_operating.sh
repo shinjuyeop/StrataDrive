@@ -31,9 +31,19 @@ cp "$repo/deploy/m12_2r/runtime_sample.py" "$dest/deploy/m12_2r/"
 cp "$repo/tests/integration/someip/front_run.py" "$dest/tests/integration/someip/"
 cp "$repo/central/world_model/shadow_camera_input.py" "$dest/central/world_model/"
 cp "$repo/tests/integration/carla/m12_wall_shadow.py" "$dest/tests/integration/carla/"
+cp "$repo/tests/integration/carla/m11_localization.py" "$dest/tests/integration/carla/"
+cp "$repo/tests/integration/carla/m11_classical_replay.cpp" "$dest/tests/integration/carla/"
+cp "$repo/central/safety/"{plan_gate,plan_supervisor}.{cpp,hpp} "$dest/central/safety/"
+cp "$repo/central/lateral/pure_pursuit."{cpp,hpp} "$dest/central/lateral/"
 cp "$repo/tests/integration/carla/m8_route_contract.py" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/m13_spool_export.py" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/scenarios/m13_endurance30_v1.json" "$dest/tests/integration/carla/scenarios/"
+cp "$repo/deploy/m12_2r/active_plan.hpp" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/planning_tap.hpp" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/live_planning.py" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/audit_active_plan.py" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/controller_releases.py" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_1b_transport.py" "$dest/deploy/"
 python3 - "$dest" <<'PY'
 import sys
 from pathlib import Path
@@ -71,6 +81,22 @@ new = '''central::VehicleCoordinator core{port,{true,central::CommandRenewal::Ho
         return mode && std::string_view(mode) == "1";
     }()}};'''
 replace('tests/integration/someip/front_adapter.cpp', old, new)
+replace('tests/integration/someip/front_adapter.cpp', '#include "planning_tap.hpp"',
+        '#include "planning_tap.hpp"\n#include "active_plan.hpp"')
+replace('tests/integration/someip/front_adapter.cpp', '    std::unique_ptr<m12::PlanningTap> planner_tap;',
+        '''    std::unique_ptr<m12::PlanningTap> planner_tap;
+    std::unique_ptr<m12::ActivePlanInbox> active_plan;
+    bool active_learned=false,active_started=false;''')
+replace('tests/integration/someip/front_adapter.cpp',
+        '            planner_force.emplace(central::AllocationConfig{},central::RoadLoadBounds{low,high});',
+        '''            planner_force.emplace(central::AllocationConfig{},central::RoadLoadBounds{low,high});
+            if(const auto* value=std::getenv("STRATADRIVE_M13_WALL_ACTIVE")) {
+                const std::string_view mode(value);
+                check((mode=="classical" || mode=="learned") && !controller100 && stationary_init_ns,
+                      "active planning fixture scope");
+                active_learned=mode=="learned";
+                active_plan=std::make_unique<m12::ActivePlanInbox>(folder);
+            }''')
 replace('tests/integration/someip/front_adapter.cpp', '    bool cruise_observed=false;', '''    bool cruise_observed=false;
     const char* mission_setting = std::getenv("STRATADRIVE_M13_MISSION");
     const bool endurance_mission = mission_setting && std::string_view(mission_setting) == "1";
@@ -86,6 +112,56 @@ replace('tests/integration/someip/front_adapter.cpp',
                             const auto elapsed = speed_slot - mission_origin;
                             if (elapsed >= 22'000*kMs && elapsed < 34'000*kMs) target = 0.0;
                             else if (elapsed >= 10'000*kMs && elapsed < 22'000*kMs) target = 0.3;
+                        }''')
+replace('tests/integration/someip/front_adapter.cpp',
+        '                        auto result=speed.step_derived(speed_slot,target,feedback.rear.drive_actual,allowed,std::nullopt,late_observation);',
+        '''                        std::optional<m12::ActiveReference> ai;
+                        std::optional<central::AvailableForce> ai_force;
+                        if(active_plan) {
+                            const auto& authority=active_plan->poll(epoch,t,active_learned);
+                            if(speed_slot>=plan.enable_ns+stationary_init_ns) {
+                                const auto physical=proof.route_pose();
+                                ai_force=planner_force->estimate(feedback,speed_slot);
+                                auto rejected=m12::ActiveRejection::IndependentInput;
+                                if(physical && ai_force)
+                                    ai=authority.select(speed_slot,t,physical->frame,physical->source_ns,*ai_force,&rejected);
+                                if(ai) {
+                                    if(!active_started)event("carla-ai-engaged",7,ai->sequence,ai->model);
+                                    active_started=true;
+                                    target=std::min(target,ai->target);
+                                } else {
+                                    event("carla-ai-not-ready",7,static_cast<unsigned>(rejected),physical?physical->frame:0);
+                                    // Keep the verified stationary command while initial inputs converge.
+                                    // A running Active session blocks motion immediately on authority loss.
+                                    if(active_started || speed_slot-plan.enable_ns>=stationary_init_ns+800*kMs) {
+                                        fail("carla-ai-authority");return;
+                                    }
+                                    target=0;
+                                }
+                            }
+                        }
+                        auto result=speed.step_derived(speed_slot,target,feedback.rear.drive_actual,allowed,std::nullopt,late_observation);''')
+replace('tests/integration/someip/front_adapter.cpp',
+        '''                        if(pursuit){
+                            const auto pose=controller100 ? sampled_pose : proof.route_pose();''',
+        '''                        if(ai) {
+                            const auto& wheel=feedback.rear.drive_actual->wheel_speed;
+                            const auto lateral=pursuit->step(speed_slot,ai->pose,.355*wheel->value_rad_s,
+                                ai->remaining,ai->goal);
+                            if(!lateral) {fail("carla-ai-pursuit");return;}
+                            result->request.curvature_inv_m=lateral->curvature_inv_m;
+                            result->input.source_time_ns=std::min(result->input.source_time_ns,ai->pose.source_ns);
+                            result->input.expires_at_ns=std::min(result->input.expires_at_ns,ai->expiry);
+                            result->request.expires_at_ns=std::min(result->request.expires_at_ns,ai->expiry);
+                            result->input.power=central::PowerInputDependency{ai_force->source_ns,ai_force->expires_ns};
+                        } else if(pursuit && !active_plan){
+                            const auto pose=controller100 ? sampled_pose : proof.route_pose();''')
+replace('tests/integration/someip/front_adapter.cpp',
+        '                        event("carla-speed-request",7,result->input.source_time_ns,result->request.expires_at_ns);',
+        '''                        event("carla-speed-request",7,result->input.source_time_ns,result->request.expires_at_ns);
+                        if(ai) {
+                            event("carla-ai-plan",7,ai->sequence,ai->model);
+                            event("carla-ai-request",7,result->request.source_time_ns,result->request.expires_at_ns);
                         }''')
 replace('tests/integration/someip/front_adapter.cpp', '                        const bool at_target=allowed && drive && drive->wheel_speed &&',
         '''                        const bool mission_resumed = !endurance_mission ||
@@ -132,6 +208,12 @@ replace('tests/integration/someip/front_run.py',
         central.wait(timeout=max(8., int(os.environ.get('STRATADRIVE_NATIVE_DURATION_MS','0')) / 60000)
                      if os.environ.get('STRATADRIVE_M13_END_AT_HOLD') == '1' and case == 'normal' else 8)''')
 integrated = 'deploy/m12_2r/run_integrated.sh'
+replace(integrated,
+        '[[ $hv_profile = m12-wall10-joint50-hv70-v1 && $controller_hz = 100 && $bounded = 1 && $fast = 0 ]]',
+        '''active=${STRATADRIVE_M13_WALL_ACTIVE:-}
+[[ $hv_profile = m12-wall10-joint50-hv70-v1 && $bounded = 1 && $fast = 0 &&
+   ( ( -z $active && $controller_hz = 100 ) ||
+     ( ( $active = classical || $active = learned ) && $controller_hz = 50 ) ) ]]''')
 replace(integrated, 'forward=(ssh "${ssh_opts[@]}" -o ControlPath=none',
         'forward=(ssh "${ssh_opts[@]}" -v -o Ciphers=aes128-gcm@openssh.com -o ControlPath=none')
 replace(integrated, 'link:|:central-stop|:socketcan-bus-loss|:socketcan-crc)',
@@ -145,6 +227,12 @@ if [[ -z $fault && -z $component && -z $loss ]]; then
 fi
 mission=${STRATADRIVE_M13_MISSION:-0}
 [[ $mission = 0 || ( $mission = 1 && $route = endurance && $ticks -ge $((plateau/10+5000)) && $STRATADRIVE_M13_END_AT_HOLD = 1 ) ]]
+case "$active" in
+    "") ;;
+    classical|learned) [[ $live_planner = 1 && $controller_hz = 50 && $dwell = 2500 ]] ;;
+    *) exit 2 ;;
+esac
+printf '%s\\n' "${active:-shadow}" > "$out/planner-authority-profile.txt"
 printf '%s\\n' 'operating-v1' > "$out/operating-profile.txt"
 printf '%s\\n' "$STRATADRIVE_M13_EXECUTION" > "$out/execution-policy.txt"
 printf '%s\\n' 'certified-horizon' > "$out/clock-policy.txt"
@@ -157,7 +245,12 @@ replace(integrated, 'STRATADRIVE_CARLA_PLANT=1 bash $nxsrc',
         'STRATADRIVE_M13_END_AT_HOLD=$STRATADRIVE_M13_END_AT_HOLD '
         'STRATADRIVE_M13_EVIDENCE_STREAM=$evidence_stream STRATADRIVE_M13_EVIDENCE_CACHE=$evidence_cache '
         'STRATADRIVE_M13_HOST_AUDIT=$host_audit '
-        'STRATADRIVE_M13_MISSION=$mission bash $nxsrc')
+        'STRATADRIVE_M13_MISSION=$mission STRATADRIVE_M13_WALL_ACTIVE=$active bash $nxsrc')
+replace(integrated, 'if (( live_planner )); then\n    python3 "$repo/deploy/m12_2r/audit_live_plan.py"',
+        '''if [[ -n $active ]]; then
+    python3 "$repo/deploy/m12_2r/audit_active_plan.py" "$out" >"$out/active-plan-audit.json" || shadow_ok=0
+elif (( live_planner )); then
+    python3 "$repo/deploy/m12_2r/audit_live_plan.py"''')
 replace(integrated, 'ecus=$!\nfor _', '''ecus=$!
 collector=
 if ((evidence_stream)); then
@@ -303,6 +396,13 @@ replace(nx_runner, '        profiles="$repo/tests/integration/carla"', '''      
         esac
         profiles="$repo/tests/integration/carla"''')
 replace(nx_runner, '        profiles="$repo/tests/integration/carla"', '''        profiles="$repo/tests/integration/carla"
+        case ${STRATADRIVE_M13_WALL_ACTIVE:-} in
+            "") ;;
+            classical|learned)
+                [[ ${STRATADRIVE_M12_LIVE_PLANNER:-0} = 1 && ${STRATADRIVE_M12_CONTROLLER_HZ:-50} = 50 ]]
+                args+=("STRATADRIVE_M13_WALL_ACTIVE=$STRATADRIVE_M13_WALL_ACTIVE") ;;
+            *) exit 2 ;;
+        esac
         scenario="m8_${STRATADRIVE_M12_ROUTE}30_v1.json"
         if [[ $STRATADRIVE_M12_ROUTE = endurance ]]; then scenario=m13_endurance30_v1.json; fi''')
 runner = root / nx_runner

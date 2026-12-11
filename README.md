@@ -17,6 +17,8 @@ Host–Orin NX–CARLA에서 분산 제어와 실제 물리 보호를 확인했�
 
 Host 중심 기록에서 Town04의 감속·정차 유지·재출발과 카메라·AI Shadow 5분 운영 인수를 확인했습니다. Simulation-time 분산 SIL에서는 Metric Classical 직선주행, Learned 곡선·선행차 감속 대응과 장애물 정차를 실제 CARLA에서 확인했습니다. 5분 AI Active 기능 후보는 속도 품질과 GNSS 이상치 후의 연속성에서 미수용이며 영상 15·30분 wall-clock 운행도 남아 있습니다. [분산 SIL 기능 검증](deploy/m13-functional-sil.md) · [Host 종료 감사와 wall-clock 결과](deploy/m13-host-audit.md)
 
+M13 후속 20Hz GNSS 곡선 실측에서 Host NVMe에 EV 원장을 두면 기능 SIL의 RTF가 0.0313에서 0.0517로 개선됐습니다. Town04 Classical 60초 시험에서는 0.5m/s 정속, 감속, 정차 유지와 재출발을 확인했습니다. 실시간 AI 후보는 별도 Central·Zone·Leaf에서 승인된 Planner 요청과 CARLA에 적용된 P05 명령을 대조합니다. [저속 제어와 실시간 AI 실측](deploy/m13-active-runtime.md)
+
 ## 아키텍처
 
 아래 그림은 공통 ECU 책임과 CARLA 연동의 논리적 데이터 경로다.

@@ -15,7 +15,7 @@ MAX_HEADER = 4096
 MAX_IMAGE_PAIR = 2 * (2560 * 1536 * 4 + 100_000)
 DOMAIN = 0x4D3746554E435449
 PERCEPTION_AGE_NS = 100_000_000
-ENDURANCE_TICKS = {f"endurance-{minutes}": minutes * 6000 for minutes in (5, 15, 30)}
+ENDURANCE_TICKS = {f"endurance-{minutes}": minutes * 6000 for minutes in (1, 5, 15, 30)}
 RUN_ID = re.compile(r"[0-9a-f]{32}\Z")
 KINDS = {
     "clock": {"ping": 0, "pong": 0},

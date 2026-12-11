@@ -23,6 +23,8 @@ M12-RB에서 봉인 v3 13회를 재생하고 NX 저속 직선 8초·30초를 각
 
 M13의 wall-clock 운영에서는 Host 중심 기록으로 Town04 정차·재출발과 AI Shadow 5분을 검증했다. Simulation-time 기능 모드에서는 Learned 추종·감속, 장애물 정차, fallback 및 독립 보호를 검증했다. Town04의 AI Active 5분 후보에서 확인한 속도 목표와 실제 GNSS 공급을 검증한 뒤 15·30분으로 확장한다. UE의 간헐적 wall-clock 물리 실행 공백과 장시간 반복성은 별도로 추적한다. M14의 첫 속도 승인은 센서 사거리, 계획 horizon과 물리 제동거리 검증을 거친다. [기능 시험과 재현](../deploy/m13-functional-sil.md) · [wall-clock 시험](../deploy/m13-host-audit.md)
 
+M13의 다음 AI 인수 범위는 원래 유효기간 안의 연속 장면 인계, Classical과 Learned의 실시간 물리 적용, 정상 정차 및 fallback·보호 재현이다. 짧은 반복에서 이 기준을 확인한 뒤 운행 시간을 확장한다. 4204의 학습 경로 상한은 1.5~2.0m/s였으므로 0.5m/s 운용은 실제 저속 목표와 위험 장면을 포함한 독립 검증이 필요하다. [실시간 후보와 저속 분포](../deploy/m13-active-runtime.md)
+
 M8은 모델/코드 동등성과 차량 성능을 따로 판정한다. AI는 trajectory/target speed/risk를
 제안하고 safety 검사·Classical Controller를 거친다. Actuator를 직접 제어하지 않는다.
 Compute 비교는 같은 scenario/seed·요구·sensor/model/precision·SW revision을 먼저 고정한다.

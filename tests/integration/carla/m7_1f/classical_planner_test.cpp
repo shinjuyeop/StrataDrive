@@ -72,6 +72,34 @@ TEST(ClassicalPlanner, RejectsIdentityClockReplayAndMalformedTrajectory) {
     EXPECT_FALSE(f.gate.evaluate(*candidate,f.input,f.world,reason));
     EXPECT_EQ(reason,PlanReason::Identity);
 }
+TEST(ClassicalPlanner, CruiseReferenceUsesValidatedAccelerationAndYieldsToHazards) {
+    Fixture f;
+    f.current.state[3]=.25;
+    f.force.propulsion_n=845;
+    auto candidate=f.planner.plan(f.input,f.world,1,f.limits);
+    ASSERT_TRUE(candidate);
+    PlanReason reason{};
+    const auto plan=f.gate.evaluate(*candidate,f.input,f.world,reason);
+    ASSERT_TRUE(plan) << unsigned(reason);
+    EXPECT_LT(plan->speed_at(now),.35);
+    EXPECT_DOUBLE_EQ(plan->tracking_speed_at(now,.5,f.limits),.5);
+    EXPECT_DOUBLE_EQ(plan->tracking_speed_at(now,0,f.limits),0);
+    auto live=f.limits;
+    live.obstacle=true;
+    EXPECT_DOUBLE_EQ(plan->tracking_speed_at(now,.5,live),plan->speed_at(now));
+    live=f.limits;live.clear_m=1.;
+    EXPECT_DOUBLE_EQ(plan->tracking_speed_at(now,.5,live),plan->speed_at(now));
+    live=f.limits;live.speed_cap_mps=.30;
+    EXPECT_DOUBLE_EQ(plan->tracking_speed_at(now,.5,live),.30);
+    EXPECT_DOUBLE_EQ(plan->tracking_speed_at(candidate->expires_ns,.5,f.limits),0);
+
+    candidate->kind=PlannerKind::Learned;
+    candidate->model_revision=4204;
+    PlanGate independent(f.route);
+    const auto learned=independent.evaluate(*candidate,f.input,f.world,reason);
+    ASSERT_TRUE(learned) << unsigned(reason);
+    EXPECT_DOUBLE_EQ(learned->tracking_speed_at(now,.5,f.limits),learned->speed_at(now));
+}
 TEST(ClassicalPlanner, ExpiredOrUnseenCorridorCannotCarryMotion) {
     Fixture f;
     f.scene.admitted_ns=now-10;
@@ -106,6 +134,63 @@ TEST(PlanSupervisor, GapsKeepStreamIdentityAndRejectReplay) {
     ASSERT_TRUE(gate.evaluate(*advanced,next,f.world,reason));
     EXPECT_FALSE(gate.evaluate(*first,f.input,f.world,reason));
     EXPECT_EQ(reason,PlanReason::Identity);
+}
+
+TEST(PlanSupervisor, WallGapRestartsLearnedRecoveryOnAnOriginalSlot) {
+    Fixture f;
+    PlanGate classical(f.route,true),learned(f.route,true);
+    PlanSupervisor supervisor(f.route,true);
+    for(unsigned slot:{0U,1U,3U}) {
+        const auto at=now+slot*kPlannerPeriodNs;
+        f.current=pose(120+slot*5,at,1);
+        f.capture=pose(116+slot*5,at-40000000,1);
+        f.scene.capture=f.capture.stamp;f.scene.admitted_ns=at;f.scene.expires_ns=at+160000000;
+        f.force.source_ns=at-20000000;f.force.expires_ns=at+50000000;
+        auto in=f.input;in.now_ns=at;
+        auto c=f.planner.plan(in,f.world,slot+1,f.limits);
+        ASSERT_TRUE(c);
+        PlanReason reason{};
+        auto normal=classical.evaluate(*c,in,f.world,reason);
+        c->kind=PlannerKind::Learned;c->model_revision=4204;
+        auto model=learned.evaluate(*c,in,f.world,reason);
+        ASSERT_TRUE(normal && model);
+        in.now_ns+=kPlanSlotNs;
+        ASSERT_TRUE(supervisor.admit(at,in.now_ns,normal,model));
+        ASSERT_TRUE(supervisor.select(in,f.world));
+        EXPECT_EQ(supervisor.authority(),PlanAuthority::Classical);
+        EXPECT_EQ(supervisor.recovery_count(),slot==1?2u:1u);
+    }
+}
+
+TEST(PlanSupervisor, ActiveClassicalCanSelectBeforeSlotDeadlineOnNewScene) {
+    Fixture f;
+    constexpr auto minimum_interval=30'000'000ULL;
+    PlanGate gate(f.route,true,minimum_interval);
+    PlanSupervisor supervisor(f.route,true,minimum_interval);
+    for(unsigned i:{0U,1U}) {
+        const std::uint64_t at=now+i*35'000'000ULL;
+        f.current=pose(120+i*3,at,1);
+        f.capture=pose(116+i*3,at-40'000'000,1);
+        f.scene.capture=f.capture.stamp;
+        f.scene.admitted_ns=at;
+        f.scene.expires_ns=at+160'000'000;
+        f.force.source_ns=at-20'000'000;
+        f.force.expires_ns=at+50'000'000;
+        auto in=f.input;in.now_ns=at;
+        auto proposed=f.planner.plan(in,f.world,i+1,f.limits);
+        PlanReason reason{};
+        ASSERT_TRUE(proposed);
+        const auto approved=gate.evaluate(*proposed,in,f.world,reason);
+        ASSERT_TRUE(approved);
+        in.now_ns+=2'000'000;
+        ASSERT_TRUE(supervisor.admit(at,in.now_ns,approved,std::nullopt));
+        const auto* selected=supervisor.select(in,f.world);
+        ASSERT_NE(selected,nullptr);
+        EXPECT_EQ(selected->candidate().expires_ns,std::min(at+kPlanLifetimeNs,f.scene.expires_ns));
+    }
+    const auto too_soon=now+55'000'000;
+    EXPECT_FALSE(supervisor.admit(too_soon,too_soon+2'000'000,std::nullopt,std::nullopt));
+    EXPECT_EQ(supervisor.authority(),PlanAuthority::Protection);
 }
 
 TEST(PlanSupervisor, SameSlotFallbackRecoversAfterThreeAndProtectionLatches) {

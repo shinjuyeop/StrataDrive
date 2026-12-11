@@ -67,7 +67,8 @@ def main(config_file, argv):
                   wall_enable=int(wall_enable), wider=bool(int(wider)), ticks=horizon//10,
                   loc_profile=options["--speed-profile"], route=Path(options["--route"]).read_text(),
                   model_sha256=local["model_sha256"], fault=learned_fault,
-                  planner=planner, speed_cap_mps=cap, case=case)
+                  planner=planner, speed_cap_mps=cap, case=case,
+                  cruise_reference=local.get("cruise_reference", False))
     cut = int(os.environ.get("STRATADRIVE_M12_CUT_AFTER", "0"))
     mode = os.environ.get("STRATADRIVE_M12_CUT_LANES", "control")
     if mode not in ("control", "actual", "all", "central") or (

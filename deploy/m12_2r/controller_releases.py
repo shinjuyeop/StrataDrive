@@ -50,7 +50,15 @@ def issued(run):
                 raise ValueError("parent expiry changed")
     times = sorted(enqueued)
     requests, held, profile = {}, {}, []
-    for r in rows(run / "nx/central-1.events.csv"):
+    events = run / "nx/central-1.events.csv"
+    active = {}
+    for r in rows(events):
+        if r["event"] == "carla-ai-request":
+            root, expiry = int(r["value"]), int(r["deadline"])
+            if root in active or not root <= int(r["ns"]) < expiry:
+                raise ValueError("invalid Active Controller root")
+            active[root] = expiry
+    for r in rows(events):
         event = r["event"]
         if event == "carla-controller-period":
             profile.append((int(r["value"]), int(r["deadline"])))
@@ -67,13 +75,17 @@ def issued(run):
             root = times[i]
             slot = late.get(root, root)
             dep, expiry = int(r["value"]), int(r["deadline"])
+            ordinary_end = min(slot+30*MS+1, dep+60*MS+1)
+            expected_end = active.get(root, ordinary_end)
             if (not 0 <= accepted-root < period or root in requests or expiry != enqueued[root]
-                    or not 0 <= root-dep <= 30*MS or expiry != min(slot+30*MS+1, dep+60*MS+1)
+                    or not 0 <= root-dep <= 30*MS or expiry != expected_end or expiry > ordinary_end
                     or (root in late and dep <= slot)):
                 raise ValueError("parent or input validity mismatch")
             requests[root] = (dep, expiry)
     if late.keys() - requests.keys():
         raise ValueError("late root missing its accepted request")
+    if active.keys() - requests.keys():
+        raise ValueError("Active root missing its accepted request")
     scheduled = sorted([late.get(root, root) for root in requests] + list(held))
     if any(b-a != period for a,b in zip(scheduled, scheduled[1:])):
         raise ValueError("skipped or duplicated scheduled release")

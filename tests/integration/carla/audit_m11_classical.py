@@ -398,6 +398,9 @@ def evaluate(trial, output, executable):
         cross=p95([abs(r['cross']) for r in after])
         result.update(plateau_mae_mps=mae, plateau_frames=len(steady), cross_p95_m=cross,
                       cross_max_m=max(abs(r['cross']) for r in after),
+                      heading_p95_deg=p95([abs(r['heading_deg']) for r in after]),
+                      steer_max_rad=max(map(abs,steering),default=0),
+                      steer_slew_rad_s=max((abs(a-b)/.01 for a,b in zip(steering,steering[1:])),default=0),
                       normal_stop_intervals=sum(r['normal_stop'] for r in series))
         mission = {}
         for label, begin, until, target in (
@@ -415,7 +418,9 @@ def evaluate(trial, output, executable):
                 longest = max(consecutive,longest)
             mission[label] = longest*.01
         result['mission_uninterrupted_s'] = mission
-        minimum_progress = config['ticks'] * .004
+        # The one-minute checkpoint includes the entire initial hold and ramps.
+        # Its commanded distance is 22 m at the case's declared speed profile.
+        minimum_progress = 17.6 if case == 'endurance-1' else config['ticks'] * .004
         passed = (len(steady)>=config['ticks']-4501 and mae is not None and mae<=.10 and result['speed_max_mps']<=.60 and
                   result['progress_m']>=minimum_progress and cross<=.30 and result['cross_max_m']<=.60 and
                   not result['normal_stop_intervals'] and all(duration>=2 for duration in mission.values()))

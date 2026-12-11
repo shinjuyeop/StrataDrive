@@ -3,6 +3,7 @@
 import hashlib
 import itertools
 import json
+import os
 import sqlite3
 from contextlib import closing, ExitStack
 from pathlib import Path
@@ -266,6 +267,7 @@ class WallShadow:
                         height=576,
                         mode=2,
                         live_planner=cfg.get("live_planner", False),
+                        active_metric=os.environ.get("STRATADRIVE_M13_WALL_ACTIVE", "") in ("classical", "learned"),
                         parallel_compression=cfg.get("parallel_compression", False),
                         bind=cfg["bind"],
                         target=cfg["target"],

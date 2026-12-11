@@ -3,12 +3,12 @@
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
 namespace stratadrive::m7_functional {
 
-void ClassicalExecution::record_request(Time now,Time expiry,std::uint32_t sequence,bool stop) {
+void ClassicalExecution::record_request(Time now,Time expiry,std::uint32_t sequence,bool stop,double target) {
     const auto& p=plan->candidate();
     const auto goal=plan->goal_world();
     request=PlanRequestAudit{p.sequence,p.release_ns,p.expires_ns,p.capture.source_ns,
         p.anchor.source_ns,p.force_source_ns,now,expiry,p.model_revision,sequence,p.kind,stop,
-        stop?0:plan->speed_at(now),goal.x_m,goal.y_m};
+        target,goal.x_m,goal.y_m};
 }
 central::PlanReason ClassicalExecution::step_supervised(Time now,bool controller_due,bool allocating,bool stopping,
         const std::optional<central::LocalizationSnapshot>& localization,

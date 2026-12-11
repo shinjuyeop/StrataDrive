@@ -22,8 +22,13 @@
 
 namespace stratadrive::m7_functional {
 namespace {
-constexpr bool endurance_horizon(Time horizon_ms) {
-    return horizon_ms == 300000 || horizon_ms == 900000 || horizon_ms == 1800000;
+bool cruise_reference_enabled() noexcept {
+    const auto* mode=std::getenv("STRATADRIVE_M13_CRUISE_REFERENCE");
+    return mode && std::string_view(mode)=="1";
+}
+bool endurance_horizon(Time horizon_ms) noexcept {
+    return horizon_ms == 300000 || horizon_ms == 900000 || horizon_ms == 1800000 ||
+        (horizon_ms == 60000 && cruise_reference_enabled());
 }
 double endurance_mission_cap(Time elapsed) {
     const double seconds = double(elapsed) / 1e9;
@@ -155,6 +160,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     const Time domain;
     const bool wall_mode;
     const Time horizon_ms;
+    const bool cruise_reference=cruise_reference_enabled();
     simulation::m4_detail::Clock clock{false};
     Time start,next_io,next_physical;
     Time reinit_after=0;
@@ -694,11 +700,16 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 const auto plan_target=classical?(estimate_required?classical->plan->speed_at(now):0):
                     pursuit || localization_curvature?
                     route_speed.step(now-speed_origin,tracking?lateral_audit->progress_m:0):speed_target(now-speed_origin);
-                // A mission cap only reduces the selected target. Current plan, Wheel, pose,
-                // force and grant are still prerequisites during standstill and departure.
-                const auto mission_ceiling = endurance_horizon(horizon_ms)?
+                const auto mission_goal = endurance_horizon(horizon_ms)?
                     std::optional{endurance_mission_cap(now-start)}:std::nullopt;
-                const auto target=mission_ceiling?std::min(plan_target,*mission_ceiling):plan_target;
+                double target=mission_goal?std::min(plan_target,*mission_goal):plan_target;
+                if(mission_goal && tracking && classical && available_force && classical->current &&
+                   classical->current->pose && cruise_reference) {
+                    const central::PlanningInput live{now,*localization_current,classical->current->scene,
+                        *classical->current->pose,*available_force};
+                    target=classical->plan->tracking_speed_at(now,*mission_goal,
+                        classical->route.limits(live,classical->world));
+                }
                 speed_selection=antiwindup && speed_audit?core.decision().allocation.propulsion_selection:std::nullopt;
                 saturation_used=antiwindup && (!speed_audit || (speed_selection && speed_selection->limited));
                 braking_saturation_used=antiwindup && (!speed_audit || (speed_selection && speed_selection->braking_limited));
@@ -711,7 +722,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                     const Time deadline=classical && estimate_required?std::min(now+30*ms+1,classical->plan->candidate().expires_ns):now+30*ms+1;
                     const central::ClassicalSpeedProposal fallback{scope.application,domain,now,deadline,target,true};
                     derived=supervised_speed->step(now,std::nullopt,fallback,
-                        omit_speed?std::nullopt:feedback.rear.drive_actual,available_force,allowed,speed_selection,mission_ceiling);
+                        omit_speed?std::nullopt:feedback.rear.drive_actual,available_force,allowed,speed_selection,mission_goal);
                     if(!derived) {select_diagnostic_protection(now);return;}
                 } else derived=speed_request.step_derived(now,target,omit_speed?std::nullopt:feedback.rear.drive_actual,allowed,speed_selection);
                 if(!derived && (terminal_mode==SpeedTerminal::SpeedInputLoss || diagnostic_fault==DiagnosticFault::SpeedInputLoss) && trigger_ns) {
@@ -733,7 +744,8 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                     classical->control_sequence=classical->plan->candidate().sequence;
                     classical->control_expiry=request->expires_at_ns;
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-                    if(classical->supervisor)classical->record_request(now,request->expires_at_ns,request->sequence,false);
+                    if(classical->supervisor)classical->record_request(now,request->expires_at_ns,request->sequence,false,
+                        cruise_reference?target:plan_target);
 #endif
                 }
                 const auto& state=supervised_speed?supervised_speed->controller().state():speed_request.state();
@@ -843,7 +855,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 terminal?scene->expires_ns:candidate.capture.source_ns+central::kFunctionalSceneLifetimeNs,
                 now,expiry,stop_seq++};
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-            if(path.supervisor && !terminal)classical->record_request(now,expiry,stop_seq-1,true);
+            if(path.supervisor && !terminal)classical->record_request(now,expiry,stop_seq-1,true,0.);
 #endif
         }
         return true;

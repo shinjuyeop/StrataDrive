@@ -22,10 +22,13 @@ def native_args(args, config, route, depth):
     planner = config.get("planner", "learned")
     cap = config.get("speed_cap_mps", 2.0)
     endurance = ENDURANCE_TICKS.get(config.get("case"))
-    valid_horizon = (ticks == endurance and planner == "learned" and config["fault"] == "none") if endurance else (
+    cruise = config.get("cruise_reference", False)
+    valid_horizon = (ticks == endurance and (planner == "learned" or cruise) and config["fault"] == "none") if endurance else (
         type(ticks) is int and 1000 <= ticks <= 3000)
     if (type(actor) is not int or not 0 < actor < (1 << 32) or type(ticks) is not int
             or not valid_horizon or config["fault"] not in ("none", "timeout", "invalid", "both")
+            or type(cruise) is not bool or (cruise and not endurance)
+            or (config.get("case") == "endurance-1" and not cruise)
             or planner not in ("learned", "classical") or (planner == "classical" and config["fault"] != "none")
             or type(cap) not in (int, float) or cap not in ((.5,) if endurance else (1.5, 2.0))
             or config["model_sha256"] != MODEL_SHA256 or not MODEL_PROFILE.fullmatch(config["loc_profile"])
@@ -175,6 +178,9 @@ def serve(args, channel, slot, root, evidence):
         env.pop("STRATADRIVE_M12_MERGE_BEGIN", None)
         if os.environ.get("STRATADRIVE_M12_MERGE_BEGIN") == "1":
             env["STRATADRIVE_M12_MERGE_BEGIN"] = "1"
+        env.pop("STRATADRIVE_M13_CRUISE_REFERENCE", None)
+        if config.get("cruise_reference"):
+            env["STRATADRIVE_M13_CRUISE_REFERENCE"] = "1"
         if os.environ.get("STRATADRIVE_M12_TRACE_PLANT") == "1":
             env["STRATADRIVE_M12_PLANT_NX_TRACE"] = str(args.output / "plant-rpc-nx.csv")
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,

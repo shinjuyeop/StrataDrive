@@ -1,6 +1,6 @@
 import unittest
 
-from live_planning import admitted_snapshot, force_input, project, WALL_CLOCK
+from live_planning import LivePlanning, admitted_snapshot, force_input, project, WALL_CLOCK
 
 
 class WallPlanInputs(unittest.TestCase):
@@ -81,6 +81,19 @@ class WallPlanInputs(unittest.TestCase):
         self.snapshot[0]["release_ns"] = 400
         row, _ = project(self.snapshot, self.frames, self.ack, self.packet)
         self.assertIsNone(row["scene"])
+
+    def test_native_admission_preserves_capture_and_receipt(self):
+        live = LivePlanning.__new__(LivePlanning)
+        live.native_ack = None
+        scene = dict(accepted=True, frame=12, source_ns=200, admitted_ns=260, expires_ns=400)
+        live.admit_metric(12, 200, scene, 990)
+        self.assertEqual(live.native_ack, self.ack)
+        live.admit_metric(13, 210, {"accepted": False}, 1001)
+        self.assertEqual(live.native_ack, self.ack)
+        for replacement in (dict(frame=13), dict(source_ns=201), dict(admitted_ns=400),
+                            dict(expires_ns=200_000_201)):
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                live.admit_metric(12, 200, dict(scene, **replacement), 990)
         self.snapshot[0]["release_ns"] = 200
         self.frames[12] = (800, *self.frames[12][1:])
         row, _ = project(self.snapshot, self.frames, self.ack, self.packet)

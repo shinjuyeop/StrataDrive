@@ -35,6 +35,13 @@ def audit(directory):
     sensor_rows = list(json_rows(directory/'localization-sensors.jsonl'))
     states = list(json_rows(directory/'trace.jsonl'))
     assert len(sensor_rows) == len(states)
+    run = read_json(directory/'result.json')
+    endurance_ticks = {f'endurance-{minutes}': minutes * 6000 for minutes in (1, 5, 15, 30)}
+    expected_ticks = endurance_ticks.get(run.get('classical_case'))
+    sensor_tick = float(cfg['sensors']['gnss']['attributes']['sensor_tick'])
+    gnss_period = round(sensor_tick * 100) * 10_000_000
+    if gnss_period not in (50_000_000, 100_000_000):
+        raise ValueError('unknown GNSS acquisition period')
     start = sensor_rows[0]['source_ns']
     imu_static, imu_accel, gyro_static, gyro_turn, truth_turn = [], [], [], [], []
     fix_errors, wheel_errors, gnss_sources, imu_sources = [], [], [], []
@@ -103,18 +110,19 @@ def audit(directory):
         wheel_speed_error_p95_mps=p95(wheel_errors), gnss_forward_lever_m=lever)
     checks = dict(cadence=len(imu_sources) == len(sensor_rows)-1 and
                   all(abs(gap-10000000) <= 1 for gap in imu_gaps) and
-                  all(abs(gap-100000000) <= 4 for gap in gnss_gaps),
+                  len(gnss_sources) > 1 and all(abs(gap-gnss_period) <= 4 for gap in gnss_gaps),
                   gnss_projection=p95(fix_errors) <= .25,
                   stationary_bias=abs(bias-.005) <= .002 and abs(mean(imu_static)) <= .15,
                   positive_acceleration=mean(imu_accel) >= .2,
                   wheel_speed=p95(wheel_errors) <= .20)
     if cfg['route'] != 'straight':
         checks['yaw_sign'] = observed_turn * turn > 0 and abs(turn) >= .001
-    complete = len(states)==cfg['profile']['ticks']+1
+    complete = (len(states) == expected_ticks + 1 and run.get('requested_ticks') == expected_ticks
+                if expected_ticks else len(states) == cfg['profile']['ticks'] + 1)
     report = dict(mode=cfg['mode'], route=cfg['route'], seed=cfg['seed'], measurements=measurements,
                   checks=checks, completed=complete)
     if cfg['mode'] != 'sensors':
-        evaluate_pose(directory, cfg, report, accepted, speed_origin, releases)
+        evaluate_pose(directory, cfg, report, accepted, speed_origin, releases, bool(expected_ticks))
     report['passed'] = all(checks.values())
     return report, accepted
 
@@ -141,7 +149,7 @@ def errors(estimate, truth):
     return math.hypot(x-tx, y-ty), abs(math.degrees(wrap(yaw-tyaw))), abs(speed-tspeed)
 
 
-def evaluate_pose(directory, cfg, report, samples, speed_origin, releases):
+def evaluate_pose(directory, cfg, report, samples, speed_origin, releases, endurance):
     stamps = [row['ns'] for row in samples]
     checked = range(speed_origin+1400000000, stamps[-1]+1, 20000000)
     rows = [samples[bisect_right(stamps, release)-1] for release in checked]
@@ -190,7 +198,9 @@ def evaluate_pose(directory, cfg, report, samples, speed_origin, releases):
     distance, progress, heading = route_projection(initial['state'][:2], route)
     initial_yaw = abs(math.degrees(wrap(initial['state'][2]-heading)))
     projections = [route_projection(row['truth'][:2], route) for row in rows]
-    plateau = [row['truth'][3] for row in rows if 7.0 <= ((row['ns']-speed_origin)*1e-9) < 10.0]
+    plateau_origin = samples[0]['ns'] if endurance else speed_origin
+    speed_reference = .5 if endurance else 2
+    plateau = [row['truth'][3] for row in rows if 7.0 <= ((row['ns']-plateau_origin)*1e-9) < 10.0]
     report['closed_loop'] = dict(used_estimates=len(consumed), initial_cross_track_m=distance,
         initial_progress_m=progress, initial_heading_deg=initial_yaw, progress_m=max(row[1] for row in projections),
         cross_track_p95_m=p95([row[0] for row in projections]),
@@ -198,7 +208,7 @@ def evaluate_pose(directory, cfg, report, samples, speed_origin, releases):
         route_yaw_p95_deg=p95([abs(math.degrees(wrap(row['truth'][2]-projection[2])))
                               for row, projection in zip(rows, projections)]),
         peak_speed_mps=max(row['truth'][3] for row in rows),
-        plateau_speed_mae_mps=mean(abs(v-2) for v in plateau))
+        plateau_speed_mae_mps=mean(abs(v-speed_reference) for v in plateau))
     control = report['closed_loop']
     report['checks'].update(
         estimated_pose_used=len(consumed)==len(checked) and consumed.issubset(source_by_ns),
@@ -207,7 +217,8 @@ def evaluate_pose(directory, cfg, report, samples, speed_origin, releases):
         route_progress=control['progress_m']>=cfg['case']['completion_m'],
         route_tracking=control['cross_track_p95_m']<=.30 and control['max_cross_track_m']<=.60
                         and control['route_yaw_p95_deg']<=3,
-        speed_reference=control['peak_speed_mps']<=2.2 and control['plateau_speed_mae_mps']<=.20)
+        speed_reference=control['peak_speed_mps']<=speed_reference+(.1 if endurance else .2) and
+                        control['plateau_speed_mae_mps']<=(.10 if endurance else .20))
 
 
 def replay(directory, executable):

@@ -9,14 +9,19 @@ namespace stratadrive::central {
 bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
         std::optional<ValidatedPlan> classical,std::optional<ValidatedPlan> learned) noexcept {
     if(authority_==PlanAuthority::Protection)return false;
-    if(!release || now<release || now-release!=kPlanSlotNs ||
-       (release_ && (release<=release_ || release-release_!=kPlannerPeriodNs))) {
+    const auto interval=release>release_?release-release_:0;
+    const bool release_order=minimum_interval_ns_?interval>=minimum_interval_ns_:
+        interval && interval%kPlannerPeriodNs==0 && (allow_release_gaps_ || interval==kPlannerPeriodNs);
+    const auto age=now>=release?now-release:kPlanSlotNs+1;
+    if(!release || (minimum_interval_ns_?age>kPlanSlotNs:age!=kPlanSlotNs) ||
+       (release_ && !release_order)) {
         protect(PlanReason::Deadline);return false;
     }
     const auto on_time=[&](const auto& plan,PlannerKind kind) {
         return plan && plan->candidate().kind==kind && plan->candidate().release_ns==release &&
             plan->candidate().expires_ns>now && plan->candidate().expires_ns-now>=kPlanSlotNs;
     };
+    if(release_ && interval!=kPlannerPeriodNs)consecutive_=0;
     release_=release;
     classical_=on_time(classical,PlannerKind::Classical)?std::move(classical):std::nullopt;
     learned_=on_time(learned,PlannerKind::Learned)?std::move(learned):std::nullopt;

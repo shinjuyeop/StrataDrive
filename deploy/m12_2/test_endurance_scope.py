@@ -21,9 +21,10 @@ class EnduranceScopeTest(unittest.TestCase):
                            loc_profile="m11:control 0 0 1.388", wider=False)
 
     def test_registered_durations_at_low_speed(self):
-        for minutes in (5, 15, 30):
+        for minutes in (1, 5, 15, 30):
             with self.subTest(minutes=minutes):
-                config = self.config | dict(case=f"endurance-{minutes}", ticks=minutes * 6000)
+                config = self.config | dict(case=f"endurance-{minutes}", ticks=minutes * 6000,
+                                            cruise_reference=minutes == 1)
                 command = native_args(self.args, config, self.route, self.depth)
                 self.assertEqual(command[command.index("--sim-horizon-ms") + 1], str(minutes * 60000))
                 self.assertEqual(self.route.read_text(), config["route"])
@@ -40,3 +41,11 @@ class EnduranceScopeTest(unittest.TestCase):
         command = native_args(self.args, old, self.route, self.depth)
         self.assertEqual(command[command.index("--sim-horizon-ms") + 1], "30000")
         self.assertIn("--learned-control", command)
+
+    def test_classical_cruise_candidate_uses_the_same_bound(self):
+        config = self.config | dict(planner="classical", cruise_reference=True)
+        command = native_args(self.args, config, self.route, self.depth)
+        self.assertEqual(command[command.index("--sim-horizon-ms") + 1], "300000")
+        self.assertNotIn("--learned-control", command)
+        with self.assertRaises(ValueError):
+            native_args(self.args, config | dict(case=None, ticks=3000), self.route, self.depth)

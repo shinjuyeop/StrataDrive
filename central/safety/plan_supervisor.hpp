@@ -9,7 +9,9 @@ enum class PlanAuthority { None, Classical, Learned, Protection };
 // Session-scoped. Only a new global INIT constructs a fresh supervisor.
 class PlanSupervisor {
 public:
-    explicit PlanSupervisor(const PlanningRoute& route):route_(route) {}
+    explicit PlanSupervisor(const PlanningRoute& route,bool allow_release_gaps=false,
+                            std::uint64_t minimum_interval_ns=0)
+        :route_(route),allow_release_gaps_(allow_release_gaps),minimum_interval_ns_(minimum_interval_ns) {}
     bool admit(std::uint64_t release,std::uint64_t now,std::optional<ValidatedPlan> classical,
         std::optional<ValidatedPlan> learned) noexcept;
     const ValidatedPlan* select(const PlanningInput&,const MetricWorldModel&) noexcept;
@@ -21,6 +23,8 @@ public:
     std::uint64_t admitted_release() const noexcept {return release_;}
 private:
     const PlanningRoute& route_;
+    const bool allow_release_gaps_;
+    const std::uint64_t minimum_interval_ns_;
     std::optional<ValidatedPlan> classical_,learned_;
     std::uint64_t release_=0;
     unsigned consecutive_=0;

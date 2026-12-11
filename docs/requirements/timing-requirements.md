@@ -42,6 +42,10 @@ Host 기록 전송은 별도 세션과 3GiB NX 임시 저장을 사용한다. �
 
 GNSS의 원래 보정 시각에 150ms 자세 사용 한계와 250ms 측위 상실 한계를 적용한다. 기능 SIL에서 기본 10Hz와 실제 20Hz 센서 취득을 비교할 수 있다. 이상치와 누락은 보정 시각을 갱신하지 않으며, IMU·Wheel·장면의 원래 계약도 적용한다. [GNSS 실측과 보호](../../deploy/m13-functional-sil.md#town04-5분-기능-운행-후보)
 
+## M13 실시간 AI Active 후보
+
+50Hz Controller는 비동기로 도착한 최신 유효 계획을 사용한다. Learned 비교는 20Hz 입력 이력을 적용한다. Classical 후보는 실제 장면과 계획의 공급 여유에 따라 실행하며, 시도 간격을 30ms 이상으로 제한하고 10ms 안에 완료한다. 100Hz 물리, Zone, Leaf와 IMU, 10Hz 영상 및 Perception을 사용하며 20Hz GNSS를 별도로 설정한다. Metric 장면 200ms는 원래 노출, 계획 최대 80ms는 실제 Planner release를 기준으로 적용한다. Central은 현재 가용력과 원래 pose 원천, 다음 물리 구간의 권한을 다시 검증한다. 실시간 후보의 네이티브 Metric 승인과 Host 증거 확인 시각은 각각 기록한다. 100ms 영상 처리 목표 및 벽시계 지터는 계측한다. 독립 감시, 통신 상실 상한과 실제 보호 응답은 위 운영 계약을 적용한다. [권한 경계와 실측](../../deploy/m13-active-runtime.md)
+
 ## Logical rate baseline
 
 | 단계 | Rate | Period | 적용 의미 |

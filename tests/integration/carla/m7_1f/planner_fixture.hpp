@@ -10,7 +10,7 @@ struct ClassicalExecution {
         world({},wider?central::MetricCorridorProfile::WideFlatFixture:central::MetricCorridorProfile::Standard),
         route(points,config),planner(route),gate(route,supervised) {}
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-    void record_request(Time now,Time expiry,std::uint32_t sequence,bool stop);
+    void record_request(Time now,Time expiry,std::uint32_t sequence,bool stop,double target);
     central::PlanReason step_supervised(Time now,bool controller_due,bool allocating,bool stopping,
         const std::optional<central::LocalizationSnapshot>& localization,
         const std::optional<central::AvailableForce>& force);
