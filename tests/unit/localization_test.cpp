@@ -144,7 +144,9 @@ TEST(Localization, IndependentTwentyHertzFixRecoversAfterOneRejectedSample) {
         const auto& output=filter.step(input);
         EXPECT_TRUE(output.valid_at(input.stamp.source_ns));
         EXPECT_EQ(output.gnss_ns,i<140?last_accepted:input.stamp.source_ns);
-        if(i==135)EXPECT_EQ(output.reason,LocalizationReason::GnssOutlier);
+        if(i==135) {
+            EXPECT_EQ(output.reason,LocalizationReason::GnssOutlier);
+        }
     }
     for(unsigned i=141;i<=165;++i) {
         auto input=sample(i);

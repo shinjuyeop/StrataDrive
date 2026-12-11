@@ -14,6 +14,14 @@ def profile_args(parser):
     parser.add_argument('--localization-gnss-hz', type=int, choices=(10, 20), default=10)
 
 
+def configure_gnss_rate(profile, hz):
+    if hz not in (10, 20):
+        raise ValueError('unsupported GNSS rate')
+    if hz == 20:
+        # The tick lies just below five physics steps in CARLA's float clock.
+        profile['gnss']['sensor_tick'] = 0.049999
+
+
 def configure(options, route):
     if not options.localization:
         if options.localization_fault or options.localization_gnss_hz != 10:
@@ -41,8 +49,7 @@ def configure(options, route):
     if options.localization_gnss_hz == 20:
         if mode != 'control' or not os.environ.get('STRATADRIVE_M12_BRIDGE'):
             raise ValueError('20 Hz GNSS requires the distributed functional control fixture')
-        # Keep the sensor tick just below a multiple of the simulator's 10 ms step.
-        profile['gnss']['sensor_tick'] = 0.049999
+    configure_gnss_rate(profile, options.localization_gnss_hz)
     case = profile['routes'][name]
     if classical:
         case = dict(case, first=classical['first'], last=classical['last'])

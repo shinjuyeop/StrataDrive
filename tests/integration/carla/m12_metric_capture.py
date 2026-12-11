@@ -10,7 +10,7 @@ import struct
 import time
 from pathlib import Path
 
-from m11_localization import LocalizationSensors
+from m11_localization import LocalizationSensors, configure_gnss_rate
 
 CLOCK = 0x4D31314C4F434149
 RECEIPT_INDEX = struct.Struct("<QQ")
@@ -75,6 +75,8 @@ class MetricSensors(LocalizationSensors):
         profile = json.loads(
             Path(__file__).with_name("m11-localization-v1.json").read_bytes()
         )
+        self.gnss_hz = int(os.environ.get("STRATADRIVE_M13_WALL_GNSS_HZ", "10"))
+        configure_gnss_rate(profile, self.gnss_hz)
         self.yaw = math.remainder(-math.radians(spawn.rotation.yaw), 2 * math.pi)
         self.lever = profile["gnss"]["rear_lever_x_m"]
         self.world_id = world.id
@@ -107,6 +109,9 @@ class MetricSensors(LocalizationSensors):
             bucket = self.queue[kind]
             if sample.frame in bucket:
                 self.error = "duplicate localization sample"
+                return
+            if kind == "gnss" and self.gnss_phase is None:
+                self.gnss_phase = sample.frame
             bucket[sample.frame] = (source, value)
             if self.live_samples is not None:
                 samples = self.live_samples[kind]
@@ -116,6 +121,11 @@ class MetricSensors(LocalizationSensors):
             if len(bucket) > 512:
                 del bucket[min(bucket)]
                 self.overflows += 1
+
+    def awaiting_pose_sample(self, frame, imu, fix, acquired, now):
+        expect_gnss = (self.gnss_hz == 20 and self.gnss_phase is not None
+                       and (frame - self.gnss_phase) % self.gnss_period_frames == 0)
+        return now - acquired < 5_000_000 and (not imu or (expect_gnss and not fix))
 
     def stream_poses(self, identity, config):
         """Send original wheel receipts and sensor samples independently of RGB inference."""
@@ -157,10 +167,7 @@ class MetricSensors(LocalizationSensors):
                                     self.live_samples[k].get(number)
                                     for k in ("imu", "gnss")
                                 )
-                                if (
-                                    not imu
-                                    and time.monotonic_ns() - acquired < 5_000_000
-                                ):
+                                if self.awaiting_pose_sample(number, imu, fix, acquired, time.monotonic_ns()):
                                     break
                                 left, right = struct.unpack("=4d", blob)[2:]
                                 values = [

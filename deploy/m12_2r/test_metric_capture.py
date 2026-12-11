@@ -49,6 +49,18 @@ class MetricBarrierTest(unittest.TestCase):
         self.assertIsNone(result["acquired"])
         self.assertEqual(result["poses"], [])
 
+    def test_live_pose_feed_waits_for_expected_twenty_hz_fix_within_bound(self):
+        self.sensor.gnss_hz, self.sensor.gnss_period_frames, self.sensor.gnss_phase = 20, 5, 11
+        imu = (160, [0., 0.])
+        fix = (160, [1., 2.])
+        wait = self.sensor.awaiting_pose_sample
+        self.assertTrue(wait(16, imu, None, 100, 5_000_099))
+        self.assertFalse(wait(16, imu, None, 100, 5_000_100))
+        self.assertFalse(wait(16, imu, fix, 100, 5_000_099))
+        self.assertFalse(wait(17, imu, None, 100, 5_000_099))
+        self.sensor.gnss_hz = 10
+        self.assertFalse(wait(16, imu, None, 100, 5_000_099))
+
     def test_indexed_receipt_is_available_before_db_commit(self):
         self.db.execute("DELETE FROM receipt WHERE frame = 12")
         with TemporaryDirectory() as tmp:
