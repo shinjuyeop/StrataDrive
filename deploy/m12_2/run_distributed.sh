@@ -31,6 +31,11 @@ case "$case_name" in
     *) exit 2 ;;
 esac
 planner=${STRATADRIVE_M12_PLANNER:-learned}
+nx_learned_manifest=${STRATADRIVE_M13_NX_LEARNED_MANIFEST:-../m12-1-c4ec3874/reference/planner/native.manifest}
+if [[ -n ${STRATADRIVE_M13_NX_LEARNED_MANIFEST:-} ]]; then
+    [[ $planner = learned && -z ${STRATADRIVE_M12_ARCHIVE:-} &&
+       $nx_learned_manifest =~ ^models/[a-zA-Z0-9][a-zA-Z0-9_.-]*/native\.manifest$ ]]
+fi
 case "$planner" in
     classical)
         [[ ${M12_LEARNED_FAULT:-none} = none && -z ${STRATADRIVE_M12_ARCHIVE:-} ]]
@@ -57,6 +62,15 @@ output=$(realpath -- "$output")
 repo=$(pwd)
 run=$(python3 -c 'from secrets import token_hex; print(token_hex(16))')
 ssh_options=(-n -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=5 -o ControlMaster=no)
+if [[ -n ${STRATADRIVE_M13_NX_LEARNED_MANIFEST:-} ]]; then
+    host_manifest=$(sha256sum "${HOST_LEARNED_MANIFEST:?}" | cut -d' ' -f1)
+    nx_manifest=$(ssh "${ssh_options[@]}" "$host" "cd $nx && sha256sum $nx_learned_manifest" | cut -d' ' -f1)
+    if [[ $host_manifest != "$nx_manifest" ]]; then
+        echo 'Host and NX Learned manifests differ' >&2
+        exit 2
+    fi
+    printf '%s\n' "$host_manifest" > "$output/learned-manifest.sha256"
+fi
 ctl_host="$HOST_BUILD/tests/integration/carla/m7_1g/m7_wheel_shadow"
 plant_host="$HOST_BUILD/tests/integration/carla/m7_1h/m12_plant_owner"
 binary=$(ssh "${ssh_options[@]}" "$host" "cd $nx && mkdir -p -- results && sha256sum build/native/tests/integration/carla/m7_1g/m7_wheel_shadow" | cut -d' ' -f1)
@@ -168,7 +182,7 @@ ssh "${ssh_options[@]}" -N -R "127.0.0.1:$plant:127.0.0.1:$plant" "$host" >"$out
 pids+=("$!")
 ssh "${ssh_options[@]}" -N -L "127.0.0.1:$vision:127.0.0.1:$vision" "$host" >"$output/vision-ssh.log" 2>&1 &
 pids+=("$!")
-ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup STRATADRIVE_M12_ENDURANCE_TICKS=$STRATADRIVE_M12_ENDURANCE_TICKS; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can $evidence_wrapper timeout $nx_timeout bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
+ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup STRATADRIVE_M12_ENDURANCE_TICKS=$STRATADRIVE_M12_ENDURANCE_TICKS; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can $evidence_wrapper timeout $nx_timeout bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned $nx_learned_manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
 pids+=("$!")
 if [[ $host_evidence = 1 ]]; then
     python3 deploy/m12_2r/evidence_stream.py collect "$output/nx" --report "$output" --peer "$host" \

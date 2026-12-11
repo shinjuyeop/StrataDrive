@@ -5,10 +5,11 @@ from itertools import combinations
 import json
 import math
 from pathlib import Path
+import subprocess
 
 import numpy as np
 
-from audit_m11_classical import CLASSES, Route, replay
+from audit_m11_classical import CLASSES, Route, replay, replay_input
 from audit_m11_localization import world_xy
 from evidence_io import json_rows, read_json
 
@@ -179,13 +180,29 @@ class RiskOracle:
         return 0.
 
 
-def pack_trial(trial, output, name, group, replay_binary=None):
+def replay_with_cap(releases, executable, route, cap):
+    """Recalculate the native Teacher and PlanGate on unchanged acquisitions."""
+    inputs = ''.join(replay_input(row)+'\n' for row in releases)
+    result = subprocess.run([str(executable), str(route), str(cap)], input=inputs,
+                            capture_output=True, text=True, check=True)
+    rows = [json.loads(line) for line in result.stdout.splitlines()]
+    if len(rows) != len(releases):
+        raise ValueError('Teacher changed the release count')
+    for original, variant in zip(releases, rows):
+        for key in ('release_ns', 'pose', 'capture_pose', 'scene', 'force'):
+            if original[key] != variant[key]:
+                raise ValueError(f'Teacher changed the original {key} for cap {cap}')
+    return rows
+
+
+def pack_trial(trial, output, name, group, replay_binary=None, speed_caps=()):
     metadata = read_json(trial/'metric-config.json')
     route = Route(trial/'route.txt')
     trace = list(json_rows(trial/'trace.jsonl'))
     if any('pose_input' in row for row in trace):
         raise ValueError('controller received a GT pose')
-    releases = {entry['release_ns']: entry for row in trace if (entry := row['native'].get('classical'))}
+    releases = list({entry['release_ns']: entry for row in trace
+                     if (entry := row['native'].get('classical'))}.values())
     imu = {row['source_ns']: row['imu']['acceleration_ue_mps2'][0]
            for row in json_rows(trial/'localization-sensors.jsonl') if row.get('imu')}
     output.mkdir(exist_ok=True, parents=True)
@@ -193,43 +210,64 @@ def pack_trial(trial, output, name, group, replay_binary=None):
     if replay_binary:
         replay_directory = output/'replay'/name
         replay_directory.mkdir(exist_ok=True, parents=True)
-        replay(list(releases.values()), replay_binary, trial/'route.txt', metadata['classical'], replay_directory)
-    history = History()
+        replay(releases, replay_binary, trial/'route.txt', metadata['classical'], replay_directory)
+    if speed_caps and not replay_binary:
+        raise ValueError('speed cap variants require native Teacher replay')
     packed = {key: [] for key in (*SHAPES, 'trajectory', 'target_speed', 'risk', 'release_ns')}
-    # Complete the causal feature pass before opening independent target poses.
-    for now, release in releases.items():
-        window = history.append(release, features(release, route, imu))
-        if window is None or release['reason'] != 0:
-            continue
-        scene = release['scene']
-        pair = pairs.get(scene['stamp'][2])
-        if (not pair or scene['stamp'] != [pair['epoch'], pair['source_clock'], pair['frame'], pair['source_ns']]
-                or scene['times'][0] != pair['barrier_source_ns']
-                or scene['pair'] != [metadata['episode'], metadata['ego'], pair['rgb_sensor'], pair['depth_sensor']]):
-            raise ValueError(f'plan scene has no matching capture receipt in {name}')
-        label = release['candidate']
-        if label['expiry_ns'] != min(now+80_000_000, release['scene']['times'][1]):
-            raise ValueError('unexpected Teacher expiry')
-        trajectory = np.asarray(label['trajectory'], dtype=np.float32)
-        if trajectory.shape != (21, 4) or not np.isfinite(trajectory).all() or abs(label['target_mps']-trajectory[2, 3]) > 1e-6:
-            raise ValueError('invalid Teacher output')
-        for key, value in window.items():
-            packed[key].append(value)
-        packed['trajectory'].append(trajectory)
-        packed['target_speed'].append([label['target_mps']])
-        packed['release_ns'].append(now)
+    cap_counts = {}
+
+    def append_campaign(rows):
+        history = History()
+        start = len(packed['release_ns'])
+        for release in rows:
+            now = release['release_ns']
+            window = history.append(release, features(release, route, imu))
+            if window is None or release['reason'] != 0:
+                continue
+            scene = release['scene']
+            pair = pairs.get(scene['stamp'][2])
+            if (not pair or scene['stamp'] != [pair['epoch'], pair['source_clock'], pair['frame'], pair['source_ns']]
+                    or scene['times'][0] != pair['barrier_source_ns']
+                    or scene['pair'] != [metadata['episode'], metadata['ego'], pair['rgb_sensor'], pair['depth_sensor']]):
+                raise ValueError(f'plan scene has no matching capture receipt in {name}')
+            label = release['candidate']
+            if label['expiry_ns'] != min(now+80_000_000, scene['times'][1]):
+                raise ValueError('unexpected Teacher expiry')
+            trajectory = np.asarray(label['trajectory'], dtype=np.float32)
+            if (trajectory.shape != (21, 4) or not np.isfinite(trajectory).all() or
+                    abs(label['target_mps']-trajectory[2, 3]) > 1e-6):
+                raise ValueError('invalid Teacher output')
+            for key, value in window.items():
+                packed[key].append(value)
+            packed['trajectory'].append(trajectory)
+            packed['target_speed'].append([label['target_mps']])
+            packed['release_ns'].append(now)
+        return len(packed['release_ns']) - start
+
+    # Variants belong to the original episode and use its independent split.
+    # Each cap gets a fresh history over the same causal sensor acquisitions.
+    original_cap = metadata['classical']['speed_cap_mps']
+    cap_counts[str(original_cap)] = append_campaign(releases)
+    for cap in speed_caps:
+        if cap < original_cap:
+            variant = replay_with_cap(releases, replay_binary, trial/'route.txt', cap)
+            cap_counts[str(cap)] = append_campaign(variant)
     if not packed['release_ns']:
         raise ValueError(f'no complete causal histories in {name}')
+    # Open independent targets only after constructing causal input windows.
     oracle = RiskOracle(trial, route, metadata, trace)
+    risk_by_release = {}
     for now in packed['release_ns']:
-        risk = oracle.label(now)
+        if now not in risk_by_release:
+            risk_by_release[now] = oracle.label(now)
+        risk = risk_by_release[now]
         packed['risk'].append([risk if risk is not None else -1.])
     path = output/(name+'.npz')
     np.savez_compressed(path, **packed)
     frames = [[pair['rgb']['sha256'], pair['depth']['sha256']] for pair in pairs.values()]
     return dict(name=name, case=metadata['case'], group=group, file=path.name, sha256=sha256(path),
                 epoch=next(iter(pairs.values()))['epoch'], episode=metadata['episode'], total_releases=len(releases),
-                nominal=sum(x['reason']==0 for x in releases.values()), complete=len(packed['release_ns']),
+                nominal=sum(x['reason']==0 for x in releases), complete=len(packed['release_ns']), cap_counts=cap_counts,
                 risk_counts=dict(Counter(int(x[0]) for x in packed['risk'])), frame_hashes=frames)
 
 

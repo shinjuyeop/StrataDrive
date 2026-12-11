@@ -1,6 +1,7 @@
 """Prepare, train, seal and evaluate the M11 checkpoint without opening held-out labels."""
 import argparse
 import json
+import math
 from pathlib import Path
 import shutil
 
@@ -121,11 +122,11 @@ def pilot_records():
                                          else 'pilot-train')
 
 
-def pack(records, output, replay):
+def pack(records, output, replay, speed_caps=()):
     output.mkdir(parents=True, exist_ok=False)
     rows = []
     for name, path, group in records:
-        item = pack_trial(path, output, name, group, replay)
+        item = pack_trial(path, output, name, group, replay, speed_caps)
         rows.append(item)
         print(f'{name} audited {item["complete"]} windows', flush=True)
     write(output/'index.json', rows)
@@ -133,10 +134,14 @@ def pack(records, output, replay):
 
 
 def prepare(args):
+    speed_caps = sorted(set(args.speed_caps))
+    if speed_caps and (not args.replay or not args.collection or
+                       any(not math.isfinite(cap) or not 0 < cap <= 2 for cap in speed_caps)):
+        raise ValueError('speed caps must be in (0, 2] and require the registered collection and native replay')
     if args.collection:
         chosen = ('train', 'validation')
         output = args.output
-        rows = {s: pack(official_records(args.collection, s), output/s, args.replay) for s in chosen}
+        rows = {s: pack(official_records(args.collection, s), output/s, args.replay, speed_caps) for s in chosen}
         overlap(rows)
         summaries = {s: verify_counts(rows[s], s) for s in chosen}
         dataset_hash = sha256(args.collection/'manifest.json')
@@ -150,6 +155,8 @@ def prepare(args):
         dataset_hash = sha256(ROOT/'docs/test-plan/evidence/m11_classical_v1/results.json')
     manifest = dict(scope='formal' if args.collection else 'pilot', acquisition_sha256=dataset_hash,
                     split={s: dict(summaries[s], index_sha256=sha256(output/s/'index.json')) for s in chosen})
+    if speed_caps:
+        manifest.update(speed_caps=speed_caps, cap_teacher_sha256=sha256(args.replay))
     write(output/'dataset.json', manifest)
     print(json.dumps(manifest), flush=True)
 
@@ -230,6 +237,30 @@ def metrics(data, prediction, detailed=False):
             for index in sorted(set(np.argsort(-displacement[:, -1])[:10]) | set(
                 np.where((data['risk'].ravel()>=0) & ((risk.ravel()>=.5)!=(data['risk'].ravel()>0)))[0][:10]))]
     return full
+
+
+def speed_cap_metrics(data, prediction):
+    trajectory = prediction[0]
+    teacher = data['trajectory']
+    cap = data['ego'][:, -1, 5]
+    stopped = data['ego'][:, -1, 0] <= .05
+    result = {}
+    for low, high in ((0., .30001), (.30001, .50001), (.50001, 1.00001), (1.00001, 2.00001)):
+        selected = (cap > low) & (cap <= high)
+        if not np.any(selected):
+            continue
+        stats = metrics({k: v[selected] for k, v in data.items()}, tuple(p[selected] for p in prediction))
+        starting = selected & stopped & (teacher[:, -1, 0] > .1)
+        holding = selected & stopped & (teacher[:, -1, 0] <= .1) & (teacher[:, -1, 3] <= .05)
+        for label, mask in (('start', starting), ('hold', holding)):
+            if np.any(mask):
+                stats[label] = dict(n=int(mask.sum()), mean_end_progress_m=float(trajectory[mask, -1, 0].mean()),
+                    teacher_mean_end_progress_m=float(teacher[mask, -1, 0].mean()),
+                    mean_end_speed_mps=float(trajectory[mask, -1, 3].mean()),
+                    teacher_mean_end_speed_mps=float(teacher[mask, -1, 3].mean()),
+                    goal_beyond_0_1m=float((trajectory[mask, -1, 0] > .1).mean()))
+        result[str(round(high, 2))] = stats
+    return result
 
 
 def fit(args):
@@ -323,8 +354,9 @@ def export(args):
                     hashes={name: sha256(args.run/name) for name in (
                         'dataset.json','normalization.json','training.json','gru.pt','mlp.pt','planner.onnx')})
     write(args.run/'model.json', manifest)
+    native_version = 'M11_LEARNED_V3' if args.following_decoder else 'M11_LEARNED_V1'
     (args.run/'native.manifest').write_text(
-        'M11_LEARNED_V1\n'+str(args.revision)+'\n'+manifest['hashes']['planner.onnx']+'\nplanner.onnx\n')
+        f'{native_version}\n{args.revision}\n{manifest["hashes"]["planner.onnx"]}\nplanner.onnx\n')
     print(json.dumps(manifest), flush=True)
 
 
@@ -333,6 +365,8 @@ def seal(args):
     split = read(args.run/'dataset.json')
     if split['scope'] != 'formal' or sha256(args.collection/'manifest.json') != split['acquisition_sha256']:
         raise ValueError('this checkpoint is ineligible for independent evaluation')
+    if split.get('speed_caps') and sha256(args.replay) != split['cap_teacher_sha256']:
+        raise ValueError('speed cap Teacher changed since preparation')
     # Read only acquisition identity, then hash opaque originals without extracting held-out labels.
     heldout = {name: {receipt: sha256(path/receipt) for receipt in RECEIPTS}
                for name, path, _ in official_records(args.collection, 'evaluation', args.evaluation_replacement)}
@@ -349,6 +383,7 @@ def seal(args):
 
 
 def evaluate(args):
+    manifest = read(args.run/'dataset.json')
     if args.collection:
         sealed = read(args.run/'independent-seal.json')
         replacement_sha256 = sha256(args.evaluation_replacement/'manifest.json') if args.evaluation_replacement else None
@@ -364,9 +399,8 @@ def evaluate(args):
                 if sha256(path/file)!=digest:
                     raise ValueError(f'held-out original changed: {name}/{file}')
         stage = args.run/'independent'
-        rows = pack(records, stage, args.replay)
+        rows = pack(records, stage, args.replay, manifest.get('speed_caps', ()))
         earlier = {s: read(args.dataset/s/'index.json') for s in ('train','validation')}
-        manifest = read(args.run/'dataset.json')
         for split in earlier:
             if sha256(args.dataset/split/'index.json') != manifest['split'][split]['index_sha256']:
                 raise ValueError(f'{split} index differs from sealed dataset')
@@ -380,8 +414,25 @@ def evaluate(args):
     data = arrays(stage, rows)
     outputs = {model: inference(load_model(args.run/(model+'.pt')), data) for model in ('gru','mlp')}
     stats = {key: metrics(data, pred, detailed=True) for key,pred in outputs.items()}
+    baseline = None
+    if manifest.get('speed_caps'):
+        for key, prediction in outputs.items():
+            stats[key]['speed_caps'] = speed_cap_metrics(data, prediction)
+    if args.baseline_onnx:
+        from onnxruntime import InferenceSession, SessionOptions
+
+        options = SessionOptions()
+        options.intra_op_num_threads = 2
+        session = InferenceSession(str(args.baseline_onnx), options, providers=['CPUExecutionProvider'])
+        chunks = [session.run(None, {key: data[key][index:index+1] for key in SHAPES})
+                  for index in range(len(data['ego']))]
+        prediction = tuple(np.concatenate(values) for values in zip(*chunks))
+        baseline = dict(sha256=sha256(args.baseline_onnx), metrics=metrics(data, prediction),
+                        speed_caps=speed_cap_metrics(data, prediction))
     result = dict(scope='independent' if args.collection else 'pilot', counts=counts, models=stats,
                   acceptance=acceptance(stats['gru']) if args.collection else {})
+    if baseline:
+        result['baseline_onnx_raw'] = baseline
     write(args.run/('independent-evaluation.json' if args.collection else 'pilot-evaluation.json'), result)
     np.savez_compressed(args.run/'evaluation-samples.npz', **data,
                         learned=outputs['gru'][0], learned_speed=outputs['gru'][1], learned_risk=outputs['gru'][2])
@@ -396,6 +447,7 @@ def main():
     cmd.add_argument('output', type=Path)
     cmd.add_argument('--collection', type=Path)
     cmd.add_argument('--replay', type=Path)
+    cmd.add_argument('--speed-caps', nargs='+', type=float, default=())
     cmd.set_defaults(operation=prepare)
     cmd = sub.add_parser('fit')
     cmd.add_argument('dataset', type=Path)
@@ -407,6 +459,7 @@ def main():
     cmd = sub.add_parser('export')
     cmd.add_argument('run', type=Path)
     cmd.add_argument('--revision', type=int, required=True)
+    cmd.add_argument('--following-decoder', action='store_true')
     cmd.set_defaults(operation=export)
     cmd = sub.add_parser('seal')
     cmd.add_argument('run', type=Path)
@@ -420,6 +473,7 @@ def main():
     cmd.add_argument('--collection', type=Path)
     cmd.add_argument('--replay', type=Path)
     cmd.add_argument('--evaluation-replacement', type=Path)
+    cmd.add_argument('--baseline-onnx', type=Path)
     cmd.set_defaults(operation=evaluate)
     args = parser.parse_args()
     args.operation(args)
