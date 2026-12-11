@@ -21,7 +21,7 @@
 | M12 | **부분 수용**. ARM64 native·모델, NX/Host 분산 simulation-time 주행, 실제 Actuation/Actual 및 독립 보호를 검증했다. 저속 카메라·AI Shadow에서 새 실행 연속성 기준을 비교했고, 30초 동일 조건 반복과 장시간 운용은 미수용이다. | [M12 시간 요구와 인수 결과](../deploy/m12-runtime-qualification.md) · [이전 엄격 프로파일](../deploy/m12-render-fence.md) · [RB1 비영상](../deploy/m12-runtime-rebaseline.md) · [R3 원래 판정](../deploy/m12-v3-acceptance.md) |
 | M13-0 | **부분 수용**. Host 기록 구성에서 Town04 속도 변경·정차 유지·재출발 및 카메라·AI Shadow 5분 인수를 통과했다. 비영상 15분에서 목표 대역·정상 정차·EndAck를 확인했으나 종료 기록 감사에 미달했다. 영상 15분 시도는 물리 피드백 공개 지연 후 보호로 전환했다. 30분과 AI Active는 미실행이다. | [운영 Runtime](../deploy/m13-operating-runtime.md) · [장시간 검증](../deploy/m13-endurance-runtime.md) |
 | M13 wall-clock 운영 | **부분 수용**. 영상 30초 정상 정차·종료와 Host Watchdog 감사를 확인했다. 영상 15·30분의 반복 운행은 미수용이다. Host 공유 영역을 메모리로 옮긴 실측에서 UE 물리 실행이 36~40ms 늦어지는 공백이 남았다. | [실측과 Host 감사](../deploy/m13-host-audit.md) · [이전 운행 결과](../deploy/m13-endurance-runtime.md) |
-| M13 분산 SIL | Metric Classical 직선, Learned 곡선·선행차 추종과 감속·정지 차량 및 보행자 대응, Classical fallback 및 Learned 재개를 실제 CARLA에서 검증했다. 공통 영상 상실, NX 프로세스 중단 및 Plant 연결 단절에서 보호 정차를 확인했다. 장시간 기능 운행 인수는 진행 중이다. | [기능 시험과 재현](../deploy/m13-functional-sil.md) |
+| M13 분산 SIL | **부분 수용**. Metric Classical 직선, Learned 곡선·선행차 추종과 감속·정지 차량 및 보행자 대응, Classical fallback 및 Learned 재개를 실제 CARLA에서 검증했다. 영상 상실, NX 프로세스 중단 및 Plant 연결 단절에서 보호 정차를 확인했다. Town04의 같은 세션 정차 유지·재출발을 확인했으며, 5분 기능 후보는 목표 속도와 GNSS 이상치 이후 권한 유지에 미달했다. | [기능 시험과 재현](../deploy/m13-functional-sil.md) |
 
 ## 최신 M10 판단
 

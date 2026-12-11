@@ -40,6 +40,8 @@ Host 기록 전송은 별도 세션과 3GiB NX 임시 저장을 사용한다. �
 
 검증된 solver 원본, 실제 센서 및 원래 명령 주기를 사용해 10ms 논리 물리 구간을 진행한다. 같은 원천·프레임의 RGB와 Depth를 4프레임 뒤에 전달하는 기능 구성에서는 Metric 장면의 200ms 유효기간, pose와 Wheel·IMU의 원래 기한을 논리 시계로 확인한다. Host와 NX는 전송·추론·실행 대기의 실제 시간을 별도로 측정하고, 연결·프로세스·기록 이상을 유한한 시간 안에 식별한다. 100ms wall-clock 영상 목표, 100ms 통신 상실 상한 및 독립 운영 Watchdog은 원래 운영 프로파일에서 판정한다. [기능 구성과 실측](../../deploy/m13-functional-sil.md)
 
+GNSS의 원래 보정 시각에 150ms 자세 사용 한계와 250ms 측위 상실 한계를 적용한다. 기능 SIL에서 기본 10Hz와 실제 20Hz 센서 취득을 비교할 수 있다. 이상치와 누락은 보정 시각을 갱신하지 않으며, IMU·Wheel·장면의 원래 계약도 적용한다. [GNSS 실측과 보호](../../deploy/m13-functional-sil.md#town04-5분-기능-운행-후보)
+
 ## Logical rate baseline
 
 | 단계 | Rate | Period | 적용 의미 |
