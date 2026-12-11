@@ -9,12 +9,12 @@ from unittest.mock import patch
 import zlib
 
 from audit_host_fixture import INDEX, JOB, rolling_rows
-from evidence_stream import (CHUNK, SEALED_STOP_BYTES, STOP_BYTES, VERIFIED_STORAGE_FAULT, append_only, collect,
+from evidence_stream import (CHUNK, SEALED_STOP_BYTES, STOP_BYTES, TRANSFER_STALL_NS, VERIFIED_STORAGE_FAULT, append_only, collect,
                              digest, guard, open_evidence, receive, recover, store_cache, write_header)
 
 
 class EvidenceStreamTest(unittest.TestCase):
-    def collect(self, chunks, sizes, storage_fault=False):
+    def collect(self, chunks, sizes, storage_fault=False, *, functional=False):
         channel = BytesIO()
         write_header(channel, {"state": "ready"})
         for name, offset, raw, checksum in chunks:
@@ -24,7 +24,7 @@ class EvidenceStreamTest(unittest.TestCase):
             channel.write(packed)
         write_header(channel, dict(state="closed", sizes=sizes, peak_bytes=10, storage_fault=storage_fault))
         channel.seek(0)
-        return receive(self.root / "nx", channel, self.acks, self.root)
+        return receive(self.root / "nx", channel, self.acks, self.root, functional=functional)
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -46,6 +46,16 @@ class EvidenceStreamTest(unittest.TestCase):
             self.collect([("carla-wire.bin", 0, b"corrupt", digest(b"expected"))], {})
         self.assertEqual(self.acks.getvalue(), b"")
         self.assertFalse((self.root / "evidence-storage.json").exists())
+
+    def test_functional_evidence_archives_original_control_and_transport(self):
+        files = {"control.jsonl": b'{"frame":355}\n', "front.someip.csv": b"original sender\n"}
+        chunks = [(name, 0, raw, digest(raw)) for name, raw in files.items()]
+        self.assertEqual(self.collect(chunks, {name: len(raw) for name, raw in files.items()},
+                                      functional=True), 0)
+        for name, raw in files.items():
+            self.assertEqual((self.root / "nx" / name).read_bytes(), raw)
+        self.assertFalse(append_only("front.someip.csv", closed=True))
+        self.assertFalse(append_only("carla-wire.bin", closed=True, functional=True))
 
     def test_skipped_range_is_never_acknowledged(self):
         with self.assertRaisesRegex(ValueError, "chunk identity"):
@@ -99,6 +109,12 @@ class EvidenceStreamTest(unittest.TestCase):
         with patch("evidence_stream.local_used", return_value=STOP_BYTES):
             self.assertEqual(guard(self.root), 1)
         self.assertTrue((self.root / "stop-plant").exists())
+
+    def test_independent_guard_reports_a_stalled_host_transfer(self):
+        with patch("evidence_stream.local_used", return_value=0), \
+                patch("evidence_stream.time.monotonic_ns", side_effect=[0, TRANSFER_STALL_NS]):
+            self.assertEqual(guard(self.root), 1)
+        self.assertIn("transfer stopped", (self.root / "evidence-storage-failed").read_text())
 
     def test_sealed_drain_has_bounded_headroom(self):
         (self.root / "carla-plant-ended").touch()

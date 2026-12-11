@@ -1,6 +1,7 @@
 """Exercise the fail-closed behavior that isn't covered by M11 local tests."""
 import hashlib
 import socket
+from threading import Timer
 import unittest
 
 from wire import Capture, ClockBounds, MAGIC, PREFIX, Session, fixed_json
@@ -50,6 +51,22 @@ class WireTest(unittest.TestCase):
         tx.send("ping", {"a1": 1})
         with self.assertRaises(ValueError):
             rx.receive({"ping"})
+
+    def test_vision_idle_deadline_allows_gap_before_a_complete_record(self):
+        tx = Session(self.a, RUN, "vision")
+        rx = Session(self.b, RUN, "vision", timeout_s=.1)
+        send_later = Timer(.2, tx.send, args=("end", {}))
+        send_later.start()
+        self.addCleanup(send_later.join)
+        self.assertEqual(rx.receive({"end"}, idle_timeout_s=2)[0]["kind"], "end")
+
+    def test_partial_vision_record_still_has_a_bounded_transfer_deadline(self):
+        rx = Session(self.b, RUN, "vision", timeout_s=.1)
+        self.a.sendall(b"S")
+        with self.assertRaises(TimeoutError) as failure:
+            rx.receive({"end"}, idle_timeout_s=2)
+        self.assertNotEqual(str(failure.exception), "record idle deadline")
+        self.assertTrue(rx.failed)
 
     def test_capture_phase_expiry_and_clock_interval(self):
         stamp = Capture(1, 2, 3, 4, 10, 100_000_000, 14, 140_000_000, 200_000_000, 500, 510)

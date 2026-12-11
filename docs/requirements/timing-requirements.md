@@ -36,6 +36,10 @@ Host 기록 전송은 별도 세션과 3GiB NX 임시 저장을 사용한다. �
 
 운영 기록의 Host 감사에서는 Watchdog 원본과 색인을 운행 중 전송하고 실제 NX 프로세스 종료 상태와 함께 Host에서 확인한다. 원래 2ms 슬롯, 4ms 측정 및 독립 감시와 보호 계약을 적용한다. 선택적 UE 전체 task-state와 프레임 동기화 계측은 60,000프레임 이내에서 사용한다. 더 긴 시험은 각 원본 물리 기록의 공급 단계 시각을 사용한다. 영상 100ms 처리 목표, Metric 장면의 원래 수명과 Planner 승인 뒤 10ms에 필요한 기한은 각각 기록한다. [검증과 재현](../../deploy/m13-host-audit.md)
 
+## M13 분산 기능 SIL
+
+검증된 solver 원본, 실제 센서 및 원래 명령 주기를 사용해 10ms 논리 물리 구간을 진행한다. 같은 원천·프레임의 RGB와 Depth를 4프레임 뒤에 전달하는 기능 구성에서는 Metric 장면의 200ms 유효기간, pose와 Wheel·IMU의 원래 기한을 논리 시계로 확인한다. Host와 NX는 전송·추론·실행 대기의 실제 시간을 별도로 측정하고, 연결·프로세스·기록 이상을 유한한 시간 안에 식별한다. 100ms wall-clock 영상 목표, 100ms 통신 상실 상한 및 독립 운영 Watchdog은 원래 운영 프로파일에서 판정한다. [기능 구성과 실측](../../deploy/m13-functional-sil.md)
+
 ## Logical rate baseline
 
 | 단계 | Rate | Period | 적용 의미 |

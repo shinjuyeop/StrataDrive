@@ -3,21 +3,43 @@
 # typed actuator/electrical Plant traffic and observational telemetry.
 set -euo pipefail
 if (( $# != 6 )); then
-    echo "Usage: $0 SSH_ALIAS NX_ROOT NEW_OUTPUT F01_OR_F04 SEED PORT_BASE" >&2
+    echo "Usage: $0 SSH_ALIAS NX_ROOT NEW_OUTPUT CASE SEED PORT_BASE" >&2
     exit 2
 fi
 host=$1 nx=$2 output=$3 case_name=$4 seed=$5 base_port=$6
 [[ $host =~ ^[a-zA-Z0-9_.-]+$ && $host != -* && $nx =~ ^stratadrive/[a-zA-Z0-9_.-]+$ ]]
 [[ $seed = 11 || $seed = 29 ]]
 [[ $base_port =~ ^[1-9][0-9]{3,4}$ && $base_port -le 65522 ]]
-case "$case_name" in f01) ticks=1300;; f04) ticks=2300;; *) exit 2;; esac
+route=straight
+case "$case_name" in
+    f01) ticks=1300 ;;
+    f02) ticks=1300; route=curve ;;
+    f03-car|f03-pedestrian) ticks=2000 ;;
+    f04) ticks=2300 ;;
+    f04-30) ticks=3000 ;;
+    *) exit 2 ;;
+esac
+planner=${STRATADRIVE_M12_PLANNER:-learned}
+case "$planner" in
+    classical)
+        [[ ${M12_LEARNED_FAULT:-none} = none && -z ${STRATADRIVE_M12_ARCHIVE:-} ]]
+        planner_args=()
+        ;;
+    learned)
+        planner_args=()
+        if [[ -z ${STRATADRIVE_M12_ARCHIVE:-} ]]; then
+            planner_args=(--learned-control "${HOST_LEARNED_MANIFEST:?}" --learned-fault "${M12_LEARNED_FAULT:-none}")
+        fi
+        ;;
+    *) exit 2 ;;
+esac
 : "${CARLA_ENGINE:?}" "${CARLA_SOURCE:?}" "${CARLA_PY:?}" "${CARLA_FIXTURE:?}" "${DFINE_REFERENCE:?}" "${HOST_BUILD:?}" "${HOST_CODEC:?}"
 control=$((base_port+10)) vision=$((base_port+11)) plant=$((base_port+12))
 mkdir -- "$output"
 output=$(realpath -- "$output")
 repo=$(pwd)
 run=$(python3 -c 'from secrets import token_hex; print(token_hex(16))')
-ssh_options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=5 -o ControlMaster=no)
+ssh_options=(-n -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=5 -o ControlMaster=no)
 ctl_host="$HOST_BUILD/tests/integration/carla/m7_1g/m7_wheel_shadow"
 plant_host="$HOST_BUILD/tests/integration/carla/m7_1h/m12_plant_owner"
 binary=$(ssh "${ssh_options[@]}" "$host" "cd $nx && sha256sum build/native/tests/integration/carla/m7_1g/m7_wheel_shadow" | cut -d' ' -f1)
@@ -26,15 +48,21 @@ digest=b865ac0f2597afd6fcb9e887ed7738e98e7690ecb4d5cebf42724a3e6b384884
 umask 077
 export PYTHONPATH="$repo:$repo/deploy:$repo/deploy/m12_2${PYTHONPATH:+:$PYTHONPATH}"
 export STRATADRIVE_M12_BRIDGE="$output/bridge.json"
-python3 - "$STRATADRIVE_M12_BRIDGE" "$run" "$control" "$vision" "$HOST_CODEC" "$repo/deploy/m12_2/proxy.py" "$binary" "$digest" <<'PY'
+python3 - "$STRATADRIVE_M12_BRIDGE" "$run" "$control" "$vision" "$HOST_CODEC" "$repo/deploy/m12_2/proxy.py" "$binary" "$digest" "$case_name" "$planner" "$ticks" <<'PY'
 import json,sys
 from pathlib import Path
-out, run, control, vision, codec, proxy, binary, model = sys.argv[1:]
+out, run, control, vision, codec, proxy, binary, model, case, planner, ticks = sys.argv[1:]
 Path(out).write_text(json.dumps(dict(run=run,control_port=int(control),vision_port=int(vision),
-    codec=str(Path(codec).resolve()),proxy=proxy,target_binary_sha256=binary,model_sha256=model))+"\n")
+    codec=str(Path(codec).resolve()),proxy=proxy,target_binary_sha256=binary,model_sha256=model,
+    case=case,planner=planner,expected_physical_intervals=int(ticks)))+"\n")
 PY
 pids=()
+collector=
 cleanup() {
+    if [[ -n $collector ]]; then
+        kill "$collector" 2>/dev/null || true
+        wait "$collector" 2>/dev/null || true
+    fi
     for pid in "${pids[@]}"; do
         kill "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
@@ -51,6 +79,13 @@ live_can=${STRATADRIVE_M12_LIVE_CAN:-0}
 live_someip=${STRATADRIVE_M12_LIVE_SOMEIP:-0}
 [[ $live_someip = 0 || $live_someip = 1 ]]
 if [[ $live_someip = 1 ]]; then [[ $live_can = 1 && $stream = 1 ]]; fi
+host_evidence=${STRATADRIVE_M12_HOST_EVIDENCE:-0}
+[[ $host_evidence = 0 || $host_evidence = 1 ]]
+evidence_wrapper=
+if [[ $host_evidence = 1 ]]; then
+    [[ -z ${STRATADRIVE_M12_ARCHIVE:-} && $stream = 1 ]]
+    evidence_wrapper="bash src/deploy/m12_2/functional_nx.sh $run"
+fi
 remote_can=""
 if [[ $live_can = 1 ]]; then
     remote_can="bash src/deploy/m12_2/run_can_fixture.sh sd${run:0:8}f sd${run:0:8}r"
@@ -88,15 +123,33 @@ ssh "${ssh_options[@]}" -N -R "127.0.0.1:$plant:127.0.0.1:$plant" "$host" >"$out
 pids+=("$!")
 ssh "${ssh_options[@]}" -N -L "127.0.0.1:$vision:127.0.0.1:$vision" "$host" >"$output/vision-ssh.log" 2>&1 &
 pids+=("$!")
-ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can timeout 32m bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
+ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can $evidence_wrapper timeout 32m bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
 pids+=("$!")
+if [[ $host_evidence = 1 ]]; then
+    python3 deploy/m12_2r/evidence_stream.py collect "$output/nx" --report "$output" --peer "$host" \
+        --remote-script "$nx/src/deploy/m12_2r/evidence_stream.py" --remote-folder "$nx/results/$run" \
+        --functional >"$output/evidence-collect.log" 2>&1 &
+    collector=$!
+fi
 for _ in {1..80}; do
     if ssh "${ssh_options[@]}" "$host" "cd $nx && grep -q '^ready$' results/$run.run" 2>/dev/null; then break; fi
     sleep .25
 done
 grep -q '^ready$' "$output/plant.log"
 ssh "${ssh_options[@]}" "$host" "cd $nx && grep -q '^ready$' results/$run.run"
-ssh "${ssh_options[@]}" "$host" "cd $nx && timeout 31m tail -n +1 -F results/$run/telemetry.jsonl" \
+if [[ -n $collector ]]; then
+    for _ in {1..60}; do
+        [[ ! -f $output/evidence-stream.ready ]] || break
+        kill -0 "$collector" || exit 1
+        sleep .1
+    done
+    [[ -f $output/evidence-stream.ready ]]
+fi
+telemetry="tail -n +1 -F results/$run/telemetry.jsonl"
+if [[ $host_evidence = 1 ]]; then
+    telemetry="bash src/deploy/m12_2/functional_nx.sh telemetry $run"
+fi
+ssh "${ssh_options[@]}" "$host" "cd $nx && timeout 31m $telemetry" \
   >"$output/telemetry.jsonl" 2>"$output/telemetry-ssh.log" &
 pids+=("$!")
 if [[ ${STRATADRIVE_M12_HOST_PROTECT:-0} = 1 ]]; then
@@ -126,12 +179,56 @@ if [[ -n ${STRATADRIVE_M12_ARCHIVE:-} ]]; then
     fi
     exit 0
 fi
-python3 tests/integration/carla/m7_1o_run.py   --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" --python "$CARLA_PY" --fixture "$CARLA_FIXTURE"   --runtime "$output/runtime" --output "$output/trial" --native-actual "$ctl_host"   --startup-seconds "$startup" --vehicle-substeps 320 --solver-work --held-steer-sleep   --simulation-continuous --cameras --ticks "$ticks" --route-profile tests/integration/carla/scenarios/m8_curve30_v1.json   --localization profiles/m11-localization-v1.json control straight "$seed"   --classical profiles/m11-classical-v1.json --metric-camera profiles/m11-metric-world-v1.json "$case_name"   "$DFINE_REFERENCE/models/dfine-960.onnx" "$DFINE_REFERENCE/models.json"   --learned-control "${HOST_LEARNED_MANIFEST:?}" --learned-fault "${M12_LEARNED_FAULT:-none}" --rpc-port "$base_port"
+carla_status=0
+python3 tests/integration/carla/m7_1o_run.py \
+    --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" --python "$CARLA_PY" --fixture "$CARLA_FIXTURE" \
+    --runtime "$output/runtime" --output "$output/trial" --native-actual "$ctl_host" \
+    --startup-seconds "$startup" --vehicle-substeps 320 --solver-work --held-steer-sleep \
+    --simulation-continuous --cameras --ticks "$ticks" --route-profile tests/integration/carla/scenarios/m8_curve30_v1.json \
+    --localization profiles/m11-localization-v1.json control "$route" "$seed" \
+    --classical profiles/m11-classical-v1.json --metric-camera profiles/m11-metric-world-v1.json "$case_name" \
+    "$DFINE_REFERENCE/models/dfine-960.onnx" "$DFINE_REFERENCE/models.json" \
+    "${planner_args[@]}" --rpc-port "$base_port" || carla_status=$?
 # CARLA's only writer has completed cleanup. Verify the plant and target owners.
-wait "${pids[0]}"
+plant_status=0
+wait "${pids[0]}" || plant_status=$?
+nx_status=0
+wait "${pids[3]}" || nx_status=$?
+archive_status=0
+archive_results() {
+    local remote="$host:$nx/results/$run"
+    local -a rsync_options=(-e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
+                            --exclude-from="$output/evidence-excludes.txt" --exclude='/.evidence-*')
+    local -a board_logs=("$remote.before" "$remote.after" "$remote.run" "$remote.tegrastats")
+    [[ -s $output/evidence-storage.json ]] || return 1
+    rsync -a "${rsync_options[@]}" -- "$remote/" "$output/nx/" || return
+    rsync -rcn "${rsync_options[@]}" --out-format='%i %n' -- "$remote/" "$output/nx/" \
+        >"$output/evidence-metadata-differences.txt" || return
+    [[ ! -s $output/evidence-metadata-differences.txt ]] || return 1
+    rsync -a -e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes' -- "${board_logs[@]}" "$output/nx/" || return
+    rsync -rcn --out-format='%i %n' -e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes' \
+        -- "${board_logs[@]}" "$output/nx/" >"$output/evidence-board-differences.txt" || return
+    [[ ! -s $output/evidence-board-differences.txt ]] || return 1
+    sync -f "$output/nx" || return
+    ssh "${ssh_options[@]}" "$host" "cd $nx && sudo -n umount results/$run && rmdir results/$run && rm -- results/$run.before results/$run.after results/$run.run results/$run.tegrastats"
+}
+if [[ -n $collector ]]; then
+    wait "$collector" || archive_status=$?
+    collector=
+    # The live observer holds the tmpfs open until the producer writes its seal.
+    if (( archive_status == 0 )); then
+        wait "${pids[4]}" || archive_status=$?
+    else
+        kill "${pids[4]}" 2>/dev/null || true
+    fi
+    if (( archive_status == 0 )); then
+        archive_results || archive_status=$?
+    fi
+fi
+printf '{"carla":%d,"host_plant":%d,"nx":%d,"evidence":%d}\n' \
+    "$carla_status" "$plant_status" "$nx_status" "$archive_status" >"$output/exits.json"
 if [[ ${STRATADRIVE_M12_HOST_PROTECT:-0} = 1 && ${STRATADRIVE_M12_CUT_AFTER:-0} != 0 ]] && \
     python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "PASS_HOST_LOCAL_PROTECTION")' "$output/trial/result.json"; then
-    wait "${pids[3]}" || true
-    exit 0
+    nx_status=0
 fi
-wait "${pids[3]}"
+(( carla_status == 0 && plant_status == 0 && nx_status == 0 && archive_status == 0 ))

@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import re
+import select
 import socket
 import struct
 import time
@@ -130,10 +131,14 @@ class Session:
             self.close()
             raise
 
-    def receive(self, kinds):
+    def receive(self, kinds, *, idle_timeout_s=None):
         if self.failed:
             raise RuntimeError("closed session")
         try:
+            # The scheduled sample may be idle between logical exposures. Once
+            # any bytes arrive, the complete record still has its usual deadline.
+            if idle_timeout_s is not None and not select.select([self.sock], [], [], idle_timeout_s)[0]:
+                raise TimeoutError("record idle deadline")
             deadline = monotonic() + int(self.timeout * 1e9)
             magic, size, length = PREFIX.unpack(read_exact(self.sock, PREFIX.size, deadline))
             if magic != MAGIC or not 0 < size <= MAX_HEADER or length > max(KINDS[self.lane].values()):

@@ -1,6 +1,7 @@
 """M11 localization fixture configuration and independent CARLA sensor ingress."""
 import json
 import math
+import os
 from pathlib import Path
 from threading import Condition
 import time
@@ -76,6 +77,7 @@ class LocalizationSensors:
         self.profile = settings['profile']
         self.gnss_phase = None
         self.binding = None
+        self.frame_wait_s = 5 if os.environ.get("STRATADRIVE_M12_BRIDGE") else .10
         self.map = world.get_map()
         self.config = {}
         gnss = self.profile['gnss']
@@ -142,7 +144,7 @@ class LocalizationSensors:
             expect_gnss = self.gnss_phase is not None and (frame-self.gnss_phase) % 10 == 0
             self.condition.wait_for(lambda: self.error or
                 ((not wait_imu or frame in self.queue['imu']) and
-                 (not expect_gnss or frame in self.queue['gnss'])), timeout=.10)
+                 (not expect_gnss or frame in self.queue['gnss'])), timeout=self.frame_wait_s)
             if self.gnss_phase is None and wait_imu:
                 self.condition.wait_for(lambda: self.error or frame in self.queue['gnss'], timeout=.05)
             if self.error:

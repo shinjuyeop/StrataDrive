@@ -93,11 +93,16 @@ struct StreamingTrace {
     return Value;
   }
 };
+struct LeadFixture {
+  TWeakObjectPtr<ACarlaWheeledVehicle> Actor;
+  uint64 First = 0, Last = 0, InitialMillimetresPerSecond = 0, FinalMillimetresPerSecond = 0;
+};
 struct State {
   TWeakObjectPtr<ACarlaWheeledVehicle> Actor;
   TWeakObjectPtr<UM7NoDriveMovement> Movement;
   TWeakObjectPtr<AWalkerController> FixtureWalker;
   uint64 FixtureWalkerStopAfter = 0;
+  LeadFixture FixtureLead;
   uint32 Session = 0;
   uint32 ActorId = 0;
   uint64 BaseFrame = 0, NextTicket = 0, Ticket = 0, Frame = 0, Begin = 0;
@@ -697,8 +702,29 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       WalkerController = Walker ? Cast<AWalkerController>(Walker->GetController()) : nullptr;
       if (!WalkerController) return Encode(Response(false, TEXT("walker_fixture_actor")));
     }
+    const bool LeadEnabled = FParse::Param(FCommandLine::Get(), TEXT("StrataM13LeadFixture"));
+    LeadFixture Lead;
+    uint64 LeadId = 0;
+    if (LeadEnabled || J->HasField(TEXT("fixture_lead"))) {
+      const TSharedPtr<FJsonObject>* Spec = nullptr;
+      if (!LeadEnabled || WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
+          FParse::Param(FCommandLine::Get(), TEXT("StrataM7WallNative")) ||
+          !J->TryGetObjectField(TEXT("fixture_lead"), Spec) || !Spec || !Spec->IsValid() ||
+          !Number(*Spec, TEXT("actor"), LeadId) || !LeadId || LeadId > MAX_uint32 || LeadId == Id ||
+          !Number(*Spec, TEXT("first_tick"), Lead.First) || Lead.First < 100 ||
+          !Number(*Spec, TEXT("last_tick"), Lead.Last) || Lead.Last <= Lead.First || Lead.Last > 3000 ||
+          !Number(*Spec, TEXT("initial_mm_per_s"), Lead.InitialMillimetresPerSecond) ||
+          Lead.InitialMillimetresPerSecond > 2000 ||
+          !Number(*Spec, TEXT("final_mm_per_s"), Lead.FinalMillimetresPerSecond) ||
+          Lead.FinalMillimetresPerSecond >= Lead.InitialMillimetresPerSecond)
+        return Encode(Response(false, TEXT("lead_fixture_binding")));
+      auto* Fixture = Episode.FindCarlaActor(static_cast<uint32>(LeadId));
+      Lead.Actor = Fixture ? Cast<ACarlaWheeledVehicle>(Fixture->GetActor()) : nullptr;
+      if (!Lead.Actor.IsValid()) return Encode(Response(false, TEXT("lead_fixture_actor")));
+    }
     S.FixtureWalker = WalkerController;
     S.FixtureWalkerStopAfter = WalkerStop;
+    S.FixtureLead = Lead;
     S.Actor = Actor;
     S.ActorId = static_cast<uint32>(Id);
     S.Movement = Movement;
@@ -800,6 +826,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     auto R = Response(true, S.V1 ? TEXT("bound_virtual_v1_diagnostic") : TEXT("bound_zero_only"));
     R->SetObjectField(TEXT("physics"), Physics());
     if (WalkerStop) R->SetStringField(TEXT("fixture_walker_stop_after"), Dec(WalkerStop));
+    if (LeadId) R->SetStringField(TEXT("fixture_lead_actor"), Dec(LeadId));
     R->SetBoolField(TEXT("protected_hold_history_valid"), S.LastProtection);
     R->SetBoolField(TEXT("compact_solver_work"), bool(S.Journal) || bool(S.Spool));
     if(RemoteWall)R->SetBoolField(TEXT("compact_wall_receipt"),S.CompactWallReceipt);
@@ -1088,7 +1115,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       Actor->SetActorState(carla::rpc::ActorState::PendingKill);
       if (!Episode.DestroyActor(S.ActorId)) return Encode(Response(false, TEXT("destroy_failed")));
     }
-    S.Actor.Reset(); S.Movement.Reset(); S.Locked = false;S.CloseSignal();
+    S.Actor.Reset(); S.Movement.Reset(); S.FixtureLead = {}; S.Locked = false;S.CloseSignal();
     StopInterFrameProfile();
     auto R = Response(true, TEXT("closed_actor_destroyed"));
     R->SetBoolField(TEXT("registry_actor_present"), Episode.FindCarlaActor(S.ActorId) != nullptr);
@@ -1581,6 +1608,18 @@ bool BeforeTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
     if (Frame - S.BaseFrame == S.FixtureWalkerStopAfter)
       S.FixtureWalker->ApplyWalkerControl(FWalkerControl{});
   }
+  if (S.FixtureLead.First) {
+    auto* Lead = S.FixtureLead.Actor.Get();
+    if (!Lead) { Latch(TEXT("lead_fixture_lost")); return false; }
+    const auto Tick = Frame - S.BaseFrame;
+    const auto& Script = S.FixtureLead;
+    if (Script.First <= Tick && Tick <= Script.Last) {
+      const double Fraction = double(Tick - Script.First) / double(Script.Last - Script.First);
+      const double CentimetresPerSecond = FMath::Lerp(double(Script.InitialMillimetresPerSecond),
+          double(Script.FinalMillimetresPerSecond), Fraction) / 10.;
+      Lead->ActivateVelocityControl(FVector(CentimetresPerSecond, 0., 0.));
+    }
+  }
   if(S.Wall) {
     const uint64 Now=WallNow();
     S.SnapshotClock();
@@ -1920,7 +1959,7 @@ void Shutdown()
   if (S.Locked) Latch(TEXT("engine_exit"));
   if (S.Spool) { S.Spool->Finish(); S.Spool.reset(); }
   S.CloseSignal();
-  S.Actor.Reset(); S.Movement.Reset(); S.FixtureWalker.Reset();
+  S.Actor.Reset(); S.Movement.Reset(); S.FixtureWalker.Reset(); S.FixtureLead = {};
   S.Receipt.Reset(); S.Pending.Reset();
   S.WallReceipts.Empty(); S.WallSettlements.Empty();
   S.Denied.Empty(); S.WallWait.Empty(); S.Reason.Empty(); S.Run.Empty();
@@ -1933,7 +1972,7 @@ void EndEpisode()
   StopGcProfile();
   StopInterFrameProfile();
   if (S.Locked) Latch(TEXT("episode_ended"));
-  S.Actor.Reset(); S.Movement.Reset();
+  S.Actor.Reset(); S.Movement.Reset(); S.FixtureLead = {};
   // Keep the gate closed across unexpected episode changes; no automatic INIT.
 }
 }

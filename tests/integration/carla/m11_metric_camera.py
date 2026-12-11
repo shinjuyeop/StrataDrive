@@ -41,7 +41,9 @@ def metric_config(options):
         raise ValueError('learned fault injection requires the straight closed-loop fixture')
     if options.classical_collection and not classical:
         raise ValueError('collection requires classical planning')
-    if not (1024<=options.rpc_port<=65533) or (options.rpc_port!=2200 and not (options.classical_collection or options.learned_shadow or options.learned_control)):
+    distributed = bool(classical and os.environ.get("STRATADRIVE_M12_BRIDGE"))
+    if not (1024<=options.rpc_port<=65533) or (options.rpc_port!=2200 and not (
+            options.classical_collection or options.learned_shadow or options.learned_control or distributed)):
         raise ValueError('isolated classical collection RPC port')
     loc_valid = (options.localization and
                  (options.localization[1:3] == ['control', classical['route']] if classical else

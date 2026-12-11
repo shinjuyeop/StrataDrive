@@ -34,10 +34,12 @@ def sever_tunnels(mode):
 
 def main(config_file, argv):
     local = json.loads(Path(config_file).read_text())
-    if argv[1:5] != ["--native-solver-work", "1", "42", "7"] or len(argv) != 16:
+    if argv[1:5] != ["--native-solver-work", "1", "42", "7"] or len(argv) not in (14, 16):
         raise ValueError("distributed probe requires the M11 solver-work fixture")
     options = dict(zip(argv[6::2], argv[7::2], strict=True))
-    expected = {"--sim-horizon-ms", "--route", "--speed-profile", "--classical", "--learned-control"}
+    expected = {"--sim-horizon-ms", "--route", "--speed-profile", "--classical"}
+    if len(argv) == 16:
+        expected.add("--learned-control")
     if options.keys() != expected:
         raise ValueError("unexpected distributed fixture options")
     init = sys.stdin.readline().split()
@@ -47,16 +49,23 @@ def main(config_file, argv):
     if actor != argv[5]:
         raise ValueError("camera/native actor mismatch")
     cap, near, _, wider = shlex.split(options["--classical"])
-    if (float(cap), near, wider in ("0", "1")) != (2.0, "1", True):
+    cap = float(cap)
+    if cap not in (1.5, 2.0) or near != "1" or wider not in ("0", "1"):
         raise ValueError("unregistered planning fixture")
-    learned_fault, _ = shlex.split(options["--learned-control"])
+    learned = "--learned-control" in options
+    learned_fault = "none"
+    if learned:
+        learned_fault, _ = shlex.split(options["--learned-control"])
+    planner = "learned" if learned else "classical"
     horizon = int(options["--sim-horizon-ms"])
-    if horizon % 10:
-        raise ValueError("simulation horizon must use 10ms steps")
+    if (horizon % 10 or local.get("expected_physical_intervals", horizon // 10) != horizon // 10
+            or local.get("planner", planner) != planner):
+        raise ValueError("simulation horizon or planner differs from the run declaration")
     config = dict(episode=int(episode), actor=int(actor), rgb_sensor=int(rgb), depth_sensor=int(depth),
                   wall_enable=int(wall_enable), wider=bool(int(wider)), ticks=horizon//10,
                   loc_profile=options["--speed-profile"], route=Path(options["--route"]).read_text(),
-                  model_sha256=local["model_sha256"], fault=learned_fault)
+                  model_sha256=local["model_sha256"], fault=learned_fault,
+                  planner=planner, speed_cap_mps=cap)
     cut = int(os.environ.get("STRATADRIVE_M12_CUT_AFTER", "0"))
     mode = os.environ.get("STRATADRIVE_M12_CUT_LANES", "control")
     if mode not in ("control", "actual", "all", "central") or (

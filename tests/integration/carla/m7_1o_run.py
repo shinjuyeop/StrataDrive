@@ -151,9 +151,9 @@ def main(arguments=None, collection_server=None):
         p.error("route requires its frozen tick count and simulation profile")
     if a.route_startup_seconds!=180 and not (a.route_profile or a.speed_loop or a.wall_native):
         p.error("extended startup requires a route, speed or wall-native simulation profile")
-    distributed = os.environ.get("STRATADRIVE_M12_BRIDGE") and a.learned_control
+    distributed = os.environ.get("STRATADRIVE_M12_BRIDGE") and a.classical
     if a.route_startup_seconds==1200 and not (a.classical_collection or distributed):
-        p.error("1200s startup requires registered collection or distributed learned simulation")
+        p.error("1200s startup requires registered collection or distributed planning simulation")
     if a.native_fault=="pose-stale" and not a.route_profile:p.error("pose fault requires route")
     if a.speed_loop and not (a.simulation_continuous and not a.scenario and a.ticks==(900 if a.m10_functional_camera else 6000 if a.supervised_recovery else 4000) and a.native_fault in ("none","snapshot","work-missing")):
         p.error("speed loop requires 4000-tick functional simulation profile without fixed requests")
@@ -208,7 +208,8 @@ def main(arguments=None, collection_server=None):
         map_name=wall_route(a.wall_route_profile)["map"]
     else:map_name = route_definition["map"] if route_definition else "Town03_Opt"
     walker = a.classical and a.metric_camera[1] == "f03-pedestrian"
-    recipe = (a.engine,a.source,a.rpc_port,map_name,bool(walker),a.vehicle_substeps)
+    lead = bool(metric and metric[4] and metric[4].get("target", {}).get("deceleration"))
+    recipe = (a.engine,a.source,a.rpc_port,map_name,bool(walker),lead,a.vehicle_substeps)
     previous_episode = None
     if collection_server:
         if not a.classical_collection or a.wall_native or a.learned_shadow or a.learned_control:
@@ -286,6 +287,8 @@ def main(arguments=None, collection_server=None):
         argv.append("-StrataM7SolverWork")
     if walker:
         argv.append("-StrataM11WalkerFixture")
+    if lead:
+        argv.append("-StrataM13LeadFixture")
     if a.compact_work:
         argv.append("-StrataM7CompactWork")
     if a.m12_absolute_grid:

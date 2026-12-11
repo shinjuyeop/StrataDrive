@@ -66,7 +66,7 @@ class VisionWorker:
     def close(self):
         self.prepare.close()
 
-    def serve(self, channel, library, evidence, count, slot=None, *, live_shadow=False):
+    def serve(self, channel, library, evidence, count, slot=None, *, live_shadow=False, idle_timeout_s=None):
         from m12_1b_perception import infer
         from physical_ai.perception.async_native_2k_v1 import BgraPacket
         from physical_ai.perception.contract import FrameIdentity
@@ -75,7 +75,7 @@ class VisionWorker:
         with Codec(library) as rgb, Codec(library) as depth:
             for _ in range(count):
                 begin = monotonic()
-                header, raw = channel.receive({"capture", "camera-gap", "end"})
+                header, raw = channel.receive({"capture", "camera-gap", "end"}, idle_timeout_s=idle_timeout_s)
                 if header["kind"] == "end":
                     if slot is None and not live_shadow:
                         raise ValueError("early vision end")

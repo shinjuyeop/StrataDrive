@@ -286,10 +286,23 @@ def main():
             target = metric_camera.classical['target']
             walker_binding = dict(fixture_walker_actor=str(metric_camera.targets[target['name']].id),
                                   fixture_walker_stop_after=str(target['stop_after_ticks']))
-        binding = rpc('bind', actor=str(actor.id), application='42', model_sha256=model_hash, **walker_binding)
+        lead_binding = {}
+        target = metric_camera.classical.get("target", {}) if a.classical else {}
+        if deceleration := target.get("deceleration"):
+            lead_binding["fixture_lead"] = {
+                "actor": str(metric_camera.targets[target["name"]].id),
+                "first_tick": str(deceleration["first_tick"]),
+                "last_tick": str(deceleration["last_tick"]),
+                "initial_mm_per_s": str(round(target["speed_mps"] * 1000)),
+                "final_mm_per_s": str(round(deceleration["speed_mps"] * 1000)),
+            }
+        binding = rpc('bind', actor=str(actor.id), application='42', model_sha256=model_hash,
+                      **walker_binding, **lead_binding)
         if walker_binding:
             case('finite_pedestrian_script', binding.get('fixture_walker_stop_after') ==
                  walker_binding['fixture_walker_stop_after'])
+        if lead_binding:
+            case('finite_lead_script', binding.get('fixture_lead_actor') == lead_binding['fixture_lead']['actor'])
         bound, session, run = binding['locked'], binding['session'], binding['run']
         report['binding'] = dict(binding)
         report['admission_profile']='sampled-actual-v1' if a.sampled_actual else 'whole-interval-v1'
@@ -329,8 +342,8 @@ def main():
                                  metric_camera.classical if metric_camera else None,
                                  perception.wall_enable if perception else None, link_args)
         if os.environ.get('STRATADRIVE_M12_BRIDGE'):
-            if not (a.classical and a.simulation_continuous and a.solver_work and a.learned_control) or link_args:
-                raise ValueError('distributed fixture requires the M11 learned simulation route')
+            if not (a.classical and a.simulation_continuous and a.solver_work) or a.learned_shadow or link_args:
+                raise ValueError('distributed fixture requires an M11 active planning simulation route')
             bridge = json.loads(Path(os.environ['STRATADRIVE_M12_BRIDGE']).read_text())
             report['runtime_location'] = 'NX: authenticated distributed barrier'
             report['target_binary_sha256'] = bridge['target_binary_sha256']
@@ -748,18 +761,18 @@ def main():
     finally:
         if recovery_dir and recovery_receipt and settlements < count:
             try:
+                # End the failed owner's input before waiting for the Host Plant
+                # to finish the last observed work and release its ledger lock.
+                if process and process.poll() is None:
+                    process.stdin.close()
+                    try:
+                        process.wait(timeout=6)
+                    except subprocess.TimeoutExpired:
+                        process.terminate()
+                        process.wait(timeout=3)
                 try:
                     ack = receipt_ledger.wait_ack(recovery_dir, recovery_receipt)
                 except TimeoutError:
-                    # Release the original Host owner before its journal is
-                    # reopened. CARLA cannot advance while this probe unwinds.
-                    if process and process.poll() is None:
-                        process.stdin.close()
-                        try:
-                            process.wait(timeout=6)
-                        except subprocess.TimeoutExpired:
-                            process.terminate()
-                            process.wait(timeout=3)
                     ack = receipt_ledger.recover_ack(
                         recovery_dir, os.environ['STRATADRIVE_M12_HOST_PLANT_BINARY'], recovery_receipt)
                     report['host_terminal_settlement_reopened_ledger'] = True

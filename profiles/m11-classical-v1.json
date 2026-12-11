@@ -13,6 +13,9 @@
                        "target": {"name": "pedestrian", "blueprint": "walker.pedestrian.0001", "x_m": 13.5, "y_m": -2.5,
                                   "cross_speed_mps": 0.27, "stop_after_ticks": 900}},
     "f04": {"ticks": 2300, "route": "straight", "first": 45, "last": 125, "speed_cap_mps": 2.0, "plateau_s": [18, 21],
-            "target": {"name": "lead", "blueprint": "vehicle.audi.a2", "x_m": 8.5, "y_m": 0, "speed_mps": 1.0}}
+            "target": {"name": "lead", "blueprint": "vehicle.audi.a2", "x_m": 8.5, "y_m": 0, "speed_mps": 1.0}},
+    "f04-30": {"ticks": 3000, "route": "straight", "first": 45, "last": 160, "speed_cap_mps": 2.0, "plateau_s": [18, 21],
+               "target": {"name": "lead", "blueprint": "vehicle.audi.a2", "x_m": 8.5, "y_m": 0, "speed_mps": 1.0,
+                          "deceleration": {"first_tick": 2200, "last_tick": 2400, "speed_mps": 0.65}}}
   }
 }

@@ -1,0 +1,80 @@
+# M13 분산 simulation-time SIL
+
+기능 검증은 M12-2B의 실제 Host–Orin NX 폐루프를 사용한다. CARLA와 Host Plant가 물리 연산, 센서 취득, 액추에이터 모델, EV 정산과 원본 보관을 담당한다. Orin에서 인지, Localization, Metric World Model, Planner, 차량 제어 및 Central–Zone–Leaf owner를 실행한다. Central과 두 Zone 사이에는 실제 vSomeIP를 쓰고 Zone과 Leaf 사이에는 SocketCAN/P05를 사용한다. 기능 모드의 ECU owner는 하나의 ARM64 native 프로세스에서 실행하므로 별도 ECU 프로세스의 단독 중단·재가입은 다른 시험 범위다. [M12-2B 근거](m12-2b-closeout-orin-nx.md)
+
+## 시간과 권한
+
+CARLA의 물리 스텝은 10ms, Plant 적분은 1ms, Planner는 20Hz, Controller는 50Hz로 실행한다. 매 스텝은 같은 세션·프레임의 실제 센서, 이전 solver 영수증과 검증된 명령을 사용한다. 동기 카메라 모드는 원래 노출에서 네 프레임 뒤에 같은 RGB·Depth 쌍을 전달한다. Metric 장면 200ms와 기존 pose·Wheel·IMU 유효성은 논리 시간에서 검사한다. 실제 I/O 대기는 채널과 프로세스마다 유한하며 모든 측정은 원래 도메인으로 기록한다. `operating-v1`·`service-v2`의 실시간 독립 감시와 실측 결과를 유지한다. [실시간 운영 결과](m13-host-audit.md)
+
+`STRATADRIVE_M12_PLANNER=classical`은 유효한 Metric 장면을 사용하는 Classical 명령으로 차량을 제어한다. `learned`는 기존 Learned 후보, PlanGate, Safety Supervisor와 Classical 후보를 함께 사용한다. 유효한 후보의 원래 명령이 Controller와 ECU를 거쳐 실제 물리 프레임에 적용된다.
+
+## 재현과 판정
+
+동일한 Git 소스에서 Host `m12_plant_owner`와 Orin `m7_wheel_shadow`를 빌드하고, 기존 M12-2 모델·SDK 환경을 사용한다. M960과 GRU 4202·4204는 기존 고정 실행물을 사용한다. [모델·SDK와 로컬 환경](m12-2-orin-nx.md#실행과-보존)
+
+```bash
+export STRATADRIVE_M12_STREAM_PLANT=1 STRATADRIVE_M12_LIVE_CAN=1
+export STRATADRIVE_M12_LIVE_SOMEIP=1 STRATADRIVE_M12_HOST_EVIDENCE=1
+STRATADRIVE_M12_PLANNER=classical deploy/m12_2/run_distributed.sh \
+    "$SSH_ALIAS" "$NX_ROOT" "$NEW_CLASSICAL" f01 11 "$CLASSICAL_PORT"
+deploy/m12_2/run_distributed.sh "$SSH_ALIAS" "$NX_ROOT" "$NEW_LEARNED" f02 11 "$LEARNED_PORT"
+```
+
+`f02`는 곡선, `f03-car`와 `f03-pedestrian`은 각각 정지 차량과 보행자 대응이다. `f04-30`은 기존 추종 기준을 적용하는 18~21초 구간을 포함한다. 선행차 목표 속도를 22~24초에 1.0에서 0.65m/s로 낮추고 27~30초의 실제 선행차·자차 속도와 오차, 최소 간격으로 응답을 판정한다. 이전 추종 기준, 최소 간격 1m, 늦은 구간의 속도 오차 MAE 0.25m/s와 자차 속도 0.9m/s 미만, 원본 인지·물리·정산 대조를 요구한다.
+
+`f04-30`의 감속 시나리오에는 아래의 격리 CARLA 시험 모듈을 사용한다. 엔진이 정지된 상태에서만 설치하고 시험 종료 후 원래 모듈을 복구한다. 시뮬레이션 권한이 연결된 선행차 한 대의 속도 참조만 각 10ms 물리 스텝 안에서 바꾼다. 엔진의 본차 제어와 외부 변경 요청 차단은 기존 검사를 적용한다.
+
+```bash
+module=(python3 tools/carla/m7_nodrive/build_endurance.py --engine "$CARLA_ENGINE" \
+    --source "$CARLA_SOURCE" --output "$LEAD_FIXTURE_BUILD")
+"${module[@]}"
+(
+    "${module[@]}" --install || exit
+    trap '"${module[@]}" --restore' EXIT
+    deploy/m12_2/run_distributed.sh "$SSH_ALIAS" "$NX_ROOT" "$NEW_FOLLOW" f04-30 29 "$FOLLOW_PORT"
+)
+```
+
+Host 감사 모드는 원격 증거를 격리한 임시 볼륨에서 전송한다. 원본 길이·순서·해시와 Host의 영구 저장을 확인한 범위를 회수한다. 물리·EV 영수증은 시작부터 Host에 남는다. 수신·저장이 끊기면 독립 기록 감시가 실패를 기록하며 이후 정상 barrier 응답을 중단한다. 종료 감사에는 Host의 `nx/` 보관본을 사용한다.
+
+```bash
+M12_AUDIT_HOST="$SSH_ALIAS" M12_AUDIT_ROOT="$NX_ROOT" \
+    python3 tests/integration/carla/audit_m11_classical.py "$RUN/trial" \
+    --output "$RUN/audit-arm64" --native-replay "$PWD/deploy/m12_2/replay_arm64.sh"
+python3 deploy/m12_2/audit_stream.py "$RUN" --socketcan "$RUN/nx/socketcan.csv" --someip-dir "$RUN/nx"
+python3 tests/integration/carla/audit_m7_1r_work.py "$RUN/trial" --output "$RUN/solver-audit.json"
+```
+
+Learned 실패는 `M12_LEARNED_FAULT=timeout`을 지정한 `f01`으로 재현한다. 영상 공급 중단은 `STRATADRIVE_M12_DROP_CAMERA_FROM=55`와 `STRATADRIVE_M12_CUT_AFTER=800`을 지정한다. Plant 연결 단절과 NX 프로세스 중단은 각각 `STRATADRIVE_M12_CUT_LANES=actual`, `central`을 지정한 `f01`을 사용하고 `STRATADRIVE_M12_HOST_PROTECT=1`과 `STRATADRIVE_M12_CUT_AFTER=401`을 설정한다. 주입과 실제 보호는 `deploy/m12_2/audit_fault.py`로 대조한다. 보호 모션은 실제 CARLA solver의 토크·제동압·정차 유지와 위치를 사용한다.
+
+## 최초 Classical 실측
+
+`classical-f01` seed 11은 13초의 논리 운행과 1,300개 solver·EV 정산을 완료했다. 원본 카메라 130쌍과 ARM64 계획 재생 216개 행이 모두 일치했고, Controller 권한과 물리 적용을 대조한 구간은 1,079개였다. 속도 유지 MAE는 0.00679m/s, 진행 거리는 15.105m였다. 예상하지 않은 보호는 0건이었다. 모든 흐름의 원본 SOME/IP와 SocketCAN 송수신을 대조했다.
+
+물리 루프의 RTF는 0.031×였고 영상 결과의 wall-clock barrier p95는 936.866ms였다. Planner가 사용한 장면의 논리 age p95는 92.000ms이며 Controller Wheel age p95는 12.000ms였다. 양쪽 시계를 세션마다 분리해 계산한 결과다. Native와 CARLA 검증은 성공했고, 이 첫 회차의 외부 실행 셸은 실행 중 파일을 편집한 영향으로 종료 명령에서 오류가 발생했다. 이후 실행은 시작 전에 별도 복사한 런처에서 진행한다. 첫 회차의 Host 보관본은 NX 원본 및 보드 로그와 대조했다.
+
+기본 `main`의 Native admission은 36/36을 통과했다. 지난 합성 운영 소스의 38건 중 3건은 Reference 30ms 계약에 대한 시험이다. 5ms 결합 시험에서는 운영용 정상 입력 한도를 적용하자 시험이 금지한 30ms 초과 적용과 정상 권한이 관측됐다. 나머지 두 시험에는 구조화 preview의 더 긴 예비 대기에서만 수용될 표본이 필요했다. 운영 정책에서 그 표본 수가 0이었다. 당시 실패와 현재 Reference의 판정을 각 프로파일의 결과로 보존한다.
+
+## 최초 Learned 실측
+
+`learned-f04-30` seed 29에서 30초·3,000개 물리 스텝을 실행했다. 카메라 원본 300쌍과 ARM64 계획 재생 556개 행이 일치했다. 자격 판정 후 실제 물리 적용을 대조한 1,362개 구간에서 Learned 1,357개(99.63%)와 Classical 5개를 확인했다. Learned 적용 1,169개에서 Classical만 사용할 때와 목표 속도가 달랐다. 보호는 0건, 최소 추종 간격은 3.526m, 정속 추종 MAE는 0.142m/s였다. 물리 루프는 RTF 0.0303×, 카메라 barrier p95는 wall-clock 기준 958.887ms였다.
+
+이 회차에서 D-FINE의 첫 추론 노드 6,020개가 CUDA에 배치됐고, Learned 후보 추론 p95는 3.290ms였다. NX 보드 샘플에서 CPU 코어 평균의 최대 22.4%, GPU 최대 99%, RAM 최대 3,170MB, 접합 온도 최대 59.0°C, 평균 입력 전력 6.70W를 기록했다. 해당 값은 board 전체의 단기 관측이다. 원본 RGB·Depth와 물리·전기 증거를 합친 Host 보관본은 약 3.1GiB였다. 장시간 검증은 Host 저장 여유와 런타임에 쌓이는 데이터를 함께 관찰해야 한다.
+
+감속 인수는 실패했다. 소유권이 활성화된 뒤 클라이언트의 선행차 속도 변경 요청을 CARLA가 거부했다. 후반의 실제 선행차 속도는 여전히 1.000m/s였다. 변경된 시험 모듈의 재시험과 감속 판정은 별도로 기록한다. 원격 증거 7개는 원래 바이트와 해시를 검증했다. 첫 정리 시도에서 진단용 `tail`이 임시 볼륨을 사용하고 있어 unmount가 실패했다. Host 복사본과 보드 로그를 다시 대조한 뒤 NX 사본을 회수했고, 이후에는 원격 관찰자도 생산 종료 표시에 맞춰 닫는다.
+
+시험 모듈을 처음 적용한 재시험에서 선행차와 스크립트의 소유권 바인딩은 확인했다. 실행은 775번째 물리 영수증에서 끝났다. 논리적으로 연속인 노출 사이에 실제 5초가 지나면서 NX 영상 수신기가 입력 대기를 종료했다. 실제 Plant 링크 단절을 준비한 첫 시도도 같은 영상 대기 오류로 15번째 영수증에서 종료돼 고장 주입 지점에 도달하지 못했다. 두 회차에서 시험 종료 당시 마지막 물리 영수증의 CARLA 정산은 확인되지 않았다. Host 원장의 해당 ACK는 나중에 보관본에서 확인했다.
+
+Host 증거를 사용하는 동기 기능 모드에서는 노출 사이의 대기를 최대 55초로 제한한다. 프레임 열 개와 전송 중인 한 프레임의 5초 제어 감시를 반영한 한도다. 레코드 수신·송신은 기존 5초 기한을 적용한다. 제어 연결 감시, 논리 장면 만료 및 권한 검사는 각자의 경계에서 유지한다. 중단 복구에서는 새 논리 스텝을 진행하기 전에 종료된 제어의 마지막 실제 물리 영수증을 대조한다.
+
+## Learned 곡선 인수
+
+`learned-f02` seed 11은 13초에 15.146m를 진행했다. 횡오차 p95 0.028m, 최대 0.030m, 방위 오차 p95 0.350°이며, 최대 속도는 2.039m/s였다. 확인한 구간 중 Learned 507/512(99.02%), Classical 5/512이며 보호 전환은 0건이었다. 카메라 원본 130쌍, ARM64 계획 재생 216행, 개별 solver·EV 정산 1,300건 및 SOME/IP·SocketCAN을 대조했다. 물리 RTF는 0.0302×, 영상 barrier p95는 wall-clock 923.305ms였다. CARLA·Host Plant·NX 및 증거 감사 종료 코드는 모두 0이며, SHA-256을 대조한 뒤 NX 임시 기록을 자동 회수했다. [기계 판독 결과](m13-functional-sil.json)
+
+Wall-clock 트랙은 영상 처리·렌더링 공백, 간헐적 36~40ms UE 물리 실행 지연, 장면 만료와 Planner 실행 경계, 영상 15·30분의 반복성을 추적한다. 기능 시험에서 기존 장면 수명과 원래 Wheel·IMU 시간을 검사하고 wall-clock 대기는 별도로 기록한다. 현재 30초 기능 시험의 물리 루프 속도 기준으로 5분의 논리 운행에는 약 2시간 45분이 걸린다.
+
+## M14 진입 검토
+
+20→40→60km/h 단계마다 각각 5.56·11.11·16.67m/s를 상한 후보로 평가한다. 정지 장애물 시험의 거리 예산은 `v × 검출·명령·제동압 지연 + v² / (2 × 실측 최소 감속도) + 거리 오차·정지 여유`로 계산한다. 센서 검증 거리와 Planner horizon이 시험에서 얻은 거리·시간 예산을 덮는 속도만 승인한다. 움직이는 선행차에 대해서는 실제 상대 속도와 선행차 최대 감속을 별도로 대입하며 센서 가림, 오검출, 거리 오차를 함께 시험한다.
+
+Learned의 학습과 독립 평가는 속도 단계별로 진행하고 조향 제한, 노면 마찰, 곡률, 장애물 거리 분포를 기록한다. Classical fallback이 같은 속도 구간에서 검증된 경우에만 권한을 넘긴다. 공통 입력을 잃은 경우 각 속도에서 실제 토크 차단, 제동압 형성, 정지거리와 정차 유지를 확인한다. 이번 시험의 물리 속도 범위는 저속 SIL이다.

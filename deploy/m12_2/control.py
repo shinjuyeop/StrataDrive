@@ -20,8 +20,12 @@ MAX_REPLY = 262144
 
 def native_args(args, config, route, depth):
     actor, ticks = config["actor"], config["ticks"]
+    planner = config.get("planner", "learned")
+    cap = config.get("speed_cap_mps", 2.0)
     if (type(actor) is not int or not 0 < actor < (1 << 32) or type(ticks) is not int
             or not 1000 <= ticks <= 3000 or config["fault"] not in ("none", "timeout", "invalid", "both")
+            or planner not in ("learned", "classical") or (planner == "classical" and config["fault"] != "none")
+            or type(cap) not in (int, float) or cap not in (1.5, 2.0)
             or config["model_sha256"] != MODEL_SHA256 or not MODEL_PROFILE.fullmatch(config["loc_profile"])
             or type(config["wider"]) is not bool):
         raise ValueError("unregistered M12 simulation configuration")
@@ -29,11 +33,13 @@ def native_args(args, config, route, depth):
     if not 3 <= len(points) <= 1000 or points[0] != "PROFILE M11-3":
         raise ValueError("invalid route shape")
     route.write_text(config["route"])
-    return [str(args.native), "--native-solver-work", "1", "42", "7", str(actor),
-            "--sim-horizon-ms", str(ticks * 10), "--route", str(route),
-            "--speed-profile", config["loc_profile"],
-            "--classical", f"2.0 1 {json.dumps(str(depth))} {int(config['wider'])}",
-            "--learned-control", f"{config['fault']} {json.dumps(str(args.learned))}"]
+    command = [str(args.native), "--native-solver-work", "1", "42", "7", str(actor),
+               "--sim-horizon-ms", str(ticks * 10), "--route", str(route),
+               "--speed-profile", config["loc_profile"],
+               "--classical", f"{cap} 1 {json.dumps(str(depth))} {int(config['wider'])}"]
+    if planner == "learned":
+        command.extend(["--learned-control", f"{config['fault']} {json.dumps(str(args.learned))}"])
+    return command
 
 
 def pipe_write(stream, data):
@@ -174,6 +180,8 @@ def serve(args, channel, slot, root, evidence):
             channel.send("actual", dict(status="READY", authority="none"), b"{}")
             for index in range(config["ticks"] + 1):
                 header, body = channel.receive({"input"})
+                if (args.output / "evidence-storage-failed").exists():
+                    raise RuntimeError("functional evidence transfer stopped")
                 started = monotonic()
                 frame, source = header["frame"], header["source_ns"]
                 value = parse_json(body)
@@ -199,6 +207,8 @@ def serve(args, channel, slot, root, evidence):
                                                         pair["host_state_ns"], active=active_camera), lines[-1]]
                 pipe_write(process.stdin, ("\n".join(lines) + "\n").encode())
                 reply = pipe_reply(process.stdout)
+                if (args.output / "evidence-storage-failed").exists():
+                    raise RuntimeError("functional evidence transfer stopped")
                 completed = monotonic()
                 result = parse_json(reply)
                 authority = "native-proof-only" if result.get("next_frame") == frame+1 else "none"

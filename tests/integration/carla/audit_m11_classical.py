@@ -429,6 +429,15 @@ def evaluate(trial, output, executable):
                       normal_stop_intervals=sum(r['normal_stop'] for r in series))
         passed = (len(steady_gaps)>=299 and mae is not None and mae<=.25 and abs(lead-1)<=.05 and gap>=1 and
                   p_gap<=5 and not result['normal_stop_intervals'] and not terminal['trigger_ns'])
+        if case == 'f04-30':
+            slower = [r for r in series if 27 <= r['t'] < 30 and r['target_speed'] is not None]
+            slowed_lead = mean(r['target_speed'] for r in slower) if slower else None
+            slowed_ego = mean(r['speed'] for r in slower) if slower else None
+            slower_mae = mean(abs(r['speed'] - r['target_speed']) for r in slower) if slower else None
+            result['lead_deceleration'] = dict(samples=len(slower), lead_mps=slowed_lead,
+                                               ego_mps=slowed_ego, speed_mae_mps=slower_mae)
+            passed = bool(passed and len(slower) >= 299 and abs(slowed_lead - .65) <= .05
+                          and slowed_ego < .9 and slower_mae <= .25)
     result['passed'] = bool(passed and result['protection_intervals']==0 and result['observed_plan_releases'] and
                             len(series)>=config['ticks'] and camera['coverage']>=.95 and
                             (clearance_at_spawn is None or clearance_at_spawn>=4.99))

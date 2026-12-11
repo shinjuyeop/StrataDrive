@@ -1,4 +1,5 @@
 #include "functional_rig.hpp"
+#include "../../../../interfaces/common/async_evidence.hpp"
 #include "planner_fixture.hpp"
 #include "reference_feasibility.hpp"
 #include "wall_rig.hpp"
@@ -44,22 +45,36 @@ class CanEvidence final:public transport::TransportTrace {
 public:
     explicit CanEvidence(const char* path):out_(path) {
         if(!out_)throw std::runtime_error("open native SocketCAN evidence");
-        rows_.reserve(65'536);
+        out_<<"stage,wall_ns,role,epoch,token,send_ns,deadline_ns,original_source_ns,outcome\n";
+        if(runtime::carla_streaming_enabled())
+            stream_=std::make_unique<runtime::AsyncEvidence<transport::TransportTraceRow>>(
+                [this](const auto& row){
+                    write(row);
+                    if(!out_)throw std::runtime_error("write native SocketCAN evidence");
+                });
+        else
+            rows_.reserve(65'536);
     }
     void record(transport::TransportTraceRow row) noexcept override {
-        if(rows_.size()==rows_.capacity())overflow_=true;
+        if(stream_) {
+            if(!stream_->append(row))overflow_=true;
+        } else if(rows_.size()==rows_.capacity())overflow_=true;
         else rows_.push_back(row);
     }
     ~CanEvidence() override {
-        out_<<"stage,wall_ns,role,epoch,token,send_ns,deadline_ns,original_source_ns,outcome\n";
-        for(const auto& row:rows_)out_<<row.stage<<','<<row.time_ns<<','<<row.peer<<','<<row.epoch<<','
-            <<row.token<<','<<row.sent_ns<<','<<row.deadline_ns<<','<<row.original_source_ns<<','<<row.outcome<<'\n';
+        if(stream_ && !stream_->finish())overflow_=true;
+        for(const auto& row:rows_)write(row);
         if(overflow_)out_<<"overflow,0,0,0,0,0,0,0,-1\n";
     }
 private:
     std::ofstream out_;
     std::vector<transport::TransportTraceRow> rows_;
+    std::unique_ptr<runtime::AsyncEvidence<transport::TransportTraceRow>> stream_;
     bool overflow_=false;
+    void write(const transport::TransportTraceRow& row) {
+        out_<<row.stage<<','<<row.time_ns<<','<<row.peer<<','<<row.epoch<<','
+            <<row.token<<','<<row.sent_ns<<','<<row.deadline_ns<<','<<row.original_source_ns<<','<<row.outcome<<'\n';
+    }
 };
 
 template<class T> class OmitDelivery final:public session::MailboxDelivery<T> {

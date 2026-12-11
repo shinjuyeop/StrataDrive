@@ -1,0 +1,285 @@
+{
+  "baseline": "5d939642",
+  "host_evidence_root": "/e/stratadrive-m13-functional.Iaurs3",
+  "native_regressions": {
+    "functional": 43,
+    "wheel": 53,
+    "external_plant": 23,
+    "admission": 36,
+    "localization": 5,
+    "metric_world": 8,
+    "speed_supervisor": 22
+  },
+  "cases": {
+    "classical-f01": {
+      "validated": true,
+      "native_status": "PASS_FUNCTIONAL_NATIVE_SOLVER_WORK",
+      "native_exit": 0,
+      "physical_intervals": 1300,
+      "normal_intervals": 1219,
+      "admitted_controller_intervals": 1079,
+      "sim_s": 13.0,
+      "simulation_per_wall": 0.030980951985523416,
+      "camera_pairs": 130,
+      "camera_coverage": 1.0,
+      "camera_barrier_wall_p95_ms": 936.866008,
+      "scene_logical_p95_ms": 92.000264,
+      "wheel_logical_p95_ms": 12.000278,
+      "progress_m": 15.10464212923204,
+      "speed_plateau_mae_mps": 0.006785998026529951,
+      "arm64_replay_matching_rows": 216,
+      "actual_protection_intervals": 0,
+      "maximum_energy_balance_j": 2.1575033315457404e-08,
+      "launch_shell_exit": 127,
+      "nx_board": {
+        "samples": 1746,
+        "max_ram_mb": 3378,
+        "max_gpu_percent": 99,
+        "max_tj_c": 58.687,
+        "peak_board_w": 14.63,
+        "mean_board_w": 6.664266895761741,
+        "peak_mean_cpu_percent": 27.5,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      },
+      "perception": {
+        "provider_nodes": {
+          "CUDAExecutionProvider": 6020
+        },
+        "prepare_and_inference_wall_p50_ms": 239.272938
+      }
+    },
+    "learned-f04-30": {
+      "validated": false,
+      "sim_s": 30.0,
+      "physical_intervals": 3000,
+      "simulation_per_wall": 0.030274801430123427,
+      "camera_pairs": 300,
+      "camera_coverage": 1.0,
+      "camera_barrier_wall_p95_ms": 958.887164,
+      "scene_logical_p95_ms": 92.000606,
+      "wheel_logical_p95_ms": 12.000639,
+      "arm64_replay_matching_rows": 556,
+      "authority": {
+        "eligible": 1362,
+        "learned_actual": 1357,
+        "classical_actual": 5,
+        "normal_stop_requests": 0,
+        "usage": 0.9963289280469897,
+        "excluded_normal_stop": 0,
+        "excluded_after_stop_lease": 0,
+        "learned_dispositions": {
+          "0:0": 11,
+          "10:0": 545
+        },
+        "adjusted_requests": 0,
+        "minimum_retained_velocity": 1,
+        "median_retained_velocity": 1,
+        "lineage_issues": {},
+        "before_protection": {
+          "eligible": 1362,
+          "learned_actual": 1357,
+          "usage": 0.9963289280469897,
+          "accepted": 545,
+          "evaluated": 545
+        },
+        "following_contribution": {
+          "applied": 1357,
+          "changed_target": 1169,
+          "changed_path_goal": 1357,
+          "median_target_delta_mps": 0.03815394450283094,
+          "median_goal_delta_m": 0.6838604364421803
+        },
+        "passed": true,
+        "inference_wall_ms": {
+          "min": 1.96341,
+          "p50": 3.220101,
+          "p95": 3.289799,
+          "p99": 3.311717,
+          "max": 3.333832
+        }
+      },
+      "follow_speed_mae_mps": 0.14199315170970228,
+      "minimum_gap_m": 3.5255065635595058,
+      "lead_deceleration": {
+        "samples": 300,
+        "lead_mps": 0.9999023496253755,
+        "ego_mps": 1.0232131589253743,
+        "speed_mae_mps": 0.03712016292196503
+      },
+      "lead_deceleration_failure": "exclusive owner rejected client mutation to a non-ego actor",
+      "transport_audit_passed": true,
+      "actual_protection_intervals": 0,
+      "independently_verified_settlements": 3000,
+      "peak_nx_tmpfs_bytes": 21778432,
+      "host_evidence_sha256": {
+        "central.someip.csv": "b0a3b4091d8d6cf3b8ad15e0efa74bb90f8b1bb0d697a16d7fc000944548f88b",
+        "telemetry.jsonl": "0b179f7e12c2a546a23b4e804522995e4749b02fa36dcdfcc482c2609982d7fb",
+        "rear.someip.csv": "c92be808f3e791d595ffb262c38f32dcbb6b7925b89a19a6be4c68f5ce82a856",
+        "socketcan.csv": "4fb1817b53905556200849f42bcb1771cda79af8e3cb29ea937c5db30b136377",
+        "front.someip.csv": "550ecdc24c55b81f1bfe8c0a5ffed4e19fa7f221f4f09aeb9e46408b1024b099",
+        "control.jsonl": "a74ba0fdf9f1daddebcac56244fb0ce9d05642a47c7032e825c8a5f6ae82c5db",
+        "vision.jsonl": "74a56b4311c8696cf093b6939d8694f43efc94b7d6c51141e4bf84c8361cf895"
+      },
+      "final_nx_cleanup": "manual after stopping the telemetry observer and rechecking the Host archive",
+      "nx_board": {
+        "samples": 3968,
+        "max_ram_mb": 3170,
+        "max_gpu_percent": 99,
+        "max_tj_c": 59.0,
+        "peak_board_w": 14.752,
+        "mean_board_w": 6.703566028225807,
+        "peak_mean_cpu_percent": 22.375,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      },
+      "perception": {
+        "provider_nodes": {
+          "CUDAExecutionProvider": 6020
+        },
+        "prepare_and_inference_wall_p50_ms": 238.7898105
+      }
+    },
+    "learned-f04-30r": {
+      "validated": false,
+      "physical_intervals": 775,
+      "settlements_applied_to_carla": 774,
+      "first_failure": "NX vision socket timed out waiting for the next scheduled exposure",
+      "requested_script_or_fault_reached": false,
+      "launch_shell_exit": 32,
+      "host_evidence_sha256": {
+        "central.someip.csv": "569a204366e22ab2ca51a4cd5195fb70f4cd0e404d781eab6cee38f2aaef15d2",
+        "control.jsonl": "2b3c950d98335ac1d0ed1107d674ef6a6064d56913b1c11f9f5bc3235d663a73",
+        "front.someip.csv": "e7854fcf6ebf684238d1789d0ac07dba2a15e7770a0dcd069d0b160d357ac549",
+        "rear.someip.csv": "0554f5b79531ba9c6eb54aa696a9005b2e2d421676f37b2ff7242f06d070f15e",
+        "socketcan.csv": "39f917356ec085bd6c41850046b8a6630c3b2b3b0480c7897e3846c6136c291b",
+        "telemetry.jsonl": "c5feda180d51b60ed14ed8d3f324a25a74e2f46d43854cdcbe66d6c9582559ea",
+        "vision.jsonl": "b9240cfee2d0a79f384e77f43fc11084fc3d115a0ff44a8133433f112942bbf3"
+      },
+      "nx_board": {
+        "samples": 1147,
+        "max_ram_mb": 2981,
+        "max_gpu_percent": 99,
+        "max_tj_c": 58.531,
+        "peak_board_w": 14.549,
+        "mean_board_w": 6.6264219703574545,
+        "peak_mean_cpu_percent": 24.625,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      }
+    },
+    "learned-link-cut": {
+      "validated": false,
+      "physical_intervals": 15,
+      "settlements_applied_to_carla": 14,
+      "first_failure": "NX vision socket timed out waiting for the next scheduled exposure",
+      "requested_script_or_fault_reached": false,
+      "launch_shell_exit": 1,
+      "host_evidence_sha256": {
+        "central.someip.csv": "75ac42bea85c156bf0dbe2cb4708f7b14b8640b2af6518479b9138917492f688",
+        "control.jsonl": "e48f5281d48a80f3cf98bf615aaa65190decb317e3d30f7b978bfb5949d4d7c1",
+        "front.someip.csv": "2fb3dcd07808a2910b88da94edd123e34287e035b31282865f4a3df33b71fc9d",
+        "rear.someip.csv": "dc2fc1d71c6bb324bf1a549f181c34f7a9ff2d5e7f07d6704d3018517ef6daa3",
+        "socketcan.csv": "251ce5f8473bef1639a6fb103a06038aa4bf712a222ad613a66923b44b5af4e6",
+        "telemetry.jsonl": "f25ca340696120fc9c31fd47095cbbfb49103af662645227bf52b031ff24b0c9",
+        "vision.jsonl": "d6d11bd679dde91eff592dea90b9bca44c27f27411185600db8b1adc2dec6f3a"
+      },
+      "nx_board": {
+        "samples": 186,
+        "max_ram_mb": 2913,
+        "max_gpu_percent": 99,
+        "max_tj_c": 58.187,
+        "peak_board_w": 14.752,
+        "mean_board_w": 6.17089247311828,
+        "peak_mean_cpu_percent": 31.0,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      }
+    },
+    "learned-f02": {
+      "validated": true,
+      "sim_s": 13,
+      "physical_intervals": 1300,
+      "simulation_per_wall": 0.030205750205662584,
+      "camera_pairs": 130,
+      "camera_coverage": 1.0,
+      "camera_barrier_wall_p95_ms": 923.30466,
+      "scene_logical_p95_ms": 92.000264,
+      "wheel_logical_p95_ms": 12.000278,
+      "arm64_replay_matching_rows": 216,
+      "cross_p95_m": 0.02786176664235275,
+      "cross_max_m": 0.030102155151333326,
+      "heading_p95_deg": 0.35029412188999576,
+      "steering_slew_rad_s": 1.0000000000000002,
+      "progress_m": 15.14573769259212,
+      "actual_protection_intervals": 0,
+      "authority": {
+        "eligible": 512,
+        "learned_actual": 507,
+        "classical_actual": 5,
+        "normal_stop_requests": 0,
+        "usage": 0.990234375,
+        "excluded_normal_stop": 0,
+        "excluded_after_stop_lease": 0,
+        "learned_dispositions": {
+          "0:0": 11,
+          "10:0": 205
+        },
+        "adjusted_requests": 0,
+        "minimum_retained_velocity": 1,
+        "median_retained_velocity": 1,
+        "lineage_issues": {},
+        "before_protection": {
+          "eligible": 512,
+          "learned_actual": 507,
+          "usage": 0.990234375,
+          "accepted": 205,
+          "evaluated": 205
+        },
+        "passed": true,
+        "inference_wall_ms": {
+          "min": 2.058545,
+          "p50": 3.237046,
+          "p95": 3.291555,
+          "p99": 3.31705,
+          "max": 3.370396
+        }
+      },
+      "independently_verified_settlements": 1300,
+      "transport_audit_passed": true,
+      "peak_nx_tmpfs_bytes": 19767296,
+      "host_evidence_sha256": {
+        "central.someip.csv": "7c9a7f20c4ac8938d8bf3adb45c9437cb7028777470a40d9390b1ad46e053c81",
+        "control.jsonl": "1f7ef0fe0c321d201d46f7c62bec867583236118b0e6ec70f332d8e68851da74",
+        "front.someip.csv": "977ba4ceeccb68a436bb5a1a73432d9e20386ba99e3ff73525d2980c425481e4",
+        "rear.someip.csv": "dce04608de4df9d4b8a9ddddc1ee5c116564a04fb494d92f4e3bdbd7094e46e8",
+        "socketcan.csv": "0422bb215f119216d3d731f750098e40959ae7818c1a4a66e2f373234dde30de",
+        "telemetry.jsonl": "3aad56b6d3bd6e42af02b83eb8748aad3b260a8df7b230253a8c2d7d34ffb45f",
+        "vision.jsonl": "ee7fc5d94c1ba1c4be5a2cde943b552366d0be29d4bb741d42445fd0c9fff419"
+      },
+      "owner_exits": {
+        "carla": 0,
+        "host_plant": 0,
+        "nx": 0,
+        "evidence": 0
+      },
+      "nx_board": {
+        "samples": 1795,
+        "max_ram_mb": 3137,
+        "max_gpu_percent": 99,
+        "max_tj_c": 58.5,
+        "peak_board_w": 14.467,
+        "mean_board_w": 6.69283008356546,
+        "peak_mean_cpu_percent": 25.75,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      },
+      "perception": {
+        "provider_nodes": {
+          "CUDAExecutionProvider": 6020
+        },
+        "prepare_and_inference_wall_p50_ms": 239.165622
+      }
+    }
+  }
+}

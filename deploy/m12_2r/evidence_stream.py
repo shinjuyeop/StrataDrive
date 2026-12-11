@@ -31,9 +31,12 @@ CACHED = re.compile(r"(?:central|front|rear|plant)-1(?:-[a-z]+)?\.(?:events|tran
 AFTER_CLOSE = re.compile(r"(?:watch-(?:central|front|rear|plant)\.bin|(?:front|rear)-1-[a-z]+\.watch)-\d+\.(?:owner|monitor)")
 WATCH_INPUT = re.compile(r"(?:central|front|rear|plant)-1(?:-[a-z]+)?(?:\.native)?\.watch-\d+\.(?:owner|monitor)")
 POST_RUN = re.compile(r"carla-sensors\.csv|(?:central|front|rear|plant)-1(?:-[a-z]+)?\.(?:leaf-events|carla-input)\.csv")
+FUNCTIONAL = re.compile(r"(?:control|vision|telemetry)\.jsonl|(?:central|front|rear)\.someip\.csv|socketcan\.csv")
 
 
-def append_only(name, closed, cache=False, host_audit=False):
+def append_only(name, closed, cache=False, host_audit=False, functional=False):
+    if functional:
+        return FUNCTIONAL.fullmatch(name)
     watchdog = name.removesuffix(".idx") if host_audit or closed else name
     return (STREAMED.fullmatch(name) or (cache or closed or host_audit) and CACHED.fullmatch(name)
             or (closed or host_audit) and (AFTER_CLOSE.fullmatch(watchdog) or WATCH_INPUT.fullmatch(watchdog))
@@ -202,8 +205,9 @@ def send(folder, source, sink):
     heartbeat = folder / ".evidence-heartbeat"
     cache = (folder / ".evidence-local-audit-cache").exists()
     host_audit = (folder / ".evidence-host-audit").exists()
-    if cache and host_audit:
-        raise ValueError("Host audit does not use the NX audit cache")
+    functional = (folder / ".evidence-functional").exists()
+    if cache and (host_audit or functional) or functional and host_audit:
+        raise ValueError("incompatible evidence profiles")
     if cache:
         (folder / ".evidence-cache").mkdir(mode=0o755, exist_ok=True)
     write_header(sink, {"state": "ready"})
@@ -214,7 +218,7 @@ def send(folder, source, sink):
             peak = max(peak, local_used(folder))
             heartbeat.touch()
             for path in sorted(folder.iterdir()):
-                if not append_only(path.name, closed, cache, host_audit):
+                if not append_only(path.name, closed, cache, host_audit, functional):
                     continue
                 fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
                 with os.fdopen(fd, "r+b", buffering=0) as file:
@@ -267,7 +271,7 @@ def send(folder, source, sink):
         raise
 
 
-def receive(folder, source, sink, report):
+def receive(folder, source, sink, report, *, functional=False):
     if read_header(source) != {"state": "ready"}:
         raise ValueError("incorrect evidence startup")
     folder.mkdir(mode=0o700, exist_ok=False)
@@ -285,7 +289,7 @@ def receive(folder, source, sink, report):
                     raise ValueError("Host and NX evidence lengths differ")
                 break
             name, offset, size, packed = (header[k] for k in ("name", "offset", "size", "packed"))
-            if (not append_only(name, closed=True) or offset != next_offset.get(name, 0)
+            if (not append_only(name, closed=True, functional=functional) or offset != next_offset.get(name, 0)
                     or not 0 < size <= CHUNK or not 0 < packed <= CHUNK + 8192):
                 raise ValueError("invalid evidence chunk identity or size")
             data = source.read(packed)
@@ -336,7 +340,7 @@ def sync_directory(folder):
         os.close(fd)
 
 
-def recover(folder, prefix, journal):
+def recover(folder, prefix, journal, *, functional=False):
     """Restore acknowledged ranges into a separate copy of a closed NX volume."""
     if not (folder / ".evidence-closed").is_file():
         raise ValueError("recovery requires a copy of a closed NX volume")
@@ -348,7 +352,8 @@ def recover(folder, prefix, journal):
                 break
             entry = json.loads(line)
             name, offset, size = (entry[k] for k in ("name", "offset", "size"))
-            if not append_only(name, closed=True) or offset != next_offset.get(name, 0) or not 0 < size <= CHUNK:
+            if (not append_only(name, closed=True, functional=functional)
+                    or offset != next_offset.get(name, 0) or not 0 < size <= CHUNK):
                 raise ValueError("invalid prior evidence journal range")
             with (prefix / name).open("rb") as source:
                 source.seek(offset)
@@ -368,7 +373,7 @@ def recover(folder, prefix, journal):
     return next_offset
 
 
-def collect(folder, report, peer, remote_script, remote_folder):
+def collect(folder, report, peer, remote_script, remote_folder, *, functional=False):
     os.nice(15)
     remote = shlex.join(["sudo", "-n", "nice", "-n", "15", "python3", remote_script, "send", remote_folder])
     command = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ControlPath=none",
@@ -376,7 +381,7 @@ def collect(folder, report, peer, remote_script, remote_folder):
                "-o", "Ciphers=aes128-gcm@openssh.com", "--", peer, remote]
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         try:
-            status = receive(folder, child.stdout, child.stdin, report)
+            status = receive(folder, child.stdout, child.stdin, report, functional=functional)
         finally:
             child.stdin.close()
             child.stdout.close()
@@ -395,6 +400,7 @@ def main():
     parser.add_argument("--remote-folder")
     parser.add_argument("--prefix", type=Path)
     parser.add_argument("--journal", type=Path)
+    parser.add_argument("--functional", action="store_true")
     args = parser.parse_args()
     if args.mode == "guard":
         return guard(args.folder)
@@ -404,15 +410,18 @@ def main():
     if args.mode == "recover":
         if args.prefix is None or args.journal is None:
             parser.error("recover requires --prefix and --journal")
-        print(json.dumps(dict(recovered_ranges=recover(args.folder, args.prefix, args.journal)), indent=2))
+        print(json.dumps(dict(recovered_ranges=recover(args.folder, args.prefix, args.journal,
+                                                       functional=args.functional)), indent=2))
         return 0
     if args.report is None:
         parser.error("receive requires --report")
     if args.mode == "collect":
         if not all((args.peer, args.remote_script, args.remote_folder)):
             parser.error("collect requires --peer, --remote-script and --remote-folder")
-        return collect(args.folder, args.report, args.peer, args.remote_script, args.remote_folder)
-    return receive(args.folder, sys.stdin.buffer, sys.stdout.buffer, args.report)
+        return collect(args.folder, args.report, args.peer, args.remote_script, args.remote_folder,
+                       functional=args.functional)
+    return receive(args.folder, sys.stdin.buffer, sys.stdout.buffer, args.report,
+                   functional=args.functional)
 
 
 if __name__ == "__main__":

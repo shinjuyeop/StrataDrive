@@ -2,6 +2,7 @@
 import argparse
 import gzip
 import json
+import math
 from pathlib import Path
 
 
@@ -43,6 +44,26 @@ def applied(row):
     return row.get("receipt", {}).get("original_actual", {}).get("admitted_actual", {})
 
 
+def stop_motion(rows, start_ns, initial_physics):
+    """Use solver poses and the first sample of the final stationary stretch."""
+    stationary = []
+    distance = 0.0
+    previous = initial_physics["body_world_position_m"][:2]
+    for row in rows:
+        receipt = row["receipt"]
+        physics = receipt["physics"]
+        position = physics["body_world_position_m"][:2]
+        distance += math.dist(previous, position)
+        previous = position
+        if abs(physics["body_forward_velocity_m_s"]) <= .05:
+            stationary.append((int(receipt["logical_end_ns"]), distance))
+        else:
+            stationary.clear()
+    stop_ns, stop_distance = stationary[0] if stationary else (None, None)
+    return dict(stop_distance_m=stop_distance, stop_logical_ms=(stop_ns-start_ns)/1e6 if stop_ns else None,
+                stationary_receipts=len(stationary))
+
+
 def camera_loss(trial):
     with (trial / "metric-pairs.jsonl").open() as f:
         records = [json.loads(line) for line in f]
@@ -65,13 +86,19 @@ def camera_loss(trial):
     brake_ms = (brake["native"]["now_ns"] - rejects[0]["native"]["now_ns"]) / 1e6 if brake else None
     feedback = applied(rejects[0])
     final_speed = terminal["physics"]["body_forward_velocity_m_s"]
+    torque_cut = next((row for row in rejects if abs(applied(row)["torque_nm"]) <= 1), None)
+    onset_ns = int(rejects[0]["receipt"]["logical_begin_ns"])
+    motion = stop_motion([row for row in samples if row["frame"] >= onset and "receipt" in row],
+                         onset_ns, rejects[0]["physics"])
     ready = resumed is not None and omitted[0]["barrier_frame"] <= onset < resumed["barrier_frame"]
     passed = (len(omitted) == 6 and ready and before > 0 and resumed_normal == 0
               and abs(final_speed) <= .05 and brake_ms is not None and brake_ms <= 230)
     return dict(passed=passed, omitted=[r["frame"] for r in omitted],
                 first_protection_frame=onset, first_resumed_camera_frame=resumed["frame"] if resumed else None,
                 normal_before=before, normal_after=resumed_normal, first_protection_nm=feedback["torque_nm"],
-                first_protection_pa=feedback["pressure_pa"], causal_brake_ms=brake_ms, final_speed_mps=final_speed)
+                first_protection_pa=feedback["pressure_pa"], causal_brake_ms=brake_ms, final_speed_mps=final_speed,
+                torque_cut_logical_ms=(int(torque_cut["receipt"]["logical_begin_ns"])-onset_ns)/1e6 if torque_cut else None,
+                **motion)
 
 
 def camera_shadow(trial):
@@ -138,6 +165,8 @@ def host_protection(trial):
     first = protected[0]
     stop = protected[-1]
     finished_ns = int(stop["ev_ack"]["end_ns"])
+    onset_ns = int(first["receipt"]["logical_begin_ns"])
+    motion = stop_motion(protected, onset_ns, last["receipt"]["physics"])
     result = report["host_local_protection"]
     ledger = trial.parent / "ev-ledger"
     commits = {path.stem.split("-")[1] for path in ledger.glob("ev-*.commit")}
@@ -163,8 +192,8 @@ def host_protection(trial):
                 full_brake_receipt_wall_ms=(brake["observed_wall_ns"] - fault["wall_ns"]) / 1e6,
                 stop_with_hold_wall_ms=(stop["observed_wall_ns"] - fault["wall_ns"]) / 1e6,
                 full_brake_logical_ms=(int(brake["receipt"]["logical_begin_ns"])
-                                       - int(first["receipt"]["logical_begin_ns"])) / 1e6,
-                stop_with_hold_logical_ms=(finished_ns - int(first["receipt"]["logical_begin_ns"])) / 1e6)
+                                       - onset_ns) / 1e6,
+                stop_with_hold_logical_ms=(finished_ns-onset_ns) / 1e6, **motion)
 
 
 def main():
