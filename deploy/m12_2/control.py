@@ -9,7 +9,6 @@ import subprocess
 import time
 
 from physical_ai.perception.async_native_2k_v1 import MODEL_SHA256
-from vision import binding
 from wire import DOMAIN, monotonic, parse_json
 
 SCOPE = (1, 42, 7)
@@ -22,10 +21,13 @@ def native_args(args, config, route, depth):
     actor, ticks = config["actor"], config["ticks"]
     planner = config.get("planner", "learned")
     cap = config.get("speed_cap_mps", 2.0)
+    endurance = config.get("case") == "endurance-5"
+    valid_horizon = (ticks == 30000 and planner == "learned" and config["fault"] == "none") if endurance else (
+        type(ticks) is int and 1000 <= ticks <= 3000)
     if (type(actor) is not int or not 0 < actor < (1 << 32) or type(ticks) is not int
-            or not 1000 <= ticks <= 3000 or config["fault"] not in ("none", "timeout", "invalid", "both")
+            or not valid_horizon or config["fault"] not in ("none", "timeout", "invalid", "both")
             or planner not in ("learned", "classical") or (planner == "classical" and config["fault"] != "none")
-            or type(cap) not in (int, float) or cap not in (1.5, 2.0)
+            or type(cap) not in (int, float) or cap not in ((.5,) if endurance else (1.5, 2.0))
             or config["model_sha256"] != MODEL_SHA256 or not MODEL_PROFILE.fullmatch(config["loc_profile"])
             or type(config["wider"]) is not bool):
         raise ValueError("unregistered M12 simulation configuration")
@@ -140,10 +142,14 @@ def someip_config(path, run):
 
 
 def serve(args, channel, slot, root, evidence):
+    from vision import binding
+
     header, body = channel.receive({"init"})
     config = parse_json(body)
     if header["authority"] != "simulation-functional":
         raise ValueError("unsupported authority")
+    if config.get("case") == "endurance-5" and os.environ.get("STRATADRIVE_M12_ENDURANCE") != "1":
+        raise ValueError("endurance requires the bounded functional session scope")
     owner = (config["episode"], config["actor"], config["rgb_sensor"], config["depth_sensor"])
     if (any(type(x) is not int or x <= 0 for x in owner) or owner[2] == owner[3]
             or type(config["wall_enable"]) is not int or config["wall_enable"] <= 0):

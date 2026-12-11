@@ -50,7 +50,9 @@ def main(config_file, argv):
         raise ValueError("camera/native actor mismatch")
     cap, near, _, wider = shlex.split(options["--classical"])
     cap = float(cap)
-    if cap not in (1.5, 2.0) or near != "1" or wider not in ("0", "1"):
+    case = local.get("case")
+    endurance = case == "endurance-5"
+    if cap not in ((.5,) if endurance else (1.5, 2.0)) or near != "1" or wider not in ("0", "1"):
         raise ValueError("unregistered planning fixture")
     learned = "--learned-control" in options
     learned_fault = "none"
@@ -65,7 +67,7 @@ def main(config_file, argv):
                   wall_enable=int(wall_enable), wider=bool(int(wider)), ticks=horizon//10,
                   loc_profile=options["--speed-profile"], route=Path(options["--route"]).read_text(),
                   model_sha256=local["model_sha256"], fault=learned_fault,
-                  planner=planner, speed_cap_mps=cap)
+                  planner=planner, speed_cap_mps=cap, case=case)
     cut = int(os.environ.get("STRATADRIVE_M12_CUT_AFTER", "0"))
     mode = os.environ.get("STRATADRIVE_M12_CUT_LANES", "control")
     if mode not in ("control", "actual", "all", "central") or (

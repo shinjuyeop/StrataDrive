@@ -27,7 +27,8 @@ def main():
                                        pass_fds=(connection.fileno(),))
             connection.close()
             try:
-                return process.wait(timeout=1600)
+                limit = 18000 if os.environ.get("STRATADRIVE_M12_ENDURANCE") == "1" else 1600
+                return process.wait(timeout=limit)
             finally:
                 if process.poll() is None:
                     process.terminate()

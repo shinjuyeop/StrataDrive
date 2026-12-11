@@ -136,7 +136,8 @@ def main(arguments=None, collection_server=None):
         p.error("video recording requires functional nominal native cameras")
     if a.speed_terminal!="none" and not (a.speed_loop and a.native_fault=="none"):p.error("speed terminal requires speed loop without another injected fault")
     from m8_route_contract import load_route
-    route_definition=load_route(a.route_profile,collection=a.classical_collection) if a.route_profile else None
+    route_definition=load_route(a.route_profile, collection=a.classical_collection,
+              endurance=bool(a.classical and a.metric_camera and a.metric_camera[1]=='endurance-5')) if a.route_profile else None
     localization, route_definition = configure(a, route_definition)
     if a.diagnostic_fault is not None and not (route_definition and route_definition['schema']=='m8-normal-stop30-v1' and a.native_fault=='none' and a.speed_terminal=='none' and not a.wall_native):p.error('diagnostics require the frozen simulation STOP30 profile')
     if (a.record_video or a.live_view) and (not route_definition or route_definition['schema']!='m8-normal-stop30-v1'):
@@ -617,7 +618,10 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
             cmd = [str(a.python), "-c", code, str(a.output), expected]
         report["probe_argv"] = cmd
         with (a.runtime/"client.log").open("w") as log:
-            proc = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=max(300,a.ticks//4+120) if os.environ.get("STRATADRIVE_M12_EVIDENCE_DIR") else 1200 if a.simulation_continuous else 300)
+            timeout = (17800 if a.classical and a.metric_camera[1]=='endurance-5' else
+                       max(300,a.ticks//4+120) if os.environ.get("STRATADRIVE_M12_EVIDENCE_DIR") else
+                       1200 if a.simulation_continuous else 300)
+            proc = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
         report["probe_exit"] = proc.returncode
         report["status"] = "COMPLETE_ISOLATED_RUN" if proc.returncode == 0 else "PROBE_FAIL"
         if a.native_fault=="client-loss":

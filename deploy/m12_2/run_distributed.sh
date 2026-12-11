@@ -11,12 +11,22 @@ host=$1 nx=$2 output=$3 case_name=$4 seed=$5 base_port=$6
 [[ $seed = 11 || $seed = 29 ]]
 [[ $base_port =~ ^[1-9][0-9]{3,4}$ && $base_port -le 65522 ]]
 route=straight
+route_profile=tests/integration/carla/scenarios/m8_curve30_v1.json
+endurance=0
+nx_timeout=32m telemetry_timeout=31m
 case "$case_name" in
     f01) ticks=1300 ;;
     f02) ticks=1300; route=curve ;;
     f03-car|f03-pedestrian) ticks=2000 ;;
     f04) ticks=2300 ;;
     f04-30) ticks=3000 ;;
+    endurance-5)
+        ticks=30000
+        route=curve
+        route_profile=tests/integration/carla/scenarios/m13_endurance30_v1.json
+        endurance=1
+        nx_timeout=5h telemetry_timeout=5h
+        ;;
     *) exit 2 ;;
 esac
 planner=${STRATADRIVE_M12_PLANNER:-learned}
@@ -90,6 +100,20 @@ remote_can=""
 if [[ $live_can = 1 ]]; then
     remote_can="bash src/deploy/m12_2/run_can_fixture.sh sd${run:0:8}f sd${run:0:8}r"
 fi
+if [[ $endurance = 1 ]]; then
+    [[ $host_evidence = 1 && $planner = learned && $shadow = 0 && $live_someip = 1 &&
+       ${STRATADRIVE_M12_ACTIVE_CAMERA:-0} = 0 && ${M12_LEARNED_FAULT:-none} = none &&
+       ${STRATADRIVE_M12_CUT_AFTER:-0} = 0 && ${STRATADRIVE_M12_DROP_CAMERA_FROM:-0} = 0 ]]
+    # Budget for the original uncropped RGB+Depth pairs, solver and EV logs.
+    python3 - "$output" <<'FREE'
+from shutil import disk_usage
+import sys
+
+if disk_usage(sys.argv[1]).free < 110 * (1 << 30):
+    raise SystemExit("endurance test requires 110 GiB of free Host evidence storage")
+FREE
+fi
+export STRATADRIVE_M12_ENDURANCE=$endurance
 unset STRATADRIVE_M12_STREAM_PLANT
 if [[ $stream = 1 ]]; then
     [[ $merge = 0 ]]
@@ -123,7 +147,7 @@ ssh "${ssh_options[@]}" -N -R "127.0.0.1:$plant:127.0.0.1:$plant" "$host" >"$out
 pids+=("$!")
 ssh "${ssh_options[@]}" -N -L "127.0.0.1:$vision:127.0.0.1:$vision" "$host" >"$output/vision-ssh.log" 2>&1 &
 pids+=("$!")
-ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can $evidence_wrapper timeout 32m bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
+ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup STRATADRIVE_M12_ENDURANCE=$endurance; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can $evidence_wrapper timeout $nx_timeout bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned \$base/reference/planner/native.manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
 pids+=("$!")
 if [[ $host_evidence = 1 ]]; then
     python3 deploy/m12_2r/evidence_stream.py collect "$output/nx" --report "$output" --peer "$host" \
@@ -149,7 +173,7 @@ telemetry="tail -n +1 -F results/$run/telemetry.jsonl"
 if [[ $host_evidence = 1 ]]; then
     telemetry="bash src/deploy/m12_2/functional_nx.sh telemetry $run"
 fi
-ssh "${ssh_options[@]}" "$host" "cd $nx && timeout 31m $telemetry" \
+ssh "${ssh_options[@]}" "$host" "cd $nx && timeout $telemetry_timeout $telemetry" \
   >"$output/telemetry.jsonl" 2>"$output/telemetry-ssh.log" &
 pids+=("$!")
 if [[ ${STRATADRIVE_M12_HOST_PROTECT:-0} = 1 ]]; then
@@ -184,7 +208,7 @@ python3 tests/integration/carla/m7_1o_run.py \
     --engine "$CARLA_ENGINE" --source "$CARLA_SOURCE" --python "$CARLA_PY" --fixture "$CARLA_FIXTURE" \
     --runtime "$output/runtime" --output "$output/trial" --native-actual "$ctl_host" \
     --startup-seconds "$startup" --vehicle-substeps 320 --solver-work --held-steer-sleep \
-    --simulation-continuous --cameras --ticks "$ticks" --route-profile tests/integration/carla/scenarios/m8_curve30_v1.json \
+    --simulation-continuous --cameras --ticks "$ticks" --route-profile "$route_profile" \
     --localization profiles/m11-localization-v1.json control "$route" "$seed" \
     --classical profiles/m11-classical-v1.json --metric-camera profiles/m11-metric-world-v1.json "$case_name" \
     "$DFINE_REFERENCE/models/dfine-960.onnx" "$DFINE_REFERENCE/models.json" \

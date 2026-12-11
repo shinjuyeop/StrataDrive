@@ -22,6 +22,7 @@
 
 namespace stratadrive::m7_functional {
 namespace {
+constexpr Time endurance_horizon_ms = 300000;
 using Role=session::Role;
 central::AllocationConfig allocation(bool speed) {
     central::AllocationConfig c;
@@ -1050,7 +1051,7 @@ FunctionalRig::FunctionalRig(Scope scope,std::uint32_t actor,PlantMode mode,bool
     // packet can choose a new physical plant identity or an axle calibration.
     require(!actor || scope.plant==7,"wheel fixture plant binding");
     require(mode==PlantMode::StationaryFixture || actor!=0,"external plant requires wheel binding");
-    require(horizon>=10000 && (horizon<=60000 || horizon==80000) &&
+    require(horizon>=10000 && (horizon<=60000 || horizon==80000 || (horizon==endurance_horizon_ms && plant_fd>=3)) &&
             (horizon==10000 || (mode==PlantMode::ExternalSolverWork && exporting)),"bounded simulation-only horizon");
 }
 FunctionalRig::~FunctionalRig()=default;
@@ -1067,6 +1068,9 @@ Report FunctionalRig::observe(const Observation& o,const WheelSample& wheel,cons
 Report FunctionalRig::observe_impl(const Observation& o,const std::optional<WheelSample>& wheel) {
     try {
         require(horizon_ms_!=80000 || (!route_.empty() && (route_profile_==RouteProfile::Combined || route_profile_==RouteProfile::CombinedV2)),"extended route scope");
+        require(horizon_ms_!=endurance_horizon_ms || (!route_.empty() && route_profile_==RouteProfile::Classical &&
+            classical_config_ && classical_config_->speed_cap_mps==.5 && classical_config_->closed_fixture_near_field),
+            "bounded endurance route scope");
         const auto now=clock_.accept(o);
         require(bool(pose_)==(!route_.empty() && !localization_closed_loop_),"missing/unexpected route pose");
         if(pose_)require(pose_->sequence==o.frame && pose_->source_ns==now,"route pose identity/time");
@@ -1251,7 +1255,8 @@ void FunctionalRig::localization_profile(double curvature_inv_m,std::optional<ce
 }
 void FunctionalRig::classical_profile(double speed_cap_mps,bool near_field,bool wider_corridor) {
     require(!native_ && !classical_config_ && localization_ && localization_closed_loop_ &&
-        route_profile_==RouteProfile::Classical && (speed_cap_mps==2 || speed_cap_mps==1.5),
+        route_profile_==RouteProfile::Classical && (horizon_ms_==endurance_horizon_ms ? speed_cap_mps==.5 && near_field :
+        speed_cap_mps==2 || speed_cap_mps==1.5),
         "classical planner fixture scope");
     central::PlannerRouteConfig config;
     config.speed_cap_mps=speed_cap_mps;config.closed_fixture_near_field=near_field;config.mass_kg=allocation(true).mass_kg;
@@ -1331,7 +1336,7 @@ void FunctionalRig::route_profile(std::vector<central::RoutePoint> points,RouteP
         if(combined)require(central::inertial_ramp_feasible(20/3.6,0,8,c.mass_kg,c.wheel_radius_m,c.max_propulsion_nm,c.max_service_braking_nm),"infeasible stop reference");
     }
     require(!native_ && profile_.empty() && !speed_profile_ && export_actual_ &&
-        plant_mode_==PlantMode::ExternalSolverWork && (profile==RouteProfile::Classical?(horizon_ms_>=10000 && horizon_ms_<=30000):
+        plant_mode_==PlantMode::ExternalSolverWork && (profile==RouteProfile::Classical?((horizon_ms_>=10000 && horizon_ms_<=30000) || horizon_ms_==endurance_horizon_ms):
         horizon_ms_==((profile==RouteProfile::Combined || profile==RouteProfile::CombinedV2)?80000U:profile==RouteProfile::Localization?11000U:60000U)),"route profile scope");
     speed_profile_=true;route_profile_=profile;route_=std::move(points);antiwindup_=antiwindup;
     if(profile==RouteProfile::Straight30Stop)terminal_mode_=SpeedTerminal::NormalStop30;

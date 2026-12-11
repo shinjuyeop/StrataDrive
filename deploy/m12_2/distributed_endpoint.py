@@ -58,13 +58,15 @@ def main():
         synchronous = not shadow and os.environ.get("STRATADRIVE_M12_ACTIVE_CAMERA") != "1"
         camera_idle_s = 55 if synchronous and os.environ.get("STRATADRIVE_M12_HOST_EVIDENCE") == "1" else None
 
+        camera_count = 3010 if os.environ.get("STRATADRIVE_M12_ENDURANCE") == "1" else 310
+
         def camera():
             worker = VisionWorker(args.model, args.manifest, args.resize, args.output / "cuda-first-frame")
             try:
                 worker.warm(args.warmup_images)
                 warmed.set()
                 serve(vision, args, "vision", lambda channel, evidence:
-                      worker.serve(channel, args.codec, evidence, 310, slot, live_shadow=shadow,
+                      worker.serve(channel, args.codec, evidence, camera_count, slot, live_shadow=shadow,
                                    idle_timeout_s=camera_idle_s), accepted=camera_connection)
             finally:
                 worker.close()

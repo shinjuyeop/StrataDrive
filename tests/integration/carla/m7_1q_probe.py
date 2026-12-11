@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import select
 import signal
+import shutil
 import socket
 import subprocess
 import sys
@@ -112,7 +113,8 @@ def main():
     require(not (a.record_video or a.live_view) or (a.cameras and a.fault=='none'), 'video requires nominal cameras')
     require(a.speed_terminal=="none" or (a.speed_loop and a.fault=="none"),"terminal speed scope")
     from m8_route_contract import load_route, pose_from_snapshot
-    route=load_route(a.route_profile,collection=a.classical_collection) if a.route_profile else None
+    route=load_route(a.route_profile, collection=a.classical_collection,
+              endurance=bool(a.classical and a.metric_camera and a.metric_camera[1]=='endurance-5')) if a.route_profile else None
     localization, route = configure(a, route)
     stop30=route is not None and route['schema']=='m8-normal-stop30-v1'
     require(a.diagnostic_fault is None or (stop30 and a.fault=='none' and a.speed_terminal=='none'),'diagnostic STOP30 scope')
@@ -175,6 +177,8 @@ def main():
     if a.scenario:
         report['scenario'] = dict(path=str(a.scenario),sha256=hashlib.sha256(a.scenario.read_bytes()).hexdigest(),text=a.scenario.read_text())
     events = []
+    endurance = bool(a.classical and a.metric_camera[1]=='endurance-5')
+    event_stream = gzip.open(a.output/'events.jsonl.gz', 'xt', compresslevel=1) if endurance else None
     client = carla.Client('127.0.0.1', a.rpc_port)
     client.set_timeout(10)
     link_sender = link_receiver = None
@@ -227,7 +231,11 @@ def main():
         req['owner_key'] = key
         result = json.loads(client.m7_nodrive(json.dumps(req)))
         if record:
-            events.append(dict(request={k:v for k,v in req.items() if k not in ('owner_key','protect_key')}, response=result))
+            event = dict(request={k:v for k,v in req.items() if k not in ('owner_key','protect_key')}, response=result)
+            if event_stream:
+                event_stream.write(json.dumps(event,separators=(',',':'))+'\n')
+            else:
+                events.append(event)
         return result
 
     try:
@@ -356,6 +364,8 @@ def main():
         previous_work_record = None
         application=42
         for i in range(a.ticks+int(a.solver_work)):
+            if endurance and i%100==0:
+                require(shutil.disk_usage(a.output).free >= 2*(1 << 30), 'Host evidence storage reserve')
             record = dict(index=i, frame=frame, simulation_seconds=end, physics=ph,
                           wall_begin_ns=time.monotonic_ns())
             try:
@@ -883,7 +893,10 @@ def main():
                 collector.kill();collector.wait(timeout=5);report['forced_diagnostic_stop']=True
         if stderr: stderr.close()
         if collector_stderr:collector_stderr.close()
-        (a.output/'events.json').write_text(json.dumps(events,indent=2)+'\n')
+        if event_stream:
+            event_stream.close()
+        else:
+            (a.output/'events.json').write_text(json.dumps(events,indent=2)+'\n')
         (a.output/'result.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report))
     return 0 if report['status'].startswith('PASS') else 1

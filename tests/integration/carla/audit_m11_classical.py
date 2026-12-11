@@ -392,6 +392,16 @@ def evaluate(trial, output, executable):
         result.update(cross_p95_m=p_cross,cross_max_m=max_cross,heading_p95_deg=p_heading,
                       steer_max_rad=angle,steer_slew_rad_s=slew)
         passed = result['progress_m']>=10 and p_cross<=.30 and max_cross<=.60 and p_heading<=3 and angle<=.3001 and slew<=1.001
+    elif case=='endurance-5':
+        cap=config['speed_cap_mps']
+        mae=mean(abs(r['speed']-cap) for r in steady) if steady else None
+        cross=p95([abs(r['cross']) for r in after])
+        result.update(plateau_mae_mps=mae, plateau_frames=len(steady), cross_p95_m=cross,
+                      cross_max_m=max(abs(r['cross']) for r in after),
+                      normal_stop_intervals=sum(r['normal_stop'] for r in series))
+        passed = (len(steady)>=28999 and mae is not None and mae<=.10 and result['speed_max_mps']<=.60 and
+                  result['progress_m']>=120 and cross<=.30 and result['cross_max_m']<=.60 and
+                  not result['normal_stop_intervals'])
     elif case.startswith('f03'):
         stop=next((r for r in series if stop_intent_ns and r['ns']>=stop_intent_ns and abs(r['speed'])<=.05),None)
         delay=(first_causal_brake['applied_ns']-stop_intent_ns)/1e6 if first_causal_brake and stop_intent_ns else None

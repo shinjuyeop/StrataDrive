@@ -22,7 +22,10 @@ def configure(options, route):
     from m11_metric_camera import classical_case
     classical = classical_case(options)
     profile = json.loads(Path(path).read_text())
-    if (not route or route['schema'] != ('m11-collection-route-v1' if options.classical_collection else 'm8-curve30-v1') or not options.solver_work
+    endurance = bool(classical and classical['name']=='endurance-5')
+    route_schema = ('m13-endurance-v1' if endurance else
+                    'm11-collection-route-v1' if options.classical_collection else 'm8-curve30-v1')
+    if (not route or route['schema'] != route_schema or not options.solver_work
             or not options.simulation_continuous or (options.cameras and not options.metric_camera) or options.speed_loop
             or options.supervised_speed or options.propulsion_aware
             or profile['id'] != 'm11-localization-v1'
@@ -31,6 +34,9 @@ def configure(options, route):
             or name not in profile['routes'] or (name == 'right-check' and mode != 'sensors')
             or (options.localization_fault and mode != 'control')):
         raise ValueError('localization profile scope')
+    if endurance and (mode!='control' or options.classical_collection or
+                      not os.environ.get('STRATADRIVE_M12_BRIDGE')):
+        raise ValueError('endurance requires the distributed functional control fixture')
     case = profile['routes'][name]
     if classical:
         case = dict(case, first=classical['first'], last=classical['last'])
