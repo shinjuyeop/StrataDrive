@@ -58,7 +58,7 @@ std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose
     }
     if(!std::isfinite(best) || best>1.5 || std::abs(heading)>.5 || s<progress_-.5 ||
        (!last_pose_ && (s>2 || best>.3 || std::abs(heading)>3*pi/180)))return fail();
-    if(!(max_lookahead>.10))return fail();
+    if(!(max_lookahead>kMinimumGoalM))return fail();
     const double lookahead=std::min(max_lookahead,std::max(4.,1.2*speed)),goal=std::min(distance_.back(),s+lookahead);
     const auto it=std::lower_bound(distance_.begin()+1,distance_.end(),goal);
     const auto i=static_cast<std::size_t>(it-distance_.begin()-1);
@@ -69,7 +69,7 @@ std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose
     if(!std::isfinite(dx) || !std::isfinite(dy))return fail();
     const double local_x=std::cos(p.yaw_rad)*dx+std::sin(p.yaw_rad)*dy;
     const double local_y=-std::sin(p.yaw_rad)*dx+std::cos(p.yaw_rad)*dy;
-    if(local_x<=.1 || dx*dx+dy*dy<.01)return fail();
+    if(local_x<=kMinimumGoalM || dx*dx+dy*dy<kMinimumGoalM*kMinimumGoalM)return fail();
     const double wanted=std::atan(wheelbase_*2*local_y/(dx*dx+dy*dy));
     const double bounded=std::clamp(wanted,-.3,.3);
     const double max_step=static_cast<double>(period_ns_)*1e-9; // 1 rad/s

@@ -115,6 +115,13 @@ RoutePoint ValidatedPlan::goal_world() const noexcept {
     const auto c=std::cos(p[2]),s=std::sin(p[2]);
     return {p[0]+c*point.x_m-s*point.y_m,p[1]+s*point.x_m+c*point.y_m};
 }
+bool ValidatedPlan::has_pursuit_goal(const LocalizationSnapshot& pose) const noexcept {
+    if(plan_.normal_stop)return true;
+    const auto goal=goal_world();
+    const auto& p=pose.state;
+    const double forward=std::cos(p[2])*(goal.x_m-p[0])+std::sin(p[2])*(goal.y_m-p[1]);
+    return forward>PurePursuit::kMinimumGoalM && remaining_m(pose)>PurePursuit::kMinimumGoalM;
+}
 double ValidatedPlan::remaining_m(const LocalizationSnapshot& pose) const noexcept {
     const auto& final=plan_.trajectory.back();
     const auto travelled=std::hypot(pose.state[0]-plan_.anchor_state[0],pose.state[1]-plan_.anchor_state[1]);

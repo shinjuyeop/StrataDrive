@@ -19,6 +19,7 @@ struct PursuitOutput {
 };
 class PurePursuit {
 public:
+    static constexpr double kMinimumGoalM = .10;
     enum class Profile { Reference, CarlaWall100Hz };
     explicit PurePursuit(std::vector<RoutePoint> route,double wheelbase_m,Profile profile=Profile::Reference);
     const std::optional<RoutePose>& last_pose() const { return last_pose_; }

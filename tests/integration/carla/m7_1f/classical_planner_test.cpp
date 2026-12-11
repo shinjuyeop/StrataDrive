@@ -148,6 +148,49 @@ TEST(PlanSupervisor, SameSlotFallbackRecoversAfterThreeAndProtectionLatches) {
         }
     }
 }
+TEST(PlanSupervisor, FallsBackWhenLivePoseHasConsumedTheLearnedSteeringGoal) {
+    Fixture f;
+    PlanGate classical(f.route,true),learned(f.route,true);
+    PlanSupervisor supervisor(f.route);
+    for(unsigned slot=1;slot<=3;++slot) {
+        const auto time=now+(slot-1)*kPlannerPeriodNs;
+        f.current=pose(120+slot*5,time,.35);
+        f.capture=pose(116+slot*5,time-40000000,.35);
+        f.scene.capture=f.capture.stamp;f.scene.admitted_ns=time;
+        f.scene.expires_ns=time+160000000;
+        f.force.source_ns=time-20000000;f.force.expires_ns=time+50000000;
+        auto input=f.input;input.now_ns=time;
+        auto candidate=f.planner.plan(input,f.world,slot,f.limits);
+        ASSERT_TRUE(candidate);
+        PlanReason reason;
+        auto original=classical.evaluate(*candidate,input,f.world,reason);
+        ASSERT_TRUE(original);
+        candidate->kind=PlannerKind::Learned;candidate->model_revision=4202;
+        for(std::size_t i=1;i<candidate->trajectory.size();++i) {
+            const auto& previous=candidate->trajectory[i-1];
+            const auto speed=std::max(0.,previous.v_mps-.055);
+            candidate->trajectory[i]={previous.x_m+.05*(previous.v_mps+speed),0,0,speed};
+        }
+        candidate->target_speed_mps=candidate->trajectory[2].v_mps;
+        auto short_plan=learned.evaluate(*candidate,input,f.world,reason);
+        ASSERT_TRUE(short_plan) << unsigned(reason);
+        input.now_ns+=kPlanSlotNs;
+        ASSERT_TRUE(supervisor.admit(time,input.now_ns,original,short_plan));
+        ASSERT_TRUE(supervisor.select(input,f.world));
+        if(slot!=3)continue;
+        EXPECT_EQ(supervisor.authority(),PlanAuthority::Learned);
+        input.now_ns=time+40000000;
+        f.current=pose(139,input.now_ns,.35);
+        f.current.state[0]=.022;
+        EXPECT_EQ(supervisor.check(*short_plan,input,f.world),PlanReason::None);
+        ASSERT_NE(supervisor.select(input,f.world),nullptr);
+        EXPECT_EQ(supervisor.authority(),PlanAuthority::Classical);
+        EXPECT_EQ(supervisor.reason(),PlanReason::Route);
+        f.scene.status=MetricStatus::Unavailable;
+        EXPECT_EQ(supervisor.select(input,f.world),nullptr);
+        EXPECT_EQ(supervisor.authority(),PlanAuthority::Protection);
+    }
+}
 TEST(PlanSupervisor, LiveSceneMustSupportStoppingAndNextWholeSlot) {
     Fixture f;
     PlanSupervisor supervisor(f.route);

@@ -12,6 +12,7 @@ public:
     double speed_at(std::uint64_t now) const noexcept;
     RoutePoint goal_world() const noexcept;
     double remaining_m(const LocalizationSnapshot&) const noexcept;
+    bool has_pursuit_goal(const LocalizationSnapshot&) const noexcept;
 private:
     friend class PlanGate;
     ValidatedPlan(const PlanCandidate& plan,PlanningLimits limits,double mass):plan_(plan),limits_(limits),mass_kg_(mass) {}

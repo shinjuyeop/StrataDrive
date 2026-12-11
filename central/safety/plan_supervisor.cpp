@@ -75,12 +75,19 @@ PlanReason PlanSupervisor::check(const ValidatedPlan& plan,const PlanningInput& 
 
 const ValidatedPlan* PlanSupervisor::select(const PlanningInput& in,const MetricWorldModel& world) noexcept {
     if(authority_==PlanAuthority::Protection)return nullptr;
-    const auto learned_reason=learned_?check(*learned_,in,world):PlanReason::Input;
+    // Test the current steering target before issuing another controller request.
+    // The coverage proof for an already issued allocation is checked separately.
+    const auto selectable=[&](const std::optional<ValidatedPlan>& p) {
+        if(!p)return PlanReason::Input;
+        const auto reason=check(*p,in,world);
+        return reason==PlanReason::None && !p->has_pursuit_goal(in.pose)?PlanReason::Route:reason;
+    };
+    const auto learned_reason=selectable(learned_);
     if(learned_reason!=PlanReason::None)consecutive_=0;
     if(consecutive_>=3 && learned_reason==PlanReason::None) {
         authority_=PlanAuthority::Learned;reason_=PlanReason::None;return &*learned_;
     }
-    const auto classical_reason=classical_?check(*classical_,in,world):PlanReason::Input;
+    const auto classical_reason=selectable(classical_);
     if(classical_reason==PlanReason::None) {
         authority_=PlanAuthority::Classical;reason_=learned_reason;return &*classical_;
     }
