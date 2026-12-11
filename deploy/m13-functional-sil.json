@@ -712,6 +712,191 @@
         "transport": 0,
         "solver": 0
       }
+    },
+    "learned-scene-loss": {
+      "owner_exits": {
+        "carla": 1,
+        "host_plant": 0,
+        "nx": 1,
+        "evidence": 0
+      },
+      "fault": {
+        "passed": true,
+        "omitted": [
+          593,
+          603,
+          613,
+          623,
+          633,
+          643
+        ],
+        "first_protection_frame": 603,
+        "first_resumed_camera_frame": 653,
+        "normal_before": 470,
+        "normal_after": 0,
+        "first_protection_nm": 196.5,
+        "first_protection_pa": 25000,
+        "causal_brake_ms": 199.999995,
+        "final_speed_mps": 0,
+        "torque_cut_logical_ms": 99.999998,
+        "stop_distance_m": 0.43007447159979956,
+        "stop_logical_ms": 719.999984,
+        "stationary_receipts": 178
+      },
+      "validated": true,
+      "host_evidence": {
+        "peak_bytes": 14102528,
+        "state": "closed",
+        "sha256": {
+          "central.someip.csv": "8f6bfb567509ff5b40220be3d984ddd115287e82db02a77a7955995cf9f8f40b",
+          "control.jsonl": "67335ea3951f1e5450548f7d62c962eecfdb2f3372fe0bbf1fcb4904d085928e",
+          "front.someip.csv": "758d8632649cd7c11481208b843a7628d7a4638670b47ba82f17f7d895e39bc0",
+          "rear.someip.csv": "160d65ffebe513be77c1bb20fdbfd3385e48d0ab8eb7877dc581cf0512dc70ae",
+          "socketcan.csv": "f39749193a1ef1d6bcd93f9d40a857306886d8046244ddd82d6ad1b9d9f67d29",
+          "telemetry.jsonl": "5dc0cc394f5ddede3ce3c8b703baac66cff7093d61724603ba2b3d19a958c444",
+          "vision.jsonl": "8edaebab50cad2f9480068c04ee0f089d39e9cd03746477ef3541a4f65f49423"
+        },
+        "storage_fault": false
+      },
+      "nx_board": {
+        "samples": 1082,
+        "max_ram_mb": 3139,
+        "max_gpu_percent": 99,
+        "max_tj_c": 59.093,
+        "peak_board_w": 14.996,
+        "mean_board_w": 6.670994454713494,
+        "peak_mean_cpu_percent": 26.375,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      },
+      "perception": {
+        "provider_nodes": {
+          "CUDAExecutionProvider": 6020
+        },
+        "prepare_and_inference_wall_p50_ms": 239.1340635
+      },
+      "first_scene_gate": {
+        "scene_source_ns": 5766419106,
+        "original_scene_expiry_ns": 5966419106,
+        "protection_decision_ns": 5958419225,
+        "first_protection_advance_ns": 5966419102
+      }
+    },
+    "learned-process-cut": {
+      "owner_exits": {
+        "carla": 0,
+        "host_plant": 0,
+        "nx": 1,
+        "evidence": 0
+      },
+      "fault": {
+        "passed": true,
+        "fault": "central",
+        "completed_before_loss": 401,
+        "protected_settlements": 50,
+        "initial_speed_mps": 0.5306053161621094,
+        "final_speed_mps": -0.0004938646778464318,
+        "detection_wall_ms": 50.361749,
+        "first_protection_wall_ms": 171.448082,
+        "first_zero_drive_receipt_wall_ms": 217.072505,
+        "full_brake_receipt_wall_ms": 6468.074138,
+        "stop_with_hold_wall_ms": 14069.828939,
+        "full_brake_logical_ms": 209.999995,
+        "stop_with_hold_logical_ms": 499.999988,
+        "stop_distance_m": 0.135991964295017,
+        "stop_logical_ms": 409.999991,
+        "stationary_receipts": 10
+      },
+      "validated": true,
+      "host_evidence": {
+        "peak_bytes": 10780672,
+        "state": "closed",
+        "sha256": {
+          "central.someip.csv": "cf9067f05dfbc892ee83dc1069cab061551d3a22bea4fecba6c7bee272404b1a",
+          "control.jsonl": "f99e1a7422e77f00d67848d27fa3a5ddb00e0a83520468ce7e92f1bf1b40f567",
+          "front.someip.csv": "e52fd5aadb20a019ca4a17df1a61ba134fa3836582691027625587932acc3f4d",
+          "rear.someip.csv": "3a6dd4f613412bb59f725331f5f6efd5cf00a95b9d95d1ebe4c359886a941334",
+          "socketcan.csv": "8f8f06eac32e8780d62a20adce403821f0d8938294f211787d4324ebc79d5e03",
+          "telemetry.jsonl": "2c97638f50b3a6079db1a2036ea910eba9f601afbf7e575e3510add65f8b731a",
+          "vision.jsonl": "9b492ecc1036ce2b6428025190b1cff3c8cff3b3e378f0414e16b3db1ea76092"
+        },
+        "storage_fault": false
+      },
+      "nx_board": {
+        "samples": 601,
+        "max_ram_mb": 3139,
+        "max_gpu_percent": 99,
+        "max_tj_c": 58.75,
+        "peak_board_w": 14.792,
+        "mean_board_w": 6.681846921797005,
+        "peak_mean_cpu_percent": 27.125,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      },
+      "perception": {
+        "provider_nodes": {
+          "CUDAExecutionProvider": 6020
+        },
+        "prepare_and_inference_wall_p50_ms": 239.2014105
+      }
+    },
+    "learned-link-cut-v2": {
+      "owner_exits": {
+        "carla": 0,
+        "host_plant": 0,
+        "nx": 1,
+        "evidence": 0
+      },
+      "fault": {
+        "passed": true,
+        "fault": "actual",
+        "completed_before_loss": 401,
+        "protected_settlements": 50,
+        "initial_speed_mps": 0.5304631042480469,
+        "final_speed_mps": -0.0004945963993668556,
+        "detection_wall_ms": 20.480521,
+        "first_protection_wall_ms": 139.704263,
+        "first_zero_drive_receipt_wall_ms": 198.382576,
+        "full_brake_receipt_wall_ms": 5611.081853,
+        "stop_with_hold_wall_ms": 13184.744403,
+        "full_brake_logical_ms": 209.999996,
+        "stop_with_hold_logical_ms": 499.999989,
+        "stop_distance_m": 0.1358543075018376,
+        "stop_logical_ms": 409.999991,
+        "stationary_receipts": 10
+      },
+      "validated": true,
+      "host_evidence": {
+        "peak_bytes": 10792960,
+        "state": "closed",
+        "sha256": {
+          "central.someip.csv": "91b88daa22e97ab7f1649ee96774ed35b678e02c77a84e787d16a671f24ea9b4",
+          "control.jsonl": "19e988b56c96dc42a9037dfd6beab0efac8793bbbccc4910ee41f0772cf91fc0",
+          "front.someip.csv": "98ca39f5177594f384cc762f293080dd6d7d0ef81f3bccf743d1ddae331ab620",
+          "rear.someip.csv": "37bc1d562e218d136e4ae400a57fe3a22b1f114804a7e542aa8a2cdd24b01c13",
+          "socketcan.csv": "f6ce04d68640523b5920525c896dd3a60c629b31bad63bf61ad2f179b18da143",
+          "telemetry.jsonl": "6ecaaf1fbfca6512ecde646225d73fa2030721dde5d30efd463377bf2cff5167",
+          "vision.jsonl": "b5cad6ae0c112519203abcdc56652e8388bd6557c804198984b537321c3e2013"
+        },
+        "storage_fault": false
+      },
+      "nx_board": {
+        "samples": 855,
+        "max_ram_mb": 3137,
+        "max_gpu_percent": 99,
+        "max_tj_c": 58.375,
+        "peak_board_w": 14.531,
+        "mean_board_w": 6.41299649122807,
+        "peak_mean_cpu_percent": 24.75,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      },
+      "perception": {
+        "provider_nodes": {
+          "CUDAExecutionProvider": 6020
+        },
+        "prepare_and_inference_wall_p50_ms": 238.8762175
+      }
     }
   }
 }
