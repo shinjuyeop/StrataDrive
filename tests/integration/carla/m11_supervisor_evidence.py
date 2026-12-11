@@ -72,7 +72,7 @@ class SupervisionEvidence:
                     now + 10*MS < int(call['exclusive_expiry_ns']) <= expiry == parent['request_expiry_ns']):
                 self.issues['actual_identity_or_expiry'] += 1
                 return
-            if hold or self.controller_outputs.get(stamp) != (acceleration, curvature):
+            if self.controller_outputs.get(stamp) != (acceleration, curvature, hold):
                 self.issues['controller_output_not_applied'] += 1
                 return
             parents.add(stamp)
@@ -119,7 +119,7 @@ class SupervisionEvidence:
                 or not steering):
             self.issues['controller_lineage'] += 1
             return
-        self.controller_outputs[stamp]=(control['acceleration_mps2'],steering['curvature_inv_m'])
+        self.controller_outputs[stamp]=(control['acceleration_mps2'],steering['curvature_inv_m'],control['target_mps']==0)
         fraction=1+(stamp-release)/(100*MS)
         i=int(fraction)
         requested=min(target,trajectory[i][3]+(fraction-i)*(trajectory[i+1][3]-trajectory[i][3]))
