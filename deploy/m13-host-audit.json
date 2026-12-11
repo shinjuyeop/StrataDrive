@@ -185,6 +185,230 @@
       "trial_exit": 1,
       "host_binary_sha256": "5f5175387b273edda48c9816983459fbd0bcc5ce2837e21b04aaf875abb01b29",
       "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3"
+    },
+    {
+      "case": "silh15w",
+      "process_exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "evidence_state": {
+        "verified_files": 66,
+        "archived_bytes": 1364953517,
+        "peak_bytes": 168198144,
+        "storage_fault": false,
+        "volume_peak_bytes": 167895040,
+        "volume_samples": [
+          [
+            0.0,
+            49152
+          ],
+          [
+            60.185,
+            90890240
+          ]
+        ],
+        "last_sample": [
+          129.46,
+          167849984
+        ]
+      },
+      "first_host_boundary": {
+        "at_ns": "1470250196111151",
+        "last_frame": "12950",
+        "predicate": "CARLA_server_trip"
+      },
+      "host_fixture_audit_exit": 1,
+      "host_fixture_audit_watches": 9,
+      "bounded_acceptance": false,
+      "bounded_function_passed": false,
+      "first_normal_frame": 293,
+      "first_protected_frame": 12951,
+      "last_normal_publication_ns": 1762402,
+      "last_normal_queue_to_publish_ns": 8135,
+      "last_normal_publish_to_plant_ns": 26419,
+      "first_protected_checks": [
+        {
+          "observed": "600489668785955",
+          "first": "1470250183292147",
+          "last": "1470250183292147",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "600489669365594",
+          "first": "1470250183658754",
+          "last": "1470250183658754",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "600489669943665",
+          "first": "1470250184259055",
+          "last": "1470250184259055",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "600489672948294",
+          "first": "1470250187190034",
+          "last": "1470250187190034",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "600489674141236",
+          "first": "1470250188441168",
+          "last": "1470250188441168",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "600489674755148",
+          "first": "1470250189143053",
+          "last": "1470250189143053",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "600489677144554",
+          "first": "1470250191413776",
+          "last": "1470250191413776",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "600489678343352",
+          "first": "1470250192689857",
+          "last": "1470250192689857",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "600489678944048",
+          "first": "1470250193266946",
+          "last": "1470250193266946",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "600489679541447",
+          "first": "1470250193860643",
+          "last": "1470250193860643",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        },
+        {
+          "observed": "600489680148095",
+          "first": "1470250194436776",
+          "last": "1470250194436776",
+          "generation": "2512",
+          "attempts": 1,
+          "phase": "ingress",
+          "reason": ""
+        }
+      ],
+      "zero_torque_delay_ns": 1237009,
+      "pressure_1MPa_delay_ns": 206277210,
+      "stationary_delay_ns": 406229939,
+      "physical_frames": 15036,
+      "normal_frames": 12658,
+      "normal_seconds": 126.58,
+      "longest_band_seconds": 87.66,
+      "expired_frames": 0,
+      "publication_ns": {
+        "median": 320690.0,
+        "p99": 570065.62,
+        "max": 1867658
+      },
+      "host_read_ns": {
+        "median": 504069.5,
+        "p99": 809299.11,
+        "max": 1190053
+      },
+      "vision": {
+        "consumed": 1504,
+        "shadow_100ms_and_metric": 1392,
+        "original_planner_valid": 1491,
+        "missing_physical_receipts_after_first_available": 0
+      },
+      "slow_host_turns": {
+        "retained": 3,
+        "near_protection": []
+      },
+      "trial_exit": 1,
+      "host_binary_sha256": "a2697f8d0f48e4268d61b87f1d8fd295e757754c077e6a9704f10203eccd5776",
+      "nx_binary_sha256": "5028cc13c6fca1467a46f39e54f5c03376dce73afe5edff75027c14d90a9cea3",
+      "command_renewal": {
+        "last_normal_frame": 12950,
+        "first_failed_frame": 12951,
+        "last_apply_ns": 1470250182849053,
+        "prior_original_expiry_nx_ns": 600489682241075,
+        "prior_mapped_cap_ns": 1470250195639873,
+        "next_due_ns": 1470250192305304,
+        "first_due_pump_ns": 1470250195494807,
+        "first_pump_late_ns": 3189503,
+        "old_cap_remaining_at_pump_ns": 145066,
+        "window_under_existing_wall_gap_ns": 12354246
+      },
+      "operator_protected_close": {
+        "action": "existing native STOP after verified protected standstill",
+        "first_verified_hold_frame": 15139,
+        "last_verified_hold_frame": 15243,
+        "verified_frames": 105,
+        "host_monotonic_ns": 1470273146568150,
+        "planned_duration_acceptance": false
+      }
     }
-  ]
+  ],
+  "vision_original_lifetime_recheck": {
+    "silh30v": {
+      "admitted": 808,
+      "consumed": 820,
+      "missing_depth": 0,
+      "uncovered_count": 74,
+      "longest_uncovered_ms": 58.41982,
+      "longest_uncovered_frame_pair": [
+        8375,
+        8385
+      ]
+    },
+    "silh15w": {
+      "admitted": 1491,
+      "consumed": 1504,
+      "missing_depth": 1,
+      "uncovered_count": 98,
+      "longest_uncovered_ms": 174.403977,
+      "longest_uncovered_frame_pair": [
+        9659,
+        9679
+      ]
+    }
+  },
+  "native_regressions": {
+    "candidate_passed": 35,
+    "reference_passed": 35,
+    "tests": 38,
+    "baseline_failures_match": true
+  }
 }
