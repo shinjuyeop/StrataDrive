@@ -12,6 +12,9 @@ trap 'rm -r -- "$scratch"' EXIT
 sources=(
     central/vehicle_management/{normal_drive_readiness,normal_stop,vehicle_management}.{cpp,hpp}
     central/coordinator/vehicle_coordinator.{cpp,hpp}
+    central/control_allocation/control_allocation.cpp
+    central/longitudinal/{speed_pi,speed_request}.{cpp,hpp}
+    interfaces/central/allocated_commands.hpp
     zone/gateway/async_zone_owner.{cpp,hpp}
     tools/carla/m7_nodrive/{M7NoDrivePort.cpp,bounded_clock.hpp}
     tests/integration/carla/{m7_wall_carla_probe.py,m7_1g/remote_wall_plant.cpp,m7_1g/wall_journal.cpp,m12_metric_capture.py}
@@ -96,7 +99,8 @@ replace('tests/integration/someip/front_adapter.cpp', '    std::unique_ptr<m12::
         '''    std::unique_ptr<m12::PlanningTap> planner_tap;
     std::unique_ptr<m12::ActivePlanInbox> active_plan;
     bool active_learned=false,active_started=false;
-    std::uint64_t active_root_expiry=0, active_input_source=0, active_force_source=0;''')
+    std::uint64_t active_root_expiry=0, active_input_source=0, active_force_source=0, active_force_expiry=0;
+    std::uint64_t active_sequence=0, active_model=0;''')
 replace('tests/integration/someip/front_adapter.cpp',
         '            planner_force.emplace(central::AllocationConfig{},central::RoadLoadBounds{low,high});',
         '''            planner_force.emplace(central::AllocationConfig{},central::RoadLoadBounds{low,high});
@@ -130,6 +134,7 @@ replace('tests/integration/someip/front_adapter.cpp',
         '                    if(held) {',
         '''                    std::optional<m12::ActiveReference> ai;
                     std::optional<central::AvailableForce> ai_force;
+                    bool plan_handoff=false;
                     const bool active_due=active_plan && speed_slot>=plan.enable_ns+stationary_init_ns;
                     if(active_plan) {
                         const auto& authority=active_plan->poll(epoch,t,active_learned);
@@ -144,13 +149,29 @@ replace('tests/integration/someip/front_adapter.cpp',
                                 event("carla-ai-not-ready",7,static_cast<unsigned>(rejected),physical?physical->frame:0);
                         }
                         if(controller100) {
+                            if(ai && active_started && ai->expiry>active_root_expiry &&
+                               (ai->sequence!=active_sequence || ai->model!=active_model)) {
+                                // Keep the original power dependency's earliest bound
+                                // when the same acquisition supports the next plan.
+                                if(ai_force->source_ns==active_force_source) {
+                                    ai_force->expires_ns=std::min(ai_force->expires_ns,active_force_expiry);
+                                    ai->expiry=std::min(ai->expiry,ai_force->expires_ns);
+                                }
+                                if(ai->expiry<=t || ai->expiry-t<=10*kMs) ai.reset();
+                                else plan_handoff=ai->expiry>active_root_expiry;
+                            }
+                            const auto advances=[&](auto source,auto old) {
+                                return source>old || (plan_handoff && source==old);
+                            };
                             const auto wheel=drive_actual ? drive_actual->wheel_speed : std::nullopt;
                             const bool wheel_ready=wheel && (!previous ||
-                                wheel->source_time_ns>previous->input.wheel_speed->source_time_ns);
-                            const bool plan_ready=ai && wheel_ready &&
-                                std::min(wheel->source_time_ns,ai->pose.source_ns)>active_input_source &&
-                                ai_force->source_ns>active_force_source &&
-                                (!pursuit->last_pose() || ai->pose.sequence>pursuit->last_pose()->sequence);
+                                advances(wheel->source_time_ns,previous->input.wheel_speed->source_time_ns));
+                            const bool pose_ready=ai && (!pursuit->last_pose() ||
+                                advances(ai->pose.sequence,pursuit->last_pose()->sequence));
+                            const bool input_ready=ai && wheel &&
+                                advances(std::min(wheel->source_time_ns,ai->pose.source_ns),active_input_source);
+                            const bool force_ready=ai && advances(ai_force->source_ns,active_force_source);
+                            const bool plan_ready=wheel_ready && pose_ready && input_ready && force_ready;
                             const auto old_expiry=previous ? active_root_expiry : std::numeric_limits<std::uint64_t>::max();
                             const auto release=m12::active_release(speed_slot,t,old_expiry,
                                 active_started || ai ? plan_ready : wheel_ready,authority.invalidated() && active_started);
@@ -160,13 +181,14 @@ replace('tests/integration/someip/front_adapter.cpp',
                                (!previous && release==m12::ActiveRelease::Hold)) {
                                 fail("carla-ai-authority");return;
                             }
-                            if(!plan_ready) ai.reset();
                             wait_for_input=release==m12::ActiveRelease::Wait;
                             held=release==m12::ActiveRelease::Hold;
                             if(wait_for_input && input_wait_slot!=speed_slot) {
                                 input_wait_slot=speed_slot;
                                 event("carla-ai-controller-wait",7,speed_slot,old_expiry);
+                                if(ai) event("carla-ai-input-wait",7,wheel_ready+2*pose_ready+4*input_ready+8*force_ready,ai->expiry);
                             }
+                            if(!plan_ready) ai.reset();
                             if(held) held_wheel_source=previous->input.wheel_speed->source_time_ns;
                             if(!held && !wait_for_input) late_observation=t;
                         }
@@ -187,20 +209,22 @@ replace('tests/integration/someip/front_adapter.cpp',
                                 target=0;
                             }
                         }
-                        auto result=speed.step_derived(speed_slot,target,feedback.rear.drive_actual,allowed,std::nullopt,late_observation);''')
+                        auto result=speed.step_derived(speed_slot,target,feedback.rear.drive_actual,allowed,
+                            std::nullopt,late_observation,true,plan_handoff);''')
 replace('tests/integration/someip/front_adapter.cpp',
         '''                        if(pursuit){
                             const auto pose=controller100 ? sampled_pose : proof.route_pose();''',
         '''                        if(ai) {
                             const auto& wheel=feedback.rear.drive_actual->wheel_speed;
                             const auto lateral=pursuit->step(speed_slot,ai->pose,.355*wheel->value_rad_s,
-                                ai->remaining,ai->goal,late_observation);
+                                ai->remaining,ai->goal,late_observation,plan_handoff);
                             if(!lateral) {fail("carla-ai-pursuit");return;}
                             result->request.curvature_inv_m=lateral->curvature_inv_m;
                             result->input.source_time_ns=std::min(result->input.source_time_ns,ai->pose.source_ns);
                             result->input.expires_at_ns=std::min(result->input.expires_at_ns,ai->expiry);
                             result->request.expires_at_ns=std::min(result->request.expires_at_ns,ai->expiry);
                             result->input.power=central::PowerInputDependency{ai_force->source_ns,ai_force->expires_ns};
+                            result->input.active_plan_handoff=plan_handoff;
                             // A plan arriving during the slot is an input to a newly
                             // issued request. Keep the slot's deadline and original
                             // dependencies, and record issuance after that decision.
@@ -217,7 +241,11 @@ replace('tests/integration/someip/front_adapter.cpp',
                         if(ai) {
                             if(!active_started) event("carla-ai-engaged",7,ai->sequence,ai->model);
                             active_started=true;
+                            if(plan_handoff) event("carla-ai-handoff",7,ai->sequence,result->request.expires_at_ns);
                             active_force_source=ai_force->source_ns;
+                            active_force_expiry=ai_force->expires_ns;
+                            active_sequence=ai->sequence;
+                            active_model=ai->model;
                             event("carla-ai-plan",7,ai->sequence,ai->model);
                             event("carla-ai-request",7,result->request.source_time_ns,result->request.expires_at_ns);
                         }''')

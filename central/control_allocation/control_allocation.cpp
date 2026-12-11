@@ -137,15 +137,29 @@ AllocationReceiveDecision ControlAllocation::receive(const VehicleRequest& reque
     if (request_ && request.sequence == request_->sequence) {
         const bool same_input=bool(input)==bool(request_input_) && (!input ||
             (input->source_time_ns==request_input_->source_time_ns && input->expires_at_ns==request_input_->expires_at_ns &&
+             input->active_plan_handoff==request_input_->active_plan_handoff &&
              bool(input->power)==bool(request_input_->power) && (!input->power ||
                 (input->power->source_time_ns==request_input_->power->source_time_ns && input->power->expires_at_ns==request_input_->power->expires_at_ns))));
         return same_vehicle_request(request, *request_) && same_input && stopping==stop_requests_ ? AllocationReceiveDecision::Unchanged : AllocationReceiveDecision::MutationRejected;
     }
     const auto previous = request_ ? std::optional<std::uint32_t>{request_->sequence} : std::nullopt;
     if (!can::actuator_sequence_progresses(previous, request.sequence) ||
-        (request_ && request.source_time_ns <= request_->source_time_ns) ||
-        (input && request_input_ && (input->source_time_ns<=request_input_->source_time_ns ||
-            (input->power && request_input_->power && input->power->source_time_ns<=request_input_->power->source_time_ns)))) return AllocationReceiveDecision::SequenceRejected;
+        (request_ && request.source_time_ns <= request_->source_time_ns)) return AllocationReceiveDecision::SequenceRejected;
+    if (input && request_input_) {
+        const bool reuse=input->active_plan_handoff && input->power && request_input_->power;
+        const auto advances=[reuse](std::uint64_t source,std::uint64_t old) {
+            return source>old || (reuse && source==old);
+        };
+        if (!advances(input->source_time_ns,request_input_->source_time_ns))
+            return AllocationReceiveDecision::SequenceRejected;
+        if (input->power && request_input_->power) {
+            const auto& power=*input->power;
+            const auto& old=*request_input_->power;
+            if (!advances(power.source_time_ns,old.source_time_ns) ||
+                (power.source_time_ns==old.source_time_ns && power.expires_at_ns>old.expires_at_ns))
+                return AllocationReceiveDecision::SequenceRejected;
+        }
+    }
     request_ = request; request_input_=input;stop_requests_=stopping;return AllocationReceiveDecision::Accepted;
 }
 void ControlAllocation::mark_continuity_lost(std::uint64_t now) { if (advance(now)) fail(AllocationFault::ContinuityLost); }

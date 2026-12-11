@@ -21,6 +21,19 @@ TEST(PurePursuit, LatePoseLeavesTheScheduledControlGridIntact) {
     EXPECT_EQ(late->source_ns,21*ms);
     EXPECT_TRUE(p.step(30*ms,{1,3,29*ms,.3,0,0},.5));
 }
+TEST(PurePursuit, ActiveHandoffAcceptsOnlyTheSameOriginalPose) {
+    constexpr std::uint64_t ms=1000000;
+    PurePursuit p(straight(),2.86,PurePursuit::Profile::CarlaWall100Hz);
+    ASSERT_TRUE(p.start_session(1,0));
+    RoutePose pose{1,1,9*ms,.1,0,0};
+    ASSERT_TRUE(p.step(10*ms,pose,.5));
+    const auto next=p.step(20*ms,pose,.5,1.,RoutePoint{.5,.2},21*ms,true);
+    ASSERT_TRUE(next);
+    EXPECT_EQ(next->source_ns,9*ms);
+    EXPECT_NEAR(std::atan(2.86*next->curvature_inv_m),.01,1e-12);
+    pose.x_m+=.01;
+    EXPECT_FALSE(p.step(30*ms,pose,.5,1.,RoutePoint{.5,.2},31*ms,true));
+}
 TEST(PurePursuit, StraightAndCorrectionSigns) {
     for(double offset:{-.02,0.,.02}) {
         PurePursuit p(straight(),2.86);ASSERT_TRUE(p.start_session(1,0));

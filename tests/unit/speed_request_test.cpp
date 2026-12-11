@@ -24,6 +24,23 @@ TEST(SpeedRequestCarla, LateWheelRetainsItsSourceAndTheScheduledExpiry) {
     EXPECT_EQ(c.state().last_ns,120*ms);
     EXPECT_TRUE(c.step_derived(130*ms,.5,sample(129*ms),true));
 }
+TEST(SpeedRequestCarla, ActiveHandoffKeepsTheWheelAcquisitionAndSlew) {
+    central::SpeedRequest c(.355,false,central::SpeedPI::Profile::CarlaWall100Hz);
+    ASSERT_TRUE(c.start_session(3,100*ms));
+    const auto wheel=sample(109*ms);
+    const auto first=c.step_derived(110*ms,.5,wheel,true);
+    ASSERT_TRUE(first);
+    const auto second=c.step_derived(120*ms,.5,wheel,true,std::nullopt,121*ms,true,true);
+    ASSERT_TRUE(second);
+    EXPECT_EQ(second->input.source_time_ns,first->input.source_time_ns);
+    EXPECT_EQ(second->input.expires_at_ns,first->input.expires_at_ns);
+    EXPECT_EQ(c.state().last_ns,120*ms);
+    EXPECT_NEAR(first->request.acceleration_mps2-second->request.acceleration_mps2,.02,1e-12);
+    auto mutated=wheel;
+    mutated.wheel_speed->value_rad_s+=.1;
+    EXPECT_FALSE(c.step_derived(130*ms,.5,mutated,true,std::nullopt,131*ms,true,true));
+    EXPECT_EQ(c.fault_observation()->controller_reason,central::SpeedPIReason::Identity);
+}
 TEST(SpeedRequestPropulsion, PreviousSelectionIdentityRequiredAndFaultLatches) {
     for(int fault=0;fault<8;++fault) {
         central::SpeedRequest c(.355,true);ASSERT_TRUE(c.start_session(3,100*ms));

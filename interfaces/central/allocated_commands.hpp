@@ -38,6 +38,9 @@ struct VehicleInputDependency {
     // Optional original BMS physical dependency: separate from the unchanged
     // 30ms speed/route acquisition gate; BMS already has a 70ms input contract.
     std::optional<PowerInputDependency> power{};
+    // A new Active plan may use the same still-fresh original acquisitions.
+    // This local admission policy is never carried on the actuator wire.
+    bool active_plan_handoff{false};
 };
 struct DerivedVehicleRequest {
     VehicleRequest request;

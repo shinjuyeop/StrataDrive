@@ -30,7 +30,7 @@ std::optional<VehicleRequest> SpeedRequest::step(std::uint64_t now, double targe
 }
 std::optional<VehicleRequest> SpeedRequest::step_sample(std::uint64_t now, std::uint64_t observed, double target,
     const std::optional<can::DriveMessage>& current, bool permission,std::optional<PropulsionSelection> selection,
-    bool propulsion_allowed) noexcept {
+    bool propulsion_allowed,bool active_plan_handoff) noexcept {
     const auto fail = [this,observed,&current](SpeedRequestFault fault,SpeedPIReason reason=SpeedPIReason::Normal) -> std::optional<VehicleRequest> {
         this->fail(fault,observed,current,reason); return std::nullopt;
     };
@@ -42,7 +42,8 @@ std::optional<VehicleRequest> SpeedRequest::step_sample(std::uint64_t now, std::
         current->wheel_speed->value_rad_s < 0 || current->wheel_speed->value_rad_s > 100) return fail(SpeedRequestFault::Feedback);
     const auto source = current->wheel_speed->source_time_ns;
     if (source < enable_ns_ || source > observed || observed-source > kSourceAgeNs ||
-        (pi_.state().sample && source <= pi_.state().sample->source_ns)) return fail(SpeedRequestFault::Source);
+        (pi_.state().sample && (source < pi_.state().sample->source_ns ||
+         (!active_plan_handoff && source == pi_.state().sample->source_ns)))) return fail(SpeedRequestFault::Source);
     if (sequence_ > std::numeric_limits<std::uint32_t>::max()) return fail(SpeedRequestFault::Sequence);
     // Wheel acquisitions have no separate sequence on the wire. Use their
     // original timestamp as the cursor, NOT the renewed Actual envelope sequence.
@@ -84,13 +85,13 @@ std::optional<VehicleRequest> SpeedRequest::step_sample(std::uint64_t now, std::
 }
 std::optional<DerivedVehicleRequest> SpeedRequest::step_derived(std::uint64_t now,double target,
     const std::optional<can::DriveMessage>& current,bool permission,std::optional<PropulsionSelection> selection,
-    std::optional<std::uint64_t> observed_ns,bool propulsion_allowed) noexcept {
+    std::optional<std::uint64_t> observed_ns,bool propulsion_allowed,bool active_plan_handoff) noexcept {
     const auto previous_success=success_;
     const auto observed=observed_ns.value_or(now);
     if(observed_ns && (period_ns()!=10000000 || observed<now || observed-now>carla_late_input_wait_ns)) {
         fail(SpeedRequestFault::Source,observed,current);return std::nullopt;
     }
-    auto request=step_sample(now,observed,target,current,permission,selection,propulsion_allowed);
+    auto request=step_sample(now,observed,target,current,permission,selection,propulsion_allowed,active_plan_handoff);
     if(!request)return std::nullopt;
     const auto source=request->source_time_ns;
     if(now>std::numeric_limits<std::uint64_t>::max()-kSourceAgeNs-1 ||

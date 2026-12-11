@@ -37,14 +37,16 @@ bool PurePursuit::hold_release(std::uint64_t now) {
     return true;
 }
 std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose& p,double speed,double max_lookahead,
-        std::optional<RoutePoint> approved_goal,std::optional<std::uint64_t> observed_ns) {
+        std::optional<RoutePoint> approved_goal,std::optional<std::uint64_t> observed_ns,bool active_plan_handoff) {
     const auto fail=[&]() -> std::optional<PursuitOutput> {fault_=true;return std::nullopt;};
     const auto observed=observed_ns.value_or(now);
+    const bool same_pose=active_plan_handoff && last_pose_ && p.sequence==last_pose_->sequence &&
+        p.source_ns==last_pose_->source_ns && p.x_m==last_pose_->x_m && p.y_m==last_pose_->y_m && p.yaw_rad==last_pose_->yaw_rad;
     if(fault_ || !epoch_ || p.epoch!=epoch_ || now<enable_ ||
        (observed_ns && (period_ns_!=10000000 || observed<now || observed-now>carla_late_input_wait_ns)) ||
        (last_ns_ && (now<*last_ns_ || now-*last_ns_!=period_ns_)) ||
        p.source_ns<enable_ || p.source_ns>observed || observed-p.source_ns>30000000 ||
-       (last_pose_ && (p.sequence<=last_pose_->sequence || p.source_ns<=last_pose_->source_ns)) ||
+       (last_pose_ && !same_pose && (p.sequence<=last_pose_->sequence || p.source_ns<=last_pose_->source_ns)) ||
        !std::isfinite(p.x_m) || !std::isfinite(p.y_m) || !std::isfinite(p.yaw_rad) || std::abs(p.yaw_rad)>pi ||
        !std::isfinite(speed) || speed<0 || speed>40/3.6)return fail();
     double best=std::numeric_limits<double>::infinity(),s=0,cross=0,heading=0;

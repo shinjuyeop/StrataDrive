@@ -53,6 +53,27 @@ TEST(ControlAllocationDerived, PreservesOriginalDependencyInEveryChildAndRejects
     r.sequence=1;r.source_time_ns=ns(21);
     EXPECT_EQ(a.receive_request(r,ns(21),input),AllocationReceiveDecision::SequenceRejected);
 }
+TEST(ControlAllocationDerived, ActiveHandoffKeepsTheOriginalPowerLimit) {
+    central::ControlAllocation a;
+    ASSERT_TRUE(a.start_session(3,kStart));
+    central::VehicleRequest request{3,0,ns(20),ns(30),.2,0,0,false};
+    central::VehicleInputDependency input{ns(10),ns(30),central::PowerInputDependency{ns(15),ns(45)}};
+    ASSERT_EQ(a.receive_request(request,ns(20),input),AllocationReceiveDecision::Accepted);
+    request.sequence=1;
+    request.source_time_ns=ns(21);
+    request.expires_at_ns=ns(40);
+    input.expires_at_ns=ns(40);
+    EXPECT_EQ(a.receive_request(request,ns(21),input),AllocationReceiveDecision::SequenceRejected);
+    input.active_plan_handoff=true;
+    auto extended_power=input;
+    ++extended_power.power->expires_at_ns;
+    EXPECT_EQ(a.receive_request(request,ns(21),extended_power),AllocationReceiveDecision::SequenceRejected);
+    EXPECT_EQ(a.receive_request(request,ns(21),input),AllocationReceiveDecision::Accepted);
+    const auto out=a.tick(inputs(21),ns(21));
+    ASSERT_TRUE(out);
+    EXPECT_EQ(out->oldest_input_time_ns,ns(10));
+    EXPECT_LE(out->expires_at_ns,ns(40));
+}
 TEST(ControlAllocationDerived, RejectsFuturePreSessionStaleWideOrShortInputAuthority) {
     for(unsigned kind=0;kind<6;++kind) {
         central::ControlAllocation a;ASSERT_TRUE(a.start_session(3,kStart));
