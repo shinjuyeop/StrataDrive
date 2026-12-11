@@ -1342,6 +1342,52 @@
         "vision.jsonl": "ceadbf7cb0835adcd4cebe4d38b5fbbc28dd11ab9f2a21169ff5fdf7ade77757"
       },
       "termination": "Stopped after confirming independent protection, 0Nm, 1MPa and ten stationary solver receipts"
+    },
+    "learned-endurance-5-v2": {
+      "acceptance": null,
+      "start_kst": "2026-12-11T15:12+09:00",
+      "expected_physical_intervals": 30000,
+      "run_id": "f21c9a0fcb1b492012aa3e9cfc962f2d",
+      "nx_binary_sha256": "9991195950ed5b285bd4b8be33e4deb06e8ac8878597456b84a1ddea4d2554be",
+      "runtime_source_revision": "5f642eb83d25de1ff6a21c5b7f9e3cb26beaecfa",
+      "partial_mission": {
+        "complete": true,
+        "samples": 300,
+        "min_mps": 0.45490184783935544,
+        "max_mps": 0.5270957183837891,
+        "mean_mps": 0.49361567408243817,
+        "continuous_good_s": 3.0
+      },
+      "partial_authority": {
+        "last_logical_s": 14.949999666,
+        "normal": 1415,
+        "protection": 0,
+        "same_slot_classical_after_route_changed": 3,
+        "classical_actual_after_route_changed": [
+          {
+            "planner_request_frame": 463,
+            "logical_second": 2.769999938,
+            "actual_delay_ms": 7.999938
+          },
+          {
+            "planner_request_frame": 465,
+            "logical_second": 2.789999937,
+            "actual_delay_ms": 7.999937
+          },
+          {
+            "planner_request_frame": 466,
+            "logical_second": 2.809999937,
+            "actual_delay_ms": 7.999937
+          }
+        ],
+        "lineage_issues": {}
+      },
+      "arm64_regression": {
+        "functional": 44,
+        "speed_pi": 18,
+        "speed_request": 20,
+        "speed_supervisor": 22
+      }
     }
   }
 }
