@@ -180,22 +180,29 @@ class RiskOracle:
         return 0.
 
 
-def replay_with_cap(releases, executable, route, cap):
+def replay_with_cap(releases, executable, route, cap, force_envelope=None):
     """Recalculate the native Teacher and PlanGate on unchanged acquisitions."""
-    inputs = ''.join(replay_input(row)+'\n' for row in releases)
+    # The alternate force envelope is a training intervention with the same
+    # recorded observation times and dynamics inputs. It is never exported as
+    # physical runtime evidence.
+    replay_rows = releases
+    if force_envelope is not None:
+        replay_rows = [dict(row, force=[*row['force'][:4], *force_envelope, *row['force'][6:]])
+                       if row['force'] else row for row in releases]
+    inputs = ''.join(replay_input(row)+'\n' for row in replay_rows)
     result = subprocess.run([str(executable), str(route), str(cap)], input=inputs,
                             capture_output=True, text=True, check=True)
     rows = [json.loads(line) for line in result.stdout.splitlines()]
     if len(rows) != len(releases):
         raise ValueError('Teacher changed the release count')
-    for original, variant in zip(releases, rows):
+    for original, variant in zip(replay_rows, rows):
         for key in ('release_ns', 'pose', 'capture_pose', 'scene', 'force'):
             if original[key] != variant[key]:
                 raise ValueError(f'Teacher changed the original {key} for cap {cap}')
     return rows
 
 
-def pack_trial(trial, output, name, group, replay_binary=None, speed_caps=()):
+def pack_trial(trial, output, name, group, replay_binary=None, speed_caps=(), low_speed_force=None):
     metadata = read_json(trial/'metric-config.json')
     route = Route(trial/'route.txt')
     trace = list(json_rows(trial/'trace.jsonl'))
@@ -252,6 +259,9 @@ def pack_trial(trial, output, name, group, replay_binary=None, speed_caps=()):
         if cap < original_cap:
             variant = replay_with_cap(releases, replay_binary, trial/'route.txt', cap)
             cap_counts[str(cap)] = append_campaign(variant)
+            if low_speed_force is not None and cap <= .5:
+                variant = replay_with_cap(releases, replay_binary, trial/'route.txt', cap, low_speed_force)
+                cap_counts[f'{cap}/alternate-force'] = append_campaign(variant)
     if not packed['release_ns']:
         raise ValueError(f'no complete causal histories in {name}')
     # Open independent targets only after constructing causal input windows.

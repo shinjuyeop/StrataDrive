@@ -122,11 +122,11 @@ def pilot_records():
                                          else 'pilot-train')
 
 
-def pack(records, output, replay, speed_caps=()):
+def pack(records, output, replay, speed_caps=(), low_speed_force=None):
     output.mkdir(parents=True, exist_ok=False)
     rows = []
     for name, path, group in records:
-        item = pack_trial(path, output, name, group, replay, speed_caps)
+        item = pack_trial(path, output, name, group, replay, speed_caps, low_speed_force)
         rows.append(item)
         print(f'{name} audited {item["complete"]} windows', flush=True)
     write(output/'index.json', rows)
@@ -135,13 +135,18 @@ def pack(records, output, replay, speed_caps=()):
 
 def prepare(args):
     speed_caps = sorted(set(args.speed_caps))
+    low_speed_force = args.low_speed_force
     if speed_caps and (not args.replay or not args.collection or
                        any(not math.isfinite(cap) or not 0 < cap <= 2 for cap in speed_caps)):
         raise ValueError('speed caps must be in (0, 2] and require the registered collection and native replay')
+    if low_speed_force is not None and (not speed_caps or min(speed_caps) > .5 or
+            any(not math.isfinite(force) or force <= 0 for force in low_speed_force)):
+        raise ValueError('alternate force requires positive finite bounds and a low-speed cap')
     if args.collection:
         chosen = ('train', 'validation')
         output = args.output
-        rows = {s: pack(official_records(args.collection, s), output/s, args.replay, speed_caps) for s in chosen}
+        rows = {s: pack(official_records(args.collection, s), output/s, args.replay, speed_caps, low_speed_force)
+                for s in chosen}
         overlap(rows)
         summaries = {s: verify_counts(rows[s], s) for s in chosen}
         dataset_hash = sha256(args.collection/'manifest.json')
@@ -157,6 +162,8 @@ def prepare(args):
                     split={s: dict(summaries[s], index_sha256=sha256(output/s/'index.json')) for s in chosen})
     if speed_caps:
         manifest.update(speed_caps=speed_caps, cap_teacher_sha256=sha256(args.replay))
+    if low_speed_force is not None:
+        manifest['low_speed_force_n'] = low_speed_force
     write(output/'dataset.json', manifest)
     print(json.dumps(manifest), flush=True)
 
@@ -399,7 +406,7 @@ def evaluate(args):
                 if sha256(path/file)!=digest:
                     raise ValueError(f'held-out original changed: {name}/{file}')
         stage = args.run/'independent'
-        rows = pack(records, stage, args.replay, manifest.get('speed_caps', ()))
+        rows = pack(records, stage, args.replay, manifest.get('speed_caps', ()), manifest.get('low_speed_force_n'))
         earlier = {s: read(args.dataset/s/'index.json') for s in ('train','validation')}
         for split in earlier:
             if sha256(args.dataset/split/'index.json') != manifest['split'][split]['index_sha256']:
@@ -448,6 +455,7 @@ def main():
     cmd.add_argument('--collection', type=Path)
     cmd.add_argument('--replay', type=Path)
     cmd.add_argument('--speed-caps', nargs='+', type=float, default=())
+    cmd.add_argument('--low-speed-force', nargs=2, type=float, metavar=('DRIVE_N', 'BRAKE_N'))
     cmd.set_defaults(operation=prepare)
     cmd = sub.add_parser('fit')
     cmd.add_argument('dataset', type=Path)
