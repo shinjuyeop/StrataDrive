@@ -897,6 +897,196 @@
         },
         "prepare_and_inference_wall_p50_ms": 238.8762175
       }
+    },
+    "learned-f04-30v3": {
+      "owner_exits": {
+        "carla": 0,
+        "host_plant": 0,
+        "nx": 0,
+        "evidence": 0
+      },
+      "planning": {
+        "case": "f04-30",
+        "epoch": 42,
+        "frames": 3001,
+        "observed_plan_releases": 556,
+        "camera_pairs": 300,
+        "camera_lineage": {
+          "pairs_expected": 300,
+          "pairs_matched": 300,
+          "coverage": 1.0,
+          "source_period_ms": [
+            99.999997,
+            99.999998
+          ],
+          "barrier_wall_p95_ms": 941.234706
+        },
+        "protection_intervals": 0,
+        "first_protection": null,
+        "plan_scene_age_ms": {
+          "min": 42.00005,
+          "p50": 67.0003585,
+          "p95": 92.000606,
+          "p99": 92.000656,
+          "max": 92.000667
+        },
+        "controller_wheel_age_ms": {
+          "min": 12.00005,
+          "p50": 12.00036,
+          "p95": 12.00064,
+          "p99": 12.000665,
+          "max": 12.00067
+        },
+        "controller_plan_age_ms": {
+          "min": 10.0,
+          "p50": 30.0,
+          "p95": 50.0,
+          "p99": 50.0,
+          "max": 50.0
+        },
+        "camera_barrier_wall_ms": {
+          "min": 833.631011,
+          "p50": 907.895283,
+          "p95": 941.234706,
+          "p99": 1081.880251,
+          "max": 1733.923193
+        },
+        "authority_audited_intervals": 2777,
+        "corridor_half_width_m": [
+          1.25
+        ],
+        "near_blind_spawn_target_forward_m": 8.045956097032972,
+        "rejections": {},
+        "progress_m": 28.711058829808778,
+        "speed_max_mps": 2.033896789550781,
+        "replay_matching_rows": 556,
+        "teacher": {
+          "rows": 556,
+          "valid": 556,
+          "complete_histories": 545
+        },
+        "follow_speed_mae_mps": 0.13998172084218924,
+        "lead_plateau_mps": 0.9999023415697283,
+        "plateau_gap_p95_m": 4.458720975856053,
+        "minimum_gap_m": 3.041488487868427,
+        "plateau_frames": 300,
+        "normal_stop_intervals": 0,
+        "lead_deceleration": {
+          "samples": 300,
+          "lead_mps": 0.6499375314345116,
+          "ego_mps": 0.7016162335713705,
+          "speed_mae_mps": 0.051878144564138064
+        },
+        "passed": true,
+        "nominal_physics_passed": true,
+        "supervisor": {
+          "eligible": 1362,
+          "learned_actual": 1357,
+          "classical_actual": 5,
+          "normal_stop_requests": 0,
+          "usage": 0.9963289280469897,
+          "excluded_normal_stop": 0,
+          "excluded_after_stop_lease": 0,
+          "learned_dispositions": {
+            "0:0": 11,
+            "10:0": 545
+          },
+          "adjusted_requests": 0,
+          "minimum_retained_velocity": 1,
+          "median_retained_velocity": 1,
+          "lineage_issues": {},
+          "before_protection": {
+            "eligible": 1362,
+            "learned_actual": 1357,
+            "usage": 0.9963289280469897,
+            "accepted": 545,
+            "evaluated": 545
+          },
+          "following_contribution": {
+            "applied": 1357,
+            "changed_target": 1169,
+            "changed_path_goal": 1357,
+            "median_target_delta_mps": 0.03007513606403933,
+            "median_goal_delta_m": 0.6523554904380668
+          },
+          "passed": true,
+          "inference_wall_ms": {
+            "min": 2.054161,
+            "p50": 3.263202,
+            "p95": 3.322245,
+            "p99": 3.348198,
+            "max": 3.493035
+          }
+        }
+      },
+      "validated": true,
+      "host_evidence": {
+        "peak_bytes": 21782528,
+        "state": "closed",
+        "sha256": {
+          "central.someip.csv": "58a25bbd960f075bad4d0018e8f0b7f293a2acdd9425e6ae9c34fb3f69b4947a",
+          "telemetry.jsonl": "a51e4f6ab59d459950e59a561586d0cfca64f752d4d7189b6c8460f9dfe4a38c",
+          "rear.someip.csv": "287356225d384f6bd97929600cbefa515809cf8cd6108a55b5dabd5e19987cfd",
+          "socketcan.csv": "99ad1a77b9aa7a9dc2cad852321e8a9d9bf60faf2e0c5dfa76070b60136f5e5f",
+          "front.someip.csv": "3147e46e7c63254ec5c747b9e3ce2f826a3ee9ca9a876e9311eba8f405d14a46",
+          "control.jsonl": "9919df7eb387b7d0d947810066be21004ca09107b0e7ac3b025d210e16130dd0",
+          "vision.jsonl": "f6860d53278dece14c1a1f72a19d0c97ae4a15a49a30ec13b5c5f38a0995061f"
+        },
+        "storage_fault": false
+      },
+      "transport": {
+        "physical_intervals": 3000,
+        "simulation_per_wall": 0.03137736510462399,
+        "actuation_boundaries": 3001,
+        "plant_batches": 3000,
+        "plant_samples": 29999
+      },
+      "solver": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 3000,
+        "independently_verified_settlements": 3000,
+        "max_abs_energy_balance_j": 3.892273525707424e-08,
+        "native_actual_audit": {
+          "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+          "admission_profile": "whole-interval-v1",
+          "receipts": 3000,
+          "normal_intervals": 2919,
+          "empty_init_intervals": 4,
+          "max_whole_interval_source_age_ns": 20000000,
+          "min_command_expiry_margin_ns": 1,
+          "max_wheel_quantization_error_rad_s": 0.004999685287475408,
+          "torque_nm_range": [
+            -18.5,
+            221.70000000000002
+          ],
+          "final_forward_velocity_m_s": 0.644926528930664,
+          "interval_work_valid": true,
+          "protection_intervals": 0,
+          "normal_stop_intervals": 0
+        }
+      },
+      "nx_board": {
+        "samples": 3841,
+        "max_ram_mb": 3423,
+        "max_gpu_percent": 99,
+        "max_tj_c": 59.0,
+        "peak_board_w": 14.589,
+        "mean_board_w": 6.751003644884145,
+        "peak_mean_cpu_percent": 25.375,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      },
+      "perception": {
+        "provider_nodes": {
+          "CUDAExecutionProvider": 6020
+        },
+        "prepare_and_inference_wall_p50_ms": 239.543214
+      },
+      "initial_auditor_exits": {
+        "planning": 0,
+        "transport": 0,
+        "solver": 0
+      }
     }
   }
 }
