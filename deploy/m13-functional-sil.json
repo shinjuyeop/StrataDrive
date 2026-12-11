@@ -1087,6 +1087,202 @@
         "transport": 0,
         "solver": 0
       }
+    },
+    "learned-f03-ped-v2": {
+      "owner_exits": {
+        "carla": 0,
+        "host_plant": 0,
+        "nx": 0,
+        "evidence": 0
+      },
+      "planning": {
+        "case": "f03-pedestrian",
+        "epoch": 42,
+        "frames": 2001,
+        "observed_plan_releases": 156,
+        "camera_pairs": 200,
+        "camera_lineage": {
+          "pairs_expected": 200,
+          "pairs_matched": 200,
+          "coverage": 1.0,
+          "source_period_ms": [
+            99.999997,
+            99.999998
+          ],
+          "barrier_wall_p95_ms": 931.813598
+        },
+        "protection_intervals": 0,
+        "first_protection": null,
+        "plan_scene_age_ms": {
+          "min": 42.00005,
+          "p50": 67.000135,
+          "p95": 92.000204,
+          "p99": 92.000217,
+          "max": 92.00022
+        },
+        "controller_wheel_age_ms": {
+          "min": 12.00005,
+          "p50": 12.000115,
+          "p95": 12.000175,
+          "p99": 12.00018,
+          "max": 12.000181
+        },
+        "controller_plan_age_ms": {
+          "min": 10.0,
+          "p50": 30.0,
+          "p95": 50.0,
+          "p99": 50.0,
+          "max": 50.0
+        },
+        "camera_barrier_wall_ms": {
+          "min": 835.79982,
+          "p50": 897.577567,
+          "p95": 931.813598,
+          "p99": 945.501482,
+          "max": 1035.605988
+        },
+        "authority_audited_intervals": 589,
+        "corridor_half_width_m": [
+          1.25
+        ],
+        "near_blind_spawn_target_forward_m": 14.689560785139783,
+        "rejections": {},
+        "progress_m": 6.532647692727756,
+        "speed_max_mps": 1.5445494079589843,
+        "replay_matching_rows": 156,
+        "teacher": {
+          "rows": 156,
+          "valid": 156,
+          "complete_histories": 145
+        },
+        "first_stop_plan_ns": 8610744897,
+        "approach_speed_mps": 1.5158644104003907,
+        "brake_response_ms": 77.999817,
+        "first_causal_brake": {
+          "role": 1,
+          "frame": 872,
+          "applied_ns": 8688744714,
+          "source_frame": 865,
+          "root_sequence": 3,
+          "value": 45000
+        },
+        "stop_response_s": 1.6279997819999998,
+        "minimum_gap_m": 4.410379963663464,
+        "final_hold": true,
+        "pedestrian_script_verified": true,
+        "stop_root_renewals": 613,
+        "distinct_stop_source_frames": 120,
+        "stop_ack": true,
+        "handoff_ns": 10491144897,
+        "confirmation_ns": 10490744897,
+        "stop_confirmation_original_span_ms": 199.999996,
+        "complete_ns": 11108744660,
+        "bms_off": true,
+        "stop_state": 5,
+        "stop_fault": 0,
+        "passed": true,
+        "nominal_physics_passed": true,
+        "supervisor": {
+          "eligible": 268,
+          "learned_actual": 263,
+          "classical_actual": 5,
+          "normal_stop_requests": 0,
+          "usage": 0.9813432835820896,
+          "excluded_normal_stop": 94,
+          "excluded_after_stop_lease": 500,
+          "learned_dispositions": {
+            "0:0": 11,
+            "10:0": 145
+          },
+          "adjusted_requests": 0,
+          "minimum_retained_velocity": 1,
+          "median_retained_velocity": 1,
+          "lineage_issues": {},
+          "before_protection": {
+            "eligible": 268,
+            "learned_actual": 263,
+            "usage": 0.9813432835820896,
+            "accepted": 145,
+            "evaluated": 145
+          },
+          "passed": true,
+          "inference_wall_ms": {
+            "min": 2.069747,
+            "p50": 3.248611,
+            "p95": 3.309861,
+            "p99": 3.562959,
+            "max": 3.647475
+          }
+        }
+      },
+      "validated": true,
+      "host_evidence": {
+        "peak_bytes": 20025344,
+        "state": "closed",
+        "sha256": {
+          "central.someip.csv": "cb7ec63bcdd5b4f10b3cf44c6edd68b0cb4e1af9647685b639e4b368d0ba6981",
+          "telemetry.jsonl": "c8517095bac1980add7a3469b910e3ff9a1d929aa19d2169ea07a062e723e836",
+          "rear.someip.csv": "7d59ee9543cb80ffcc651464876db893d097604e5cb328fbf3851ce463242503",
+          "control.jsonl": "cbe1020f8c338526d76f0c528c9aafa6dc4563e12bf62425cd7e69a34c48abf4",
+          "front.someip.csv": "3c7978365eed6c1a732a4a951a271bce259a762ddf81e7d36f6e212c437ccc31",
+          "socketcan.csv": "abdbf3f6aca710c84d4d4b0a765f48d527592774cd09ca710fb740b900ab77ef",
+          "vision.jsonl": "f50d65c8efab266850735be09dde82b272c2693cf4439d9e578abe9144c640a8"
+        },
+        "storage_fault": false
+      },
+      "transport": {
+        "physical_intervals": 2000,
+        "simulation_per_wall": 0.0331247412397512,
+        "actuation_boundaries": 2001,
+        "plant_batches": 2000,
+        "plant_samples": 19999
+      },
+      "solver": {
+        "status": "PASS_SOLVER_WORK_SINGLE_EV",
+        "intervals": 2000,
+        "independently_verified_settlements": 2000,
+        "max_abs_energy_balance_j": 1.854277797974646e-08,
+        "native_actual_audit": {
+          "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+          "admission_profile": "whole-interval-v1",
+          "receipts": 2000,
+          "normal_intervals": 918,
+          "empty_init_intervals": 4,
+          "max_whole_interval_source_age_ns": 20000000,
+          "min_command_expiry_margin_ns": 1,
+          "max_wheel_quantization_error_rad_s": 0.004993839263915945,
+          "torque_nm_range": [
+            -9.700000000000001,
+            221.20000000000002
+          ],
+          "final_forward_velocity_m_s": 0,
+          "interval_work_valid": true,
+          "protection_intervals": 0,
+          "normal_stop_intervals": 1001
+        }
+      },
+      "nx_board": {
+        "samples": 2455,
+        "max_ram_mb": 3422,
+        "max_gpu_percent": 99,
+        "max_tj_c": 59.437,
+        "peak_board_w": 14.752,
+        "mean_board_w": 6.796832586558045,
+        "peak_mean_cpu_percent": 30.0,
+        "min_cpu_mhz": 729,
+        "max_cpu_mhz": 1984
+      },
+      "perception": {
+        "provider_nodes": {
+          "CUDAExecutionProvider": 6020
+        },
+        "prepare_and_inference_wall_p50_ms": 238.7054315
+      },
+      "initial_auditor_exits": {
+        "planning": 0,
+        "transport": 0,
+        "solver": 0
+      }
     }
   }
 }

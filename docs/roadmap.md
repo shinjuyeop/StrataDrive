@@ -21,7 +21,7 @@ M12-RB에서 봉인 v3 13회를 재생하고 NX 저속 직선 8초·30초를 각
 | M13-0 | 저속 비영상 직선과 AI Shadow 곡선의 30초·5분 정상 종료 및 확인된 물리 보호 범위를 부분 수용한다. 15·30분을 위해 연속 경로와 장시간 원본 기록 경로를 실제 CARLA에 통합한다. 속도 변경과 정상 정차 후 재출발도 실제 통합 인수 범위다. [운영 Runtime](../deploy/m13-operating-runtime.md) |
 | M13 | Simulation-time 분산 SIL에서 Classical·Learned 폐루프, 유효한 입력을 사용하는 fallback, 공통 입력 상실 보호와 장시간 기능 운행을 각각 검증한다. Wall-clock 운행과 같은 시나리오의 시간 성능은 독립 판정한다. [분산 SIL 범위](../deploy/m13-functional-sil.md) |
 
-M13은 Host 중심 기록으로 Town04의 정차·재출발과 카메라·AI Shadow 5분 운영을 검증했다. 저속 AI Active의 첫 Learned 추종에서 권한의 실제 물리 적용을 검증했다. 장시간 기능 운행은 시나리오와 보호 인수 뒤 확장한다. Wall-clock에서 UE의 간헐적 물리 실행 공백과 장시간 반복성은 별도로 추적한다. [기능 시험과 재현](../deploy/m13-functional-sil.md) · [wall-clock 시험](../deploy/m13-host-audit.md)
+M13의 wall-clock 운영에서는 Host 중심 기록으로 Town04 정차·재출발과 AI Shadow 5분을 검증했다. Simulation-time 기능 모드에서는 Learned 추종·감속, 장애물 정차, fallback 및 독립 보호를 검증했다. Town04의 5분 AI Active 기능 운행을 먼저 검증하고 15·30분으로 확장한다. UE의 간헐적 wall-clock 물리 실행 공백과 장시간 반복성은 별도로 추적한다. [기능 시험과 재현](../deploy/m13-functional-sil.md) · [wall-clock 시험](../deploy/m13-host-audit.md)
 
 M8은 모델/코드 동등성과 차량 성능을 따로 판정한다. AI는 trajectory/target speed/risk를
 제안하고 safety 검사·Classical Controller를 거친다. Actuator를 직접 제어하지 않는다.
