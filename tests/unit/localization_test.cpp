@@ -134,6 +134,28 @@ TEST(Localization, ImuAndWheelExpiryRejectOnlyAfterTheirInclusiveBoundary) {
     }
 }
 
+TEST(Localization, IndependentTwentyHertzFixRecoversAfterOneRejectedSample) {
+    Localization filter({0,.4,0});
+    initialize(filter);
+    const auto last_accepted=origin+1300*ms;
+    for(unsigned i=131;i<=140;++i) {
+        auto input=sample(i);
+        if(i==135)input.gnss=LocalizationFix{input.stamp,8.4,0};
+        const auto& output=filter.step(input);
+        EXPECT_TRUE(output.valid_at(input.stamp.source_ns));
+        EXPECT_EQ(output.gnss_ns,i<140?last_accepted:input.stamp.source_ns);
+        if(i==135)EXPECT_EQ(output.reason,LocalizationReason::GnssOutlier);
+    }
+    for(unsigned i=141;i<=165;++i) {
+        auto input=sample(i);
+        input.gnss.reset();
+        const auto& output=filter.step(input);
+        EXPECT_EQ(output.status,i<155?LocalizationStatus::Valid:
+                     i<165?LocalizationStatus::Degraded:LocalizationStatus::Unavailable);
+        EXPECT_EQ(output.gnss_ns,origin+1400*ms);
+    }
+}
+
 TEST(Localization, RejectsClockEpochReplayReversedTimeAndNonFiniteInput) {
     for(unsigned fault=0;fault<5;++fault) {
         Localization filter({0,.4,0});

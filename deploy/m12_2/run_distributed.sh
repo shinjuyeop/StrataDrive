@@ -44,6 +44,9 @@ case "$planner" in
         ;;
     *) exit 2 ;;
 esac
+gnss_hz=${STRATADRIVE_M12_FUNCTIONAL_GNSS_HZ:-10}
+[[ $gnss_hz = 10 || $gnss_hz = 20 ]]
+[[ $gnss_hz = 10 || -z ${STRATADRIVE_M12_ARCHIVE:-} ]]
 : "${CARLA_ENGINE:?}" "${CARLA_SOURCE:?}" "${CARLA_PY:?}" "${CARLA_FIXTURE:?}" "${DFINE_REFERENCE:?}" "${HOST_BUILD:?}" "${HOST_CODEC:?}"
 control=$((base_port+10)) vision=$((base_port+11)) plant=$((base_port+12))
 mkdir -- "$output"
@@ -59,13 +62,13 @@ digest=b865ac0f2597afd6fcb9e887ed7738e98e7690ecb4d5cebf42724a3e6b384884
 umask 077
 export PYTHONPATH="$repo:$repo/deploy:$repo/deploy/m12_2${PYTHONPATH:+:$PYTHONPATH}"
 export STRATADRIVE_M12_BRIDGE="$output/bridge.json"
-python3 - "$STRATADRIVE_M12_BRIDGE" "$run" "$control" "$vision" "$HOST_CODEC" "$repo/deploy/m12_2/proxy.py" "$binary" "$digest" "$case_name" "$planner" "$ticks" <<'PY'
+python3 - "$STRATADRIVE_M12_BRIDGE" "$run" "$control" "$vision" "$HOST_CODEC" "$repo/deploy/m12_2/proxy.py" "$binary" "$digest" "$case_name" "$planner" "$ticks" "$gnss_hz" <<'PY'
 import json,sys
 from pathlib import Path
-out, run, control, vision, codec, proxy, binary, model, case, planner, ticks = sys.argv[1:]
+out, run, control, vision, codec, proxy, binary, model, case, planner, ticks, gnss_hz = sys.argv[1:]
 Path(out).write_text(json.dumps(dict(run=run,control_port=int(control),vision_port=int(vision),
     codec=str(Path(codec).resolve()),proxy=proxy,target_binary_sha256=binary,model_sha256=model,
-    case=case,planner=planner,expected_physical_intervals=int(ticks)))+"\n")
+    case=case,planner=planner,expected_physical_intervals=int(ticks),gnss_hz=int(gnss_hz)))+"\n")
 PY
 pids=()
 collector=
@@ -211,7 +214,7 @@ python3 tests/integration/carla/m7_1o_run.py \
     --runtime "$output/runtime" --output "$output/trial" --native-actual "$ctl_host" \
     --startup-seconds "$startup" --vehicle-substeps 320 --solver-work --held-steer-sleep \
     --simulation-continuous --cameras --ticks "$ticks" --route-profile "$route_profile" \
-    --localization profiles/m11-localization-v1.json control "$route" "$seed" \
+    --localization profiles/m11-localization-v1.json control "$route" "$seed" --localization-gnss-hz "$gnss_hz" \
     --classical profiles/m11-classical-v1.json --metric-camera profiles/m11-metric-world-v1.json "$case_name" \
     "$DFINE_REFERENCE/models/dfine-960.onnx" "$DFINE_REFERENCE/models.json" \
     "${planner_args[@]}" --rpc-port "$base_port" || carla_status=$?

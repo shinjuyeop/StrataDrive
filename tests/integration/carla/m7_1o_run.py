@@ -602,6 +602,7 @@ sys.exit(0 if report['status']=='READY_READ_ONLY' else 1)
         if a.propulsion_aware:cmd += ["--propulsion-aware"]
         if a.route_profile:cmd += ["--route-profile",str(a.route_profile)]
         if localization:cmd += ["--localization",*a.localization]
+        if a.localization_gnss_hz != 10:cmd += ["--localization-gnss-hz",str(a.localization_gnss_hz)]
         if a.localization_fault:cmd += ["--localization-fault",a.localization_fault]
         if a.flag_check:
             expected = {"ambiguous": "ambiguous_numerical_profile", "requires-v1": "numerical_profile_requires_v1",

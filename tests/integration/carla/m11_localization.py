@@ -11,12 +11,13 @@ import time
 def profile_args(parser):
     parser.add_argument('--localization', nargs=4, metavar=('PROFILE', 'MODE', 'ROUTE', 'SEED'))
     parser.add_argument('--localization-fault', choices=('gnss', 'imu'), default=None)
+    parser.add_argument('--localization-gnss-hz', type=int, choices=(10, 20), default=10)
 
 
 def configure(options, route):
     if not options.localization:
-        if options.localization_fault:
-            raise ValueError('localization fault requires localization')
+        if options.localization_fault or options.localization_gnss_hz != 10:
+            raise ValueError('localization options require localization')
         return None, route
     path, mode, name, seed = options.localization
     from m11_metric_camera import classical_case
@@ -37,6 +38,11 @@ def configure(options, route):
     if endurance and (mode!='control' or options.classical_collection or
                       not os.environ.get('STRATADRIVE_M12_BRIDGE')):
         raise ValueError('endurance requires the distributed functional control fixture')
+    if options.localization_gnss_hz == 20:
+        if mode != 'control' or not os.environ.get('STRATADRIVE_M12_BRIDGE'):
+            raise ValueError('20 Hz GNSS requires the distributed functional control fixture')
+        # Keep the sensor tick just below a multiple of the simulator's 10 ms step.
+        profile['gnss']['sensor_tick'] = 0.049999
     case = profile['routes'][name]
     if classical:
         case = dict(case, first=classical['first'], last=classical['last'])
@@ -87,6 +93,7 @@ class LocalizationSensors:
         self.map = world.get_map()
         self.config = {}
         gnss = self.profile['gnss']
+        self.gnss_period_frames = round(gnss['sensor_tick'] * 1000 / self.profile['physics_ms'])
         imu = self.profile['imu']
         ref = carla.Location(x=calibration_point['x'], y=calibration_point['y'])
         origin = self.map.transform_to_geolocation(ref)
@@ -147,7 +154,8 @@ class LocalizationSensors:
         late = []
         with self.condition:
             wait_imu = frame > self.binding
-            expect_gnss = self.gnss_phase is not None and (frame-self.gnss_phase) % 10 == 0
+            expect_gnss = (self.gnss_phase is not None and
+                           (frame - self.gnss_phase) % self.gnss_period_frames == 0)
             self.condition.wait_for(lambda: self.error or
                 ((not wait_imu or frame in self.queue['imu']) and
                  (not expect_gnss or frame in self.queue['gnss'])), timeout=self.frame_wait_s)
