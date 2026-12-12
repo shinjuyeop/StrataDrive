@@ -79,6 +79,8 @@ Orin NX의 동일 입력 512개에서 두 모델 모두 유한한 출력을 반�
 
 0.3m/s의 같은 가용력에서 4302의 2초 진행은 평균 0.475m, 0.1m 초과는 50/51이었다. 전체 독립 시험의 두 모델에서 궤적 step/anchor 한계 위반은 0이었다. Orin NX 입력 512개의 추론 p95는 0.826ms, Host ORT 대비 최대 절대 차이는 3.58×10⁻⁷였다.
 
+ARM64에서 확장 독립 시험을 다시 재생했다. 두 모델 모두 0.5m/s 원래 가용력과 대체 가용력에서 각각 2,850/2,851개 후보를 승인했다. 정지 차량에서는 각각 1,908/1,908개, 보행자에서는 4301 6,600/6,606개와 4302 6,606/6,606개였다. 선행차의 4302 승인 수는 4,855/4,860개로 4301보다 네 건 적었고 4302의 거부 다섯 건은 10ms 추론 시간 초과였다. 이 재생은 실시간 하드웨어의 연속 운행 판정과 별개다.
+
 ## 4301 Town04 분산 기능 SIL
 
 `functional-4301`은 기존 Town04 저속 mission에서 물리 구간과 EV 정산 6,000개를 완료했다. 실제 GNSS 1,200개가 5개 물리 프레임마다 수집됐다. 정속, 0.3m/s 감속, 정상 정차 유지 및 재출발의 기존 목표 구간을 각각 연속 3초 충족했다. 이동 거리는 20.285m, 경로 횡오차 p95는 0.0238m, 최종 0.5m/s 구간의 차체 속도 MAE는 0.00116m/s였다. 보호는 0개였고 P05 원본으로 확인한 2,862개 요청 중 Learned는 2,857개(99.83%), Classical은 5개였다. ARM64 플래너 재생 1,156행을 일치시켰으며 양단 종료 코드, CAN·SOME/IP, solver와 Host 원장 체크섬을 확인했다. 현장 Learned 추론 p95는 3.28ms, 기능 SIL RTF는 0.05256이었다.
@@ -93,24 +95,26 @@ Orin NX의 동일 입력 512개에서 두 모델 모두 유한한 출력을 반�
 
 Town04 `functional-4302-curve` seed 29의 기존 `f02` 곡선에서 1,300개 물리·EV 정산을 완료했다. 이동 거리는 15.139m, 최대 속도는 2.038m/s, 횡오차 p95는 0.0467m였다. P05 권한 집계는 Learned 507/512, Classical 5/512, 보호 0건이었다. ARM64 계획 216행, 실제 스트림과 solver를 대조했고 네 종료 코드는 0이었다. 기본 solver 변이 표본은 정차 중 잠든 프레임이었으므로 실제 substep이 있는 표본을 선택해 같은 원본을 검사했다.
 
-실시간 직선 `lh902`에서 4302가 PlanGate 승인 후보를 18개 냈다. 마지막 승인 궤적의 2초 전방 진행은 0.700m, 끝점 속도는 0.5m/s였다. Central의 Learned 요청 3건과 그 권한으로 실제 적용된 P05 3프레임을 확인했다. 첫 물리 적용의 노출→물리 지연은 159.55ms였다. 마지막 적용은 시작 20.0ms 뒤였으며 차량 이동은 0m였다. 마지막 적용 계획은 장면 444의 원래 경계에서 만료됐고, 다음 유효 Learned release 전에 Allocation이 `RequestLost`로 보호를 선택했다. 해당 영상 경로의 취득→NX 장면 승인 p95는 99.89ms, 장면 승인→계획 결정 p95는 58.65ms였다. 667개 영상쌍을 취득했고 사용된 장면 사이의 공급 공백은 관측되지 않았다. 영상 453의 Host 확인은 취득 후 107.03ms에 도착했고 Host 신선도 경계를 넘었다.
+실시간 직선 `lh902`에서 4302가 PlanGate 승인 후보를 18개 냈다. 마지막 승인 궤적의 2초 전방 진행은 0.700m, 끝점 속도는 0.5m/s였다. Central의 Learned 요청 3건과 그 권한으로 실제 적용된 P05 3프레임을 확인했다. 첫 물리 적용의 노출→물리 지연은 159.55ms였다. 마지막 적용은 시작 20.0ms 뒤였으며 차량 이동은 0m였다. 마지막 계획은 장면 444의 원래 경계에서 만료됐다. 다음 장면 453의 NX 승인은 만료 3.08ms 전이었고, 다음 50ms Learned release 예정 시각은 만료 19.25ms 뒤였다. Allocation은 만료 2.26ms 뒤 `RequestLost`로 보호를 선택했다. 취득→NX 장면 승인 p95는 99.89ms, 장면 승인→계획 결정 p95는 58.65ms였다. 667개 영상쌍을 취득했고 사용된 장면 사이의 공급 공백은 관측되지 않았다. 장면 453의 Host 증거 ACK는 취득 후 107.03ms에 도착했다.
 
 ## 운행 인수
 
 | 시간 | 기능 SIL | wall-clock Active |
 | --- | --- | --- |
 | 30초 | 4301 Town04 60초 시험의 원래 속도·정지·재출발 창 통과 | Classical 곡선 목표 대역 미달. Learned 직선의 저속 짧은 주행 미달 |
-| 5분 | 4302 Town04 `endurance-5` 착수. 30,000개 물리·정산 및 종료가 판정 조건 | 짧은 운행 관문 미달로 미실행 |
+| 5분 | 4302 Town04 첫 `endurance-5`는 40.26초에 시험 세션이 중단됐다. 새 세션으로 재실행 중이다. 30,000개 물리·정산 및 종료가 판정 조건이다. | 짧은 운행 관문 미달로 미실행 |
 | 15분 | 이번 후속 범위에서 미실행 | 짧은 운행 관문 미달로 미실행 |
 | 30분 | 이번 후속 범위에서 미실행 | 짧은 운행 관문 미달로 미실행 |
 
 정차·HV-off·EndAck의 새 운영 인수에는 정상 주행을 마친 독립 ECU의 종료 원본이 필요하다. 이번 회차의 wall-clock 보호 정차 및 시험 프로세스 정리는 그 운행 시간에 합산하지 않는다.
 
+첫 5분 회차에서 완전히 읽힌 trace의 물리 영수증 4,027개를 확인했다. 보호 전환 0건이었고 정속과 감속 3초 창의 실제 속도는 각각 0.498~0.502m/s, 0.298~0.301m/s였다. 정차 유지 3초는 실제 토크 0Nm와 제동압 100kPa로 완료했다. 작업 세션 중단 당시 NX 기록 스트림은 `Broken pipe`를 남겼다. NX에 남은 원본과 Host NVMe 원장의 체크섬을 보관 사본에 대조하고, 첫 회차의 NX 임시 볼륨을 회수했다. 재실행은 새 세션과 새 결과 경로를 사용한다.
+
 ## 재현과 보존
 
 Host 원본 및 회차별 양단 종료 코드는 `/e/stratadrive-m13-continuity.7BubuV`에 있다. 기준 `aim13c7`은 `/e/stratadrive-m13-active.c9tVQw/aim13c7`에 있다. 회차별 `evidence-chunks.jsonl`, `evidence-storage.json`, `nx/central-1.events.csv`, `nx/live-plan.jsonl`, `trial/shadow-transport.json`, `trial/trace.jsonl`을 사용한다. 기존 ARM64 운영 시험 38건 중 3건의 실패 판정은 이전 인수 기록에서 확인할 수 있다. [기존 ARM64 운영 결과](m13-active-runtime.md#검증-재현)
 
-Host는 논리 통합 121/121, 관련 C++ 76/76, Python 61/61을 통과했다. NX에서는 최종 실행물로 재시도한 38개 중 35개가 통과했다. 실패는 `CoupledFiveMsPlantProgressWithoutRelaxingNativeBudgets`, `StructuredPreviewKeepsOriginalIntervalAndExpiry`, `RecoveryPreviewKeepsOriginalGateAfterStaging`로 이전과 동일했다. 원본은 `nx-native-admission-final.log`에 있다. 60초 기능 시험의 NX 임시 기록은 최대 24.57MB였고 해시 대조 이후 원격 보관은 닫혔다. 100ms `ch100f`의 보호 직전까지 보드 샘플 3개에서 RAM 3,381~3,383MB, CPU 온도 57.8~58.9°C, 입력 전력 8.2~12.5W를 확인했다. 실측 중 여유 공간은 Host E 1.8TiB, Host NVMe 22GiB, NX 71GiB였다.
+Host는 논리 통합 121/121, 관련 C++ 76/76, Python 61/61을 통과했다. 전체 Host CTest의 첫 실행은 1,716/1,717이었다. `Independent/M4GuardWall.DeadlineIsDetectedBeforeBlockedOwnerReturns/"drive"`를 단독으로 세 번 반복해 통과했고 전체 재실행은 1,717/1,717이었다. 처음과 재실행 로그를 모두 보관했다. NX에서는 최종 실행물로 재시도한 38개 중 35개가 통과했다. 실패는 `CoupledFiveMsPlantProgressWithoutRelaxingNativeBudgets`, `StructuredPreviewKeepsOriginalIntervalAndExpiry`, `RecoveryPreviewKeepsOriginalGateAfterStaging`로 이전과 동일했다. 원본은 `nx-native-admission-final.log`에 있다. 60초 기능 시험의 NX 임시 기록은 최대 24.57MB였고 해시 대조 이후 원격 보관은 닫혔다. 100ms `ch100f`의 보호 직전까지 보드 샘플 3개에서 RAM 3,381~3,383MB, CPU 온도 57.8~58.9°C, 입력 전력 8.2~12.5W를 확인했다. 실측 중 여유 공간은 Host E 1.8TiB, Host NVMe 22GiB, NX 71GiB였다.
 
 ```bash
 bash deploy/m12_2r/profiles/prepare_operating.sh "$NEW_SOURCE"
