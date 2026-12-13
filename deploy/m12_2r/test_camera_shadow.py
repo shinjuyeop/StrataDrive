@@ -1,6 +1,7 @@
 import os
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from central.world_model import shadow_camera_input
@@ -76,15 +77,27 @@ class ShadowInput(unittest.TestCase):
         config = dict(frames="run", mode="infer", live_planner=True, nx_metric=True)
         with patch.dict(os.environ, STRATADRIVE_M13_WALL_ACTIVE=""):
             self.assertEqual(WallShadow(None, config).period_frames, 10)
-            for period in (8, 9):
+            for period in (7, 8, 9):
                 with self.subTest(period=period), self.assertRaises(ValueError):
                     WallShadow(None, dict(config, period_frames=period))
         with patch.dict(os.environ, STRATADRIVE_M13_WALL_ACTIVE="classical"):
-            for period in (8, 9):
+            for period in (7, 8, 9):
                 with self.subTest(period=period):
                     self.assertEqual(WallShadow(None, dict(config, period_frames=period)).period_frames, period)
             with self.assertRaises(ValueError):
-                WallShadow(None, dict(config, period_frames=7))
+                WallShadow(None, dict(config, period_frames=6))
+
+    def test_graph_requires_warmup_and_the_classical_live_receiver(self):
+        from m12_1b_transport import receive
+
+        for mode, warm, live in (("", True, True), ("learned", True, True),
+                                 ("classical", False, True), ("classical", True, False)):
+            with self.subTest(mode=mode, warm=warm, live=live), patch.dict(
+                    os.environ, STRATADRIVE_M13_WALL_ACTIVE=mode):
+                args = SimpleNamespace(candidate_size=640, cuda_graph=True,
+                                       warmup_samples=warm, live_planner=live)
+                with self.assertRaisesRegex(ValueError, "warmed Classical"):
+                    receive(args)
 
 
 if __name__ == "__main__":

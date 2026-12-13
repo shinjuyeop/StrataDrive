@@ -16,6 +16,14 @@ CLOCK = 0x4D31314C4F434149
 RECEIPT_INDEX = struct.Struct("<QQ")
 
 
+def simulation_ns(seconds):
+    """Match M7NoDrivePort's llround for CARLA's nonnegative simulation time."""
+    if seconds < 0:
+        raise ValueError("negative simulation timestamp")
+    fraction, whole = math.modf(seconds * 1e9)
+    return int(whole) + (fraction >= .5)
+
+
 class LiveReceipts:
     """Read completed original physical records while the matching EV WAL commits."""
 
@@ -95,7 +103,7 @@ class MetricSensors(LocalizationSensors):
         )
 
     def receive(self, kind, sample):
-        source = round(sample.timestamp * 1e9)
+        source = simulation_ns(sample.timestamp)
         if kind == "imu":
             value = [sample.accelerometer.x, -sample.gyroscope.z]
         else:

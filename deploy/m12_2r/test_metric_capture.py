@@ -11,10 +11,18 @@ from unittest.mock import patch
 
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "tests/integration/carla"), *sys.path]):
-    from m12_metric_capture import LiveReceipts, MetricSensors, RECEIPT_INDEX
+    from m12_metric_capture import LiveReceipts, MetricSensors, RECEIPT_INDEX, simulation_ns
 
 
 class MetricBarrierTest(unittest.TestCase):
+    def test_half_nanosecond_matches_native_physical_timestamp(self):
+        # s131f frame 1217 landed exactly halfway between ns 830 and 831.
+        self.assertEqual(simulation_ns(12.2658848305), 12_265_884_831)
+        self.assertEqual(simulation_ns(12.26588483049), 12_265_884_830)
+        self.assertEqual(simulation_ns(12.2658848315), 12_265_884_832)
+        with self.assertRaises(ValueError):
+            simulation_ns(-.1)
+
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)

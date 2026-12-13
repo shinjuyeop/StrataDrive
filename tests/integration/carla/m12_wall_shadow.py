@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from m12_1b_transport import send_pairs
+from m12_metric_capture import simulation_ns
 from shadow_camera_input import metric_scene_available, observe
 
 
@@ -32,7 +33,7 @@ class WallShadow:
         self.output, self.config = output, config
         self.period_frames = config.get("period_frames", 10)
         if type(self.period_frames) is not int or (self.period_frames != 10 and not (
-            self.period_frames in (8, 9) and config.get("live_planner") and config.get("nx_metric")
+            self.period_frames in (7, 8, 9) and config.get("live_planner") and config.get("nx_metric")
             and os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") in ("classical", "learned")
         )):
             raise ValueError("unsupported camera acquisition period")
@@ -70,7 +71,7 @@ class WallShadow:
             stamp = time.monotonic_ns()
             with self.lock:
                 self.ticks[snapshot.frame] = (
-                    round(snapshot.timestamp.elapsed_seconds * 1e9),
+                    simulation_ns(snapshot.timestamp.elapsed_seconds),
                     stamp,
                     snapshot,
                 )
@@ -214,7 +215,7 @@ class WallShadow:
                 if identity(rgb) != identity(depth) or rgb.frame <= previous:
                     raise ValueError("unmatched or reordered shadow exposure")
                 previous = rgb.frame
-                source = round(rgb.timestamp * 1e9)
+                source = simulation_ns(rgb.timestamp)
                 data = []
                 for kind, image in [("rgb", rgb), ("depth", depth)]:
                     raw = bytes(image.raw_data)

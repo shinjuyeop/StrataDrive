@@ -218,6 +218,10 @@ def zoom_detections(detector, raw, width, height, full):
 
 def receive(args):
     candidate = args.candidate_size is not None
+    graph = getattr(args, 'cuda_graph', False)
+    if graph and not (candidate and args.warmup_samples and args.live_planner and
+                      os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical"):
+        raise ValueError("CUDA graph requires warmed Classical Active candidate")
     if args.shadow_zoom and not (candidate and args.shadow_detections):
         raise ValueError("center zoom requires shadow candidate detections")
     if candidate and (not args.model or not args.resize or not args.model_sha256 or not args.resize_sha256):
@@ -335,6 +339,8 @@ def receive(args):
                         detections = zoom_detections(detector,raw,args.width,args.height,detections)
                         result['shadow_zoom_ns'] = now()-zoom_start
                     result["inference_stages_ns"] = stages
+                    if graph:
+                        result["cuda_graph"] = True
                     if args.shadow_detections:
                         result.update(model_sha256=args.model_sha256, detections=detections,
                                       rgb_sha256=rgb_sha.hex(), depth_sha256=depth_sha.hex())
@@ -388,6 +394,7 @@ def main():
             p.add_argument("--frames", type=int, default=3)
         else:
             p.add_argument("--candidate-size", type=int)
+            p.add_argument("--cuda-graph", action="store_true")
             p.add_argument("--accept-timeout", type=int, default=10)
             p.add_argument("--shadow-detections", action="store_true")
             p.add_argument("--live-planner",nargs=4,metavar=("RUN_DIRECTORY","NATIVE_PLANNER","MANIFEST","ROUTE"))
