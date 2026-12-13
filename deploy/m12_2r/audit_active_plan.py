@@ -31,6 +31,16 @@ def stop_parent(roots, source, expires, acceleration, hold, role, command_value)
             and (role != 2 or command_value <= 0))
 
 
+def classical_input_window(release, pose, sources, scene_end, force_end):
+    """Verify the original NX input times independently of planner execution."""
+    imu, gnss, wheel = sources
+    deadline = release + 10_000_000
+    return (0 < min(sources) <= max(sources) <= pose <= release and
+            deadline - imu <= 20_000_000 and deadline - wheel <= 30_000_000 and
+            deadline - gnss < 150_000_000 and deadline < force_end and
+            scene_end - deadline >= 10_000_000)
+
+
 def audit(run, plateau_ms=None):
     mode = (run / "planner-authority-profile.txt").read_text().strip()
     require(mode in ("classical", "learned"), "unsupported Active profile")
@@ -66,6 +76,10 @@ def audit(run, plateau_ms=None):
                 counts[f'native_selection_{row["supervisor"][0]}'] += 1
             continue
         epoch, _, pose, release, expiry, decision, sequence, model, scene, scene_end, force = reference[:11]
+        if row.get("reactive_release") and "pose_sources_ns" in row:
+            require(classical_input_window(release, pose, row["pose_sources_ns"],
+                                           scene_end, row["force"][3]),
+                    "Classical input does not cover its native decision window")
         if "active_pose_ordered" in row:
             require(row["active_pose_ordered"] and row["active_pose_frame"] >= reference[1],
                     "Active plan was exported before its original pose")

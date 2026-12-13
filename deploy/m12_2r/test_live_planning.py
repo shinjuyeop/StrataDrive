@@ -1,6 +1,6 @@
 import unittest
 
-from live_planning import (LivePlanning, admitted_snapshot, force_input, pose_covers_decision,
+from live_planning import (LivePlanning, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            project, project_live_pose, WALL_CLOCK)
 
 
@@ -69,10 +69,38 @@ class WallPlanInputs(unittest.TestCase):
         origin = 815202241649090
         pose = dict(stamp=[1, WALL_CLOCK, 1361, origin], sources=[origin] * 3)
         self.assertFalse(pose_covers_decision(pose, 815202257974227))
-        self.assertTrue(pose_covers_decision(pose, origin + 14_000_000))
-        self.assertFalse(pose_covers_decision(pose, origin + 14_000_001))
+        self.assertTrue(pose_covers_decision(pose, origin + 10_000_000))
+        self.assertFalse(pose_covers_decision(pose, origin + 10_000_001))
         pose["sources"][1] -= 130_000_000
-        self.assertFalse(pose_covers_decision(pose, origin + 14_000_000))
+        self.assertFalse(pose_covers_decision(pose, origin + 10_000_000))
+
+    def test_c132b_2168_expires_during_native_work_before_2169_arrives(self):
+        slot = 818155631527373
+        imu = 818155617699706
+        decision = 818155638190592
+        self.assertLess(slot + 6_000_000, imu + 20_000_000)
+        self.assertGreater(decision, imu + 20_000_000)
+        data = dict(release_ns=slot, pose=dict(stamp=[1, WALL_CLOCK, 2168, imu],
+                    sources=[imu, imu - 20_000_000, imu], status=1),
+                    scene=dict(times=[0, 818155727641087], status=1),
+                    capture_pose=True, force=[1, 0, 0, 818155676490430])
+        self.assertFalse(covers_classical_slot(data))
+        fresh = 818155627888788
+        data.update(release_ns=slot + 2_000_000, pose=dict(stamp=[1, WALL_CLOCK, 2169, fresh],
+                    sources=[fresh, imu - 20_000_000, fresh], status=1))
+        self.assertTrue(covers_classical_slot(data))
+        end = data["release_ns"] + 10_000_000
+        data["force"][3] = end
+        self.assertFalse(covers_classical_slot(data))
+        data["force"][3] += 1
+        data["scene"]["times"][1] = end + 9_999_999
+        self.assertFalse(covers_classical_slot(data))
+        data["scene"]["times"][1] += 1
+        self.assertTrue(covers_classical_slot(data))
+        data["force"] = None
+        self.assertFalse(covers_classical_slot(data))
+        data["scene"]["status"] = 2
+        self.assertTrue(covers_classical_slot(data))
 
     def test_reject_unknown_sources_and_host_denial(self):
         for key, value in ((1, "other-run"), (2, 2), (3, 2), (4, 101), (5, 1001)):

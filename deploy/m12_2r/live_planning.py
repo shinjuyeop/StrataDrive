@@ -18,6 +18,7 @@ FRAME = struct.Struct("=6Q36s4x")
 RELEASE = struct.Struct("=8Q4d")
 ACTIVE = struct.Struct("=15Q7d")
 WALL_CLOCK = 0x4D31324E5857414C
+PLAN_SLOT_NS = 10_000_000  # central/planning/classical_planner.hpp, kPlanSlotNs
 
 
 def force_input(packet, epoch, now):
@@ -144,10 +145,29 @@ def project_live_pose(snapshot, frames, epoch, now):
 
 
 def pose_covers_decision(pose, slot):
-    """Reserve 6 ms for native preparation before consuming a Classical release."""
+    """Require validity through the last permitted native decision instant."""
     imu, gnss, wheel = pose["sources"]
-    return slot + 6_000_000 <= min(imu + 20_000_000, gnss + 149_999_999,
-                                    wheel + 30_000_000, pose["stamp"][3] + 30_000_000)
+    return slot + PLAN_SLOT_NS <= min(imu + 20_000_000, gnss + 149_999_999,
+                                      wheel + 30_000_000, pose["stamp"][3] + 30_000_000)
+
+
+def explicitly_unavailable(data):
+    pose, scene = data["pose"], data["scene"]
+    return bool((pose and pose["status"] != 1) or (scene and scene["status"] == 2))
+
+
+def covers_classical_slot(data):
+    # An explicit invalidation must reach the native supervisor. Missing or
+    # expiring inputs, however, must not consume the 30 ms attempt interval.
+    pose, scene, force = data["pose"], data["scene"], data["force"]
+    if explicitly_unavailable(data):
+        return True
+    if not (pose and scene and data["capture_pose"] and force):
+        return False
+    release = data["release_ns"]
+    decision = release + PLAN_SLOT_NS
+    return (pose_covers_decision(pose, release) and force[3] > decision and
+            scene["times"][1] >= decision + PLAN_SLOT_NS)
 
 
 def admitted_snapshot(current, previous, ack):
@@ -374,17 +394,9 @@ class LivePlanning:
                 previous = snap
             scene = data["scene"]
             if active == "classical":
-                pose = data["pose"]
-                unavailable = (pose and pose["status"] != 1) or (scene and scene["status"] == 2)
-                if not unavailable and not (pose and scene and data["capture_pose"] and data["force"]):
-                    # A pending input did not start a planning attempt. The next
-                    # original force observation can already have the new scene.
+                if not covers_classical_slot(data):
                     continue
-                if not unavailable and not pose_covers_decision(pose, slot):
-                    # Wait for a new original observation. Native admission
-                    # still checks freshness again at the actual decision.
-                    continue
-                if scene and scene["stamp"][2] == last_scene:
+                if not explicitly_unavailable(data) and scene["stamp"][2] == last_scene:
                     candidate_expiry = min(slot + 80_000_000, scene["times"][1])
                     if candidate_expiry - last_expiry < 10_000_000:
                         continue
@@ -445,6 +457,7 @@ class LivePlanning:
                 host_ack=self.host_ack if active else ack,
                 native_metric_ack=ack if active else None,
                 reactive_release=active == "classical",
+                pose_sources_ns=data["pose"]["sources"] if data["pose"] else None,
                 pose=data["pose"]["stamp"] if data["pose"] else None,
                 scene=scene["stamp"] if scene else None,
                 scene_expiry=scene["times"][1] if scene else None,

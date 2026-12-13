@@ -1,11 +1,25 @@
 """Negative cases for physical Active authority and normal-stop transitions."""
 import unittest
 
-from audit_active_plan import stop_parent
+from audit_active_plan import classical_input_window, stop_parent
 from audit_route import active_sources
 
 
 class ActiveEvidence(unittest.TestCase):
+    def test_original_classical_window_before_native_release(self):
+        release = 818155631527373
+        deadline = release + 10_000_000
+        def valid(imu, gnss, wheel, scene=deadline + 10_000_000, force=deadline + 1):
+            return classical_input_window(release, release, [imu, gnss, wheel], scene, force)
+
+        self.assertTrue(valid(deadline - 20_000_000, deadline - 149_999_999, deadline - 30_000_000))
+        self.assertFalse(valid(818155617699706, release, release))
+        self.assertFalse(valid(release, deadline - 150_000_000, release))
+        self.assertFalse(valid(release, release, deadline - 30_000_001))
+        self.assertFalse(valid(release, release, release + 1))
+        self.assertFalse(valid(release, release, release, force=deadline))
+        self.assertFalse(valid(release, release, release, scene=deadline + 9_999_999))
+
     @staticmethod
     def request(frame, stamp, plan, source, handoff=False):
         def row(kind, value, deadline):
