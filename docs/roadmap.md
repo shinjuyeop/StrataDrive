@@ -27,7 +27,9 @@ M13의 다음 AI 인수 범위는 원래 유효기간 안의 연속 장면 인�
 
 후속 100Hz 권한 교체 후보에서 Classical의 실제 이동과 Learned 4302의 첫 실시간 물리 적용을 확인했다. 4302의 5분 기능 SIL에서 정속·감속·정차 유지·재출발을 수용했다. 실시간의 다음 관문은 새 계획을 수용한 뒤 Allocation·Zone에서 물리 적용 구간을 연속으로 덮는 것이다. 직선과 곡선에서 연속 목표 대역과 반복 종료를 확인한 뒤 30초, 5·15·30분 Active로 확장한다. [후속 실측과 수용 범위](../deploy/m13-active-continuity.md)
 
-M13.1에서 Host 기록을 나누어 쓰고 Classical 원천 유효기간을 네이티브 결정 상한까지 확인했다. 직선과 곡선의 30초 반복 및 정상 종료를 수용했다. 다음 검증 범위는 Classical의 감속·정차 유지·재출발과 5분 실시간 연속 운행, Learned 4302의 실시간 이동 및 이동 중 Classical fallback이다. 15·30분 실시간 Active와 M14 속도 확대는 미착수다. [M13.1 반복 시험](../deploy/m13-1-classical-repeat.md)
+M13.1에서 직선·곡선 각 30초 반복과 정상 종료를 확인했다. M13.2에서는 실시간 Classical의 감속·정차 유지·재출발과 이후 30초 정속을 수용했다. 5분 실시간 시험은 두 번 모두 보호로 전환됐다. [30초 반복 시험](../deploy/m13-1-classical-repeat.md) · [실시간 임무와 인계 시각](../deploy/m13-2-active-mission.md)
+
+다음은 `m132e`의 1881번 계획을 기준으로 Controller 요청부터 세 Leaf의 Actual, Host 수신까지 순서를 재생하고 Allocation과 Zone 전달 위상을 검증하는 일이다. 단기 시험에서 원래 시한과 물리 인계를 확인한 뒤 5분을 재평가한다. 실시간 정지 차량·보행자 대응, Learned 4302의 실제 연속 이동과 이동 중 Classical 전환·복귀, 공통 입력 상실 대응도 남았다. 15·30분 실시간 Active와 M14 속도 확대는 미착수다.
 
 M8은 모델/코드 동등성과 차량 성능을 따로 판정한다. AI는 trajectory/target speed/risk를
 제안하고 safety 검사·Classical Controller를 거친다. Actuator를 직접 제어하지 않는다.

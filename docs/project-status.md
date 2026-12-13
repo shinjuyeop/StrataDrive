@@ -25,6 +25,7 @@
 | M13 저속 AI와 실시간 권한 | **부분 수용**. Town04 Classical 60초 기능 시험에서 0.5m/s 정속, 감속, 정차 유지와 재출발 및 20Hz GNSS를 확인했다. 동일 13초 기능 곡선의 RTF는 1.65배였다. 실시간 Classical 권한은 P05를 거쳐 최대 6개 물리 프레임에 적용됐고 연속 주행과 Learned 적용은 미수용이다. | [변경 및 미수용 범위](../deploy/m13-active-runtime.md) |
 | M13 권한 인계와 저속 학습 | **부분 수용**. `aim13c7` 권한 교체를 Host와 ARM64에서 재생했다. 4302의 Town04 5분 기능 SIL과 정지 차량·보행자 정상 정차를 수용했다. 실시간 Classical의 실제 이동과 4302의 첫 Learned P05 적용은 확인했고 목표 대역 연속 주행은 미수용이다. | [재생, 실측 및 모델 manifest](../deploy/m13-active-continuity.md) |
 | M13.1 실시간 Classical | **30초 반복 수용**. 직선 `s132c`·`s132d`와 곡선 `c132c`·`c132d`에서 각각 목표 대역 유지, 경로, 정상 정차·HV-off·EndAck와 양단 종료를 확인했다. 네 회차에서 보호 전환과 만료 명령 적용은 0건이다. 5분 실시간 Active, Learned 4302의 실시간 연속 이동과 이동 중 fallback은 미수용이다. | [반복 시험](../deploy/m13-1-classical-repeat.md) · [초기 실측](../deploy/m13-1-active-handoff.md) |
+| M13.2 실시간 임무 | **감속·정차 유지·재출발 및 이후 30초 수용, 5분 미수용**. 최종 단기 시험에서 Classical 6,733프레임, 24.874m, 정차 유지 300프레임과 정상 종료를 확인했다. 5분 두 회차에서 재출발 후 61.70초·26.02초에 목표 대역 유지가 끝났다. 5회 전체에서 만료 명령 적용은 0건이다. | [실측과 보호 경계](../deploy/m13-2-active-mission.md) · [수치와 원본 해시](../deploy/m13-2-active-mission.json) |
 
 ## 최신 M10 판단
 
