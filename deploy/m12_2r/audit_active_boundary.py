@@ -1,0 +1,149 @@
+"""Locate successor CAN parents at the first local Active protection boundary.
+
+This is a timing diagnostic. A captured proof never counts as physical admission.
+"""
+import argparse
+import csv
+from itertools import islice
+import json
+from pathlib import Path
+
+from audit_active_plan import rows
+from audit_integrated import frame, nx_wire, proof_bytes, require, wire_records
+
+
+def receipts(trial, boundary):
+    last = int(boundary["last_frame"])
+    with (trial / "trace.jsonl").open("rb") as stream:
+        first = json.loads(next(stream))["receipt"]
+        offset = last - int(first["frame"])
+        require(offset >= 0, "boundary before first physical receipt")
+        before = first if not offset else json.loads(next(islice(stream, offset - 1, None)))["receipt"]
+        after = json.loads(next(stream))["receipt"]
+    require((int(before["frame"]), int(after["frame"])) == (last, last + 1)
+            and before["original_actual"]["admitted_actual"]["normal"]
+            and after["original_actual"]["admitted_actual"]["protection"]
+            and int(after["original_actual"]["host_protection_selected_ns"]) == int(boundary["at_ns"]),
+            "missing normal to local protection transition")
+    require(before["run"] == after["run"], "physical run changed during protection")
+    return before
+
+
+def central_requests(run, binding):
+    plans = {}
+    for row in rows(run / "nx/live-plan.jsonl"):
+        ref = row.get("active_reference")
+        if ref and row["active_offered"]:
+            key = tuple(ref[6:8])
+            require(key not in plans and row["run"] == binding["run"] and
+                    ref[0] == int(binding["application"]) and
+                    ref[3] == row["slot"] <= row["native_decision"] == ref[5] <= row["observed"] < ref[4],
+                    "invalid Active reference")
+            plans[key] = dict(plan=key, scene_frame=row["scene"][2], release_ns=ref[3],
+                              decision_ns=ref[5], observed_ns=row["observed"], expires_ns=ref[4])
+    roots = {}
+    selected = None
+    with (run / "nx/central-1.events.csv").open() as stream:
+        for row in csv.DictReader(stream):
+            if row["event"] not in ("carla-ai-plan", "carla-ai-request"):
+                continue
+            require(int(row["epoch"]) == int(binding["application"]), "Central request epoch")
+            if row["event"] == "carla-ai-plan":
+                require(selected is None, "overlapping Central plans")
+                selected = int(row["value"]), int(row["deadline"])
+            else:
+                root, end = int(row["value"]), int(row["deadline"])
+                require(selected in plans and root not in roots and
+                        plans[selected]["decision_ns"] <= root <= int(row["ns"]) < end <= plans[selected]["expires_ns"],
+                        "unbound Central request")
+                roots[root] = dict(**plans[selected], request_ns=root, deadline_ns=end)
+                selected = None
+    require(selected is None, "unpaired Central plan")
+    return roots
+
+
+def command_parent(packet, role, epoch, roots):
+    data = nx_wire(packet, int(role == 2), role + 2, 5)
+    ep, _, _, _, op = data.get("IQQQI")
+    command = frame(data, role, False)
+    require(op == 0 and data.get("B") == 1, "missing command parent")
+    parent_epoch, seq, root, deadline, *_ = data.get("IIQQdddB")
+    oldest, expiry = data.get("QQ")
+    require(ep == parent_epoch == command["epoch"] == epoch and command["causal"] == seq and
+            root in roots and oldest <= root <= command["source"] < expiry <= deadline <= roots[root]["deadline_ns"],
+            "invalid Active command parent")
+    return dict(**roots[root], command_ns=command["source"], command_seq=command["seq"])
+
+
+def successor_count(parents, previous):
+    require(len(parents) == 3, "expected three CAN roles")
+    plans = [p["plan"] for p in parents]
+    return max((plans.count(key) for key in set(plans) - previous), default=0)
+
+
+def record_proof(result, previous, sequence, arrival, observed, parents):
+    count = successor_count(parents, previous)
+    if arrival <= result["host_protection_ns"]:
+        result["max_roles_before_protection"] = max(result["max_roles_before_protection"], count)
+    if 0 < count < 3 and result["first_partial"] is None:
+        result["first_partial"] = dict(plans=[p["plan"] for p in parents], host_arrival_ns=arrival,
+                                       arrival_minus_cap_ns=arrival - result["prior_host_cap_ns"])
+    if count == 3 and result["first_complete"] is None and all(p["actual_matched"] for p in parents):
+        result["first_complete"] = dict(
+            wire_sequence=sequence, plan=parents[0]["plan"], nx_observed_ns=observed,
+            host_arrival_ns=arrival, arrival_minus_cap_ns=arrival - result["prior_host_cap_ns"],
+            nx_remaining_ns=result["prior_nx_expiry_ns"] - observed, parents=parents)
+
+
+def audit(run):
+    trial = run / "trial"
+    integrated = json.loads((run / "integrated-audit.json").read_text())
+    require(integrated["original_packet_comparison"] == integrated["physics"]["journal"] == "PASS",
+            "original packet comparison and physical journal required")
+    with (trial / "native-first-boundary.csv").open() as stream:
+        boundary, = csv.DictReader(stream)
+    prior = receipts(trial, boundary)
+    binding = json.loads((trial / "result.json").read_text())["binding"]
+    epoch = int(binding["application"])
+    require(all(str(prior[k]) == str(binding[k]) for k in ("run", "actor", "session", "application"))
+            and int(prior["physics_generation"]) == int(binding["physics"]["generation"]),
+            "last physical receipt belongs to another session")
+    roots = central_requests(run, binding)
+    old = [command_parent(raw, i, epoch, roots)
+           for i, raw in enumerate(prior["original_actual"]["native"]["commands"])]
+    require(len(old) == 3, "incomplete last applied command set")
+    previous = {p["plan"] for p in old}
+    cap, selected = int(prior["clock_applied_cap_ns"]), int(boundary["at_ns"])
+    expiry = int(prior["original_nx_expiry"])
+    last_request = max(p["request_ns"] for p in old)
+    successor = next((p for r, p in roots.items() if r > last_request and p["plan"] not in previous), None)
+    result = dict(last_frame=int(prior["frame"]), prior_plans=sorted(previous), prior_host_cap_ns=cap,
+                  prior_nx_expiry_ns=expiry, host_protection_ns=selected, max_roles_before_protection=0,
+                  first_successor_request=successor, first_partial=None, first_complete=None)
+    with (trial / "native-wire.bin").open("rb") as stream:
+        for (kind, sequence), arrival, _, raw in wire_records(stream, binding):
+            if kind != 4 or arrival < int(prior["wall_applied_ns"]) or arrival > selected + 10_000_000:
+                continue
+            observed, flags, packets, _ = proof_bytes(raw)
+            if not flags[1]:
+                continue
+            # The wire also contains unused snapshots. Record the first mixed
+            # cohort, even if it arrived in the tick after protection.
+            parents = []
+            for i, packet in enumerate(packets[3:6]):
+                parent = command_parent(packet, i, epoch, roots)
+                actual = frame(nx_wire(packets[i], int(i == 2), 7, 9), i, True)
+                matched = (actual["epoch"] == epoch and actual["causal"] == parent["command_seq"] and
+                           actual["origin"] == 1 and actual["state"] in (1, 2) and
+                           parent["command_ns"] <= actual["source"] <= observed)
+                parents.append(dict(**parent, actual_ns=actual["source"], actual_matched=matched))
+            record_proof(result, previous, sequence, arrival, observed, parents)
+            if result["first_complete"] is not None:
+                break
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    print(json.dumps(audit(parser.parse_args().run), indent=2))
