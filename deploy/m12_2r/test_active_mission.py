@@ -72,6 +72,15 @@ class ActiveMission(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertEqual(result["restart_target_band_s"], 9.98)
 
+    def test_local_protection_cannot_pass_after_peer_clock_ends(self):
+        run = self.drive(mode=None)
+        run.clock = None  # no NX exchange is available for the local tail
+        run.observe(dict(frame=2251, wall_applied_ns=46_020_000_000, coil_bits=8,
+                         original_actual=dict(admitted_actual=dict(normal=False, protection=True)),
+                         physics=dict(body_forward_velocity_m_s=0)))
+        self.assertFalse(run.result()["passed"])
+        self.assertGreater(min(run.result()["uninterrupted_seconds"].values()), 2)
+
     def test_clock_interval_must_fit_and_wall_gaps_must_be_bounded(self):
         self.assertFalse(self.drive(uncertainty=500_000_000).result()["passed"])
         for delta, passed in ((5_000_000, True), (5_000_001, False), (-20_000_000, False)):

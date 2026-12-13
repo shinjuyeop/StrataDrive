@@ -24,6 +24,7 @@ class Mission:
         self.clock, self.origin, self.mode = clock, origin, mode
         self.previous = None
         self.interruptions = 0
+        self.protected = False
         self.longest = dict.fromkeys(("initial", "reduced", "hold", "restart"), 0)
         self.since = {}
         self.band_since = None
@@ -33,7 +34,6 @@ class Mission:
     def observe(self, receipt, authority=None):
         wall = int(receipt["wall_applied_ns"])
         frame = int(receipt["frame"])
-        start, end = ((stamp - self.origin) / 1e9 for stamp in self.clock.bounds(wall))
         actual = receipt["original_actual"]["admitted_actual"]
         speed = receipt["physics"]["body_forward_velocity_m_s"]
         normal = (actual["normal"] and not actual["protection"]
@@ -43,16 +43,19 @@ class Mission:
             prior_frame, prior_wall = self.previous
             continuous = frame == prior_frame + 1 and 0 < wall - prior_wall <= 25_000_000
         self.previous = frame, wall
-        target = .45 <= speed <= .55
-        if not (continuous and normal and start >= 34 and target):
+        if not continuous or not normal:
             self.band_since = None
             self.restart_confirmed = False
-        if not continuous or not normal:
             self.since.clear()
             self.interruptions += 1
         if not normal:
+            # Local braking can outlive the last certified peer exchange.
+            # Never infer a mission time or credit a protected frame.
+            self.protected |= bool(actual["protection"])
             return
 
+        start, end = ((stamp - self.origin) / 1e9 for stamp in self.clock.bounds(wall))
+        target = .45 <= speed <= .55
         valid = {
             "initial": 7 <= start <= end < 10 and target,
             "reduced": 19 <= start <= end < 22 and .25 <= speed <= .35,
@@ -60,7 +63,10 @@ class Mission:
                      and abs(actual["torque_nm"]) <= 1 and actual["pressure_pa"] >= 100000),
             "restart": 41 <= start <= end < 44 and target,
         }
-        if start >= 34 and target and self.band_since is None:
+        if start < 34 or not target:
+            self.band_since = None
+            self.restart_confirmed = False
+        elif self.band_since is None:
             self.band_since = wall
         for phase, ok in valid.items():
             if ok:
@@ -76,7 +82,8 @@ class Mission:
 
     def result(self, plateau_ms=None):
         duration = {phase: elapsed / 1e9 for phase, elapsed in self.longest.items()}
-        result = dict(passed=all(value >= 2 for value in duration.values()), uninterrupted_seconds=duration)
+        result = dict(passed=not self.protected and all(value >= 2 for value in duration.values()),
+                      uninterrupted_seconds=duration)
         if self.mode:
             result.update(authority=self.mode, interruptions=self.interruptions,
                           restart_target_band_s=self.restart_band / 1e9)
