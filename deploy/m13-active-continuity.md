@@ -34,6 +34,8 @@
 
 30초 목표로 실행한 Classical 곡선 `cc90a`는 667개 영상쌍을 취득했다. 사용된 장면 사이 최대 공백은 1.10ms, Classical 물리 적용은 20프레임, 최고 속도는 0.00424m/s였다. 새 계획 34의 요청은 기존 물리 명령 만료 4.38ms 전 Central에 수용됐고, 두 Zone도 새 요청을 2.60ms 전에 확인했다. 다음 Allocation release는 기존 물리 명령 만료 3.00ms 뒤였다. 두 Zone은 기존 명령 만료 직후 보호를 선택하고 Central이 이를 받았다. 실제 정상 곡선 추종과 30초 목표 대역의 인수는 미달이다.
 
+80ms 직선 후보 Classical `ch80a`와 Learned `lh80a`는 각각 예정 750쌍을 모두 취득했고 queue 포화는 0건이었다. `ch80a`는 Classical P05 85프레임, 0.460초 연속 움직임, 최고 0.17083m/s, 이동거리 0.0568m를 확인했다. 같은 원본의 취득→NX 장면 승인 p95는 115.45ms, 장면 승인→계획 5.23ms, 취득→첫 P05 적용 148.98ms였다. Central은 Front의 새 요청·명령 거부를 받은 뒤 보호를 선택했다. `lh80a`에서 적용된 2프레임은 Classical fallback이었다. 두 회차 모두 목표 대역 유지 시간은 0초, 만료 후 정상 적용은 0건이었다. 물리 프레임 간격 p95는 각각 10.021ms와 10.018ms였다. `shadow-delivery-period8.json`은 기존 감사의 허용 주기에 80ms를 추가한 뒤 같은 원본에서 얻은 값이다.
+
 ## Learned 4301
 
 M11의 등록된 직선·곡선, 정지 차량·보행자와 선행차 시나리오를 재사용했다. 기존 1.5~2.0m/s 취득 원본을 유지했고, 원본 경로·pose·실제 속도·force·장애물과 센서 시각을 사용해 0.3·0.5·1.0m/s 상한별 Teacher와 PlanGate를 재생했다. 속도 상한별 얻은 창은 같은 원본의 시나리오·도로·시드 분할에 포함했다. 해시 및 episode 겹침을 검사하고 평가 라벨을 열기 전에 후보와 평가기를 봉인했다. 이 데이터 보강은 실제 0.3·0.5m/s 신규 취득과 별도의 근거다.
@@ -69,15 +71,17 @@ Orin NX의 동일 입력 512개에서 두 모델 모두 유한한 출력을 반�
 
 0.3·0.5m/s 상한에 대체 가용력을 각각 한 번씩 추가했다. 범위와 재생 실행물 해시를 데이터 manifest에 기록하고 원래 가용력의 기록도 유지했다. 같은 48·16·16개 episode의 창 수는 학습 53,886, 검증 18,420, 독립 평가 17,106개다. 새로운 92,725-parameter GRU의 ONNX는 486,751B, SHA-256은 `f35b2bf763857ca76ccd8a2aa3d432250113d4fbeafa1283f996ce40378b0f2a`다. Host와 두 NX 실행 위치의 manifest 및 ONNX 해시는 일치했다.
 
-| 확장 독립 시험 지표 | 4301 ONNX | 4302 |
-| --- | ---: | ---: |
-| ADE / FDE p95, m | 0.254 / 0.572 | 0.114 / 0.262 |
-| 목표 / 궤적 속도 MAE, m/s | 0.0158 / 0.0693 | 0.0074 / 0.0294 |
-| 1,000/5,000N, 0.5m/s 정지 출발 2초 진행, m | 0.0233 | 0.6697 |
-| 같은 정지 출발 입력의 0.1m 초과 전방 목표 | 0/51 | 50/51 |
-| 기존 상한에서 ADE / FDE p95, m | 0.218 / 0.537 | 0.214 / 0.542 |
+| 확장 독립 시험 지표 | 4204 ONNX | 4301 ONNX | 4302 |
+| --- | ---: | ---: | ---: |
+| ADE / FDE p95, m | 0.274 / 0.697 | 0.254 / 0.572 | 0.114 / 0.262 |
+| 목표 / 궤적 속도 MAE, m/s | 0.0144 / 0.1010 | 0.0158 / 0.0693 | 0.0074 / 0.0294 |
+| 1,000/5,000N, 0.5m/s 정지 출발 2초 진행, m | 0.00036 | 0.0233 | 0.6697 |
+| 같은 정지 출발 입력의 0.1m 초과 전방 목표 | 0/51 | 0/51 | 50/51 |
+| 기존 상한에서 ADE / FDE p95, m | 0.211 / 0.518 | 0.218 / 0.537 | 0.214 / 0.542 |
 
-0.3m/s의 같은 가용력에서 4302의 2초 진행은 평균 0.475m, 0.1m 초과는 50/51이었다. 전체 독립 시험의 두 모델에서 궤적 step/anchor 한계 위반은 0이었다. Orin NX 입력 512개의 추론 p95는 0.826ms, Host ORT 대비 최대 절대 차이는 3.58×10⁻⁷였다.
+0.3m/s의 같은 가용력에서 4302의 2초 진행은 평균 0.475m, 0.1m 초과는 50/51이었다. 전체 독립 시험에서 세 모델의 궤적 step/anchor 한계 위반은 0이었다. 4302의 원시 궤적 유한차분 가속도 범위는 −1.000~0.413m/s²였다. Orin NX 입력 512개의 추론 p95는 0.826ms, Host ORT 대비 최대 절대 차이는 3.58×10⁻⁷였다.
+
+0.5m/s 정지 출발 51개에서 가용력만 바꾼 추가 입력 비교를 수행했다. 875/4,375~1,025/5,125N의 일곱 조합에서 4302는 각각 50개가 0.1m를 넘었고 평균 진행은 0.596~0.680m였다. 4301은 각 조합에서 0개였다. 1,000/4,250N과 845/5,000N에서 4302는 각각 평균 0.670m와 0.574m를 냈다. 이 비교는 ONNX 입력에 대한 민감도이며 ARM64 PlanGate와 CARLA 적용은 원본 공급 조건에서 판정한다.
 
 ARM64에서 확장 독립 시험을 다시 재생했다. 두 모델 모두 0.5m/s 원래 가용력과 대체 가용력에서 각각 2,850/2,851개 후보를 승인했다. 정지 차량에서는 각각 1,908/1,908개, 보행자에서는 4301 6,600/6,606개와 4302 6,606/6,606개였다. 선행차의 4302 승인 수는 4,855/4,860개로 4301보다 네 건 적었고 4302의 거부 다섯 건은 10ms 추론 시간 초과였다. 이 재생은 실시간 하드웨어의 연속 운행 판정과 별개다.
 
@@ -95,14 +99,20 @@ ARM64에서 확장 독립 시험을 다시 재생했다. 두 모델 모두 0.5m/
 
 Town04 `functional-4302-curve` seed 29의 기존 `f02` 곡선에서 1,300개 물리·EV 정산을 완료했다. 이동 거리는 15.139m, 최대 속도는 2.038m/s, 횡오차 p95는 0.0467m였다. P05 권한 집계는 Learned 507/512, Classical 5/512, 보호 0건이었다. ARM64 계획 216행, 실제 스트림과 solver를 대조했고 네 종료 코드는 0이었다. 기본 solver 변이 표본은 정차 중 잠든 프레임이었으므로 실제 substep이 있는 표본을 선택해 같은 원본을 검사했다.
 
+`functional-4302-five-retry`는 새 Town04 세션에서 물리와 EV 정산 30,000건, 영상쌍 3,000개, 20Hz GNSS 원본 6,000개를 완료했다. 실제 0.5m/s 정속, 0.3m/s 감속, 정차 유지, 재출발 목표 창을 각각 연속 3초 충족했다. 이동 거리 140.103m, 최대 속도 0.5486m/s, 최종 정속 MAE 0.000789m/s, 경로 횡오차 p95 0.01824m였으며 보호 전환은 0건이었다. P05 권한을 확인한 14,862건 중 Learned 14,857건(99.966%), Classical 5건이었다. ARM64 재생 5,956행을 대조했다. CARLA·Host Plant·NX·보관 및 계획·스트림·solver 감사 종료 코드는 모두 0이었다.
+
+5분 회차의 물리 RTF는 0.05168, CARLA의 실제 10ms 논리 스텝 실행 wall-clock p95는 23.91ms, NVMe 원장 영구 쓰기 p95는 15.87ms였다. 전체 실행은 wall-clock 5,837.55초였다. Host E에 약 32GiB를 보관했고 NVMe 원장 대조에서 차이는 0개였다. NX의 임시 기록은 최대 28.88MB였다. 180개 보드 샘플에서 NX RAM 2,787~4,096MB, CPU 55.3~58.2°C, 입력 전력 5.85~10.72W였다. Host GPU는 같은 수의 샘플에서 42~52°C, 11.94~21.29W였다.
+
+정지 차량 `functional-4302-car`와 횡단 보행자 `functional-4302-pedestrian`은 각각 물리·EV 정산 2,000건을 확인했다. 제동 응답은 둘 다 논리 78.0ms였고 정차까지 각각 1.658초와 1.628초였다. 두 시험 모두 정상 정차 유지와 Stop ACK, BMS 접촉기 OFF를 확인했고 보호는 0건이었다. 최소 간격은 각각 4.343m와 4.258m, Learned 실제 권한은 각각 273/278건과 268/273건이었다. 보행자의 예정된 횡단 종료를 실제 원본에서 확인했다. 계획, 스트림 및 solver 감사와 양단 종료가 통과했다.
+
 실시간 직선 `lh902`에서 4302가 PlanGate 승인 후보를 18개 냈다. 마지막 승인 궤적의 2초 전방 진행은 0.700m, 끝점 속도는 0.5m/s였다. Central의 Learned 요청 3건과 그 권한으로 실제 적용된 P05 3프레임을 확인했다. 첫 물리 적용의 노출→물리 지연은 159.55ms였다. 마지막 적용은 시작 20.0ms 뒤였으며 차량 이동은 0m였다. 마지막 계획은 장면 444의 원래 경계에서 만료됐다. 다음 장면 453의 NX 승인은 만료 3.08ms 전이었고, 다음 50ms Learned release 예정 시각은 만료 19.25ms 뒤였다. Allocation은 만료 2.26ms 뒤 `RequestLost`로 보호를 선택했다. 취득→NX 장면 승인 p95는 99.89ms, 장면 승인→계획 결정 p95는 58.65ms였다. 667개 영상쌍을 취득했고 사용된 장면 사이의 공급 공백은 관측되지 않았다. 장면 453의 Host 증거 ACK는 취득 후 107.03ms에 도착했다.
 
 ## 운행 인수
 
 | 시간 | 기능 SIL | wall-clock Active |
 | --- | --- | --- |
-| 30초 | 4301 Town04 60초 시험의 원래 속도·정지·재출발 창 통과 | Classical 곡선 목표 대역 미달. Learned 직선의 저속 짧은 주행 미달 |
-| 5분 | 4302 Town04 첫 `endurance-5`는 40.26초에 시험 세션이 중단됐다. 새 세션으로 재실행 중이다. 30,000개 물리·정산 및 종료가 판정 조건이다. | 짧은 운행 관문 미달로 미실행 |
+| 30초 | 4301 Town04 60초와 4302 Town04 5분의 정속·감속·정차 유지·재출발 통과 | Classical 직선·곡선 목표 대역 미달. Learned 직선의 저속 짧은 주행 미달 |
+| 5분 | 4302 Town04 `endurance-5` 재실행 통과. 물리·정산 30,000건 및 종료 감사 완료 | 짧은 운행 관문 미달로 미실행 |
 | 15분 | 이번 후속 범위에서 미실행 | 짧은 운행 관문 미달로 미실행 |
 | 30분 | 이번 후속 범위에서 미실행 | 짧은 운행 관문 미달로 미실행 |
 
@@ -122,7 +132,7 @@ ctest --test-dir "$BUILD" -R '^WallActivePlan\.' --output-on-failure
 python3 deploy/m12_2r/audit_active_plan.py "$RUN" --plateau-ms 12000
 ```
 
-실시간 비교는 기존 운영 런처 및 하드웨어 설정에서 `STRATADRIVE_M12_CONTROLLER_HZ=100`, `STRATADRIVE_M12_CONTROLLER_INPUT_WAIT=0`, `STRATADRIVE_M13_WALL_ACTIVE=classical`, `STRATADRIVE_M13_WALL_GNSS_HZ=20`으로 수행한다. 90ms 회차의 `STRATADRIVE_M12_SHADOW_CONFIG`에는 `period_frames: 9`를 추가한다. 기존 `build/m12-2-host/local.env`, CARLA 모듈·SDK와 NX 추론을 연결한 실제 실행 파일은 원본 디렉터리의 `run-candidate`와 `run-camera90`에 있다.
+실시간 비교는 기존 운영 런처 및 하드웨어 설정에서 `STRATADRIVE_M12_CONTROLLER_HZ=100`, `STRATADRIVE_M12_CONTROLLER_INPUT_WAIT=0`, `STRATADRIVE_M13_WALL_ACTIVE=classical`, `STRATADRIVE_M13_WALL_GNSS_HZ=20`으로 수행한다. 90ms와 80ms 회차의 `STRATADRIVE_M12_SHADOW_CONFIG`에는 각각 `period_frames: 9` 또는 `period_frames: 8`을 사용한다. 기존 `build/m12-2-host/local.env`, CARLA 모듈·SDK와 NX 추론을 연결한 실제 실행 파일은 원본 디렉터리의 `run-candidate`, `run-camera90`, `run-camera80`에 있다.
 
 ```bash
 export PYTHONPATH=.:tests/integration/carla
@@ -139,4 +149,4 @@ python -m physical_ai.learned_planner.train evaluate "$MODEL" "$DATASET" \
 
 4302 재현은 `prepare`에 `--low-speed-force 1000 5000`을 추가하고 새 모델 경로와 revision 4302를 사용한다. 같은 확장 평가에서 4301을 비교하려면 해당 ONNX를 `--baseline-onnx`에 지정한다. 4204와 두 새 revision은 각각의 모델 경로에 보관한다.
 
-기능 Learned 비교는 동일한 Host `HOST_LEARNED_MANIFEST`와 NX `STRATADRIVE_M13_NX_LEARNED_MANIFEST=models/4301/native.manifest`를 지정한다. 런처는 양단 manifest 해시를 대조하며 네이티브 로더는 ONNX 해시를 검사한다. 그 외 분산 CAN·SOME/IP 및 Host NVMe 원장 설정은 이전 Town04 절차와 같다. [Town04 기능 재현](m13-active-runtime.md#검증-재현)
+기능 Learned 비교는 같은 revision에 대해 Host `HOST_LEARNED_MANIFEST`와 NX `STRATADRIVE_M13_NX_LEARNED_MANIFEST=models/4302/native.manifest`를 지정한다. 런처는 양단 manifest 해시를 대조하며 네이티브 로더는 ONNX 해시를 검사한다. 분산 CAN·SOME/IP, 20Hz GNSS, `STRATADRIVE_M13_CRUISE_REFERENCE=1`과 Host NVMe 원장 설정을 적용해 `run_distributed.sh`에 `endurance-5 11`을 전달한다. 실측 런처는 원본 디렉터리의 `run-functional4302`에 있다. [Town04 기능 재현](m13-active-runtime.md#검증-재현)
