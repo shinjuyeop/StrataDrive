@@ -33,6 +33,8 @@ for source in "${sources[@]}"; do
 done
 cp "$repo/deploy/m12_2r/"{audit_operating_end,audit_endurance_mission,audit_host_fixture,evidence_stream}.py "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/runtime_sample.py" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/pace_writeback.py" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/audit_pose_timing.py" "$dest/deploy/m12_2r/"
 cp "$repo/tests/integration/someip/front_run.py" "$dest/tests/integration/someip/"
 cp "$repo/central/world_model/shadow_camera_input.py" "$dest/central/world_model/"
 cp "$repo/tests/integration/carla/m12_wall_shadow.py" "$dest/tests/integration/carla/"
@@ -308,9 +310,25 @@ replace('tests/integration/someip/front_run.py',
         central.wait(timeout=max(8., int(os.environ.get('STRATADRIVE_NATIVE_DURATION_MS','0')) / 60000)
                      if os.environ.get('STRATADRIVE_M13_END_AT_HOLD') == '1' and case == 'normal' else 8)''')
 integrated = 'deploy/m12_2r/run_integrated.sh'
+replace(integrated, 'carla=$!\nwhile [[ ! -f $out/trial/plant-request ]]', '''carla=$!
+writeback=
+if ((paced_writeback)); then
+    recording_dir=${wire_dir:-${wal_dir:-$out/trial}}
+    python3 "$repo/deploy/m12_2r/pace_writeback.py" "$out" "$$" --wire "$recording_dir" &
+    writeback=$!
+fi
+while [[ ! -f $out/trial/plant-request ]]''')
+replace(integrated, '>"$out/exits.json"', '''>"$out/exits.json"
+if [[ -n $writeback ]]; then
+    wait "$writeback" || storage_ok=0
+fi''')
 replace(integrated,
         '[[ $hv_profile = m12-wall10-joint50-hv70-v1 && $controller_hz = 100 && $bounded = 1 && $fast = 0 ]]',
         '''active=${STRATADRIVE_M13_WALL_ACTIVE:-}
+paced_writeback=0
+if [[ $active = classical ]]; then paced_writeback=1; fi
+paced_writeback=${STRATADRIVE_M13_PACED_WRITEBACK:-$paced_writeback}
+[[ $paced_writeback = 0 || $paced_writeback = 1 ]]
 [[ $hv_profile = m12-wall10-joint50-hv70-v1 && $bounded = 1 && $fast = 0 &&
    ( ( -z $active && $controller_hz = 100 ) ||
      ( ( $active = classical || $active = learned ) && ( $controller_hz = 50 || $controller_hz = 100 ) ) ) ]]''')

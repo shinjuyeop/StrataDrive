@@ -1,5 +1,6 @@
 """Bind the M11 GNSS/IMU and original wall wheel receipts to a read-only metric barrier."""
 
+import csv
 import json
 import math
 import os
@@ -93,6 +94,8 @@ class MetricSensors(LocalizationSensors):
         self.live_samples = None
         self.live_stop = threading.Event()
         self.live_worker = None
+        # Keep diagnostic writes off both the callback and the UDP sender.
+        self.pose_timing = [] if os.environ.get("STRATADRIVE_M13_POSE_TIMING") == "1" else None
         spool = output.parent / "engine-spool"
         self.live_receipts = LiveReceipts(spool) if (
             os.environ.get("STRATADRIVE_M13_LIVE_VISION_RECEIPTS") == "1" and spool.is_dir()
@@ -103,6 +106,7 @@ class MetricSensors(LocalizationSensors):
         )
 
     def receive(self, kind, sample):
+        arrived = time.monotonic_ns()
         source = simulation_ns(sample.timestamp)
         if kind == "imu":
             value = [sample.accelerometer.x, -sample.gyroscope.z]
@@ -122,6 +126,8 @@ class MetricSensors(LocalizationSensors):
                 self.gnss_phase = sample.frame
             bucket[sample.frame] = (source, value)
             if self.live_samples is not None:
+                if self.pose_timing is not None:
+                    self.pose_timing.append((kind, sample.frame, source, arrived, time.monotonic_ns()))
                 samples = self.live_samples[kind]
                 samples[sample.frame] = (source, value)
                 if len(samples) > 128:
@@ -175,6 +181,8 @@ class MetricSensors(LocalizationSensors):
                                 raise
                         if not rows:
                             continue
+                        read_at = time.monotonic_ns()
+                        before = last
                         with self.condition:
                             for number, stamp, blob, acquired in rows:
                                 imu, fix = (
@@ -192,6 +200,8 @@ class MetricSensors(LocalizationSensors):
                                     [number, stamp, *values, 0.355 * (left + right) / 2]
                                 )
                                 last = number
+                                if self.pose_timing is not None:
+                                    self.pose_timing.append(("receipt", number, stamp, acquired, read_at))
                         if recent:
                             recent = recent[-16:]
                             packet = dict(
@@ -209,7 +219,11 @@ class MetricSensors(LocalizationSensors):
                                     (config["target"], config["port"] + 1),
                                 )
                             except BlockingIOError:
-                                pass
+                                if self.pose_timing is not None:
+                                    self.pose_timing.append(("blocked", last, recent[-1][1], read_at, time.monotonic_ns()))
+                            else:
+                                if self.pose_timing is not None and last > before:
+                                    self.pose_timing.append(("sent", last, recent[-1][1], read_at, time.monotonic_ns()))
             except Exception as exc:
                 self.error = f"pose stream: {exc}"
             finally:
@@ -226,6 +240,11 @@ class MetricSensors(LocalizationSensors):
         if self.live_worker:
             self.live_worker.join()
         super().close()
+        if self.pose_timing is not None:
+            with (self.output / "pose-timing.csv").open("x", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(("event", "frame", "source_ns", "begin_ns", "end_ns"))
+                writer.writerows(self.pose_timing)
 
     def receipt_window(self, db, owner, frame):
         if self.live_receipts:
