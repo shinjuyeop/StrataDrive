@@ -32,7 +32,7 @@ class WallShadow:
         self.output, self.config = output, config
         self.period_frames = config.get("period_frames", 10)
         if type(self.period_frames) is not int or (self.period_frames != 10 and not (
-            self.period_frames == 9 and config.get("live_planner") and config.get("nx_metric")
+            self.period_frames in (8, 9) and config.get("live_planner") and config.get("nx_metric")
             and os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") in ("classical", "learned")
         )):
             raise ValueError("unsupported camera acquisition period")

@@ -68,7 +68,7 @@ class ShadowInput(unittest.TestCase):
         self.capture['physics_acquired_end_ns'] = None
         self.assertFalse(metric_scene_available(self.read(201), scene))
 
-    def test_nine_frame_cadence_is_scoped_to_the_active_metric_fixture(self):
+    def test_shorter_cadences_are_scoped_to_the_active_metric_fixture(self):
         # The CARLA launcher copies the perception module beside the probe.
         with patch.dict("sys.modules", shadow_camera_input=shadow_camera_input):
             from m12_wall_shadow import WallShadow
@@ -76,10 +76,13 @@ class ShadowInput(unittest.TestCase):
         config = dict(frames="run", mode="infer", live_planner=True, nx_metric=True)
         with patch.dict(os.environ, STRATADRIVE_M13_WALL_ACTIVE=""):
             self.assertEqual(WallShadow(None, config).period_frames, 10)
-            with self.assertRaises(ValueError):
-                WallShadow(None, dict(config, period_frames=9))
+            for period in (8, 9):
+                with self.subTest(period=period), self.assertRaises(ValueError):
+                    WallShadow(None, dict(config, period_frames=period))
         with patch.dict(os.environ, STRATADRIVE_M13_WALL_ACTIVE="classical"):
-            self.assertEqual(WallShadow(None, dict(config, period_frames=9)).period_frames, 9)
+            for period in (8, 9):
+                with self.subTest(period=period):
+                    self.assertEqual(WallShadow(None, dict(config, period_frames=period)).period_frames, period)
             with self.assertRaises(ValueError):
                 WallShadow(None, dict(config, period_frames=7))
 
