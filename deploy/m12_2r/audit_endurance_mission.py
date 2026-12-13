@@ -8,49 +8,89 @@ from pathlib import Path
 from clock_profile import Profile
 
 
-def audit(run):
-    origin = []
+def mission_origin(run):
     with (run / "nx/central-1.events.csv").open() as stream:
-        for row in csv.DictReader(stream):
-            if row["event"] == "carla-endurance-start":
-                origin.append(int(row["value"]))
-    if len(origin) != 1:
+        origins = [int(row["value"]) for row in csv.DictReader(stream)
+                   if row["event"] == "carla-endurance-start"]
+    if len(origins) != 1 or origins[0] <= 0:
         raise ValueError("expected one endurance mission from the active Central epoch")
+    return origins[0]
 
-    clock = Profile(run)
-    phases = {"initial": [0, 0], "reduced": [0, 0], "hold": [0, 0], "restart": [0, 0]}
-    prior = None
+
+class Mission:
+    """With Active selected, observe only frames with three verified P05 parents."""
+
+    def __init__(self, clock, origin, mode=None):
+        self.clock, self.origin, self.mode = clock, origin, mode
+        self.previous = None
+        self.interruptions = 0
+        self.longest = dict.fromkeys(("initial", "reduced", "hold", "restart"), 0)
+        self.since = {}
+        self.band_since = None
+        self.restart_confirmed = False
+        self.restart_band = 0
+
+    def observe(self, receipt, authority=None):
+        wall = int(receipt["wall_applied_ns"])
+        frame = int(receipt["frame"])
+        start, end = ((stamp - self.origin) / 1e9 for stamp in self.clock.bounds(wall))
+        actual = receipt["original_actual"]["admitted_actual"]
+        speed = receipt["physics"]["body_forward_velocity_m_s"]
+        normal = (actual["normal"] and not actual["protection"]
+                  and (int(receipt["coil_bits"]) & 7) == 3 and authority == self.mode)
+        continuous = True
+        if self.previous is not None:
+            prior_frame, prior_wall = self.previous
+            continuous = frame == prior_frame + 1 and 0 < wall - prior_wall <= 25_000_000
+        self.previous = frame, wall
+        target = .45 <= speed <= .55
+        if not (continuous and normal and start >= 34 and target):
+            self.band_since = None
+            self.restart_confirmed = False
+        if not continuous or not normal:
+            self.since.clear()
+            self.interruptions += 1
+        if not normal:
+            return
+
+        valid = {
+            "initial": 7 <= start <= end < 10 and target,
+            "reduced": 19 <= start <= end < 22 and .25 <= speed <= .35,
+            "hold": (31 <= start <= end < 34 and abs(speed) <= .01
+                     and abs(actual["torque_nm"]) <= 1 and actual["pressure_pa"] >= 100000),
+            "restart": 41 <= start <= end < 44 and target,
+        }
+        if start >= 34 and target and self.band_since is None:
+            self.band_since = wall
+        for phase, ok in valid.items():
+            if ok:
+                elapsed = wall - self.since.setdefault(phase, wall)
+                self.longest[phase] = max(self.longest[phase], elapsed)
+                if phase == "restart" and elapsed >= 2_000_000_000:
+                    self.restart_confirmed = True
+            else:
+                self.since.pop(phase, None)
+        # A later, unrelated cruise cannot make up for losing the restart band.
+        if self.restart_confirmed:
+            self.restart_band = max(self.restart_band, wall - self.band_since)
+
+    def result(self, plateau_ms=None):
+        duration = {phase: elapsed / 1e9 for phase, elapsed in self.longest.items()}
+        result = dict(passed=all(value >= 2 for value in duration.values()), uninterrupted_seconds=duration)
+        if self.mode:
+            result.update(authority=self.mode, interruptions=self.interruptions,
+                          restart_target_band_s=self.restart_band / 1e9)
+            result["passed"] &= self.interruptions == 0 and (
+                plateau_ms is None or self.restart_band >= plateau_ms * 1_000_000)
+        return result
+
+
+def audit(run):
+    mission = Mission(Profile(run), mission_origin(run))
     with (run / "trial/trace.jsonl").open() as stream:
         for line in stream:
-            receipt = json.loads(line)["receipt"]
-            wall = int(receipt["wall_applied_ns"])
-            estimated_nx, latest_nx = clock.bounds(wall)
-            start, end = ((stamp - origin[0]) / 1e9 for stamp in (estimated_nx, latest_nx))
-            actual = receipt["original_actual"]["admitted_actual"]
-            speed = receipt["physics"]["body_forward_velocity_m_s"]
-            normal = actual["normal"] and not actual["protection"] and (int(receipt["coil_bits"]) & 7) == 3
-            window = None
-            if 7 <= start <= end < 10:
-                window, valid = "initial", abs(speed - .5) <= .05
-            elif 19 <= start <= end < 22:
-                window, valid = "reduced", abs(speed - .3) <= .05
-            elif 31 <= start <= end < 34:
-                window = "hold"
-                valid = abs(speed) <= .01 and abs(actual["torque_nm"]) <= 1 and actual["pressure_pa"] >= 100000
-            elif 41 <= start <= end < 44:
-                window, valid = "restart", abs(speed - .5) <= .05
-            if window:
-                first, elapsed = phases[window]
-                if normal and valid:
-                    if not first or prior is None or wall - prior > 25_000_000:
-                        first = wall
-                    phases[window] = [first, max(elapsed, wall - first)]
-                else:
-                    phases[window] = [0, elapsed]
-                prior = wall
-
-    duration = {phase: elapsed / 1e9 for phase, (_, elapsed) in phases.items()}
-    return dict(passed=all(value >= 2 for value in duration.values()), uninterrupted_seconds=duration)
+            mission.observe(json.loads(line)["receipt"])
+    return mission.result()
 
 
 if __name__ == "__main__":

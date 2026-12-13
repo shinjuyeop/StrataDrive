@@ -6,7 +6,9 @@ import json
 import math
 from pathlib import Path
 
+from audit_endurance_mission import Mission, mission_origin
 from audit_integrated import frame, nx_wire, require
+from clock_profile import Profile
 
 
 def rows(path):
@@ -41,9 +43,10 @@ def classical_input_window(release, pose, sources, scene_end, force_end):
             scene_end - deadline >= 10_000_000)
 
 
-def audit(run, plateau_ms=None):
+def audit(run, plateau_ms=None, mission=False):
     mode = (run / "planner-authority-profile.txt").read_text().strip()
     require(mode in ("classical", "learned"), "unsupported Active profile")
+    phases = Mission(Profile(run), mission_origin(run), mode) if mission else None
     binding = json.loads((run / "trial/result.json").read_text())["binding"]
     transport = {row["frame"]: row for row in json.loads((run / "trial/shadow-transport.json").read_text())}
     observations = {row["frame"]: row for row in rows(run / "trial/shadow-observations.jsonl")}
@@ -197,6 +200,8 @@ def audit(run, plateau_ms=None):
             applied_plans.add(selection)
         command_models = [selection[1] for selection in command_plans]
         authority = "learned" if all(command_models) else "classical" if not any(command_models) else "mixed"
+        if phases:
+            phases.observe(receipt, authority)
         counts[authority] += 1
         speed = abs(receipt["physics"]["body_forward_velocity_m_s"])
         peak_speed = max(peak_speed, speed)
@@ -223,7 +228,7 @@ def audit(run, plateau_ms=None):
     scenes = sorted(planned_scenes.values())
     gaps = [max(0, following[0]-previous[1]) for previous, following in zip(scenes, scenes[1:])]
     witnessed = sum(counts[key] for key in ("classical", "learned", "mixed"))
-    return dict(mode=mode, references_offered=len(references), requests_accepted=len(accepted),
+    result = dict(mode=mode, references_offered=len(references), requests_accepted=len(accepted),
                 physical=counts, applied_wall_span_s=(last-first)/1e9 if first else 0.,
                 longest_moving_span_s=longest_moving_span/1e9, peak_active_speed_m_s=peak_speed,
                 active_distance_m=distance, longest_active_target_band_s=longest_band/1e9,
@@ -232,16 +237,29 @@ def audit(run, plateau_ms=None):
                 observed_planned_scene_gaps_ms=milliseconds(gaps),
                 latency_ms={stage: milliseconds(values) for stage, values in stages.items()},
                 demonstrated=counts[f"{mode}_moving"] > 0)
+    if phases:
+        result["mission"] = phases.result(plateau_ms)
+        # A protective stop after the last Active frame has no subsequent
+        # frame on which the mission tracker could detect a sequence gap.
+        if counts["protected_frames"]:
+            result["mission"]["passed"] = False
+        if plateau_ms is not None:
+            result["plateau_verified"] = result["mission"]["passed"]
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--plateau-ms", type=int)
+    parser.add_argument("--mission", action="store_true",
+                        help="require uninterrupted Active authority through the in-drive hold and restart")
     args = parser.parse_args()
     try:
-        result = audit(args.run, args.plateau_ms)
+        result = audit(args.run, args.plateau_ms, args.mission)
     except (OSError, ValueError, KeyError, RuntimeError) as exc:
         result = dict(demonstrated=False, audit_error=str(exc))
     print(json.dumps(result, indent=2))
-    raise SystemExit(0 if result["demonstrated"] and result.get("plateau_verified") is not False else 1)
+    passed = (result["demonstrated"] and result.get("plateau_verified") is not False
+              and (not args.mission or result["mission"]["passed"]))
+    raise SystemExit(0 if passed else 1)

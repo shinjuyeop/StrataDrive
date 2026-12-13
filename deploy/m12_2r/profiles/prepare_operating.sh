@@ -366,7 +366,9 @@ replace(integrated, 'STRATADRIVE_CARLA_PLANT=1 bash $nxsrc',
         'STRATADRIVE_M13_MISSION=$mission STRATADRIVE_M13_WALL_ACTIVE=$active bash $nxsrc')
 replace(integrated, 'if (( live_planner )); then\n    python3 "$repo/deploy/m12_2r/audit_live_plan.py"',
         '''if [[ -n $active ]]; then
-    python3 "$repo/deploy/m12_2r/audit_active_plan.py" "$out" --plateau-ms "$plateau" >"$out/active-plan-audit.json" || shadow_ok=0
+    active_args=()
+    if ((mission)); then active_args+=(--mission); fi
+    python3 "$repo/deploy/m12_2r/audit_active_plan.py" "$out" --plateau-ms "$plateau" "${active_args[@]}" >"$out/active-plan-audit.json" || shadow_ok=0
 elif (( live_planner )); then
     python3 "$repo/deploy/m12_2r/audit_live_plan.py"''')
 replace(integrated, 'ecus=$!\nfor _', '''ecus=$!
