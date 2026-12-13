@@ -1,5 +1,7 @@
 # M13 제어 연속성과 저속 Learned Planner
 
+후속 [M13.1 Classical 실측](m13-1-active-handoff.md)에서 동일한 물리 구간의 권한 인계와 정상 정차를 다시 검증했다. 아래 표와 판정은 이전 실행물의 기록이다.
+
 기준은 GitHub `main`의 `aead5be7`이다. 실시간 시험은 Host–Orin NX–CARLA에서 `operating-v1`·`service-v2`, 독립 Central·Zone·Leaf와 Watchdog, SOME/IP·CAN/P05, 20Hz GNSS로 수행했다. 기능 SIL은 논리 10ms 물리 스텝을 사용한다. 기존 Shadow 운행의 시간과 종료 결과는 별도로 보관한다. [이전 실시간 후보](m13-active-runtime.md) · [독립 기능 SIL](m13-functional-sil.md)
 
 ## 실시간 인계와 영상 공급
