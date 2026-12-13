@@ -19,6 +19,32 @@ RELEASE = struct.Struct("=8Q4d")
 ACTIVE = struct.Struct("=15Q7d")
 WALL_CLOCK = 0x4D31324E5857414C
 PLAN_SLOT_NS = 10_000_000  # central/planning/classical_planner.hpp, kPlanSlotNs
+CLASSICAL_INTERVAL_NS = 30_000_000
+
+
+def retry_timeout(retry_at, now):
+    """Wake once for inputs that arrived before the next eligible attempt."""
+    return .02 if not retry_at else min(.02, max(0, retry_at - now) / 1e9)
+
+
+def validate_dispatch(message, slot, data):
+    """Bind the native Classical decision to this exact request before publishing."""
+    ref = message["active_reference"]
+    pose, scene, force = data["pose"], data["scene"], data["force"]
+    if not (len(ref) == 18 and pose and scene and force and ref[7] == 0
+            and message["release_ns"] == slot == ref[3]
+            and message["scheduled_ns"] == slot + PLAN_SLOT_NS
+            and slot <= message["prepared_ns"] <= ref[5] == message["decision_ns"] <= message["scheduled_ns"]
+            and ref[:3] == [pose["stamp"][0], *pose["stamp"][2:]]
+            and ref[8:11] == [scene["stamp"][3], scene["times"][1], force[2]]
+            and ref[4] == min(ref[9], slot + 80_000_000)):
+        raise ValueError("invalid early Classical decision")
+
+
+def verify_dispatch(message, audit):
+    keys = ("release_ns", "scheduled_ns", "prepared_ns", "decision_ns", "active_reference")
+    if audit.get("replay_selection", [])[:1] != [1] or any(audit[k] != message[k] for k in keys):
+        raise ValueError("Classical decision and native audit disagree")
 
 
 def force_input(packet, epoch, now):
@@ -257,6 +283,7 @@ class LivePlanning:
                     STRATADRIVE_REPLAY_PROFILE_FOLLOWING="1",
                     STRATADRIVE_LIVE_PLAN_SLOT="1",
                     STRATADRIVE_M13_WALL_ACTIVE=active if extra else "",
+                    STRATADRIVE_M13_EARLY_REFERENCE="1" if active == "classical" else "",
                 ),
             )
 
@@ -297,6 +324,7 @@ class LivePlanning:
         previous = None
         last_offered_pose = 0
         last_attempt = last_scene = last_expiry = 0
+        retry_at = 0
         last_force_packet = None
         watches = [tap, pose_socket]
         wake = self.metric_wake[0] if self.metric_wake else None
@@ -318,7 +346,8 @@ class LivePlanning:
             return True
 
         while not self.stop.is_set():
-            readable, _, _ = select.select(watches, [], [], 0.02)
+            timeout = retry_timeout(retry_at, time.monotonic_ns()) if retry_at else .02
+            readable, _, _ = select.select(watches, [], [], timeout)
             pose_changed = False
             if pose_socket in readable:
                 raw, peer = pose_socket.recvfrom(16384)
@@ -364,17 +393,22 @@ class LivePlanning:
                         wake.recv(1)
                     except BlockingIOError:
                         break
-            if metric_event or pose_event:
+            received = time.monotonic_ns()
+            retry = bool(retry_at and received >= retry_at)
+            if metric_event or pose_event or retry:
                 packet = last_force_packet
             if packet is None:
                 continue
-            received = time.monotonic_ns()
             # A Classical attempt is released on the actual join, not on a
             # force sampling grid which may predate the pose or Metric ACK.
             slot = received if active == "classical" else packet[2]
             ack = self.native_ack if active else self.host_ack
-            if active == "classical" and slot - last_attempt < 30_000_000:
+            if active == "classical" and slot - last_attempt < CLASSICAL_INTERVAL_NS:
+                retry_at = last_attempt + CLASSICAL_INTERVAL_NS
                 continue
+            # Rejoin the actual inputs at wake time, including their original
+            # source times and expiry. A rejected retry waits for new evidence.
+            retry_at = 0
             snap = self.metric.snapshot()
             data, imu = (
                 project(admitted_snapshot(snap, previous, ack), frames, ack, packet, slot)
@@ -409,9 +443,13 @@ class LivePlanning:
                 engine.stdin.flush()
             if active:
                 learned = json.loads(engines[0].stdout.readline())
-                classic = learned["classical_audit"]
             else:
                 classic, learned = (json.loads(p.stdout.readline()) for p in engines)
+            early = learned.get("dispatch") is True
+            if early:
+                if active != "classical":
+                    raise ValueError("unexpected early planner decision")
+                validate_dispatch(learned, slot, data)
             ready = learned["prepared_ns"]
             deadline = learned["scheduled_ns"]
             emitted = time.monotonic_ns()
@@ -435,18 +473,29 @@ class LivePlanning:
             elif active and (learned.get("active_stop") or (selection and selection[0] == 3)):
                 offered = offer(ACTIVE.pack(3, packet[1], 0, 0, 0, 0,
                                             learned["decision_ns"], *([0] * 8), *([0.] * 7)))
+            submitted = time.monotonic_ns() if offered else None
+            if early:
+                audit = json.loads(engines[0].stdout.readline())
+                verify_dispatch(learned, audit)
+                learned = audit
+                selection = learned["replay_selection"]
+            if active:
+                classic = learned["classical_audit"]
             record = dict(
                 slot=slot,
                 provider=packet[3],
                 force_observation_slot=packet[2],
                 metric_event=metric_event,
                 pose_event=pose_event,
+                interval_retry=retry,
                 received=received,
                 ready=ready,
                 classical_ready=learned.get("classical_prepared_ns"),
                 learned_ready=learned.get("learned_prepared_ns"),
                 native_decision=learned["decision_ns"],
                 observed=emitted,
+                dispatch_ns=submitted,
+                early_reference=early,
                 run=self.metric.owner[0] if self.metric.owner else None,
                 epoch=packet[1],
                 raw_force=packet[4:],

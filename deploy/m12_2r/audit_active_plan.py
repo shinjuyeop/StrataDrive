@@ -86,6 +86,10 @@ def audit(run, plateau_ms=None, mission=False):
         if "active_pose_ordered" in row:
             require(row["active_pose_ordered"] and row["active_pose_frame"] >= reference[1],
                     "Active plan was exported before its original pose")
+        if row.get("early_reference"):
+            require(mode == "classical" and row.get("reactive_release") and
+                    row["observed"] <= row["dispatch_ns"] < expiry,
+                    "early Classical dispatch outside the native plan lifetime")
         if "native_metric_ack" in row:
             frame_number, source, admitted, receipt = row["native_metric_ack"]
             wire = transport[frame_number]

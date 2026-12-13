@@ -1,7 +1,8 @@
 import unittest
 
 from live_planning import (LivePlanning, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
-                           project, project_live_pose, WALL_CLOCK)
+                           project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
+                           CLASSICAL_INTERVAL_NS, WALL_CLOCK)
 
 
 class WallPlanInputs(unittest.TestCase):
@@ -29,6 +30,28 @@ class WallPlanInputs(unittest.TestCase):
         self.assertEqual(row["scene"]["times"], [900, 1100, 44, 45])
         self.assertEqual(imu[-1], 0.1)
         self.assertEqual(row["force"][2:4], [900, 1500])
+
+    def test_m132c_decision_can_precede_the_diagnostic_payload(self):
+        slot, decision = 823642193598671, 823642195804198
+        pose, scene, force = 823642187998442, 823642077825731, 823642158035858
+        data = dict(pose=dict(stamp=[1, WALL_CLOCK, 5028, pose]),
+                    scene=dict(stamp=[1, WALL_CLOCK, 5017, scene], times=[0, scene+200_000_000]),
+                    force=[1, force, force, 823642226780917])
+        ref = [1, 5028, pose, slot, slot+80_000_000, decision, 1341, 0, scene, scene+200_000_000, force] + [0.] * 7
+        msg = dict(dispatch=True, release_ns=slot, prepared_ns=823642195800198,
+                   scheduled_ns=slot+10_000_000, decision_ns=decision, active_reference=ref)
+        validate_dispatch(msg, slot, data)
+        audit = dict(msg, replay_selection=[1, 1, 0])
+        verify_dispatch(msg, audit)
+        for index in (0, 1, 2, 3, 4, 5, 7, 8, 9, 10):
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                edited = ref.copy()
+                edited[index] += 1
+                validate_dispatch(dict(msg, active_reference=edited), slot, data)
+        for wrong in (dict(replay_selection=[3]), dict(active_reference=ref[:-1] + [1.]),
+                      dict(prepared_ns=decision + 1)):
+            with self.assertRaises(ValueError):
+                verify_dispatch(msg, dict(audit, **wrong))
 
     def test_force_missing_stale_future_expired_and_wrong_epoch(self):
         for index, value in (
@@ -101,6 +124,29 @@ class WallPlanInputs(unittest.TestCase):
         self.assertFalse(covers_classical_slot(data))
         data["scene"]["status"] = 2
         self.assertTrue(covers_classical_slot(data))
+
+    def test_m132b_recheck_at_actual_eligibility_preserves_deadlines(self):
+        # Plan 2874 and the following 5 ms force grid. This is an eligibility
+        # test, not an assertion that the UDP pose was delivered by the grid.
+        last = 822782420805654
+        grid = 822782450704055
+        due = last + CLASSICAL_INTERVAL_NS
+        self.assertEqual(due - grid, 101599)
+        self.assertAlmostEqual(retry_timeout(due, grid), .000101599)
+        self.assertEqual(retry_timeout(due, due + 100), 0)
+        self.assertEqual(retry_timeout(due, last), .02)
+        self.assertEqual(retry_timeout(0, due), .02)
+        source = 822782441745528
+        data = dict(release_ns=due, pose=dict(stamp=[1, WALL_CLOCK, 10354, source],
+                    sources=[source, 822782401508480, source], status=1),
+                    scene=dict(times=[822782331491905, 822782531491905], status=1),
+                    capture_pose=True, force=[1, 0, 822782391520239, 822782460812269])
+        self.assertTrue(covers_classical_slot(data))
+        data["release_ns"] += 6615
+        self.assertFalse(covers_classical_slot(data))
+        data["force"][3] += 10_000_000
+        data["release_ns"] = grid + 5_000_000
+        self.assertFalse(covers_classical_slot(data))
 
     def test_reject_unknown_sources_and_host_denial(self):
         for key, value in ((1, "other-run"), (2, 2), (3, 2), (4, 101), (5, 1001)):

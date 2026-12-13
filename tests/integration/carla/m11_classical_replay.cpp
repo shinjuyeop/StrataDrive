@@ -91,6 +91,8 @@ int main(int argc,char** argv) {
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
         PlanSupervisor replay_supervisor(route,!active.empty(),minimum_release);
         const bool live=std::getenv("STRATADRIVE_LIVE_PLAN_SLOT")!=nullptr;
+        const auto* early_setting=std::getenv("STRATADRIVE_M13_EARLY_REFERENCE");
+        const bool early_reference=reactive && early_setting && std::string(early_setting)=="1";
         if(!active.empty() && (!live || (active!="classical" && active!="learned") || argc!=5))
             throw std::runtime_error("Active planner requires the live planning fixture");
         using Clock=std::chrono::steady_clock;
@@ -195,6 +197,30 @@ int main(int argc,char** argv) {
                 const auto& result=shadow->audit();
                 if(!result)throw std::runtime_error("missing learned replay result");
                 if(live) {
+                    // Send the original validated reference before rendering the full
+                    // diagnostic payload. Keep the same bytes in the complete audit.
+                    std::ostringstream reference;
+                    reference<<std::setprecision(17);
+                    if(!active.empty() && selected && !selected->candidate().normal_stop) {
+                        const auto& p=selected->candidate();
+                        const auto goal=selected->goal_world();
+                        const PlanningInput input{decision,*pose,*scene,*audit.capture_pose,*force};
+                        const auto limits=route.limits(input,world);
+                        reference<<",\"active_reference\":["<<p.anchor.epoch<<','<<p.anchor.frame
+                            <<','<<p.anchor.source_ns<<','<<p.release_ns<<','<<p.expires_ns<<','<<decision
+                            <<','<<p.sequence<<','<<p.model_revision<<','<<p.capture.source_ns<<','<<scene->expires_ns
+                            <<','<<p.force_source_ns<<','<<p.anchor_state[0]<<','<<p.anchor_state[1]<<','<<p.anchor_state[2]
+                            <<','<<goal.x_m<<','<<goal.y_m
+                            <<','<<selected->tracking_speed_at(decision,config.speed_cap_mps,limits)
+                            <<','<<selected->limits().deceleration_mps2<<']';
+                    } else if(!active.empty() && selected) {
+                        reference<<",\"active_stop\":true";
+                    }
+                    if(early_reference && selected && !selected->candidate().normal_stop) {
+                        std::cout<<"{\"dispatch\":true,\"release_ns\":"<<audit.release_ns
+                                 <<",\"scheduled_ns\":"<<scheduled<<",\"prepared_ns\":"<<prepared
+                                 <<",\"decision_ns\":"<<decision<<reference.str()<<"}\n"<<std::flush;
+                    }
                     std::ostringstream trace;
                     trace<<std::setprecision(17);
                     learned_trace(trace,*result,selection);
@@ -208,21 +234,7 @@ int main(int argc,char** argv) {
                         std::cout<<",\"classical_audit\":";
                         classical_trace(std::cout,audit);
                     }
-                    if(!active.empty() && selected && !selected->candidate().normal_stop) {
-                        const auto& p=selected->candidate();
-                        const auto goal=selected->goal_world();
-                        const PlanningInput input{decision,*pose,*scene,*audit.capture_pose,*force};
-                        const auto limits=route.limits(input,world);
-                        std::cout<<",\"active_reference\":["<<p.anchor.epoch<<','<<p.anchor.frame
-                            <<','<<p.anchor.source_ns<<','<<p.release_ns<<','<<p.expires_ns<<','<<decision
-                            <<','<<p.sequence<<','<<p.model_revision<<','<<p.capture.source_ns<<','<<scene->expires_ns
-                            <<','<<p.force_source_ns<<','<<p.anchor_state[0]<<','<<p.anchor_state[1]<<','<<p.anchor_state[2]
-                            <<','<<goal.x_m<<','<<goal.y_m
-                            <<','<<selected->tracking_speed_at(decision,config.speed_cap_mps,limits)
-                            <<','<<selected->limits().deceleration_mps2<<']';
-                    } else if(!active.empty() && selected) {
-                        std::cout<<",\"active_stop\":true";
-                    }
+                    std::cout<<reference.str();
                     std::cout<<'}';
                 } else learned_trace(std::cout,*result,selection);
             } else

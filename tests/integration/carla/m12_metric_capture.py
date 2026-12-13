@@ -1,9 +1,11 @@
 """Bind the M11 GNSS/IMU and original wall wheel receipts to a read-only metric barrier."""
 
 import csv
+import ctypes
 import json
 import math
 import os
+import select
 import socket
 import threading
 import sqlite3
@@ -32,6 +34,20 @@ class LiveReceipts:
         self.folder = folder
         self.first = None
         self.latest = None
+
+    def watch_index(self):
+        """Watch an existing spool. The index remains the only publication proof."""
+        libc = ctypes.CDLL(None)
+        if not hasattr(libc, "inotify_init1"):
+            return None
+        fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        if fd < 0:
+            return None
+        # IN_MODIFY. Failure leaves the original sensor wake and polling path.
+        if libc.inotify_add_watch(fd, os.fsencode(self.folder / "receipt.idx"), 0x2) < 0:
+            os.close(fd)
+            return None
+        return fd
 
     def window(self, identity, after, through, limit):
         try:
@@ -150,15 +166,27 @@ class MetricSensors(LocalizationSensors):
             db = None
             last = 0
             recent = []
+            watch = pending = None
             try:
                 uri = (self.output / "native-ev.sqlite").resolve().as_uri() + "?mode=ro"
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
                     sock.bind((config["bind"], 0))
                     sock.setblocking(False)
                     while not self.live_stop.is_set():
-                        with self.condition:
-                            # The receipt can be published after the sensor callback.
-                            self.condition.wait(timeout=0.003)
+                        if watch is not None and pending is None:
+                            # If IMU arrived first, wake as soon as the index advances.
+                            # A timeout or coalesced event still reads the entire new prefix.
+                            if select.select([watch], [], [], .003)[0]:
+                                os.read(watch, 4096)
+                        else:
+                            with self.condition:
+                                # Recheck under the callback lock to avoid a lost notification.
+                                if pending is None or self.awaiting_pose_sample(
+                                    pending[0], self.live_samples["imu"].get(pending[0]),
+                                    self.live_samples["gnss"].get(pending[0]), pending[1], time.monotonic_ns()
+                                ):
+                                    self.condition.wait(timeout=.003)
+                        pending = None
                         if self.live_stop.is_set():
                             break
                         owner = identity["run"], int(identity["session"]), int(identity["ego"])
@@ -181,6 +209,9 @@ class MetricSensors(LocalizationSensors):
                                 raise
                         if not rows:
                             continue
+                        if (not last and watch is None and self.live_receipts
+                                and os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical"):
+                            watch = self.live_receipts.watch_index()
                         read_at = time.monotonic_ns()
                         before = last
                         with self.condition:
@@ -190,6 +221,8 @@ class MetricSensors(LocalizationSensors):
                                     for k in ("imu", "gnss")
                                 )
                                 if self.awaiting_pose_sample(number, imu, fix, acquired, time.monotonic_ns()):
+                                    if watch is not None:
+                                        pending = number, acquired
                                     break
                                 left, right = struct.unpack("=4d", blob)[2:]
                                 values = [
@@ -202,7 +235,7 @@ class MetricSensors(LocalizationSensors):
                                 last = number
                                 if self.pose_timing is not None:
                                     self.pose_timing.append(("receipt", number, stamp, acquired, read_at))
-                        if recent:
+                        if recent and (watch is None or last > before):
                             recent = recent[-16:]
                             packet = dict(
                                 identity,
@@ -227,6 +260,8 @@ class MetricSensors(LocalizationSensors):
             except Exception as exc:
                 self.error = f"pose stream: {exc}"
             finally:
+                if watch is not None:
+                    os.close(watch)
                 if db is not None:
                     db.close()
 

@@ -1,6 +1,8 @@
 from io import StringIO
 import json
+import os
 from pathlib import Path
+import select
 import sqlite3
 import struct
 import sys
@@ -89,3 +91,29 @@ class MetricBarrierTest(unittest.TestCase):
             self.assertEqual([pose[:2] for pose in result["poses"]], [[11, 110], [12, 120]])
             self.capture["session"] = 2
             self.assertIsNone(self.sensor.barrier(self.db, self.capture)["acquired"])
+
+    def test_unpublished_index_has_no_watch(self):
+        with TemporaryDirectory() as tmp:
+            self.assertIsNone(LiveReceipts(Path(tmp)).watch_index())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux index notification")
+    def test_notification_never_admits_a_partial_index_record(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            live = LiveReceipts(folder)
+            data = json.dumps(dict(run="run", session="1", actor="6", frame="11",
+                                   interval_work_valid=True, work_end_ns="110",
+                                   physics_acquisition_end_ns="111",
+                                   physics=dict(wheels=[dict(solver_omega_rad_s=1)] * 4))).encode()
+            (folder / "receipt").write_bytes(data)
+            with (folder / "receipt.idx").open("wb", buffering=0) as index:
+                watch = live.watch_index()
+                self.assertIsNotNone(watch)
+                self.addCleanup(os.close, watch)
+                entry = RECEIPT_INDEX.pack(0, len(data))
+                for part, expected in ((entry[:8], []), (entry[8:], [11])):
+                    index.write(part)
+                    self.assertEqual(select.select([watch], [], [], 1)[0], [watch])
+                    os.read(watch, 4096)
+                    rows, _ = live.window(("run", 1, 6), 10, None, 32)
+                    self.assertEqual([r[0] for r in rows], expected)
