@@ -40,6 +40,16 @@ enum class ActiveRejection {
 
 enum class ActiveRelease { Publish, Wait, Hold, Protect };
 
+// Near the scene boundary a redundant publication can use the last control
+// slot before the next full physical interval. Observe arrivals in this slot
+// only when the prior request already covers the entire candidate lifetime.
+constexpr bool await_new_plan(std::uint64_t now, std::uint64_t old_expiry,
+                              std::uint64_t candidate_expiry, bool same_plan) {
+    constexpr auto step = central::allocation_period(central::CommandRenewal::Host10ms);
+    return same_plan && old_expiry > now && old_expiry - now <= 2 * step &&
+           candidate_expiry == old_expiry;
+}
+
 // The controller owns one calculation per grid slot. During that slot it may
 // observe an incoming replacement while the previously published root is live.
 constexpr ActiveRelease active_release(std::uint64_t slot, std::uint64_t now,

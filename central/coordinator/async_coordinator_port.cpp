@@ -174,6 +174,10 @@ bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,s
         (!received || !can::bms_permission_allows_normal(*received) || received->message.epoch!=out.drive_permission.epoch ||
          received->message.sequence!=out.drive_permission.sequence ||
          received->message.source_time_ns!=out.drive_permission.source_time_ns)?4:0;
+    // Reason 8 leaves the current job pending. The coordinator continues
+    // polling request and feedback loss, including on the expiry boundary.
+    if(reason==0 && normal && active_intervals_ && next_controller_release_ &&
+       await_active_replacement(now,command_expiry_ns_,vehicle_expiry_ns_))reason=8;
     // Wait for a fresher wheel while the current command still covers the
     // dispatch window. A new request can extend an older root even on the
     // same wheel. The allocator derives its expiry from all original inputs.

@@ -12,6 +12,8 @@ trap 'rm -r -- "$scratch"' EXIT
 sources=(
     central/vehicle_management/{normal_drive_readiness,normal_stop,vehicle_management}.{cpp,hpp}
     central/coordinator/vehicle_coordinator.{cpp,hpp}
+    central/coordinator/async_coordinator_port.{cpp,hpp}
+    central/coordinator/command_renewal.hpp
     central/control_allocation/control_allocation.cpp
     central/longitudinal/{speed_pi,speed_request}.{cpp,hpp}
     interfaces/central/allocated_commands.hpp
@@ -46,9 +48,10 @@ cp "$repo/deploy/m12_2r/active_plan.hpp" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/planning_tap.hpp" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/live_planning.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/audit_active_plan.py" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/audit_route.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/audit_camera_shadow.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/controller_releases.py" "$dest/deploy/m12_2r/"
-cp "$repo/deploy/m12_1b_transport.py" "$dest/deploy/"
+cp "$repo/deploy/"{m12_1b_transport,m12_1c_perception}.py "$dest/deploy/"
 python3 - "$dest" <<'PY'
 import sys
 from pathlib import Path
@@ -116,6 +119,13 @@ replace('tests/integration/someip/front_adapter.cpp', '    bool cruise_observed=
     const bool endurance_mission = mission_setting && std::string_view(mission_setting) == "1";
     std::uint64_t mission_origin = 0;''')
 replace('tests/integration/someip/front_adapter.cpp',
+        'else if(!cruise_observed && speed_slot-in_speed_band_since>=plateau_ns)',
+        '''// Wheel feedback and physical body speed cross the target separately.
+                        // Keep driving for ten extra slots. The physical audit still
+                        // requires the full requested duration under Active parents.
+                        else if(!cruise_observed && speed_slot-in_speed_band_since>=
+                                plateau_ns+(active_plan && !active_learned && controller100 ? 100*kMs : 0))''')
+replace('tests/integration/someip/front_adapter.cpp',
         '                        const auto target=speed_slot<plan.enable_ns+stationary_init_ns ? 0.0 : target_mps;',
         '''                        auto target = speed_slot < plan.enable_ns + stationary_init_ns ? 0.0 : target_mps;
                         if (endurance_mission && speed_slot >= plan.enable_ns + stationary_init_ns) {
@@ -171,7 +181,9 @@ replace('tests/integration/someip/front_adapter.cpp',
                             const bool input_ready=ai && wheel &&
                                 advances(std::min(wheel->source_time_ns,ai->pose.source_ns),active_input_source);
                             const bool force_ready=ai && advances(ai_force->source_ns,active_force_source);
-                            const bool plan_ready=wheel_ready && pose_ready && input_ready && force_ready;
+                            const bool redundant=ai && active_started && m12::await_new_plan(t,
+                                active_root_expiry,ai->expiry,ai->sequence==active_sequence && ai->model==active_model);
+                            const bool plan_ready=wheel_ready && pose_ready && input_ready && force_ready && !redundant;
                             const auto old_expiry=previous ? active_root_expiry : std::numeric_limits<std::uint64_t>::max();
                             const auto release=m12::active_release(speed_slot,t,old_expiry,
                                 active_started || ai ? plan_ready : wheel_ready,authority.invalidated() && active_started);
@@ -241,7 +253,9 @@ replace('tests/integration/someip/front_adapter.cpp',
                         if(ai) {
                             if(!active_started) event("carla-ai-engaged",7,ai->sequence,ai->model);
                             active_started=true;
+                            port.active_physical_intervals(controller100);
                             if(plan_handoff) event("carla-ai-handoff",7,ai->sequence,result->request.expires_at_ns);
+                            event("carla-ai-pose",7,ai->pose.sequence,ai->pose.source_ns);
                             active_force_source=ai_force->source_ns;
                             active_force_expiry=ai_force->expires_ns;
                             active_sequence=ai->sequence;

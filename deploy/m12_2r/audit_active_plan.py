@@ -23,6 +23,14 @@ def milliseconds(values):
             for label, fraction in (("p50", .5), ("p95", .95), ("max", 1.))}}
 
 
+def stop_parent(roots, source, expires, acceleration, hold, role, command_value):
+    """Match the exact NormalStop lease, including a pinned handoff root."""
+    issued = roots.get(expires)
+    return (issued is not None and issued <= source < expires
+            and acceleration in (-1., 0.) and hold == 1
+            and (role != 2 or command_value <= 0))
+
+
 def audit(run, plateau_ms=None):
     mode = (run / "planner-authority-profile.txt").read_text().strip()
     require(mode in ("classical", "learned"), "unsupported Active profile")
@@ -91,9 +99,20 @@ def audit(run, plateau_ms=None):
     accepted = {}
     used = set()
     selected = None
+    stop_request = None
+    stop_roots = {}
     with (run / "nx/central-1.events.csv").open() as stream:
         for row in csv.DictReader(stream):
-            if row["event"] == "carla-ai-plan":
+            if row["event"] == "normal-stop-requested":
+                stop_request = int(row["ns"])
+            elif row["event"] == "stop-root-issued":
+                stamp, end = int(row["value"]), int(row["deadline"])
+                require(stop_request and stop_request <= stamp <= int(row["ns"]) < end and
+                        end == stamp + 60_000_000 and
+                        (not stop_roots or stamp > next(reversed(stop_roots.values()))),
+                        "invalid NormalStop root")
+                stop_roots[stamp + 50_000_001] = stamp
+            elif row["event"] == "carla-ai-plan":
                 require(selected is None, "overlapping Central Active selection")
                 selected = int(row["value"]), int(row["deadline"])
             elif row["event"] == "carla-ai-request":
@@ -126,19 +145,30 @@ def audit(run, plateau_ms=None):
             counts["protected_frames"] += bool(applied.get("protection"))
             continue
         command_plans = []
+        stop_commands = 0
         for role, raw in enumerate(original["native"]["commands"]):
             command = nx_wire(raw, int(role == 2), role + 2, 5)
-            command.get("IQQQI")
-            frame(command, role, False)
+            epoch, _, _, _, operation = command.get("IQQQI")
+            output = frame(command, role, False)
             require(command.get("B") == 1, "missing CAN command parent")
-            _, _, root, deadline = command.get("IIQQ")
+            parent_epoch, sequence, root, deadline, acceleration, curvature, braking, hold = command.get("IIQQdddB")
+            oldest, expiry = command.get("QQ")
+            require(operation == 0 and epoch == output["epoch"] == parent_epoch == int(binding["application"])
+                    and output["causal"] == sequence and oldest <= root <= output["source"]
+                    and int(receipt["nx_apply_latest_ns"]) + 10_000_000 < expiry <= deadline
+                    and not receipt["wall_authority_expired_during_physics"], "P05 physical interval or parent")
             if root in accepted:
                 selection, expires = accepted[root]
                 require(deadline <= expires, "Active command exceeds the Central deadline")
                 command_plans.append(selection)
+            elif (curvature == .02 and braking == 0 and
+                  stop_parent(stop_roots, root, deadline, acceleration, hold, role, output["value"])):
+                stop_commands += 1
         if len(command_plans) != 3:
-            require(not first or applied["torque_nm"] <= 0,
-                    "propulsion after Active engagement without three witnessed parents")
+            if first:
+                require(stop_commands + len(command_plans) == 3, "unwitnessed command after Active engagement")
+                counts["stop_transition"] += 1
+                counts["stop_positive_actual"] += applied["torque_nm"] > 0
             moving_since = 0
             band_since = 0
             continue
@@ -161,7 +191,7 @@ def audit(run, plateau_ms=None):
         if previous_position is not None and previous_frame == physical_frame - 1:
             distance += math.dist(position, previous_position)
         previous_position = position
-        if .45 <= speed <= .55 and authority != "mixed":
+        if .45 <= receipt["physics"]["body_forward_velocity_m_s"] <= .55 and authority == mode:
             if not band_since or previous_frame != physical_frame - 1:
                 band_since = wall
             longest_band = max(longest_band, wall-band_since)

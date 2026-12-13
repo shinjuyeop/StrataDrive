@@ -44,13 +44,28 @@ def project(snapshot, frames, ack, packet, release=None):
     audit, samples, owner = snapshot
     run, session, _, ego, _, _, source_clock, *_ = owner
     epoch = packet[1]
-    indexed = {
-        stamp: (frame, frames[frame][0])
-        for frame, (stamp, _) in samples.items()
-        if frame in frames
-        and frames[frame][1:5] == (run, session, epoch, ego)
-        and frames[frame][5] <= slot
-    }
+    # Usually just the last few samples supply the current and capture poses.
+    # Stop once every requested source has a matching Plant receipt.
+    wanted = set()
+    for value in (audit["pose"], audit["capture_pose"] if ack else None):
+        if value:
+            wanted.update(value["sources"])
+            wanted.add(value["stamp"][3])
+    if ack and audit["scene"]:
+        scene = audit["scene"]
+        wanted.update((scene["stamp"][3], scene["times"][0]))
+        wanted.update(t["identity"][2] for t in scene["tracks"])
+    indexed = {}
+    for frame in reversed(samples):
+        if not wanted:
+            break
+        source = samples[frame][0]
+        if source not in wanted:
+            continue
+        receipt = frames.get(frame)
+        if receipt and receipt[1:5] == (run, session, epoch, ego) and receipt[5] <= slot:
+            indexed[source] = (frame, receipt[0])
+            wanted.remove(source)
 
     def stamp(raw):
         e, clock, frame, original = raw
@@ -118,6 +133,21 @@ def project(snapshot, frames, ack, packet, release=None):
     except (KeyError, ValueError):
         pass  # Missing source receipts never acquire an estimated timestamp.
     return data, imu
+
+
+def project_live_pose(snapshot, frames, epoch, now):
+    """Join an independent pose to a Plant receipt in either arrival order."""
+    if not snapshot:
+        return None
+    state, _ = project(snapshot, frames, None, (2, epoch, now, now, 0, 0, 0, 0, 0, 0, 0, 0))
+    return state["pose"]
+
+
+def pose_covers_decision(pose, slot):
+    """Reserve 6 ms for native preparation before consuming a Classical release."""
+    imu, gnss, wheel = pose["sources"]
+    return slot + 6_000_000 <= min(imu + 20_000_000, gnss + 149_999_999,
+                                    wheel + 30_000_000, pose["stamp"][3] + 30_000_000)
 
 
 def admitted_snapshot(current, previous, ack):
@@ -269,6 +299,7 @@ class LivePlanning:
 
         while not self.stop.is_set():
             readable, _, _ = select.select(watches, [], [], 0.02)
+            pose_changed = False
             if pose_socket in readable:
                 raw, peer = pose_socket.recvfrom(16384)
                 if peer[0] == args.target and frames:
@@ -282,13 +313,7 @@ class LivePlanning:
                         ego,
                     ) and session == epoch:
                         self.metric.push(meta, overlapping=True)
-                        if active and self.metric.last_pose > last_offered_pose:
-                            snapshot = self.metric.snapshot()
-                            now = time.monotonic_ns()
-                            if snapshot:
-                                state, _ = project(snapshot, frames, None,
-                                                   (2, epoch, now, now, 0, 0, 0, 0, 0, 0, 0, 0))
-                                offer_pose(state["pose"])
+                        pose_changed = True
             packet = None
             if tap in readable:
                 raw = tap.recv(128)
@@ -298,10 +323,20 @@ class LivePlanning:
                     frames[frame] = (wall, uid.decode(), session, epoch, ego, time.monotonic_ns())
                     if len(frames) > 512:
                         frames.popitem(last=False)
+                    pose_changed = True
                 elif kind == 2:
                     packet = last_force_packet = RELEASE.unpack(raw)
                 else:
                     raise ValueError("unknown Central event")
+            # UDP samples sometimes precede the corresponding Plant tap.
+            # Retry the join immediately on its original receipt, without
+            # waiting for another IMU acquisition or planning attempt.
+            pose_event = False
+            if active and pose_changed and self.metric.last_pose > last_offered_pose:
+                snapshot = self.metric.snapshot()
+                before = last_offered_pose
+                offer_pose(project_live_pose(snapshot, frames, epoch, time.monotonic_ns()))
+                pose_event = active == "classical" and last_offered_pose > before
             metric_event = wake in readable
             if metric_event:
                 for _ in range(8):
@@ -309,11 +344,14 @@ class LivePlanning:
                         wake.recv(1)
                     except BlockingIOError:
                         break
+            if metric_event or pose_event:
                 packet = last_force_packet
             if packet is None:
                 continue
             received = time.monotonic_ns()
-            slot = received if metric_event else packet[2]
+            # A Classical attempt is released on the actual join, not on a
+            # force sampling grid which may predate the pose or Metric ACK.
+            slot = received if active == "classical" else packet[2]
             ack = self.native_ack if active else self.host_ack
             if active == "classical" and slot - last_attempt < 30_000_000:
                 continue
@@ -341,6 +379,10 @@ class LivePlanning:
                 if not unavailable and not (pose and scene and data["capture_pose"] and data["force"]):
                     # A pending input did not start a planning attempt. The next
                     # original force observation can already have the new scene.
+                    continue
+                if not unavailable and not pose_covers_decision(pose, slot):
+                    # Wait for a new original observation. Native admission
+                    # still checks freshness again at the actual decision.
                     continue
                 if scene and scene["stamp"][2] == last_scene:
                     candidate_expiry = min(slot + 80_000_000, scene["times"][1])
@@ -386,6 +428,7 @@ class LivePlanning:
                 provider=packet[3],
                 force_observation_slot=packet[2],
                 metric_event=metric_event,
+                pose_event=pose_event,
                 received=received,
                 ready=ready,
                 classical_ready=learned.get("classical_prepared_ns"),

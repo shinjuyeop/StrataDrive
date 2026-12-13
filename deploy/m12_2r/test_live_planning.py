@@ -1,6 +1,7 @@
 import unittest
 
-from live_planning import LivePlanning, admitted_snapshot, force_input, project, WALL_CLOCK
+from live_planning import (LivePlanning, admitted_snapshot, force_input, pose_covers_decision,
+                           project, project_live_pose, WALL_CLOCK)
 
 
 class WallPlanInputs(unittest.TestCase):
@@ -52,9 +53,26 @@ class WallPlanInputs(unittest.TestCase):
         self.assertEqual(row["release_ns"], 1050)
         self.assertEqual(row["force"][2:4], [900, 1500])
         self.assertEqual(row["scene"]["times"][:2], [900, 1100])
+
+    def test_pose_retries_only_on_matching_original_receipt(self):
+        self.assertIsNone(project_live_pose(self.snapshot, {}, 1, 915))
+        self.assertIsNone(project_live_pose(self.snapshot, self.frames, 1, 919))
+        self.assertIsNone(project_live_pose(self.snapshot, self.frames, 2, 930))
+        pose = project_live_pose(self.snapshot, self.frames, 1, 930)
+        self.assertEqual(pose["stamp"], [1, WALL_CLOCK, 12, 900])
+        self.assertEqual(pose["sources"], [900, 900, 900])
         row, _ = project(self.snapshot, self.frames, self.ack, self.packet, release=1500)
         self.assertIsNone(row["force"])
         self.assertIsNone(row["scene"])
+
+    def test_c131a_old_imu_cannot_consume_a_planning_attempt(self):
+        origin = 815202241649090
+        pose = dict(stamp=[1, WALL_CLOCK, 1361, origin], sources=[origin] * 3)
+        self.assertFalse(pose_covers_decision(pose, 815202257974227))
+        self.assertTrue(pose_covers_decision(pose, origin + 14_000_000))
+        self.assertFalse(pose_covers_decision(pose, origin + 14_000_001))
+        pose["sources"][1] -= 130_000_000
+        self.assertFalse(pose_covers_decision(pose, origin + 14_000_000))
 
     def test_reject_unknown_sources_and_host_denial(self):
         for key, value in ((1, "other-run"), (2, 2), (3, 2), (4, 101), (5, 1001)):

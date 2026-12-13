@@ -15,6 +15,43 @@ from m8_route_contract import wall_route
 from m8_route_oracle import RouteOracle
 
 
+def active_sources(events):
+    """Return one original localization source per accepted Active request."""
+    sources = []
+    pending = handoff = plan = None
+    last_plan = last_expiry = None
+    for row in events:
+        event = row["event"]
+        if event == "carla-ai-handoff":
+            if handoff or pending or plan:
+                return []
+            handoff = (int(row["value"]), int(row["deadline"]))
+        elif event == "carla-ai-pose":
+            if pending or plan:
+                return []
+            pending = (int(row["value"]), int(row["deadline"]))
+        elif event == "carla-ai-plan":
+            if not pending or plan:
+                return []
+            plan = int(row["value"]), int(row["deadline"])
+        elif event == "carla-ai-request":
+            if not pending or not plan or not plan[0] or pending[1] > int(row["value"]):
+                return []
+            expires = int(row["deadline"])
+            if handoff and (handoff != (plan[0], expires) or not sources or
+                            plan == last_plan or expires <= last_expiry):
+                return []
+            if sources:
+                old = sources[-1]
+                if not (pending[0] > old[0] and pending[1] > old[1] or
+                        handoff and pending == old):
+                    return []
+            sources.append(pending)
+            last_plan, last_expiry = plan, expires
+            pending = handoff = plan = None
+    return [] if pending or handoff or plan else sources
+
+
 def audit(run,profile,target, *, normal=None):
     definition=wall_route(profile)
     report=json.loads((run/"trial/result.json").read_text())
@@ -61,9 +98,15 @@ def audit(run,profile,target, *, normal=None):
     check["all_frames"]=observed==poses.keys()
     with (run/"nx/central-1.events.csv").open() as f:
         events=list(csv.DictReader(f))
-    control=[(int(r["value"]),int(r["deadline"])) for r in events if r["event"]=="carla-route-source"]
-    check["nx_controller_sources"]=bool(control) and len(control)==sum(r["event"]=="carla-speed-request" for r in events) and all(
-        a[0]<b[0] and a[1]<b[1] for a,b in zip(control,control[1:])) and all(
+    profile_file=run/"planner-authority-profile.txt"
+    if profile_file.is_file() and profile_file.read_text().strip() in ("classical","learned"):
+        control=active_sources(events)
+        ordered=len(control)==sum(r["event"]=="carla-ai-request" for r in events)
+    else:
+        control=[(int(r["value"]),int(r["deadline"])) for r in events if r["event"]=="carla-route-source"]
+        ordered=len(control)==sum(r["event"]=="carla-speed-request" for r in events) and all(
+            a[0]<b[0] and a[1]<b[1] for a,b in zip(control,control[1:]))
+    check["nx_controller_sources"]=bool(control) and ordered and all(
         frame in observed and source==clock.source(poses[frame][0]) for frame,source in control)
     def rank(key,scale):
         values=sorted(abs(q[key])*scale for q in projection)

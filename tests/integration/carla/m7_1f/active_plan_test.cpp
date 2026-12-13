@@ -68,6 +68,32 @@ TEST(WallActivePlan, RenewalAndEpochOrderingPreserveExistingAuthority) {
     EXPECT_FALSE(s.ingest(p,1061*ms,true));
 }
 
+TEST(WallActivePlan, Cc90aPreservesDueJobUntilAnExtendingRequestArrives) {
+    // NX time from central-1.transport.csv, relative to 640612000000000.
+    constexpr std::uint64_t held=899407179, ready=894433380, accepted=895025340;
+    constexpr std::uint64_t replacement=939485466, next_release=902407179;
+    EXPECT_TRUE(central::await_active_replacement(ready,held,held));
+    EXPECT_FALSE(central::await_active_replacement(accepted,held,replacement));
+    EXPECT_LT(accepted,held);
+    EXPECT_GT(next_release,held);
+    EXPECT_FALSE(central::await_active_replacement(held,held,held));
+    EXPECT_FALSE(central::await_active_replacement(ready,held,held-1));
+    EXPECT_FALSE(central::await_active_replacement(held-10*ms-1,held,held));
+}
+
+TEST(WallActivePlan, S131aObservesReplacementBeforeCommittingTheSlot) {
+    // First comparison run on the pinned board, relative to 814569000000000.
+    constexpr std::uint64_t slot=394657776, first=394826435, offered=397514729, end=410741532;
+    EXPECT_TRUE(m12::await_new_plan(first,end,end,true));
+    EXPECT_EQ(m12::active_release(slot,first,end,false,false),m12::ActiveRelease::Wait);
+    EXPECT_FALSE(m12::await_new_plan(offered,end,474874341,false));
+    EXPECT_EQ(m12::active_release(slot,offered,end,true,false),m12::ActiveRelease::Publish);
+    EXPECT_EQ(m12::active_release(slot,offered,end,true,true),m12::ActiveRelease::Protect);
+    EXPECT_FALSE(m12::await_new_plan(first,end,end-1,true));
+    EXPECT_FALSE(m12::await_new_plan(first,end,end,false));
+    EXPECT_FALSE(m12::await_new_plan(end,end,end,true));
+}
+
 TEST(WallActivePlan, Aim13c7RecordedOrderFitsTheBounded100HzRelease) {
     // NX timestamps in aim13c7/live-plan.jsonl and central-1.events.csv,
     // rebased at 623224000000000 ns. The new plan is offered after the

@@ -16,6 +16,14 @@ constexpr std::uint64_t allocation_period(CommandRenewal profile) {
 constexpr std::uint64_t permission_support(CommandRenewal profile) {
     return allocation_period(profile)+(profile==CommandRenewal::Host10ms?8000000ULL:0ULL);
 }
+// An already dispatched Active root cannot acquire a later expiry by
+// reallocating it. Keep the due job available for the next root when even
+// instantaneous transport could not cover the next whole physical step.
+constexpr bool await_active_replacement(std::uint64_t now,std::uint64_t command_expiry,
+                                        std::uint64_t root_expiry) {
+    return command_expiry > now && root_expiry == command_expiry &&
+           root_expiry - now <= allocation_period(CommandRenewal::Host10ms);
+}
 // The pending job can survive a grid boundary while waiting for feedback.
 constexpr auto host_controller_phase_ns = allocation_period(CommandRenewal::Host10ms) / 2;
 constexpr bool controller_start_ready(std::uint64_t due, std::uint64_t now,
