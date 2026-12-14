@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from allocation_phase import active_parents
 from audit_active_dispatch import allocation_path, physical_batches, zone_receipts
 
 
@@ -70,6 +71,35 @@ class ActiveDispatchTest(unittest.TestCase):
         for changed in (dict(last, token=9), dict(last, inner_deadline=401089561)):
             with self.assertRaises(ValueError):
                 trace([front, ack, rear], changed)
+
+    def test_active_callback_uses_its_own_slot_and_physical_sources(self):
+        (self.run / "planner-authority-profile.txt").write_text("classical")
+        (self.run / "controller-hz.txt").write_text("100")
+        (self.run / "controller-input-wait.txt").write_text("0")
+        (self.run / "trial").mkdir()
+        (self.run / "trial/result.json").write_text('{"binding": {"application": "1"}}')
+        root, end, source = 392800894, 432489545, 383341743
+        release = dict(event="carla-controller-late-root", epoch="1", value=389010058, deadline=root, ns=root+1)
+        callback = dict(event="carla-speed-request", epoch="1", value=source, deadline=end, ns=root+2)
+        request = dict(event="carla-ai-request", epoch="1", value=root, deadline=end, ns=root+3)
+        pose = dict(request, event="carla-ai-pose", value=100, deadline=source)
+        plan = dict(request, event="carla-ai-plan", value=1881, deadline=0)
+        wheels = {source: dict(frame=100)}
+
+        def trace(slot=release, speed=callback):
+            return active_parents(self.run, [slot, speed, pose, plan, request], wheels)
+
+        with patch("audit_active_boundary.central_requests", return_value={root: dict(deadline_ns=end)}):
+            self.assertEqual(trace(), {root: (source, end)})
+            self.assertEqual(trace(dict(release, value=root)), {root: (source, end)})
+            for slot in (dict(release, value=root-4_500_001), dict(release, deadline=root-1)):
+                with self.assertRaises(ValueError):
+                    trace(slot)
+            with self.assertRaises(ValueError):
+                trace(speed=dict(callback, deadline=end+1))
+            wheels[source]["frame"] = 99
+            with self.assertRaises(ValueError):
+                trace()
 
     def test_physical_join_excludes_mixed_bundles_and_counts_a_batch_once(self):
         (self.run / "integrated-audit.json").write_text(json.dumps(

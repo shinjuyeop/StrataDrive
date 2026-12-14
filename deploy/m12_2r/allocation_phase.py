@@ -8,7 +8,7 @@ from pathlib import Path
 from audit_integrated import frame, nx_wire, proof_bytes, records, sent_observations
 from clock_profile import Profile
 from command_supply import distribution
-from controller_releases import issued, period_ns, rows
+from controller_releases import WAIT_NS, issued, period_ns, rows, wait_mode
 from timing_contract import MS
 
 
@@ -56,11 +56,55 @@ def focus_wheel(run, wheels, slot):
     return dict(slot=slot, published_before_wait=previous, delivered_during_wait=new)
 
 
-def audit(run, out, focus=None):
+def active_parents(run, events, wheels):
+    """Join the 100 Hz Active callback to its own plan, release and physical inputs."""
+    from audit_active_boundary import central_requests
+    from audit_route import active_sources
+
+    mode = (run / "planner-authority-profile.txt").read_text().strip()
+    if mode not in ("classical", "learned") or period_ns(run) != 10*MS or wait_mode(run) != "0":
+        raise ValueError("expected the 100 Hz Active profile")
+    binding = json.loads((run / "trial/result.json").read_text())["binding"]
+    roots = central_requests(run, binding)
+    poses = active_sources(events)
+    if not roots or len(poses) != len(roots):
+        raise ValueError("incomplete Active pose ledger")
+    parents = {}
+    # The Active adapter timestamps every control turn (including a turn
+    # exactly on its slot). Its own 4.5 ms window runs with generic wait off.
+    release = callback = None
+    for row in events:
+        if row["event"] == "carla-controller-late-root":
+            release = row
+            callback = None
+        elif row["event"] == "carla-speed-request":
+            callback = row
+        elif row["event"] == "carla-ai-request":
+            root = int(row["value"])
+            if not release or not callback or int(release["deadline"]) != root:
+                raise ValueError("missing Active Controller release")
+            slot, source = int(release["value"]), int(callback["value"])
+            end = roots[root]["deadline_ns"]
+            frame_id, pose = poses[len(parents)]
+            if not (slot <= root <= slot + WAIT_NS["2"] and source in wheels and
+                    root <= int(release["ns"]) <= int(callback["ns"]) <= int(row["ns"]) < end and
+                    int(callback["deadline"]) == end and source <= pose <= root and
+                    pose in wheels and wheels[pose]["frame"] == frame_id and
+                    all(int(r["epoch"]) == int(binding["application"]) for r in (release, callback))):
+                raise ValueError("Active callback, clock or original input mismatch")
+            parents[root] = (source, end)
+            release = callback = None
+    return parents
+
+
+def audit(run, out, focus=None, *, active=False):
     period = period_ns(run)
-    parents, held = issued(run)
-    wheels = acquisitions(run)
     events = list(rows(run / "nx/central-1.events.csv"))
+    wheels = acquisitions(run)
+    if active:
+        parents, held = active_parents(run, events, wheels), {}
+    else:
+        parents, held = issued(run)
     controllers = [r for r in events if r["event"] == "carla-speed-request"]
     poses = [r for r in events if r["event"] == "carla-route-source"]
     if any(source not in wheels for source, _ in parents.values()) or any(source not in wheels for source in held.values()):
@@ -109,6 +153,8 @@ def audit(run, out, focus=None):
             raise ValueError(f"grant/release order for {batch}")
         reply = int(controllers[i]["ns"])
         controller_input = int(controllers[i]["value"])  # oldest wheel/pose dependency
+        if active and parents[root] != (controller_input, int(controllers[i]["deadline"])):
+            raise ValueError("Active request bound to wrong Controller callback")
         intervals = defaultdict(int)
         wheel_wait_after_root = 0
         evidence = []
@@ -191,7 +237,8 @@ if __name__ == "__main__":
     parser.add_argument("run", type=Path)
     parser.add_argument("slots_jsonl", type=Path)
     parser.add_argument("--focus", type=int, help="NX allocation timestamp of a wheel-deferred batch")
+    parser.add_argument("--active", action="store_true", help="only callbacks backed by 100 Hz Active plan requests")
     args = parser.parse_args()
     with args.slots_jsonl.open("x") as output:
-        report = audit(args.run, output, args.focus)
+        report = audit(args.run, output, args.focus, active=args.active)
     print(json.dumps(report, indent=2))
