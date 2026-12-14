@@ -36,8 +36,19 @@ struct Output {
     bool empty=true,normal=false,protection=false,normal_stop=false;
     double angle=0,torque=0,pressure=0;
     std::array<Time,3> sources{};
+    std::array<std::uint32_t,3> parent_sequences{};
     Time oldest_actuator=0,oldest_dependency=0,exclusive_expiry=0;
 };
+// A preference between eligible normal proofs, never an admission rule.
+// Keep room for staging under the prior authority. Every subsequent pump
+// must ingest the latest proof and recheck eligibility, even at the cutoff.
+inline bool wait_for_matching_parents(const Output& out,Time due,Time now,Time cutoff,Time reserve) {
+    constexpr Time window=2500000;
+    const auto& ids=out.parent_sequences;
+    return out.normal && !out.protection && !out.normal_stop &&
+        (ids[0]!=ids[1] || ids[1]!=ids[2]) &&
+        now>=due && now-due<window && cutoff>now && cutoff-now>reserve;
+}
 inline bool same(const Packet& a,const Packet& b) {
     return a && b && a->size==b->size && std::equal(a->bytes.begin(),a->bytes.begin()+a->size,b->bytes.begin());
 }
@@ -323,6 +334,7 @@ private:
            ctx.expires_at_ns>ctx.oldest_input_time_ns+70000001)return fail("native_command_interval_or_causal");
         if (ctx.expires_at_ns <= end)
             return fail(ctx.expires_at_ns > now ? "native_command_expiry_within_interval" : "native_command_interval_or_causal");
+        out.parent_sequences[role]=parent.sequence;
         out.oldest_dependency=std::min(out.oldest_dependency,ctx.oldest_input_time_ns);
         out.exclusive_expiry=std::min(out.exclusive_expiry,ctx.expires_at_ns);return true;
     }

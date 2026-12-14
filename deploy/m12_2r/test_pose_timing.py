@@ -37,6 +37,22 @@ sent,3634,36452267838,199821444327596,199821444432840
         self.assertAlmostEqual(times["receipt"]["max"], 273.945338)
         self.assertEqual(times["sent"]["max_frame"], 3634)
 
+    def test_collection_only_counts_overlap_with_slowest_actual_send(self):
+        trace = self.trial / "pose-gc.csv"
+        trace.write_text("""phase,generation,wall_ns,collected
+start,2,199821179476897,0
+stop,2,199821182476897,8
+start,0,199821444432840,0
+stop,0,199821444442840,0
+""")
+        gc = audit(self.trial)["gc"]
+        self.assertEqual(gc["slowest_send_overlap_ms"], 2.)
+        self.assertNotIn("0", gc["during_acquisition_ms"])
+        self.assertEqual(gc["during_acquisition_ms"]["2"]["max"], 3.)
+        trace.write_text(trace.read_text().replace("stop,2", "stop,0"))
+        with self.assertRaisesRegex(ValueError, "unmatched GC"):
+            audit(self.trial)
+
     def test_original_physical_time_is_required(self):
         self.csv.write_text(self.csv.read_text().replace("199821170382258", "199821170382259"))
         with self.assertRaisesRegex(ValueError, "acquisition mismatch"):

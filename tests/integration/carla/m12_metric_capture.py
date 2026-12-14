@@ -2,6 +2,7 @@
 
 import csv
 import ctypes
+import gc
 import json
 import math
 import os
@@ -147,6 +148,30 @@ class LiveReceipts:
             return [], None
 
 
+class PoseCollections:
+    """Scope automatic full-heap scans to idle time in the isolated wall probe."""
+
+    def __init__(self):
+        self.original = None
+        self.last = 0
+
+    def update(self, now, active):
+        if active:
+            self.last = now
+            if self.original is None:
+                self.original = gc.get_threshold()
+                # Keep short-lived cycles collectible. The generation-2 scan
+                # otherwise grows with the entire retained diagnostic history.
+                gc.set_threshold(*self.original[:2], 1_000_000)
+        elif self.original is not None and now - self.last >= 1_000_000_000:
+            self.restore()
+
+    def restore(self):
+        if self.original is not None:
+            gc.set_threshold(*self.original)
+            self.original = None
+
+
 class MetricSensors(LocalizationSensors):
     def __init__(self, world, ego, spawn, route, output):
         profile = json.loads(
@@ -165,6 +190,7 @@ class MetricSensors(LocalizationSensors):
         # Keep diagnostic writes off both the callback and the UDP sender.
         self.pose_timing = [] if os.environ.get("STRATADRIVE_M13_POSE_TIMING") == "1" else None
         self.reader_timing = []
+        self.gc_timing = []
         spool = output.parent / "engine-spool"
         self.live_receipts = LiveReceipts(spool) if (
             os.environ.get("STRATADRIVE_M13_LIVE_VISION_RECEIPTS") == "1" and spool.is_dir()
@@ -221,8 +247,17 @@ class MetricSensors(LocalizationSensors):
             recent = []
             watch = pending = None
             reader = PoseReceiptReader(self.live_receipts.folder) if (
-                self.live_receipts and os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical"
+                self.live_receipts and os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") in ("classical", "learned")
             ) else None
+            collections = PoseCollections() if (
+                reader is not None and os.environ.get("STRATADRIVE_M13_DEFER_GC2") == "1"
+            ) else None
+
+            def record_gc(phase, info):
+                self.gc_timing.append((phase, info["generation"], time.monotonic_ns(), info["collected"]))
+
+            if self.pose_timing is not None:
+                gc.callbacks.append(record_gc)
             try:
                 owner = identity["run"], int(identity["session"]), int(identity["ego"])
                 uri = (self.output / "native-ev.sqlite").resolve().as_uri() + "?mode=ro"
@@ -271,6 +306,8 @@ class MetricSensors(LocalizationSensors):
                                 if "locked" in str(exc) or "no such table" in str(exc):
                                     continue
                                 raise
+                        if collections is not None:
+                            collections.update(wait_at, bool(rows))
                         if not rows:
                             continue
                         if not last and watch is None and reader is not None:
@@ -323,6 +360,10 @@ class MetricSensors(LocalizationSensors):
             except Exception as exc:
                 self.error = f"pose stream: {exc}"
             finally:
+                if collections is not None:
+                    collections.restore()
+                if self.pose_timing is not None:
+                    gc.callbacks.remove(record_gc)
                 if reader is not None:
                     reader.close()
                 if watch is not None:
@@ -345,6 +386,10 @@ class MetricSensors(LocalizationSensors):
                 writer = csv.writer(stream)
                 writer.writerow(("event", "frame", "source_ns", "begin_ns", "end_ns"))
                 writer.writerows(self.pose_timing)
+            with (self.output / "pose-gc.csv").open("x", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(("phase", "generation", "wall_ns", "collected"))
+                writer.writerows(self.gc_timing)
             if self.reader_timing:
                 with (self.output / "pose-reader.csv").open("x", newline="") as stream:
                     writer = csv.writer(stream)

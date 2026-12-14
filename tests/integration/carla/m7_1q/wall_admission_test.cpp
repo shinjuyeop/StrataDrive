@@ -19,6 +19,37 @@ WallReceipt sample(unsigned i) {
     w.oldest=w.begin;w.dt=double(.01f*(1.f/320.f));w.wheel={0,{7,99+i,w.begin},w.begin};
     return {{99,w.frame,w.end,{0,0,0,0}},w,wall_domain};
 }
+TEST(M7WallAdmission, PreferCompleteParentOnlyInsideLiveNormalHandover) {
+    m7_native::Output out;
+    out.normal=true;
+    out.parent_sequences={15198,15198,15199};
+    const auto wait=[&](Time elapsed,Time remaining) {
+        return m7_native::wait_for_matching_parents(out,start,start+elapsed,start+remaining,300000);
+    };
+    EXPECT_TRUE(wait(124637,4952091));
+    EXPECT_TRUE(wait(2499999,2800001));
+    EXPECT_FALSE(wait(2500000,4952091));
+    EXPECT_TRUE(wait(0,2800000));
+    EXPECT_FALSE(wait(1200000,1500000));
+    EXPECT_TRUE(wait(1200000,1500001));
+    EXPECT_FALSE(wait(1200000,1199999));
+    EXPECT_TRUE(m7_native::wait_for_matching_parents(out,start,start+100000,start+3549587,2000000));
+    EXPECT_FALSE(m7_native::wait_for_matching_parents(out,start,start+1549587,start+3549587,2000000));
+    EXPECT_FALSE(wait(0,0));
+    out.parent_sequences[0]=15199;
+    EXPECT_TRUE(wait(0,4952091));
+    out.parent_sequences[1]=15199;
+    EXPECT_FALSE(wait(0,4952091));
+    out.parent_sequences[0]=15198;
+    out.protection=true;
+    EXPECT_FALSE(wait(0,4952091));
+    out.protection=false;
+    out.normal_stop=true;
+    EXPECT_FALSE(wait(0,4952091));
+    out.normal_stop=false;
+    out.normal=false;
+    EXPECT_FALSE(wait(0,4952091));
+}
 TEST(M7WallAdmission, RemoteStationarySlotPreservesBothPacketsAndRejectsInvalidLengths) {
     using namespace m7_native;
     SharedPacket request{}, result{}, slot{};

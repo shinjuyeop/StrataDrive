@@ -64,6 +64,41 @@ def reader_timing(path, frames, receipts):
                 latency_ms={k: distribution(v) for k, v in durations.items()})
 
 
+def gc_timing(path, frames, slowest):
+    """Report collector overlap, without attributing all concurrent work to GC."""
+    durations = {i: [] for i in range(3)}
+    first, last = frames[min(frames)][2], frames[max(frames)][2]
+    overlap = 0
+    if slowest:
+        start = frames[slowest["max_frame"]][2]
+        stop = start + round(slowest["max"] * 1e6)
+    previous = 0
+    pending = None
+    with path.open(newline="") as stream:
+        for row in csv.DictReader(stream):
+            generation, at = int(row["generation"]), int(row["wall_ns"])
+            if generation not in durations or at < previous:
+                raise ValueError("invalid GC timing")
+            if row["phase"] == "start" and pending is None:
+                pending = generation
+            elif row["phase"] == "stop" and pending == generation:
+                # The sender remains alive through trace export. Keep those
+                # later collections out of the physical run distribution.
+                if at >= first and previous <= last:
+                    durations[generation].append((at - previous) / 1e6)
+                if slowest:
+                    overlap += max(0, min(stop, at) - max(start, previous))
+                pending = None
+            else:
+                raise ValueError("unmatched GC timing")
+            previous = at
+    if pending is not None:
+        raise ValueError("unfinished GC timing")
+    return dict(during_acquisition_ms={str(k): dict(samples=len(v), **distribution(v))
+                                  for k, v in durations.items() if v},
+                slowest_send_overlap_ms=overlap / 1e6 if slowest else None)
+
+
 def audit(trial):
     path = (trial / "native-ev.sqlite").resolve(strict=True)
     db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
@@ -110,6 +145,8 @@ def audit(trial):
                   missing_receipts=len(frames) - len(receipts),
                   missing_imu=len(frames) - len(samples["imu"]),
                   frames_without_distinct_send=len(frames) - len(samples["sent"]))
+    if (trial / "pose-gc.csv").exists():
+        result["gc"] = gc_timing(trial / "pose-gc.csv", frames, summary.get("sent"))
     if (trial / "pose-reader.csv").exists():
         result["reader"] = reader_timing(trial / "pose-reader.csv", frames, receipts)
     return result

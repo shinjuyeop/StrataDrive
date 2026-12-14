@@ -1,4 +1,5 @@
 from io import StringIO
+import gc
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,24 @@ from unittest.mock import patch
 
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "tests/integration/carla"), *sys.path]):
-    from m12_metric_capture import LiveReceipts, MetricSensors, PoseReceiptReader, RECEIPT_INDEX, simulation_ns
+    from m12_metric_capture import LiveReceipts, MetricSensors, PoseCollections, PoseReceiptReader, RECEIPT_INDEX, simulation_ns
+
+
+class PoseCollectionsTest(unittest.TestCase):
+    def test_restore_after_idle_or_shutdown(self):
+        initial = gc.get_threshold()
+        self.addCleanup(gc.set_threshold, *initial)
+        policy = PoseCollections()
+        for _ in range(2):
+            policy.update(10, True)
+            policy.update(20, True)
+            policy.update(1_000_000_019, False)
+            self.assertEqual(gc.get_threshold(), (*initial[:2], 1_000_000))
+            policy.update(1_000_000_020, False)
+            self.assertEqual(gc.get_threshold(), initial)
+        policy.update(1_000_000_021, True)
+        policy.restore()
+        self.assertEqual(gc.get_threshold(), initial)
 
 
 class PoseReceiptReaderTest(unittest.TestCase):

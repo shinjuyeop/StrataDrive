@@ -205,6 +205,7 @@ struct State {
   uint64 TerminalHoldFrames = 0;
   bool CloseAfterHold = false;
   bool OperatingCommandHandover = false;
+  bool ActiveCommandHandover = false;
   uint64 RpcBegin=0,MaxRpc=0,LastPump=0,MaxPumpGap=0;
   double WheelBegin = 0;
   FString WallWait;
@@ -879,6 +880,8 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
         FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M13_END_AT_HOLD"))==TEXT("1");
     S.OperatingCommandHandover=S.ClockBridge && StepNs()==10000000 &&
         FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M13_OPERATING"))==TEXT("1");
+    const auto ActiveMode=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M13_WALL_ACTIVE"));
+    S.ActiveCommandHandover=ActiveMode==TEXT("classical") || ActiveMode==TEXT("learned");
     S.TerminalHoldFrames=0;
     S.ContainedCount=S.ContainedAt=S.ContainedProof=S.ContainedExpiry=S.ContainedTicket=0;
     S.FirstDuePump=S.FirstDueObserved=S.SelectedPump=S.AdmissionWall=S.StagedWall=0;
@@ -1523,6 +1526,9 @@ static bool PumpWallReady(UCarlaEpisode& Episode) {
       if(Now>=Cutoff)return StageWallBrake(Episode);
     }
     return PumpWaiting(PumpReason::Ineligible,Why.c_str());}
+  if(command_handover && S.ActiveCommandHandover &&
+     wait_for_matching_parents(Actual,S.NextDue,Now,handover_cutoff,reserve))
+    return PumpWaiting(PumpReason::Ineligible,"await_matching_command_parents");
   if(S.ProfilePath){S.ActivePath.mark(PathPhase::Admitted);S.ActivePath.proof_observed=Native.observed;++S.ActivePath.admission_attempts;}
   const FString OwnerKey=FPlatformMisc::GetEnvironmentVariable(TEXT("STRATADRIVE_M7_OWNER_KEY"));
   // Larger/noncanonical envelopes retain the original16384-byte parser gate.
