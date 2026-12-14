@@ -206,8 +206,14 @@ def plant_receipts(sensors, frames):
 def joint_lookups(plans, frames):
     """The lookup itself must start the budget for a shared pose and plan."""
     lookup_to_decision, after_offer = [], []
+    worker, concurrent, pose_start, after_decision = [], [], [], []
     attempts, late = 0, []
     for plan in plans:
+        window = plan.get("request_before_pose_ns")
+        if window is not None:
+            require(plan.get("joint_snapshot") and plan.get("reactive_release") and
+                    len(window) == 2 and plan.get("classical_input_ns") is not None,
+                    "unbound concurrent Classical input")
         if not plan.get("joint_snapshot"):
             continue
         attempts += 1
@@ -244,15 +250,39 @@ def joint_lookups(plans, frames):
                 plan["latest_loc_frame"] == plan["original_pose"][2] == ref[1] and
                 plan["original_pose"][3] == snap["source_ns"] and
                 max(f["receipt"]["end_ns"], plan["provider"], plan["native_metric_ack"][3]) <= start and
-                ref[2] == sent["source_ns"] and
-                start <= snap["end_ns"] <= sent["begin_ns"] <= sent["end_ns"] <= ref[5] <= start+10_000_000,
+                ref[2] == sent["source_ns"] and start <= snap["end_ns"] <= decision <= start+10_000_000 and
+                snap["end_ns"] <= sent["begin_ns"] <= sent["end_ns"],
                 "joint lookup outside original decision window")
         lookup_to_decision.append(ref[5]-start)
-        after_offer.append(ref[5]-sent["end_ns"])
+        if window is None:
+            require(sent["end_ns"] <= decision, "serial decision before pose publication")
+        else:
+            # The other process may read the complete atomic message before
+            # write() returns. Both branches must finish before publication.
+            begin, end = window
+            read, ready = plan["classical_input_ns"], plan["classical_ready"]
+            require(snap["end_ns"] <= plan["received"] <= begin <= end <= sent["begin_ns"] and
+                    begin <= read <= ready <= decision and
+                    max(sent["end_ns"], decision) <= plan["observed"] <= plan["dispatch_ns"] < ref[4] and
+                    plan["active_pose_ordered"] and plan["active_pose_frame"] == ref[1],
+                    "concurrent Classical publication order")
+            worker.append(ready-read)
+            pose_start.append(sent["begin_ns"]-snap["end_ns"])
+            concurrent.append(max(0, min(ready, sent["end_ns"])-max(read, sent["begin_ns"])))
+            if sent["end_ns"] > decision:
+                after_decision.append(sent["end_ns"]-decision)
+        if sent["end_ns"] <= decision:
+            after_offer.append(decision-sent["end_ns"])
     if attempts:
-        return dict(attempts=attempts, late_decisions=late,
-                    lookup_to_decision_ms=milliseconds(lookup_to_decision),
-                    pose_offer_end_to_decision_ms=milliseconds(after_offer))
+        result = dict(attempts=attempts, late_decisions=late,
+                      lookup_to_decision_ms=milliseconds(lookup_to_decision),
+                      pose_offer_end_to_decision_ms=milliseconds(after_offer))
+        if worker:
+            result["concurrent"] = dict(requests=len(worker), overlapping=sum(t > 0 for t in concurrent),
+                                        worker_ms=milliseconds(worker), overlap_ms=milliseconds(concurrent),
+                                        lookup_end_to_pose_start_ms=milliseconds(pose_start),
+                                        decision_to_later_pose_end_ms=milliseconds(after_decision))
+        return result
 
 
 def audit(run, executable=None):

@@ -132,3 +132,27 @@ class PosePipelineTest(unittest.TestCase):
                         dict(dispatch_ns=None), dict(dispatch_ns=plan["native_decision"]-1)):
             with self.assertRaises(ValueError):
                 joint_lookups([dict(plan, **invalid)], frames)
+
+    def test_native_and_pose_can_finish_in_either_order_but_both_precede_dispatch(self):
+        frames = self.inputs(self.receipt + "snapshot,15,90210000,90290000,600,0,0,0\n" + self.sent)
+        plan = dict(joint_snapshot=True, active_offered=True, reactive_release=True,
+                    latest_loc_frame=15, provider=90210000, native_metric_ack=[8, 500, True, 90200000],
+                    original_pose=[1, 2, 15, 600], slot=90210000, received=90291000,
+                    request_before_pose_ns=[90292000, 90295000], classical_input_ns=90294000,
+                    classical_ready=90350000, native_decision=90360000, observed=90401000,
+                    active_reference=[1, 15, 90000000, 90210000, 170210000, 90360000],
+                    active_pose_ordered=True, active_pose_frame=15, dispatch_ns=90410000)
+        result = joint_lookups([plan], frames)["concurrent"]
+        self.assertEqual(result["overlapping"], 1)
+        self.assertEqual(result["overlap_ms"]["max"], .05)
+        self.assertEqual(result["decision_to_later_pose_end_ms"]["max"], .04)
+        for wrong in (dict(joint_snapshot=False), dict(reactive_release=False),
+                      dict(request_before_pose_ns=None), dict(classical_input_ns=90291999),
+                      dict(request_before_pose_ns=[90292000,90300001]), dict(active_pose_frame=16),
+                      dict(dispatch_ns=90399999), dict(observed=90399999), dict(classical_ready=90360001)):
+            with self.assertRaises(ValueError):
+                joint_lookups([dict(plan, **wrong)], frames)
+        plan.update(classical_input_ns=90401000, classical_ready=90402000, native_decision=90403000,
+                    observed=90404000)
+        plan["active_reference"][5] = plan["native_decision"]
+        self.assertEqual(joint_lookups([plan], frames)["concurrent"]["overlapping"], 0)
