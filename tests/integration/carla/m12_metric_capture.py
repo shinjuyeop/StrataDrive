@@ -19,6 +19,64 @@ CLOCK = 0x4D31314C4F434149
 RECEIPT_INDEX = struct.Struct("<QQ")
 
 
+def receipt_row(receipt, identity, frame):
+    if ((receipt["run"], int(receipt["session"]), int(receipt["actor"])) != identity or
+            int(receipt["frame"]) != frame or not receipt["interval_work_valid"]):
+        raise ValueError("live physical receipt identity")
+    omega = [wheel["solver_omega_rad_s"] for wheel in receipt["physics"]["wheels"]]
+    if len(omega) != 4 or not all(map(math.isfinite, omega)):
+        raise ValueError("invalid live wheel speeds")
+    return (frame, int(receipt["work_end_ns"]), struct.pack("=4d", *omega),
+            int(receipt["physics_acquisition_end_ns"]))
+
+
+class PoseReceiptReader:
+    """Single pose sender, one append-only spool. Advance only past consumed frames."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.index = self.raw = self.base = None
+
+    def close(self):
+        for stream in (self.index, self.raw):
+            if stream is not None:
+                stream.close()
+
+    def read(self, identity, after):
+        if self.index is None:
+            try:
+                self.index = (self.folder / "receipt.idx").open("rb", buffering=0)
+                self.raw = (self.folder / "receipt").open("rb", buffering=0)
+            except FileNotFoundError:
+                self.close()
+                self.index = None
+                return [], None
+
+        # The first read establishes the base. A delayed sender can recover up
+        # to one UDP history at a time without seeking past an unsent frame.
+        pos = 0 if self.base is None else max(0, after + 1 - self.base)
+        stride = RECEIPT_INDEX.size
+        entries = os.pread(self.index.fileno(), 16 * stride, pos * stride)
+        indexed = time.monotonic_ns()
+        rows = []
+        for i in range(len(entries) // stride):
+            offset, size = RECEIPT_INDEX.unpack_from(entries, i * stride)
+            if not 0 < size <= 1048576:
+                raise ValueError("invalid live physical receipt extent")
+            data = os.pread(self.raw.fileno(), size, offset)
+            if len(data) != size:
+                raise ValueError("incomplete indexed live physical receipt")
+            receipt = json.loads(data)
+            if self.base is None:
+                if (receipt["run"], int(receipt["session"]), int(receipt["actor"])) != identity:
+                    return [], indexed
+                self.base = int(receipt["frame"])
+            row = receipt_row(receipt, identity, self.base + pos + i)
+            if row[0] > after:
+                rows.append(row)
+        return rows, indexed
+
+
 def simulation_ns(seconds):
     """Match M7NoDrivePort's llround for CARLA's nonnegative simulation time."""
     if seconds < 0:
@@ -80,13 +138,7 @@ class LiveReceipts:
                 end = min(count if through is None else through + 1 - base, count, begin + limit)
                 for position in range(begin, end):
                     receipt = first if position == 0 else last if position == count - 1 else read(position)
-                    if ((receipt["run"], int(receipt["session"]), int(receipt["actor"])) != identity or
-                            int(receipt["frame"]) != base + position or not receipt["interval_work_valid"]):
-                        raise ValueError("live physical receipt identity")
-                    wheels = receipt["physics"]["wheels"]
-                    rows.append((base + position, int(receipt["work_end_ns"]),
-                                 struct.pack("=4d", *(wheel["solver_omega_rad_s"] for wheel in wheels)),
-                                 int(receipt["physics_acquisition_end_ns"])))
+                    rows.append(receipt_row(receipt, identity, base + position))
                 if ((last["run"], int(last["session"]), int(last["actor"])) != identity or
                         int(last["frame"]) != base + count - 1 or not last["interval_work_valid"]):
                     raise ValueError("latest live physical receipt identity")
@@ -112,6 +164,7 @@ class MetricSensors(LocalizationSensors):
         self.live_worker = None
         # Keep diagnostic writes off both the callback and the UDP sender.
         self.pose_timing = [] if os.environ.get("STRATADRIVE_M13_POSE_TIMING") == "1" else None
+        self.reader_timing = []
         spool = output.parent / "engine-spool"
         self.live_receipts = LiveReceipts(spool) if (
             os.environ.get("STRATADRIVE_M13_LIVE_VISION_RECEIPTS") == "1" and spool.is_dir()
@@ -167,12 +220,17 @@ class MetricSensors(LocalizationSensors):
             last = 0
             recent = []
             watch = pending = None
+            reader = PoseReceiptReader(self.live_receipts.folder) if (
+                self.live_receipts and os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical"
+            ) else None
             try:
+                owner = identity["run"], int(identity["session"]), int(identity["ego"])
                 uri = (self.output / "native-ev.sqlite").resolve().as_uri() + "?mode=ro"
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
                     sock.bind((config["bind"], 0))
                     sock.setblocking(False)
                     while not self.live_stop.is_set():
+                        wait_at = time.monotonic_ns()
                         if watch is not None and pending is None:
                             # If IMU arrived first, wake as soon as the index advances.
                             # A timeout or coalesced event still reads the entire new prefix.
@@ -189,8 +247,14 @@ class MetricSensors(LocalizationSensors):
                         pending = None
                         if self.live_stop.is_set():
                             break
-                        owner = identity["run"], int(identity["session"]), int(identity["ego"])
-                        if self.live_receipts:
+                        if reader is not None:
+                            begin = time.monotonic_ns()
+                            cpu = time.thread_time_ns()
+                            rows, indexed = reader.read(owner, last)
+                            if self.pose_timing is not None and indexed is not None:
+                                self.reader_timing.append((last, len(rows), wait_at, begin, indexed,
+                                                           time.monotonic_ns(), time.thread_time_ns() - cpu))
+                        elif self.live_receipts:
                             rows, _ = self.live_receipts.window(owner, last, None, 32)
                         else:
                             if not (self.output / "native-ev.sqlite").exists():
@@ -209,8 +273,7 @@ class MetricSensors(LocalizationSensors):
                                 raise
                         if not rows:
                             continue
-                        if (not last and watch is None and self.live_receipts
-                                and os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical"):
+                        if not last and watch is None and reader is not None:
                             watch = self.live_receipts.watch_index()
                         read_at = time.monotonic_ns()
                         before = last
@@ -260,6 +323,8 @@ class MetricSensors(LocalizationSensors):
             except Exception as exc:
                 self.error = f"pose stream: {exc}"
             finally:
+                if reader is not None:
+                    reader.close()
                 if watch is not None:
                     os.close(watch)
                 if db is not None:
@@ -280,6 +345,11 @@ class MetricSensors(LocalizationSensors):
                 writer = csv.writer(stream)
                 writer.writerow(("event", "frame", "source_ns", "begin_ns", "end_ns"))
                 writer.writerows(self.pose_timing)
+            if self.reader_timing:
+                with (self.output / "pose-reader.csv").open("x", newline="") as stream:
+                    writer = csv.writer(stream)
+                    writer.writerow(("after", "rows", "wait_ns", "begin_ns", "index_ns", "end_ns", "cpu_ns"))
+                    writer.writerows(self.reader_timing)
 
     def receipt_window(self, db, owner, frame):
         if self.live_receipts:

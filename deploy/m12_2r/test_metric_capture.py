@@ -13,7 +13,64 @@ from unittest.mock import patch
 
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "tests/integration/carla"), *sys.path]):
-    from m12_metric_capture import LiveReceipts, MetricSensors, RECEIPT_INDEX, simulation_ns
+    from m12_metric_capture import LiveReceipts, MetricSensors, PoseReceiptReader, RECEIPT_INDEX, simulation_ns
+
+
+class PoseReceiptReaderTest(unittest.TestCase):
+    owner = ("run", 1, 6)
+
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.reader = PoseReceiptReader(self.folder)
+        self.addCleanup(self.reader.close)
+
+    def append(self, frame, **changes):
+        entry = dict(run="run", session=1, actor=6, frame=frame, interval_work_valid=True,
+                     work_end_ns=frame * 10, physics_acquisition_end_ns=frame + 100,
+                     physics=dict(wheels=[dict(solver_omega_rad_s=i) for i in range(4)]))
+        entry.update(changes)
+        data = json.dumps(entry).encode()
+        with (self.folder / "receipt").open("ab") as raw:
+            extent = RECEIPT_INDEX.pack(raw.tell(), len(data))
+            raw.write(data)
+        return extent
+
+    def test_wait_for_publication_and_retry_pending_sample(self):
+        self.assertEqual(self.reader.read(self.owner, 0)[0], [])
+        with (self.folder / "receipt.idx").open("wb", buffering=0) as index:
+            self.assertEqual(self.reader.read(self.owner, 0)[0], [])
+            extent = self.append(11)
+            index.write(extent[:8])
+            self.assertEqual(self.reader.read(self.owner, 0)[0], [])
+            index.write(extent[8:])
+            self.assertEqual(self.reader.read(("other", 1, 6), 0)[0], [])
+            expected = [(11, 110, struct.pack("=4d", 0, 1, 2, 3), 111)]
+            self.assertEqual(self.reader.read(self.owner, 0)[0], expected)
+            with patch.object(Path, "open", side_effect=AssertionError("reopened spool")):
+                self.assertEqual(self.reader.read(self.owner, 0)[0], expected)
+                self.assertEqual(self.reader.read(self.owner, 11)[0], [])
+            index.write(self.append(12))
+            self.assertEqual(self.reader.read(self.owner, 11)[0][0][0], 12)
+
+    def test_backlog_is_bounded_by_udp_history_and_not_skipped(self):
+        (self.folder / "receipt.idx").write_bytes(b"".join(self.append(i) for i in range(11, 32)))
+        first = self.reader.read(self.owner, 0)[0]
+        self.assertEqual([r[0] for r in first], list(range(11, 27)))
+        self.assertEqual([r[0] for r in self.reader.read(self.owner, 26)[0]], list(range(27, 32)))
+
+    def test_cross_actor_and_wrong_sequence_fail_closed(self):
+        index = self.folder / "receipt.idx"
+        index.write_bytes(self.append(11))
+        self.reader.read(self.owner, 0)
+        for extent in (self.append(12, actor=8), self.append(13), self.append(12, interval_work_valid=False),
+                       RECEIPT_INDEX.pack(0, 1048577), RECEIPT_INDEX.pack(100000, 99)):
+            with index.open("r+b") as stream:
+                stream.seek(RECEIPT_INDEX.size)
+                stream.write(extent)
+            with self.assertRaises(ValueError):
+                self.reader.read(self.owner, 11)
 
 
 class MetricBarrierTest(unittest.TestCase):
