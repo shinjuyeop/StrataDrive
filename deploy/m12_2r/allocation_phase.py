@@ -145,7 +145,7 @@ def audit(run, out, focus=None):
             focused = focus_wheel(run, wheels, row_out)
         if out is not None:
             out.write(json.dumps(row_out) + "\n")
-        matched = next(int(c["ns"]) for c in changes if c["peer"] == last["peer"] and int(c["decision"]) in (0,5,6,7))
+        matched = next(int(c["ns"]) for c in changes if c["peer"] == last["peer"] and int(c["decision"]) in (0,5,6,7,8,9))
         count += 1
         bridge_batches += short
         wheel_waits += intervals[5] > 0
