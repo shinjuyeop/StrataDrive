@@ -1,6 +1,7 @@
 """Join NX wall releases, original Plant receipts and native M11 planning."""
 from collections import OrderedDict
 from contextlib import ExitStack
+import csv
 import json
 import math
 import os
@@ -313,6 +314,11 @@ class LivePlanning:
         tap.bind(str(endpoint))
         stack.callback(endpoint.unlink, missing_ok=True)
         out = stack.enter_context((folder / "live-plan.jsonl").open("x"))
+        timing = None
+        if active and os.environ.get("STRATADRIVE_M13_POSE_TIMING") == "1":
+            stream = stack.enter_context((folder / "pose-pipeline.csv").open("x", buffering=65536, newline=""))
+            timing = csv.writer(stream).writerow
+            timing(("event", "frame", "begin_ns", "end_ns", "source_ns", "imu_ns", "gnss_ns", "wheel_ns"))
         target = str(folder / "active.sock")
         def offer(payload):
             try:
@@ -339,8 +345,13 @@ class LivePlanning:
             if frame <= last_offered_pose:
                 return True
             imu, gnss, wheel = pose["sources"]
-            if not offer(ACTIVE.pack(1, epoch, frame, source, *([0] * 8),
-                                     imu, wheel, gnss, *pose["state"][:3], *([0.] * 4))):
+            start = time.monotonic_ns() if timing else 0
+            sent = offer(ACTIVE.pack(1, epoch, frame, source, *([0] * 8),
+                                     imu, wheel, gnss, *pose["state"][:3], *([0.] * 4)))
+            if timing:
+                timing(("sent" if sent else "blocked", frame, start, time.monotonic_ns(),
+                        source, imu, gnss, wheel))
+            if not sent:
                 return False
             last_offered_pose = frame
             return True
@@ -351,6 +362,7 @@ class LivePlanning:
             pose_changed = False
             if pose_socket in readable:
                 raw, peer = pose_socket.recvfrom(16384)
+                arrived = time.monotonic_ns() if timing else 0
                 if peer[0] == args.target and frames:
                     meta = json.loads(raw)
                     _, scoped_run, session, epoch, ego, _ = next(
@@ -361,7 +373,12 @@ class LivePlanning:
                         session,
                         ego,
                     ) and session == epoch:
+                        pushed = time.monotonic_ns() if timing else 0
                         self.metric.push(meta, overlapping=True)
+                        if timing and meta["poses"]:
+                            n, stamp = meta["poses"][-1][:2]
+                            timing(("udp", n, arrived, pushed, stamp, 0, 0, 0))
+                            timing(("push", n, pushed, time.monotonic_ns(), stamp, 0, 0, 0))
                         pose_changed = True
             packet = None
             if tap in readable:
@@ -370,6 +387,9 @@ class LivePlanning:
                 if kind == 1:
                     _, session, epoch, ego, frame, wall, uid = FRAME.unpack(raw)
                     frames[frame] = (wall, uid.decode(), session, epoch, ego, time.monotonic_ns())
+                    if timing:
+                        at = frames[frame][-1]
+                        timing(("receipt", frame, at, at, wall, 0, 0, 0))
                     if len(frames) > 512:
                         frames.popitem(last=False)
                     pose_changed = True
@@ -382,9 +402,17 @@ class LivePlanning:
             # waiting for another IMU acquisition or planning attempt.
             pose_event = False
             if active and pose_changed and self.metric.last_pose > last_offered_pose:
+                started = time.monotonic_ns() if timing else 0
                 snapshot = self.metric.snapshot()
                 before = last_offered_pose
-                offer_pose(project_live_pose(snapshot, frames, epoch, time.monotonic_ns()))
+                ready_at = time.monotonic_ns()
+                projected = project_live_pose(snapshot, frames, epoch, ready_at)
+                if timing and snapshot and snapshot[0]["pose"]:
+                    _, _, n, stamp = snapshot[0]["pose"]["stamp"]
+                    timing(("snapshot", n, started, ready_at, stamp, 0, 0, 0))
+                    timing(("joined" if projected else "unmatched", n, ready_at, time.monotonic_ns(),
+                            stamp, 0, 0, 0))
+                offer_pose(projected)
                 pose_event = active == "classical" and last_offered_pose > before
             metric_event = wake in readable
             if metric_event:
@@ -553,3 +581,6 @@ class LivePlanning:
                 active_stop=learned.get("active_stop", False),
             )
             out.write(json.dumps(record, allow_nan=False) + "\n")
+            if timing and record["pose"]:
+                timing(("planner", record["pose"][2], slot, time.monotonic_ns(),
+                        record["pose"][3], 0, 0, 0))

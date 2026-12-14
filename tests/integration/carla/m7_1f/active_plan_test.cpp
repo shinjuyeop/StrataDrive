@@ -68,6 +68,42 @@ TEST(WallActivePlan, RenewalAndEpochOrderingPreserveExistingAuthority) {
     EXPECT_FALSE(s.ingest(p,1061*ms,true));
 }
 
+TEST(WallActivePlan, M134bPoseAgeWitnessIdentifiesTheExaminedFrame) {
+    // NX time relative to 862741000000000. The old run did not record
+    // which pose Central examined. Compare two input orders at one slot.
+    constexpr std::uint64_t check=755419099, physical=750986142;
+    auto anchor=position(23995,730853849);
+    anchor.gnss=701085641;
+    auto p=plan();
+    p.frame=anchor.frame;p.source=anchor.source;p.sequence=6815;
+    p.release=740232118;p.decision=746532180;p.expiry=820232118;
+    p.scene_source=640911717;p.scene_expiry=840911717;p.force_source=701085641;
+    auto available=force();
+    available.source_ns=740938286;available.expires_ns=810309057;
+    m12::ActivePlanState s;
+    s.start_epoch(42);
+    ASSERT_TRUE(s.ingest(anchor,740232118,false));
+    ASSERT_TRUE(s.ingest(p,749749718,false));
+    const m12::ActivePlanPacket* examined=nullptr;
+    m12::ActiveRejection why{};
+    EXPECT_FALSE(s.select(check,check,23997,physical,available,&why,&examined));
+    EXPECT_EQ(why,m12::ActiveRejection::PoseAge);
+    ASSERT_NE(examined,nullptr);
+    EXPECT_EQ(examined->frame,23995u);
+    EXPECT_EQ(check-examined->imu,24565250u);
+    auto updated=position(23997,physical);
+    updated.gnss=physical;
+    ASSERT_TRUE(s.ingest(updated,check,false));
+    const auto ready=s.select(check,check,23997,physical,available,&why,&examined);
+    ASSERT_TRUE(ready);
+    EXPECT_EQ(ready->expiry,available.expires_ns);
+    ASSERT_NE(examined,nullptr);
+    EXPECT_EQ(examined->frame,23997u);
+    EXPECT_FALSE(s.select(check,check,23997,physical-1,available,&why,&examined));
+    EXPECT_EQ(why,m12::ActiveRejection::PoseIdentity);
+    EXPECT_EQ(examined,nullptr);
+}
+
 TEST(WallActivePlan, Cc90aPreservesDueJobUntilAnExtendingRequestArrives) {
     // NX time from central-1.transport.csv, relative to 640612000000000.
     constexpr std::uint64_t held=899407179, ready=894433380, accepted=895025340;

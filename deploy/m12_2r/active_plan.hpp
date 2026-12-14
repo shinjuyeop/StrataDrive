@@ -119,7 +119,9 @@ public:
 
     std::optional<ActiveReference> select(std::uint64_t slot, std::uint64_t now,
         std::uint64_t physical_frame, std::uint64_t physical_source,
-        const central::AvailableForce& force,ActiveRejection* reason=nullptr) const noexcept {
+        const central::AvailableForce& force,ActiveRejection* reason=nullptr,
+        const ActivePlanPacket** examined=nullptr) const noexcept {
+        if (examined) *examined=nullptr;
         const auto reject=[&](ActiveRejection value)->std::optional<ActiveReference> {
             if (reason) *reason=value;
             return std::nullopt;
@@ -139,6 +141,7 @@ public:
         if (!pose || pose->source > physical_source ||
             (pose->frame==physical_frame && pose->source!=physical_source))
             return reject(ActiveRejection::PoseIdentity);
+        if (examined) *examined=pose;
         if (!fresh(pose->imu,now,20*ms) || !fresh(pose->wheel,now,30*ms) ||
             !fresh(pose->gnss,now,150*ms-1)) return reject(ActiveRejection::PoseAge);
         const auto expiry=std::min({plan.expiry,force.expires_ns,pose->source+60*ms+1});
@@ -189,6 +192,11 @@ public:
     ~ActivePlanInbox() { ::close(fd_); ::unlink(path_.c_str()); }
 
     const ActivePlanState& poll(std::uint32_t epoch,std::uint64_t now,bool learned) noexcept {
+        return poll(epoch,now,learned,[](const ActivePlanPacket&,bool){});
+    }
+    template<class Observe>
+    const ActivePlanState& poll(std::uint32_t epoch,std::uint64_t now,bool learned,
+                                Observe observe) noexcept {
         state_.start_epoch(epoch);
         for (unsigned i=0;i<12;++i) {
             ActivePlanPacket packet{};
@@ -205,7 +213,10 @@ public:
                 credential->cmsg_len!=CMSG_LEN(sizeof(ucred))) continue;
             ucred sender{};
             std::memcpy(&sender,CMSG_DATA(credential),sizeof(sender));
-            if (sender.uid==producer_) state_.ingest(packet,now,learned);
+            if (sender.uid==producer_) {
+                const bool accepted=state_.ingest(packet,now,learned);
+                if (packet.kind==ActivePlanPacket::Pose) observe(packet,accepted);
+            }
         }
         return state_;
     }

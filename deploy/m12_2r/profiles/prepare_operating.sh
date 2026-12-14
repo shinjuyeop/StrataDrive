@@ -153,16 +153,26 @@ replace('tests/integration/someip/front_adapter.cpp',
                     bool plan_handoff=false;
                     const bool active_due=active_plan && speed_slot>=plan.enable_ns+stationary_init_ns;
                     if(active_plan) {
-                        const auto& authority=active_plan->poll(epoch,t,active_learned);
+                        const auto& authority=active_plan->poll(epoch,t,active_learned,
+                            [&](const m12::ActivePlanPacket& pose,bool accepted){
+                                event(accepted?"carla-ai-pose-rx":"carla-ai-pose-drop",7,pose.frame,pose.source);
+                            });
                         if(active_due) {
                             const auto observed=controller100 ? t : speed_slot;
                             const auto physical=proof.route_pose();
                             ai_force=planner_force->estimate(feedback,observed);
                             auto rejected=m12::ActiveRejection::IndependentInput;
+                            const m12::ActivePlanPacket* examined=nullptr;
                             if(physical && ai_force)
-                                ai=authority.select(observed,t,physical->frame,physical->source_ns,*ai_force,&rejected);
-                            if(!ai && (!controller100 || input_wait_slot!=speed_slot))
+                                ai=authority.select(observed,t,physical->frame,physical->source_ns,*ai_force,&rejected,&examined);
+                            if(!ai && (!controller100 || input_wait_slot!=speed_slot)) {
                                 event("carla-ai-not-ready",7,static_cast<unsigned>(rejected),physical?physical->frame:0);
+                                if(rejected==m12::ActiveRejection::PoseAge && examined) {
+                                    event("carla-ai-age-check",7,examined->frame,t);
+                                    event("carla-ai-age-imu",7,examined->imu,examined->wheel);
+                                    event("carla-ai-age-gnss",7,examined->gnss,examined->source);
+                                }
+                            }
                         }
                         if(controller100) {
                             if(ai && active_started && ai->expiry>active_root_expiry &&
