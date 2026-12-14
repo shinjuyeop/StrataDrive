@@ -43,7 +43,49 @@ def classical_input_window(release, pose, sources, scene_end, force_end):
             scene_end - deadline >= 10_000_000)
 
 
-def audit(run, plateau_ms=None, mission=False):
+class RestartBand:
+    """Describe the exact contiguous segment credited by Mission, including all P05 roles."""
+
+    def __init__(self):
+        self.since = self.best = None
+
+    def observe(self, phases, receipt, expiries):
+        if phases.band_since is None:
+            self.since = None
+            return
+        physics = receipt["physics"]
+        position = physics["body_world_position_m"][:2]
+        speed = physics["body_forward_velocity_m_s"]
+        number = int(receipt["frame"])
+        wall = int(receipt["wall_applied_ns"])
+        require(len(expiries) == 3 and len(position) == 2 and all(map(math.isfinite, position)),
+                "incomplete restart band evidence")
+        remaining = min(expiries) - int(receipt["nx_apply_latest_ns"]) - 10_000_000
+        require(remaining > 0, "expired restart command")
+        if phases.band_since != self.since:
+            require(phases.band_since == wall, "missing first restart frame")
+            self.since = wall
+            self.first = self.tightest = number
+            self.low = self.high = speed
+            self.distance = 0.
+            self.remaining = remaining
+        else:
+            require(number == self.last + 1, "missing restart frame")
+            self.distance += math.dist(position, self.position)
+            self.low, self.high = min(self.low, speed), max(self.high, speed)
+            if remaining < self.remaining:
+                self.remaining, self.tightest = remaining, number
+        self.last, self.position = number, position
+        if phases.restart_confirmed and wall - self.since == phases.restart_band:
+            self.best = dict(first_frame=self.first, last_frame=number, frames=number - self.first + 1,
+                             elapsed_ns=wall - self.since, distance_m=self.distance,
+                             min_speed_m_s=self.low, max_speed_m_s=self.high,
+                             minimum_p05_interval_margin_ns=self.remaining, minimum_margin_frame=self.tightest)
+
+
+def audit(run, plateau_ms=None, mission=False, *, band_details=False):
+    require(not band_details or mission, "restart band requires mission tracking")
+    band = RestartBand() if band_details else None
     mode = (run / "planner-authority-profile.txt").read_text().strip()
     require(mode in ("classical", "learned"), "unsupported Active profile")
     phases = Mission(Profile(run), mission_origin(run), mode) if mission else None
@@ -166,6 +208,7 @@ def audit(run, plateau_ms=None, mission=False):
             counts["protected_frames"] += bool(applied.get("protection"))
             continue
         command_plans = []
+        expiries = []
         stop_commands = 0
         for role, raw in enumerate(original["native"]["commands"]):
             command = nx_wire(raw, int(role == 2), role + 2, 5)
@@ -182,6 +225,7 @@ def audit(run, plateau_ms=None, mission=False):
                 selection, expires = accepted[root]
                 require(deadline <= expires, "Active command exceeds the Central deadline")
                 command_plans.append(selection)
+                expiries.append(expiry)
             elif (curvature == .02 and braking == 0 and
                   stop_parent(stop_roots, root, deadline, acceleration, hold, role, output["value"])):
                 stop_commands += 1
@@ -206,6 +250,8 @@ def audit(run, plateau_ms=None, mission=False):
         authority = "learned" if all(command_models) else "classical" if not any(command_models) else "mixed"
         if phases:
             phases.observe(receipt, authority)
+            if band:
+                band.observe(phases, receipt, expiries)
         counts[authority] += 1
         speed = abs(receipt["physics"]["body_forward_velocity_m_s"])
         peak_speed = max(peak_speed, speed)
@@ -243,6 +289,10 @@ def audit(run, plateau_ms=None, mission=False):
                 demonstrated=counts[f"{mode}_moving"] > 0)
     if phases:
         result["mission"] = phases.result(plateau_ms)
+        if band:
+            require((band.best["elapsed_ns"] if band.best else 0) == phases.restart_band,
+                    "restart segment duration differs from mission")
+            result["restart_band"] = band.best
         # A protective stop after the last Active frame has no subsequent
         # frame on which the mission tracker could detect a sequence gap.
         if counts["protected_frames"]:
@@ -258,9 +308,11 @@ if __name__ == "__main__":
     parser.add_argument("--plateau-ms", type=int)
     parser.add_argument("--mission", action="store_true",
                         help="require uninterrupted Active authority through the in-drive hold and restart")
+    parser.add_argument("--band-details", action="store_true",
+                        help="with --mission, report distance and P05 interval margin for the restart band")
     args = parser.parse_args()
     try:
-        result = audit(args.run, args.plateau_ms, args.mission)
+        result = audit(args.run, args.plateau_ms, args.mission, band_details=args.band_details)
     except (OSError, ValueError, KeyError, RuntimeError) as exc:
         result = dict(demonstrated=False, audit_error=str(exc))
     print(json.dumps(result, indent=2))

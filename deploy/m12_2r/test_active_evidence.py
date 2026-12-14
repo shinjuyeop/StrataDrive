@@ -1,11 +1,40 @@
 """Negative cases for physical Active authority and normal-stop transitions."""
 import unittest
+from types import SimpleNamespace
 
-from audit_active_plan import classical_input_window, stop_parent
+from audit_active_plan import RestartBand, classical_input_window, stop_parent
 from audit_route import active_sources
 
 
 class ActiveEvidence(unittest.TestCase):
+    def test_restart_distance_matches_credited_frames_and_earliest_role_expiry(self):
+        band = RestartBand()
+        phases = SimpleNamespace(band_since=100, restart_confirmed=False, restart_band=0)
+
+        def step(number, x, y, margin):
+            receipt = dict(frame=number, wall_applied_ns=number * 10, nx_apply_latest_ns=99,
+                           physics=dict(body_world_position_m=[x, y, number], body_forward_velocity_m_s=.5))
+            band.observe(phases, receipt, [11_000_000, 10_000_099 + margin, 12_000_000])
+
+        step(10, 0, 0, 10)
+        self.assertIsNone(band.best)
+        phases.restart_confirmed, phases.restart_band = True, 10
+        step(11, 3, 4, 2)
+        phases.restart_band = 20
+        step(12, 6, 8, 9)
+        phases.band_since, phases.restart_confirmed = None, False
+        step(13, 15, 15, 1)
+        phases.band_since = 140
+        step(14, 50, 90, 1)
+        self.assertEqual((band.best["first_frame"], band.best["last_frame"], band.best["frames"]), (10, 12, 3))
+        self.assertEqual(band.best["distance_m"], 10)
+        self.assertEqual(band.best["minimum_p05_interval_margin_ns"], 2)
+        self.assertEqual(band.best["minimum_margin_frame"], 11)
+        with self.assertRaisesRegex(ValueError, "expired restart"):
+            step(15, 50, 91, 0)
+        with self.assertRaisesRegex(ValueError, "missing restart"):
+            step(16, 50, 92, 1)
+
     def test_original_classical_window_before_native_release(self):
         release = 818155631527373
         deadline = release + 10_000_000
