@@ -51,6 +51,10 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
     WireLog wire((folder / "carla-wire.bin").string());
     const bool route=std::getenv("STRATADRIVE_M12_ROUTE")!=nullptr;
     m7_native::SharedWriter<m7_native::PhysicalRoutePose> pose_writer;
+    const bool echo_applied = route && active_receipts();
+    AppliedHistory history;
+    m7_native::SharedWriter<AppliedBatch> applied_writer;
+    uint64_t last_echo = 0;
     Header scope;
     clock_bridge::Filter clock_filter;
     Time nx_clock_expiry = 0;
@@ -158,7 +162,9 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 simulation::OwnerSensors s;
                 transfer(d, s);
                 m7_native::PhysicalRoutePose pose;
+                uint64_t echo = 0;
                 if(route) {
+                    if (echo_applied) d.integer(echo);
                     d.integer(pose.frame);d.integer(pose.source_ns);
                     transfer(d,pose.x_m);transfer(d,pose.y_m);transfer(d,pose.yaw_rad);
                     demand(s.drive.wheel_speed && pose.frame==frame && pose.source_ns==s.drive.wheel_speed->identity.source_time_ns,
@@ -208,7 +214,14 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 }
                 if(frame != last_frame && route) {
                     pose.source_ns=map(pose.source_ns);
+                    if (echo_applied) {
+                        demand(echo <= t, "future physical selection");
+                        last_echo = echo;
+                        applied_writer.publish(roles.applied_channel(), history.lookup(frame, echo));
+                    }
                     pose_writer.publish(roles.pose_channel(),pose);
+                } else if (echo_applied) {
+                    demand(echo == last_echo, "physical selection changed inside a frame");
                 }
                 latest = s;
                 if (io.write_sensors(*latest))
@@ -344,6 +357,7 @@ int run_carla_plant(const fs::path &folder, someip::test::FixtureSignals &signal
                 transfer(e, out);
                 wire.add(e.bytes);
                 stream.send_record(e);
+                if (echo_applied && p.normal) history.sent(p.observed, c.causal);
                 if(eager_outputs && complete)last_batch=c.causal[0];
             }
             if(heartbeat)next = t + 500000;

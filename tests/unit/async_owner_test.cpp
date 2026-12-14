@@ -136,6 +136,38 @@ TEST_F(AsyncOwnerTest, StopAckTimeoutPreservesOriginalTransportDetectorAcrossLat
     ASSERT_TRUE(port.transport_observation());EXPECT_EQ(port.transport_observation()->fault,fault->fault);
     EXPECT_EQ(port.transport_observation()->detected_ns,fault->detected_ns);
 }
+TEST_F(AsyncOwnerTest, ActiveStopRequiresTheSettledPhysicalCommandBeforeFirstLeaseOnly) {
+    central::AsyncCoordinatorPort host{clock,gate,*front,*rear,central::CommandRenewal::Host10ms};
+    ASSERT_TRUE(host.initialize({3,kStart}));gate.release(3);
+    host.active_physical_intervals(true);
+    central::AllocatedCommands commands{};
+    commands.parent={3,0,kStart,kStart+50*kMs};
+    commands.expires_at_ns=kStart+30*kMs;
+    commands.steering.source_time_ns=kStart;
+    commands.steering.sequence=commands.brake.sequence=7029;
+    commands.drive.sequence=7030;
+    EXPECT_FALSE(host.deliver_commands(commands));
+    commands.steering.sequence=commands.brake.sequence=7030;
+    ASSERT_TRUE(host.deliver_commands(commands));
+    const auto front_command=front->work.pop();ASSERT_TRUE(front_command);
+    ack(*front,*front_command,true,2);host.service();
+    const auto rear_command=rear->work.pop();ASSERT_TRUE(rear_command);
+    central::NormalStopPlan plan{};plan.lease={3,4,kStart,kStart+50*kMs};
+    host.physical_selection(kStart);
+    EXPECT_EQ(host.stop_status(plan),central::OperationStatus::Pending);
+    EXPECT_FALSE(front->work.pop());
+    ack(*rear,*rear_command,true,1);host.service();
+    host.physical_selection(kStart-1);
+    EXPECT_EQ(host.stop_status(plan),central::OperationStatus::Pending);
+    EXPECT_FALSE(front->work.pop());EXPECT_FALSE(rear->work.pop());
+    clock.now+=10*kMs;
+    host.physical_selection(kStart);
+    EXPECT_EQ(host.stop_status(plan),central::OperationStatus::Pending);
+    const auto f=front->work.pop(),r=rear->work.pop();ASSERT_TRUE(f);ASSERT_TRUE(r);
+    ack(*front,*f);ack(*rear,*r);host.service();host.physical_selection(0);
+    EXPECT_EQ(host.stop_status(plan),central::OperationStatus::Accepted);
+    EXPECT_FALSE(front->work.pop());EXPECT_FALSE(rear->work.pop());
+}
 TEST_F(AsyncOwnerTest, WrongZoneOrOperationResultLatchesProtection) {
     initialize(); port.arm_status(3); const auto f=front->work.pop(); ASSERT_TRUE(f);
     ack(*rear,*f); port.service(); EXPECT_TRUE(port.transport_fault());

@@ -1,5 +1,6 @@
 // Host response/EV owner, including independent terminal contactor control.
 #include "plant_proof_wire.hpp"
+#include "applied_batch.hpp"
 #include "actuator_electrical.hpp"
 #include "wall_journal.hpp"
 #include "publication_capture.hpp"
@@ -115,6 +116,8 @@ struct SourceHistory {
 };
 
 struct Link {
+    const bool echo_applied = active_receipts();
+    uint64_t applied_observed = 0;
     Stream stream;
     Header scope;
     uint64_t sent = 0, received = 0, ping_at = 0, last_frame = 0;
@@ -280,6 +283,7 @@ struct Link {
         e.integer(at);
         transfer(e, s);
         if(pose) {
+            if (echo_applied) e.integer(applied_observed);
             auto p=*pose;
             e.integer(p.frame);e.integer(p.source_ns);
             transfer(e,p.x_m);transfer(e,p.y_m);transfer(e,p.yaw_rad);
@@ -629,6 +633,9 @@ int main(int argc, char **argv) try {
                 wheel = m7_external::Wheel{(r.omega[2] + r.omega[3]) * .5,
                                            {7, static_cast<uint32_t>(r.frame), r.acquired_begin},
                                            r.acquired_begin};
+                // Echo only the proof selected by the settled physical frame.
+                // A newer proof received by the socket cannot acknowledge it.
+                link.applied_observed = applied.proof.normal ? applied.proof.observed : 0;
                 link.last_frame = r.frame;
                 ++frames;
                 if ((!injection.empty() || coil_loss) && !injected_at && applied.proof.normal && r.torque>10 && wheel->value>0.5) {

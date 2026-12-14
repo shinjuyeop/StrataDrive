@@ -1,5 +1,6 @@
 #pragma once
 #include "wall_bridge.hpp"
+#include "applied_batch.hpp"
 #include "someip/owner_message_binding.hpp"
 #include <atomic>
 #include <filesystem>
@@ -34,6 +35,7 @@ struct RoleProof {
 struct RoleChannels {
     std::array<m7_native::SharedLatest<RoleProof>,8> roles;
     m7_native::SharedLatest<m7_native::PhysicalRoutePose> pose; // Plant writes, Central reads
+    m7_native::SharedLatest<AppliedBatch> applied;
     std::atomic<std::uint64_t> ended_epoch{0}; // published once after the validated EndAck flush
     std::atomic<std::uint64_t> stationary_epoch{0}; // Central publishes after hold and HV-off confirmation
 };
@@ -63,6 +65,7 @@ class ProofMap {
         data_ = create ? new (p) RoleChannels{} : static_cast<RoleChannels *>(p);
     }
     auto &pose_channel() { return data_->pose; }
+    auto &applied_channel() { return data_->applied; }
     auto &stationary_epoch() { return data_->stationary_epoch; }
     auto &ended_epoch() { return data_->ended_epoch; }
     ProofMap(const ProofMap &) = delete;
@@ -73,6 +76,7 @@ class RoleWriter {
     std::unique_ptr<ProofMap> mapping_;
     m7_native::SharedWriter<RoleProof> writer_;
     m7_native::SharedReader<m7_native::PhysicalRoutePose> pose_reader_;
+    m7_native::SharedReader<AppliedBatch> applied_reader_;
     unsigned role_;
     std::optional<remote::RunLease> encoded_lease_;
 
@@ -85,6 +89,11 @@ class RoleWriter {
     std::optional<m7_native::PhysicalRoutePose> route_pose() {
         m7_native::PhysicalRoutePose value;
         if(!mapping_ || role_!=7 || !pose_reader_.read(mapping_->pose_channel(),value))return {};
+        return value;
+    }
+    AppliedBatch applied_batch() {
+        AppliedBatch value{};
+        if (mapping_ && role_ == 7) applied_reader_.read(mapping_->applied_channel(), value);
         return value;
     }
     explicit operator bool() const { return bool(mapping_); }

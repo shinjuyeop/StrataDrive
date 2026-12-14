@@ -39,6 +39,8 @@ bool AsyncCoordinatorPort::initialize(CoordinatorSession s) {
     deferred_vehicle_count_=0;
     vehicle_sequence_.reset();
     active_intervals_=false;
+    applied_source_ns_=0;
+    command_sequence_=0;
     armed_={}; stopped_={}; arm_sent_=false; stop_.reset(); command_source_ns_=0; vehicle_expiry_ns_=0; next_controller_release_=0; command_root_sequence_=0; traced_release_=command_expiry_ns_=0; traced_permission_=0; traced_readiness_=-1; return true;
 }
 bool AsyncCoordinatorPort::session_ready(CoordinatorSession s) noexcept {
@@ -147,9 +149,13 @@ bool AsyncCoordinatorPort::deliver_commands(const AllocatedCommands& commands) n
         }
         return false;
     }
+    if(active_intervals_ && (commands.steering.sequence!=commands.brake.sequence ||
+       commands.steering.sequence!=commands.drive.sequence)) return false;
     commands_=commands;
     if(!post(0,ScopedCommands{front_commands(commands)},commands.expires_at_ns)) { commands_.reset(); return false; }
     command_expiry_ns_=commands.expires_at_ns; command_source_ns_=commands.steering.source_time_ns; command_root_sequence_=commands.parent.sequence;
+    command_sequence_=commands.steering.sequence;
+    applied_source_ns_=0;
     return true;
 }
 bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,std::uint64_t release) noexcept {
@@ -250,6 +256,14 @@ bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,s
 }
 OperationStatus AsyncCoordinatorPort::stop_status(const NormalStopPlan& plan) noexcept {
     if(failed_ || !gate_.allows(session_.epoch)) return OperationStatus::Rejected;
+    // Once the first StopLease has been sent, its results and renewals have
+    // their own deadlines. Never require a driving receipt from a stopped Leaf.
+    if(active_intervals_ && !stop_) {
+        const auto now=now_ns();
+        if(now>=plan.lease.expires_at_ns || now>=command_expiry_ns_) return OperationStatus::Rejected;
+        if(!commands_settled() || !command_source_ns_ || applied_source_ns_!=command_source_ns_)
+            return OperationStatus::Pending;
+    }
     if(!stop_ || !same_stop_lease(*stop_,plan.lease)) {
         if(stop_ && (!stopped_[0] || !stopped_[1])) return OperationStatus::Rejected;
         stop_=plan.lease; stopped_={};

@@ -36,6 +36,10 @@ public:
     int failed_operation() const { return failed_operation_; }
     std::uint64_t completed_batches() const { return completed_batches_; }
     std::uint64_t command_source_ns() const { return command_source_ns_; }
+    std::uint32_t command_sequence() const { return command_sequence_; }
+    void physical_selection(std::uint64_t command_source) noexcept {
+        applied_source_ns_ = command_source;
+    }
     std::uint32_t command_root_sequence() const { return command_root_sequence_; }
     std::array<transport::InputEvidence,6> input_history() const {
         return {transport::input_evidence(steering_.last_accepted()),transport::input_evidence(brake_.last_accepted()),transport::input_evidence(drive_.last_accepted()),
@@ -81,6 +85,8 @@ private:
     std::optional<TransportFaultObservation> fault_observation_;
     std::uint64_t traced_release_{0},command_expiry_ns_{0}; std::uint32_t traced_permission_{0}; int traced_readiness_{-1};
     std::uint64_t command_source_ns_{0}; std::uint32_t command_root_sequence_{0};
+    std::uint64_t applied_source_ns_{0};
+    std::uint32_t command_sequence_{0};
     std::array<std::optional<Pending>,16> pending_{};
     std::array<std::optional<IssuedPermission>,16> issued_{}; std::size_t issued_next_{0};
     std::optional<AllocatedCommands> commands_;

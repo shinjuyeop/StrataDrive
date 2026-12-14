@@ -1,4 +1,5 @@
 #include "active_plan.hpp"
+#include "applied_batch.hpp"
 #include <gtest/gtest.h>
 
 namespace {
@@ -205,3 +206,20 @@ TEST(WallActivePlan, Aim13c7RecordedOrderFitsTheBounded100HzRelease) {
     EXPECT_EQ(m12::active_release(fast_slot,fast_slot+4500000,old_expiry,false,false),m12::ActiveRelease::Hold);
 }
 } // namespace
+
+TEST(WallActivePlan, StopWaitsForAppliedProofNotLaterSocketArrival) {
+    stratadrive::m12::AppliedHistory history;
+    history.sent(100, {7029,7029,7030});
+    history.sent(101, {7030,7030,7030});
+    EXPECT_FALSE(history.lookup(7317,100).matches(90,7030));
+    EXPECT_FALSE(history.lookup(7317,0).matches(90,7030));
+    EXPECT_FALSE(history.lookup(7317,102).matches(90,7030));
+    const auto selected=history.lookup(7318,101);
+    EXPECT_TRUE(selected.matches(90,7030));
+    EXPECT_FALSE(selected.matches(102,7030));
+    EXPECT_FALSE(selected.matches(90,7031));
+    for (unsigned i=0;i<128;++i) history.sent(102+i,{7031,7031,7031});
+    EXPECT_FALSE(history.lookup(7319,101).matches(90,7030));
+    history.sent(300,{0,0,0});
+    EXPECT_TRUE(history.lookup(7320,300).matches(290,0));
+}

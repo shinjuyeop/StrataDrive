@@ -51,6 +51,7 @@ cp "$repo/tests/integration/carla/m8_route_contract.py" "$dest/tests/integration
 cp "$repo/tests/integration/carla/m13_spool_export.py" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/scenarios/m13_endurance30_v1.json" "$dest/tests/integration/carla/scenarios/"
 cp "$repo/deploy/m12_2r/active_plan.hpp" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/"{applied_batch,role_proof}.hpp "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/planning_tap.hpp" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/live_planning.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/audit_active_plan.py" "$dest/deploy/m12_2r/"
@@ -109,7 +110,21 @@ replace('tests/integration/someip/front_adapter.cpp', '    std::unique_ptr<m12::
     std::unique_ptr<m12::ActivePlanInbox> active_plan;
     bool active_learned=false,active_started=false;
     std::uint64_t active_root_expiry=0, active_input_source=0, active_force_source=0, active_force_expiry=0;
-    std::uint64_t active_sequence=0, active_model=0;''')
+    std::uint64_t active_sequence=0, active_model=0, last_stop_frame=0;''')
+replace('tests/integration/someip/front_adapter.cpp',
+        '            if(!full_fixture_quiesced)core.tick(feedback,now(),due);',
+        '''            if(active_plan && stop_requested && !stop_complete) {
+                const auto selected=proof.applied_batch();
+                const auto source=port.command_source_ns();
+                const bool matched=selected.matches(source,port.command_sequence());
+                port.physical_selection(matched ? source : 0);
+                if(selected.frame && selected.frame!=last_stop_frame && selected.observed) {
+                    last_stop_frame=selected.frame;
+                    event(matched?"carla-stop-applied":"carla-stop-unmatched",7,selected.frame,selected.observed);
+                    event("carla-stop-command",7,port.command_sequence(),source);
+                }
+            }
+            if(!full_fixture_quiesced)core.tick(feedback,now(),due);''')
 replace('tests/integration/someip/front_adapter.cpp',
         '            planner_force.emplace(central::AllocationConfig{},central::RoadLoadBounds{low,high});',
         '''            planner_force.emplace(central::AllocationConfig{},central::RoadLoadBounds{low,high});
