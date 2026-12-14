@@ -2,7 +2,7 @@ from collections import OrderedDict
 import socket
 import unittest
 
-from live_planning import (read_tap, FRAME, RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
+from live_planning import (joint_release, same_join, read_tap, FRAME, RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
                            CLASSICAL_INTERVAL_NS, WALL_CLOCK)
 
@@ -25,6 +25,47 @@ class WallPlanInputs(unittest.TestCase):
         )
         self.frames = {12: (900, "session-run", 1, 1, 92, 920)}
         self.ack = (12, 200, True, 990)
+
+    def test_m136e_joint_lookup_must_include_localization_time_in_the_deadline(self):
+        source, ready = 871891012911907, 871891022273317
+        last = 871890971090630
+        ack = (23976, 239392864918, True, 871891016455110)
+        frames = {23985: (source, "r", 1, 1, 1, 871891020771683)}
+        # Only the sensor, ACK, and lookup times come from this trace. Force
+        # packets for rejected attempts were not captured.
+        packet = (2, 1, ready-2, ready-1, 1, ready-5, ready+25_000_000, 1, 100., 200., 0., 10.)
+        release = joint_release(ready, last, 23985, frames, ack, packet)
+        pose = dict(stamp=[1, WALL_CLOCK, 23985, source], sources=[source]*3)
+        self.assertTrue(pose_covers_decision(pose, release[0]))
+        self.assertEqual(release[0]+10_000_000, 871891032273317)
+        self.assertFalse(pose_covers_decision(pose, 871891026471164))
+        for t, previous, frame, scene in [
+                (ready, ready-29_999_999, 23985, ack), (ready, last, 23986, ack),
+                (ready, last, 23985, (*ack[:3], ready+1)),
+                (ready, last, 23985, None), (ready-2, last, 23985, ack)]:
+            self.assertIsNone(joint_release(t, previous, frame, frames, scene, packet))
+
+    def test_push_invalidates_snapshot_even_for_an_overlapping_frame(self):
+        from io import BytesIO
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from nx_metric_shadow import NativeMetricShadow
+
+        proc = SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(b'{}\n'))
+        with patch("nx_metric_shadow.subprocess.Popen", return_value=proc):
+            metric = NativeMetricShadow("unused")
+        meta = dict(zip(("run","session","episode","ego","rgb_sensor","depth_sensor","clock","yaw","lever"),
+                        self.owner))
+        meta.update(poses=[(12, 200, (0., 0.), None, 0.)], callback=201)
+        metric.push(meta)
+        snap = metric.snapshot()
+        release = (200, self.ack, self.packet, 12)
+        self.assertTrue(same_join(metric, snap, release, self.ack, self.packet))
+        self.assertFalse(same_join(metric, snap, release, None, self.packet))
+        self.assertFalse(same_join(metric, snap, (*release[:3], 11), self.ack, self.packet))
+        self.assertFalse(same_join(metric, snap, release, self.ack, self.packet[:-1]))
+        metric.push(meta, overlapping=True)
+        self.assertFalse(same_join(metric, snap, release, self.ack, self.packet))
 
     def test_m136a_drain_queued_receipts_before_next_localization(self):
         tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)

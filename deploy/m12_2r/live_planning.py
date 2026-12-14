@@ -52,6 +52,24 @@ def read_tap(tap, frames, timing, *, batch):
     return epoch, packet
 
 
+def joint_release(start, previous, latest_pose, frames, ack, force):
+    """Start the one Classical lookup when all input messages are already here.
+
+    The native snapshot, pose publication and planner computation all count
+    against this release's 10 ms. A later arrival must use a new join.
+    """
+    if (not force or not ack or not ack[2] or ack[3] > start or
+            start - previous < CLASSICAL_INTERVAL_NS or latest_pose not in frames or
+            frames[latest_pose][5] > start or force[3] > start):
+        return None
+    return start, ack, force, latest_pose
+
+
+def same_join(metric, snapshot, release, ack, packet):
+    return (release is not None and release[1] == ack and release[2] is packet and
+            metric.still_current(snapshot) and next(reversed(snapshot[1])) == release[3])
+
+
 def retry_timeout(retry_at, now):
     """Wake once for inputs that arrived before the next eligible attempt."""
     return .02 if not retry_at else min(.02, max(0, retry_at - now) / 1e9)
@@ -480,11 +498,14 @@ class LivePlanning:
                     packet = last_force_packet = latest
                 if epoch is not None:
                     join_pending(epoch)
-            # Reuse only the original native pose. The planner still
-            # obtains a fresh snapshot, ACK and force for every attempt.
+            # One lookup per join. Never carry a snapshot to another wake.
+            joint = snapshot = None
             if (active and pose_changed and self.metric.last_pose > last_offered_pose and
                     (pending is None or self.metric.last_pose > pending.through)):
-                started = time.monotonic_ns() if timing else 0
+                started = time.monotonic_ns()
+                if pending is not None:
+                    joint = joint_release(started, last_attempt, self.metric.last_pose, frames,
+                                          self.native_ack, last_force_packet)
                 snapshot = self.metric.snapshot()
                 ready_at = time.monotonic_ns()
                 if pending is not None:
@@ -521,7 +542,12 @@ class LivePlanning:
             # Rejoin the actual inputs at wake time, including their original
             # source times and expiry. A rejected retry waits for new evidence.
             retry_at = 0
-            snap = self.metric.snapshot()
+            shared = same_join(self.metric, snapshot, joint, ack, packet)
+            if shared:
+                slot = joint[0]
+                snap = snapshot
+            else:
+                snap = self.metric.snapshot()
             data, imu = (
                 project(admitted_snapshot(snap, previous, ack), frames, ack, packet, slot)
                 if snap
@@ -600,6 +626,7 @@ class LivePlanning:
                 metric_event=metric_event,
                 pose_event=pose_event,
                 interval_retry=retry,
+                joint_snapshot=shared,
                 received=received,
                 ready=ready,
                 classical_ready=learned.get("classical_prepared_ns"),

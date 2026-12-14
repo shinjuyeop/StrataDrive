@@ -18,6 +18,7 @@ class NativeMetricShadow:
         self.owner = None
         self.last_pose = 0
         self.last_source = None
+        self._current_snapshot = None
 
     def line(self, *fields):
         self.process.stdin.write((" ".join(map(str, fields)) + "\n").encode("ascii"))
@@ -56,6 +57,9 @@ class NativeMetricShadow:
 
     def push(self, meta, *, overlapping=False):
         with self.lock:
+            # All scene changes (including MISS) call push under the same
+            # lock. Even an overlapping input invalidates the previous view.
+            self._current_snapshot = None
             owner = self.identity(meta)
             poses = meta["poses"]
             if self.owner is None:
@@ -112,11 +116,16 @@ class NativeMetricShadow:
             now = self.samples[self.last_pose][0]
             self.line("PLAN", now)
             self.process.stdin.flush()
-            return (
+            self._current_snapshot = (
                 json.loads(self.process.stdout.readline()),
                 dict(self.samples),
                 self.owner,
             )
+            return self._current_snapshot
+
+    def still_current(self, snapshot):
+        with self.lock:
+            return snapshot is not None and snapshot is self._current_snapshot
 
     def ingest(self, meta, result, pixels, *, overlapping=False):
         with self.lock:
