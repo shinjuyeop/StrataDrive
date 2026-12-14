@@ -213,7 +213,8 @@ struct LearnedShadow::State {
     std::optional<LearnedAudit> previous,pending;
     std::optional<LearnedCompletion> discarded;
     std::optional<Release> original;
-    std::array<LearnedRow,12> rows{};
+    const bool interleaved;
+    std::array<std::array<LearnedRow,12>,2> histories{};
     LocalizationStamp last_pose{},last_scene{};
     MetricPairIdentity last_pair{};
     std::uint64_t sequence=0,last_release=0;
@@ -228,8 +229,9 @@ struct LearnedShadow::State {
     std::thread worker;
 
     State(const std::filesystem::path& manifest,const PlanningRoute& r,const MetricWorldModel& w,
-            std::chrono::nanoseconds budget):
-        route(r),world(w),gate(r,true),wait(std::clamp(budget,std::chrono::nanoseconds::zero(),
+            std::chrono::nanoseconds budget,LearnedSchedule schedule):
+        route(r),world(w),gate(r,true,schedule==LearnedSchedule::InterleavedWall?kInterleavedPeriodNs:0),
+        interleaved(schedule==LearnedSchedule::InterleavedWall),wait(std::clamp(budget,std::chrono::nanoseconds::zero(),
             std::chrono::duration_cast<std::chrono::nanoseconds>(wall_budget))),
         worker([this,manifest]{run(manifest);}) {}
 
@@ -279,8 +281,8 @@ struct LearnedShadow::State {
 };
 
 LearnedShadow::LearnedShadow(const std::filesystem::path& path,const PlanningRoute& route,const MetricWorldModel& world,
-        std::chrono::nanoseconds simulation_wait):
-    state_(std::make_unique<State>(path,route,world,simulation_wait)) {}
+        std::chrono::nanoseconds simulation_wait,LearnedSchedule schedule):
+    state_(std::make_unique<State>(path,route,world,simulation_wait,schedule)) {}
 LearnedShadow::~LearnedShadow()=default;
 bool LearnedShadow::wait_until_loaded(std::chrono::milliseconds timeout) {
     auto& s=*state_;
@@ -289,16 +291,22 @@ bool LearnedShadow::wait_until_loaded(std::chrono::milliseconds timeout) {
 }
 
 void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,const MetricScene* scene,
-        const LocalizationSnapshot* capture,const AvailableForce* force,const LocalizationImu* imu,LearnedTestFault fault) {
+        const LocalizationSnapshot* capture,const AvailableForce* force,const LocalizationImu* imu,LearnedTestFault fault,
+        std::uint64_t prior_offer_expiry_ns) {
     auto& s=*state_;
     if(s.pending) {s.pending->status=LearnedStatus::Timeout;s.conclude();}
     auto& audit=s.pending.emplace();
     s.fault=fault;
     audit.sequence=++s.sequence;audit.release_ns=now;audit.scheduled_ns=now+kPlanSlotNs;
-    const auto hard_gap=s.last_release && now-s.last_release!=kPlannerPeriodNs;
+    const auto period=s.interleaved?kInterleavedPeriodNs:kPlannerPeriodNs;
+    const auto hard_gap=s.last_release && now-s.last_release!=period;
     s.last_release=now;
-    std::move(s.rows.begin()+1,s.rows.end(),s.rows.begin());
-    auto& newest=s.rows.back();
+    // Never fill a missing row by copying an adjacent phase. One original
+    // model and one worker serve both 12 x 50 ms histories in release order.
+    if(hard_gap && s.interleaved)s.histories={};
+    auto& rows=s.histories[s.interleaved?(now/period)%2:0];
+    std::move(rows.begin()+1,rows.end(),rows.begin());
+    auto& newest=rows.back();
     newest={};
     if(!pose || !scene || !capture || !force || !imu) {
         audit.status=LearnedStatus::Input;return;
@@ -308,7 +316,7 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
        pose->stamp.source_ns<=s.last_pose.source_ns || !same_pair(scene->pair,s.last_pair) ||
        scene->capture.frame<s.last_scene.frame || scene->capture.source_ns<s.last_scene.source_ns ||
        ((scene->capture.frame==s.last_scene.frame)!=(scene->capture.source_ns==s.last_scene.source_ns))))) {
-        s.rows={};s.last_pose={};s.last_scene={};s.last_pair={};audit.status=LearnedStatus::Identity;return;
+        s.histories={};s.last_pose={};s.last_scene={};s.last_pair={};audit.status=LearnedStatus::Identity;return;
     }
     s.last_pose=pose->stamp;s.last_scene=scene->capture;s.last_pair=scene->pair;
     audit.expires_ns=std::min(now+kPlanLifetimeNs,scene->expires_ns);
@@ -317,7 +325,7 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
     newest=pack_learned_row(input,s.route,s.world,*imu);
     audit.row=newest;
     if(newest.history_mask==0) {audit.status=LearnedStatus::Input;return;}
-    if(std::any_of(s.rows.begin(),s.rows.end(),[](const auto& row){return row.history_mask==0;}))
+    if(std::any_of(rows.begin(),rows.end(),[](const auto& row){return row.history_mask==0;}))
         return;
     if(fault==LearnedTestFault::Timeout) {audit.status=LearnedStatus::Timeout;return;}
     std::lock_guard lock(s.mutex);
@@ -325,11 +333,28 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
     if(s.busy) {audit.status=LearnedStatus::Timeout;return;}
     s.original.emplace(State::Release{*pose,*capture,*scene,*force});
     s.collect_discarded();
-    const auto tensor=stack_learned_rows(s.rows);
+    const auto tensor=stack_learned_rows(rows);
     const auto submitted=Clock::now();
     s.job=State::Job{audit.sequence,tensor,submitted};
     s.busy=true;
     s.deadline=submitted+s.wait;
+    if(s.interleaved) {
+        // Bound the inference wait by the inputs actually used for this
+        // release. A ready Classical option must still be selectable when
+        // a pose ages out before the nominal 10 ms decision deadline.
+        const auto until=std::min<std::uint64_t>({audit.scheduled_ns,pose->imu_ns+20000000,
+            pose->wheel_ns+30000000,pose->gnss_ns+149999999,pose->stamp.source_ns+30000000,
+            force->expires_ns,scene->expires_ns-kPlanSlotNs});
+        const auto decision=Clock::time_point(std::chrono::nanoseconds(until));
+        s.deadline=std::min(s.deadline,decision-std::chrono::milliseconds(1));
+        // A previous offer is only a scheduling hint. Never use it as
+        // authority. Leave two 10 ms Controller/physics intervals for
+        // handover, falling back immediately if that time is already gone.
+        if(prior_offer_expiry_ns>now) {
+            const auto expiry=Clock::time_point(std::chrono::nanoseconds(prior_offer_expiry_ns));
+            s.deadline=std::min(s.deadline,expiry-std::chrono::milliseconds(20));
+        }
+    }
     audit.status=LearnedStatus::Timeout;
     s.cv.notify_one();
 }
@@ -337,7 +362,7 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
 void LearnedShadow::admit(std::uint64_t now,const LocalizationSnapshot* pose,const MetricScene* scene,
         const AvailableForce* force,bool profile_following) {
     auto& s=*state_;
-    if(!s.pending || now<s.pending->scheduled_ns) {
+    if(!s.pending || (!s.interleaved && now<s.pending->scheduled_ns)) {
         std::lock_guard lock(s.mutex);
         s.collect_discarded();
         return;
@@ -345,7 +370,7 @@ void LearnedShadow::admit(std::uint64_t now,const LocalizationSnapshot* pose,con
     auto& audit=*s.pending;
     if(!s.original) {s.conclude();return;}
     audit.admission_ns=now;
-    if(now!=audit.scheduled_ns || now>=audit.expires_ns) {
+    if(now<audit.release_ns || now>audit.scheduled_ns || now>=audit.expires_ns) {
         audit.status=LearnedStatus::Expired;s.conclude();return;
     }
     const auto& o=*s.original;
@@ -361,12 +386,17 @@ void LearnedShadow::admit(std::uint64_t now,const LocalizationSnapshot* pose,con
     std::optional<State::Result> result;
     {
         std::unique_lock lock(s.mutex);
-        // Simulation barrier only. A completed result still carries its measured wall time.
+        // Wall mode caps the wait at the original release deadline less fallback time.
         s.cv.wait_until(lock,s.deadline,[&]{return s.result && s.result->sequence==audit.sequence;});
         if(s.result && s.result->sequence==audit.sequence) {
             result=std::move(s.result);
             s.result.reset();
         }
+    }
+    if(s.interleaved) {
+        now=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
+        audit.admission_ns=now;
+        if(now>audit.scheduled_ns) {audit.status=LearnedStatus::Expired;s.conclude();return;}
     }
     if(!result) {s.conclude();return;}
     audit.wall_ns=result->inference.wall_ns;

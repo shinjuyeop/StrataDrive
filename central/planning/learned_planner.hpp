@@ -10,6 +10,7 @@ namespace stratadrive::central {
 
 enum class LearnedStatus { Warmup, Input, Identity, Expired, Timeout, Unavailable, Shape, Numeric,
     Exception, GateRejected, Accepted };
+enum class LearnedSchedule { Original, InterleavedWall };
 enum class LearnedTestFault { None, Timeout, Invalid };
 enum class LearnedDecoder { Raw, ObstacleEnvelope, Following };
 
@@ -76,12 +77,13 @@ struct LearnedCompletion {
 class LearnedShadow {
 public:
     LearnedShadow(const std::filesystem::path& manifest,const PlanningRoute&,const MetricWorldModel&,
-        std::chrono::nanoseconds simulation_wait=std::chrono::milliseconds(10));
+        std::chrono::nanoseconds simulation_wait=std::chrono::milliseconds(10),
+        LearnedSchedule schedule=LearnedSchedule::Original);
     ~LearnedShadow();
     bool wait_until_loaded(std::chrono::milliseconds timeout);
     void release(std::uint64_t now,const LocalizationSnapshot*,const MetricScene*,
         const LocalizationSnapshot* capture,const AvailableForce*,const LocalizationImu*,
-        LearnedTestFault=LearnedTestFault::None);
+        LearnedTestFault=LearnedTestFault::None,std::uint64_t prior_offer_expiry_ns=0);
     void admit(std::uint64_t now,const LocalizationSnapshot* current,const MetricScene* scene,
         const AvailableForce* force,bool profile_following=false);
     const std::optional<LearnedAudit>& audit() const noexcept;

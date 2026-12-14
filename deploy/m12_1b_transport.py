@@ -275,8 +275,8 @@ def receive(args):
     candidate = args.candidate_size is not None
     graph = getattr(args, 'cuda_graph', False)
     if graph and not (candidate and args.warmup_samples and args.live_planner and
-                      os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical"):
-        raise ValueError("CUDA graph requires warmed Classical Active candidate")
+                      os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") in ("classical", "learned")):
+        raise ValueError("CUDA graph requires a warmed Active perception candidate")
     if args.shadow_zoom and not (candidate and args.shadow_detections):
         raise ValueError("center zoom requires shadow candidate detections")
     if candidate and (not args.model or not args.resize or not args.model_sha256 or not args.resize_sha256):

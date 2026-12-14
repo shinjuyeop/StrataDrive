@@ -16,6 +16,7 @@ class PlanningTap {
   sockaddr_un destination_{};
   std::uint64_t next_ = 0;
   std::uint64_t period_ = 50000000;
+  std::uint64_t phase_ = 0;
   template <class T> void publish(const T &data) const noexcept {
     if (fd_ >= 0)
       (void)::sendto(fd_, &data, sizeof(data), MSG_DONTWAIT | MSG_NOSIGNAL,
@@ -30,6 +31,12 @@ public:
     if (const auto* mode=std::getenv("STRATADRIVE_M13_WALL_ACTIVE");
         mode && std::strcmp(mode,"classical")==0)
       period_=5000000;
+    else if (mode && std::strcmp(mode,"learned")==0) {
+      // Offset both histories once, before the first sample. Avoid the
+      // measured Plant/pose arrival burst without moving any active slot.
+      period_=25000000;
+      phase_=2000000;
+    }
     const auto path = (folder / "plan.sock").string();
     if (path.size() >= sizeof(destination_.sun_path))
       throw std::invalid_argument("planner socket path");
@@ -58,10 +65,10 @@ public:
                std::uint64_t observed, bool enabled,
                const central::AvailableForceEstimator &estimator) {
     if (fd_ < 0 || !feedback.epoch || !feedback.session_enable_ns ||
-        observed < feedback.session_enable_ns)
+        observed < feedback.session_enable_ns || observed-feedback.session_enable_ns < phase_)
       return;
     const auto slot =
-        observed - (observed - feedback.session_enable_ns) % period_;
+        observed - (observed - feedback.session_enable_ns - phase_) % period_;
     if (slot < next_)
       return;
     next_ = slot + period_;

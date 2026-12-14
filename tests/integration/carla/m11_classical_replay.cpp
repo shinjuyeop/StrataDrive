@@ -83,22 +83,28 @@ int main(int argc,char** argv) {
         const auto active=active_setting?std::string(active_setting):"";
         const bool reactive=active=="classical";
         const auto minimum_release=reactive?30'000'000ULL:0ULL;
-        PlanGate gate(route,!active.empty(),minimum_release);
+        PlanGate gate(route,!active.empty(),active=="learned"?kInterleavedPeriodNs:minimum_release);
         const auto* cruise_setting=std::getenv("STRATADRIVE_M13_REPLAY_CRUISE_MPS");
         const double cruise=cruise_setting?std::stod(cruise_setting):0.;
         if(!std::isfinite(cruise) || cruise<0 || cruise>config.speed_cap_mps)
             throw std::runtime_error("cruise reference outside route cap");
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-        PlanSupervisor replay_supervisor(route,!active.empty(),minimum_release);
+        // Learned input still runs on the original 50 ms grid. The decision
+        // can use the first completed, checked result inside that same slot.
+        const bool fixed_live=active=="learned";
+        PlanSupervisor replay_supervisor(route,!active.empty(),minimum_release,
+            fixed_live?PlanDecision::InterleavedWall:PlanDecision::AtDeadline);
         const bool live=std::getenv("STRATADRIVE_LIVE_PLAN_SLOT")!=nullptr;
         const auto* early_setting=std::getenv("STRATADRIVE_M13_EARLY_REFERENCE");
-        const bool early_reference=reactive && early_setting && std::string(early_setting)=="1";
+        const bool early_reference=!active.empty() && early_setting && std::string(early_setting)=="1";
         if(!active.empty() && (!live || (active!="classical" && active!="learned") || argc!=5))
             throw std::runtime_error("Active planner requires the live planning fixture");
         using Clock=std::chrono::steady_clock;
         const auto wall=[](){return static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count());};
         bool activated=false;
+        const auto* timeout_setting=std::getenv("STRATADRIVE_M13_MOVING_TIMEOUT");
+        bool inject_once=fixed_live && timeout_setting && std::string(timeout_setting)=="1";
         const bool profile_following=std::getenv("STRATADRIVE_REPLAY_PROFILE_FOLLOWING")!=nullptr;
         std::unique_ptr<LearnedShadow> shadow;
         std::string fault;
@@ -107,7 +113,8 @@ int main(int argc,char** argv) {
             const std::array<std::string,6> modes{"nominal","timeout","late","stale","epoch","clock"};
             if(std::find(modes.begin(),modes.end(),fault)==modes.end())throw std::runtime_error("learned replay mode");
             shadow=std::make_unique<LearnedShadow>(argv[3],route,world,
-                fault=="timeout"?std::chrono::milliseconds(0):std::chrono::milliseconds(10));
+                fault=="timeout"?std::chrono::milliseconds(0):std::chrono::milliseconds(10),
+                fixed_live?LearnedSchedule::InterleavedWall:LearnedSchedule::Original);
             if(!shadow->wait_until_loaded(std::chrono::seconds(30)))
                 throw std::runtime_error("learned replay loading deadline");
         }
@@ -128,10 +135,12 @@ int main(int argc,char** argv) {
             if(flags&8)in>>audit.scene.emplace();
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
             std::optional<LocalizationImu> imu;
+            std::uint64_t prior_expiry=0;
             if(shadow) {
                 unsigned has_imu=0;
                 in>>has_imu;
                 if(has_imu)in>>imu.emplace().stamp>>imu->ax_mps2;
+                if(fixed_live)in>>prior_expiry;
             }
 #endif
             std::string extra;
@@ -151,26 +160,31 @@ int main(int argc,char** argv) {
                 auto* scene=audit.scene?&*audit.scene:nullptr;
                 auto* force=audit.force?&*audit.force:nullptr;
                 const auto classical_ready=live?wall():audit.release_ns+kPlanSlotNs;
+                const bool inject=inject_once && flags==15 && imu && pose->valid_at(audit.release_ns) &&
+                    pose->state[3]>.2 && replay_supervisor.authority()==PlanAuthority::Learned &&
+                    prior_expiry>audit.release_ns+kPlanSlotNs;
+                if(inject)inject_once=false;
                 shadow->release(audit.release_ns,pose,scene,audit.capture_pose?&*audit.capture_pose:nullptr,
-                    force,imu?&*imu:nullptr,reactive?LearnedTestFault::Timeout:LearnedTestFault::None);
+                    force,imu?&*imu:nullptr,(reactive || inject)?LearnedTestFault::Timeout:LearnedTestFault::None,
+                    prior_expiry);
                 if(pose && fault=="epoch")++pose->stamp.epoch;
                 if(pose && fault=="clock")++pose->stamp.clock;
                 if(scene && fault=="stale")scene->expires_ns=audit.release_ns+kPlanSlotNs;
                 const auto scheduled=audit.release_ns+kPlanSlotNs;
                 const auto deadline=Clock::time_point(std::chrono::nanoseconds(scheduled));
                 const auto finish_learned=[&] {
-                    shadow->admit(scheduled+(fault=="late"),pose,scene,force,profile_following);
+                    shadow->admit(fixed_live?wall():scheduled+(fault=="late"),pose,scene,force,profile_following);
                     return live?wall():scheduled;
                 };
                 // The single learned-admission worker owns the shadow until its future is joined.
                 // A pending learned result cannot hold a ready Classical candidate past its slot.
                 std::future<std::uint64_t> pending;
                 std::uint64_t learned_ready=0;
-                if(live && flags==15 && !reactive) {
+                if(live && flags==15 && active.empty()) {
                     pending=std::async(std::launch::async,finish_learned);
                     if(pending.wait_until(deadline)==std::future_status::ready)learned_ready=pending.get();
                 } else learned_ready=finish_learned();
-                if(live && !reactive)std::this_thread::sleep_until(deadline);
+                if(live && active.empty())std::this_thread::sleep_until(deadline);
                 const auto decision=live?wall():scheduled;
                 const PlanSupervisor* selection=nullptr;
                 const ValidatedPlan* selected=nullptr;
@@ -184,7 +198,7 @@ int main(int argc,char** argv) {
                         activated=true;
                         if(classical_ready>scheduled)classic.reset();
                         const bool learned_on_time=learned_ready && learned_ready<=scheduled;
-                        replay_supervisor.admit(audit.release_ns,reactive?decision:scheduled,std::move(classic),
+                        replay_supervisor.admit(audit.release_ns,active.empty()?scheduled:decision,std::move(classic),
                             learned_on_time && active!="classical"?shadow->approved():std::nullopt);
                         selected=replay_supervisor.select({decision,*pose,*scene,*audit.capture_pose,*force},world);
                         selection=&replay_supervisor;
@@ -233,6 +247,7 @@ int main(int argc,char** argv) {
                              <<",\"classical_prepared_ns\":"<<classical_ready
                              <<",\"learned_prepared_ns\":"<<learned_ready
                              <<",\"decision_ns\":"<<decision;
+                    if(inject)std::cout<<",\"moving_timeout\":true";
                     if(reactive)std::cout<<",\"classical_input_ns\":"<<input_received;
                     if(!active.empty()) {
                         std::cout<<",\"classical_audit\":";

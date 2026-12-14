@@ -106,24 +106,25 @@ def submit_with_pose(stream, request, pose, publish):
     return window
 
 
-def validate_dispatch(message, slot, data):
-    """Bind the native Classical decision to this exact request before publishing."""
+def validate_dispatch(message, slot, data, *, learned=False):
+    """Bind the native decision to this exact request before publishing."""
     ref = message["active_reference"]
     pose, scene, force = data["pose"], data["scene"], data["force"]
-    if not (len(ref) == 18 and pose and scene and force and ref[7] == 0
+    if not (len(ref) == 18 and pose and scene and force and (learned or ref[7] == 0)
             and message["release_ns"] == slot == ref[3]
             and message["scheduled_ns"] == slot + PLAN_SLOT_NS
             and slot <= message["prepared_ns"] <= ref[5] == message["decision_ns"] <= message["scheduled_ns"]
             and ref[:3] == [pose["stamp"][0], *pose["stamp"][2:]]
             and ref[8:11] == [scene["stamp"][3], scene["times"][1], force[2]]
             and ref[4] == min(ref[9], slot + 80_000_000)):
-        raise ValueError("invalid early Classical decision")
+        raise ValueError("invalid early Active decision")
 
 
 def verify_dispatch(message, audit):
     keys = ("release_ns", "scheduled_ns", "prepared_ns", "decision_ns", "active_reference")
-    if audit.get("replay_selection", [])[:1] != [1] or any(audit[k] != message[k] for k in keys):
-        raise ValueError("Classical decision and native audit disagree")
+    expected = 2 if message["active_reference"][7] else 1
+    if audit.get("replay_selection", [])[:1] != [expected] or any(audit[k] != message[k] for k in keys):
+        raise ValueError("Active decision and native audit disagree")
 
 
 def force_input(packet, epoch, now):
@@ -326,6 +327,29 @@ def admitted_snapshot(current, previous, ack):
     return dict(audit, scene=admitted, capture_pose=old["capture_pose"]), samples, owner
 
 
+def fixed_snapshot(current, pending, frames, epoch, slot):
+    """Select a real localization available on the original Learned grid."""
+    if not current:
+        return current
+    audit, samples, owner = current
+    pose = audit["pose"]
+    if not pose or pose["status"] != 1:
+        return current
+    n = pose["stamp"][2]
+    if n in frames and frames[n][5] <= slot:
+        return current
+    # The newest UDP sample may precede its Plant receipt. Never backdate
+    # that receipt or substitute a pose for an explicit withdrawal.
+    eligible = pending.ready(frames, epoch, slot, 0)
+    if not eligible:
+        return current
+    prior = eligible["stamp"][2]
+    cached, _, identity = pending.items[prior]
+    if prior >= n or identity != owner or prior not in samples:
+        return current
+    return dict(audit, pose=cached["pose"]), samples, owner
+
+
 class LivePlanning:
     def __init__(self, args, metric):
         self.args, self.metric = args, metric
@@ -387,9 +411,15 @@ class LivePlanning:
         tap = stack.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM))
         engines = []
         commands = ([manifest, "nominal"],) if active else ([], [manifest, "nominal"])
+        prefix = []
+        cpu = os.environ.get("STRATADRIVE_M13_LEARNED_CPU")
+        if active == "learned" and cpu is not None:
+            if not cpu.isdecimal() or int(cpu) not in os.sched_getaffinity(0):
+                raise ValueError("unavailable Learned planner CPU")
+            prefix = ["taskset", "-c", cpu]
         for extra in commands:
             proc = subprocess.Popen(
-                [planner, route, "0.5", *extra],
+                [*prefix, planner, route, "0.5", *extra],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 text=True,
@@ -399,7 +429,7 @@ class LivePlanning:
                     STRATADRIVE_REPLAY_PROFILE_FOLLOWING="1",
                     STRATADRIVE_LIVE_PLAN_SLOT="1",
                     STRATADRIVE_M13_WALL_ACTIVE=active if extra else "",
-                    STRATADRIVE_M13_EARLY_REFERENCE="1" if active == "classical" else "",
+                    STRATADRIVE_M13_EARLY_REFERENCE="1" if active else "",
                 ),
             )
 
@@ -442,7 +472,7 @@ class LivePlanning:
             except (FileNotFoundError, ConnectionRefusedError, BlockingIOError):
                 return False
 
-        previous = None
+        previous = previous_ack = None
         last_offered_pose = 0
         last_attempt = last_scene = last_expiry = 0
         retry_at = 0
@@ -471,8 +501,8 @@ class LivePlanning:
             last_offered_pose = frame
             return True
 
-        def receive_pose():
-            if pose_socket in readable:
+        def receive_pose(ready):
+            if pose_socket in ready:
                 raw, peer = pose_socket.recvfrom(16384)
                 arrived = time.monotonic_ns() if timing else 0
                 if peer[0] == args.target and frames:
@@ -494,7 +524,7 @@ class LivePlanning:
                         return True
             return False
 
-        pending = PendingPoses() if active == "classical" else None
+        pending = PendingPoses() if active else None
 
         def join_pending(epoch):
             at = time.monotonic_ns()
@@ -506,35 +536,59 @@ class LivePlanning:
                     timing(("cached", n, at, time.monotonic_ns(), source, 0, 0, 0))
                 offer_pose(pose)
 
+        def serve_poses_until_reply(stream):
+            # Do not leave a Controller pose queued behind ORT inference.
+            # The next force release stays on the socket for the outer loop.
+            # Only the original fixed-slot input can drive this decision.
+            for _ in range(8):
+                ready, _, _ = select.select([stream, tap, pose_socket], [], [], .010)
+                if stream in ready or not ready:
+                    return
+                if tap in ready:
+                    if tap.recv(8, socket.MSG_PEEK) != struct.pack("=Q", 1):
+                        return
+                    epoch, _ = read_tap(tap, frames, timing, batch=False)
+                    if epoch is not None:
+                        join_pending(epoch)
+                if receive_pose(ready) and self.metric.last_pose > pending.through:
+                    started = time.monotonic_ns()
+                    latest = self.metric.snapshot()
+                    pending.remember(latest)
+                    if timing and latest and latest[0]["pose"]:
+                        _, _, n, stamp = latest[0]["pose"]["stamp"]
+                        timing(("snapshot", n, started, time.monotonic_ns(), stamp, 0, 0, 0))
+                    join_pending(next(reversed(frames.values()))[3])
+
         while not self.stop.is_set():
             timeout = retry_timeout(retry_at, time.monotonic_ns()) if retry_at else .02
             readable, _, _ = select.select(watches, [], [], timeout)
             before = last_offered_pose
-            pose_changed = receive_pose() if pending is None else False
+            pose_changed = receive_pose(readable) if pending is None else False
             packet = None
             if tap in readable:
-                epoch, packet = read_tap(tap, frames, timing, batch=pending is not None)
+                epoch, packet = read_tap(tap, frames, timing, batch=active == "classical")
                 if packet is not None:
                     last_force_packet = packet
                 if epoch is not None:
                     pose_changed = True
                     if pending is not None:
                         join_pending(epoch)
-            if pending is not None and receive_pose():
+            if pending is not None and receive_pose(readable):
                 pose_changed = True
                 # A Plant receipt may have arrived while native Metric owned
                 # the lock. Join it before paying for another PLAN round trip.
-                epoch, latest = read_tap(tap, frames, timing, batch=True)
-                if latest is not None:
-                    packet = last_force_packet = latest
-                if epoch is not None:
-                    join_pending(epoch)
+                if active == "classical":
+                    epoch, latest = read_tap(tap, frames, timing, batch=True)
+                    if latest is not None:
+                        packet = last_force_packet = latest
+                    if epoch is not None:
+                        join_pending(epoch)
             # One lookup per join. Never carry a snapshot to another wake.
             joint = snapshot = deferred_pose = None
-            if (active and pose_changed and self.metric.last_pose > last_offered_pose and
+            if (active and frames and pose_changed and self.metric.last_pose > last_offered_pose and
                     (pending is None or self.metric.last_pose > pending.through)):
                 started = time.monotonic_ns()
-                if pending is not None:
+                if active == "classical":
                     joint = joint_release(started, last_attempt, self.metric.last_pose, frames,
                                           self.native_ack, last_force_packet)
                 snapshot = self.metric.snapshot()
@@ -564,7 +618,7 @@ class LivePlanning:
                         break
             received = time.monotonic_ns()
             retry = bool(retry_at and received >= retry_at)
-            if metric_event or pose_event or retry or deferred_pose:
+            if active == "classical" and (metric_event or pose_event or retry or deferred_pose):
                 packet = last_force_packet
             if packet is None:
                 continue
@@ -572,6 +626,10 @@ class LivePlanning:
             # force sampling grid which may predate the pose or Metric ACK.
             slot = received if active == "classical" else packet[2]
             ack = self.native_ack if active else self.host_ack
+            if active == "learned" and ack and ack[3] > slot:
+                # Preserve the input history at release. A superseded scene
+                # still cannot be offered to Central (checked again below).
+                ack = previous_ack
             if active == "classical" and slot - last_attempt < CLASSICAL_INTERVAL_NS:
                 retry_at = last_attempt + CLASSICAL_INTERVAL_NS
                 continue
@@ -587,7 +645,9 @@ class LivePlanning:
                     offer_pose(deferred_pose)
                     deferred_pose = None
                     pose_event = last_offered_pose > before
-                snap = self.metric.snapshot()
+                snap = self.metric.snapshot(reuse=active == "learned")
+            if active == "learned":
+                snap = fixed_snapshot(snap, pending, frames, packet[1], slot)
             data, imu = (
                 project(admitted_snapshot(snap, previous, ack), frames, ack, packet, slot)
                 if snap
@@ -603,7 +663,7 @@ class LivePlanning:
                 )
             )
             if snap and ack and ack[2] and snap[0]["scene"] and snap[0]["scene"]["stamp"][2:] == list(ack[:2]):
-                previous = snap
+                previous, previous_ack = snap, ack
             scene = data["scene"]
             if active == "classical":
                 if not covers_classical_slot(data):
@@ -615,8 +675,11 @@ class LivePlanning:
                         offer_pose(deferred_pose)
                         continue
                 last_attempt = slot
+            prior_expiry = last_expiry
             line = replay_input(data)
             learned_input = line + (" 1 " + " ".join(map(str, imu)) if imu else " 0")
+            if active == "learned":
+                learned_input += " " + str(last_expiry)
             request_window = None
             if deferred_pose:
                 request_window = submit_with_pose(engines[0].stdin, learned_input, deferred_pose, offer_pose)
@@ -627,14 +690,16 @@ class LivePlanning:
                     engine.stdin.write(request + "\n")
                     engine.stdin.flush()
             if active:
+                if active == "learned":
+                    serve_poses_until_reply(engines[0].stdout)
                 learned = json.loads(engines[0].stdout.readline())
             else:
                 classic, learned = (json.loads(p.stdout.readline()) for p in engines)
             early = learned.get("dispatch") is True
             if early:
-                if active != "classical":
+                if not active:
                     raise ValueError("unexpected early planner decision")
-                validate_dispatch(learned, slot, data)
+                validate_dispatch(learned, slot, data, learned=active == "learned")
             ready = learned["prepared_ns"]
             deadline = learned["scheduled_ns"]
             emitted = time.monotonic_ns()
@@ -653,7 +718,7 @@ class LivePlanning:
                 # Use the same socket to publish a pose at least as recent as
                 # the plan anchor before exporting the dependent plan.
                 offered = offer(ACTIVE.pack(2, *reference[:11], 0, 0, 0, *reference[11:]))
-                if offered and active == "classical":
+                if offered:
                     last_scene, last_expiry = scene["stamp"][2], reference[4]
             elif active and (learned.get("active_stop") or (selection and selection[0] == 3)):
                 offered = offer(ACTIVE.pack(3, packet[1], 0, 0, 0, 0,
@@ -680,6 +745,9 @@ class LivePlanning:
                 ready=ready,
                 classical_ready=learned.get("classical_prepared_ns"),
                 learned_ready=learned.get("learned_prepared_ns"),
+                inference_wall_ns=learned.get("wall_ns"),
+                admission_ns=learned.get("admission_ns"),
+                prior_offer_expiry_ns=prior_expiry,
                 native_decision=learned["decision_ns"],
                 observed=emitted,
                 dispatch_ns=submitted,
@@ -694,6 +762,7 @@ class LivePlanning:
                 host_ack=self.host_ack if active else ack,
                 native_metric_ack=ack if active else None,
                 reactive_release=active == "classical",
+                fixed_live_decision=active == "learned",
                 pose_sources_ns=data["pose"]["sources"] if data["pose"] else None,
                 pose=data["pose"]["stamp"] if data["pose"] else None,
                 scene=scene["stamp"] if scene else None,
@@ -701,6 +770,7 @@ class LivePlanning:
                 classical=classic["candidate"],
                 classical_reason=classic["reason"],
                 learned_status=learned["status"],
+                moving_timeout=learned.get("moving_timeout", False),
                 learned_expiry=learned["expires_ns"],
                 learned_raw=learned.get("raw"),
                 learned_candidate={

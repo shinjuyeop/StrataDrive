@@ -11,9 +11,10 @@ bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
     if(authority_==PlanAuthority::Protection)return false;
     const auto interval=release>release_?release-release_:0;
     const bool release_order=minimum_interval_ns_?interval>=minimum_interval_ns_:
-        interval && interval%kPlannerPeriodNs==0 && (allow_release_gaps_ || interval==kPlannerPeriodNs);
+        interval && interval%period_==0 && (allow_release_gaps_ || interval==period_);
     const auto age=now>=release?now-release:kPlanSlotNs+1;
-    if(!release || (minimum_interval_ns_?age>kPlanSlotNs:age!=kPlanSlotNs) ||
+    const bool live=minimum_interval_ns_ || period_==kInterleavedPeriodNs;
+    if(!release || (live?age>kPlanSlotNs:age!=kPlanSlotNs) ||
        (release_ && !release_order)) {
         protect(PlanReason::Deadline);return false;
     }
@@ -21,11 +22,13 @@ bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
         return plan && plan->candidate().kind==kind && plan->candidate().release_ns==release &&
             plan->candidate().expires_ns>now && plan->candidate().expires_ns-now>=kPlanSlotNs;
     };
-    if(release_ && interval!=kPlannerPeriodNs)consecutive_=0;
+    // Recovery still spans 100 ms and includes three successful checks
+    // of the selected history. A missing phase or fallback restarts it.
+    if(release_ && interval!=period_)consecutive_=0;
     release_=release;
     classical_=on_time(classical,PlannerKind::Classical)?std::move(classical):std::nullopt;
     learned_=on_time(learned,PlannerKind::Learned)?std::move(learned):std::nullopt;
-    consecutive_=learned_?std::min(consecutive_+1,3U):0;
+    consecutive_=learned_?std::min(consecutive_+1,recovery_slots_):0;
     return true;
 }
 
@@ -89,7 +92,7 @@ const ValidatedPlan* PlanSupervisor::select(const PlanningInput& in,const Metric
     };
     const auto learned_reason=selectable(learned_);
     if(learned_reason!=PlanReason::None)consecutive_=0;
-    if(consecutive_>=3 && learned_reason==PlanReason::None) {
+    if(consecutive_>=recovery_slots_ && learned_reason==PlanReason::None) {
         authority_=PlanAuthority::Learned;reason_=PlanReason::None;return &*learned_;
     }
     const auto classical_reason=selectable(classical_);

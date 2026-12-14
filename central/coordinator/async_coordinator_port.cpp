@@ -235,7 +235,9 @@ bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,s
     }
     if(trace_ && (release!=traced_release_ || reason!=traced_readiness_ || out.drive_permission.sequence!=traced_permission_)) {
         transport::TransportTraceRow row;
-        row.stage="allocation-readiness";row.time_ns=now_ns();row.epoch=out.drive_permission.epoch;
+        // Record the instant used by the predicate. A second clock read
+        // can cross the Controller boundary even when the check did not.
+        row.stage="allocation-readiness";row.time_ns=now;row.epoch=out.drive_permission.epoch;
         row.peer=out.drive_permission.sequence;row.operation=-1;row.sent_ns=release;row.result_source_ns=due_release;
         row.original_source_ns=out.drive_permission.source_time_ns;
         row.inner_deadline_ns=grant?grant->expires_at_ns:0;

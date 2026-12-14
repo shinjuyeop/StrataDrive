@@ -38,7 +38,7 @@ cp "$repo/deploy/m12_2r/audit_pose_timing.py" "$dest/deploy/m12_2r/"
 cp "$repo/tests/integration/someip/front_run.py" "$dest/tests/integration/someip/"
 cp "$repo/central/world_model/shadow_camera_input.py" "$dest/central/world_model/"
 cp "$repo/central/world_model/metric_world_model."{cpp,hpp} "$dest/central/world_model/"
-cp "$repo/central/planning/classical_planner.cpp" "$dest/central/planning/"
+cp "$repo/central/planning/"{learned_planner,classical_planner}.{cpp,hpp} "$dest/central/planning/"
 cp "$repo/tests/unit/metric_world_model_test.cpp" "$dest/tests/unit/"
 cp "$repo/tests/integration/carla/m7_1f/classical_planner_test.cpp" "$dest/tests/integration/carla/m7_1f/"
 cp "$repo/tests/integration/carla/m12_wall_shadow.py" "$dest/tests/integration/carla/"
@@ -145,7 +145,7 @@ replace('tests/integration/someip/front_adapter.cpp',
                         // Keep driving for ten extra slots. The physical audit still
                         // requires the full requested duration under Active parents.
                         else if(!cruise_observed && speed_slot-in_speed_band_since>=
-                                plateau_ns+(active_plan && !active_learned && controller100 ? 100*kMs : 0))''')
+                                plateau_ns+(active_plan && controller100 ? 100*kMs : 0))''')
 replace('tests/integration/someip/front_adapter.cpp',
         '                        const auto target=speed_slot<plan.enable_ns+stationary_init_ns ? 0.0 : target_mps;',
         '''                        auto target = speed_slot < plan.enable_ns + stationary_init_ns ? 0.0 : target_mps;
@@ -355,7 +355,7 @@ replace(integrated,
         '[[ $hv_profile = m12-wall10-joint50-hv70-v1 && $controller_hz = 100 && $bounded = 1 && $fast = 0 ]]',
         '''active=${STRATADRIVE_M13_WALL_ACTIVE:-}
 paced_writeback=0
-if [[ $active = classical ]]; then paced_writeback=1; fi
+if [[ $active = classical || $active = learned ]]; then paced_writeback=1; fi
 paced_writeback=${STRATADRIVE_M13_PACED_WRITEBACK:-$paced_writeback}
 [[ $paced_writeback = 0 || $paced_writeback = 1 ]]
 [[ $hv_profile = m12-wall10-joint50-hv70-v1 && $bounded = 1 && $fast = 0 &&
@@ -584,3 +584,10 @@ for name, paths in readers.items():
         replace(source, f'({path}).open()', f'open_evidence({path})')
 replace('tests/integration/someip/native_oracle.py', "path.with_suffix('.csv').open()", "open_evidence(path.with_suffix('.csv'))")
 PY
+# Merge after splitting the expiry diagnostic above. The frozen profile has
+# its own normal_age in adjacent lines, which must survive the merge.
+for source in tools/carla/m7_nodrive/native_admission.hpp tests/integration/carla/m7_1q/wall_admission_test.cpp; do
+    git -C "$repo" show "e2ecfaf1f8865136d66d59be075d1b6b0a7c4be2:$source" > "$scratch/base"
+    git merge-file -p "$dest/$source" "$scratch/base" "$repo/$source" > "$scratch/result"
+    cat "$scratch/result" > "$dest/$source"
+done

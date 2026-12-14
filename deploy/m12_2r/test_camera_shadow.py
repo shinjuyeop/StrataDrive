@@ -124,16 +124,28 @@ class ShadowInput(unittest.TestCase):
             with self.assertRaises(ValueError):
                 saved.save(Path(directory))
 
-    def test_graph_requires_warmup_and_the_classical_live_receiver(self):
+    def test_graph_requires_warmup_and_an_active_live_receiver(self):
         from m12_1b_transport import receive
 
-        for mode, warm, live in (("", True, True), ("learned", True, True),
+        for mode, warm, live in (("", True, True), ("unknown", True, True),
+                                 ("learned", False, True), ("learned", True, False),
                                  ("classical", False, True), ("classical", True, False)):
             with self.subTest(mode=mode, warm=warm, live=live), patch.dict(
                     os.environ, STRATADRIVE_M13_WALL_ACTIVE=mode):
                 args = SimpleNamespace(candidate_size=640, cuda_graph=True,
                                        warmup_samples=warm, live_planner=live)
-                with self.assertRaisesRegex(ValueError, "warmed Classical"):
+                with self.assertRaisesRegex(ValueError, "warmed Active"):
+                    receive(args)
+
+
+    def test_both_active_receivers_still_require_pinned_model_and_resize(self):
+        from m12_1b_transport import receive
+
+        for mode in ("classical", "learned"):
+            with self.subTest(mode=mode), patch.dict(os.environ, STRATADRIVE_M13_WALL_ACTIVE=mode):
+                args = SimpleNamespace(candidate_size=640, cuda_graph=True, warmup_samples=True,
+                                       live_planner=True, shadow_zoom=False, model=None)
+                with self.assertRaisesRegex(ValueError, "pinned model"):
                     receive(args)
 
 

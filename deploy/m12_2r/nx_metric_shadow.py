@@ -109,8 +109,12 @@ class NativeMetricShadow:
             self.process.stdin.flush()
             return True
 
-    def snapshot(self):
+    def snapshot(self, *, reuse=False):
         with self.lock:
+            # Every push (including MISS and overlap) clears this identity.
+            # Reuse only the unprojected native result, never a wall deadline.
+            if reuse and self._current_snapshot is not None:
+                return self._current_snapshot
             if not self.samples:
                 return None
             now = self.samples[self.last_pose][0]

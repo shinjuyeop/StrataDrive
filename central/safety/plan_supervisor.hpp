@@ -4,14 +4,17 @@
 
 namespace stratadrive::central {
 
+enum class PlanDecision { AtDeadline, InterleavedWall };
 enum class PlanAuthority { None, Classical, Learned, Protection };
 
 // Session-scoped. Only a new global INIT constructs a fresh supervisor.
 class PlanSupervisor {
 public:
     explicit PlanSupervisor(const PlanningRoute& route,bool allow_release_gaps=false,
-                            std::uint64_t minimum_interval_ns=0)
-        :route_(route),allow_release_gaps_(allow_release_gaps),minimum_interval_ns_(minimum_interval_ns) {}
+                            std::uint64_t minimum_interval_ns=0,PlanDecision timing=PlanDecision::AtDeadline)
+        :route_(route),allow_release_gaps_(allow_release_gaps),minimum_interval_ns_(minimum_interval_ns),
+         period_(timing==PlanDecision::InterleavedWall?kInterleavedPeriodNs:kPlannerPeriodNs),
+         recovery_slots_(timing==PlanDecision::InterleavedWall?5:3) {}
     bool admit(std::uint64_t release,std::uint64_t now,std::optional<ValidatedPlan> classical,
         std::optional<ValidatedPlan> learned) noexcept;
     const ValidatedPlan* select(const PlanningInput&,const MetricWorldModel&) noexcept;
@@ -25,6 +28,8 @@ private:
     const PlanningRoute& route_;
     const bool allow_release_gaps_;
     const std::uint64_t minimum_interval_ns_;
+    const std::uint64_t period_;
+    const unsigned recovery_slots_;
     std::optional<ValidatedPlan> classical_,learned_;
     std::uint64_t release_=0;
     unsigned consecutive_=0;

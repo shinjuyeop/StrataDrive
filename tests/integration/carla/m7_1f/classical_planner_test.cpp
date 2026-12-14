@@ -162,6 +162,49 @@ TEST(PlanSupervisor, WallGapRestartsLearnedRecoveryOnAnOriginalSlot) {
     }
 }
 
+TEST(PlanSupervisor, EarlyDecisionPreservesLearnedGridAndDeadline) {
+    Fixture f;
+    PlanSupervisor live(f.route,true,0,PlanDecision::InterleavedWall);
+    ASSERT_TRUE(live.admit(now,now+2'000'000,std::nullopt,std::nullopt));
+    const auto next=now+kInterleavedPeriodNs;
+    EXPECT_TRUE(live.admit(next,next+kPlanSlotNs,std::nullopt,std::nullopt));
+    const auto off_grid=next+kPlannerPeriodNs+1;
+    EXPECT_FALSE(live.admit(off_grid,off_grid+1,std::nullopt,std::nullopt));
+    EXPECT_EQ(live.reason(),PlanReason::Deadline);
+    PlanSupervisor late(f.route,true,0,PlanDecision::InterleavedWall);
+    EXPECT_FALSE(late.admit(now,now+kPlanSlotNs+1,std::nullopt,std::nullopt));
+    PlanSupervisor simulated(f.route,true);
+    EXPECT_FALSE(simulated.admit(now,now+2'000'000,std::nullopt,std::nullopt));
+}
+TEST(PlanSupervisor, InterleavedRecoverySpansBothPhasesAndRestartsOnTimeout) {
+    Fixture f;
+    PlanGate classical(f.route,true,kInterleavedPeriodNs),learned(f.route,true,kInterleavedPeriodNs);
+    PlanSupervisor live(f.route,true,0,PlanDecision::InterleavedWall);
+    for(unsigned slot=0;slot<11;++slot) {
+        const auto release=now+slot*kInterleavedPeriodNs;
+        f.current=pose(120+slot*2,release,1);
+        f.capture=pose(116+slot*2,release-40000000,1);
+        f.scene.capture=f.capture.stamp;
+        f.scene.admitted_ns=release;
+        f.scene.expires_ns=release+160000000;
+        f.force.source_ns=release-20000000;
+        f.force.expires_ns=release+50000000;
+        auto in=f.input;
+        in.now_ns=release;
+        auto candidate=f.planner.plan(in,f.world,slot+1,f.limits);
+        ASSERT_TRUE(candidate);
+        PlanReason reason{};
+        auto c=classical.evaluate(*candidate,in,f.world,reason);
+        candidate->kind=PlannerKind::Learned;
+        candidate->model_revision=4302;
+        auto l=learned.evaluate(*candidate,in,f.world,reason);
+        ASSERT_TRUE(c && l);
+        in.now_ns+=2000000;
+        ASSERT_TRUE(live.admit(release,in.now_ns,c,slot==5?std::nullopt:l));
+        ASSERT_TRUE(live.select(in,f.world));
+        EXPECT_EQ(live.authority(),slot==4 || slot==10?PlanAuthority::Learned:PlanAuthority::Classical);
+    }
+}
 TEST(PlanSupervisor, ActiveClassicalCanSelectBeforeSlotDeadlineOnNewScene) {
     Fixture f;
     constexpr auto minimum_interval=30'000'000ULL;

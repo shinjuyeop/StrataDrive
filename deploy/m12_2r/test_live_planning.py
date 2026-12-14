@@ -6,7 +6,7 @@ import threading
 import unittest
 
 from live_planning import (joint_release, same_join, submit_with_pose, read_tap, FRAME, RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
-                           project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
+                           fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
                            CLASSICAL_INTERVAL_NS, WALL_CLOCK)
 
 
@@ -62,6 +62,7 @@ class WallPlanInputs(unittest.TestCase):
         meta.update(poses=[(12, 200, (0., 0.), None, 0.)], callback=201)
         metric.push(meta)
         snap = metric.snapshot()
+        self.assertIs(metric.snapshot(reuse=True), snap)
         release = (200, self.ack, self.packet, 12)
         self.assertTrue(same_join(metric, snap, release, self.ack, self.packet))
         self.assertFalse(same_join(metric, snap, release, None, self.packet))
@@ -163,6 +164,11 @@ class WallPlanInputs(unittest.TestCase):
         validate_dispatch(msg, slot, data)
         audit = dict(msg, replay_selection=[1, 1, 0])
         verify_dispatch(msg, audit)
+        learned = dict(msg, active_reference=ref[:7] + [4302] + ref[8:])
+        validate_dispatch(learned, slot, data, learned=True)
+        verify_dispatch(learned, dict(learned, replay_selection=[2, 0, 5]))
+        with self.assertRaises(ValueError):
+            verify_dispatch(learned, dict(learned, replay_selection=[1, 0, 0]))
         for index in (0, 1, 2, 3, 4, 5, 7, 8, 9, 10):
             with self.subTest(index=index), self.assertRaises(ValueError):
                 edited = ref.copy()
@@ -225,6 +231,25 @@ class WallPlanInputs(unittest.TestCase):
         self.assertIsNone(pending.ready(frames, 1, source + 20_000_001, 1538))
         frames[1540] = (source + 10_000_000, "session-run", 1, 1, 92, receipt + 4_000_000)
         self.assertEqual(pending.ready(frames, 1, check + 4_000_000, 1538)["stamp"][2], 1540)
+
+    def test_m138c_fixed_slot_uses_prior_original_before_late_plant_receipt(self):
+        pending = PendingPoses()
+        samples = {}
+        for n, stamp in ((544, 5140880468), (545, 5150880467)):
+            pose = dict(stamp=[1, 95, n, stamp], status=1, sources=[stamp] * 3)
+            samples[n] = (stamp, None)
+            current = (dict(pose=pose, scene=None), samples.copy(), self.owner)
+            pending.remember(current)
+        slot = 887098304752943
+        frames = {544: (887098290786830, "session-run", 1, 1, 92, 887098293099224),
+                  545: (887098301305846, "session-run", 1, 1, 92, 887098305289482)}
+        chosen = fixed_snapshot(current, pending, frames, 1, slot)
+        self.assertEqual(chosen[0]["pose"]["stamp"], [1, 95, 544, 5140880468])
+        self.assertEqual(project_live_pose(chosen, frames, 1, slot)["stamp"][3], 887098290786830)
+        self.assertIs(fixed_snapshot(current, pending, frames, 1, frames[545][5]), current)
+        self.assertIs(fixed_snapshot(current, pending, frames, 2, slot), current)
+        invalid = (dict(pose=dict(pose, status=0)), samples, self.owner)
+        self.assertIs(fixed_snapshot(invalid, pending, frames, 1, slot), invalid)
 
     def test_pose_window_is_bounded_and_does_not_bridge_invalid_localization(self):
         pending = PendingPoses()

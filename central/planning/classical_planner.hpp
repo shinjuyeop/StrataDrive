@@ -73,6 +73,8 @@ private:
 };
 
 constexpr std::uint64_t kPlanLifetimeNs=80000000,kPlanSlotNs=10000000,kPlannerPeriodNs=50000000;
+// Two staggered histories, each sampled at the original model period.
+constexpr std::uint64_t kInterleavedPeriodNs=kPlannerPeriodNs/2;
 bool same_stamp(const LocalizationStamp&,const LocalizationStamp&) noexcept;
 bool same_pair(const MetricPairIdentity&,const MetricPairIdentity&) noexcept;
 
