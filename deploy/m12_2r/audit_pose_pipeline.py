@@ -203,6 +203,31 @@ def plant_receipts(sensors, frames):
                 past_full_slot_start=late)
 
 
+def joint_lookups(plans, frames):
+    """The lookup itself must start the budget for a shared pose and plan."""
+    lookup_to_decision, after_offer = [], []
+    for plan in plans:
+        ref = plan.get("active_reference")
+        if not (ref and plan["active_offered"] and plan.get("joint_snapshot")):
+            continue
+        f = frames.get(ref[1], {})
+        require(all(k in f for k in ("snapshot", "receipt", "sent")), "missing joint lookup")
+        snap, sent = f["snapshot"], f["sent"]
+        start = snap["begin_ns"]
+        require(start == plan["slot"] == ref[3] and
+                plan["latest_loc_frame"] == plan["original_pose"][2] == ref[1] and
+                plan["original_pose"][3] == snap["source_ns"] and
+                max(f["receipt"]["end_ns"], plan["provider"], plan["native_metric_ack"][3]) <= start and
+                ref[2] == sent["source_ns"] and
+                start <= snap["end_ns"] <= sent["begin_ns"] <= sent["end_ns"] <= ref[5] <= start+10_000_000,
+                "joint lookup outside original decision window")
+        lookup_to_decision.append(ref[5]-start)
+        after_offer.append(ref[5]-sent["end_ns"])
+    if lookup_to_decision:
+        return dict(lookup_to_decision_ms=milliseconds(lookup_to_decision),
+                    pose_offer_end_to_decision_ms=milliseconds(after_offer))
+
+
 def audit(run, executable=None):
     trial = run / "trial"
     nx = run / "nx"
@@ -259,6 +284,9 @@ def audit(run, executable=None):
                   latency_ms={k: milliseconds(v) for k, v in samples.items()},
                   pose_age_checks=len(ages), pose_age_holds=sum(a["held"] for a in ages),
                   same_slot_recoveries=sum(bool(a["same_slot_request"]) for a in ages), age_cases=ages)
+    shared = joint_lookups(json_lines(nx / "live-plan.jsonl"), frames)
+    if shared:
+        result["joint_snapshot"] = shared
     if executable:
         result["offline_replay"] = replay_pending(trial, frames, ages, executable, binding)
     return result

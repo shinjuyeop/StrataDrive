@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_pose_pipeline import stages, controller, plant_receipts
+from audit_pose_pipeline import stages, controller, plant_receipts, joint_lookups
 
 
 class PosePipelineTest(unittest.TestCase):
@@ -100,3 +100,14 @@ class PosePipelineTest(unittest.TestCase):
                 plant_receipts(bad, frames)
         frames[5166]["receipt"]["end_ns"] = 868790242537958
         self.assertFalse(plant_receipts([sensor], frames)["past_full_slot_start"])
+
+    def test_shared_lookup_time_is_part_of_the_original_decision_budget(self):
+        frames = self.inputs(self.receipt + "snapshot,15,90210000,90290000,600,0,0,0\n" + self.sent)
+        plan = dict(joint_snapshot=True, active_offered=True, latest_loc_frame=15, provider=90210000,
+                    native_metric_ack=[8, 500, True, 90200000], original_pose=[1, 2, 15, 600],
+                    slot=90210000, active_reference=[1, 15, 90000000, 90210000, 170210000, 100210000])
+        self.assertEqual(joint_lookups([plan], frames)["lookup_to_decision_ms"]["max"], 10.)
+        for invalid in (dict(provider=90210001), dict(slot=90400000), dict(latest_loc_frame=16),
+                        dict(active_reference=plan["active_reference"][:-1]+[100210001])):
+            with self.assertRaises(ValueError):
+                joint_lookups([dict(plan, **invalid)], frames)
