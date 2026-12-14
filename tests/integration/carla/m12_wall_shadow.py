@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from m12_1b_transport import send_pairs
+from m12_1b_transport import ThreadTiming, send_pairs
 from m12_metric_capture import simulation_ns
 from shadow_camera_input import metric_scene_available, observe
 
@@ -27,6 +27,43 @@ class PairQueue(Queue):
         super()._put(item)
         if item is not None:
             self.high_water = max(self.high_water, self._qsize())
+
+
+def save_pairs(folder, pairs):
+    if not pairs:
+        return
+    folder.mkdir()
+    for frame, pair in pairs:
+        if len(pair) != 2:
+            raise ValueError("incomplete retained camera pair")
+        for kind, (raw, digest) in zip(("rgb", "depth"), pair):
+            if hashlib.sha256(raw).digest() != digest:
+                raise ValueError("retained camera pair changed")
+            (folder / f"{frame}-{kind}.bgra").write_bytes(raw)
+
+
+class ReplacementEvidence:
+    """Freeze the first late Host ACK and its predecessor for offline replay."""
+
+    def __init__(self):
+        self.previous = None
+        self.pairs = ()
+
+    def observe(self, row, pair, ack):
+        if self.pairs:
+            return
+        item = (row["frame"], pair)
+        if self.previous and ack >= self.previous[0] + 200_000_000:
+            # The Host ACK is only a retention trigger. NX admission and the
+            # original scene lifetime must be compared on the NX clock.
+            self.pairs = (self.previous[1], item)
+            self.previous = None
+            return
+        capture = row.get("physics_acquired_end_ns")
+        self.previous = (capture, item) if capture and row.get("planner_scene_available") else None
+
+    def save(self, output):
+        save_pairs(output / "replacement-pairs", self.pairs)
 
 
 class DetectionEvidence:
@@ -53,14 +90,7 @@ class DetectionEvidence:
         self.previous = item
 
     def save(self, output):
-        if self.pairs:
-            folder = output / "detection-pairs"
-            folder.mkdir()
-            for frame, pair in self.pairs:
-                for kind, (raw, digest) in zip(("rgb", "depth"), pair):
-                    if hashlib.sha256(raw).digest() != digest:
-                        raise ValueError("retained camera pair changed")
-                    (folder / f"{frame}-{kind}.bgra").write_bytes(raw)
+        save_pairs(output / "detection-pairs", self.pairs)
 
 
 class WallShadow:
@@ -230,11 +260,15 @@ class WallShadow:
 
     def collect(self):
         meta = {}
+        timing = os.environ.get("STRATADRIVE_M13_CAMERA_TIMING") == "1"
+        replacement = ReplacementEvidence() if timing else None
 
         def pairs():
             previous = -1
             sent = 0
             for sides in iter(self.queue.get, None):
+                if timing:
+                    preparation = ThreadTiming()
                 rgb, rwall = sides["rgb"]
                 depth, dwall = sides["depth"]
 
@@ -272,6 +306,8 @@ class WallShadow:
                     first_callback_ns=min(rwall, dwall),
                     pair_callback_ns=max(rwall, dwall),
                 )
+                if timing:
+                    meta["host_preparation"] = preparation.finish()
                 evidence.write(
                     json.dumps(
                         dict(
@@ -313,6 +349,7 @@ class WallShadow:
                         live_planner=cfg.get("live_planner", False),
                         active_metric=os.environ.get("STRATADRIVE_M13_WALL_ACTIVE", "") in ("classical", "learned"),
                         parallel_compression=cfg.get("parallel_compression", False),
+                        camera_timing=timing,
                         bind=cfg["bind"],
                         target=cfg["target"],
                         port=cfg["port"],
@@ -364,6 +401,8 @@ class WallShadow:
                         )
 
                         self.detection_evidence.observe(reply, pair)
+                        if replacement:
+                            replacement.observe(row, pair, ack)
                         return bool(row.get("planner_scene_available"))
 
                     def barrier():
@@ -376,6 +415,8 @@ class WallShadow:
                         send_pairs(args, stream, consume, metric_barrier=barrier if self.metric else None)
                     finally:
                         self.detection_evidence.save(self.output)
+                        if replacement:
+                            replacement.save(self.output)
                 else:
                     for _ in stream:
                         pass

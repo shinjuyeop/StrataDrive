@@ -1,0 +1,149 @@
+import csv
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import threading
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from central.world_model import shadow_camera_input
+from audit_camera_transition import audit
+from m12_1b_transport import send_pairs
+from runtime_sample import cpu_samples
+
+
+class CameraTimingTest(unittest.TestCase):
+    def test_host_trigger_does_not_determine_nx_gap(self):
+        with TemporaryDirectory() as root:
+            run = Path(root)
+            trial = run / "trial"
+            trial.mkdir()
+            (run / "nx").mkdir()
+            observations, packets = [], []
+            for n, capture, ack, end in [(7, 100, 190, 1090), (14, 170, 301, 1199)]:
+                observations.append(dict(run="r", frame=n, source_ns=n, physics_acquired_end_ns=capture*10**6,
+                                         pair_callback_ns=(capture+20)*10**6, ack_ns=ack*10**6,
+                                         planner_scene_available=True))
+                packets.append(dict(frame=n, seq=n//7, source_ns=n, rgb_bytes=1, depth_bytes=1,
+                                    host_send_start_ns=(capture+23)*10**6, start_to_ack_ns=(ack-capture-23)*10**6,
+                                    compress_ns=[40, 30], send_ns=100, nx_begin_ns=10, nx_result_ns=200,
+                                    nx_inference_end_ns=190, rx_to_rgb_ready_ns=40, inference_stages_ns=[100],
+                                    nx_metric=dict(frame=n, source_ns=n, accepted=True), nx_metric_ns=100,
+                                    nx_metric_end_ns=end*10**6))
+            (trial / "shadow-observations.jsonl").write_text("".join(json.dumps(o)+"\n" for o in observations))
+            ref = [1, 7, 0, 1100*10**6, 1180*10**6, 0, 1, 0, 1000*10**6, 1200*10**6]
+            plan = dict(run="r", active_offered=True, active_reference=ref, scene=[1, 2, 7, ref[8]],
+                        native_metric_ack=[7, 7, True, 1090*10**6])
+            (run / "nx/live-plan.jsonl").write_text(json.dumps(plan))
+            for end in (1199, 1205):
+                packets[-1]["nx_metric_end_ns"] = end*10**6
+                (trial / "shadow-transport.json").write_text(json.dumps(packets))
+                self.assertEqual(audit(run)["replacement_margin_ns"], (1200-end)*10**6)
+            with self.assertRaisesRegex(ValueError, "missing or extra"):
+                audit(run, retained=True)
+            packets[-1]["nx_metric"]["accepted"] = False
+            (trial / "shadow-transport.json").write_text(json.dumps(packets))
+            self.assertIsNone(audit(run)["replacement_margin_ns"])
+
+    def test_only_first_ack_crossing_is_retained_even_after_long_protection(self):
+        with patch.dict(sys.modules, shadow_camera_input=shadow_camera_input):
+            from m12_wall_shadow import ReplacementEvidence
+        saved = ReplacementEvidence()
+        for n, (available, latency) in enumerate([(False, 1), (True, 400), (True, 129),
+                                                   (True, 130), (True, 300), (True, 500)], start=1):
+            raw = bytes([n])
+            capture = n * 70_000_000
+            saved.observe(dict(frame=n, physics_acquired_end_ns=capture, planner_scene_available=available),
+                          [(raw, hashlib.sha256(raw).digest())] * 2, capture + latency * 1_000_000)
+        self.assertEqual([n for n, _ in saved.pairs], [3, 4])
+        with TemporaryDirectory() as root:
+            saved.save(Path(root))
+            files = list((Path(root) / "replacement-pairs").glob("*.bgra"))
+            self.assertEqual(len(files), 4)
+            for path in files:
+                self.assertEqual(path.read_bytes(), bytes([int(path.name.split("-")[0])]))
+
+    def test_sender_keeps_the_same_wire_and_measures_each_worker(self):
+        class Codec:
+            def __init__(self, *args):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def compress(self, mode, data):
+                return bytes([mode]) + data
+
+        class Connection(io.BytesIO):
+            def shutdown(self, how):
+                pass
+
+            def sendall(self, raw):
+                wire.extend(raw)
+
+            def makefile(self, mode):
+                return io.BytesIO(b'{"seq":1,"frame":7,"source_ns":10}\n')
+
+        with TemporaryDirectory() as root, patch("m12_1b_transport.Codec", Codec):
+            args = SimpleNamespace(width=1, height=1, mode=2, bind="", target="", port=1,
+                                   library=None, output=Path(root) / "trace")
+            pair = [(s, hashlib.sha256(s).digest()) for s in (b"1234", b"5678")]
+            original = None
+            for parallel in (False, True):
+                for enabled in (False, True):
+                    args.parallel_compression, args.camera_timing = parallel, enabled
+                    wire = bytearray()
+                    with patch("socket.create_connection", return_value=Connection()):
+                        send_pairs(args, [("live", 7, 10, pair, None)])
+                    original = original or wire
+                    self.assertEqual(wire, original)
+                    row, = json.loads(args.output.read_text())
+                    self.assertEqual("host_compression" in row, enabled)
+                    if enabled:
+                        cost = row["host_compression"]
+                        self.assertEqual(cost["rgb"]["tid"], threading.get_native_id())
+                        self.assertEqual(cost["depth"]["tid"] != cost["rgb"]["tid"], parallel)
+                        for part in cost.values():
+                            self.assertLessEqual(row["host_send_start_ns"], part["begin_ns"])
+                            self.assertLessEqual(part["end_ns"], row["host_send_start_ns"] + sum(row["compress_ns"]))
+                            self.assertGreaterEqual(part["cpu_ns"], 0)
+
+    def test_original_callback_precedes_preparation(self):
+        with patch.dict(sys.modules, shadow_camera_input=shadow_camera_input):
+            from m12_wall_shadow import WallShadow
+
+        image = SimpleNamespace(frame=7, timestamp=.07, width=960, height=576, fov=90.,
+                                transform=SimpleNamespace(get_inverse_matrix=lambda: []), raw_data=bytes(960*576*4))
+        for flag in ("0", "1"):
+            with TemporaryDirectory() as root, patch.dict(os.environ, STRATADRIVE_M13_CAMERA_TIMING=flag):
+                shadow = WallShadow(Path(root), dict(mode="capture", frames=1))
+                shadow.identity = dict(run="test")
+                callback = time.monotonic_ns()
+                shadow.queue.put(dict(rgb=(image, callback), depth=(image, callback)))
+                shadow.collect()
+                self.assertFalse(shadow.errors)
+                row = json.loads((Path(root) / "shadow-pairs.jsonl").read_text())
+                self.assertEqual(row["pair_callback_ns"], callback)
+                self.assertEqual("host_preparation" in row, flag == "1")
+                if flag == "1":
+                    self.assertLessEqual(callback, row["host_preparation"]["begin_ns"])
+
+    def test_missing_cpu_counter_is_not_a_zero(self):
+        with TemporaryDirectory() as root:
+            folder = Path(root) / "cpu3/thermal_throttle"
+            folder.mkdir(parents=True)
+            (folder / "core_throttle_count").write_text("0\n")
+            (folder / "package_throttle_count").write_text("unavailable")
+            stream = io.StringIO()
+            cpu_samples(csv.writer(stream), Path(root))
+            row, = csv.reader(stream.getvalue().splitlines())
+            self.assertEqual(row[2:], ["3", "", "0", "", "", ""])

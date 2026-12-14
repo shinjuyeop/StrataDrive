@@ -1,10 +1,31 @@
 """Sample only processes identified by the current CARLA/NX fixture."""
 import argparse
+from contextlib import nullcontext
 import csv
 import json
 import os
 from pathlib import Path
 import time
+
+
+CPU_FIELDS = ("cpufreq/scaling_cur_freq", "thermal_throttle/core_throttle_count",
+              "thermal_throttle/core_throttle_total_time_ms", "thermal_throttle/package_throttle_count",
+              "thermal_throttle/package_throttle_total_time_ms")
+
+
+def cpu_samples(writer, root=Path("/sys/devices/system/cpu")):
+    """Optional Host context. Counters are cumulative and may be absent or shared."""
+    for cpu in root.glob("cpu[0-9]*"):
+        if not cpu.name[3:].isdigit():
+            continue
+        begin = time.monotonic_ns()
+        values = []
+        for field in CPU_FIELDS:
+            try:
+                values.append(int((cpu / field).read_text()))
+            except (OSError, ValueError):
+                values.append("")
+        writer.writerow((begin, time.monotonic_ns(), int(cpu.name[3:]), *values))
 
 
 def thread_samples(proc, role, writer):
@@ -58,7 +79,9 @@ def sample(folder,host_seconds):
         if directory:
             dev = os.stat(directory).st_dev
             devices.add((os.major(dev), os.minor(dev)))
-    with (folder/"resources.csv").open("x",buffering=1) as file, \
+    timing = os.environ.get("STRATADRIVE_M13_CAMERA_TIMING") == "1"
+    with ((folder/"host-cpu.csv").open("x") if timing else nullcontext()) as cpu_file, \
+         (folder/"resources.csv").open("x",buffering=1) as file, \
          (folder/"thread-scheduling.csv").open("x") as threads, \
          (folder/"irq-counts.csv").open("x") as interrupts, \
          (folder/"disk-writes.csv").open("x") as disks:
@@ -70,6 +93,9 @@ def sample(folder,host_seconds):
         disk.writerow(("ns","device","writes","sectors_written","write_ms","io_busy_ms"))
         writer=csv.writer(file)
         writer.writerow(("ns","role","pid","cpu_s","cpu_percent","rss_bytes","write_bytes"))
+        if timing:
+            cpu_writer = csv.writer(cpu_file)
+            cpu_writer.writerow(("begin_ns", "end_ns", "cpu", *(Path(p).name for p in CPU_FIELDS)))
         while time.monotonic()<end:
             if (folder/"stop-central").exists() or (folder/"trial/native-end.csv").exists():
                 until=until or time.monotonic()+1
@@ -92,6 +118,9 @@ def sample(folder,host_seconds):
                             roles[int(proc.parent.name)]="m12_remote_wall_plant"
                     except (IndexError,ValueError,OSError):continue
             kernel_samples(irq, disk, devices)
+            if timing:
+                cpu_samples(cpu_writer)
+                cpu_file.flush()
             for pid,role in roles.items():
                 proc=Path("/proc")/str(pid)
                 try:

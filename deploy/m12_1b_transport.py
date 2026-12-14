@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import socket
 import struct
+import threading
 import time
 
 BYTES = 2560 * 1536 * 4
@@ -21,6 +22,27 @@ ACTIVE_METRIC = 6
 
 def now():
     return time.monotonic_ns()
+
+
+class ThreadTiming:
+    """Measure one stage on its executing thread, including a pool worker."""
+    def __init__(self):
+        self.tid = threading.get_native_id()
+        self.start = now()
+        self.cpu = time.thread_time_ns()
+
+    def finish(self):
+        cpu_ns = time.thread_time_ns() - self.cpu
+        end_ns = now()
+        if threading.get_native_id() != self.tid:
+            raise ValueError("timing crossed camera threads")
+        return dict(tid=self.tid, begin_ns=self.start, end_ns=end_ns, cpu_ns=cpu_ns)
+
+
+def timed_compress(codec, mode, data):
+    timer = ThreadTiming()
+    packed = codec.compress(mode, data)
+    return packed, timer.finish()
 
 
 def send_metric_barrier(conn, barrier):
@@ -136,13 +158,18 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
         if active:
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         wire_mode = ACTIVE_METRIC if active else 5 if live else 4 if metric_barrier else args.mode
+        timing = getattr(args, "camera_timing", False)
+        compress = timed_compress if timing else Codec.compress
         for seq, (trial, frame, source_ns, pair, local_capture) in enumerate(pairs, 1):
             start = now()
-            pending = pool.submit(second.compress,depth_mode(args.mode),pair[1][0]) if pool else None
-            rgb = codec.compress(args.mode, pair[0][0])
+            pending = pool.submit(compress, second, depth_mode(args.mode), pair[1][0]) if pool else None
+            rgb = compress(codec, args.mode, pair[0][0])
             rgb_done = now()
-            depth = pending.result() if pending else codec.compress(depth_mode(args.mode), pair[1][0])
+            depth = pending.result() if pending else compress(codec, depth_mode(args.mode), pair[1][0])
             ready = now()
+            if timing:
+                rgb, rgb_cost = rgb
+                depth, depth_cost = depth
             conn.sendall(HEADER.pack(wire_mode, seq, frame, source_ns, len(rgb), len(depth), pair[0][1], pair[1][1]))
             conn.sendall(rgb)
             conn.sendall(depth)
@@ -176,6 +203,8 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
                 "callback_to_verified_ack_ns": ack - local_capture[1],
                 "capture_tick_to_callback_ns": local_capture[1] - local_capture[0],
             }
+            if timing:
+                capture["host_compression"] = dict(rgb=rgb_cost, depth=depth_cost)
             rows.append(dict(trial=trial, mode=args.mode, rgb_bytes=len(rgb),
                              depth_bytes=len(depth), compress_ns=[rgb_done-start, ready-rgb_done],
                              host_send_start_ns=start, host_metric_barrier_ns=barrier_ns,
