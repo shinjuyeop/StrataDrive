@@ -193,6 +193,78 @@ TEST(PlanSupervisor, ActiveClassicalCanSelectBeforeSlotDeadlineOnNewScene) {
     EXPECT_EQ(supervisor.authority(),PlanAuthority::Protection);
 }
 
+TEST(PlanSupervisor, M133bLostTrackReachesStoppingEnvelopeBeforeSelection) {
+    // Route points [17,46) in m13_endurance30_v1, transformed to planner coordinates.
+    // Keep the measured segment and enough road for the full 25 m lookahead.
+    PlanningRoute route({
+        {-501.16168212890625,-276.7638854980469},{-500.9571228027344,-277.7725830078125},
+        {-500.7469787597656,-278.78009033203125},{-500.5312194824219,-279.78643798828125},
+        {-500.3099060058594,-280.7915344238281},{-500.08294677734375,-281.7954406738281},
+        {-499.8504333496094,-282.79803466796875},{-499.61236572265625,-283.79931640625},
+        {-499.36871337890625,-284.79925537109375},{-499.1194763183594,-285.7978210449219},
+        {-498.8647155761719,-286.7950134277344},{-498.6044006347656,-287.790771484375},
+        {-498.33856201171875,-288.7850341796875},{-498.0671691894531,-289.77783203125},
+        {-497.790283203125,-290.7690734863281},{-497.5079040527344,-291.7587890625},
+        {-497.2200012207031,-292.74688720703125},{-496.9266052246094,-293.7333984375},
+        {-496.6277160644531,-294.7182312011719},{-496.3233642578125,-295.701416015625},
+        {-496.0135498046875,-296.682861328125},{-495.6982421875,-297.6626281738281},
+        {-495.3775939941406,-298.6405944824219},{-495.0513916015625,-299.6167297363281},
+        {-494.7198181152344,-300.591064453125},{-494.3828125,-301.56353759765625},
+        {-494.0404357910156,-302.5340881347656},{-493.692626953125,-303.5027770996094},
+        {-493.3394470214844,-304.469482421875},
+    },{.5,1696,2.860470886230469,3.86,1.2,.94,true});
+    ClassicalPlanner planner(route);
+    PlanGate gate(route,true,30'000'000);
+    PlanSupervisor supervisor(route,true,30'000'000);
+    // Original NX times relative to 860226000000000 ns. Only the planner
+    // clock advances between candidate admission and the live safety check.
+    constexpr std::uint64_t release=610560019, decision=612147053;
+    Fixture f;
+    f.current=pose(5752,605542258,.5098100733845901);
+    f.current.gnss_ns=585351966;
+    f.current.state[0]=-501.1851171137053;f.current.state[1]=-276.82711959656064;
+    f.current.state[2]=-1.3736410395923182;
+    f.current.covariance[2][2]=.00020566171812176596;
+    f.capture=pose(5744,525387117,.5143158060114434);
+    f.capture.state[0]=-501.194130147458;f.capture.state[1]=-276.7865307776424;
+    f.capture.state[2]=-1.3744904568208143;
+    f.scene.capture=f.capture.stamp;f.scene.admitted_ns=609289829;f.scene.expires_ns=725387117;
+    f.scene.corridor={CorridorStatus::ClearObserved,4.9886322021484375,27.988632202148438,
+                      27.988632202148438,1.25,{},115,115};
+    f.scene.count=1;
+    auto& track=f.scene.tracks[0];
+    track.track_id=1;track.class_id=2;track.observations=1;
+    track.status=TrackStatus::Unavailable;track.reason=TrackReason::Lost;
+    track.source_ns=455357803;track.frame=5737;track.expires_ns=655357803;
+    track.surface_world_m={-493.92288537425713,-288.9727505936422};
+    track.sigma_position_m={.42863111454180314,.6327959874890128};
+    track.half_length_m=2.7;track.half_width_m=1.2;track.unknown_speed_bound_mps=8;
+    f.force={42,2,575387537,644558700,1000,5000,0,200};
+    auto in=f.input;
+    in.now_ns=release;
+    const auto candidate=planner.plan(in,f.world,1589,f.limits);
+    ASSERT_TRUE(candidate) << unsigned(f.limits.reason);
+    EXPECT_NEAR(candidate->risk,.05400523803185723,1e-9);
+    PlanReason reason{};
+    const auto approved=gate.evaluate(*candidate,in,f.world,reason);
+    ASSERT_TRUE(approved) << unsigned(reason);
+    in.now_ns=release+999751;
+    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::None);
+    ++in.now_ns;
+    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
+    in.now_ns=decision;
+    ASSERT_TRUE(supervisor.admit(release,decision,approved,std::nullopt));
+    EXPECT_TRUE(approved->usable(decision,f.current,f.force));
+    EXPECT_EQ(supervisor.select(in,f.world),nullptr);
+    EXPECT_EQ(supervisor.authority(),PlanAuthority::Protection);
+    EXPECT_EQ(supervisor.reason(),PlanReason::Coverage);
+
+    // A control case isolates the lost track from corridor and footprint checks.
+    f.scene.count=0;
+    EXPECT_EQ(supervisor.check(*approved,in,f.world),PlanReason::None);
+    EXPECT_EQ(supervisor.select(in,f.world),nullptr);
+}
+
 TEST(PlanSupervisor, SameSlotFallbackRecoversAfterThreeAndProtectionLatches) {
     Fixture f;
     PlanGate classical(f.route,true),learned(f.route,true);
