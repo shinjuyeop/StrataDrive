@@ -46,7 +46,7 @@ def audit(run):
                 observed = int(native["observed_ns"])
                 require(observed not in mixed, "reused mixed proof")
                 mixed[observed] = (int(receipt["wall_release_ns"]), prior_cap, packets)
-        prior_cap = min(int(receipt["clock_applied_cap_ns"]), int(receipt["wall_applied_ns"]) + 25_000_000)
+        prior_cap = min(int(receipt.get("clock_applied_cap_ns", 0)), int(receipt["wall_applied_ns"]) + 25_000_000)
 
     pending = []
     delays, margins = [], []

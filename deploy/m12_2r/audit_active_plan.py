@@ -43,6 +43,82 @@ def classical_input_window(release, pose, sources, scene_end, force_end):
             scene_end - deadline >= 10_000_000)
 
 
+class AuthorityChanges:
+    """Count handovers only across adjacent, moving, three-role physical frames."""
+
+    def __init__(self):
+        self.offered = {}
+        self.injection = None
+        self.previous = None
+        self.fallback = None
+        self.causes = Counter()
+        self.wait_limits = Counter()
+        self.recoveries = 0
+
+    def observe_slot(self, row):
+        if row.get("moving_timeout"):
+            require(self.injection is None and row["learned_status"] == 4 and row["fixed_live_decision"],
+                    "duplicate or unobserved moving timeout")
+            self.injection = dict(slot_ns=row["slot"], fallback_frame=None, recovered_frame=None)
+        elif (row.get("active_offered") and row["learned_status"] == 4 and
+              "prior_offer_expiry_ns" in row):
+            # Reconstruct the earliest wait limit, not a claim that ORT
+            # itself took the entire interval. Keep ties and early exits.
+            imu, gnss, wheel = row["pose_sources_ns"]
+            limits = dict(slot=row["slot"] + 9_000_000, imu=imu + 19_000_000,
+                          gnss=gnss + 148_999_999, wheel=wheel + 29_000_000,
+                          pose=row["pose"][3] + 29_000_000, force=row["force"][3] - 1_000_000,
+                          scene=row["scene_expiry"] - 11_000_000)
+            if row["prior_offer_expiry_ns"] > row["slot"]:
+                limits["handover"] = row["prior_offer_expiry_ns"] - 20_000_000
+            cutoff = min(limits.values())
+            key = "+".join(k for k, end in limits.items() if end == cutoff)
+            self.wait_limits[key if row["admission_ns"] >= cutoff else "before_limit"] += 1
+
+    def observe_frame(self, frame_no, wall, speed, selections, receipt):
+        if speed <= .05 or len(selections) != 3 or len(set(selections)) != 1:
+            self.previous = self.fallback = None
+            return
+        plan = selections[0]
+        status, injected = self.offered[plan]
+        if self.previous:
+            n, at, prior = self.previous
+            if n + 1 != frame_no or not 0 < wall - at <= 25_000_000:
+                self.fallback = None
+            elif prior[1] and not plan[1]:
+                cause = "injected_timeout" if injected else {4: "timeout", 10: "recovery"}.get(status, f"status_{status}")
+                self.causes[cause] += 1
+                self.fallback = (wall, injected)
+                if injected:
+                    slot = self.injection["slot_ns"]
+                    lo = int(receipt["nx_apply_earliest_ns"]) - slot
+                    hi = int(receipt["nx_apply_latest_ns"]) - slot
+                    require(0 <= lo <= hi, "invalid injected fallback interval")
+                    self.injection.update(fallback_frame=frame_no, prior_model=prior[1], speed_m_s=speed,
+                                          slot_to_apply_ns=[lo, hi])
+            elif not prior[1] and plan[1] and self.fallback:
+                self.recoveries += 1
+                start, pending = self.fallback
+                if pending:
+                    self.injection.update(recovered_frame=frame_no, recovered_model=plan[1],
+                                          classical_span_ns=wall-start)
+                self.fallback = None
+        self.previous = frame_no, wall, plan
+
+    def result(self):
+        return dict(moving_fallbacks_by_first_applied_status=dict(self.causes),
+                    timeout_offers_by_wait_limit=dict(self.wait_limits),
+                    moving_recoveries=self.recoveries, injection=self.injection)
+
+
+def verified_moving_timeout(result):
+    event = result.get("authority_changes", {}).get("injection")
+    return bool(event and event["fallback_frame"] is not None and
+                event["recovered_frame"] is not None and
+                event["prior_model"] == event["recovered_model"] != 0 and
+                not result["physical"].get("protected_frames"))
+
+
 class RestartBand:
     """Describe the exact contiguous segment credited by Mission, including all P05 roles."""
 
@@ -130,13 +206,30 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
         stages["native_metric"].append(wire["nx_metric_ns"])
     counts = Counter()
     planned_scenes = {}
+    switches = AuthorityChanges() if mode == "learned" else None
+    last_fixed = None
     for row in rows(run / "nx/live-plan.jsonl"):
+        if switches:
+            switches.observe_slot(row)
+        if row.get("fixed_live_decision"):
+            release = row["slot"]
+            require(mode == "learned" and not row.get("reactive_release") and
+                    release == row["force_observation_slot"] <= row["provider"] <= row["received"] and
+                    (last_fixed is None or (release > last_fixed and (release-last_fixed) % 25_000_000 == 0)),
+                    "invalid interleaved Learned release")
+            last_fixed = release
         reference = row.get("active_reference")
         if not row.get("active_offered") or not reference:
             if row.get("supervisor"):
                 counts[f'native_selection_{row["supervisor"][0]}'] += 1
             continue
         epoch, _, pose, release, expiry, decision, sequence, model, scene, scene_end, force = reference[:11]
+        if row.get("fixed_live_decision"):
+            require(decision == row["native_decision"] and
+                    (not model or (row["learned_candidate"]["model_revision"] == model and
+                                   row["supervisor"][2] == 5)) and
+                    row["ready"] == row["learned_ready" if model else "classical_ready"],
+                    "fixed Learned slot or original completion changed before export")
         if row.get("reactive_release") and "pose_sources_ns" in row:
             require(classical_input_window(release, pose, row["pose_sources_ns"],
                                            scene_end, row["force"][3]),
@@ -145,9 +238,10 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
             require(row["active_pose_ordered"] and row["active_pose_frame"] >= reference[1],
                     "Active plan was exported before its original pose")
         if row.get("early_reference"):
-            require(mode == "classical" and row.get("reactive_release") and
+            require(((mode == "classical" and row.get("reactive_release")) or
+                     (mode == "learned" and row.get("fixed_live_decision"))) and
                     row["observed"] <= row["dispatch_ns"] < expiry,
-                    "early Classical dispatch outside the native plan lifetime")
+                    "early Active dispatch outside the native plan lifetime")
         if "native_metric_ack" in row:
             frame_number, source, admitted, receipt = row["native_metric_ack"]
             wire = transport[frame_number]
@@ -162,13 +256,17 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
                 row["timely_selection"][:1] == ([2] if model else [1]) and
                 row["pose"][3] == pose and row["scene"][-1] == scene and row["force"][2] == force and
                 release <= row["ready"] <= decision <= row["observed"] < expiry and
-                (decision <= release + 10_000_000 if row.get("reactive_release") else
+                (decision <= release + 10_000_000 if row.get("reactive_release") or row.get("fixed_live_decision") else
                  row["ready"] <= release + 10_000_000 <= decision) and
                 release == row["slot"] and expiry == min(scene_end, release + 80_000_000) and
                 scene_end - scene == 200_000_000 and (not model or mode == "learned"),
                 "native Active reference changed before export")
         require((sequence, model) not in references, "duplicate native Active reference")
         references[(sequence, model)] = (decision, expiry, row["scene"][2])
+        if switches:
+            require(not row.get("moving_timeout") or model == 0,
+                    "injected timeout exported a Learned reference")
+            switches.offered[(sequence, model)] = row["learned_status"], row.get("moving_timeout", False)
         metric = row.get("native_metric_ack")
         if metric and metric[0] not in planned_scenes:
             planned_scenes[metric[0]] = (metric[3], scene_end)
@@ -273,6 +371,8 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
         speed = abs(receipt["physics"]["body_forward_velocity_m_s"])
         peak_speed = max(peak_speed, speed)
         physical_frame = int(receipt["frame"])
+        if switches:
+            switches.observe_frame(physical_frame, wall, speed, command_plans, receipt)
         position = receipt["physics"]["body_world_position_m"][:2]
         if previous_position is not None and previous_frame == physical_frame - 1:
             distance += math.dist(position, previous_position)
@@ -304,6 +404,8 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
                 observed_planned_scene_gaps_ms=milliseconds(gaps),
                 latency_ms={stage: milliseconds(values) for stage, values in stages.items()},
                 demonstrated=counts[f"{mode}_moving"] > 0)
+    if switches:
+        result["authority_changes"] = switches.result()
     if phases:
         result["mission"] = phases.result(plateau_ms)
         if band:
@@ -323,6 +425,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--plateau-ms", type=int)
+    parser.add_argument("--require-moving-timeout", action="store_true",
+                        help="require an injected physical Classical takeover and same-model recovery")
     parser.add_argument("--mission", action="store_true",
                         help="require uninterrupted Active authority through the in-drive hold and restart")
     parser.add_argument("--band-details", action="store_true",
@@ -330,9 +434,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         result = audit(args.run, args.plateau_ms, args.mission, band_details=args.band_details)
+        if args.require_moving_timeout:
+            result["moving_timeout_verified"] = verified_moving_timeout(result)
     except (OSError, ValueError, KeyError, RuntimeError) as exc:
         result = dict(demonstrated=False, audit_error=str(exc))
     print(json.dumps(result, indent=2))
     passed = (result["demonstrated"] and result.get("plateau_verified") is not False
+              and (not args.require_moving_timeout or result["moving_timeout_verified"])
               and (not args.mission or result["mission"]["passed"]))
     raise SystemExit(0 if passed else 1)
