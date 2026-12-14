@@ -6,11 +6,62 @@ not delivery to Central. Batched packets mark only the newest frame.
 import argparse
 from collections import Counter
 import csv
+from itertools import chain
 import json
 from pathlib import Path
 import sqlite3
 
 from audit_camera_shadow import distribution
+
+
+def reader_timing(path, frames, receipts):
+    """Reconcile each consumed prefix with a completed positional read."""
+    durations = {k: [] for k in ("wait", "index", "read_decode", "thread_cpu")}
+    last = previous = empty = pending = reads = 0
+    first = min(frames)
+    with path.open(newline="") as stream:
+        source = csv.DictReader(stream)
+        current = next(source, None)
+        for following in chain(source, [None]):
+            if current is None:
+                raise ValueError("empty pose reader timing")
+            row, current = current, following
+            after, size, wait, begin, index, end, cpu = (
+                int(row[k]) for k in ("after", "rows", "wait_ns", "begin_ns", "index_ns", "end_ns", "cpu_ns"))
+            if not (previous <= wait <= begin <= index <= end and cpu >= 0 and 0 <= size <= 16):
+                raise ValueError("invalid pose read timing or extent")
+            if after != last or (last and receipts[last] > wait):
+                raise ValueError("pose reader skipped or reused a consumed frame")
+            previous = end
+            if not size:
+                empty += 1
+                continue
+            reads += 1
+            for key, ns in (("wait", begin - wait), ("index", index - begin),
+                            ("read_decode", end - index), ("thread_cpu", cpu)):
+                durations[key].append(ns / 1e6)
+            start = after + 1 if after else first
+            for number in range(start, start + size):
+                if number not in frames or frames[number][2] > index:
+                    raise ValueError("read before physical acquisition")
+            # An IMU or expected GNSS sample can still be pending. Only
+            # receipts logged in this iteration have actually been consumed.
+            at = receipts.get(start)
+            if at is None or (following and at > int(following["wait_ns"])):
+                pending += 1
+                continue
+            if at < end:
+                raise ValueError("pose consumed before read completion")
+            for number in range(start, start + size):
+                if receipts.get(number) != at:
+                    break
+                last = number
+            if last != start + size - 1:
+                pending += 1
+    if (last - first + 1 if last else 0) != len(receipts):
+        raise ValueError("unmatched pose read")
+    return dict(nonempty_reads=reads, empty_reads=empty, partial_reads=pending,
+                latency_ms={k: distribution(v) for k, v in durations.items()})
 
 
 def audit(trial):
@@ -55,10 +106,13 @@ def audit(trial):
     for event, values in samples.items():
         if values:
             summary[event] = dict(distribution(values.values()), max_frame=max(values, key=values.get))
-    return dict(physical_frames=len(frames), counts=dict(counts), acquisition_to_event_ms=summary,
-                missing_receipts=len(frames) - len(receipts),
-                missing_imu=len(frames) - len(samples["imu"]),
-                frames_without_distinct_send=len(frames) - len(samples["sent"]))
+    result = dict(physical_frames=len(frames), counts=dict(counts), acquisition_to_event_ms=summary,
+                  missing_receipts=len(frames) - len(receipts),
+                  missing_imu=len(frames) - len(samples["imu"]),
+                  frames_without_distinct_send=len(frames) - len(samples["sent"]))
+    if (trial / "pose-reader.csv").exists():
+        result["reader"] = reader_timing(trial / "pose-reader.csv", frames, receipts)
+    return result
 
 
 if __name__ == "__main__":
