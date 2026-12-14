@@ -73,8 +73,10 @@ private:
 };
 
 constexpr std::uint64_t kPlanLifetimeNs=80000000,kPlanSlotNs=10000000,kPlannerPeriodNs=50000000;
-// Two staggered histories, each sampled at the original model period.
-constexpr std::uint64_t kInterleavedPeriodNs=kPlannerPeriodNs/2;
+// One wall decision per physics step. A given history still advances by 50 ms.
+constexpr std::uint64_t kInterleavedPeriodNs=kPlanSlotNs;
+static_assert(kPlannerPeriodNs%kInterleavedPeriodNs==0);
+constexpr unsigned kHistoryPhases=kPlannerPeriodNs/kInterleavedPeriodNs;
 bool same_stamp(const LocalizationStamp&,const LocalizationStamp&) noexcept;
 bool same_pair(const MetricPairIdentity&,const MetricPairIdentity&) noexcept;
 

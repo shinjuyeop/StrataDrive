@@ -1,5 +1,6 @@
 """Join live native planning, Central requests and physically applied CAN parents."""
 import argparse
+from bisect import bisect_right
 from collections import Counter
 import csv
 import json
@@ -43,6 +44,21 @@ def classical_input_window(release, pose, sources, scene_end, force_end):
             scene_end - deadline >= 10_000_000)
 
 
+def verify_history(samples, requests):
+    """Join each no-inference sample to the last Central request visible at the tap."""
+    logged = [at for at, _, _ in requests]
+    require(all(a < b for a, b in zip(logged, logged[1:])), "out-of-order Central request")
+    margins = []
+    for provider, checked, observation, prior in samples:
+        i = bisect_right(logged, provider) - 1
+        require(i >= 0, "history sample before Controller admission")
+        _, plan, expiry = requests[i]
+        require(plan[1] and [*plan, expiry] == observation and
+                min(expiry, prior) - checked > 20_000_000, "unverified history-only Controller margin")
+        margins.append(min(expiry, prior) - checked)
+    return dict(confirmed=len(margins), minimum_margin_ns=min(margins, default=None))
+
+
 class AuthorityChanges:
     """Count handovers only across adjacent, moving, three-role physical frames."""
 
@@ -73,7 +89,9 @@ class AuthorityChanges:
                 limits["handover"] = row["prior_offer_expiry_ns"] - 20_000_000
             cutoff = min(limits.values())
             key = "+".join(k for k, end in limits.items() if end == cutoff)
-            self.wait_limits[key if row["admission_ns"] >= cutoff else "before_limit"] += 1
+            limit = key if row["admission_ns"] >= cutoff else "before_limit"
+            self.wait_limits[limit] += 1
+            return limit
 
     def observe_frame(self, frame_no, wall, speed, selections, receipt):
         if speed <= .05 or len(selections) != 3 or len(set(selections)) != 1:
@@ -207,18 +225,33 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
     counts = Counter()
     planned_scenes = {}
     switches = AuthorityChanges() if mode == "learned" else None
-    last_fixed = None
+    samples, requests = [], []
+    last_fixed = period = None
     for row in rows(run / "nx/live-plan.jsonl"):
         if switches:
             switches.observe_slot(row)
         if row.get("fixed_live_decision"):
             release = row["slot"]
+            # M13.8 recorded two histories before the native period was exported.
+            cadence = row.get("decision_period_ns", 25_000_000)
+            require(cadence in (10_000_000, 25_000_000) and period in (None, cadence),
+                    "invalid or changing Learned decision period")
+            period = cadence
             require(mode == "learned" and not row.get("reactive_release") and
                     release == row["force_observation_slot"] <= row["provider"] <= row["received"] and
-                    (last_fixed is None or (release > last_fixed and (release-last_fixed) % 25_000_000 == 0)),
+                    (last_fixed is None or (release > last_fixed and (release-last_fixed) % period == 0)),
                     "invalid interleaved Learned release")
             last_fixed = release
         reference = row.get("active_reference")
+        if row.get("history_only"):
+            require(row.get("fixed_live_decision") and period == 10_000_000 and
+                    not (reference or row["active_offered"] or row["supervisor"] or row["moving_timeout"] or
+                         row["active_stop"] or row["dispatch_ns"] or row["learned_candidate"] or
+                         row["inference_wall_ns"]) and row["learned_status"] == 11 and
+                    row["received"] <= row["classical_ready"] <= row["slot"] + 10_000_000,
+                    "history-only sample issued a decision or missed its check")
+            samples.append((row["provider"], row["classical_ready"], row["controller_request"],
+                            row["prior_offer_expiry_ns"]))
         if not row.get("active_offered") or not reference:
             if row.get("supervisor"):
                 counts[f'native_selection_{row["supervisor"][0]}'] += 1
@@ -227,7 +260,7 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
         if row.get("fixed_live_decision"):
             require(decision == row["native_decision"] and
                     (not model or (row["learned_candidate"]["model_revision"] == model and
-                                   row["supervisor"][2] == 5)) and
+                                   row["supervisor"][2] == 100_000_000 // period + 1)) and
                     row["ready"] == row["learned_ready" if model else "classical_ready"],
                     "fixed Learned slot or original completion changed before export")
         if row.get("reactive_release") and "pose_sources_ns" in row:
@@ -300,6 +333,8 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
                 if selected not in used:
                     stages["decision_to_first_request"].append(root-original[0])
                     used.add(selected)
+                if samples:
+                    requests.append((int(row["ns"]), selected, expiry))
                 accepted[root] = (selected, expiry)
                 selected = None
     require(selected is None, "incomplete Central Active selection")
@@ -406,6 +441,9 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
                 demonstrated=counts[f"{mode}_moving"] > 0)
     if switches:
         result["authority_changes"] = switches.result()
+        result["decision_period_ns"] = period
+        if samples:
+            result["history_only"] = verify_history(samples, requests)
     if phases:
         result["mission"] = phases.result(plateau_ms)
         if band:

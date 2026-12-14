@@ -17,6 +17,7 @@ from audit_m11_classical import replay_input
 
 FRAME = struct.Struct("=6Q36s4x")
 RELEASE = struct.Struct("=8Q4d")
+LEARNED_RELEASE = struct.Struct("=8Q4d3Q")
 ACTIVE = struct.Struct("=15Q7d")
 WALL_CLOCK = 0x4D31324E5857414C
 PLAN_SLOT_NS = 10_000_000  # central/planning/classical_planner.hpp, kPlanSlotNs
@@ -46,7 +47,7 @@ def read_tap(tap, frames, timing, *, batch):
             if len(frames) > 512:
                 frames.popitem(last=False)
         elif kind == 2:
-            packet = RELEASE.unpack(raw)
+            packet = (LEARNED_RELEASE if len(raw) == LEARNED_RELEASE.size else RELEASE).unpack(raw)
         else:
             raise ValueError("unknown Central event")
     return epoch, packet
@@ -447,6 +448,15 @@ class LivePlanning:
 
             stack.callback(finish)
             engines.append(proc)
+        # Pin only this socket/pose reader. The native planner has already
+        # inherited its own mask and the camera thread keeps its original one.
+        reader_cpu = os.environ.get("STRATADRIVE_M13_PLANNING_IO_CPU")
+        if active == "learned" and reader_cpu is not None:
+            if (not reader_cpu.isdecimal() or int(reader_cpu) not in os.sched_getaffinity(0) or
+                    (cpu is not None and int(reader_cpu) == int(cpu))):
+                raise ValueError("unavailable or shared Learned IO CPU")
+            os.sched_setaffinity(0, {int(reader_cpu)})
+
         while not (folder / "route-points.txt").exists():
             if self.stop.wait(0.01):
                 return
@@ -622,6 +632,11 @@ class LivePlanning:
                 packet = last_force_packet
             if packet is None:
                 continue
+            controller_request = None
+            if active == "learned":
+                if len(packet) != 15:
+                    raise ValueError("missing Learned Controller observation")
+                controller_request, packet = packet[12:], packet[:12]
             # A Classical attempt is released on the actual join, not on a
             # force sampling grid which may predate the pose or Metric ACK.
             slot = received if active == "classical" else packet[2]
@@ -679,7 +694,7 @@ class LivePlanning:
             line = replay_input(data)
             learned_input = line + (" 1 " + " ".join(map(str, imu)) if imu else " 0")
             if active == "learned":
-                learned_input += " " + str(last_expiry)
+                learned_input += " " + " ".join(map(str, (last_expiry, *controller_request)))
             request_window = None
             if deferred_pose:
                 request_window = submit_with_pose(engines[0].stdin, learned_input, deferred_pose, offer_pose)
@@ -748,6 +763,8 @@ class LivePlanning:
                 inference_wall_ns=learned.get("wall_ns"),
                 admission_ns=learned.get("admission_ns"),
                 prior_offer_expiry_ns=prior_expiry,
+                controller_request=controller_request,
+                history_only=learned.get("history_only", False),
                 native_decision=learned["decision_ns"],
                 observed=emitted,
                 dispatch_ns=submitted,
@@ -763,6 +780,7 @@ class LivePlanning:
                 native_metric_ack=ack if active else None,
                 reactive_release=active == "classical",
                 fixed_live_decision=active == "learned",
+                decision_period_ns=learned.get("decision_period_ns"),
                 pose_sources_ns=data["pose"]["sources"] if data["pose"] else None,
                 pose=data["pose"]["stamp"] if data["pose"] else None,
                 scene=scene["stamp"] if scene else None,

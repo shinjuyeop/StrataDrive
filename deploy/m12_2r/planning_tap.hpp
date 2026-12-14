@@ -17,6 +17,7 @@ class PlanningTap {
   std::uint64_t next_ = 0;
   std::uint64_t period_ = 50000000;
   std::uint64_t phase_ = 0;
+  bool learned_ = false;
   template <class T> void publish(const T &data) const noexcept {
     if (fd_ >= 0)
       (void)::sendto(fd_, &data, sizeof(data), MSG_DONTWAIT | MSG_NOSIGNAL,
@@ -32,9 +33,10 @@ public:
         mode && std::strcmp(mode,"classical")==0)
       period_=5000000;
     else if (mode && std::strcmp(mode,"learned")==0) {
-      // Offset both histories once, before the first sample. Avoid the
+      // Offset all histories once, before the first sample. Avoid the
       // measured Plant/pose arrival burst without moving any active slot.
-      period_=25000000;
+      learned_=true;
+      period_=10000000;
       phase_=2000000;
     }
     const auto path = (folder / "plan.sock").string();
@@ -63,7 +65,9 @@ public:
   }
   void release(const central::NormalDriveReadinessInputs &feedback,
                std::uint64_t observed, bool enabled,
-               const central::AvailableForceEstimator &estimator) {
+               const central::AvailableForceEstimator &estimator,
+               std::uint64_t plan_sequence = 0, std::uint64_t model = 0,
+               std::uint64_t request_expiry = 0) {
     if (fd_ < 0 || !feedback.epoch || !feedback.session_enable_ns ||
         observed < feedback.session_enable_ns || observed-feedback.session_enable_ns < phase_)
       return;
@@ -90,7 +94,16 @@ public:
       packet.low = force->road_load_min_n;
       packet.high = force->road_load_max_n;
     }
-    publish(packet);
+    if (learned_) {
+      // Scheduling observation only. No permission is granted by this packet.
+      struct WithRequest {
+        Packet force;
+        std::uint64_t sequence, model, expiry;
+      };
+      publish(WithRequest{packet, plan_sequence, model, request_expiry});
+    } else {
+      publish(packet);
+    }
   }
 };
 } // namespace stratadrive::m12

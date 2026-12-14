@@ -214,7 +214,7 @@ struct LearnedShadow::State {
     std::optional<LearnedCompletion> discarded;
     std::optional<Release> original;
     const bool interleaved;
-    std::array<std::array<LearnedRow,12>,2> histories{};
+    std::array<std::array<LearnedRow,12>,kHistoryPhases> histories{};
     LocalizationStamp last_pose{},last_scene{};
     MetricPairIdentity last_pair{};
     std::uint64_t sequence=0,last_release=0;
@@ -292,7 +292,7 @@ bool LearnedShadow::wait_until_loaded(std::chrono::milliseconds timeout) {
 
 void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,const MetricScene* scene,
         const LocalizationSnapshot* capture,const AvailableForce* force,const LocalizationImu* imu,LearnedTestFault fault,
-        std::uint64_t prior_offer_expiry_ns) {
+        std::uint64_t prior_offer_expiry_ns,bool history_only) {
     auto& s=*state_;
     if(s.pending) {s.pending->status=LearnedStatus::Timeout;s.conclude();}
     auto& audit=s.pending.emplace();
@@ -302,9 +302,9 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
     const auto hard_gap=s.last_release && now-s.last_release!=period;
     s.last_release=now;
     // Never fill a missing row by copying an adjacent phase. One original
-    // model and one worker serve both 12 x 50 ms histories in release order.
+    // model and one worker serve the staggered 12 x 50 ms histories in release order.
     if(hard_gap && s.interleaved)s.histories={};
-    auto& rows=s.histories[s.interleaved?(now/period)%2:0];
+    auto& rows=s.histories[s.interleaved?(now/period)%kHistoryPhases:0];
     std::move(rows.begin()+1,rows.end(),rows.begin());
     auto& newest=rows.back();
     newest={};
@@ -325,6 +325,10 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
     newest=pack_learned_row(input,s.route,s.world,*imu);
     audit.row=newest;
     if(newest.history_mask==0) {audit.status=LearnedStatus::Input;return;}
+    if(s.interleaved && history_only && fault==LearnedTestFault::None) {
+        audit.status=LearnedStatus::Sampled;
+        return;
+    }
     if(std::any_of(rows.begin(),rows.end(),[](const auto& row){return row.history_mask==0;}))
         return;
     if(fault==LearnedTestFault::Timeout) {audit.status=LearnedStatus::Timeout;return;}

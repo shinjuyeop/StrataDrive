@@ -9,7 +9,10 @@ namespace stratadrive::central {
 bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
         std::optional<ValidatedPlan> classical,std::optional<ValidatedPlan> learned) noexcept {
     if(authority_==PlanAuthority::Protection)return false;
-    const auto interval=release>release_?release-release_:0;
+    // If a proposed observation failed feature validation, the same slot
+    // must still be admitted as a real Classical fallback.
+    const bool retry=release==last_check_ && last_check_!=release_ && !learned;
+    const auto interval=retry?period_:(release>last_check_?release-last_check_:0);
     const bool release_order=minimum_interval_ns_?interval>=minimum_interval_ns_:
         interval && interval%period_==0 && (allow_release_gaps_ || interval==period_);
     const auto age=now>=release?now-release:kPlanSlotNs+1;
@@ -25,10 +28,31 @@ bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
     // Recovery still spans 100 ms and includes three successful checks
     // of the selected history. A missing phase or fallback restarts it.
     if(release_ && interval!=period_)consecutive_=0;
-    release_=release;
+    last_check_=release_=release;
     classical_=on_time(classical,PlannerKind::Classical)?std::move(classical):std::nullopt;
     learned_=on_time(learned,PlannerKind::Learned)?std::move(learned):std::nullopt;
     consecutive_=learned_?std::min(consecutive_+1,recovery_slots_):0;
+    return true;
+}
+
+// A history sample can omit inference only while a real Controller request
+// and an independently checked Learned plan both have handover margin.
+// This advances the observation grid only. No new admission or lease.
+bool PlanSupervisor::monitor(std::uint64_t release,const PlanningInput& in,
+        const MetricWorldModel& world,std::uint64_t last_offer_expiry,
+        std::uint64_t sequence,std::uint64_t model,std::uint64_t request_expiry) noexcept {
+    if(period_!=kInterleavedPeriodNs || authority_!=PlanAuthority::Learned || !learned_ ||
+       !sequence || !model || release<=last_check_ || release-last_check_!=period_ ||
+       in.now_ns<release || in.now_ns-release>kPlanSlotNs)return false;
+    const auto& p=learned_->candidate();
+    const auto until=std::min(request_expiry,p.expires_ns);
+    if(sequence>p.sequence || model!=p.model_revision || p.expires_ns!=last_offer_expiry ||
+       p.normal_stop || !same_stamp(p.capture,in.scene.capture) ||
+       until<=in.now_ns || until-in.now_ns<=2*kPlanSlotNs)return false;
+    // Refresh after three steps unless the scene itself caps this plan.
+    if(release-release_>=3*kPlanSlotNs && p.expires_ns<in.scene.expires_ns)return false;
+    if(check(*learned_,in,world)!=PlanReason::None || !learned_->has_pursuit_goal(in.pose))return false;
+    last_check_=release;
     return true;
 }
 

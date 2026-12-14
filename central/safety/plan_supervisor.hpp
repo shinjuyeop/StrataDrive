@@ -14,10 +14,13 @@ public:
                             std::uint64_t minimum_interval_ns=0,PlanDecision timing=PlanDecision::AtDeadline)
         :route_(route),allow_release_gaps_(allow_release_gaps),minimum_interval_ns_(minimum_interval_ns),
          period_(timing==PlanDecision::InterleavedWall?kInterleavedPeriodNs:kPlannerPeriodNs),
-         recovery_slots_(timing==PlanDecision::InterleavedWall?5:3) {}
+         recovery_slots_(timing==PlanDecision::InterleavedWall?2*kHistoryPhases+1:3) {}
     bool admit(std::uint64_t release,std::uint64_t now,std::optional<ValidatedPlan> classical,
         std::optional<ValidatedPlan> learned) noexcept;
     const ValidatedPlan* select(const PlanningInput&,const MetricWorldModel&) noexcept;
+    bool monitor(std::uint64_t release,const PlanningInput&,const MetricWorldModel&,
+        std::uint64_t last_offer_expiry,std::uint64_t sequence,std::uint64_t model,
+        std::uint64_t request_expiry) noexcept;
     PlanReason check(const ValidatedPlan&,const PlanningInput&,const MetricWorldModel&) const noexcept;
     void protect(PlanReason reason) noexcept;
     PlanAuthority authority() const noexcept {return authority_;}
@@ -31,7 +34,7 @@ private:
     const std::uint64_t period_;
     const unsigned recovery_slots_;
     std::optional<ValidatedPlan> classical_,learned_;
-    std::uint64_t release_=0;
+    std::uint64_t release_=0,last_check_=0;
     unsigned consecutive_=0;
     PlanAuthority authority_=PlanAuthority::None;
     PlanReason reason_=PlanReason::None;

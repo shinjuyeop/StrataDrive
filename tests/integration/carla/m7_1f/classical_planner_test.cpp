@@ -176,14 +176,16 @@ TEST(PlanSupervisor, EarlyDecisionPreservesLearnedGridAndDeadline) {
     PlanSupervisor simulated(f.route,true);
     EXPECT_FALSE(simulated.admit(now,now+2'000'000,std::nullopt,std::nullopt));
 }
-TEST(PlanSupervisor, InterleavedRecoverySpansBothPhasesAndRestartsOnTimeout) {
+TEST(PlanSupervisor, InterleavedRecoverySpansTwoModelPeriodsAndRestartsOnTimeout) {
     Fixture f;
     PlanGate classical(f.route,true,kInterleavedPeriodNs),learned(f.route,true,kInterleavedPeriodNs);
     PlanSupervisor live(f.route,true,0,PlanDecision::InterleavedWall);
-    for(unsigned slot=0;slot<11;++slot) {
+    constexpr unsigned restore=2*kHistoryPhases;
+    static_assert(restore*kInterleavedPeriodNs==100000000);
+    for(unsigned slot=0;slot<=2*restore+2;++slot) {
         const auto release=now+slot*kInterleavedPeriodNs;
-        f.current=pose(120+slot*2,release,1);
-        f.capture=pose(116+slot*2,release-40000000,1);
+        f.current=pose(120+slot,release,1);
+        f.capture=pose(116+slot,release-40000000,1);
         f.scene.capture=f.capture.stamp;
         f.scene.admitted_ns=release;
         f.scene.expires_ns=release+160000000;
@@ -200,10 +202,75 @@ TEST(PlanSupervisor, InterleavedRecoverySpansBothPhasesAndRestartsOnTimeout) {
         auto l=learned.evaluate(*candidate,in,f.world,reason);
         ASSERT_TRUE(c && l);
         in.now_ns+=2000000;
-        ASSERT_TRUE(live.admit(release,in.now_ns,c,slot==5?std::nullopt:l));
+        ASSERT_TRUE(live.admit(release,in.now_ns,c,slot==restore+1?std::nullopt:l));
         ASSERT_TRUE(live.select(in,f.world));
-        EXPECT_EQ(live.authority(),slot==4 || slot==10?PlanAuthority::Learned:PlanAuthority::Classical);
+        EXPECT_EQ(live.authority(),slot==restore || slot>=2*restore+2?PlanAuthority::Learned:PlanAuthority::Classical);
     }
+}
+TEST(PlanSupervisor, MonitorRequiresLiveControllerAndCannotRenewOrSkipNewScene) {
+    Fixture f;
+    PlanGate classical(f.route,true,kInterleavedPeriodNs),learned(f.route,true,kInterleavedPeriodNs);
+    PlanSupervisor live(f.route,true,0,PlanDecision::InterleavedWall);
+    const auto issue=[&](unsigned slot) {
+        const auto release=now+slot*kInterleavedPeriodNs;
+        f.current=pose(120+slot,release,1);
+        f.force.source_ns=release-20000000;
+        f.force.expires_ns=release+50000000;
+        auto in=f.input;
+        in.now_ns=release;
+        auto candidate=f.planner.plan(in,f.world,slot+1,f.limits);
+        ASSERT_TRUE(candidate);
+        PlanReason reason{};
+        auto c=classical.evaluate(*candidate,in,f.world,reason);
+        candidate->kind=PlannerKind::Learned;
+        candidate->model_revision=4302;
+        auto l=learned.evaluate(*candidate,in,f.world,reason);
+        ASSERT_TRUE(c && l);
+        in.now_ns+=1000000;
+        ASSERT_TRUE(live.admit(release,in.now_ns,c,l));
+        ASSERT_TRUE(live.select(in,f.world));
+    };
+    // The first ten decisions are still recovery, even with a valid observation.
+    for(unsigned slot=0;slot<10;++slot)issue(slot);
+    const auto anchor=now+100000000;
+    EXPECT_FALSE(live.monitor(anchor,f.input,f.world,f.scene.expires_ns,10,4302,anchor+40000000));
+    issue(10);
+    ASSERT_EQ(live.authority(),PlanAuthority::Learned);
+    const auto expiry=f.scene.expires_ns;
+    const auto sample=anchor+kInterleavedPeriodNs;
+    f.current=pose(131,sample,1);
+    auto in=f.input;
+    in.now_ns=sample+1000000;
+    EXPECT_FALSE(live.monitor(sample,in,f.world,expiry,11,0,expiry));
+    EXPECT_FALSE(live.monitor(sample,in,f.world,expiry,12,4302,expiry));
+    EXPECT_FALSE(live.monitor(sample,in,f.world,expiry-1,11,4302,expiry));
+    EXPECT_FALSE(live.monitor(sample,in,f.world,expiry,11,4302,in.now_ns+20000000));
+    ++f.scene.capture.frame;
+    EXPECT_FALSE(live.monitor(sample,in,f.world,expiry,11,4302,expiry));
+    --f.scene.capture.frame;
+    ASSERT_TRUE(live.monitor(sample,in,f.world,expiry,11,4302,in.now_ns+30000000));
+    EXPECT_FALSE(live.monitor(sample,in,f.world,expiry,11,4302,expiry));
+    EXPECT_EQ(live.admitted_release(),anchor);
+    EXPECT_EQ(live.recovery_count(),11U);
+    // An invalid feature discovered after monitor must not mask a fallback.
+    auto retry=live;
+    auto at_sample=in;
+    at_sample.now_ns=sample;
+    auto candidate=f.planner.plan(at_sample,f.world,12,f.limits);
+    ASSERT_TRUE(candidate);
+    PlanReason reason{};
+    auto backup=classical.evaluate(*candidate,at_sample,f.world,reason);
+    ASSERT_TRUE(backup);
+    ASSERT_TRUE(retry.admit(sample,in.now_ns,backup,std::nullopt));
+    ASSERT_TRUE(retry.select(in,f.world));
+    EXPECT_EQ(retry.authority(),PlanAuthority::Classical);
+    EXPECT_EQ(retry.recovery_count(),0U);
+    EXPECT_FALSE(retry.admit(sample,in.now_ns,backup,std::nullopt));
+    issue(12);
+    EXPECT_EQ(live.authority(),PlanAuthority::Learned);
+    issue(14);
+    EXPECT_EQ(live.authority(),PlanAuthority::Classical);
+    EXPECT_EQ(live.recovery_count(),1U);
 }
 TEST(PlanSupervisor, ActiveClassicalCanSelectBeforeSlotDeadlineOnNewScene) {
     Fixture f;

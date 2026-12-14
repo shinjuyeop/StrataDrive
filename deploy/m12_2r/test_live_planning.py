@@ -5,7 +5,7 @@ import socket
 import threading
 import unittest
 
-from live_planning import (joint_release, same_join, submit_with_pose, read_tap, FRAME, RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
+from live_planning import (joint_release, same_join, submit_with_pose, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
                            CLASSICAL_INTERVAL_NS, WALL_CLOCK)
 
@@ -118,6 +118,15 @@ class WallPlanInputs(unittest.TestCase):
                     self.assertEqual(source.read() or b"", b"x" * amount)
                 self.assertIsNone(submit_with_pose(sink, request, {}, drain))
                 self.assertEqual(source.read(), (request+"\n").encode())
+
+    def test_controller_observation_preserves_original_force_packet(self):
+        tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)
+        with tx, rx:
+            expected = (*self.packet, 501, 4302, 1400)
+            tx.send(LEARNED_RELEASE.pack(*expected))
+            _, packet = read_tap(rx, OrderedDict(), None, batch=False)
+            self.assertEqual(packet, expected)
+            self.assertEqual(force_input(packet[:12], 1, 1000), force_input(self.packet, 1, 1000))
 
     def test_m136a_drain_queued_receipts_before_next_localization(self):
         tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)

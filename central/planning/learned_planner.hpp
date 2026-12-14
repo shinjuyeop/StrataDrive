@@ -9,7 +9,7 @@
 namespace stratadrive::central {
 
 enum class LearnedStatus { Warmup, Input, Identity, Expired, Timeout, Unavailable, Shape, Numeric,
-    Exception, GateRejected, Accepted };
+    Exception, GateRejected, Accepted, Sampled };
 enum class LearnedSchedule { Original, InterleavedWall };
 enum class LearnedTestFault { None, Timeout, Invalid };
 enum class LearnedDecoder { Raw, ObstacleEnvelope, Following };
@@ -83,7 +83,8 @@ public:
     bool wait_until_loaded(std::chrono::milliseconds timeout);
     void release(std::uint64_t now,const LocalizationSnapshot*,const MetricScene*,
         const LocalizationSnapshot* capture,const AvailableForce*,const LocalizationImu*,
-        LearnedTestFault=LearnedTestFault::None,std::uint64_t prior_offer_expiry_ns=0);
+        LearnedTestFault=LearnedTestFault::None,std::uint64_t prior_offer_expiry_ns=0,
+        bool history_only=false);
     void admit(std::uint64_t now,const LocalizationSnapshot* current,const MetricScene* scene,
         const AvailableForce* force,bool profile_following=false);
     const std::optional<LearnedAudit>& audit() const noexcept;

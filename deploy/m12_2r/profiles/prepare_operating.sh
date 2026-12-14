@@ -103,6 +103,9 @@ new = '''central::VehicleCoordinator core{port,{true,central::CommandRenewal::Ho
         return mode && std::string_view(mode) == "1";
     }()}};'''
 replace('tests/integration/someip/front_adapter.cpp', old, new)
+replace('tests/integration/someip/front_adapter.cpp',
+        'core.decision().normal_armed,*planner_force);',
+        'core.decision().normal_armed,*planner_force,active_sequence,active_model,active_root_expiry);')
 replace('tests/integration/someip/front_adapter.cpp', '#include "planning_tap.hpp"',
         '#include "planning_tap.hpp"\n#include "active_plan.hpp"')
 replace('tests/integration/someip/front_adapter.cpp', '    std::unique_ptr<m12::PlanningTap> planner_tap;',

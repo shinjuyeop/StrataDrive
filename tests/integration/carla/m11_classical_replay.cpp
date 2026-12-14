@@ -135,12 +135,12 @@ int main(int argc,char** argv) {
             if(flags&8)in>>audit.scene.emplace();
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
             std::optional<LocalizationImu> imu;
-            std::uint64_t prior_expiry=0;
+            std::uint64_t prior_expiry=0,controller_sequence=0,controller_model=0,request_expiry=0;
             if(shadow) {
                 unsigned has_imu=0;
                 in>>has_imu;
                 if(has_imu)in>>imu.emplace().stamp>>imu->ax_mps2;
-                if(fixed_live)in>>prior_expiry;
+                if(fixed_live)in>>prior_expiry>>controller_sequence>>controller_model>>request_expiry;
             }
 #endif
             std::string extra;
@@ -164,9 +164,13 @@ int main(int argc,char** argv) {
                     pose->state[3]>.2 && replay_supervisor.authority()==PlanAuthority::Learned &&
                     prior_expiry>audit.release_ns+kPlanSlotNs;
                 if(inject)inject_once=false;
+                const bool monitor=fixed_live && !inject && classic && !classic->candidate().normal_stop &&
+                    imu && replay_supervisor.monitor(audit.release_ns,
+                        {classical_ready,*pose,*scene,*audit.capture_pose,*force},world,prior_expiry,
+                        controller_sequence,controller_model,request_expiry);
                 shadow->release(audit.release_ns,pose,scene,audit.capture_pose?&*audit.capture_pose:nullptr,
                     force,imu?&*imu:nullptr,(reactive || inject)?LearnedTestFault::Timeout:LearnedTestFault::None,
-                    prior_expiry);
+                    prior_expiry,monitor);
                 if(pose && fault=="epoch")++pose->stamp.epoch;
                 if(pose && fault=="clock")++pose->stamp.clock;
                 if(scene && fault=="stale")scene->expires_ns=audit.release_ns+kPlanSlotNs;
@@ -194,7 +198,9 @@ int main(int argc,char** argv) {
                         active.empty() || (pose->valid_at(decision) &&
                         scene->status!=MetricStatus::Unavailable && scene->expires_ns>decision &&
                         scene->expires_ns-decision>=kPlanSlotNs && force->expires_ns>decision));
-                    if(common_ready) {
+                    if(monitor && common_ready && shadow->audit()->status==LearnedStatus::Sampled) {
+                        // No reference is exported. Central still polls the original expiry.
+                    } else if(common_ready) {
                         activated=true;
                         if(classical_ready>scheduled)classic.reset();
                         const bool learned_on_time=learned_ready && learned_ready<=scheduled;
@@ -247,6 +253,9 @@ int main(int argc,char** argv) {
                              <<",\"classical_prepared_ns\":"<<classical_ready
                              <<",\"learned_prepared_ns\":"<<learned_ready
                              <<",\"decision_ns\":"<<decision;
+                    if(fixed_live)std::cout<<",\"decision_period_ns\":"<<kInterleavedPeriodNs;
+                    if(monitor && result->status==LearnedStatus::Sampled)
+                        std::cout<<",\"history_only\":true";
                     if(inject)std::cout<<",\"moving_timeout\":true";
                     if(reactive)std::cout<<",\"classical_input_ns\":"<<input_received;
                     if(!active.empty()) {
