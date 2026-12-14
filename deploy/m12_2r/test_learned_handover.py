@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 from audit_active_plan import verify_history
-from replay_learned_handover import central_requests, controller_timing, grid, imu_timing, reply_timing, scene_windows, MS
+from replay_learned_handover import central_requests, completion_timing, controller_timing, grid, imu_timing, reply_timing, scene_windows, MS
 
 
 class LearnedHandoverTest(unittest.TestCase):
@@ -50,6 +50,29 @@ class LearnedHandoverTest(unittest.TestCase):
                                               native_decision=25, observed=27, pose=[1, 1, 8, 19])], 10, 20)
             with self.assertRaisesRegex(ValueError, "invalid reply order"):
                 reply_timing(path, [dict(item, native_submit_ns=14)], 10, 20)
+
+    def test_discarded_completion_belongs_to_prior_timeout_only(self):
+        first = dict(slot=21*MS, pose=[1, 1, 7, 10*MS], pose_sources_ns=[10*MS]*3,
+                     active_offered=True, learned_status=4, prior_offer_expiry_ns=60*MS,
+                     force=[0, 0, 0, 60*MS], scene_expiry=70*MS, admission_ns=29*MS,
+                     classical_ready=24*MS, release_return_ns=25*MS, native_decision=29*MS,
+                     learned_sequence=1, active_reference=[0]*6+[4, 0], inference_wall_ns=0)
+        item = dict(sequence=1, wall_ns=6*MS, enqueue_to_finish_ns=7*MS, inference_status=10)
+        second = dict(slot=31*MS, classical_ready=33*MS, release_return_ns=34*MS,
+                      native_decision=36*MS, learned_sequence=2, discarded_completion=item)
+        self.assertEqual(completion_timing([first])["imu_with_inference"], 0)
+        result = completion_timing([first, second])
+        self.assertEqual((result["imu_with_discarded"], result["exceeds_remaining"]), (1, 1))
+        self.assertEqual(result["samples"][0]["timeout_sequence"], 4)
+        self.assertEqual(result["samples"][0]["remaining_ns"], 5*MS)
+        for item_change in (dict(sequence=2), dict(wall_ns=8*MS), dict(enqueue_to_finish_ns=11*MS)):
+            with self.assertRaises(ValueError):
+                completion_timing([first, dict(second, discarded_completion=dict(item, **item_change))])
+        for previous in (dict(first, inference_wall_ns=1), dict(first, learned_status=10)):
+            with self.assertRaises(ValueError):
+                completion_timing([previous, second])
+        with self.assertRaises(ValueError):
+            completion_timing([first, second, dict(second, learned_sequence=3)])
 
     def test_imu_limit_joins_the_first_request_not_the_nearest_pose_or_log(self):
         slot = 21*MS

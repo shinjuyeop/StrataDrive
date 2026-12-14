@@ -103,6 +103,7 @@ int main(int argc,char** argv) {
         const auto wall=[](){return static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count());};
         bool activated=false;
+        std::uint64_t last_discarded=0;
         const auto* timeout_setting=std::getenv("STRATADRIVE_M13_MOVING_TIMEOUT");
         bool inject_once=fixed_live && timeout_setting && std::string(timeout_setting)=="1";
         const bool profile_following=std::getenv("STRATADRIVE_REPLAY_PROFILE_FOLLOWING")!=nullptr;
@@ -171,6 +172,7 @@ int main(int argc,char** argv) {
                 shadow->release(audit.release_ns,pose,scene,audit.capture_pose?&*audit.capture_pose:nullptr,
                     force,imu?&*imu:nullptr,(reactive || inject)?LearnedTestFault::Timeout:LearnedTestFault::None,
                     prior_expiry,monitor);
+                const auto released=fixed_live ? wall() : 0;
                 if(pose && fault=="epoch")++pose->stamp.epoch;
                 if(pose && fault=="clock")++pose->stamp.clock;
                 if(scene && fault=="stale")scene->expires_ns=audit.release_ns+kPlanSlotNs;
@@ -256,7 +258,20 @@ int main(int argc,char** argv) {
                              <<",\"classical_prepared_ns\":"<<classical_ready
                              <<",\"learned_prepared_ns\":"<<learned_ready
                              <<",\"decision_ns\":"<<decision;
-                    if(fixed_live)std::cout<<",\"decision_period_ns\":"<<kInterleavedPeriodNs;
+                    if(fixed_live) {
+                        std::cout<<",\"decision_period_ns\":"<<kInterleavedPeriodNs
+                                 <<",\"release_return_ns\":"<<released;
+                        // Completed after its own admission was closed. Only the audit
+                        // carries this timing, never the current dispatch or model output.
+                        const auto& item=shadow->discarded_completion();
+                        if(item && item->sequence>last_discarded) {
+                            last_discarded=item->sequence;
+                            std::cout<<",\"discarded_completion\":{\"sequence\":"<<item->sequence
+                                     <<",\"wall_ns\":"<<item->wall_ns
+                                     <<",\"enqueue_to_finish_ns\":"<<item->enqueue_to_finish_ns
+                                     <<",\"inference_status\":"<<unsigned(item->inference_status)<<'}';
+                        }
+                    }
                     if(monitor && result->status==LearnedStatus::Sampled)
                         std::cout<<",\"history_only\":true";
                     if(inject)std::cout<<",\"moving_timeout\":true";

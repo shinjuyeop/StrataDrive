@@ -752,6 +752,11 @@ class LivePlanning:
                 active_pose_frame=pose_at_dispatch if active else None,
                 active_stop=learned.get("active_stop", False),
             )
+            if replies:
+                record.update(learned_sequence=learned["sequence"],
+                              release_return_ns=learned["release_return_ns"])
+                if "discarded_completion" in learned:
+                    record["discarded_completion"] = learned["discarded_completion"]
             out.write(json.dumps(record, allow_nan=False) + "\n")
             if timing and record["pose"]:
                 timing(("planner", record["pose"][2], slot, time.monotonic_ns(),

@@ -154,6 +154,47 @@ def controller_timing(frames, selections, plans):
                 slot_to_dispatch_ms=milliseconds([s["dispatch_ns"] for s in paired]), samples=samples)
 
 
+def completion_timing(plans):
+    """Match discarded work to its original release, without granting it authority."""
+    changes = AuthorityChanges()
+    originals, discarded, limited = {}, {}, []
+    for row in plans:
+        seq = row.get("learned_sequence")
+        require(seq == len(originals)+1 and row["slot"] <= row["classical_ready"] <=
+                row["release_return_ns"] <= row["native_decision"], "invalid native release evidence")
+        if changes.observe_slot(row) == "imu":
+            limited.append(row)
+        late = row.get("discarded_completion")
+        if late is not None:
+            key = late["sequence"]
+            prior = originals.get(key)
+            require(prior and key not in discarded and prior["learned_status"] in (3, 4) and
+                    not prior.get("moving_timeout") and not prior["inference_wall_ns"] and
+                    0 <= late["wall_ns"] <= late["enqueue_to_finish_ns"] and
+                    prior["classical_ready"] + late["enqueue_to_finish_ns"] <= row["release_return_ns"],
+                    "unmatched or inconsistent discarded completion")
+            discarded[key] = late
+        originals[seq] = row
+
+    samples = []
+    for row in limited:
+        seq = row["learned_sequence"]
+        late = discarded.get(seq)
+        wall = late["wall_ns"] if late else row["inference_wall_ns"]
+        # The worker can start only after Classical preparation. Even if
+        # enqueued immediately, a call longer than this cannot meet the cutoff.
+        remaining = row["pose_sources_ns"][0] + 19*MS - row["classical_ready"]
+        samples.append(dict(slot_ns=row["slot"], learned_sequence=seq,
+                            timeout_sequence=row["active_reference"][6], remaining_ns=remaining,
+                            inference_ns=wall or None, discarded=late))
+    known = [s for s in samples if s["inference_ns"] is not None]
+    return dict(discarded_total=len(discarded), imu_limited=len(samples),
+                imu_with_inference=len(known), imu_with_discarded=sum(bool(s["discarded"]) for s in samples),
+                exceeds_remaining=sum(s["inference_ns"] > s["remaining_ns"] for s in known),
+                inference_ms=milliseconds([s["inference_ns"] for s in known]),
+                samples=samples)
+
+
 def reply_timing(path, plans, first, last):
     """Count actual ingress completions during native work and reply handling on the NX clock."""
     arrivals = {"receipt": [], "push": [], "sent": []}
@@ -329,6 +370,8 @@ def replay(run, *, pose_timing=False, physical=False, controller=False):
     if physical:
         require(all(dispatched.values()), "recorded dispatch timestamps required")
         physical_refreshes(run, result["scene_windows"]["observed_waits"])
+    if any("learned_sequence" in row or "discarded_completion" in row for row in plans):
+        result["completion_timing"] = completion_timing(plans)
     if controller:
         from audit_pose_pipeline import controller as verify_controller, stages
         from controller_releases import rows as events
