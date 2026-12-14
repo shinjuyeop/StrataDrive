@@ -229,6 +229,7 @@ TEST(PlanSupervisor, M133bLostTrackReachesStoppingEnvelopeBeforeSelection) {
     f.capture.state[0]=-501.194130147458;f.capture.state[1]=-276.7865307776424;
     f.capture.state[2]=-1.3744904568208143;
     f.scene.capture=f.capture.stamp;f.scene.admitted_ns=609289829;f.scene.expires_ns=725387117;
+    f.scene.revision=camera_contract(MetricCameraProfile::Nano960Shadow).revision;
     f.scene.corridor={CorridorStatus::ClearObserved,4.9886322021484375,27.988632202148438,
                       27.988632202148438,1.25,{},115,115};
     f.scene.count=1;
@@ -261,10 +262,21 @@ TEST(PlanSupervisor, M133bLostTrackReachesStoppingEnvelopeBeforeSelection) {
 
     // Both side strips were independently reconstructed with the 960
     // calibration. A fresh run may use that evidence, never clear a latch.
-    f.scene.revision=camera_contract(MetricCameraProfile::Nano960Shadow).revision;
     track.reason=TrackReason::ContinuousSideSurface;
     EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::None);
     EXPECT_EQ(supervisor.select(in,f.world),nullptr);
+    PlanGate replay_gate(route,true,30'000'000);
+    PlanSupervisor replay_supervisor(route,true,30'000'000);
+    auto replay=in;
+    replay.now_ns=release;
+    const auto replay_candidate=planner.plan(replay,f.world,1589,f.limits);
+    ASSERT_TRUE(replay_candidate);
+    const auto verified=replay_gate.evaluate(*replay_candidate,replay,f.world,reason);
+    ASSERT_TRUE(verified);
+    ASSERT_TRUE(replay_supervisor.admit(release,decision,verified,std::nullopt));
+    ASSERT_NE(replay_supervisor.select(in,f.world),nullptr);
+    EXPECT_EQ(replay_supervisor.authority(),PlanAuthority::Classical);
+    EXPECT_EQ(verified->candidate().expires_ns,approved->candidate().expires_ns);
     track.class_id=0;
     EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
     track.class_id=2;
@@ -275,6 +287,7 @@ TEST(PlanSupervisor, M133bLostTrackReachesStoppingEnvelopeBeforeSelection) {
     EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
 
     // A control case isolates the lost track from corridor and footprint checks.
+    f.scene.revision=approved->candidate().calibration_revision;
     f.scene.count=0;
     EXPECT_EQ(supervisor.check(*approved,in,f.world),PlanReason::None);
     EXPECT_EQ(supervisor.select(in,f.world),nullptr);

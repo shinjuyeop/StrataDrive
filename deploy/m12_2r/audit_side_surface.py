@@ -1,0 +1,142 @@
+"""Check the 960 camera evidence without conferring any planning or physical credit."""
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+
+from audit_camera_shadow import exposures
+from nx_metric_shadow import NativeMetricShadow
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def check_strip(scene, current, prior):
+    require(prior and len(prior.get("tracks", [])) == 1, "missing prior surface observation")
+    old = prior["tracks"][0]
+    require(scene["accepted"] and scene["detector_empty"] and scene["status"] == 0
+            and scene["corridor"]["status"] == 0 and scene["corridor"]["first_obstacle_m"] is None
+            and len(scene["tracks"]) == 1, "side surface without clear, empty detector scene")
+    require(current["class_id"] == 2 and current["observations"] == 1 and current["status"] == 2
+            and current["latest"] is None and old["reason"] in (1, 6)
+            and (old["reason"] == 6 or (old["status"] == 0 and old["frame"] == prior["frame"]
+                                       and old["source_ns"] == prior["source_ns"]))
+            and prior["frame"] < scene["frame"] and current["frame"] <= prior["frame"]
+            and current["source_ns"] <= prior["source_ns"] < scene["source_ns"] < current["expires_ns"]
+            and scene["source_ns"] - current["source_ns"] <= 150_000_000,
+            "surface evidence is not a single, unrenewed observation")
+    for key in ("id", "class_id", "frame", "source_ns", "expires_ns", "observations",
+                "box", "confidence", "range_m", "world_m", "sigma_position_m", "extent"):
+        require(old[key] == current[key], "replaced original track " + key)
+
+
+def audit(trial, reconstruction=None, executable=None, retain_limit=None):
+    rows = exposures(trial)
+    transport = json.loads((trial / "shadow-transport.json").read_text())
+    folder = reconstruction if reconstruction else trial / "detection-pairs"
+    files = set(folder.glob("*.bgra"))
+    if reconstruction:
+        require(executable and files, "reconstruction requires a native replay and rendered frames")
+    if retain_limit is not None:
+        require(not reconstruction and type(retain_limit) is int and 0 <= retain_limit <= 16,
+                "retention applies only to original evidence, with a limit in 0..16")
+    recorded, retained, counts, windows = {}, {}, Counter(), []
+    prior = None
+    for index, (row, reply) in enumerate(zip(rows, transport, strict=True)):
+        n = row["frame"]
+        require((reply["frame"], reply["source_ns"]) == (n, row["source_ns"]) and
+                row["run"] == rows[0]["run"] and (row["width"], row["height"]) == (960, 576),
+                "unmatched camera evidence")
+        for kind in ("rgb", "depth"):
+            require(row[kind + "_sha256"] == reply[kind + "_sha256"], "camera digest mismatch")
+        scene = reply["nx_metric"]
+        if scene.get("accepted"):
+            require((scene["frame"], scene["source_ns"]) == (n, row["source_ns"]), "stale scene")
+            for track in scene["tracks"]:
+                counts[track["reason"]] += 1
+                if track["reason"] == 6:
+                    require(not reply["detections"], "detected object in side-only scene")
+                    check_strip(scene, track, prior)
+        prior = scene if scene.get("accepted") else None
+        recorded[n] = reply
+        if (folder / f"{n}-depth.bgra") not in files:
+            continue
+        if not index or rows[index - 1]["frame"] not in retained:
+            windows.append([])
+        windows[-1].append(n)
+        digests = {}
+        for kind in ("rgb", "depth"):
+            path = folder / f"{n}-{kind}.bgra"
+            require(path in files and path.stat().st_size == 960 * 576 * 4, "missing or partial image")
+            files.remove(path)
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            if not reconstruction:
+                require(digest == row[kind + "_sha256"], "retained image digest mismatch")
+            digests[kind] = digest
+        retained[n] = digests
+    if reconstruction:
+        files -= {folder / f"{n}-semantic_segmentation.bgra" for n in retained}
+    require(not files, "orphan camera data")
+    if retain_limit is not None:
+        # Reconstruct the union of windows independently of the capture queue.
+        expected = {row["frame"] for i, reply in enumerate(transport) if reply["detections"]
+                    for row in rows[max(0, i - 1):i + 3]}
+        require(list(retained) == (sorted(expected)[-retain_limit:] if retain_limit else []),
+                "incomplete or unexpected detection window")
+    result = dict(source="reconstruction" if reconstruction else "original", frames=len(rows),
+                  detection_frames=sum(bool(r["detections"]) for r in transport),
+                  recorded_track_reasons=dict(counts), pairs=retained)
+    if not executable or not retained:
+        return result
+
+    # Keep the original localization stream. Never bridge a gap in saved
+    # exposures with an invented empty image or a previous depth buffer.
+    replayed = {}
+    for window in windows:
+        replayed.update(replay_window(trial, folder, rows[0]["run"], recorded, window, executable))
+    require(list(replayed) == list(retained), "incomplete replay")
+    result["offline_replay"] = replayed
+    return result
+
+
+def replay_window(trial, folder, run, recorded, window, executable):
+    native = NativeMetricShadow(executable)
+    replayed = {}
+    prior = None
+    try:
+        with (trial / "localization-sensors.jsonl").open() as stream:
+            for line in stream:
+                meta = json.loads(line)
+                n = meta["frame"]
+                if n > window[-1]:
+                    break
+                require(meta["run"] == run and n not in replayed, "wrong replay owner or duplicate")
+                if n < window[0]:
+                    native.push(meta, overlapping=True)
+                    continue
+                require(n in window, "unexpected replay frame")
+                depth = (folder / f"{n}-depth.bgra").read_bytes()
+                scene = native.ingest(meta, recorded[n], depth, overlapping=True)
+                require(scene["accepted"] and scene["frame"] == n, "native replay did not accept pair")
+                for track in scene["tracks"]:
+                    if track["reason"] == 6:
+                        check_strip(scene, track, prior)
+                replayed[n] = dict(corridor=scene["corridor"]["status"], tracks=scene["tracks"])
+                prior = scene
+    finally:
+        native.close()
+    return replayed
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("trial", type=Path)
+    parser.add_argument("--reconstruction", type=Path, help="separate re-rendered data, never counted as original")
+    parser.add_argument("--metric-executable", type=Path)
+    parser.add_argument("--retain-detection-pairs", type=int, help="verify the configured window limit")
+    args = parser.parse_args()
+    print(json.dumps(audit(args.trial, args.reconstruction, args.metric_executable,
+                           args.retain_detection_pairs), indent=2, allow_nan=False))
