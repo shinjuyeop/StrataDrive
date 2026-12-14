@@ -5,6 +5,7 @@ import itertools
 import json
 import os
 import sqlite3
+from collections import deque
 from contextlib import closing, ExitStack
 from pathlib import Path
 from queue import Queue, Full
@@ -28,6 +29,40 @@ class PairQueue(Queue):
             self.high_water = max(self.high_water, self._qsize())
 
 
+class DetectionEvidence:
+    """Keep a bounded tail of matched exposures. Write only after camera transport stops."""
+
+    def __init__(self, limit):
+        if type(limit) is not int or not 0 <= limit <= 16:
+            raise ValueError("retain_detection_pairs must be an integer in 0..16")
+        self.pairs = deque(maxlen=limit)
+        self.previous = None
+        self.following = 0
+
+    def observe(self, reply, pair):
+        if not self.pairs.maxlen:
+            return
+        item = (reply["frame"], pair)
+        if reply["detections"]:
+            if self.previous and (not self.pairs or self.pairs[-1][0] != self.previous[0]):
+                self.pairs.append(self.previous)
+            self.following = 3
+        if self.following:
+            self.pairs.append(item)
+            self.following -= 1
+        self.previous = item
+
+    def save(self, output):
+        if self.pairs:
+            folder = output / "detection-pairs"
+            folder.mkdir()
+            for frame, pair in self.pairs:
+                for kind, (raw, digest) in zip(("rgb", "depth"), pair):
+                    if hashlib.sha256(raw).digest() != digest:
+                        raise ValueError("retained camera pair changed")
+                    (folder / f"{frame}-{kind}.bgra").write_bytes(raw)
+
+
 class WallShadow:
     def __init__(self, output, config):
         self.output, self.config = output, config
@@ -42,6 +77,7 @@ class WallShadow:
             raise ValueError("invalid shadow frame budget or mode")
         self.limit = None if budget == "run" else budget
         self.retain_limit = config.get("retain_limit_pairs", self.limit) if config.get("retain_pairs") else 0
+        self.detection_evidence = DetectionEvidence(config.get("retain_detection_pairs", 0))
         if type(self.retain_limit) is not int or not 0 <= self.retain_limit <= 128:
             raise ValueError("continuous raw retention requires a finite retain_limit_pairs (0..128)")
         self.sensors, self.targets, self.vertices = {}, [], {}
@@ -327,6 +363,7 @@ class WallShadow:
                             json.dumps(dict(**row, ack_ns=ack), allow_nan=False) + "\n"
                         )
 
+                        self.detection_evidence.observe(reply, pair)
                         return bool(row.get("planner_scene_available"))
 
                     def barrier():
@@ -335,7 +372,10 @@ class WallShadow:
                             meta["physics_acquired_end_ns"] = physical["acquired"]
                         return physical
 
-                    send_pairs(args, stream, consume, metric_barrier=barrier if self.metric else None)
+                    try:
+                        send_pairs(args, stream, consume, metric_barrier=barrier if self.metric else None)
+                    finally:
+                        self.detection_evidence.save(self.output)
                 else:
                     for _ in stream:
                         pass

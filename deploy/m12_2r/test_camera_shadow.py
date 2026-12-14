@@ -1,4 +1,7 @@
+import hashlib
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import time
 import unittest
 from types import SimpleNamespace
@@ -86,6 +89,40 @@ class ShadowInput(unittest.TestCase):
                     self.assertEqual(WallShadow(None, dict(config, period_frames=period)).period_frames, period)
             with self.assertRaises(ValueError):
                 WallShadow(None, dict(config, period_frames=6))
+
+    def test_detection_evidence_tracks_neighbors_without_growing_or_repeating(self):
+        with patch.dict("sys.modules", shadow_camera_input=shadow_camera_input):
+            from m12_wall_shadow import DetectionEvidence
+
+        for invalid in (True, -1, 17):
+            with self.assertRaises(ValueError):
+                DetectionEvidence(invalid)
+        saved = DetectionEvidence(5)
+        for n in range(12):
+            raw = bytes([n])
+            pair = [(raw, hashlib.sha256(raw).digest())] * 2
+            saved.observe(dict(frame=n, detections=n in (1, 6, 7)), pair)
+        self.assertEqual([frame for frame, _ in saved.pairs], [5, 6, 7, 8, 9])
+        with TemporaryDirectory() as directory:
+            saved.save(Path(directory))
+            paths = list((Path(directory) / "detection-pairs").glob("*.bgra"))
+            self.assertEqual(len(paths), 10)
+            for path in paths:
+                self.assertEqual(path.read_bytes(), bytes([int(path.name.split("-")[0])]))
+
+    def test_detection_evidence_disabled_or_corrupt(self):
+        with patch.dict("sys.modules", shadow_camera_input=shadow_camera_input):
+            from m12_wall_shadow import DetectionEvidence
+
+        with TemporaryDirectory() as directory:
+            disabled = DetectionEvidence(0)
+            disabled.observe(self.reply, [])
+            disabled.save(Path(directory))
+            self.assertFalse(list(Path(directory).iterdir()))
+            saved = DetectionEvidence(1)
+            saved.observe(self.reply, [(b"bad", b"incorrect")] * 2)
+            with self.assertRaises(ValueError):
+                saved.save(Path(directory))
 
     def test_graph_requires_warmup_and_the_classical_live_receiver(self):
         from m12_1b_transport import receive
