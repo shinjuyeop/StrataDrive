@@ -285,6 +285,33 @@ def joint_lookups(plans, frames):
         return result
 
 
+def active_observations(stream, epoch):
+    """Check the 100 Hz Active observation window on the actual issued roots.
+
+    The startup speed loop can also record a late root. Only count an
+    observation when its original time is used by a real AI request.
+    """
+    roots, delays = {}, []
+    last = None
+    for row in stream:
+        if row["event"] not in ("carla-controller-late-root", "carla-ai-request"):
+            continue
+        at, source, deadline = (int(row[k]) for k in ("ns", "value", "deadline"))
+        require(int(row["epoch"]) == epoch and int(row["role"]) == 7, "wrong observation owner")
+        if row["event"] == "carla-controller-late-root":
+            require(deadline not in roots and source <= deadline <= at, "invalid observed root")
+            roots[deadline] = source
+            continue
+        slot = roots.pop(source, None)
+        require(slot is not None and slot <= source <= slot + WAIT_NS["2"] and source <= at < deadline,
+                "Active request outside observation window")
+        require(last is None or slot > last, "repeated Active Controller slot")
+        delays.append(source-slot)
+        last = slot
+    require(delays, "missing Active requests")
+    return dict(slot_to_root_ms=milliseconds(delays), minimum_remaining_ns=WAIT_NS["2"]-max(delays))
+
+
 def audit(run, executable=None):
     trial = run / "trial"
     nx = run / "nx"
@@ -344,6 +371,9 @@ def audit(run, executable=None):
     shared = joint_lookups(json_lines(nx / "live-plan.jsonl"), frames)
     if shared:
         result["joint_snapshot"] = shared
+        if "concurrent" in shared:
+            result["active_observations"] = active_observations(
+                rows(nx / "central-1.events.csv"), int(binding["application"]))
     if executable:
         result["offline_replay"] = replay_pending(trial, frames, ages, executable, binding)
     return result

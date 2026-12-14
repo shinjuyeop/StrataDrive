@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_pose_pipeline import stages, controller, plant_receipts, joint_lookups
+from audit_pose_pipeline import stages, controller, plant_receipts, joint_lookups, active_observations
 
 
 class PosePipelineTest(unittest.TestCase):
@@ -156,3 +156,17 @@ class PosePipelineTest(unittest.TestCase):
                     observed=90404000)
         plan["active_reference"][5] = plan["native_decision"]
         self.assertEqual(joint_lookups([plan], frames)["concurrent"]["overlapping"], 0)
+
+    def test_m136f_active_root_uses_observation_time_not_later_event_logging(self):
+        slot = 873560074338370
+        root = 873560077925479
+        observed = dict(ns=873560077956329, epoch=1, role=7, event="carla-controller-late-root",
+                        value=slot, deadline=root)
+        issued = dict(ns=873560077956873, epoch=1, role=7, event="carla-ai-request",
+                      value=root, deadline=873560103760822)
+        result = active_observations([observed, issued], 1)
+        self.assertEqual(result["minimum_remaining_ns"], 912891)
+        for stream in ([issued], [dict(observed, value=root-4500001), issued],
+                       [observed, issued, observed, issued], [observed, dict(issued, epoch=2)]):
+            with self.assertRaises(ValueError):
+                active_observations(stream, 1)
