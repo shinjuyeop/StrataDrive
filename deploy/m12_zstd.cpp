@@ -7,6 +7,8 @@
 
 #ifdef __aarch64__
 #include <arm_neon.h>
+#elif defined(__SSE2__)
+#include <emmintrin.h>
 #endif
 
 namespace {
@@ -33,6 +35,34 @@ void planar_delta(const std::uint8_t* packed, std::uint8_t* planes, bool chroma)
                 const auto prior = vextq_u8(vdupq_n_u8(previous[c]), current.val[c], 15);
                 vst1q_u8(planes + (c * height + y) * width + x, vsubq_u8(current.val[c], prior));
                 previous[c] = vgetq_lane_u8(current.val[c], 15);
+            }
+        }
+#elif defined(__SSE2__)
+        // Split 16 BGRA pixels into byte planes without four strided scans.
+        // Both inputs of packus are in [0,255], including the high bytes.
+        const auto mask = _mm_set1_epi16(255);
+        const auto low = [mask](__m128i a, __m128i b) {
+            return _mm_packus_epi16(_mm_and_si128(a, mask), _mm_and_si128(b, mask));
+        };
+        const auto high = [](__m128i a, __m128i b) {
+            return _mm_packus_epi16(_mm_srli_epi16(a, 8), _mm_srli_epi16(b, 8));
+        };
+        __m128i carry[channels]{};
+        for (std::size_t x = 0; x < width; x += 16) {
+            const auto* src = reinterpret_cast<const __m128i*>(row + x * channels);
+            const auto a = _mm_loadu_si128(src), b = _mm_loadu_si128(src + 1);
+            const auto d = _mm_loadu_si128(src + 2), e = _mm_loadu_si128(src + 3);
+            const auto br0 = low(a,b), br1 = low(d,e), ga0 = high(a,b), ga1 = high(d,e);
+            __m128i plane[]{low(br0,br1), low(ga0,ga1), high(br0,br1), high(ga0,ga1)};
+            if (chroma) {
+                plane[0] = _mm_sub_epi8(plane[0], plane[1]);
+                plane[2] = _mm_sub_epi8(plane[2], plane[1]);
+            }
+            for (std::size_t c = 0; c < channels; ++c) {
+                const auto prior = _mm_or_si128(_mm_slli_si128(plane[c], 1), carry[c]);
+                auto* dst = reinterpret_cast<__m128i*>(planes + (c * height + y) * width + x);
+                _mm_storeu_si128(dst, _mm_sub_epi8(plane[c], prior));
+                carry[c] = _mm_srli_si128(plane[c], 15);
             }
         }
 #else

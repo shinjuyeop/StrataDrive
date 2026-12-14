@@ -1,4 +1,5 @@
 import csv
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -19,6 +20,22 @@ from runtime_sample import cpu_samples
 
 
 class CameraTimingTest(unittest.TestCase):
+    def test_parallel_hash_uses_the_same_bytes_in_rgb_depth_order(self):
+        with patch.dict(sys.modules, shadow_camera_input=shadow_camera_input):
+            from m12_wall_shadow import camera_pair
+        rgb = SimpleNamespace(raw_data=bytearray(b"abcd" * (960*576)))
+        depth = SimpleNamespace(raw_data=b"1234" * (960*576))
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pair = camera_pair(rgb, depth, pool)
+            self.assertEqual(pair, camera_pair(rgb, depth))
+            rgb.raw_data[0] = 0
+            self.assertEqual(pair[0][0][0], ord("a"))
+            self.assertEqual(pair[1][0], depth.raw_data)
+            for raw, digest in pair:
+                self.assertEqual(hashlib.sha256(raw).digest(), digest)
+            with self.assertRaisesRegex(ValueError, "layout"):
+                camera_pair(rgb, SimpleNamespace(raw_data=b""), pool)
+
     def test_host_trigger_does_not_determine_nx_gap(self):
         with TemporaryDirectory() as root:
             run = Path(root)

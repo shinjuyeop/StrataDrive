@@ -6,6 +6,7 @@ import json
 import os
 import sqlite3
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, ExitStack
 from pathlib import Path
 from queue import Queue, Full
@@ -18,6 +19,21 @@ import numpy as np
 from m12_1b_transport import ThreadTiming, send_pairs
 from m12_metric_capture import simulation_ns
 from shadow_camera_input import metric_scene_available, observe
+
+
+def camera_pair(rgb, depth, pool=None):
+    """Hash the immutable RGB exposure while acquiring and hashing Depth."""
+    size = 960 * 576 * 4
+    color = bytes(rgb.raw_data)
+    if len(color) != size:
+        raise ValueError("shadow camera layout")
+    pending = pool.submit(hashlib.sha256, color) if pool else None
+    distance = bytes(depth.raw_data)
+    if len(distance) != size:
+        raise ValueError("shadow camera layout")
+    depth_sha = hashlib.sha256(distance).digest()
+    rgb_sha = (pending.result() if pending else hashlib.sha256(color)).digest()
+    return [(color, rgb_sha), (distance, depth_sha)]
 
 
 class PairQueue(Queue):
@@ -286,12 +302,7 @@ class WallShadow:
                     raise ValueError("unmatched or reordered shadow exposure")
                 previous = rgb.frame
                 source = simulation_ns(rgb.timestamp)
-                data = []
-                for kind, image in [("rgb", rgb), ("depth", depth)]:
-                    raw = bytes(image.raw_data)
-                    if len(raw) != 960 * 576 * 4:
-                        raise ValueError("shadow camera layout")
-                    data.append((raw, hashlib.sha256(raw).digest()))
+                data = camera_pair(rgb, depth, hash_pool)
                 with self.lock:
                     tick = self.ticks.get(rgb.frame)
                 meta.clear()
@@ -335,6 +346,9 @@ class WallShadow:
                 (self.output / "shadow-pairs.jsonl").open("x") as evidence,
                 (self.output / "shadow-observations.jsonl").open("x") as sink,
             ):
+                hash_pool = None
+                if self.config.get("parallel_hash", False):
+                    hash_pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
                 pair_iter = pairs()
                 first = next(pair_iter, None)
                 if first is None:
