@@ -14,7 +14,9 @@ class ActiveEvidence(unittest.TestCase):
         def step(number, x, y, margin):
             receipt = dict(frame=number, wall_applied_ns=number * 10, nx_apply_latest_ns=99,
                            physics=dict(body_world_position_m=[x, y, number], body_forward_velocity_m_s=.5))
-            band.observe(phases, receipt, [11_000_000, 10_000_099 + margin, 12_000_000])
+            roles = [((7, 0), 12, 14, 11_000_000), ((7, 0), 12, 14, 10_000_099 + margin),
+                     ((8 if number == 11 else 7, 0), 13 if number >= 11 else 12, 17, 12_000_000)]
+            band.observe(phases, receipt, roles)
 
         step(10, 0, 0, 10)
         self.assertIsNone(band.best)
@@ -30,6 +32,11 @@ class ActiveEvidence(unittest.TestCase):
         self.assertEqual(band.best["distance_m"], 10)
         self.assertEqual(band.best["minimum_p05_interval_margin_ns"], 2)
         self.assertEqual(band.best["minimum_margin_frame"], 11)
+        self.assertEqual(band.best["different_plan_frames"], 1)
+        self.assertEqual(band.best["different_request_frames"], 2)
+        self.assertEqual(band.best["different_command_frames"], 3)
+        self.assertEqual(band.best["longest_different_plan_streak"], 1)
+        self.assertEqual(band.best["max_command_source_skew_ns"], 3)
         with self.assertRaisesRegex(ValueError, "expired restart"):
             step(15, 50, 91, 0)
         with self.assertRaisesRegex(ValueError, "missing restart"):

@@ -49,7 +49,7 @@ class RestartBand:
     def __init__(self):
         self.since = self.best = None
 
-    def observe(self, phases, receipt, expiries):
+    def observe(self, phases, receipt, roles):
         if phases.band_since is None:
             self.since = None
             return
@@ -58,8 +58,9 @@ class RestartBand:
         speed = physics["body_forward_velocity_m_s"]
         number = int(receipt["frame"])
         wall = int(receipt["wall_applied_ns"])
-        require(len(expiries) == 3 and len(position) == 2 and all(map(math.isfinite, position)),
+        require(len(roles) == 3 and len(position) == 2 and all(map(math.isfinite, position)),
                 "incomplete restart band evidence")
+        plans, roots, commands, expiries = zip(*roles)
         remaining = min(expiries) - int(receipt["nx_apply_latest_ns"]) - 10_000_000
         require(remaining > 0, "expired restart command")
         if phases.band_since != self.since:
@@ -69,18 +70,33 @@ class RestartBand:
             self.low = self.high = speed
             self.distance = 0.
             self.remaining = remaining
+            self.different_plans = self.different_roots = self.different_commands = 0
+            self.plan_streak = self.longest_plan_streak = self.max_skew = 0
         else:
             require(number == self.last + 1, "missing restart frame")
             self.distance += math.dist(position, self.position)
             self.low, self.high = min(self.low, speed), max(self.high, speed)
             if remaining < self.remaining:
                 self.remaining, self.tightest = remaining, number
+        # Same authority can still mean different plans or P05 samples at
+        # the steering, braking and drive interfaces during a handoff.
+        different = len(set(plans)) > 1
+        self.different_plans += different
+        self.different_roots += len(set(roots)) > 1
+        self.different_commands += len(set(commands)) > 1
+        self.plan_streak = self.plan_streak + 1 if different else 0
+        self.longest_plan_streak = max(self.longest_plan_streak, self.plan_streak)
+        self.max_skew = max(self.max_skew, max(commands) - min(commands))
         self.last, self.position = number, position
         if phases.restart_confirmed and wall - self.since == phases.restart_band:
             self.best = dict(first_frame=self.first, last_frame=number, frames=number - self.first + 1,
                              elapsed_ns=wall - self.since, distance_m=self.distance,
                              min_speed_m_s=self.low, max_speed_m_s=self.high,
-                             minimum_p05_interval_margin_ns=self.remaining, minimum_margin_frame=self.tightest)
+                             minimum_p05_interval_margin_ns=self.remaining, minimum_margin_frame=self.tightest,
+                             different_plan_frames=self.different_plans, different_request_frames=self.different_roots,
+                             different_command_frames=self.different_commands,
+                             longest_different_plan_streak=self.longest_plan_streak,
+                             max_command_source_skew_ns=self.max_skew)
 
 
 def audit(run, plateau_ms=None, mission=False, *, band_details=False):
@@ -208,7 +224,7 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
             counts["protected_frames"] += bool(applied.get("protection"))
             continue
         command_plans = []
-        expiries = []
+        roles = [] if band else None
         stop_commands = 0
         for role, raw in enumerate(original["native"]["commands"]):
             command = nx_wire(raw, int(role == 2), role + 2, 5)
@@ -225,7 +241,8 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
                 selection, expires = accepted[root]
                 require(deadline <= expires, "Active command exceeds the Central deadline")
                 command_plans.append(selection)
-                expiries.append(expiry)
+                if roles is not None:
+                    roles.append((selection, root, output["source"], expiry))
             elif (curvature == .02 and braking == 0 and
                   stop_parent(stop_roots, root, deadline, acceleration, hold, role, output["value"])):
                 stop_commands += 1
@@ -251,7 +268,7 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
         if phases:
             phases.observe(receipt, authority)
             if band:
-                band.observe(phases, receipt, expiries)
+                band.observe(phases, receipt, roles)
         counts[authority] += 1
         speed = abs(receipt["physics"]["body_forward_velocity_m_s"])
         peak_speed = max(peak_speed, speed)
@@ -309,7 +326,7 @@ if __name__ == "__main__":
     parser.add_argument("--mission", action="store_true",
                         help="require uninterrupted Active authority through the in-drive hold and restart")
     parser.add_argument("--band-details", action="store_true",
-                        help="with --mission, report distance and P05 interval margin for the restart band")
+                        help="with --mission, report distance, P05 margin and role alignment for the restart band")
     args = parser.parse_args()
     try:
         result = audit(args.run, args.plateau_ms, args.mission, band_details=args.band_details)
