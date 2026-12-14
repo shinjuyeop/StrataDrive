@@ -2,8 +2,9 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock
 
-from audit_active_boundary import receipts, record_proof
+from audit_active_boundary import controller_trace, receipts, record_proof
 
 
 class ActiveBoundaryTest(unittest.TestCase):
@@ -49,3 +50,29 @@ class ActiveBoundaryTest(unittest.TestCase):
             self.assertEqual(receipts(path, dict(last_frame=11, at_ns=105)), rows[0])
             with self.assertRaises(ValueError):
                 receipts(path, dict(last_frame=11, at_ns=106))
+
+    def test_controller_trace_does_not_infer_send_from_batched_receipt(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "nx").mkdir()
+            (path / "trial").mkdir()
+            (path / "nx/central-1.events.csv").write_text(
+                "ns,event,epoch,role,value,deadline\n"
+                "899,carla-ai-request,4,7,897,910\n"
+                "902,carla-ai-not-ready,4,7,5,11\n"
+                "906,carla-controller-held,4,7,901,871\n")
+            timing = path / "trial/pose-timing.csv"
+            timing.write_text("event,frame,source_ns,begin_ns,end_ns\n"
+                              "receipt,10,600,80,91\nreceipt,11,610,90,91\nsent,11,610,91,92\n")
+            clock = Mock()
+            clock.bounds.return_value = (901, 904)
+            trace = controller_trace(path, 4, 900, 905, 11, clock)
+            self.assertEqual([e["event"] for e in trace["nx_events"]], ["carla-ai-not-ready"])
+            self.assertNotIn("host_sent_ns", trace["pose_frames"][10])
+            self.assertEqual(trace["pose_frames"][11]["send_end_nx_bounds_ns"], (901, 904))
+            clock.bounds.assert_called_once_with(92)
+            with self.assertRaisesRegex(ValueError, "owner"):
+                controller_trace(path, 5, 900, 905, 11, clock)
+            timing.write_text(timing.read_text().replace("sent,11,610", "sent,11,611"))
+            with self.assertRaisesRegex(ValueError, "pose timing"):
+                controller_trace(path, 4, 900, 905, 11, clock)

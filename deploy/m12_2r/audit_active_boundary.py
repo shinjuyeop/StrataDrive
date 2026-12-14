@@ -10,6 +10,7 @@ from pathlib import Path
 
 from audit_active_plan import rows
 from audit_integrated import frame, nx_wire, proof_bytes, require, wire_records
+from clock_profile import Profile
 
 
 def receipts(trial, boundary):
@@ -95,7 +96,46 @@ def record_proof(result, previous, sequence, arrival, observed, parents):
             nx_remaining_ns=result["prior_nx_expiry_ns"] - observed, parents=parents)
 
 
-def audit(run):
+def controller_trace(run, epoch, start, end, last_frame, clock):
+    """Keep local UDP submission distinct from an NX observation or an accepted pose."""
+    kinds = {"carla-ai-not-ready", "carla-ai-controller-wait", "carla-ai-input-wait",
+             "carla-controller-held", "carla-controller-late-root", "carla-ai-handoff",
+             "carla-ai-pose", "carla-ai-plan", "carla-ai-request"}
+    events = []
+    with (run / "nx/central-1.events.csv").open() as stream:
+        for row in csv.DictReader(stream):
+            at = int(row["ns"])
+            if not start <= at <= end or row["event"] not in kinds:
+                continue
+            require(int(row["epoch"]) == epoch and int(row["role"]) == 7, "wrong Controller owner")
+            events.append(dict(nx_ns=at, event=row["event"], value=int(row["value"]),
+                               deadline=int(row["deadline"])))
+
+    # The last few acquisition slots can include a batched send, a missing
+    # sample or a blocked socket. Only a recorded send gets an NX time range.
+    poses = {}
+    with (run / "trial/pose-timing.csv").open() as stream:
+        for row in csv.DictReader(stream):
+            n = int(row["frame"])
+            if not last_frame - 3 <= n <= last_frame:
+                continue
+            kind = row["event"]
+            if kind not in ("receipt", "sent"):
+                continue
+            begin, finish = int(row["begin_ns"]), int(row["end_ns"])
+            pose = poses.setdefault(n, dict(source_ns=int(row["source_ns"])))
+            require(int(row["source_ns"]) == pose["source_ns"] and begin <= finish, "bad pose timing")
+            if kind == "receipt":
+                require("host_acquired_ns" not in pose, "duplicate pose receipt")
+                pose.update(host_acquired_ns=begin, host_read_ns=finish)
+            else:
+                require(pose.get("host_read_ns") == begin and "host_sent_ns" not in pose,
+                        "unmatched pose send")
+                pose.update(host_sent_ns=finish, send_end_nx_bounds_ns=clock.bounds(finish))
+    return dict(nx_events=events, pose_frames=poses)
+
+
+def audit(run, *, controller=False):
     trial = run / "trial"
     integrated = json.loads((run / "integrated-audit.json").read_text())
     require(integrated["original_packet_comparison"] == integrated["physics"]["journal"] == "PASS",
@@ -120,6 +160,12 @@ def audit(run):
     result = dict(last_frame=int(prior["frame"]), prior_plans=sorted(previous), prior_host_cap_ns=cap,
                   prior_nx_expiry_ns=expiry, host_protection_ns=selected, max_roles_before_protection=0,
                   first_successor_request=successor, first_partial=None, first_complete=None)
+    if controller:
+        clock = Profile(run)
+        require(clock.dynamic, "paired clock observations required for Controller trace")
+        end = max(expiry, successor["request_ns"] if successor else 0)
+        result["controller"] = controller_trace(run, epoch, last_request, end + 1_000_000,
+                                                result["last_frame"], clock)
     with (trial / "native-wire.bin").open("rb") as stream:
         for (kind, sequence), arrival, _, raw in wire_records(stream, binding):
             if kind != 4 or arrival < int(prior["wall_applied_ns"]) or arrival > selected + 10_000_000:
@@ -146,4 +192,6 @@ def audit(run):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    print(json.dumps(audit(parser.parse_args().run), indent=2))
+    parser.add_argument("--controller", action="store_true", help="include pose sends and Controller events")
+    args = parser.parse_args()
+    print(json.dumps(audit(args.run, controller=args.controller), indent=2))
