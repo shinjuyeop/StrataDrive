@@ -1,0 +1,90 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from audit_pose_pipeline import stages, controller
+
+
+class PosePipelineTest(unittest.TestCase):
+    def setUp(self):
+        self.header = "event,frame,begin_ns,end_ns,source_ns,imu_ns,gnss_ns,wheel_ns\n"
+        self.receipt = "receipt,15,90200000,90200000,90000000,0,0,0\n"
+        self.sent = "sent,15,90300000,90400000,90000000,90000000,60000000,90000000\n"
+        self.events = [
+            ("carla-ai-pose-rx", 15, 90000000),
+            ("carla-ai-not-ready", 5, 17),
+            ("carla-ai-age-check", 15, 114000000),
+            ("carla-ai-age-imu", 90000000, 90000000),
+            ("carla-ai-age-gnss", 60000000, 90000000),
+            ("carla-ai-controller-wait", 113800000, 130000000),
+            ("carla-controller-held", 113800000, 90000000),
+        ]
+
+    def inputs(self, data):
+        with TemporaryDirectory() as root:
+            path = Path(root) / "pose.csv"
+            path.write_text(self.header + data)
+            return stages(path)[0]
+
+    def replay(self):
+        rows = [dict(ns=114000100+i, epoch=1, role=7, event=e, value=v, deadline=d)
+                for i, (e, v, d) in enumerate(self.events)]
+        return controller(rows, self.inputs(self.receipt + self.sent), 1)
+
+    def test_bind_sensor_clocks_and_keep_newer_physical_frame_distinct(self):
+        _, (age,) = self.replay()
+        self.assertEqual((age["physical_frame"], age["used_frame"]), (17, 15))
+        self.assertEqual(age["stale"], ["imu"])
+        self.assertTrue(age["held"])
+        self.assertIsNone(age["same_slot_request"])
+        self.assertFalse(age["physical_pose"])
+
+    def test_recovery_needs_an_issued_request_in_the_same_slot(self):
+        self.events.pop()
+        self.events.extend([("carla-ai-pose-rx", 16, 100000000),
+                            ("carla-ai-pose", 16, 100000000),
+                            ("carla-ai-plan", 123, 0),
+                            ("carla-ai-request", 118300000, 140000000)])
+        data = self.receipt + self.sent
+        data += "receipt,16,110000000,110000000,100000000,0,0,0\n"
+        data += "sent,16,111000000,111001000,100000000,100000000,60000000,100000000\n"
+
+        def recovery():
+            rows = [dict(ns=118301000+i, epoch=1, role=7, event=e, value=v, deadline=d)
+                    for i, (e, v, d) in enumerate(self.events)]
+            _, (age,) = controller(rows, self.inputs(data), 1)
+            return age["same_slot_request"]
+
+        self.assertEqual(recovery()["frame"], 16)
+        self.events[-1] = ("carla-ai-request", 118300001, 140000000)
+        self.assertIsNone(recovery())
+
+    def test_missing_central_ingress_or_mismatched_witness(self):
+        self.events[3] = ("carla-ai-age-imu", 90000001, 90000000)
+        with self.assertRaisesRegex(ValueError, "unbound"):
+            self.replay()
+        self.events.pop(3)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            self.replay()
+
+    def test_reject_unmatched_or_renewed_sender(self):
+        for data in (self.sent, self.receipt + self.sent * 2,
+                     self.receipt + self.sent.replace("90000000", "90000001", 1)):
+            with self.assertRaises(ValueError):
+                self.inputs(data)
+
+    def test_cached_join_depends_on_completed_snapshot_and_receipt(self):
+        snap = "snapshot,15,90150000,90190000,600,0,0,0\n"
+        joined = "cached,15,90210000,90290000,600,0,0,0\n"
+        valid = snap + self.receipt + joined + self.sent
+        self.assertIn("sent", self.inputs(valid)[15])
+        for invalid in (valid.replace("90210000", "90199000"),
+                        valid.replace("90190000", "90220000"),
+                        valid.replace("90290000", "90400001")):
+            with self.assertRaisesRegex(ValueError, "cached pose"):
+                self.inputs(invalid)
+
+    def test_rx_and_use_must_be_in_order(self):
+        self.events = [("carla-ai-pose", 15, 90000000), self.events[0]]
+        with self.assertRaisesRegex(ValueError, "before Central"):
+            self.replay()

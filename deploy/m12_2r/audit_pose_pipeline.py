@@ -1,0 +1,244 @@
+"""Join Host pose submissions, NX localization, and Central's observed inputs.
+
+UDP times are user-space receive completions. A send or a successful join
+alone never grants control. Keep peer-clock uncertainty in the result.
+"""
+import argparse
+from collections import Counter, defaultdict
+import json
+from pathlib import Path
+
+from audit_active_plan import milliseconds, rows as json_lines
+from audit_integrated import require
+from clock_profile import Profile
+from controller_releases import WAIT_NS, rows
+
+
+def stages(path):
+    events = defaultdict(dict)
+    counts = Counter()
+    planners = []
+    for row in rows(path):
+        event = row.pop("event")
+        n = int(row.pop("frame"))
+        values = {k: int(v) for k, v in row.items()}
+        begin, end = values["begin_ns"], values["end_ns"]
+        require(0 < begin <= end and n > 0, "invalid pipeline time or frame")
+        counts[event] += 1
+        if event == "planner":
+            planners.append((begin, end))
+            continue
+        require(event in ("udp", "push", "receipt", "snapshot", "joined", "unmatched",
+                          "blocked", "cached", "sent"), "unknown pose stage")
+        frame = events[n]
+        if event in ("sent", "receipt"):
+            require(event not in frame and 0 < values["source_ns"] <= begin, "duplicate or future pose")
+        if event == "sent":
+            receipt = frame.get("receipt")
+            require(receipt and receipt["source_ns"] == values["source_ns"] and
+                    receipt["end_ns"] <= begin, "pose sent without original receipt")
+            require(all(0 < values[k] <= values["source_ns"] for k in ("imu_ns", "wheel_ns", "gnss_ns")),
+                    "invalid pose sensor sources")
+            if "cached" in frame:
+                join, snap = frame["cached"], frame.get("snapshot")
+                require(snap and snap["source_ns"] == join["source_ns"] and
+                        max(snap["end_ns"], receipt["end_ns"]) <= join["begin_ns"] <= join["end_ns"] <= begin,
+                        "cached pose used before both inputs")
+        if event in ("udp", "push"):
+            frame.setdefault(event, values)
+        else:
+            frame[event] = values
+        if event == "snapshot":
+            frame.setdefault("first_snapshot", values)
+    return events, counts, planners
+
+
+def controller(stream, frames, epoch):
+    counts = Counter()
+    ages, held, issued = [], set(), {}
+    it = iter(stream)
+
+    def fields(row):
+        require(int(row["epoch"]) == epoch and int(row["role"]) == 7, "wrong Controller owner")
+        return tuple(int(row[k]) for k in ("ns", "value", "deadline"))
+
+    def paired(kind):
+        r = next(it, None)
+        require(r and r["event"] == kind, "incomplete pose age witness")
+        return fields(r)
+
+    for row in it:
+        event = row["event"]
+        if event not in ("carla-ai-not-ready", "carla-ai-pose-rx", "carla-ai-pose-drop",
+                         "carla-controller-held", "carla-ai-pose"):
+            continue
+        at, value, deadline = fields(row)
+        counts[event] += 1
+        if event == "carla-controller-held":
+            held.add(value)
+        elif event == "carla-ai-not-ready":
+            if value != 5:
+                continue
+            _, used, check = paired("carla-ai-age-check")
+            _, imu, wheel = paired("carla-ai-age-imu")
+            _, gnss, source = paired("carla-ai-age-gnss")
+            _, slot, old_end = paired("carla-ai-controller-wait")
+            frame = frames.get(used, {})
+            sent = frame.get("sent")
+            require(sent and frame.get("rx", at + 1) <= at and used <= deadline and
+                    (source, imu, gnss, wheel) == tuple(sent[k] for k in (
+                        "source_ns", "imu_ns", "gnss_ns", "wheel_ns")), "unbound pose age witness")
+            require(slot <= check <= at and source <= check < old_end, "wrong pose check time")
+            stale = [k for k, stamp, limit in (("imu", imu, 20_000_000), ("wheel", wheel, 30_000_000),
+                                                ("gnss", gnss, 149_999_999)) if check - stamp > limit]
+            require(stale, "age rejection with fresh sources")
+            ages.append(dict(slot_ns=slot, check_ns=check, used_frame=used, physical_frame=deadline,
+                             stale=stale, imu_age_ns=check-imu, wheel_age_ns=check-wheel,
+                             gnss_age_ns=check-gnss, previous_request_end_ns=old_end))
+        else:
+            frame = frames.get(value, {})
+            sent = frame.get("sent")
+            require(sent and sent["source_ns"] == deadline and sent["begin_ns"] <= at,
+                    "Central pose has no matching submission")
+            if event == "carla-ai-pose":
+                require(frame.get("rx", at + 1) <= at, "used before Central ingestion")
+                _, plan, model = paired("carla-ai-plan")
+                recorded, root, expiry = paired("carla-ai-request")
+                require(root not in issued and root <= at <= recorded < expiry, "invalid Controller request")
+                issued[root] = dict(frame=value, plan=plan, model=model, request_ns=root)
+            else:
+                require("rx" not in frame and "drop" not in frame, "duplicate Central pose")
+                frame["rx" if event.endswith("-rx") else "drop"] = at
+    for age in ages:
+        slot = age["slot_ns"]
+        age["held"] = slot in held
+        # A missing hold alone says nothing about recovery. Bind the next
+        # issued root to this slot, not its later event logging time.
+        matches = [v for root, v in issued.items() if age["check_ns"] <= root <= slot + WAIT_NS["2"]]
+        require(len(matches) <= 1 and not (age["held"] and matches), "ambiguous Controller release")
+        age["same_slot_request"] = matches[0] if matches else None
+        other = frames.get(age["physical_frame"], {})
+        age["physical_pose"] = {k: other[k] for k in ("udp", "push", "receipt", "snapshot",
+                                                      "joined", "cached", "sent", "rx") if k in other}
+    return counts, ages
+
+
+def replay_pending(trial, frames, ages, executable, binding):
+    """Check input availability at measured instants, never credit a hypothetical send."""
+    from live_planning import PendingPoses
+    from nx_metric_shadow import NativeMetricShadow
+
+    candidates = {}
+    for case in ages:
+        for n in range(case["used_frame"] + 1, case["physical_frame"] + 1):
+            f = frames.get(n, {})
+            snap, receipt = f.get("first_snapshot"), f.get("receipt")
+            if snap and receipt and max(snap["end_ns"], receipt["end_ns"]) <= case["check_ns"]:
+                candidates[n] = case
+    if not candidates:
+        return []
+    results = []
+    native = NativeMetricShadow(executable)
+    try:
+        for meta in json_lines(trial / "localization-sensors.jsonl"):
+            require(meta["run"] == binding["run"] and int(meta["ego"]) == int(binding["actor"]) and
+                    int(meta["session"]) == int(binding["session"]), "wrong localization owner")
+            for sample in meta["poses"]:
+                n, stamp = sample[:2]
+                if n <= native.last_pose:
+                    continue
+                native.push(dict(meta, poses=[sample]))
+                if n not in candidates:
+                    continue
+                snapshot = native.snapshot()
+                case = candidates[n]
+                f = frames[n]
+                require(snapshot and snapshot[0]["pose"] and snapshot[0]["pose"]["stamp"][2:] == [n, stamp]
+                        and stamp == f["first_snapshot"]["source_ns"], "replayed pose identity")
+                epoch = int(binding["application"])
+                evidence = {k: (v["receipt"]["source_ns"], meta["run"], int(meta["session"]), epoch,
+                                int(meta["ego"]), v["receipt"]["end_ns"])
+                            for k, v in frames.items() if "receipt" in v and k <= n}
+                pending = PendingPoses()
+                pending.remember(snapshot)
+                check = case["check_ns"]
+                pose = pending.ready(evidence, epoch, check, case["used_frame"])
+                ready = max(f["receipt"]["end_ns"], f["first_snapshot"]["end_ns"])
+                results.append(dict(frame=n, original_check_ns=check, inputs_available_ns=ready,
+                                    margin_ns=check-ready, eligible=bool(pose),
+                                    sources_ns=pose["sources"] if pose else None,
+                                    actual_offer_end_ns=f.get("sent", {}).get("end_ns")))
+            if native.last_pose >= max(candidates):
+                break
+    finally:
+        native.close()
+    require(len(results) == len(candidates), "incomplete native replay")
+    return results
+
+
+def audit(run, executable=None):
+    trial = run / "trial"
+    nx = run / "nx"
+    binding = json.loads((trial / "result.json").read_text())["binding"]
+    clock = Profile(run)
+    require(clock.dynamic, "paired clock evidence required")
+    frames, events, plans = stages(nx / "pose-pipeline.csv")
+    counts, ages = controller(rows(nx / "central-1.events.csv"), frames, int(binding["application"]))
+    host = {}
+    for row in rows(trial / "pose-timing.csv"):
+        if row["event"] == "sent":
+            n = int(row["frame"])
+            require(n not in host, "duplicate Host pose send")
+            host[n] = int(row["source_ns"]), int(row["end_ns"])
+    samples = defaultdict(list)
+    after_snapshot = 0
+    for n, f in frames.items():
+        if "sent" not in f or "rx" not in f:
+            continue
+        sent = f["sent"]
+        samples["offer_begin_to_central"].append(f["rx"] - sent["begin_ns"])
+        samples["pose_source_to_offer_end"].append(sent["end_ns"] - sent["source_ns"])
+        if "udp" not in f or n not in host:
+            continue
+        stamp, end = host[n]
+        udp, push = f["udp"], f["push"]
+        require(udp["source_ns"] == stamp == push["source_ns"] and
+                udp["end_ns"] == push["begin_ns"], "UDP source mismatch")
+        lo, hi = clock.bounds(end)
+        # recvfrom can return before the sender has returned from sendto.
+        received = udp["begin_ns"]
+        samples["send_end_to_recv_lower"].append(received - hi)
+        samples["send_end_to_recv_upper"].append(received - lo)
+        samples["push"].append(push["end_ns"] - push["begin_ns"])
+        if ("joined" not in f and "cached" not in f) or sent["begin_ns"] < received:
+            continue
+        snap, join = f["snapshot"], f.get("cached") or f["joined"]
+        require(snap["source_ns"] == join["source_ns"] == stamp and
+                snap["end_ns"] <= join["begin_ns"] <= join["end_ns"] <= sent["begin_ns"],
+                "invalid localization join")
+        if "cached" in f:
+            samples["cached_receipt_to_offer_end"].append(sent["end_ns"] - f["receipt"]["end_ns"])
+        if f["first_snapshot"]["end_ns"] <= f["receipt"]["end_ns"]:
+            after_snapshot += 1
+            samples["receipt_after_snapshot_to_offer_end"].append(sent["end_ns"] - f["receipt"]["end_ns"])
+        samples["snapshot"].append(snap["end_ns"] - snap["begin_ns"])
+        samples["recv_to_offer_end"].append(sent["end_ns"] - received)
+        samples["both_inputs_to_offer_end"].append(sent["end_ns"] - max(received, f["receipt"]["end_ns"]))
+    samples["planner_iteration"] = [end - start for start, end in plans]
+    require(samples["recv_to_offer_end"] and counts["carla-ai-pose"], "no joined Controller samples")
+    result = dict(run=binding["run"], events=events, controller=counts,
+                  receipts_after_snapshot=after_snapshot,
+                  latency_ms={k: milliseconds(v) for k, v in samples.items()},
+                  pose_age_checks=len(ages), pose_age_holds=sum(a["held"] for a in ages),
+                  same_slot_recoveries=sum(bool(a["same_slot_request"]) for a in ages), age_cases=ages)
+    if executable:
+        result["offline_replay"] = replay_pending(trial, frames, ages, executable, binding)
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    parser.add_argument("--metric-executable", type=Path, help="replay intermediate native poses offline")
+    args = parser.parse_args()
+    print(json.dumps(audit(args.run, args.metric_executable), indent=2, allow_nan=False))
