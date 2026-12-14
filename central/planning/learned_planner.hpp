@@ -67,6 +67,7 @@ struct LearnedAudit {
     };
     std::optional<Following> following;
     std::optional<std::uint64_t> following_wall_ns;
+    std::optional<std::uint64_t> skipped_submit_ns;
 };
 
 struct LearnedCompletion {

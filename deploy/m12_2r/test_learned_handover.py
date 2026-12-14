@@ -51,6 +51,31 @@ class LearnedHandoverTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid reply order"):
                 reply_timing(path, [dict(item, native_submit_ns=14)], 10, 20)
 
+    def test_closed_wait_window_only_allows_unsubmitted_timeout_at_or_after_cutoff(self):
+        row = dict(slot=21*MS, pose=[1, 1, 7, 10*MS], pose_sources_ns=[10*MS]*3,
+                   active_offered=True, learned_status=4, prior_offer_expiry_ns=60*MS,
+                   force=[0, 0, 0, 60*MS], scene_expiry=70*MS, admission_ns=29*MS+1,
+                   classical_ready=28*MS, release_return_ns=29*MS, native_decision=30*MS,
+                   learned_sequence=1, active_reference=[0]*6+[4, 0], inference_wall_ns=0,
+                   skipped_submit_ns=29*MS, fixed_live_decision=True)
+        result = completion_timing([row])
+        self.assertEqual(result["skipped_submissions"][0]["limits"], ["imu"])
+        self.assertEqual(result["skipped_submissions"][0]["classical_offer"], 4)
+        with self.assertRaisesRegex(ValueError, "exported"):
+            completion_timing([dict(row, active_reference=[0]*6+[4, 4302])])
+        self.assertEqual(result["imu_with_inference"], 0)
+        for change in (dict(skipped_submit_ns=29*MS-1), dict(inference_wall_ns=1),
+                       dict(moving_timeout=True), dict(learned_status=10), dict(learned_raw=[1.])):
+            with self.assertRaisesRegex(ValueError, "unjustified"):
+                completion_timing([dict(row, **change)])
+        early = dict(row, prior_offer_expiry_ns=47*MS)
+        self.assertEqual(completion_timing([early])["skipped_submissions"][0]["late_by_ns"], 2*MS)
+        late = dict(slot=31*MS, classical_ready=33*MS, release_return_ns=34*MS,
+                    native_decision=36*MS, learned_sequence=2, discarded_completion=dict(
+                        sequence=1, wall_ns=1, enqueue_to_finish_ns=2, inference_status=10))
+        with self.assertRaisesRegex(ValueError, "discarded"):
+            completion_timing([row, late])
+
     def test_discarded_completion_belongs_to_prior_timeout_only(self):
         first = dict(slot=21*MS, pose=[1, 1, 7, 10*MS], pose_sources_ns=[10*MS]*3,
                      active_offered=True, learned_status=4, prior_offer_expiry_ns=60*MS,
@@ -65,6 +90,14 @@ class LearnedHandoverTest(unittest.TestCase):
         self.assertEqual((result["imu_with_discarded"], result["exceeds_remaining"]), (1, 1))
         self.assertEqual(result["samples"][0]["timeout_sequence"], 4)
         self.assertEqual(result["samples"][0]["remaining_ns"], 5*MS)
+        self.assertEqual(result["discarded_after_closed_window"], [])
+        # Older runs queued work even though the prior handoff had already
+        # consumed the reserve at Classical readiness. The late job ran
+        # through the next real slot without extending the original lease.
+        prior = dict(first, prior_offer_expiry_ns=44*MS)
+        self.assertEqual(completion_timing([prior, second])["discarded_after_closed_window"],
+                         [dict(sequence=1, slot_ns=21*MS, inference_ns=6*MS,
+                               limits=["handover"], reaches_next_slot=True)])
         for item_change in (dict(sequence=2), dict(wall_ns=8*MS), dict(enqueue_to_finish_ns=11*MS)):
             with self.assertRaises(ValueError):
                 completion_timing([first, dict(second, discarded_completion=dict(item, **item_change))])

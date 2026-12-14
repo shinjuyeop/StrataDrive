@@ -261,7 +261,9 @@ int main(int argc,char** argv) {
                     if(fixed_live) {
                         std::cout<<",\"decision_period_ns\":"<<kInterleavedPeriodNs
                                  <<",\"release_return_ns\":"<<released;
-                        // Completed after its own admission was closed. Only the audit
+                        if(result->skipped_submit_ns)
+                            std::cout<<",\"skipped_submit_ns\":"<<*result->skipped_submit_ns;
+                        // Not collected by the original admission. Only the audit
                         // carries this timing, never the current dispatch or model output.
                         const auto& item=shadow->discarded_completion();
                         if(item && item->sequence>last_discarded) {

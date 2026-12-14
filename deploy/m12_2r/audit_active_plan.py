@@ -59,6 +59,18 @@ def verify_history(samples, requests):
     return dict(confirmed=len(margins), minimum_margin_ns=min(margins, default=None))
 
 
+def wait_limits(row):
+    """Reconstruct the wall wait limits solely from the original input timestamps."""
+    imu, gnss, wheel = row["pose_sources_ns"]
+    limits = dict(slot=row["slot"] + 9_000_000, imu=imu + 19_000_000,
+                  gnss=gnss + 148_999_999, wheel=wheel + 29_000_000,
+                  pose=row["pose"][3] + 29_000_000, force=row["force"][3] - 1_000_000,
+                  scene=row["scene_expiry"] - 11_000_000)
+    if row["prior_offer_expiry_ns"] > row["slot"]:
+        limits["handover"] = row["prior_offer_expiry_ns"] - 20_000_000
+    return limits
+
+
 class AuthorityChanges:
     """Count handovers only across adjacent, moving, three-role physical frames."""
 
@@ -82,13 +94,7 @@ class AuthorityChanges:
               "prior_offer_expiry_ns" in row):
             # Reconstruct the earliest wait limit, not a claim that ORT
             # itself took the entire interval. Keep ties and early exits.
-            imu, gnss, wheel = row["pose_sources_ns"]
-            limits = dict(slot=row["slot"] + 9_000_000, imu=imu + 19_000_000,
-                          gnss=gnss + 148_999_999, wheel=wheel + 29_000_000,
-                          pose=row["pose"][3] + 29_000_000, force=row["force"][3] - 1_000_000,
-                          scene=row["scene_expiry"] - 11_000_000)
-            if row["prior_offer_expiry_ns"] > row["slot"]:
-                limits["handover"] = row["prior_offer_expiry_ns"] - 20_000_000
+            limits = wait_limits(row)
             cutoff = min(limits.values())
             key = "+".join(k for k, end in limits.items() if end == cutoff)
             limit = key if row["admission_ns"] >= cutoff else "before_limit"

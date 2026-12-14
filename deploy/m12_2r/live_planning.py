@@ -755,6 +755,8 @@ class LivePlanning:
             if replies:
                 record.update(learned_sequence=learned["sequence"],
                               release_return_ns=learned["release_return_ns"])
+                if "skipped_submit_ns" in learned:
+                    record["skipped_submit_ns"] = learned["skipped_submit_ns"]
                 if "discarded_completion" in learned:
                     record["discarded_completion"] = learned["discarded_completion"]
             out.write(json.dumps(record, allow_nan=False) + "\n")

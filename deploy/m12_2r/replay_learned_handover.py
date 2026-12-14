@@ -5,7 +5,7 @@ import csv
 import json
 from pathlib import Path
 
-from audit_active_plan import AuthorityChanges, milliseconds, rows
+from audit_active_plan import AuthorityChanges, milliseconds, rows, wait_limits
 from audit_integrated import require
 
 MS = 1_000_000
@@ -157,23 +157,46 @@ def controller_timing(frames, selections, plans):
 def completion_timing(plans):
     """Match discarded work to its original release, without granting it authority."""
     changes = AuthorityChanges()
-    originals, discarded, limited = {}, {}, []
+    originals, discarded, limited, skipped, closed = {}, {}, [], [], []
     for row in plans:
         seq = row.get("learned_sequence")
         require(seq == len(originals)+1 and row["slot"] <= row["classical_ready"] <=
                 row["release_return_ns"] <= row["native_decision"], "invalid native release evidence")
         if changes.observe_slot(row) == "imu":
             limited.append(row)
+        if "skipped_submit_ns" in row:
+            at = row["skipped_submit_ns"]
+            limits = wait_limits(row)
+            cutoff = min(limits.values())
+            require(row["classical_ready"] <= at <= row["release_return_ns"] <= row["admission_ns"]
+                    and at >= cutoff and row["learned_status"] in (3, 4) and
+                    not row["inference_wall_ns"] and not row.get("moving_timeout") and
+                    not row.get("learned_raw"), "unjustified inference skip")
+            ref = row.get("active_reference") if row.get("active_offered") else None
+            require(not ref or ref[7] == 0, "skipped inference exported a Learned plan")
+            skipped.append(dict(sequence=seq, slot_ns=row["slot"], late_by_ns=at-cutoff,
+                                classical_offer=ref[6] if ref else None,
+                                limits=[k for k, v in limits.items() if v == cutoff]))
         late = row.get("discarded_completion")
         if late is not None:
             key = late["sequence"]
             prior = originals.get(key)
             require(prior and key not in discarded and prior["learned_status"] in (3, 4) and
-                    not prior.get("moving_timeout") and not prior["inference_wall_ns"] and
+                    "skipped_submit_ns" not in prior and not prior.get("moving_timeout") and
+                    not prior["inference_wall_ns"] and
                     0 <= late["wall_ns"] <= late["enqueue_to_finish_ns"] and
                     prior["classical_ready"] + late["enqueue_to_finish_ns"] <= row["release_return_ns"],
                     "unmatched or inconsistent discarded completion")
             discarded[key] = late
+            # Classical readiness is a lower bound on tensor submission.
+            # Count only work proven to have started after the window closed.
+            limits = wait_limits(prior)
+            cutoff = min(limits.values())
+            if prior["classical_ready"] >= cutoff:
+                earliest_finish = prior["classical_ready"] + late["enqueue_to_finish_ns"]
+                closed.append(dict(sequence=key, slot_ns=prior["slot"], inference_ns=late["wall_ns"],
+                                   limits=[k for k, v in limits.items() if v == cutoff],
+                                   reaches_next_slot=earliest_finish >= prior["slot"]+10*MS))
         originals[seq] = row
 
     samples = []
@@ -186,9 +209,10 @@ def completion_timing(plans):
         remaining = row["pose_sources_ns"][0] + 19*MS - row["classical_ready"]
         samples.append(dict(slot_ns=row["slot"], learned_sequence=seq,
                             timeout_sequence=row["active_reference"][6], remaining_ns=remaining,
-                            inference_ns=wall or None, discarded=late))
+                            inference_ns=wall or None, discarded=late, skipped="skipped_submit_ns" in row))
     known = [s for s in samples if s["inference_ns"] is not None]
-    return dict(discarded_total=len(discarded), imu_limited=len(samples),
+    return dict(discarded_total=len(discarded), discarded_after_closed_window=closed,
+                skipped_submissions=skipped, imu_limited=len(samples),
                 imu_with_inference=len(known), imu_with_discarded=sum(bool(s["discarded"]) for s in samples),
                 exceeds_remaining=sum(s["inference_ns"] > s["remaining_ns"] for s in known),
                 inference_ms=milliseconds([s["inference_ns"] for s in known]),

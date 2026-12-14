@@ -339,8 +339,7 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
     s.collect_discarded();
     const auto tensor=stack_learned_rows(rows);
     const auto submitted=Clock::now();
-    s.job=State::Job{audit.sequence,tensor,submitted};
-    s.busy=true;
+    audit.status=LearnedStatus::Timeout;
     s.deadline=submitted+s.wait;
     if(s.interleaved) {
         // Bound the inference wait by the inputs actually used for this
@@ -358,8 +357,17 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
             const auto expiry=Clock::time_point(std::chrono::nanoseconds(prior_offer_expiry_ns));
             s.deadline=std::min(s.deadline,expiry-std::chrono::milliseconds(20));
         }
+        // No result can finish inside an already closed window. Keep the
+        // sampled row and the normal admission checks, but leave the single
+        // worker available for the next release.
+        if(submitted>=s.deadline) {
+            audit.skipped_submit_ns=std::chrono::duration_cast<std::chrono::nanoseconds>(
+                submitted.time_since_epoch()).count();
+            return;
+        }
     }
-    audit.status=LearnedStatus::Timeout;
+    s.job=State::Job{audit.sequence,tensor,submitted};
+    s.busy=true;
     s.cv.notify_one();
 }
 
@@ -387,6 +395,7 @@ void LearnedShadow::admit(std::uint64_t now,const LocalizationSnapshot* pose,con
        scene->capture.clock!=o.scene.capture.clock || scene->capture.source_ns<o.scene.capture.source_ns) {
         audit.status=LearnedStatus::Identity;s.conclude();return;
     }
+    if(audit.skipped_submit_ns) {s.conclude();return;}
     std::optional<State::Result> result;
     {
         std::unique_lock lock(s.mutex);
