@@ -206,15 +206,41 @@ def plant_receipts(sensors, frames):
 def joint_lookups(plans, frames):
     """The lookup itself must start the budget for a shared pose and plan."""
     lookup_to_decision, after_offer = [], []
+    attempts, late = 0, []
     for plan in plans:
+        if not plan.get("joint_snapshot"):
+            continue
+        attempts += 1
         ref = plan.get("active_reference")
-        if not (ref and plan["active_offered"] and plan.get("joint_snapshot")):
+        # A successful socket write may be a withdrawal, not a reference.
+        # Keep late decisions visible even when the supervisor latched protection.
+        start = plan["slot"]
+        decision = plan["native_decision"]
+        require(start <= decision, "decision before joint lookup")
+        if decision > start + 10_000_000:
+            require(not ref and not plan.get("active_stop"), "late joint authority")
+            n = plan["latest_loc_frame"]
+            f = frames.get(n, {})
+            snap, receipt = f.get("snapshot"), f.get("receipt")
+            require(snap and receipt and snap["begin_ns"] == start and
+                    max(receipt["end_ns"], plan["provider"], plan["native_metric_ack"][3]) <= start and
+                    snap["end_ns"] <= plan["received"] <= plan["classical_ready"] <= decision,
+                    "unbound late joint lookup")
+            dispatched = plan["dispatch_ns"]
+            require(plan["active_offered"] == (dispatched is not None) and
+                    (dispatched is None or (plan["supervisor"] and plan["supervisor"][0] == 3
+                                            and decision <= dispatched)), "invalid late withdrawal")
+            late.append(dict(frame=n, lookup_ns=start, snapshot_end_ns=snap["end_ns"],
+                             inputs_joined_ns=plan["received"], classical_ready_ns=plan["classical_ready"],
+                             decision_ns=decision, overrun_ns=decision-start-10_000_000,
+                             supervisor=plan["supervisor"], withdrawal_sent_ns=dispatched))
+        if not (ref and plan["active_offered"]):
             continue
         f = frames.get(ref[1], {})
         require(all(k in f for k in ("snapshot", "receipt", "sent")), "missing joint lookup")
         snap, sent = f["snapshot"], f["sent"]
         start = snap["begin_ns"]
-        require(start == plan["slot"] == ref[3] and
+        require(start == plan["slot"] == ref[3] and decision == ref[5] and
                 plan["latest_loc_frame"] == plan["original_pose"][2] == ref[1] and
                 plan["original_pose"][3] == snap["source_ns"] and
                 max(f["receipt"]["end_ns"], plan["provider"], plan["native_metric_ack"][3]) <= start and
@@ -223,8 +249,9 @@ def joint_lookups(plans, frames):
                 "joint lookup outside original decision window")
         lookup_to_decision.append(ref[5]-start)
         after_offer.append(ref[5]-sent["end_ns"])
-    if lookup_to_decision:
-        return dict(lookup_to_decision_ms=milliseconds(lookup_to_decision),
+    if attempts:
+        return dict(attempts=attempts, late_decisions=late,
+                    lookup_to_decision_ms=milliseconds(lookup_to_decision),
                     pose_offer_end_to_decision_ms=milliseconds(after_offer))
 
 

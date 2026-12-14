@@ -105,9 +105,30 @@ class PosePipelineTest(unittest.TestCase):
         frames = self.inputs(self.receipt + "snapshot,15,90210000,90290000,600,0,0,0\n" + self.sent)
         plan = dict(joint_snapshot=True, active_offered=True, latest_loc_frame=15, provider=90210000,
                     native_metric_ack=[8, 500, True, 90200000], original_pose=[1, 2, 15, 600],
-                    slot=90210000, active_reference=[1, 15, 90000000, 90210000, 170210000, 100210000])
+                    slot=90210000, native_decision=100210000,
+                    active_reference=[1, 15, 90000000, 90210000, 170210000, 100210000])
         self.assertEqual(joint_lookups([plan], frames)["lookup_to_decision_ms"]["max"], 10.)
         for invalid in (dict(provider=90210001), dict(slot=90400000), dict(latest_loc_frame=16),
+                        dict(native_decision=100210001), dict(native_decision=100209999),
                         dict(active_reference=plan["active_reference"][:-1]+[100210001])):
+            with self.assertRaises(ValueError):
+                joint_lookups([dict(plan, **invalid)], frames)
+
+    def test_m136f_late_supervisor_withdrawal_is_not_an_offered_reference(self):
+        frames = self.inputs("receipt,22516,873560071661258,873560071661258,873560069306847,0,0,0\n"
+                             "snapshot,22516,873560071956598,873560075284316,224794581082,0,0,0\n")
+        plan = dict(joint_snapshot=True, active_offered=True, active_reference=None,
+                    latest_loc_frame=22516, provider=873560069127331,
+                    native_metric_ack=[22507, 224704581084, True, 873560070698083],
+                    slot=873560071956598, received=873560078330168, classical_ready=873560082344410,
+                    native_decision=873560082349179, supervisor=[3, 3, 0], dispatch_ns=873560082897681)
+        audit = joint_lookups([plan], frames)
+        self.assertEqual(audit["attempts"], 1)
+        self.assertEqual(audit["lookup_to_decision_ms"]["samples"], 0)
+        late, = audit["late_decisions"]
+        self.assertEqual(late["overrun_ns"], 392581)
+        self.assertEqual(late["withdrawal_sent_ns"], plan["dispatch_ns"])
+        for invalid in (dict(provider=plan["slot"]+1), dict(supervisor=[1, 1, 0]),
+                        dict(dispatch_ns=None), dict(dispatch_ns=plan["native_decision"]-1)):
             with self.assertRaises(ValueError):
                 joint_lookups([dict(plan, **invalid)], frames)
