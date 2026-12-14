@@ -171,6 +171,43 @@ def project_live_pose(snapshot, frames, epoch, now):
     return state["pose"]
 
 
+class PendingPoses:
+    """Keep native localization outputs until their own Plant receipts arrive."""
+    def __init__(self):
+        self.items = OrderedDict()
+        self.through = 0
+
+    def remember(self, snapshot):
+        if not snapshot:
+            self.items.clear()
+            return
+        audit, samples, owner = snapshot
+        self.through = next(reversed(samples))
+        pose = audit["pose"]
+        if not pose or pose["status"] != 1 or pose["stamp"][2] != self.through:
+            self.items.clear()
+            return
+        # A snapshot owns a frozen copy of the sample index. Never cache a
+        # projected wall stamp, a scene, a force estimate, or a plan here.
+        self.items[self.through] = (dict(pose=pose, scene=None), samples, owner)
+        if len(self.items) > 4:
+            self.items.popitem(last=False)
+
+    def ready(self, frames, epoch, now, offered):
+        for n in reversed(self.items):
+            if n <= offered:
+                break
+            if n not in frames:
+                continue
+            pose = project_live_pose(self.items[n], frames, epoch, now)
+            if pose:
+                imu, gnss, wheel = pose["sources"]
+                if now <= min(imu + 20_000_000, gnss + 149_999_999, wheel + 30_000_000):
+                    return pose
+                break
+        return None
+
+
 def pose_covers_decision(pose, slot):
     """Require validity through the last permitted native decision instant."""
     imu, gnss, wheel = pose["sources"]
@@ -356,10 +393,7 @@ class LivePlanning:
             last_offered_pose = frame
             return True
 
-        while not self.stop.is_set():
-            timeout = retry_timeout(retry_at, time.monotonic_ns()) if retry_at else .02
-            readable, _, _ = select.select(watches, [], [], timeout)
-            pose_changed = False
+        def receive_pose():
             if pose_socket in readable:
                 raw, peer = pose_socket.recvfrom(16384)
                 arrived = time.monotonic_ns() if timing else 0
@@ -379,7 +413,26 @@ class LivePlanning:
                             n, stamp = meta["poses"][-1][:2]
                             timing(("udp", n, arrived, pushed, stamp, 0, 0, 0))
                             timing(("push", n, pushed, time.monotonic_ns(), stamp, 0, 0, 0))
-                        pose_changed = True
+                        return True
+            return False
+
+        pending = PendingPoses() if active == "classical" else None
+
+        def join_pending(epoch):
+            at = time.monotonic_ns()
+            pose = pending.ready(frames, epoch, at, last_offered_pose)
+            if pose:
+                n = pose["stamp"][2]
+                if timing:
+                    source = pending.items[n][0]["pose"]["stamp"][3]
+                    timing(("cached", n, at, time.monotonic_ns(), source, 0, 0, 0))
+                offer_pose(pose)
+
+        while not self.stop.is_set():
+            timeout = retry_timeout(retry_at, time.monotonic_ns()) if retry_at else .02
+            readable, _, _ = select.select(watches, [], [], timeout)
+            before = last_offered_pose
+            pose_changed = receive_pose() if pending is None else False
             packet = None
             if tap in readable:
                 raw = tap.recv(128)
@@ -393,19 +446,26 @@ class LivePlanning:
                     if len(frames) > 512:
                         frames.popitem(last=False)
                     pose_changed = True
+                    if pending is not None:
+                        # If both sockets are readable, join the previous pose
+                        # before a newer packet advances the native estimator.
+                        join_pending(epoch)
                 elif kind == 2:
                     packet = last_force_packet = RELEASE.unpack(raw)
                 else:
                     raise ValueError("unknown Central event")
-            # UDP samples sometimes precede the corresponding Plant tap.
-            # Retry the join immediately on its original receipt, without
-            # waiting for another IMU acquisition or planning attempt.
-            pose_event = False
-            if active and pose_changed and self.metric.last_pose > last_offered_pose:
+            if pending is not None and receive_pose():
+                pose_changed = True
+            # Reuse only the original native pose. The planner still
+            # obtains a fresh snapshot, ACK and force for every attempt.
+            if (active and pose_changed and self.metric.last_pose > last_offered_pose and
+                    (pending is None or self.metric.last_pose > pending.through)):
                 started = time.monotonic_ns() if timing else 0
                 snapshot = self.metric.snapshot()
-                before = last_offered_pose
                 ready_at = time.monotonic_ns()
+                if pending is not None:
+                    pending.remember(snapshot)
+                epoch = next(reversed(frames.values()))[3]
                 projected = project_live_pose(snapshot, frames, epoch, ready_at)
                 if timing and snapshot and snapshot[0]["pose"]:
                     _, _, n, stamp = snapshot[0]["pose"]["stamp"]
@@ -413,7 +473,7 @@ class LivePlanning:
                     timing(("joined" if projected else "unmatched", n, ready_at, time.monotonic_ns(),
                             stamp, 0, 0, 0))
                 offer_pose(projected)
-                pose_event = active == "classical" and last_offered_pose > before
+            pose_event = pending is not None and last_offered_pose > before
             metric_event = wake in readable
             if metric_event:
                 for _ in range(8):

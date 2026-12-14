@@ -1,6 +1,6 @@
 import unittest
 
-from live_planning import (LivePlanning, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
+from live_planning import (LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
                            CLASSICAL_INTERVAL_NS, WALL_CLOCK)
 
@@ -87,6 +87,33 @@ class WallPlanInputs(unittest.TestCase):
         row, _ = project(self.snapshot, self.frames, self.ack, self.packet, release=1500)
         self.assertIsNone(row["force"])
         self.assertIsNone(row["scene"])
+
+    def test_m135a_older_receipt_can_join_after_next_udp_without_retimestamping(self):
+        pending = PendingPoses()
+        for n, stamp in ((1539, 15408805130), (1540, 15418805130)):
+            pose = dict(stamp=[1, 95, n, stamp], status=1, sources=[stamp] * 3)
+            pending.remember((dict(pose=pose), {n: (stamp, None)}, self.owner))
+        source, receipt, check = 866256491282126, 866256504289753, 866256505164955
+        frames = {1539: (source, "session-run", 1, 1, 92, receipt)}
+        self.assertIsNone(pending.ready(frames, 1, receipt - 1, 1538))
+        self.assertIsNone(pending.ready(frames, 2, check, 1538))
+        self.assertIsNone(pending.ready({1539: (source, "other", 1, 1, 92, receipt)}, 1, check, 1538))
+        ready = pending.ready(frames, 1, check, 1538)
+        self.assertEqual(ready["stamp"], [1, WALL_CLOCK, 1539, source])
+        self.assertEqual(ready["sources"], [source] * 3)
+        self.assertIsNone(pending.ready(frames, 1, check, 1539))
+        self.assertIsNone(pending.ready(frames, 1, source + 20_000_001, 1538))
+        frames[1540] = (source + 10_000_000, "session-run", 1, 1, 92, receipt + 4_000_000)
+        self.assertEqual(pending.ready(frames, 1, check + 4_000_000, 1538)["stamp"][2], 1540)
+
+    def test_pose_window_is_bounded_and_does_not_bridge_invalid_localization(self):
+        pending = PendingPoses()
+        for n in range(10, 18):
+            pose = dict(stamp=[1, 95, n, n], status=1, sources=[n] * 3)
+            pending.remember((dict(pose=pose), {n: (n, None)}, self.owner))
+        self.assertEqual(list(pending.items), [14, 15, 16, 17])
+        pending.remember((dict(pose=None), {18: (18, None)}, self.owner))
+        self.assertFalse(pending.items)
 
     def test_c131a_old_imu_cannot_consume_a_planning_attempt(self):
         origin = 815202241649090
