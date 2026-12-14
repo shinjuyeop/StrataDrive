@@ -259,6 +259,21 @@ TEST(PlanSupervisor, M133bLostTrackReachesStoppingEnvelopeBeforeSelection) {
     EXPECT_EQ(supervisor.authority(),PlanAuthority::Protection);
     EXPECT_EQ(supervisor.reason(),PlanReason::Coverage);
 
+    // Both side strips were independently reconstructed with the 960
+    // calibration. A fresh run may use that evidence, never clear a latch.
+    f.scene.revision=camera_contract(MetricCameraProfile::Nano960Shadow).revision;
+    track.reason=TrackReason::ContinuousSideSurface;
+    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::None);
+    EXPECT_EQ(supervisor.select(in,f.world),nullptr);
+    track.class_id=0;
+    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
+    track.class_id=2;
+    track.observations=2;
+    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
+    track.observations=1;
+    f.scene.revision=1;
+    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
+
     // A control case isolates the lost track from corridor and footprint checks.
     f.scene.count=0;
     EXPECT_EQ(supervisor.check(*approved,in,f.world),PlanReason::None);

@@ -81,6 +81,102 @@ protected:
     std::vector<std::uint8_t> pixels=background;
 };
 
+class MetricSideStrip : public MetricWorld {
+protected:
+    static constexpr auto nano=MetricCameraProfile::Nano960Shadow;
+    static constexpr auto camera=camera_contract(nano);
+    static constexpr ImageDetection patch{2,.61,239,233,279,249};
+    MetricWorldModel model{metric_calibration(nano),MetricCorridorProfile::Standard,nano};
+
+    void SetUp() override {
+        MetricWorld::SetUp();
+        ASSERT_TRUE(model.start_session({42,7,1,base,base},pair));
+        wall(4.75);
+    }
+    void wall(double offset) {
+        const auto c=metric_calibration(nano);
+        for(unsigned v=0;v<camera.height;++v) {
+            const double slope=std::sin(c.pitch_rad)+std::cos(c.pitch_rad)*(c.cy-v-.5)/c.fy;
+            const double ground=slope<0?(c.ground_z_m-c.mount.z)/slope:1000.;
+            for(unsigned u=0;u<camera.width;++u) {
+                const double side=offset*c.fx/(c.cx-u-.5);
+                encode(pixel(u,v),side>0?std::min(side,ground):ground);
+            }
+        }
+    }
+    std::uint8_t* pixel(unsigned u,unsigned v) {return pixels.data()+(v*camera.width+u)*4;}
+    MetricScene capture(unsigned index,const ImageDetection* box=nullptr) {
+        prepare(index);
+        rgb.width=depth.width=camera.width;rgb.height=depth.height=camera.height;
+        rgb.candidate=camera.candidate;rgb.calibration_revision=depth.revision=camera.revision;
+        rgb.model_hash=camera.model;
+        depth.bytes=camera.width*camera.height*4;
+        if(box){rgb.count=1;rgb.detections[0]=*box;}
+        EXPECT_TRUE(model.ingest(rgb,pair,depth,now,loc));
+        return model.snapshot(now.source_ns);
+    }
+};
+
+TEST_F(MetricSideStrip, RepeatedDepthDoesNotAcquireOrRenewCarAuthority) {
+    const auto first=capture(140,&patch);
+    ASSERT_EQ(first.count,1U);
+    EXPECT_EQ(first.tracks[0].reason,TrackReason::NeedObservations);
+    for(unsigned i:{147U,154U}) {
+        const auto observed=capture(i);
+        ASSERT_EQ(observed.count,1U);
+        const auto& t=observed.tracks[0];
+        EXPECT_EQ(t.reason,TrackReason::ContinuousSideSurface);
+        EXPECT_EQ(t.status,TrackStatus::Unavailable);
+        EXPECT_EQ(t.source_ns,first.tracks[0].source_ns);
+        EXPECT_EQ(t.expires_ns,first.tracks[0].expires_ns);
+        EXPECT_EQ(t.observations,1U);
+        EXPECT_FALSE(model.relative(observed,t,current,now.source_ns,true));
+    }
+    EXPECT_EQ(capture(161).count,0U);
+}
+
+TEST_F(MetricSideStrip, MissingPixelBreaksProofAndLaterEmptyBoxCannotRestoreIt) {
+    capture(140,&patch);
+    encode(pixel(258,248),0);
+    EXPECT_EQ(capture(147).tracks[0].reason,TrackReason::Lost);
+    wall(4.75);
+    EXPECT_EQ(capture(154).tracks[0].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricSideStrip, RejectsForegroundAndLateralMotion) {
+    capture(140,&patch);
+    encode(pixel(265,240),7.);
+    EXPECT_EQ(capture(147).tracks[0].reason,TrackReason::Lost);
+    wall(4.75);
+    capture(168,&patch);
+    wall(4.60);
+    EXPECT_EQ(capture(175).tracks[0].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricSideStrip, PedestriansAndRepeatedDetectionsAlwaysRetainLostEnvelope) {
+    auto pedestrian=patch;
+    pedestrian.class_id=0;
+    capture(140,&pedestrian);
+    EXPECT_EQ(capture(147).tracks[0].reason,TrackReason::Lost);
+    capture(168,&patch);
+    EXPECT_EQ(capture(175,&patch).tracks[0].observations,2U);
+    EXPECT_EQ(capture(182).tracks[0].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricSideStrip, CannotHideShortCarOrObstacleInCorridor) {
+    for(unsigned v=233;v<=249;++v)
+        for(unsigned u=239;u<=279;++u)encode(pixel(u,v),10.);
+    capture(140,&patch);
+    EXPECT_EQ(capture(147).tracks[0].reason,TrackReason::Lost);
+    wall(4.75);
+    capture(168,&patch);
+    for(unsigned v=260;v<300;++v)
+        for(unsigned u=460;u<500;++u)encode(pixel(u,v),8.);
+    const auto blocked=capture(175);
+    EXPECT_EQ(blocked.corridor.status,CorridorStatus::UnassociatedObject);
+    EXPECT_EQ(blocked.tracks[0].reason,TrackReason::Lost);
+}
+
 TEST(MetricProjection, AxialDecodeAndProjectCenterAndEdges) {
     std::uint8_t bytes[4]{};
     encode(bytes,15);

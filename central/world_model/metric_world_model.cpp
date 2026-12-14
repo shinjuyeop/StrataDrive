@@ -106,6 +106,77 @@ void extents(MetricTrack& track) noexcept {
     }
 }
 
+// A small elevated car box can be a patch of a roadside barrier. Require
+// contiguous depth well beyond BOTH edges, not just a flat box interior.
+// This test is restricted to the registered 960 camera on the flat fixture.
+using SideStrip=std::array<MetricPoint,2>;
+std::optional<SideStrip> side_strip(const MetricCalibration& c,const DepthObservation& depth,
+                                   const LocalizationSnapshot& pose,const MetricTrack& track) {
+    const auto& box=track.image_box;
+    if(track.class_id!=2 || track.observations!=1 || std::abs(pose.state[3])>.6 ||
+       box.x2-box.x1<8 || box.x2-box.x1>96 || box.y2-box.y1<4 || box.y2-box.y1>32 ||
+       box.x1<1 || box.y1<1 || box.x2>=depth.width-1 || box.y2>=depth.height-1)return {};
+    const int mid=static_cast<int>((box.x1+box.x2)/2);
+    const double row=std::floor((box.y1+box.y2)/2);
+    const auto center=pixel_hit(c,depth,{double(mid),row});
+    const auto sign=center.y>0?1:-1;
+    const double clearance=corridor_half_width+track.half_width_m+2*track.sigma_position_m.y;
+    if(!(std::abs(center.y)>clearance && center.x>c.mount.x+5 && center.x<c.mount.x+19))return {};
+    int near=mid,far=mid;
+    // Follow the projected wall from the middle of the box towards the
+    // camera and the vanishing point. Bound both scans and the pixel work.
+    const auto extend=[&](int& u,int step,double length) {
+        auto last=center;
+        for(unsigned i=0;i<128;++i) {
+            u+=step;
+            if(u<0 || u>=int(depth.width))return false;
+            const auto hit=pixel_hit(c,depth,{double(u),row});
+            const double dx=(hit.x-last.x)*step*sign;
+            if(dx<0 || dx>.30 || sign*hit.y<=clearance || hit.x>c.mount.x+maximum_range)return false;
+            if(std::abs(hit.x-center.x)>=length)return true;
+            last=hit;
+        }
+        return false;
+    };
+    if(!extend(near,-sign,2.5) || !extend(far,sign,5.5))return {};
+    const auto a=pixel_hit(c,depth,{double(near),row}),b=pixel_hit(c,depth,{double(far),row});
+    const double slope=(b.y-a.y)/(b.x-a.x);
+    const int lo=std::min(near,far),hi=std::max(near,far);
+    if(std::abs(slope)>.30 || lo>=box.x1 || hi<=box.x2 ||
+       b.x-a.x<=2*track.half_length_m)return {};
+    const auto error=[&](CameraPoint p){return std::abs(p.y-a.y-slope*(p.x-a.x));};
+    for(int u=lo;u<=hi;++u) {
+        const auto hit=pixel_hit(c,depth,{double(u),row});
+        // Dense upper strip including every box pixel. Reject holes,
+        // closer silhouettes and boxes extending down to road vehicles.
+        for(int v=static_cast<int>(box.y1);v<=static_cast<int>(box.y2);++v) {
+            const auto p=pixel_hit(c,depth,{double(u),double(v)});
+            if(error(p)>.08 || std::abs(p.x-hit.x)>.30 || p.z-c.ground_z_m<1.5 ||
+               sign*p.y<=clearance)return {};
+        }
+        // Require a base at the same surface. A panel suspended over the
+        // roadway or a closer foreground return cannot support the strip.
+        for(double height:{.5,.9}) {
+            const auto pixel=project_to_image(c,{hit.x,hit.y,c.ground_z_m+height});
+            if(!pixel || !in_image(depth,*pixel))return {};
+            const auto base=pixel_hit(c,depth,*pixel);
+            if(error(base)>.25 || sign*base.y<=clearance || std::abs(base.z-c.ground_z_m-height)>.2)return {};
+        }
+    }
+    return SideStrip{world_point(a,pose),world_point(b,pose)};
+}
+
+bool same_strip(const SideStrip& original,const SideStrip& current) {
+    const double dx=original[1].x-original[0].x,dy=original[1].y-original[0].y;
+    for(unsigned i=0;i<2;++i) {
+        const double x=current[i].x-original[i].x,y=current[i].y-original[i].y;
+        // Endpoints can slide along the wall as the camera moves. Do not
+        // accept the same amount of motion towards the driving corridor.
+        if(!(std::hypot(x,y)<=.25 && std::abs(dx*y-dy*x)<=.08*std::hypot(dx,dy)))return false;
+    }
+    return true;
+}
+
 MetricCorridor observe_corridor(const MetricCalibration& calibration,const DepthObservation& depth,
                                const MetricScene& scene,MetricCorridorProfile profile) {
     MetricCorridor result;
@@ -218,6 +289,7 @@ bool MetricWorldModel::start_session(Native2kSession session,MetricPairIdentity 
        pair.rgb_sensor==pair.depth_sensor || !perception_.start_session(session))return false;
     pair_=pair;
     scene_={};
+    side_.reset();
     histories_={};
     return true;
 }
@@ -226,6 +298,7 @@ void MetricWorldModel::reject(Native2kNow now,MetricReason reason) {
     perception_.unavailable(now);
     histories_={};
     scene_={};
+    side_.reset();
     scene_.reason=reason;
 }
 
@@ -329,6 +402,24 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
         scene_.tracks[scene_.count++]=lost;
     }
     scene_.corridor=observe_corridor(calibration_,depth,scene_,corridor_profile_);
+    const auto original=side_;
+    side_.reset();
+    if(camera_.revision==camera_contract(MetricCameraProfile::Nano960Shadow).revision &&
+       corridor_profile_==MetricCorridorProfile::Standard && scene_.count==1 &&
+       scene_.status==MetricStatus::Observed && scene_.corridor.status==CorridorStatus::ClearObserved) {
+        auto& t=scene_.tracks[0];
+        if(t.status==TrackStatus::PositionOnly && t.reason==TrackReason::NeedObservations) {
+            side_=side_strip(calibration_,depth,pose,t);
+        } else if(original && scene_.detector_empty && t.reason==TrackReason::Lost &&
+                  previous.count==1 && previous.tracks[0].track_id==t.track_id &&
+                  pose.stamp.source_ns-t.source_ns<=maximum_observation_gap) {
+            const auto current=side_strip(calibration_,depth,pose,t);
+            if(current && same_strip(*original,*current)) {
+                t.reason=TrackReason::ContinuousSideSurface;
+                side_=original;
+            }
+        }
+    }
     if(scene_.corridor.status==CorridorStatus::UnassociatedObject ||
        scene_.corridor.status==CorridorStatus::InsufficientSupport) {
         scene_.status=MetricStatus::Incomplete;

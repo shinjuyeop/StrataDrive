@@ -167,7 +167,8 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         const auto& track=scene.tracks[i];
         const auto relative=world.relative(scene,track,pose,in.now_ns,true);
         if(!relative) {
-            const bool stale=track.reason==TrackReason::Lost ||
+            const bool side=track.reason==TrackReason::ContinuousSideSurface;
+            const bool stale=track.reason==TrackReason::Lost || side ||
                 (track.status!=TrackStatus::Unavailable && in.now_ns>=track.expires_ns);
             bool could_block=false;
             if(stale && track.observations>0 && track.source_ns<=in.now_ns) {
@@ -191,6 +192,18 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
                 const double motion=track.unknown_speed_bound_mps*
                     (seconds(in.now_ns-track.source_ns)+kReaction+v/result.deceleration_mps2);
                 const auto ahead=point(pose,result.progress_m,std::max(0.,p.x));
+                // A repeated depth strip is evidence for a roadside surface,
+                // never a renewed car track. Outside this low-speed fixture
+                // or near the path, keep the full lost-object envelope.
+                if(side && config_.closed_fixture_near_field && config_.speed_cap_mps<=.5 && v<=.6 &&
+                   scene.revision==camera_contract(MetricCameraProfile::Nano960Shadow).revision &&
+                   scene.status==MetricStatus::Observed && scene.count==1 &&
+                   corridor.status==CorridorStatus::ClearObserved && !corridor.first_obstacle_m &&
+                   track.status==TrackStatus::Unavailable && track.class_id==2 && track.observations==1 &&
+                   track.frame<scene.capture.frame && track.source_ns<scene.capture.source_ns &&
+                   scene.capture.source_ns<track.expires_ns &&
+                   std::abs(p.y-ahead.y_m)>corridor.half_width_m+track.half_width_m+2*track.sigma_position_m.y)
+                    continue;
                 could_block=p.x+track.half_length_m+motion>=-config_.rear_m &&
                     p.x-motion-2*track.sigma_position_m.x<=config_.front_m+result.stop_distance_m+kNormalReserve &&
                     std::abs(p.y-ahead.y_m)<=config_.half_width_m+track.half_width_m+2*track.sigma_position_m.y+motion;
