@@ -25,15 +25,16 @@ PLAN_SLOT_NS = 10_000_000  # central/planning/classical_planner.hpp, kPlanSlotNs
 CLASSICAL_INTERVAL_NS = 30_000_000
 
 
-def read_tap(tap, frames, timing, *, batch):
+def read_tap(tap, frames, timing, *, batch, through_release=False):
     """Drain a bounded Classical burst before blocking on localization.
 
     Preserve every physical receipt. Only the latest force observation in
-    the burst can be used, including a withdrawal. Other modes keep their
-    single-packet release order.
+    the burst can be used, including a withdrawal. The fixed Learned grid
+    drains receipts only through the first release. Never skip a history row
+    or observe a receipt queued behind that release for the current plan.
     """
     epoch = packet = None
-    for _ in range(8 if batch else 1):
+    for _ in range(8 if batch or through_release else 1):
         try:
             raw = tap.recv(128, socket.MSG_DONTWAIT)
         except BlockingIOError:
@@ -49,9 +50,22 @@ def read_tap(tap, frames, timing, *, batch):
                 frames.popitem(last=False)
         elif kind == 2:
             packet = (LEARNED_RELEASE if len(raw) == LEARNED_RELEASE.size else RELEASE).unpack(raw)
+            if through_release:
+                break
         else:
             raise ValueError("unknown Central event")
     return epoch, packet
+
+
+def joined_at_release(packet, frames, sent):
+    """Defer UDP work only if the newest eligible Plant pose is already on the socket."""
+    if not packet or not sent:
+        return False
+    for frame in reversed(frames):
+        receipt = frames[frame]
+        if receipt[5] <= packet[2]:
+            return receipt[3] == packet[1] and frame == sent
+    return False
 
 
 def joint_release(start, previous, latest_pose, frames, ack, force):
@@ -750,19 +764,24 @@ class LivePlanning:
             pose_changed = receive_pose(readable) if pending is None else False
             packet = None
             if tap in readable:
-                epoch, packet = read_tap(tap, frames, timing, batch=active == "classical")
+                epoch, packet = read_tap(tap, frames, timing, batch=active == "classical",
+                                         through_release=active == "learned")
                 if packet is not None:
                     last_force_packet = packet
                 if epoch is not None:
                     pose_changed = True
                     if pending is not None:
                         join_pending(epoch)
-            if pending is not None and receive_pose(readable):
+            # A newer UDP sample cannot replace the pose of a slot already
+            # closed by the Plant receipt cutoff. Submit before another LOC.
+            defer_udp = active == "learned" and joined_at_release(packet, frames, last_offered_pose)
+            if pending is not None and not defer_udp and receive_pose(readable):
                 pose_changed = True
                 # A Plant receipt may have arrived while native Metric owned
                 # the lock. Join it before paying for another PLAN round trip.
-                if active == "classical":
-                    epoch, latest = read_tap(tap, frames, timing, batch=True)
+                if active == "classical" or packet is None:
+                    epoch, latest = read_tap(tap, frames, timing, batch=active == "classical",
+                                             through_release=active == "learned")
                     if latest is not None:
                         packet = last_force_packet = latest
                     if epoch is not None:

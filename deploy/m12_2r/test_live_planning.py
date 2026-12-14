@@ -5,12 +5,35 @@ import socket
 import threading
 import unittest
 
-from live_planning import (joint_release, same_join, submit_with_pose, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
+from live_planning import (joint_release, same_join, submit_with_pose, joined_at_release, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
                            CLASSICAL_INTERVAL_NS, WALL_CLOCK, PlannerReplies)
 
 
 class PlannerReplyTest(unittest.TestCase):
+    def test_learned_drain_stops_at_first_release_and_keeps_every_receipt(self):
+        tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)
+        with tx, rx:
+            frames = OrderedDict()
+            for n in (27, 29):
+                for f in (n-1, n):
+                    tx.send(FRAME.pack(1, 7, 7, 41, f, 120+f, b"r"*36))
+                tx.send(LEARNED_RELEASE.pack(2, 7, n, 0, 0, 0, 0, 0, 0., 0., 0., 0., 1, 4302, n+40))
+            for n in (27, 29):
+                epoch, release = read_tap(rx, frames, None, batch=False, through_release=True)
+                self.assertEqual((epoch, release[2]), (7, n))
+                self.assertEqual(list(frames), list(range(26, n+1)))
+            self.assertEqual(read_tap(rx, frames, None, batch=False, through_release=True), (None, None))
+
+    def test_udp_deferral_needs_the_latest_eligible_pose_in_this_epoch(self):
+        frames = {7: (10, "r", 1, 1, 1, 15), 8: (20, "r", 1, 1, 1, 25)}
+        self.assertTrue(joined_at_release((2, 1, 24), frames, 7))
+        self.assertFalse(joined_at_release((2, 1, 24), frames, 8))
+        self.assertFalse(joined_at_release((2, 1, 25), frames, 7))
+        self.assertFalse(joined_at_release((2, 2, 25), frames, 8))
+        self.assertFalse(joined_at_release((2, 1, 14), frames, 7))
+        self.assertFalse(joined_at_release(None, frames, 7))
+
     def test_busy_planner_does_not_stop_receipts_or_admit_a_second_request(self):
         replies = PlannerReplies()
         waiting, finish = threading.Event(), threading.Event()
