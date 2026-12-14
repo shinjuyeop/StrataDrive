@@ -1,0 +1,4820 @@
+{
+  "schema": "stratadrive-m13-8-active-handover-v1",
+  "date_kst": "2026-12-14",
+  "base": "e2ecfaf1f8865136d66d59be075d1b6b0a7c4be2",
+  "archive": "/e/stratadrive-m138.Huo8Wk",
+  "model": {
+    "revision": 4302,
+    "sha256": "f35b2bf763857ca76ccd8a2aa3d432250113d4fbeafa1283f996ce40378b0f2a",
+    "manifest_sha256": "fcbb161b31f9ec5bd65f4ceca693f566fe754d661173cf152567e7ec8f8d7ac8"
+  },
+  "m137c_replay": {
+    "normal_frames": 34031,
+    "different_parent_frames": 1361,
+    "missing_successor": 0,
+    "arrival_minus_due_ms": {
+      "samples": 1361,
+      "p50": 0.358666,
+      "p95": 0.577821,
+      "max": 2.023686
+    },
+    "within_window_and_cap": 1361,
+    "preview_reserve_ns": 2000000,
+    "full_window_fits": 1356,
+    "fits_remaining_window": 1361,
+    "minimum_prior_margin_ns": 3088683
+  },
+  "m137b_scene_slots": {
+    "50": [
+      {
+        "offset_ms": 0,
+        "slots": 1374,
+        "expired_by_next": 54,
+        "minimum_remaining_ns": -9773537
+      },
+      {
+        "offset_ms": 5,
+        "slots": 1374,
+        "expired_by_next": 158,
+        "minimum_remaining_ns": -13276178
+      },
+      {
+        "offset_ms": 10,
+        "slots": 1374,
+        "expired_by_next": 52,
+        "minimum_remaining_ns": -9777073
+      },
+      {
+        "offset_ms": 15,
+        "slots": 1374,
+        "expired_by_next": 177,
+        "minimum_remaining_ns": -14357021
+      },
+      {
+        "offset_ms": 20,
+        "slots": 1374,
+        "expired_by_next": 52,
+        "minimum_remaining_ns": -9722172
+      }
+    ],
+    "25": [
+      {
+        "offset_ms": 0,
+        "slots": 2747,
+        "expired_by_next": 0,
+        "minimum_remaining_ns": 10620414
+      },
+      {
+        "offset_ms": 5,
+        "slots": 2747,
+        "expired_by_next": 0,
+        "minimum_remaining_ns": 6105663
+      },
+      {
+        "offset_ms": 10,
+        "slots": 2747,
+        "expired_by_next": 0,
+        "minimum_remaining_ns": 11056929
+      },
+      {
+        "offset_ms": 15,
+        "slots": 2747,
+        "expired_by_next": 0,
+        "minimum_remaining_ns": 10642979
+      },
+      {
+        "offset_ms": 20,
+        "slots": 2747,
+        "expired_by_next": 0,
+        "minimum_remaining_ns": 10708053
+      }
+    ]
+  },
+  "startup_failure": {
+    "run": "m138b",
+    "stage": "perception profile validation",
+    "physics_frames": 0,
+    "error": "CUDA graph requires warmed Classical Active candidate"
+  },
+  "runs": [
+    {
+      "run": "m138a",
+      "parameters": {
+        "STRATADRIVE_M13_MISSION": "1",
+        "STRATADRIVE_M13_WALL_ACTIVE": "classical",
+        "STRATADRIVE_PLATEAU_MS": "30000",
+        "STRATADRIVE_WALL_TICKS": "8250"
+      },
+      "module_sha256": "451c8f1b18093ee6b188145788392ae57ff3a9146990ea5dbb0d13cca8535a90",
+      "exit_code": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "strict": true,
+      "outcomes": {
+        "vehicle": "PASS",
+        "control": "PASS",
+        "timing": "PASS",
+        "normal_stop": "PASS",
+        "independent_protection": "NOT_EXERCISED",
+        "shutdown": "PASS",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "errors": [],
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 7223,
+        "normal": 7040,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000173221334716,
+        "tick_interval_ms": {
+          "count": 7222,
+          "mean": 10.00103398089172,
+          "p50": 9.999391,
+          "p95": 10.038237,
+          "p99": 10.545416,
+          "maximum": 12.566836,
+          "over_limit": 3467,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 7223,
+          "mean": 1.0577248204347223,
+          "p50": 1.055038,
+          "p95": 1.241748,
+          "p99": 1.426271,
+          "maximum": 2.139633,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "camera": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 1032,
+        "camera_period_frames": 7,
+        "matched_physical": 1032,
+        "scheduled_over_run": 1032,
+        "longest_covered_normal_0_5mps_band_s": 15.610006871,
+        "nx_metric_admitted": 1011,
+        "scheduled_during_normal": 1006,
+        "consumed_during_normal_exposures": 1006,
+        "physics_to_consume_ms": {
+          "p50": 87.394137,
+          "p95": 93.233818,
+          "p99": 97.87889,
+          "max": 116.486946
+        },
+        "within_100ms": 1026,
+        "within_scene_lifetime": 1032,
+        "maximum_valid_supply_gap_ms": 143.566567,
+        "maximum_uncovered_between_valid_scenes_ms": 35.287192,
+        "observations": 1032,
+        "fresh": 1026,
+        "motion_at_exposure": {
+          "normal": 1006,
+          "normal_moving": 818
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 93.233818
+      },
+      "route": {
+        "passed": true,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 6605,
+        "samples_20hz": 1408,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5237400436401367,
+        "rear_wheel_peak_mps": 0.5238043364882469,
+        "overspeed_percent": 4.760867297649374,
+        "cross_track_p95_m": 0.016255832677565925,
+        "heading_p95_deg": 0.47143704770976186,
+        "progress_m": 25.175821569540346,
+        "curved_band_s": 30.3,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "plan": {
+        "mode": "classical",
+        "references_offered": 1985,
+        "requests_accepted": 6605,
+        "physical": {
+          "protected_frames": 0,
+          "classical": 6739,
+          "classical_moving": 5624,
+          "stop_transition": 127,
+          "stop_positive_actual": 6
+        },
+        "applied_wall_span_s": 67.380041119,
+        "longest_moving_span_s": 32.930047582,
+        "peak_active_speed_m_s": 0.5237400436401367,
+        "active_distance_m": 24.87598744564106,
+        "longest_active_target_band_s": 30.08003184,
+        "learned_fraction": 0.0,
+        "plateau_verified": true,
+        "observed_planned_scene_gaps_ms": {
+          "samples": 981,
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "latency_ms": {
+          "capture_to_rgb_depth_callback": {
+            "samples": 1032,
+            "p50": 22.067784,
+            "p95": 22.393877,
+            "max": 61.334461
+          },
+          "callback_to_transport": {
+            "samples": 1032,
+            "p50": 2.109715,
+            "p95": 2.555575,
+            "max": 10.917955
+          },
+          "compression": {
+            "samples": 1032,
+            "p50": 6.015297,
+            "p95": 7.144757,
+            "max": 9.696814
+          },
+          "transmit_and_host_barrier": {
+            "samples": 1032,
+            "p50": 1.445438,
+            "p95": 1.930979,
+            "max": 4.335761
+          },
+          "nx_receive_and_restore": {
+            "samples": 1032,
+            "p50": 13.436839,
+            "p95": 18.675826,
+            "max": 31.094961
+          },
+          "inference": {
+            "samples": 1032,
+            "p50": 37.113273,
+            "p95": 40.337142,
+            "max": 49.340243
+          },
+          "native_metric": {
+            "samples": 1032,
+            "p50": 4.113375,
+            "p95": 5.376783,
+            "max": 7.487585
+          },
+          "capture_to_host_ack": {
+            "samples": 1032,
+            "p50": 87.377328,
+            "p95": 93.21449,
+            "max": 116.458853
+          },
+          "capture_to_metric_on_planned_frames": {
+            "samples": 982,
+            "p50": 87.096523,
+            "p95": 92.915032,
+            "max": 106.093861
+          },
+          "metric_to_decision": {
+            "samples": 982,
+            "p50": 3.080631,
+            "p95": 6.244273,
+            "max": 23.062011
+          },
+          "decision_to_first_request": {
+            "samples": 1946,
+            "p50": 6.06145,
+            "p95": 9.824699,
+            "max": 16.882156
+          },
+          "capture_to_first_physical_apply": {
+            "samples": 1946,
+            "p50": 119.11614,
+            "p95": 139.054425,
+            "max": 149.247671
+          }
+        },
+        "demonstrated": true,
+        "mission": {
+          "passed": true,
+          "uninterrupted_seconds": {
+            "initial": 2.990023272,
+            "reduced": 2.990000197,
+            "hold": 2.989839193,
+            "restart": 2.990007014
+          },
+          "authority": "classical",
+          "interruptions": 0,
+          "restart_target_band_s": 30.08003184
+        },
+        "restart_band": {
+          "first_frame": 4190,
+          "last_frame": 7198,
+          "frames": 3009,
+          "elapsed_ns": 30080031840,
+          "distance_m": 15.298240768389505,
+          "min_speed_m_s": 0.4501226043701172,
+          "max_speed_m_s": 0.5167419815063476,
+          "minimum_p05_interval_margin_ns": 3324877,
+          "minimum_margin_frame": 4483,
+          "different_plan_frames": 3,
+          "different_request_frames": 6,
+          "different_command_frames": 6,
+          "longest_different_plan_streak": 1,
+          "max_command_source_skew_ns": 11404185
+        }
+      },
+      "pose": {
+        "physical_frames": 7223,
+        "counts": {
+          "gnss": 1445,
+          "imu": 7223,
+          "receipt": 7223,
+          "sent": 7223
+        },
+        "acquisition_to_event_ms": {
+          "imu": {
+            "p50": 0.649216,
+            "p95": 0.882713,
+            "p99": 1.145345,
+            "max": 1.816879,
+            "max_frame": 4747
+          },
+          "gnss": {
+            "p50": 0.646309,
+            "p95": 0.88011,
+            "p99": 1.12538,
+            "max": 1.424954,
+            "max_frame": 5912
+          },
+          "receipt": {
+            "p50": 1.209428,
+            "p95": 1.617747,
+            "p99": 1.794667,
+            "max": 6.994407,
+            "max_frame": 2885
+          },
+          "sent": {
+            "p50": 1.3463,
+            "p95": 1.775573,
+            "p99": 1.997304,
+            "max": 7.141641,
+            "max_frame": 2885
+          }
+        },
+        "missing_receipts": 0,
+        "missing_imu": 0,
+        "frames_without_distinct_send": 0,
+        "gc": {
+          "during_acquisition_ms": {
+            "0": {
+              "samples": 146,
+              "p50": 0.139155,
+              "p95": 0.202869,
+              "p99": 0.290203,
+              "max": 0.387592
+            },
+            "1": {
+              "samples": 13,
+              "p50": 0.346097,
+              "p95": 0.491745,
+              "p99": 0.491745,
+              "max": 0.491745
+            },
+            "2": {
+              "samples": 1,
+              "p50": 6.108424,
+              "p95": 6.108424,
+              "p99": 6.108424,
+              "max": 6.108424
+            }
+          },
+          "slowest_send_overlap_ms": 6.108424
+        },
+        "reader": {
+          "nonempty_reads": 8018,
+          "empty_reads": 28230,
+          "partial_reads": 795,
+          "latency_ms": {
+            "wait": {
+              "p50": 0.570795,
+              "p95": 2.68466,
+              "p99": 2.976065,
+              "max": 6.598752
+            },
+            "index": {
+              "p50": 0.00789,
+              "p95": 0.061783,
+              "p99": 0.196998,
+              "max": 0.924738
+            },
+            "read_decode": {
+              "p50": 0.127525,
+              "p95": 0.211567,
+              "p99": 0.297252,
+              "max": 0.676423
+            },
+            "thread_cpu": {
+              "p50": 0.133167,
+              "p95": 0.198144,
+              "p99": 0.243504,
+              "max": 0.529431
+            }
+          }
+        }
+      },
+      "handover": {
+        "normal_frames": 7040,
+        "different_parent_frames": 6,
+        "missing_successor": 0,
+        "arrival_minus_due_ms": {
+          "samples": 6,
+          "p50": 0.314749,
+          "p95": 0.83388,
+          "max": 0.83388
+        },
+        "within_window_and_cap": 6,
+        "preview_reserve_ns": 2000000,
+        "full_window_fits": 0,
+        "fits_remaining_window": 6,
+        "minimum_prior_margin_ns": 3090693
+      },
+      "dispatch": {
+        "active_batches": 6739,
+        "confirmed_batches": 6739,
+        "repeat_batches": 134,
+        "reservation_observations": 7,
+        "reserved_jobs": 7,
+        "reserved_new_root": 7,
+        "reserved_new_plan": 7,
+        "reserved_extended": 7,
+        "reserved_before_next_slot": 7,
+        "requests": 6605,
+        "allocated_requests": 6605,
+        "reserved_physically_applied": 7
+      },
+      "stop": {
+        "last_driving_frame": 7325,
+        "mismatching": 0,
+        "matching": 1,
+        "stationary_applied": true
+      },
+      "planning": {
+        "attempts": 1985,
+        "status": {
+          "0": 1,
+          "2": 1984
+        },
+        "supervisor": {
+          "1": 1985
+        },
+        "model_offers": {
+          "0": 1985
+        }
+      },
+      "resources": {
+        "nx": {
+          "samples": 73,
+          "max_ram_mb": 3968,
+          "max_gpu_percent": 99,
+          "max_tj_c": 62.593,
+          "peak_board_w": 14.164,
+          "mean_board_w": 13.70504109589041,
+          "peak_mean_cpu_percent": 49.75,
+          "min_cpu_mhz": 1984,
+          "max_cpu_mhz": 1984
+        },
+        "host": {
+          "UE4Editor": {
+            "samples": 74,
+            "cpu_mean_percent": 60.98434339981924,
+            "cpu_max_percent": 66.95636213322044,
+            "rss_first": 4638953472,
+            "rss_last": 4646555648,
+            "rss_peak": 4646555648,
+            "write_bytes_delta": 441892864
+          },
+          "m12_remote_wall_plant": {
+            "samples": 71,
+            "cpu_mean_percent": 11.265178576613925,
+            "cpu_max_percent": 13.654742405371803,
+            "rss_first": 16384000,
+            "rss_last": 18350080,
+            "rss_peak": 18350080,
+            "write_bytes_delta": 752480256
+          }
+        },
+        "peak_evidence_bytes": 120610816,
+        "wal": {
+          "queue_capacity": 256,
+          "batch_window_ns": 20000000,
+          "highwater": 8,
+          "batches": 2763,
+          "max_pickup_ns": 20453142,
+          "max_commit_ns": 10190907,
+          "writer_cpu_at_max_commit_ns": 2713683,
+          "entries_offered": 14446,
+          "entries_committed": 14446
+        }
+      },
+      "storage_closed": true,
+      "storage_fault": false,
+      "empty_diffs": true,
+      "restored": true,
+      "sha256": {
+        "exits.json": "5297ad8d0b33d2526ebed9570649bea47752530fbcc9ac18aa94fa3fadcc8437",
+        "integrated-audit.json": "8480e749a7df5fb5d34ef351abeec809b63d51e356f5e7900ecf5ae047f51f50",
+        "runtime-verdict.json": "c8ecb9449ece7589d9be07cbf26f07881b398d7b2b8e44baebb0529df2045773",
+        "bounded-verdict.json": "9d8ad46dc7f76ead068228bf6fc82aa3585a58bac772c98167a0c2e156e19444",
+        "evidence-storage.json": "87572c5fcaceb682db4f180bd5fe27ac6f50c9b5e69222c2d10e42db24777cc4",
+        "nx/live-plan.jsonl": "bd685c551798f24f3a9a0524ea91e2f216c841e578848ae86795b247d6229d7a",
+        "nx/central-1.events.csv": "8513db28e4819b2fa667ff41f5893794311ccb75180770b1d6834bbb901c006e",
+        "trial/result.json": "207e2a058d62087e890f49a15bc17929de23c372ddb557b7d6eede2841cf2db3",
+        "trial/pose-gc.csv": "df40f832634b0dd0ddc6fdfaa085f976d7b5b94c3021ef40f91ddf85b27063e7",
+        "trial/pose-timing.csv": "9d9a4b0981bf1638e3fd3bc36b92ed589e6abb576a39033dba4df5ea9191df3e",
+        "active-plan-audit.json": "dd64e21f151269bba8b9971d6ce97d1a73e54817c0948626d0aee235dcaa291e",
+        "trial/shadow-transport.json": "408754d36506419f82d3aa3b70268876fb70fdf615c2f5aaad4aedb6693bc8ab",
+        "spool": {
+          "receipt.idx": "8c03a7f6b7b21080b9e610ab8499b13ef67d754f2f9a8bd4bb9ce2d3962ad91b",
+          "settlement.idx": "4bcef2337f5ca9488d7898353d8045ff27cfa0c869098d2dd93aeeac5552dbe6",
+          "receipt": "3d8bcab1e6644be6a64fc9a2bf4cf9b5293d04380da7238aeadcd3bbb8582c5f",
+          "solver.idx": "8bdf3beca66000ea264490a6b0cbba44fb8ec0a61b241a37d3017b4560076757",
+          "ingress.idx": "0c1a110f11d482d1f8e0b3f9777348b3ae2fb583684963b233a428493de04a5f",
+          "settlement": "afaad8bc9c780eb36abee20b7cdfb00443b6d1eb593166e7aee210774ba6a09f",
+          "solver": "6a467abc72e53ae8942adfee43a96a207494ca55ba752472f1118ad090d8bb00",
+          "ingress": "c85cbe7f6a06cc760918b7b074f2d4e43ff4d8c48c7b9c451765563f4a9b5142"
+        },
+        "wal": {
+          "native-ev.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "native-ev.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+          "native-ev.sqlite": "1de9b40c64e6b2f1312024d585f82521e05f19a474f35ff8f44613b270cd7b4f",
+          "native-ev.sqlite.writer.json": "6c3b460fe74f62db8a4330426b7c4d0149003d627d75622b11309b87ead57b9c"
+        },
+        "trial/trace.jsonl": "c50aa9ea3e3df5570263cf813b30cd69507fdce1003ef77cc2afc9ddb93c7f78",
+        "trial/shadow-observations.jsonl": "77f5da17e86e9da2721a5b7a1c569a82913593c83d598f33a160107ea6eac14b",
+        "shadow-delivery.json": "ff69ffafe70468309e41b42326f6708e58f262e6729c440941bedf7b24e06631",
+        "route-audit.json": "afe7024fc9eefbe5f1203ea393ca79dd28b6672dedcc3cbe35777d205a1a82fe",
+        "nx/adapter.sha256": "81b0820fa7058ec6b933581bccb19e641900bb250332be1abca7c66a10ec17f6",
+        "m138a.active_plan.json": "b817ee23eb1ac15282106f4cb7d7633d8d84fd279ddd7615ad2a5a5425b088ce",
+        "m138a.handover.json": "3b35b470db58ae5c90348e070aaf6f59609f99a4cb17fb9a4fd3ec30194e9091",
+        "m138a.pose_pipeline.json": "3c10da8bba835315eb67cca7d66c11b8cd2acd555b4c97a0eb0c39d43f51cdfd",
+        "m138a.active_dispatch.json": "126158d4e4a85711ac7c239156704af9016f1ffac83cbbe55cecdeb95444b995",
+        "m138a.stop_transition.json": "b98b7fe63dfd443b2a4b7f225b678a69861ce1aac46de22036161be01f1c8f06",
+        "src1/central/planning/learned_planner.cpp": "a9e8de225f606265c74bc2615de62136893a246498a491b4d28557325d3ab994",
+        "src1/central/safety/plan_supervisor.cpp": "692e4db3046196b81ec67419e9bf96ce66e6f6757ebaeda828a4f411228e59e0",
+        "src1/deploy/m12_2r/live_planning.py": "96e686fef6cee2910bbb2b734d8928f94cd0d49a87535786fdf76ffe6f1c135a",
+        "src1/tests/integration/carla/m11_classical_replay.cpp": "65e72c2bfde2e87bd98aeb277dea0e5e38a0d03dfd59f2c90fbcbe919cc5e33d",
+        "src1/central/coordinator/async_coordinator_port.cpp": "93c00a6064833b76bf76e5c587a13d5ce4e2d8be5e300aaa0463b6656611c5b9",
+        "src1/tools/carla/m7_nodrive/native_admission.hpp": "912e059a00c261755dae553f5d55fef34f3a9bfc3eb57e00a6dffbb90704ac73"
+      },
+      "bounded_acceptance": true,
+      "active_test_passed": true,
+      "source_directory": "src1",
+      "vehicle_target_band_s": 30.269983759,
+      "real_time_factor": 0.9998966126008876,
+      "normal_stop_complete_ms": 1886.587734,
+      "watch_faults": {},
+      "pose_pipeline_counts": {
+        "receipt": 7223,
+        "udp": 7223,
+        "push": 7223,
+        "snapshot": 7118,
+        "joined": 6562,
+        "sent": 6897,
+        "unmatched": 556,
+        "cached": 753,
+        "planner": 1985,
+        "blocked": 418
+      },
+      "late_host_observations": [
+        {
+          "frame": 1583,
+          "host_elapsed_ns": 100818600,
+          "nx_approval_ns": 100691098
+        },
+        {
+          "frame": 2710,
+          "host_elapsed_ns": 100134747,
+          "nx_approval_ns": 100049634
+        },
+        {
+          "frame": 4404,
+          "host_elapsed_ns": 100235350,
+          "nx_approval_ns": 100124051
+        },
+        {
+          "frame": 5118,
+          "host_elapsed_ns": 102028351,
+          "nx_approval_ns": 101811556
+        },
+        {
+          "frame": 6686,
+          "host_elapsed_ns": 106197758,
+          "nx_approval_ns": 106093861
+        },
+        {
+          "frame": 7428,
+          "host_elapsed_ns": 116486946,
+          "nx_approval_ns": null
+        }
+      ]
+    },
+    {
+      "run": "m138c",
+      "parameters": {
+        "STRATADRIVE_M13_DEFER_GC2": "1",
+        "STRATADRIVE_M13_MISSION": "0",
+        "STRATADRIVE_M13_WALL_ACTIVE": "learned",
+        "STRATADRIVE_PLATEAU_MS": "3500",
+        "STRATADRIVE_WALL_TICKS": "2000"
+      },
+      "module_sha256": "5bc4bf854720446184d50c6031f1d68bb5d10847793dceb7c516e8e2a2ff41fb",
+      "exit_code": 1,
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "strict": false,
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "FAIL",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "errors": [
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "physical grid",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch slots rear-1-bms.watch.csv",
+        "watch slots rear-1-drive.watch.csv",
+        "watch slots rear-1-power.watch.csv",
+        "watch slots rear-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv",
+        "watch span rear-1.native.watch.csv"
+      ],
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "FAIL",
+        "frames": 2000,
+        "normal": 181,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 0.999603044627267,
+        "tick_interval_ms": {
+          "count": 1999,
+          "mean": 10.008770167583792,
+          "p50": 9.999519,
+          "p95": 10.021991,
+          "p99": 10.107027,
+          "maximum": 20.355886,
+          "over_limit": 906,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 2000,
+          "mean": 0.5602773415000001,
+          "p50": 0.504906,
+          "p95": 0.936409,
+          "p99": 1.138056,
+          "maximum": 2.25369,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "camera": {
+        "complete": false,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": false,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": false,
+          "consumed": false
+        },
+        "frames": 285,
+        "camera_period_frames": 7,
+        "matched_physical": 285,
+        "scheduled_over_run": 286,
+        "longest_covered_normal_0_5mps_band_s": 0.0,
+        "nx_metric_admitted": 270,
+        "scheduled_during_normal": 26,
+        "consumed_during_normal_exposures": 26,
+        "physics_to_consume_ms": {
+          "p50": 76.671938,
+          "p95": 85.520037,
+          "p99": 89.487191,
+          "max": 101.936508
+        },
+        "within_100ms": 284,
+        "within_scene_lifetime": 285,
+        "maximum_valid_supply_gap_ms": 82.034205,
+        "maximum_uncovered_between_valid_scenes_ms": 0.0,
+        "observations": 285,
+        "fresh": 284,
+        "motion_at_exposure": {
+          "normal": 26,
+          "normal_moving": 0
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 85.520037
+      },
+      "route": {
+        "passed": false,
+        "checks": {
+          "stability": false,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": false,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": false,
+          "speed": true
+        },
+        "controller_releases": 8,
+        "samples_20hz": 36,
+        "target_mps": 0.5,
+        "body_peak_mps": 4.22296034230385e-08,
+        "rear_wheel_peak_mps": 0.0,
+        "overspeed_percent": -99.99999155407932,
+        "cross_track_p95_m": 2.880448563572894e-05,
+        "heading_p95_deg": 0.16228088719161762,
+        "progress_m": 1.778203878827312e-05,
+        "curved_band_s": 0.0,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "plan": {
+        "mode": "learned",
+        "references_offered": 52,
+        "requests_accepted": 8,
+        "physical": {
+          "native_selection_1": 1,
+          "protected_frames": 1739,
+          "classical": 8
+        },
+        "applied_wall_span_s": 0.070003011,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 3.161591877187675e-10,
+        "active_distance_m": 0.0,
+        "longest_active_target_band_s": 0.0,
+        "learned_fraction": 0.0,
+        "plateau_verified": false,
+        "observed_planned_scene_gaps_ms": {
+          "samples": 19,
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "latency_ms": {
+          "capture_to_rgb_depth_callback": {
+            "samples": 285,
+            "p50": 21.781316,
+            "p95": 22.107132,
+            "max": 22.885859
+          },
+          "callback_to_transport": {
+            "samples": 285,
+            "p50": 2.068653,
+            "p95": 2.776694,
+            "max": 24.203822
+          },
+          "compression": {
+            "samples": 285,
+            "p50": 6.30949,
+            "p95": 6.87699,
+            "max": 9.209783
+          },
+          "transmit_and_host_barrier": {
+            "samples": 285,
+            "p50": 1.138813,
+            "p95": 1.527167,
+            "max": 4.50847
+          },
+          "nx_receive_and_restore": {
+            "samples": 285,
+            "p50": 9.847192,
+            "p95": 13.326717,
+            "max": 16.554969
+          },
+          "inference": {
+            "samples": 285,
+            "p50": 33.128563,
+            "p95": 36.1113,
+            "max": 39.53892
+          },
+          "native_metric": {
+            "samples": 285,
+            "p50": 2.258934,
+            "p95": 3.995449,
+            "max": 7.036237
+          },
+          "capture_to_host_ack": {
+            "samples": 285,
+            "p50": 76.651298,
+            "p95": 85.503022,
+            "max": 101.918908
+          },
+          "capture_to_metric_on_planned_frames": {
+            "samples": 20,
+            "p50": 85.41118,
+            "p95": 89.365658,
+            "max": 89.707683
+          },
+          "metric_to_decision": {
+            "samples": 20,
+            "p50": 16.90247,
+            "p95": 27.403447,
+            "max": 33.520449
+          },
+          "decision_to_first_request": {
+            "samples": 3,
+            "p50": 3.278654,
+            "p95": 4.675347,
+            "max": 4.675347
+          },
+          "capture_to_first_physical_apply": {
+            "samples": 3,
+            "p50": 139.506836,
+            "p95": 159.517477,
+            "max": 159.517477
+          }
+        },
+        "demonstrated": false,
+        "authority_changes": {
+          "moving_fallbacks_by_first_applied_status": {},
+          "timeout_offers_by_wait_limit": {},
+          "moving_recoveries": 0,
+          "injection": null
+        }
+      },
+      "pose": {
+        "physical_frames": 2000,
+        "counts": {
+          "imu": 2000,
+          "gnss": 400,
+          "receipt": 2000,
+          "sent": 1999
+        },
+        "acquisition_to_event_ms": {
+          "imu": {
+            "p50": 0.436941,
+            "p95": 0.757403,
+            "p99": 1.056943,
+            "max": 11.399744,
+            "max_frame": 292
+          },
+          "gnss": {
+            "p50": 0.439568,
+            "p95": 0.716487,
+            "p99": 1.01921,
+            "max": 1.172845,
+            "max_frame": 1231
+          },
+          "receipt": {
+            "p50": 0.899497,
+            "p95": 1.390279,
+            "p99": 1.554218,
+            "max": 11.792769,
+            "max_frame": 292
+          },
+          "sent": {
+            "p50": 1.017053,
+            "p95": 1.524747,
+            "p99": 1.69512,
+            "max": 4.475969,
+            "max_frame": 442
+          }
+        },
+        "missing_receipts": 0,
+        "missing_imu": 0,
+        "frames_without_distinct_send": 1,
+        "gc": {
+          "during_acquisition_ms": {
+            "0": {
+              "samples": 43,
+              "p50": 0.123604,
+              "p95": 0.139684,
+              "p99": 0.171961,
+              "max": 0.171961
+            },
+            "1": {
+              "samples": 3,
+              "p50": 0.326395,
+              "p95": 0.392143,
+              "p99": 0.392143,
+              "max": 0.392143
+            }
+          },
+          "slowest_send_overlap_ms": 0.0
+        },
+        "reader": {
+          "nonempty_reads": 2228,
+          "empty_reads": 7324,
+          "partial_reads": 229,
+          "latency_ms": {
+            "wait": {
+              "p50": 0.617438,
+              "p95": 2.748802,
+              "p99": 2.907825,
+              "max": 14.115113
+            },
+            "index": {
+              "p50": 0.007826,
+              "p95": 0.045228,
+              "p99": 0.203192,
+              "max": 0.44864
+            },
+            "read_decode": {
+              "p50": 0.094197,
+              "p95": 0.149455,
+              "p99": 0.198894,
+              "max": 0.510323
+            },
+            "thread_cpu": {
+              "p50": 0.101888,
+              "p95": 0.154159,
+              "p99": 0.182472,
+              "max": 0.329502
+            }
+          }
+        }
+      },
+      "handover": {
+        "normal_frames": 181,
+        "different_parent_frames": 0,
+        "missing_successor": 0,
+        "arrival_minus_due_ms": {
+          "samples": 0
+        },
+        "within_window_and_cap": 0,
+        "preview_reserve_ns": 2000000,
+        "full_window_fits": 0,
+        "fits_remaining_window": 0,
+        "minimum_prior_margin_ns": null
+      },
+      "dispatch": {
+        "active_batches": 9,
+        "confirmed_batches": 9,
+        "repeat_batches": 1,
+        "requests": 8,
+        "allocated_requests": 8,
+        "reserved_physically_applied": 0
+      },
+      "stop": null,
+      "planning": {
+        "attempts": 105,
+        "status": {
+          "1": 51,
+          "0": 47,
+          "4": 1,
+          "10": 5,
+          "9": 1
+        },
+        "supervisor": {
+          "1": 53
+        },
+        "model_offers": {
+          "0": 52
+        }
+      },
+      "resources": {
+        "nx": {
+          "samples": 3,
+          "max_ram_mb": 3934,
+          "max_gpu_percent": 99,
+          "max_tj_c": 57.031,
+          "peak_board_w": 13.554,
+          "mean_board_w": 11.717333333333334,
+          "peak_mean_cpu_percent": 42.875,
+          "min_cpu_mhz": 1984,
+          "max_cpu_mhz": 1984
+        },
+        "host": {
+          "UE4Editor": {
+            "samples": 28,
+            "cpu_mean_percent": 54.12749166064642,
+            "cpu_max_percent": 91.89513196308927,
+            "rss_first": 4607332352,
+            "rss_last": 2182877184,
+            "rss_peak": 4612050944,
+            "write_bytes_delta": 87498752
+          },
+          "m12_remote_wall_plant": {
+            "samples": 19,
+            "cpu_mean_percent": 7.5695206981152205,
+            "cpu_max_percent": 11.670736884783306,
+            "rss_first": 16646144,
+            "rss_last": 18350080,
+            "rss_peak": 18350080,
+            "write_bytes_delta": 82309120
+          }
+        },
+        "peak_evidence_bytes": 15896576,
+        "wal": {
+          "queue_capacity": 256,
+          "batch_window_ns": 20000000,
+          "highwater": 8,
+          "batches": 734,
+          "max_pickup_ns": 20137686,
+          "max_commit_ns": 19397511,
+          "writer_cpu_at_max_commit_ns": 2634543,
+          "entries_offered": 4000,
+          "entries_committed": 4000
+        }
+      },
+      "storage_closed": true,
+      "storage_fault": false,
+      "empty_diffs": true,
+      "restored": true,
+      "sha256": {
+        "exits.json": "f9aabf6d4d07629026ee7cb1b713226144fb8a82b3bf3d8eb9780a8b39dc50ed",
+        "integrated-audit.json": "9ad2a0c7338d445af8abf208126d997bb8e70ba09c1d103f62ef66abccc3d22b",
+        "runtime-verdict.json": "29c99b57a0861888245a2b1500692c6345d470208342b49c7a71add905178e31",
+        "bounded-verdict.json": "50e11cd26a5567c133c0e845f64caf5f325246e3a3b8ab824e8366eade6b5103",
+        "evidence-storage.json": "a4c63215d25a5a2d8233bf13cb01c97b392ae5b5006589c3a432159c357d52c6",
+        "nx/live-plan.jsonl": "418468027f42aa01f7048db6513d2654e8586089786a28b5d0083f9246e52bcd",
+        "nx/central-1.events.csv": "bfe1c2945f8032c6fcca641b2c80debae63ae89e16e84f326d1a418178cbd902",
+        "trial/result.json": "75a160eb6fd2e00c0ef93ac0c43ece0dd0eb20764a43bb4b6dd8bf1187239710",
+        "trial/pose-gc.csv": "b68e3c128422b21cb757ffcd3bd316b8ed1049947cdf52401f8bb1cad6e4263d",
+        "trial/pose-timing.csv": "1727923d8e7e29f0252e18127150a9ef491ddd1c28de1f0af0003950598c47be",
+        "active-plan-audit.json": "0f71727aa224e183e3322c436345ed60f59afcaefb082954bb1cef6758603157",
+        "trial/shadow-transport.json": "ad52d2a00e8c07c58652ec0b68d687a97362665802dde0b3e6b054d594433750",
+        "spool": {
+          "receipt.idx": "db1f5753afc133d1ea81ddf57652206ab96a74d556cf8d6648f22e37776d3163",
+          "settlement.idx": "c7f4f42f75e0706f6ea6eef32fd44c067fc7a2133bdafecf7982bcdb55cd7636",
+          "receipt": "4853f0ff49731ce6e164e9a4af48e63d78d84a571495fd730a0cfc45ddb4aa3a",
+          "solver.idx": "99aade74a7698656620e6d89fadae38decb571a24d48bf1e8a8bd6a9bea0d01d",
+          "ingress.idx": "82060dba05ddc677ecb5e204a80eb98443db7d80a4f2dc9d3dccbd8012510236",
+          "settlement": "5d350d77c61f6e6f2412dc28b7312e0e4116b909348f0e54ec91cc3c3f30f231",
+          "solver": "36c0c9fe330874e12a2c90f4de6471cfaabd33292b271ec14ea20e4db37c99d2",
+          "ingress": "f45488a546785b70abd909fc519932c767667d41ab7b3b7396b9114afcbdb85f"
+        },
+        "wal": {
+          "native-ev.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "native-ev.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+          "native-ev.sqlite": "42d4d7fdfa26a27bae02bb4a13366e02db06f128474b0677ac321467c685d44d",
+          "native-ev.sqlite.writer.json": "81afbc65b5665884d47ff5bacabad01eee0adddb425031c271a1b31a64bd2a31"
+        },
+        "trial/trace.jsonl": "6ec914ef74df62dc69dcba3ef1c1e499adcc9a4339c0d9128e5c64d312c23870",
+        "trial/shadow-observations.jsonl": "328be7c1bf00704bbf47f8b1ab102bd4ade62ad29714ecae5289c8470879f0f1",
+        "shadow-delivery.json": "35abc2e3531cd2b090ad134f6295d31652138c9af7cdaf6b148a33cd0dc5726a",
+        "route-audit.json": "78b77b9d3df22a494efa1c035734ab39d105da8fcb6f2c2c79837ea539edd531",
+        "nx/adapter.sha256": "e523605c8fc8d6ec14ac803af8b856226d9f606c41524c80b8fbc008556f5d1f",
+        "m138c.active_plan.json": "5e940ed40cb0eb0f4ff9ef906683f66229939a67a63d64fee4ea2388abf416a1",
+        "m138c.handover.json": "ecea6f1176978771321055baace1d43de7a8bda3fefa4380c42b71a68b31125b",
+        "m138c.pose_pipeline.json": "abcccf2e106f79a6b7540e4efb1825756c6e4211074865cb7f1d28c22565b3bb",
+        "m138c.active_dispatch.json": "967520fcdabde12be0de4504b709c740abcdb1285811e47dacd69258ad4eab48",
+        "src4/central/planning/learned_planner.cpp": "9510289620225bedaa89a2443092bc011f32f0842ee76adccb8149538248d1af",
+        "src4/central/safety/plan_supervisor.cpp": "6a6692387fee1033f5f41195b92ae989845b03d3ddc3a4e54e7e12b012d0d7d5",
+        "src4/deploy/m12_2r/live_planning.py": "ba9a52b5e866c4263015e1008ccd6dc1b5d7de3773a29bbb651b90d9a318d511",
+        "src4/tests/integration/carla/m11_classical_replay.cpp": "376ab82b74c8839fa386dcf74c708e324bec0599791db1fdb555fe96dd7cb7b5",
+        "src4/central/coordinator/async_coordinator_port.cpp": "93c00a6064833b76bf76e5c587a13d5ce4e2d8be5e300aaa0463b6656611c5b9",
+        "src4/tools/carla/m7_nodrive/native_admission.hpp": "baa623cd905fa54b89195c0b0a1077422f177103446f78396a85191001b70f71"
+      },
+      "bounded_acceptance": false,
+      "active_test_passed": false,
+      "source_directory": "src4",
+      "vehicle_target_band_s": 0.0,
+      "real_time_factor": 0.9991237517260416,
+      "normal_stop_complete_ms": null,
+      "watch_faults": {},
+      "pose_pipeline_counts": {
+        "receipt": 268,
+        "udp": 1999,
+        "push": 1999,
+        "snapshot": 1895,
+        "unmatched": 1783,
+        "cached": 57,
+        "sent": 156,
+        "joined": 112,
+        "planner": 61,
+        "blocked": 13
+      },
+      "first_boundary": {
+        "last_frame": 546,
+        "prior_plans": [
+          [
+            53,
+            0
+          ]
+        ],
+        "prior_host_cap_ns": 269171405099373,
+        "prior_nx_expiry_ns": 887098330674076,
+        "host_protection_ns": 269171405551773,
+        "max_roles_before_protection": 0,
+        "first_successor_request": null,
+        "first_partial": null,
+        "first_complete": null,
+        "controller": {
+          "nx_events": [
+            {
+              "nx_ns": 887098305609910,
+              "event": "carla-controller-late-root",
+              "value": 887098304771037,
+              "deadline": 887098305582773
+            },
+            {
+              "nx_ns": 887098305610262,
+              "event": "carla-ai-pose",
+              "value": 545,
+              "deadline": 887098301305846
+            },
+            {
+              "nx_ns": 887098305610326,
+              "event": "carla-ai-plan",
+              "value": 53,
+              "deadline": 0
+            },
+            {
+              "nx_ns": 887098305610390,
+              "event": "carla-ai-request",
+              "value": 887098305582773,
+              "deadline": 887098330674076
+            },
+            {
+              "nx_ns": 887098314789429,
+              "event": "carla-ai-controller-wait",
+              "value": 887098314771037,
+              "deadline": 887098330674076
+            },
+            {
+              "nx_ns": 887098314789461,
+              "event": "carla-ai-input-wait",
+              "value": 9,
+              "deadline": 887098330674076
+            },
+            {
+              "nx_ns": 887098319359011,
+              "event": "carla-controller-held",
+              "value": 887098314771037,
+              "deadline": 887098301305846
+            },
+            {
+              "nx_ns": 887098324976250,
+              "event": "carla-ai-not-ready",
+              "value": 6,
+              "deadline": 546
+            },
+            {
+              "nx_ns": 887098324976826,
+              "event": "carla-ai-controller-wait",
+              "value": 887098324771037,
+              "deadline": 887098330674076
+            },
+            {
+              "nx_ns": 887098329362274,
+              "event": "carla-controller-held",
+              "value": 887098324771037,
+              "deadline": 887098301305846
+            }
+          ],
+          "pose_frames": {
+            "543": {
+              "source_ns": 5130880468,
+              "host_acquired_ns": 269171355942744,
+              "host_read_ns": 269171357477246,
+              "host_sent_ns": 269171357648779,
+              "send_end_nx_bounds_ns": [
+                887098282426684,
+                887098283166541
+              ]
+            },
+            "544": {
+              "source_ns": 5140880468,
+              "host_acquired_ns": 269171365862605,
+              "host_read_ns": 269171366619448,
+              "host_sent_ns": 269171366753900,
+              "send_end_nx_bounds_ns": [
+                887098291711779,
+                887098292282588
+              ]
+            },
+            "545": {
+              "source_ns": 5150880467,
+              "host_acquired_ns": 269171376395879,
+              "host_read_ns": 269171377617311,
+              "host_sent_ns": 269171377749083,
+              "send_end_nx_bounds_ns": [
+                887098302693767,
+                887098303290966
+              ]
+            },
+            "546": {
+              "source_ns": 5160880467,
+              "host_acquired_ns": 269171386222953,
+              "host_read_ns": 269171387683283,
+              "host_sent_ns": 269171387787385,
+              "send_end_nx_bounds_ns": [
+                887098312720024,
+                887098313341313
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "run": "m138d",
+      "parameters": {
+        "STRATADRIVE_M13_DEFER_GC2": "1",
+        "STRATADRIVE_M13_MISSION": "0",
+        "STRATADRIVE_M13_WALL_ACTIVE": "learned",
+        "STRATADRIVE_PLATEAU_MS": "3500",
+        "STRATADRIVE_WALL_TICKS": "2000"
+      },
+      "module_sha256": "5bc4bf854720446184d50c6031f1d68bb5d10847793dceb7c516e8e2a2ff41fb",
+      "exit_code": 1,
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "strict": false,
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "FAIL",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "errors": [
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "physical grid",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch slots rear-1-bms.watch.csv",
+        "watch slots rear-1-drive.watch.csv",
+        "watch slots rear-1-power.watch.csv",
+        "watch slots rear-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv",
+        "watch span rear-1.native.watch.csv"
+      ],
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "FAIL",
+        "frames": 2000,
+        "normal": 180,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 0.9996026429465081,
+        "tick_interval_ms": {
+          "count": 1999,
+          "mean": 10.008722151575789,
+          "p50": 9.999506,
+          "p95": 10.013201,
+          "p99": 10.057148,
+          "maximum": 20.441925,
+          "over_limit": 891,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 2000,
+          "mean": 0.5858763229999999,
+          "p50": 0.5452005,
+          "p95": 0.973313,
+          "p99": 1.135835,
+          "maximum": 2.511009,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "camera": {
+        "complete": false,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": false,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": false,
+          "consumed": false
+        },
+        "frames": 285,
+        "camera_period_frames": 7,
+        "matched_physical": 285,
+        "scheduled_over_run": 286,
+        "longest_covered_normal_0_5mps_band_s": 0.0,
+        "nx_metric_admitted": 269,
+        "scheduled_during_normal": 26,
+        "consumed_during_normal_exposures": 26,
+        "physics_to_consume_ms": {
+          "p50": 76.755181,
+          "p95": 86.67076,
+          "p99": 98.081317,
+          "max": 105.767742
+        },
+        "within_100ms": 283,
+        "within_scene_lifetime": 285,
+        "maximum_valid_supply_gap_ms": 148.262487,
+        "maximum_uncovered_between_valid_scenes_ms": 25.046548,
+        "observations": 285,
+        "fresh": 283,
+        "motion_at_exposure": {
+          "normal": 26,
+          "normal_moving": 0
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 86.67076
+      },
+      "route": {
+        "passed": false,
+        "checks": {
+          "stability": false,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": false,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": false,
+          "speed": true
+        },
+        "controller_releases": 8,
+        "samples_20hz": 36,
+        "target_mps": 0.5,
+        "body_peak_mps": 4.254176928952802e-08,
+        "rear_wheel_peak_mps": 0.0,
+        "overspeed_percent": -99.99999149164614,
+        "cross_track_p95_m": 2.880448563572894e-05,
+        "heading_p95_deg": 0.16228088719161762,
+        "progress_m": 1.778203878827312e-05,
+        "curved_band_s": 0.0,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "plan": {
+        "mode": "learned",
+        "references_offered": 51,
+        "requests_accepted": 8,
+        "physical": {
+          "native_selection_1": 2,
+          "native_selection_2": 3,
+          "protected_frames": 1739,
+          "learned": 7
+        },
+        "applied_wall_span_s": 0.059998993,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 1.1421831480618039e-10,
+        "active_distance_m": 0.0,
+        "longest_active_target_band_s": 0.0,
+        "learned_fraction": 1.0,
+        "plateau_verified": false,
+        "observed_planned_scene_gaps_ms": {
+          "samples": 19,
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "latency_ms": {
+          "capture_to_rgb_depth_callback": {
+            "samples": 285,
+            "p50": 21.770581,
+            "p95": 22.205659,
+            "max": 26.10905
+          },
+          "callback_to_transport": {
+            "samples": 285,
+            "p50": 2.03023,
+            "p95": 2.734478,
+            "max": 10.204008
+          },
+          "compression": {
+            "samples": 285,
+            "p50": 6.060876,
+            "p95": 6.969076,
+            "max": 22.654721
+          },
+          "transmit_and_host_barrier": {
+            "samples": 285,
+            "p50": 1.00939,
+            "p95": 1.587207,
+            "max": 4.963502
+          },
+          "nx_receive_and_restore": {
+            "samples": 285,
+            "p50": 9.910172,
+            "p95": 13.536264,
+            "max": 21.633854
+          },
+          "inference": {
+            "samples": 285,
+            "p50": 33.045557,
+            "p95": 36.550363,
+            "max": 43.548712
+          },
+          "native_metric": {
+            "samples": 285,
+            "p50": 2.290456,
+            "p95": 4.110206,
+            "max": 6.684609
+          },
+          "capture_to_host_ack": {
+            "samples": 285,
+            "p50": 76.737453,
+            "p95": 86.653811,
+            "max": 105.746283
+          },
+          "capture_to_metric_on_planned_frames": {
+            "samples": 20,
+            "p50": 85.543675,
+            "p95": 94.850737,
+            "max": 98.134976
+          },
+          "metric_to_decision": {
+            "samples": 20,
+            "p50": 17.560962,
+            "p95": 27.229237,
+            "max": 32.514304
+          },
+          "decision_to_first_request": {
+            "samples": 3,
+            "p50": 2.764235,
+            "p95": 4.20333,
+            "max": 4.20333
+          },
+          "capture_to_first_physical_apply": {
+            "samples": 3,
+            "p50": 139.330748,
+            "p95": 159.442367,
+            "max": 159.442367
+          }
+        },
+        "demonstrated": false,
+        "authority_changes": {
+          "moving_fallbacks_by_first_applied_status": {},
+          "timeout_offers_by_wait_limit": {},
+          "moving_recoveries": 0,
+          "injection": null
+        }
+      },
+      "pose": {
+        "physical_frames": 2000,
+        "counts": {
+          "imu": 2000,
+          "gnss": 400,
+          "receipt": 2000,
+          "sent": 2000
+        },
+        "acquisition_to_event_ms": {
+          "imu": {
+            "p50": 0.441167,
+            "p95": 0.702855,
+            "p99": 1.00884,
+            "max": 3.757851,
+            "max_frame": 1567
+          },
+          "gnss": {
+            "p50": 0.4435,
+            "p95": 0.703148,
+            "p99": 1.090492,
+            "max": 3.481116,
+            "max_frame": 1567
+          },
+          "receipt": {
+            "p50": 0.958182,
+            "p95": 1.402836,
+            "p99": 1.654091,
+            "max": 4.218489,
+            "max_frame": 1567
+          },
+          "sent": {
+            "p50": 1.071868,
+            "p95": 1.550253,
+            "p99": 1.855643,
+            "max": 4.761464,
+            "max_frame": 1567
+          }
+        },
+        "missing_receipts": 0,
+        "missing_imu": 0,
+        "frames_without_distinct_send": 0,
+        "gc": {
+          "during_acquisition_ms": {
+            "0": {
+              "samples": 43,
+              "p50": 0.124671,
+              "p95": 0.178307,
+              "p99": 0.524672,
+              "max": 0.524672
+            },
+            "1": {
+              "samples": 3,
+              "p50": 0.37321,
+              "p95": 0.393956,
+              "p99": 0.393956,
+              "max": 0.393956
+            }
+          },
+          "slowest_send_overlap_ms": 0.0
+        },
+        "reader": {
+          "nonempty_reads": 2165,
+          "empty_reads": 7413,
+          "partial_reads": 165,
+          "latency_ms": {
+            "wait": {
+              "p50": 0.60501,
+              "p95": 2.724053,
+              "p99": 2.910734,
+              "max": 5.052395
+            },
+            "index": {
+              "p50": 0.007888,
+              "p95": 0.040254,
+              "p99": 0.15648,
+              "max": 0.688491
+            },
+            "read_decode": {
+              "p50": 0.094726,
+              "p95": 0.152676,
+              "p99": 0.231856,
+              "max": 0.86247
+            },
+            "thread_cpu": {
+              "p50": 0.102948,
+              "p95": 0.156411,
+              "p99": 0.196457,
+              "max": 0.325336
+            }
+          }
+        }
+      },
+      "handover": {
+        "normal_frames": 180,
+        "different_parent_frames": 0,
+        "missing_successor": 0,
+        "arrival_minus_due_ms": {
+          "samples": 0
+        },
+        "within_window_and_cap": 0,
+        "preview_reserve_ns": 2000000,
+        "full_window_fits": 0,
+        "fits_remaining_window": 0,
+        "minimum_prior_margin_ns": null
+      },
+      "dispatch": {
+        "active_batches": 9,
+        "confirmed_batches": 9,
+        "repeat_batches": 1,
+        "requests": 8,
+        "allocated_requests": 8,
+        "reserved_physically_applied": 0
+      },
+      "stop": null,
+      "planning": {
+        "attempts": 105,
+        "status": {
+          "1": 47,
+          "0": 22,
+          "10": 32,
+          "4": 2,
+          "9": 2
+        },
+        "supervisor": {
+          "1": 36,
+          "2": 20
+        },
+        "model_offers": {
+          "0": 34,
+          "4302": 17
+        }
+      },
+      "resources": {
+        "nx": {
+          "samples": 4,
+          "max_ram_mb": 3918,
+          "max_gpu_percent": 99,
+          "max_tj_c": 57.187,
+          "peak_board_w": 13.432,
+          "mean_board_w": 11.74925,
+          "peak_mean_cpu_percent": 45.0,
+          "min_cpu_mhz": 1984,
+          "max_cpu_mhz": 1984
+        },
+        "host": {
+          "UE4Editor": {
+            "samples": 28,
+            "cpu_mean_percent": 52.775719822560916,
+            "cpu_max_percent": 86.4043402879567,
+            "rss_first": 4559122432,
+            "rss_last": 2583678976,
+            "rss_peak": 4564496384,
+            "write_bytes_delta": 87482368
+          },
+          "m12_remote_wall_plant": {
+            "samples": 20,
+            "cpu_mean_percent": 7.645536808498634,
+            "cpu_max_percent": 11.714853266850112,
+            "rss_first": 16486400,
+            "rss_last": 18583552,
+            "rss_peak": 18583552,
+            "write_bytes_delta": 88760320
+          }
+        },
+        "peak_evidence_bytes": 15380480,
+        "wal": {
+          "queue_capacity": 256,
+          "batch_window_ns": 20000000,
+          "highwater": 10,
+          "batches": 748,
+          "max_pickup_ns": 20071348,
+          "max_commit_ns": 26381094,
+          "writer_cpu_at_max_commit_ns": 2691491,
+          "entries_offered": 4000,
+          "entries_committed": 4000
+        }
+      },
+      "storage_closed": true,
+      "storage_fault": false,
+      "empty_diffs": true,
+      "restored": true,
+      "sha256": {
+        "exits.json": "f9aabf6d4d07629026ee7cb1b713226144fb8a82b3bf3d8eb9780a8b39dc50ed",
+        "integrated-audit.json": "c5958cac0920b4fa6bd11fef4f82f1fd69dd2b93dc602d9937f5599040187699",
+        "runtime-verdict.json": "01c22598d7ce0b9f85fe4f84ffeaf3421e412befd12c0cad4f26bdd78dead7e9",
+        "bounded-verdict.json": "f67523fcf33c30d472ad3d3e15c941e4a6d5a850f1ea388d18711e1390f4bc51",
+        "evidence-storage.json": "b9dbad4d62489ebfc59a1d5123b3fd447483af9f0584f54bd6a44a7a0e30b732",
+        "nx/live-plan.jsonl": "546c94a7649793d9c2baa9c46584e61e50c75950ee10017cd28dec9534227d7b",
+        "nx/central-1.events.csv": "730b078cdb8b930c52b80d4d3a9d916d9e2138a0015501ac54949b6cda73d376",
+        "trial/result.json": "d3cd4daab7f83e608b8fbb9ad4009973442b54648c27701c9ffbdb318cbec1c4",
+        "trial/pose-gc.csv": "d9f7146722804a3002af371b79ec6a1334e284880143c9f6605aaf0cfb9b35b7",
+        "trial/pose-timing.csv": "91c4547485ebd0c88316b0cee14b810154b748acd0bb926d9cf5fad5cd3fc436",
+        "active-plan-audit.json": "5019c6a91b26029054ed3b20acfc9b3bffe674f09030bffdddf2974f3a526e91",
+        "trial/shadow-transport.json": "95a5e09aa9e101d96d7b7cbf9d3cb120d4cc2170bb84e40457acf38e467a2c04",
+        "spool": {
+          "receipt.idx": "9d0062787d9d75480c8d3e1ff5404d4dbde5574026b6098c6e2035f310b208e3",
+          "settlement.idx": "dbd7eb882aedb4a33999999793dfe41031c541efecf458f98e38b007e6d65d67",
+          "receipt": "b54f73bc8825352151c9337a13a99beb34e25e2b1fe57ed178f6ee3f09bb7ee0",
+          "solver.idx": "99aade74a7698656620e6d89fadae38decb571a24d48bf1e8a8bd6a9bea0d01d",
+          "ingress.idx": "00657edbd8d545eb3cd08fe4a9e4e792e40bc81c8edce91b635f94553fca8f54",
+          "settlement": "d746f0fb9ed34082dc2a4987181d2b316026759acf5b24a7d8b71a78cbf8a07d",
+          "solver": "cbe2abfec51f5838f43a95de3441f30e744226e30af1b062fa8a776df541ad69",
+          "ingress": "f888f5b1d60e2e82a01192f28ccfc8384eea1c6de34538c8da55c0ec29de38fb"
+        },
+        "wal": {
+          "native-ev.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "native-ev.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+          "native-ev.sqlite": "77e0b94dd3ac84b23a823c9eea62ab9f7a7e57b91b6a9af326405a4b805e6fd8",
+          "native-ev.sqlite.writer.json": "ba857ff8d8575ed0b293ad4733aedf6205666a0bbf2e1967019507af243445b0"
+        },
+        "trial/trace.jsonl": "0ef806991e53297b13b1149fa294daffe5ff9c0a6bdc57b173d36d7be8e38bc3",
+        "trial/shadow-observations.jsonl": "7927aa9f3a535001a5a734e93f91b59782c48eb7cabd1f6343ebd5c0d0c992d7",
+        "shadow-delivery.json": "41eba481b6cab2895a3829d4a9e4a7f1fd52c321798d9bdb2a708f1fa9c7f65a",
+        "route-audit.json": "eff9cd9dca70fe15ca605f933f03d2d0558b23fb9d2ad1ae64e13b46032dd788",
+        "nx/adapter.sha256": "e523605c8fc8d6ec14ac803af8b856226d9f606c41524c80b8fbc008556f5d1f",
+        "m138d.active_plan.json": "9a38d01aebc4d10d3387157b912ce248e241e76c21e896ac28dbb54cd6fe3feb",
+        "m138d.handover.json": "86509df66151bad64f459409aacdb9b8c4fcec2aaad44f2e798e38795d5c0983",
+        "m138d.pose_pipeline.json": "d568a2a8e54528c528a8f76133e263a76b2b8cefd591a3b17912f56049158de9",
+        "m138d.active_dispatch.json": "964329282fe790b6a352f68811400e29eebc14c578998e9c7cc68f46e685b22f",
+        "src5/central/planning/learned_planner.cpp": "9510289620225bedaa89a2443092bc011f32f0842ee76adccb8149538248d1af",
+        "src5/central/safety/plan_supervisor.cpp": "6a6692387fee1033f5f41195b92ae989845b03d3ddc3a4e54e7e12b012d0d7d5",
+        "src5/deploy/m12_2r/live_planning.py": "9113e00705cbf5c2623e424946e4f1cbeb46008ad7655bba6702046997743043",
+        "src5/tests/integration/carla/m11_classical_replay.cpp": "7046a10707b8135e63403fa379350bf0407a45784de46508be5fc20e3f922b4c",
+        "src5/central/coordinator/async_coordinator_port.cpp": "93c00a6064833b76bf76e5c587a13d5ce4e2d8be5e300aaa0463b6656611c5b9",
+        "src5/tools/carla/m7_nodrive/native_admission.hpp": "baa623cd905fa54b89195c0b0a1077422f177103446f78396a85191001b70f71"
+      },
+      "bounded_acceptance": false,
+      "active_test_passed": false,
+      "source_directory": "src5",
+      "vehicle_target_band_s": 0.0,
+      "real_time_factor": 0.9991285449387348,
+      "normal_stop_complete_ms": null,
+      "watch_faults": {},
+      "pose_pipeline_counts": {
+        "receipt": 269,
+        "udp": 2000,
+        "push": 2000,
+        "snapshot": 1895,
+        "unmatched": 1776,
+        "cached": 49,
+        "sent": 157,
+        "planner": 63,
+        "joined": 119,
+        "blocked": 11
+      },
+      "first_boundary": {
+        "last_frame": 472,
+        "prior_plans": [
+          [
+            103,
+            4302
+          ]
+        ],
+        "prior_host_cap_ns": 269337316853749,
+        "prior_nx_expiry_ns": 887264241945799,
+        "host_protection_ns": 269337317079152,
+        "max_roles_before_protection": 0,
+        "first_successor_request": null,
+        "first_partial": null,
+        "first_complete": null,
+        "controller": {
+          "nx_events": [
+            {
+              "nx_ns": 887264217648764,
+              "event": "carla-controller-late-root",
+              "value": 887264215810989,
+              "deadline": 887264217615867
+            },
+            {
+              "nx_ns": 887264217649276,
+              "event": "carla-ai-pose",
+              "value": 471,
+              "deadline": 887264212539534
+            },
+            {
+              "nx_ns": 887264217649308,
+              "event": "carla-ai-plan",
+              "value": 103,
+              "deadline": 4302
+            },
+            {
+              "nx_ns": 887264217649372,
+              "event": "carla-ai-request",
+              "value": 887264217615867,
+              "deadline": 887264241945799
+            },
+            {
+              "nx_ns": 887264225825782,
+              "event": "carla-ai-controller-wait",
+              "value": 887264225810989,
+              "deadline": 887264241945799
+            },
+            {
+              "nx_ns": 887264225825846,
+              "event": "carla-ai-input-wait",
+              "value": 9,
+              "deadline": 887264241945799
+            },
+            {
+              "nx_ns": 887264230407558,
+              "event": "carla-controller-held",
+              "value": 887264225810989,
+              "deadline": 887264212539534
+            },
+            {
+              "nx_ns": 887264236025693,
+              "event": "carla-ai-not-ready",
+              "value": 6,
+              "deadline": 472
+            },
+            {
+              "nx_ns": 887264236026237,
+              "event": "carla-ai-controller-wait",
+              "value": 887264235810989,
+              "deadline": 887264241945799
+            },
+            {
+              "nx_ns": 887264240404293,
+              "event": "carla-controller-held",
+              "value": 887264235810989,
+              "deadline": 887264212539534
+            }
+          ],
+          "pose_frames": {
+            "469": {
+              "source_ns": 4700136899,
+              "host_acquired_ns": 269337267640603,
+              "host_read_ns": 269337268545308,
+              "host_sent_ns": 269337268733449,
+              "send_end_nx_bounds_ns": [
+                887264193155558,
+                887264193887234
+              ]
+            },
+            "470": {
+              "source_ns": 4710136898,
+              "host_acquired_ns": 269337277936513,
+              "host_read_ns": 269337279718119,
+              "host_sent_ns": 269337279868502,
+              "send_end_nx_bounds_ns": [
+                887264204404506,
+                887264204916170
+              ]
+            },
+            "471": {
+              "source_ns": 4720136898,
+              "host_acquired_ns": 269337288048737,
+              "host_read_ns": 269337288938413,
+              "host_sent_ns": 269337289056559,
+              "send_end_nx_bounds_ns": [
+                887264213581537,
+                887264214115253
+              ]
+            },
+            "472": {
+              "source_ns": 4730136898,
+              "host_acquired_ns": 269337297873970,
+              "host_read_ns": 269337298856954,
+              "host_sent_ns": 269337298959195,
+              "send_end_nx_bounds_ns": [
+                887264223472290,
+                887264224029772
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "run": "m138e",
+      "parameters": {
+        "STRATADRIVE_M13_DEFER_GC2": "1",
+        "STRATADRIVE_M13_MISSION": "0",
+        "STRATADRIVE_M13_WALL_ACTIVE": "learned",
+        "STRATADRIVE_PLATEAU_MS": "3500",
+        "STRATADRIVE_WALL_TICKS": "2200"
+      },
+      "module_sha256": "5bc4bf854720446184d50c6031f1d68bb5d10847793dceb7c516e8e2a2ff41fb",
+      "exit_code": 1,
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "strict": false,
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "FAIL",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "errors": [
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv"
+      ],
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "FAIL",
+        "frames": 2200,
+        "normal": 221,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000869663826206,
+        "tick_interval_ms": {
+          "count": 2199,
+          "mean": 10.003433635743521,
+          "p50": 9.999612,
+          "p95": 10.011995,
+          "p99": 10.039984,
+          "maximum": 13.296514,
+          "over_limit": 1015,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 2200,
+          "mean": 0.5729799645454545,
+          "p50": 0.5208215,
+          "p95": 0.979027,
+          "p99": 1.113972,
+          "maximum": 2.22041,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "camera": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 314,
+        "camera_period_frames": 7,
+        "matched_physical": 314,
+        "scheduled_over_run": 314,
+        "longest_covered_normal_0_5mps_band_s": 0.0,
+        "nx_metric_admitted": 299,
+        "scheduled_during_normal": 31,
+        "consumed_during_normal_exposures": 31,
+        "physics_to_consume_ms": {
+          "p50": 76.272968,
+          "p95": 85.973366,
+          "p99": 90.434614,
+          "max": 96.830411
+        },
+        "within_100ms": 314,
+        "within_scene_lifetime": 314,
+        "maximum_valid_supply_gap_ms": 81.691708,
+        "maximum_uncovered_between_valid_scenes_ms": 0.0,
+        "observations": 314,
+        "fresh": 314,
+        "motion_at_exposure": {
+          "normal": 31,
+          "normal_moving": 0
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 85.973366
+      },
+      "route": {
+        "passed": false,
+        "checks": {
+          "stability": false,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": false,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": false,
+          "speed": true
+        },
+        "controller_releases": 48,
+        "samples_20hz": 44,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.013618358373641969,
+        "rear_wheel_peak_mps": 0.013982785306870936,
+        "overspeed_percent": -97.20344293862581,
+        "cross_track_p95_m": 9.259850758235273e-05,
+        "heading_p95_deg": 0.16240383059667787,
+        "progress_m": 0.0022513759990567704,
+        "curved_band_s": 0.0,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "plan": {
+        "mode": "learned",
+        "references_offered": 70,
+        "requests_accepted": 48,
+        "physical": {
+          "native_selection_1": 4,
+          "protected_frames": 1897,
+          "classical": 22,
+          "learned": 27
+        },
+        "applied_wall_span_s": 0.480006027,
+        "longest_moving_span_s": 0.0,
+        "peak_active_speed_m_s": 0.013618358373641969,
+        "active_distance_m": 0.0024023437500204636,
+        "longest_active_target_band_s": 0.0,
+        "learned_fraction": 0.5510204081632653,
+        "plateau_verified": false,
+        "observed_planned_scene_gaps_ms": {
+          "samples": 26,
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "latency_ms": {
+          "capture_to_rgb_depth_callback": {
+            "samples": 314,
+            "p50": 21.784785,
+            "p95": 22.107589,
+            "max": 23.025847
+          },
+          "callback_to_transport": {
+            "samples": 314,
+            "p50": 2.042862,
+            "p95": 2.183327,
+            "max": 10.291068
+          },
+          "compression": {
+            "samples": 314,
+            "p50": 6.094275,
+            "p95": 6.49055,
+            "max": 8.828908
+          },
+          "transmit_and_host_barrier": {
+            "samples": 314,
+            "p50": 1.071356,
+            "p95": 1.646175,
+            "max": 4.043725
+          },
+          "nx_receive_and_restore": {
+            "samples": 314,
+            "p50": 9.781272,
+            "p95": 13.61566,
+            "max": 17.777452
+          },
+          "inference": {
+            "samples": 314,
+            "p50": 32.987063,
+            "p95": 36.991728,
+            "max": 41.187314
+          },
+          "native_metric": {
+            "samples": 314,
+            "p50": 2.270583,
+            "p95": 3.861749,
+            "max": 6.379157
+          },
+          "capture_to_host_ack": {
+            "samples": 314,
+            "p50": 76.25422,
+            "p95": 85.95505,
+            "max": 96.815135
+          },
+          "capture_to_metric_on_planned_frames": {
+            "samples": 27,
+            "p50": 84.946357,
+            "p95": 90.598312,
+            "max": 96.72799
+          },
+          "metric_to_decision": {
+            "samples": 27,
+            "p50": 15.767007,
+            "p95": 28.172157,
+            "max": 32.008592
+          },
+          "decision_to_first_request": {
+            "samples": 18,
+            "p50": 2.259543,
+            "p95": 7.657159,
+            "max": 7.657159
+          },
+          "capture_to_first_physical_apply": {
+            "samples": 17,
+            "p50": 129.379694,
+            "p95": 159.124461,
+            "max": 159.124461
+          }
+        },
+        "demonstrated": false,
+        "authority_changes": {
+          "moving_fallbacks_by_first_applied_status": {},
+          "timeout_offers_by_wait_limit": {},
+          "moving_recoveries": 0,
+          "injection": null
+        }
+      },
+      "pose": {
+        "physical_frames": 2200,
+        "counts": {
+          "gnss": 440,
+          "imu": 2200,
+          "receipt": 2200,
+          "sent": 2200
+        },
+        "acquisition_to_event_ms": {
+          "imu": {
+            "p50": 0.443612,
+            "p95": 0.719578,
+            "p99": 0.961846,
+            "max": 1.265807,
+            "max_frame": 224
+          },
+          "gnss": {
+            "p50": 0.438274,
+            "p95": 0.724399,
+            "p99": 1.041607,
+            "max": 1.18946,
+            "max_frame": 2324
+          },
+          "receipt": {
+            "p50": 0.969834,
+            "p95": 1.38328,
+            "p99": 1.565555,
+            "max": 2.405115,
+            "max_frame": 215
+          },
+          "sent": {
+            "p50": 1.080447,
+            "p95": 1.522548,
+            "p99": 1.692119,
+            "max": 2.519777,
+            "max_frame": 215
+          }
+        },
+        "missing_receipts": 0,
+        "missing_imu": 0,
+        "frames_without_distinct_send": 0,
+        "gc": {
+          "during_acquisition_ms": {
+            "0": {
+              "samples": 46,
+              "p50": 0.122749,
+              "p95": 0.156854,
+              "p99": 0.181353,
+              "max": 0.181353
+            },
+            "1": {
+              "samples": 4,
+              "p50": 0.332931,
+              "p95": 0.360391,
+              "p99": 0.360391,
+              "max": 0.360391
+            }
+          },
+          "slowest_send_overlap_ms": 0.0
+        },
+        "reader": {
+          "nonempty_reads": 2461,
+          "empty_reads": 8250,
+          "partial_reads": 261,
+          "latency_ms": {
+            "wait": {
+              "p50": 0.612494,
+              "p95": 2.70979,
+              "p99": 2.950054,
+              "max": 3.773192
+            },
+            "index": {
+              "p50": 0.007655,
+              "p95": 0.037129,
+              "p99": 0.175899,
+              "max": 0.47922
+            },
+            "read_decode": {
+              "p50": 0.093721,
+              "p95": 0.151921,
+              "p99": 0.204768,
+              "max": 0.462053
+            },
+            "thread_cpu": {
+              "p50": 0.101586,
+              "p95": 0.155559,
+              "p99": 0.199908,
+              "max": 0.415891
+            }
+          }
+        }
+      },
+      "handover": {
+        "normal_frames": 221,
+        "different_parent_frames": 0,
+        "missing_successor": 0,
+        "arrival_minus_due_ms": {
+          "samples": 0
+        },
+        "within_window_and_cap": 0,
+        "preview_reserve_ns": 2000000,
+        "full_window_fits": 0,
+        "fits_remaining_window": 0,
+        "minimum_prior_margin_ns": null
+      },
+      "dispatch": {
+        "active_batches": 52,
+        "confirmed_batches": 51,
+        "repeat_batches": 4,
+        "unconfirmed_batches": 1,
+        "requests": 48,
+        "allocated_requests": 48,
+        "reserved_physically_applied": 0
+      },
+      "stop": null,
+      "planning": {
+        "attempts": 122,
+        "status": {
+          "1": 48,
+          "0": 22,
+          "10": 39,
+          "4": 13
+        },
+        "supervisor": {
+          "1": 51,
+          "2": 23
+        },
+        "model_offers": {
+          "0": 47,
+          "4302": 23
+        }
+      },
+      "resources": {
+        "nx": {
+          "samples": 5,
+          "max_ram_mb": 3923,
+          "max_gpu_percent": 91,
+          "max_tj_c": 57.906,
+          "peak_board_w": 13.635,
+          "mean_board_w": 11.592,
+          "peak_mean_cpu_percent": 44.875,
+          "min_cpu_mhz": 1984,
+          "max_cpu_mhz": 1984
+        },
+        "host": {
+          "UE4Editor": {
+            "samples": 32,
+            "cpu_mean_percent": 52.811529905928396,
+            "cpu_max_percent": 88.43741913964155,
+            "rss_first": 4601995264,
+            "rss_last": 2232385536,
+            "rss_peak": 4607238144,
+            "write_bytes_delta": 97259520
+          },
+          "m12_remote_wall_plant": {
+            "samples": 22,
+            "cpu_mean_percent": 7.700160116609516,
+            "cpu_max_percent": 10.690820435981825,
+            "rss_first": 14548992,
+            "rss_last": 18743296,
+            "rss_peak": 18743296,
+            "write_bytes_delta": 101691392
+          }
+        },
+        "peak_evidence_bytes": 17653760,
+        "wal": {
+          "queue_capacity": 256,
+          "batch_window_ns": 20000000,
+          "highwater": 10,
+          "batches": 804,
+          "max_pickup_ns": 20061008,
+          "max_commit_ns": 22277521,
+          "writer_cpu_at_max_commit_ns": 107854,
+          "entries_offered": 4400,
+          "entries_committed": 4400
+        }
+      },
+      "storage_closed": true,
+      "storage_fault": false,
+      "empty_diffs": true,
+      "restored": true,
+      "sha256": {
+        "exits.json": "f9aabf6d4d07629026ee7cb1b713226144fb8a82b3bf3d8eb9780a8b39dc50ed",
+        "integrated-audit.json": "24336b73d9467601b2d188f20d89d7dd0187e0ea367fa7df8df846f947e88d17",
+        "runtime-verdict.json": "de537c1f944f5614a36ffd5f93edb4bf95ac079cd7bdf27ae59c6b2ef3204c34",
+        "bounded-verdict.json": "2a374faddd31193c8246ea347cc9ef393ec41a9532e84811ded301f24d33ac18",
+        "evidence-storage.json": "2a67c1a26b52326748d8b3112b1b348d75326aef1c4f972b93a82c16737b0382",
+        "nx/live-plan.jsonl": "947744a819a22a3ac07d2c149d97d1caac750fef466a89a1edab3d7c4c24d1d1",
+        "nx/central-1.events.csv": "83437c5b1cd7ca2ff17d9a11654542f99b1921632be8305dbf7a6dbb59ac5b35",
+        "trial/result.json": "2137a1391795bf8a06f2307723da6442c6df3baae2f4b1a120d8f62dcd88d43b",
+        "trial/pose-gc.csv": "92ad5208b03385e7c8fb9ededf9528b199d2223929e92d6b782b5ee5ff2fc59f",
+        "trial/pose-timing.csv": "ac4dcff7ef1911c66596b81be92642cc8173d3bfaa9cf80b06d6e2735c22b67d",
+        "active-plan-audit.json": "cb5e61bf810b307e3204d0302a7836245029ce9123f11112b73d704855c94d89",
+        "trial/shadow-transport.json": "182bc1b7b3631554a7964fd417129555fd3357d153ef7bb52fee0ef5616aaedb",
+        "spool": {
+          "receipt.idx": "a6ecfaa61179e9e62051adf56ed42866474576b381b826b0bf0c0ae3a8162a6b",
+          "settlement.idx": "b0a4582dd9952dcc28ddf04bbd1b18bf60f99f74bf824c9fff21110b526662ae",
+          "receipt": "870ebfedf2c158cd09e187340c9ad0dfb67782eb8defdbf7626d921f0c4d1efe",
+          "solver.idx": "10efe2c51d3bb39c94490b7c0fa58b295b48e0382e2eb6de7c990f1a6d5d3730",
+          "ingress.idx": "87e5517ff650262e8e5eb90828599b2688f9bccc44a1e0fd7ccfd5737d5c4690",
+          "settlement": "c1f422ba21bdcd2308fbe98e7f9ea03c90b1a51833cf328c897cacb039d3759f",
+          "solver": "fd3eb10593ce907f937f7d05b22faeeb99524ceb8e2be0760e281bcd46d922e4",
+          "ingress": "396be3958d978074454f57ab685be737ce829307e022dca5dfa92734c4cb8f3d"
+        },
+        "wal": {
+          "native-ev.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "native-ev.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+          "native-ev.sqlite": "cd5dcc709d1349cf6cecb4e34802a05af00f18d5f4726d7e695e308c692a70ac",
+          "native-ev.sqlite.writer.json": "303ef048e2ad832b702377eae3ff13daca76059c22e1cf7f6d5590b495d5bf5f"
+        },
+        "trial/trace.jsonl": "29eaea4079e587dceb22d08ae9b7b33314e3029e91093ad0de8802190d29dca8",
+        "trial/shadow-observations.jsonl": "461a1021a18addcc655afef47889e0affe0b275674e843c108e69c6538e399e0",
+        "shadow-delivery.json": "6589c2d62a178f73a5fd5ec2c706c6d608f9b43251368ca48e5a7ef447a32b5c",
+        "route-audit.json": "3cea82b03236ed119b99e5eab3aee03c232ea606f53d37f175fb66a1f8ec4789",
+        "nx/adapter.sha256": "aa39d051a5894635df712246845224038b89524c6f7bd680b539eabb7bcbf682",
+        "m138e.active_plan.json": "3f634d8167d8973a5dfaa74ab1d30d62b9717a176a7c03cd45002daf59876d68",
+        "m138e.handover.json": "a9c7f5803ae05216e62e9f21d193f252dd8afd985e06bc05419983243a3dab95",
+        "m138e.pose_pipeline.json": "c269e7cc8f5d8a27feae35808e781c3601caff4ddefbd18e2a706b2832ca1e94",
+        "m138e.active_dispatch.json": "296f79780bddb6b9fcc600458b2c8ee0c4e5884c557cf0fc79c861ec0e71ac0e",
+        "src6/central/planning/learned_planner.cpp": "cd3f39d662104b98f3fc7861647b129c3974a99a0f13fc2f17a5ded7a0c36efe",
+        "src6/central/safety/plan_supervisor.cpp": "6a6692387fee1033f5f41195b92ae989845b03d3ddc3a4e54e7e12b012d0d7d5",
+        "src6/deploy/m12_2r/live_planning.py": "9113e00705cbf5c2623e424946e4f1cbeb46008ad7655bba6702046997743043",
+        "src6/tests/integration/carla/m11_classical_replay.cpp": "7046a10707b8135e63403fa379350bf0407a45784de46508be5fc20e3f922b4c",
+        "src6/central/coordinator/async_coordinator_port.cpp": "93c00a6064833b76bf76e5c587a13d5ce4e2d8be5e300aaa0463b6656611c5b9",
+        "src6/tools/carla/m7_nodrive/native_admission.hpp": "baa623cd905fa54b89195c0b0a1077422f177103446f78396a85191001b70f71"
+      },
+      "bounded_acceptance": false,
+      "active_test_passed": false,
+      "source_directory": "src6",
+      "vehicle_target_band_s": 0.0,
+      "real_time_factor": 0.999656754283724,
+      "normal_stop_complete_ms": null,
+      "watch_faults": {},
+      "pose_pipeline_counts": {
+        "receipt": 313,
+        "udp": 2199,
+        "push": 2199,
+        "snapshot": 2095,
+        "unmatched": 1936,
+        "cached": 54,
+        "sent": 201,
+        "planner": 80,
+        "joined": 159,
+        "blocked": 12
+      },
+      "first_boundary": {
+        "last_frame": 511,
+        "prior_plans": [
+          [
+            72,
+            0
+          ]
+        ],
+        "prior_host_cap_ns": 269500421530314,
+        "prior_nx_expiry_ns": 887427346308187,
+        "host_protection_ns": 269500421686321,
+        "max_roles_before_protection": 0,
+        "first_successor_request": {
+          "plan": [
+            74,
+            0
+          ],
+          "scene_frame": 500,
+          "release_ns": 887427334296897,
+          "decision_ns": 887427343049026,
+          "observed_ns": 887427343922788,
+          "expires_ns": 887427414296897,
+          "request_ns": 887427347309510,
+          "deadline_ns": 887427392422379
+        },
+        "first_partial": {
+          "plans": [
+            [
+              74,
+              0
+            ],
+            [
+              74,
+              0
+            ],
+            [
+              72,
+              0
+            ]
+          ],
+          "host_arrival_ns": 269500425912524,
+          "arrival_minus_cap_ns": 4382210
+        },
+        "first_complete": {
+          "wire_sequence": 5341,
+          "plan": [
+            74,
+            0
+          ],
+          "nx_observed_ns": 887427350531650,
+          "host_arrival_ns": 269500426459354,
+          "arrival_minus_cap_ns": 4929040,
+          "nx_remaining_ns": -4223463,
+          "parents": [
+            {
+              "plan": [
+                74,
+                0
+              ],
+              "scene_frame": 500,
+              "release_ns": 887427334296897,
+              "decision_ns": 887427343049026,
+              "observed_ns": 887427343922788,
+              "expires_ns": 887427414296897,
+              "request_ns": 887427347309510,
+              "deadline_ns": 887427392422379,
+              "command_ns": 887427347360616,
+              "command_seq": 222,
+              "actual_ns": 887427347886960,
+              "actual_matched": true
+            },
+            {
+              "plan": [
+                74,
+                0
+              ],
+              "scene_frame": 500,
+              "release_ns": 887427334296897,
+              "decision_ns": 887427343049026,
+              "observed_ns": 887427343922788,
+              "expires_ns": 887427414296897,
+              "request_ns": 887427347309510,
+              "deadline_ns": 887427392422379,
+              "command_ns": 887427347360616,
+              "command_seq": 222,
+              "actual_ns": 887427347886960,
+              "actual_matched": true
+            },
+            {
+              "plan": [
+                74,
+                0
+              ],
+              "scene_frame": 500,
+              "release_ns": 887427334296897,
+              "decision_ns": 887427343049026,
+              "observed_ns": 887427343922788,
+              "expires_ns": 887427414296897,
+              "request_ns": 887427347309510,
+              "deadline_ns": 887427392422379,
+              "command_ns": 887427347360616,
+              "command_seq": 222,
+              "actual_ns": 887427348916068,
+              "actual_matched": true
+            }
+          ]
+        },
+        "controller": {
+          "nx_events": [
+            {
+              "nx_ns": 887427320751400,
+              "event": "carla-controller-late-root",
+              "value": 887427317116593,
+              "deadline": 887427320720198
+            },
+            {
+              "nx_ns": 887427320751816,
+              "event": "carla-ai-pose",
+              "value": 509,
+              "deadline": 887427313750684
+            },
+            {
+              "nx_ns": 887427320751848,
+              "event": "carla-ai-plan",
+              "value": 72,
+              "deadline": 0
+            },
+            {
+              "nx_ns": 887427320751976,
+              "event": "carla-ai-request",
+              "value": 887427320720198,
+              "deadline": 887427353535511
+            },
+            {
+              "nx_ns": 887427327130397,
+              "event": "carla-ai-controller-wait",
+              "value": 887427327116593,
+              "deadline": 887427353535511
+            },
+            {
+              "nx_ns": 887427327130493,
+              "event": "carla-ai-input-wait",
+              "value": 8,
+              "deadline": 887427353535511
+            },
+            {
+              "nx_ns": 887427328754172,
+              "event": "carla-controller-late-root",
+              "value": 887427327116593,
+              "deadline": 887427328725051
+            },
+            {
+              "nx_ns": 887427328754652,
+              "event": "carla-ai-pose",
+              "value": 510,
+              "deadline": 887427323764008
+            },
+            {
+              "nx_ns": 887427328754748,
+              "event": "carla-ai-plan",
+              "value": 72,
+              "deadline": 0
+            },
+            {
+              "nx_ns": 887427328754780,
+              "event": "carla-ai-request",
+              "value": 887427328725051,
+              "deadline": 887427353535511
+            },
+            {
+              "nx_ns": 887427337134719,
+              "event": "carla-ai-controller-wait",
+              "value": 887427337116593,
+              "deadline": 887427353535511
+            },
+            {
+              "nx_ns": 887427337134975,
+              "event": "carla-ai-input-wait",
+              "value": 9,
+              "deadline": 887427353535511
+            },
+            {
+              "nx_ns": 887427341731216,
+              "event": "carla-controller-held",
+              "value": 887427337116593,
+              "deadline": 887427323764008
+            },
+            {
+              "nx_ns": 887427347355944,
+              "event": "carla-controller-late-root",
+              "value": 887427347116593,
+              "deadline": 887427347309510
+            },
+            {
+              "nx_ns": 887427347356424,
+              "event": "carla-ai-handoff",
+              "value": 74,
+              "deadline": 887427392422379
+            },
+            {
+              "nx_ns": 887427347356488,
+              "event": "carla-ai-pose",
+              "value": 511,
+              "deadline": 887427333634121
+            },
+            {
+              "nx_ns": 887427347356552,
+              "event": "carla-ai-plan",
+              "value": 74,
+              "deadline": 0
+            },
+            {
+              "nx_ns": 887427347356616,
+              "event": "carla-ai-request",
+              "value": 887427347309510,
+              "deadline": 887427392422379
+            }
+          ],
+          "pose_frames": {
+            "508": {
+              "source_ns": 5162187721,
+              "host_acquired_ns": 269500379700637,
+              "host_read_ns": 269500380732238,
+              "host_sent_ns": 269500380862041,
+              "send_end_nx_bounds_ns": [
+                887427305024019,
+                887427305591112
+              ]
+            },
+            "509": {
+              "source_ns": 5172187720,
+              "host_acquired_ns": 269500389634381,
+              "host_read_ns": 269500390584470,
+              "host_sent_ns": 269500390729421,
+              "send_end_nx_bounds_ns": [
+                887427314879558,
+                887427315470333
+              ]
+            },
+            "510": {
+              "source_ns": 5182187720,
+              "host_acquired_ns": 269500399660210,
+              "host_read_ns": 269500401555296,
+              "host_sent_ns": 269500401689409,
+              "send_end_nx_bounds_ns": [
+                887427325826394,
+                887427326443473
+              ]
+            },
+            "511": {
+              "source_ns": 5192187720,
+              "host_acquired_ns": 269500409540350,
+              "host_read_ns": 269500410851754,
+              "host_sent_ns": 269500410972537,
+              "send_end_nx_bounds_ns": [
+                887427335098382,
+                887427335737741
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "run": "m138f",
+      "parameters": {
+        "STRATADRIVE_M13_DEFER_GC2": "1",
+        "STRATADRIVE_M13_MISSION": "0",
+        "STRATADRIVE_M13_WALL_ACTIVE": "learned",
+        "STRATADRIVE_PLATEAU_MS": "3500",
+        "STRATADRIVE_WALL_TICKS": "2200"
+      },
+      "module_sha256": "5bc4bf854720446184d50c6031f1d68bb5d10847793dceb7c516e8e2a2ff41fb",
+      "exit_code": 1,
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "strict": false,
+      "outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "FAIL",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "errors": [
+        "4ms rear-1-power.watch.csv",
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "physical grid",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch slots rear-1-bms.watch.csv",
+        "watch slots rear-1-drive.watch.csv",
+        "watch slots rear-1-power.watch.csv",
+        "watch slots rear-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv",
+        "watch span rear-1.native.watch.csv"
+      ],
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "FAIL",
+        "frames": 2200,
+        "normal": 809,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 0.9996377089760687,
+        "tick_interval_ms": {
+          "count": 2199,
+          "mean": 10.007959557980902,
+          "p50": 9.999492,
+          "p95": 10.017479,
+          "p99": 10.395717,
+          "maximum": 21.373177,
+          "over_limit": 1007,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 2200,
+          "mean": 0.7485431890909091,
+          "p50": 0.644293,
+          "p95": 1.172391,
+          "p99": 1.236499,
+          "maximum": 2.179896,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "camera": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 314,
+        "camera_period_frames": 7,
+        "matched_physical": 314,
+        "scheduled_over_run": 314,
+        "longest_covered_normal_0_5mps_band_s": 2.5999797,
+        "nx_metric_admitted": 299,
+        "scheduled_during_normal": 115,
+        "consumed_during_normal_exposures": 115,
+        "physics_to_consume_ms": {
+          "p50": 77.18025,
+          "p95": 90.743984,
+          "p99": 94.190853,
+          "max": 98.598403
+        },
+        "within_100ms": 314,
+        "within_scene_lifetime": 314,
+        "maximum_valid_supply_gap_ms": 83.602163,
+        "maximum_uncovered_between_valid_scenes_ms": 0.0,
+        "observations": 314,
+        "fresh": 314,
+        "motion_at_exposure": {
+          "normal": 115,
+          "normal_moving": 84
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 90.743984
+      },
+      "route": {
+        "passed": false,
+        "checks": {
+          "stability": false,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": false,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": false,
+          "speed": true
+        },
+        "controller_releases": 622,
+        "samples_20hz": 161,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.503691291809082,
+        "rear_wheel_peak_mps": 0.503826982975006,
+        "overspeed_percent": 0.7653965950012109,
+        "cross_track_p95_m": 0.008245332288771423,
+        "heading_p95_deg": 0.39632694744620006,
+        "progress_m": 2.254456050408819,
+        "curved_band_s": 2.6,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "plan": {
+        "mode": "learned",
+        "references_offered": 275,
+        "requests_accepted": 622,
+        "physical": {
+          "native_selection_1": 27,
+          "native_selection_2": 6,
+          "protected_frames": 1309,
+          "classical": 405,
+          "learned": 233,
+          "classical_moving": 378,
+          "learned_moving": 211
+        },
+        "applied_wall_span_s": 6.37000073,
+        "longest_moving_span_s": 0.209999582,
+        "peak_active_speed_m_s": 0.503691291809082,
+        "active_distance_m": 2.274890238851856,
+        "longest_active_target_band_s": 0.149983962,
+        "learned_fraction": 0.3652037617554859,
+        "plateau_verified": false,
+        "observed_planned_scene_gaps_ms": {
+          "samples": 109,
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "latency_ms": {
+          "capture_to_rgb_depth_callback": {
+            "samples": 314,
+            "p50": 21.888323,
+            "p95": 22.296356,
+            "max": 23.394702
+          },
+          "callback_to_transport": {
+            "samples": 314,
+            "p50": 2.040638,
+            "p95": 2.621047,
+            "max": 10.972093
+          },
+          "compression": {
+            "samples": 314,
+            "p50": 6.027011,
+            "p95": 6.810354,
+            "max": 7.624481
+          },
+          "transmit_and_host_barrier": {
+            "samples": 314,
+            "p50": 1.149508,
+            "p95": 1.807419,
+            "max": 3.879476
+          },
+          "nx_receive_and_restore": {
+            "samples": 314,
+            "p50": 10.663932,
+            "p95": 16.555584,
+            "max": 20.709759
+          },
+          "inference": {
+            "samples": 314,
+            "p50": 33.074077,
+            "p95": 39.624474,
+            "max": 42.470152
+          },
+          "native_metric": {
+            "samples": 314,
+            "p50": 2.458111,
+            "p95": 4.483565,
+            "max": 6.508699
+          },
+          "capture_to_host_ack": {
+            "samples": 314,
+            "p50": 77.153579,
+            "p95": 90.727219,
+            "max": 98.582278
+          },
+          "capture_to_metric_on_planned_frames": {
+            "samples": 110,
+            "p50": 86.490981,
+            "p95": 92.185912,
+            "max": 98.479366
+          },
+          "metric_to_decision": {
+            "samples": 110,
+            "p50": 17.397088,
+            "p95": 26.834828,
+            "max": 30.679905
+          },
+          "decision_to_first_request": {
+            "samples": 231,
+            "p50": 4.526734,
+            "p95": 9.302919,
+            "max": 45.970287
+          },
+          "capture_to_first_physical_apply": {
+            "samples": 231,
+            "p50": 138.918306,
+            "p95": 159.074822,
+            "max": 179.496452
+          }
+        },
+        "demonstrated": true,
+        "authority_changes": {
+          "moving_fallbacks_by_first_applied_status": {
+            "timeout": 18
+          },
+          "timeout_offers_by_wait_limit": {
+            "handover": 32,
+            "imu": 18,
+            "slot": 2
+          },
+          "moving_recoveries": 17,
+          "injection": null
+        }
+      },
+      "pose": {
+        "physical_frames": 2200,
+        "counts": {
+          "gnss": 440,
+          "imu": 2200,
+          "receipt": 2200,
+          "sent": 2200
+        },
+        "acquisition_to_event_ms": {
+          "imu": {
+            "p50": 0.512276,
+            "p95": 0.78788,
+            "p99": 0.984025,
+            "max": 1.517153,
+            "max_frame": 1117
+          },
+          "gnss": {
+            "p50": 0.518541,
+            "p95": 0.77696,
+            "p99": 1.01871,
+            "max": 1.227065,
+            "max_frame": 284
+          },
+          "receipt": {
+            "p50": 1.051,
+            "p95": 1.532103,
+            "p99": 1.681555,
+            "max": 4.044746,
+            "max_frame": 214
+          },
+          "sent": {
+            "p50": 1.17236,
+            "p95": 1.669361,
+            "p99": 1.82888,
+            "max": 4.135757,
+            "max_frame": 214
+          }
+        },
+        "missing_receipts": 0,
+        "missing_imu": 0,
+        "frames_without_distinct_send": 0,
+        "gc": {
+          "during_acquisition_ms": {
+            "0": {
+              "samples": 46,
+              "p50": 0.12718,
+              "p95": 0.177176,
+              "p99": 0.244061,
+              "max": 0.244061
+            },
+            "1": {
+              "samples": 4,
+              "p50": 0.349221,
+              "p95": 0.401215,
+              "p99": 0.401215,
+              "max": 0.401215
+            }
+          },
+          "slowest_send_overlap_ms": 0.0
+        },
+        "reader": {
+          "nonempty_reads": 2413,
+          "empty_reads": 12085,
+          "partial_reads": 213,
+          "latency_ms": {
+            "wait": {
+              "p50": 0.593175,
+              "p95": 2.693168,
+              "p99": 2.844982,
+              "max": 3.784307
+            },
+            "index": {
+              "p50": 0.007973,
+              "p95": 0.044098,
+              "p99": 0.214733,
+              "max": 0.534853
+            },
+            "read_decode": {
+              "p50": 0.106685,
+              "p95": 0.184698,
+              "p99": 0.247001,
+              "max": 0.535015
+            },
+            "thread_cpu": {
+              "p50": 0.114195,
+              "p95": 0.179514,
+              "p99": 0.225232,
+              "max": 0.375894
+            }
+          }
+        }
+      },
+      "handover": {
+        "normal_frames": 809,
+        "different_parent_frames": 0,
+        "missing_successor": 0,
+        "arrival_minus_due_ms": {
+          "samples": 0
+        },
+        "within_window_and_cap": 0,
+        "preview_reserve_ns": 2000000,
+        "full_window_fits": 0,
+        "fits_remaining_window": 0,
+        "minimum_prior_margin_ns": null
+      },
+      "dispatch": {
+        "active_batches": 639,
+        "confirmed_batches": 639,
+        "reservation_observations": 7,
+        "reserved_jobs": 7,
+        "reserved_new_root": 7,
+        "reserved_new_plan": 7,
+        "reserved_extended": 7,
+        "reserved_before_next_slot": 7,
+        "repeat_batches": 17,
+        "requests": 622,
+        "allocated_requests": 622,
+        "reserved_physically_applied": 7
+      },
+      "stop": null,
+      "planning": {
+        "attempts": 356,
+        "status": {
+          "1": 47,
+          "0": 22,
+          "10": 217,
+          "4": 70
+        },
+        "supervisor": {
+          "1": 217,
+          "2": 91
+        },
+        "model_offers": {
+          "0": 190,
+          "4302": 85
+        }
+      },
+      "resources": {
+        "nx": {
+          "samples": 10,
+          "max_ram_mb": 3927,
+          "max_gpu_percent": 91,
+          "max_tj_c": 58.937,
+          "peak_board_w": 13.961,
+          "mean_board_w": 12.9517,
+          "peak_mean_cpu_percent": 49.875,
+          "min_cpu_mhz": 1984,
+          "max_cpu_mhz": 1984
+        },
+        "host": {
+          "UE4Editor": {
+            "samples": 46,
+            "cpu_mean_percent": 64.1716881380995,
+            "cpu_max_percent": 87.4295530359492,
+            "rss_first": 4583100416,
+            "rss_last": 1808433152,
+            "rss_peak": 4593586176,
+            "write_bytes_delta": 108216320
+          },
+          "m12_remote_wall_plant": {
+            "samples": 22,
+            "cpu_mean_percent": 8.676909774650836,
+            "cpu_max_percent": 11.690849889490336,
+            "rss_first": 15699968,
+            "rss_last": 18452480,
+            "rss_peak": 18452480,
+            "write_bytes_delta": 140169216
+          }
+        },
+        "peak_evidence_bytes": 36909056,
+        "wal": {
+          "queue_capacity": 256,
+          "batch_window_ns": 20000000,
+          "highwater": 6,
+          "batches": 795,
+          "max_pickup_ns": 20067541,
+          "max_commit_ns": 9744551,
+          "writer_cpu_at_max_commit_ns": 2609872,
+          "entries_offered": 4400,
+          "entries_committed": 4400
+        }
+      },
+      "storage_closed": true,
+      "storage_fault": false,
+      "empty_diffs": true,
+      "restored": true,
+      "sha256": {
+        "exits.json": "f9aabf6d4d07629026ee7cb1b713226144fb8a82b3bf3d8eb9780a8b39dc50ed",
+        "integrated-audit.json": "5cfc1eda01eb0304f32bdcf3c496a5fd8f50aeb91bd2b237deb5bc79ef19576b",
+        "runtime-verdict.json": "597417b17fcb2f6b72e13f17dae782ece136cc4090fbde078316b44de250151b",
+        "bounded-verdict.json": "9a489c98d6b0b651170a06db949fba3aa8c75d9e708fcc1d8dfb322d06a8a4fe",
+        "evidence-storage.json": "74746327ee40f9482020016844c4dfd6a05b677871dcd9da8de4eb2cfcf2afb4",
+        "nx/live-plan.jsonl": "0a861644377d668530f4d6c4b59bd12f8ebaa60f53d308af4edf30a8275aabd4",
+        "nx/central-1.events.csv": "4e4393acee5681c2f6311c79246514ead6d4265ab0bba32cf0c440d3658a356f",
+        "trial/result.json": "d73b3e8d7e6391ee6cb7576b8b843a45f26877796bfb912baad859e9af01464d",
+        "trial/pose-gc.csv": "57832d7a979eea7172747a6b2a04ed3e64667c2c7b5b8af3fd37801d012afcdf",
+        "trial/pose-timing.csv": "a069836023eb6df75aa54e054781e55fce6b9cb0fab83d5800405d3a31ced5c6",
+        "active-plan-audit.json": "ce082bd7f7e901ab76343852965595056f4d251ae13893ebb64adebb55c49e40",
+        "trial/shadow-transport.json": "5ec4b8e8ad8b0e465e2ea766a0be9c0c6bee033fc43e4cf4ffb7f2bbf7ae2366",
+        "spool": {
+          "receipt.idx": "b30322d81fb233709f0e18c6ba1d1778ae2d8d1311f116db7fca8c8276105abe",
+          "settlement.idx": "2fa6dfb0a9c0941dd44e2a9294cb3990b9b6e5aed90fe4b9be001df992695a28",
+          "receipt": "ca39cffeebd841a0d9d4e95fced820ecbbaf6c261cb61eb65a9a0f4dab77c52a",
+          "solver.idx": "10efe2c51d3bb39c94490b7c0fa58b295b48e0382e2eb6de7c990f1a6d5d3730",
+          "ingress.idx": "e4ce99790f2f8ddb1833c00cb2bb51d44c368ff5f17b7ed07ae3baf5c463a555",
+          "settlement": "c19c30ef1a515f43a26e2c681e288e3bf7b48d5fb0f963aa71ff52af339841e3",
+          "solver": "c82aa0a7cd42bb3a257e6ab6d21da271fd0ce884b1af4f60048dc4eaa8529905",
+          "ingress": "1bd95cf8e6225fab1ee8ad1d58e2129975fdb83f29144cd1a3db64c14a3a8943"
+        },
+        "wal": {
+          "native-ev.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "native-ev.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+          "native-ev.sqlite": "50a2899491a78f074f6d2ab03bafebb97a954af9756cd7d2db2656b049e07333",
+          "native-ev.sqlite.writer.json": "b5652e6ca08cdfbf4049f8bf70107c5b45af35ca277f07a6eaed4335e58efd17"
+        },
+        "trial/trace.jsonl": "3c6a26cd127d682e74c80e62ee2ceec5d9eb928e9db3c8280bde5246d1e94cf2",
+        "trial/shadow-observations.jsonl": "4292d36ec9c91429417eef3c70094da18b9f9066c113eead07a4c22f8b6573e7",
+        "shadow-delivery.json": "5b3b85b796f5825d6b10abb8b7c801f0b35af29b660e812d600512ec934616cd",
+        "route-audit.json": "83358c9236324389653be3e23b631dd3e3bc866490ef93dec7b008d6338bb63e",
+        "nx/adapter.sha256": "aa39d051a5894635df712246845224038b89524c6f7bd680b539eabb7bcbf682",
+        "m138f.active_plan.json": "0db79b77a985d4caee90847b52ea996988d4117952bfd1ac561d9390c25df3d4",
+        "m138f.handover.json": "138b02351c23d9ffebec807603ddba93c0d431b8fef025e3f6c4539ede762b1c",
+        "m138f.pose_pipeline.json": "1d8412365cfad093f315b1f347bf9d97a6283ff8254bee23a320677c29d555d3",
+        "m138f.active_dispatch.json": "260c8426fe93a9e7b961d0c7d136d5f74f8e7e7e89c453c82533d490efd7dc1f",
+        "src7/central/planning/learned_planner.cpp": "3f818f53ade1e4e70d7958c81b576815f4f3058e037912ee3555fa4b69eba9be",
+        "src7/central/safety/plan_supervisor.cpp": "6a6692387fee1033f5f41195b92ae989845b03d3ddc3a4e54e7e12b012d0d7d5",
+        "src7/deploy/m12_2r/live_planning.py": "b11cfb9a1113a90999ea6a722291b4d5db16541b27fd21fedecfca834faac0ab",
+        "src7/tests/integration/carla/m11_classical_replay.cpp": "97b4cb29427cad0ec583f83e956c4694ed87555aecbf23697139c3fb67e41dfd",
+        "src7/central/coordinator/async_coordinator_port.cpp": "93c00a6064833b76bf76e5c587a13d5ce4e2d8be5e300aaa0463b6656611c5b9",
+        "src7/tools/carla/m7_nodrive/native_admission.hpp": "baa623cd905fa54b89195c0b0a1077422f177103446f78396a85191001b70f71"
+      },
+      "bounded_acceptance": false,
+      "active_test_passed": false,
+      "source_directory": "src7",
+      "vehicle_target_band_s": 2.5999797,
+      "real_time_factor": 0.9992046772436692,
+      "normal_stop_complete_ms": null,
+      "watch_faults": {},
+      "pose_pipeline_counts": {
+        "receipt": 899,
+        "udp": 2200,
+        "push": 2200,
+        "snapshot": 2095,
+        "unmatched": 1579,
+        "cached": 487,
+        "sent": 787,
+        "joined": 310,
+        "planner": 314,
+        "blocked": 10
+      },
+      "first_boundary": {
+        "last_frame": 1104,
+        "prior_plans": [
+          [
+            307,
+            0
+          ]
+        ],
+        "prior_host_cap_ns": 269715271161126,
+        "prior_nx_expiry_ns": 887642195695333,
+        "host_protection_ns": 269715271617425,
+        "max_roles_before_protection": 0,
+        "first_successor_request": null,
+        "first_partial": null,
+        "first_complete": null,
+        "controller": {
+          "nx_events": [
+            {
+              "nx_ns": 887642169707867,
+              "event": "carla-controller-late-root",
+              "value": 887642169099635,
+              "deadline": 887642169683834
+            },
+            {
+              "nx_ns": 887642169708955,
+              "event": "carla-ai-pose",
+              "value": 1102,
+              "deadline": 887642155584893
+            },
+            {
+              "nx_ns": 887642169709051,
+              "event": "carla-ai-plan",
+              "value": 307,
+              "deadline": 0
+            },
+            {
+              "nx_ns": 887642169709115,
+              "event": "carla-ai-request",
+              "value": 887642169683834,
+              "deadline": 887642195695333
+            },
+            {
+              "nx_ns": 887642179309838,
+              "event": "carla-ai-controller-wait",
+              "value": 887642179099635,
+              "deadline": 887642195695333
+            },
+            {
+              "nx_ns": 887642179309902,
+              "event": "carla-ai-input-wait",
+              "value": 15,
+              "deadline": 887642195695333
+            },
+            {
+              "nx_ns": 887642183701591,
+              "event": "carla-controller-held",
+              "value": 887642179099635,
+              "deadline": 887642165771571
+            },
+            {
+              "nx_ns": 887642189300240,
+              "event": "carla-ai-not-ready",
+              "value": 6,
+              "deadline": 1104
+            },
+            {
+              "nx_ns": 887642189300784,
+              "event": "carla-ai-controller-wait",
+              "value": 887642189099635,
+              "deadline": 887642195695333
+            },
+            {
+              "nx_ns": 887642193674392,
+              "event": "carla-controller-held",
+              "value": 887642189099635,
+              "deadline": 887642165771571
+            }
+          ],
+          "pose_frames": {
+            "1101": {
+              "source_ns": 11062034161,
+              "host_acquired_ns": 269715221923328,
+              "host_read_ns": 269715223459607,
+              "host_sent_ns": 269715223589934,
+              "send_end_nx_bounds_ns": [
+                887642147346989,
+                887642148171315
+              ]
+            },
+            "1102": {
+              "source_ns": 11072034161,
+              "host_acquired_ns": 269715231869716,
+              "host_read_ns": 269715233464265,
+              "host_sent_ns": 269715233584966,
+              "send_end_nx_bounds_ns": [
+                887642157330027,
+                887642158178341
+              ]
+            },
+            "1103": {
+              "source_ns": 11082034161,
+              "host_acquired_ns": 269715241936247,
+              "host_read_ns": 269715243472997,
+              "host_sent_ns": 269715243562954,
+              "send_end_nx_bounds_ns": [
+                887642167433230,
+                887642168064043
+              ]
+            },
+            "1104": {
+              "source_ns": 11092034160,
+              "host_acquired_ns": 269715251839111,
+              "host_read_ns": 269715252644631,
+              "host_sent_ns": 269715252744987,
+              "send_end_nx_bounds_ns": [
+                887642176604244,
+                887642177257095
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "run": "m138g",
+      "parameters": {
+        "STRATADRIVE_M13_DEFER_GC2": "1",
+        "STRATADRIVE_M13_MISSION": "0",
+        "STRATADRIVE_M13_WALL_ACTIVE": "learned",
+        "STRATADRIVE_PLATEAU_MS": "3500",
+        "STRATADRIVE_WALL_TICKS": "2200",
+        "STRATADRIVE_M13_LEARNED_CPU": "2"
+      },
+      "module_sha256": "5bc4bf854720446184d50c6031f1d68bb5d10847793dceb7c516e8e2a2ff41fb",
+      "exit_code": 1,
+      "exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "strict": true,
+      "outcomes": {
+        "vehicle": "PASS",
+        "control": "FAIL",
+        "timing": "PASS",
+        "normal_stop": "PASS",
+        "independent_protection": "NOT_EXERCISED",
+        "shutdown": "PASS",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "errors": [],
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 1253,
+        "normal": 1068,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.000114491561091,
+        "tick_interval_ms": {
+          "count": 1252,
+          "mean": 10.006054595846646,
+          "p50": 9.999422500000001,
+          "p95": 10.505619,
+          "p99": 11.35774,
+          "maximum": 18.009171,
+          "over_limit": 598,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 1253,
+          "mean": 0.9946216999201916,
+          "p50": 1.02296,
+          "p95": 1.178353,
+          "p99": 1.298005,
+          "maximum": 2.077839,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "camera": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 179,
+        "camera_period_frames": 7,
+        "matched_physical": 179,
+        "scheduled_over_run": 179,
+        "longest_covered_normal_0_5mps_band_s": 3.770002666,
+        "nx_metric_admitted": 164,
+        "scheduled_during_normal": 153,
+        "consumed_during_normal_exposures": 153,
+        "physics_to_consume_ms": {
+          "p50": 86.199,
+          "p95": 92.681987,
+          "p99": 98.077673,
+          "max": 98.952965
+        },
+        "within_100ms": 179,
+        "within_scene_lifetime": 179,
+        "maximum_valid_supply_gap_ms": 81.954799,
+        "maximum_uncovered_between_valid_scenes_ms": 0.0,
+        "observations": 179,
+        "fresh": 179,
+        "motion_at_exposure": {
+          "normal": 153,
+          "normal_moving": 117
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 92.681987
+      },
+      "route": {
+        "passed": false,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": false,
+          "speed": true
+        },
+        "controller_releases": 752,
+        "samples_20hz": 213,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5084793853759766,
+        "rear_wheel_peak_mps": 0.508575060069561,
+        "overspeed_percent": 1.7150120139121983,
+        "cross_track_p95_m": 0.00994350678639391,
+        "heading_p95_deg": 0.38980411678883786,
+        "progress_m": 3.218008970736432,
+        "curved_band_s": 3.75,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "plan": {
+        "mode": "learned",
+        "references_offered": 328,
+        "requests_accepted": 752,
+        "physical": {
+          "native_selection_1": 26,
+          "native_selection_2": 5,
+          "protected_frames": 0,
+          "learned": 343,
+          "classical": 426,
+          "classical_moving": 402,
+          "learned_moving": 320,
+          "stop_transition": 126,
+          "stop_positive_actual": 6
+        },
+        "applied_wall_span_s": 7.67999559,
+        "longest_moving_span_s": 0.490000442,
+        "peak_active_speed_m_s": 0.5082737350463867,
+        "active_distance_m": 2.9130852186481615,
+        "longest_active_target_band_s": 0.210007872,
+        "learned_fraction": 0.4460338101430429,
+        "plateau_verified": false,
+        "observed_planned_scene_gaps_ms": {
+          "samples": 128,
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "latency_ms": {
+          "capture_to_rgb_depth_callback": {
+            "samples": 179,
+            "p50": 21.98358,
+            "p95": 22.223006,
+            "max": 22.698605
+          },
+          "callback_to_transport": {
+            "samples": 179,
+            "p50": 2.111954,
+            "p95": 2.77605,
+            "max": 10.850992
+          },
+          "compression": {
+            "samples": 179,
+            "p50": 6.093725,
+            "p95": 6.83114,
+            "max": 8.205569
+          },
+          "transmit_and_host_barrier": {
+            "samples": 179,
+            "p50": 1.406109,
+            "p95": 1.901312,
+            "max": 3.335053
+          },
+          "nx_receive_and_restore": {
+            "samples": 179,
+            "p50": 13.491146,
+            "p95": 18.701108,
+            "max": 22.375426
+          },
+          "inference": {
+            "samples": 179,
+            "p50": 36.454018,
+            "p95": 39.542329,
+            "max": 44.444918
+          },
+          "native_metric": {
+            "samples": 179,
+            "p50": 4.050109,
+            "p95": 5.724478,
+            "max": 6.557054
+          },
+          "capture_to_host_ack": {
+            "samples": 179,
+            "p50": 86.182978,
+            "p95": 92.66481,
+            "max": 98.933003
+          },
+          "capture_to_metric_on_planned_frames": {
+            "samples": 129,
+            "p50": 86.41828,
+            "p95": 92.306035,
+            "max": 97.93814
+          },
+          "metric_to_decision": {
+            "samples": 129,
+            "p50": 18.463434,
+            "p95": 26.526913,
+            "max": 36.942036
+          },
+          "decision_to_first_request": {
+            "samples": 280,
+            "p50": 4.053373,
+            "p95": 8.726801,
+            "max": 23.830105
+          },
+          "capture_to_first_physical_apply": {
+            "samples": 280,
+            "p50": 138.850443,
+            "p95": 159.069069,
+            "max": 169.107293
+          }
+        },
+        "demonstrated": true,
+        "authority_changes": {
+          "moving_fallbacks_by_first_applied_status": {
+            "timeout": 16,
+            "recovery": 3
+          },
+          "timeout_offers_by_wait_limit": {
+            "imu": 6,
+            "handover": 37,
+            "slot": 1
+          },
+          "moving_recoveries": 19,
+          "injection": null
+        }
+      },
+      "pose": {
+        "physical_frames": 1253,
+        "counts": {
+          "gnss": 251,
+          "imu": 1253,
+          "receipt": 1253,
+          "sent": 1253
+        },
+        "acquisition_to_event_ms": {
+          "imu": {
+            "p50": 0.616368,
+            "p95": 0.81259,
+            "p99": 1.073994,
+            "max": 2.261983,
+            "max_frame": 219
+          },
+          "gnss": {
+            "p50": 0.619224,
+            "p95": 0.834141,
+            "p99": 0.986361,
+            "max": 1.22596,
+            "max_frame": 1017
+          },
+          "receipt": {
+            "p50": 1.151863,
+            "p95": 1.570112,
+            "p99": 1.741944,
+            "max": 3.997354,
+            "max_frame": 212
+          },
+          "sent": {
+            "p50": 1.273004,
+            "p95": 1.721312,
+            "p99": 1.941835,
+            "max": 4.070937,
+            "max_frame": 212
+          }
+        },
+        "missing_receipts": 0,
+        "missing_imu": 0,
+        "frames_without_distinct_send": 0,
+        "gc": {
+          "during_acquisition_ms": {
+            "0": {
+              "samples": 27,
+              "p50": 0.123414,
+              "p95": 0.196272,
+              "p99": 0.362744,
+              "max": 0.362744
+            },
+            "1": {
+              "samples": 2,
+              "p50": 0.428316,
+              "p95": 0.430033,
+              "p99": 0.430033,
+              "max": 0.430033
+            }
+          },
+          "slowest_send_overlap_ms": 0.0
+        },
+        "reader": {
+          "nonempty_reads": 1400,
+          "empty_reads": 4785,
+          "partial_reads": 147,
+          "latency_ms": {
+            "wait": {
+              "p50": 0.569884,
+              "p95": 2.713082,
+              "p99": 2.975562,
+              "max": 3.733847
+            },
+            "index": {
+              "p50": 0.007992,
+              "p95": 0.049828,
+              "p99": 0.173089,
+              "max": 0.439465
+            },
+            "read_decode": {
+              "p50": 0.125182,
+              "p95": 0.191656,
+              "p99": 0.266619,
+              "max": 0.47855
+            },
+            "thread_cpu": {
+              "p50": 0.131736,
+              "p95": 0.187956,
+              "p99": 0.227036,
+              "max": 0.356028
+            }
+          }
+        }
+      },
+      "handover": {
+        "normal_frames": 1068,
+        "different_parent_frames": 0,
+        "missing_successor": 0,
+        "arrival_minus_due_ms": {
+          "samples": 0
+        },
+        "within_window_and_cap": 0,
+        "preview_reserve_ns": 2000000,
+        "full_window_fits": 0,
+        "fits_remaining_window": 0,
+        "minimum_prior_margin_ns": null
+      },
+      "dispatch": null,
+      "stop": {
+        "last_driving_frame": 1359,
+        "mismatching": 0,
+        "matching": 1,
+        "stationary_applied": true
+      },
+      "planning": {
+        "attempts": 501,
+        "status": {
+          "1": 140,
+          "0": 22,
+          "10": 281,
+          "4": 58
+        },
+        "supervisor": {
+          "1": 216,
+          "2": 143
+        },
+        "model_offers": {
+          "0": 190,
+          "4302": 138
+        }
+      },
+      "resources": {
+        "nx": {
+          "samples": 13,
+          "max_ram_mb": 3931,
+          "max_gpu_percent": 99,
+          "max_tj_c": 58.781,
+          "peak_board_w": 13.92,
+          "mean_board_w": 13.156615384615385,
+          "peak_mean_cpu_percent": 46.0,
+          "min_cpu_mhz": 1984,
+          "max_cpu_mhz": 1984
+        },
+        "host": {
+          "UE4Editor": {
+            "samples": 15,
+            "cpu_mean_percent": 54.00418334453408,
+            "cpu_max_percent": 63.40784678483823,
+            "rss_first": 4589961216,
+            "rss_last": 4597694464,
+            "rss_peak": 4597694464,
+            "write_bytes_delta": 75264000
+          },
+          "m12_remote_wall_plant": {
+            "samples": 13,
+            "cpu_mean_percent": 11.950398876319362,
+            "cpu_max_percent": 12.688598484241302,
+            "rss_first": 16515072,
+            "rss_last": 18219008,
+            "rss_peak": 18219008,
+            "write_bytes_delta": 126021632
+          }
+        },
+        "peak_evidence_bytes": 43659264,
+        "wal": {
+          "queue_capacity": 256,
+          "batch_window_ns": 20000000,
+          "highwater": 6,
+          "batches": 474,
+          "max_pickup_ns": 20059349,
+          "max_commit_ns": 8238594,
+          "writer_cpu_at_max_commit_ns": 2560743,
+          "entries_offered": 2506,
+          "entries_committed": 2506
+        }
+      },
+      "storage_closed": true,
+      "storage_fault": false,
+      "empty_diffs": true,
+      "restored": true,
+      "sha256": {
+        "exits.json": "5297ad8d0b33d2526ebed9570649bea47752530fbcc9ac18aa94fa3fadcc8437",
+        "integrated-audit.json": "49e67a6b1234a3376c595e967251add9e24ca05de34d8f2011c1bec1f780e356",
+        "runtime-verdict.json": "f658bcc60671b307416a021ff7511b6a133e45808ef1976b71eaec6d7bde2120",
+        "bounded-verdict.json": "feffbb90861cf956c76aff9a7b5c3553286052b2a5c3b7810f13aa15d2a9d188",
+        "evidence-storage.json": "3206a56242b98fa017af70073f192ff30bebd3bfa3baeda431324f7fdda8d8ee",
+        "nx/live-plan.jsonl": "8fece670b0b2e965b09acb2b8662f598be48103b581b81bdac674883a09b9477",
+        "nx/central-1.events.csv": "6e48d190d5dfbd9230dbb7f7fa1c78c8e30e26143f38759eebbc956f160e55d1",
+        "trial/result.json": "3c6587d6b56d8dbee35107c5485f60e2482fef1de44fe71e6d0880b3d47a068a",
+        "trial/pose-gc.csv": "307be68d573075628e37937567e22f61ef03aec9e6344591eb58aba44217c9ff",
+        "trial/pose-timing.csv": "82e3e05f6940f02b2b87fadb92ec5b57a83762a3f014ce2f289c7f232cb714e9",
+        "active-plan-audit.json": "3ce3a1066f1a9d6da319c441aef6bc2717fdef28d0016e199e584133a50dfb78",
+        "trial/shadow-transport.json": "04fe33e1ba6c6fa1cb2c2f55dceda698dbf60e8cfc671eb74956142876bca42c",
+        "spool": {
+          "receipt.idx": "8c65f97e7106102cbc6814c46d2c81f85127436f676c21c5a2ffe444f4fc8d3c",
+          "settlement.idx": "7291ec551544e7b0da030d2d38b94f4047a53bd27bd75883094a61a51217f335",
+          "receipt": "d82c051bc81d1d9099deccb9e0c68a69fd6a87122a72d2026724b5d8b197e586",
+          "solver.idx": "dc13fb7e801c4e1e97971df15722c71e199e460d7794c6a46e43fd6a33ea0cee",
+          "ingress.idx": "ecf0119983e5a7c1162c810791af631937a3fabdec278f1b5a58f6f65763142b",
+          "settlement": "d67b0d013425bc840c6b5d3a00722adcd1c9a62bd24d744860fe2b9facadf87a",
+          "solver": "a986a8fc458e57fe91039382a40e9bca3623035a6a6a66f636b707350f045cb6",
+          "ingress": "567ed01299dad7ec7de10c5a239cca8782385d20f770ab1393886ccc49e24ac5"
+        },
+        "wal": {
+          "native-ev.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "native-ev.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+          "native-ev.sqlite": "fdb9466e5c99813ec7e30fcc4d534631f6cc7a7115b684b175bef3b5b5e9623d",
+          "native-ev.sqlite.writer.json": "b49f661145adf19e709fcddee01bd8ad667ad9fff7971ff9f2ca1bced6652398"
+        },
+        "trial/trace.jsonl": "0ad5801018a2ac8f7f4202bd963e8c285db1ea2b65e7daa66e05c90aa180049d",
+        "trial/shadow-observations.jsonl": "c334952f6b5d8e01bb465e65b41b513eabc9a49002d2989c1384a6ae88ee9aed",
+        "shadow-delivery.json": "7d78c317954a0d37a6177ccaf93b17d3632eaf3d132f8cbe467d000a813eb56c",
+        "route-audit.json": "88c2d0bdaf25576b70fb0321f02ce951bcddf764ba7875ac99b54264ddf88fd7",
+        "nx/adapter.sha256": "aa39d051a5894635df712246845224038b89524c6f7bd680b539eabb7bcbf682",
+        "m138g.active_plan.json": "a3f2b0c363f5063a8f3115bf07d5a53f5f4cf878fc4fad56efca1888148a66c2",
+        "m138g.handover.json": "8d04d5bf0f9e60e1c7df654d4d61bba1cc62d9aae3089f299e76cd81bf1fab40",
+        "m138g.pose_pipeline.json": "2d8bf0b80bd246856b828fead716023f216409e3e3242fae93e64c6ef08e5af8",
+        "m138g.stop_transition.json": "fe3bb61b31a9ff278d77735a8cd14b1be0d9230879bdf59b90a59522598862af",
+        "src8/central/planning/learned_planner.cpp": "3f818f53ade1e4e70d7958c81b576815f4f3058e037912ee3555fa4b69eba9be",
+        "src8/central/safety/plan_supervisor.cpp": "6a6692387fee1033f5f41195b92ae989845b03d3ddc3a4e54e7e12b012d0d7d5",
+        "src8/deploy/m12_2r/live_planning.py": "4ab7cb7d67a2abf85804852e092351e17bc7a6540182ec5df0822633b44e1f36",
+        "src8/tests/integration/carla/m11_classical_replay.cpp": "97b4cb29427cad0ec583f83e956c4694ed87555aecbf23697139c3fb67e41dfd",
+        "src8/central/coordinator/async_coordinator_port.cpp": "93c00a6064833b76bf76e5c587a13d5ce4e2d8be5e300aaa0463b6656611c5b9",
+        "src8/tools/carla/m7_nodrive/native_admission.hpp": "baa623cd905fa54b89195c0b0a1077422f177103446f78396a85191001b70f71"
+      },
+      "bounded_acceptance": false,
+      "active_test_passed": false,
+      "source_directory": "src8",
+      "vehicle_target_band_s": 3.770002666,
+      "real_time_factor": 0.9993949067748282,
+      "normal_stop_complete_ms": 1886.975941,
+      "watch_faults": {},
+      "pose_pipeline_counts": {
+        "receipt": 1253,
+        "udp": 1253,
+        "push": 1253,
+        "snapshot": 1148,
+        "unmatched": 447,
+        "cached": 796,
+        "sent": 927,
+        "planner": 459,
+        "joined": 477,
+        "blocked": 346
+      },
+      "dispatch_audit_failure": {
+        "error": "ValueError: reservation lost original root or slot",
+        "readiness_trace_ns": 887773285526674,
+        "controller_boundary_ns": 887773285526387,
+        "actual_check_time_ns": null
+      },
+      "late_host_observations": []
+    },
+    {
+      "run": "m138h",
+      "parameters": {
+        "STRATADRIVE_M13_DEFER_GC2": "1",
+        "STRATADRIVE_M13_MISSION": "1",
+        "STRATADRIVE_M13_WALL_ACTIVE": "classical",
+        "STRATADRIVE_PLATEAU_MS": "30000",
+        "STRATADRIVE_WALL_TICKS": "8250"
+      },
+      "module_sha256": "5bc4bf854720446184d50c6031f1d68bb5d10847793dceb7c516e8e2a2ff41fb",
+      "exit_code": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "strict": true,
+      "outcomes": {
+        "vehicle": "PASS",
+        "control": "PASS",
+        "timing": "PASS",
+        "normal_stop": "PASS",
+        "independent_protection": "NOT_EXERCISED",
+        "shutdown": "PASS",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "errors": [],
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 7220,
+        "normal": 7031,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.000008133930608,
+        "tick_interval_ms": {
+          "count": 7219,
+          "mean": 10.001194834049038,
+          "p50": 9.999575,
+          "p95": 10.028727,
+          "p99": 10.53667,
+          "maximum": 11.686211,
+          "over_limit": 3491,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 7220,
+          "mean": 1.0411274184210526,
+          "p50": 1.0406535,
+          "p95": 1.204116,
+          "p99": 1.359522,
+          "maximum": 2.352358,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "camera": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 1031,
+        "camera_period_frames": 7,
+        "matched_physical": 1031,
+        "scheduled_over_run": 1031,
+        "longest_covered_normal_0_5mps_band_s": 17.839997926,
+        "nx_metric_admitted": 1012,
+        "scheduled_during_normal": 1004,
+        "consumed_during_normal_exposures": 1004,
+        "physics_to_consume_ms": {
+          "p50": 86.361911,
+          "p95": 92.562888,
+          "p99": 96.359652,
+          "max": 101.613622
+        },
+        "within_100ms": 1027,
+        "within_scene_lifetime": 1031,
+        "maximum_valid_supply_gap_ms": 143.375741,
+        "maximum_uncovered_between_valid_scenes_ms": 29.919609,
+        "observations": 1031,
+        "fresh": 1027,
+        "motion_at_exposure": {
+          "normal": 1004,
+          "normal_moving": 818
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 92.562888
+      },
+      "route": {
+        "passed": true,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 6557,
+        "samples_20hz": 1406,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5236578750610351,
+        "rear_wheel_peak_mps": 0.5237106627225876,
+        "overspeed_percent": 4.742132544517519,
+        "cross_track_p95_m": 0.015847986401777196,
+        "heading_p95_deg": 0.46426387870444535,
+        "progress_m": 25.162993060733022,
+        "curved_band_s": 30.25,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "plan": {
+        "mode": "classical",
+        "references_offered": 1976,
+        "requests_accepted": 6557,
+        "physical": {
+          "protected_frames": 0,
+          "classical": 6735,
+          "classical_moving": 5625,
+          "stop_transition": 127,
+          "stop_positive_actual": 6
+        },
+        "applied_wall_span_s": 67.34000504,
+        "longest_moving_span_s": 32.929989982,
+        "peak_active_speed_m_s": 0.5236578750610351,
+        "active_distance_m": 24.8632412822649,
+        "longest_active_target_band_s": 30.07000946,
+        "learned_fraction": 0.0,
+        "plateau_verified": true,
+        "observed_planned_scene_gaps_ms": {
+          "samples": 981,
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "latency_ms": {
+          "capture_to_rgb_depth_callback": {
+            "samples": 1031,
+            "p50": 22.035132,
+            "p95": 22.355055,
+            "max": 25.680795
+          },
+          "callback_to_transport": {
+            "samples": 1031,
+            "p50": 2.084946,
+            "p95": 2.564257,
+            "max": 10.112491
+          },
+          "compression": {
+            "samples": 1031,
+            "p50": 6.137883,
+            "p95": 7.18653,
+            "max": 9.830748
+          },
+          "transmit_and_host_barrier": {
+            "samples": 1031,
+            "p50": 1.473075,
+            "p95": 1.93672,
+            "max": 3.077585
+          },
+          "nx_receive_and_restore": {
+            "samples": 1031,
+            "p50": 13.37959,
+            "p95": 18.470827,
+            "max": 25.969421
+          },
+          "inference": {
+            "samples": 1031,
+            "p50": 36.875251,
+            "p95": 40.018157,
+            "max": 44.532827
+          },
+          "native_metric": {
+            "samples": 1031,
+            "p50": 3.827924,
+            "p95": 4.940799,
+            "max": 6.187504
+          },
+          "capture_to_host_ack": {
+            "samples": 1031,
+            "p50": 86.344625,
+            "p95": 92.545522,
+            "max": 101.595932
+          },
+          "capture_to_metric_on_planned_frames": {
+            "samples": 982,
+            "p50": 86.182321,
+            "p95": 92.294724,
+            "max": 100.535434
+          },
+          "metric_to_decision": {
+            "samples": 982,
+            "p50": 2.713449,
+            "p95": 5.877156,
+            "max": 22.587786
+          },
+          "decision_to_first_request": {
+            "samples": 1936,
+            "p50": 5.508149,
+            "p95": 9.155266,
+            "max": 16.558305
+          },
+          "capture_to_first_physical_apply": {
+            "samples": 1936,
+            "p50": 119.048157,
+            "p95": 139.045077,
+            "max": 149.253276
+          }
+        },
+        "demonstrated": true,
+        "mission": {
+          "passed": true,
+          "uninterrupted_seconds": {
+            "initial": 2.989915854,
+            "reduced": 2.990003006,
+            "hold": 2.989990474,
+            "restart": 2.990002978
+          },
+          "authority": "classical",
+          "interruptions": 0,
+          "restart_target_band_s": 30.07000946
+        },
+        "restart_band": {
+          "first_frame": 4197,
+          "last_frame": 7204,
+          "frames": 3008,
+          "elapsed_ns": 30070009460,
+          "distance_m": 15.283696020224737,
+          "min_speed_m_s": 0.4503009796142578,
+          "max_speed_m_s": 0.5165325164794922,
+          "minimum_p05_interval_margin_ns": 2921873,
+          "minimum_margin_frame": 5081,
+          "different_plan_frames": 0,
+          "different_request_frames": 0,
+          "different_command_frames": 0,
+          "longest_different_plan_streak": 0,
+          "max_command_source_skew_ns": 0
+        }
+      },
+      "pose": {
+        "physical_frames": 7220,
+        "counts": {
+          "gnss": 1444,
+          "imu": 7220,
+          "receipt": 7220,
+          "sent": 7220
+        },
+        "acquisition_to_event_ms": {
+          "imu": {
+            "p50": 0.634091,
+            "p95": 0.844201,
+            "p99": 1.10923,
+            "max": 1.934442,
+            "max_frame": 223
+          },
+          "gnss": {
+            "p50": 0.631545,
+            "p95": 0.862483,
+            "p99": 1.132329,
+            "max": 1.46423,
+            "max_frame": 5537
+          },
+          "receipt": {
+            "p50": 1.108164,
+            "p95": 1.597595,
+            "p99": 1.774339,
+            "max": 2.225367,
+            "max_frame": 1288
+          },
+          "sent": {
+            "p50": 1.244167,
+            "p95": 1.743766,
+            "p99": 1.983896,
+            "max": 2.537449,
+            "max_frame": 1287
+          }
+        },
+        "missing_receipts": 0,
+        "missing_imu": 0,
+        "frames_without_distinct_send": 0,
+        "gc": {
+          "during_acquisition_ms": {
+            "0": {
+              "samples": 147,
+              "p50": 0.135441,
+              "p95": 0.183076,
+              "p99": 0.236773,
+              "max": 0.309064
+            },
+            "1": {
+              "samples": 13,
+              "p50": 0.370265,
+              "p95": 0.47331,
+              "p99": 0.47331,
+              "max": 0.47331
+            }
+          },
+          "slowest_send_overlap_ms": 0.158745
+        },
+        "reader": {
+          "nonempty_reads": 7947,
+          "empty_reads": 28022,
+          "partial_reads": 727,
+          "latency_ms": {
+            "wait": {
+              "p50": 0.561364,
+              "p95": 2.711176,
+              "p99": 2.968721,
+              "max": 3.893813
+            },
+            "index": {
+              "p50": 0.008331,
+              "p95": 0.066,
+              "p99": 0.178648,
+              "max": 0.74166
+            },
+            "read_decode": {
+              "p50": 0.128244,
+              "p95": 0.207904,
+              "p99": 0.303334,
+              "max": 1.062456
+            },
+            "thread_cpu": {
+              "p50": 0.134733,
+              "p95": 0.193414,
+              "p99": 0.233436,
+              "max": 0.541789
+            }
+          }
+        }
+      },
+      "handover": {
+        "normal_frames": 7031,
+        "different_parent_frames": 0,
+        "missing_successor": 0,
+        "arrival_minus_due_ms": {
+          "samples": 0
+        },
+        "within_window_and_cap": 0,
+        "preview_reserve_ns": 2000000,
+        "full_window_fits": 0,
+        "fits_remaining_window": 0,
+        "minimum_prior_margin_ns": null
+      },
+      "dispatch": {
+        "active_batches": 6735,
+        "confirmed_batches": 6735,
+        "repeat_batches": 178,
+        "requests": 6557,
+        "allocated_requests": 6557,
+        "reserved_physically_applied": 0
+      },
+      "stop": {
+        "last_driving_frame": 7331,
+        "mismatching": 0,
+        "matching": 1,
+        "stationary_applied": true
+      },
+      "planning": {
+        "attempts": 1976,
+        "status": {
+          "0": 1,
+          "2": 1975
+        },
+        "supervisor": {
+          "1": 1976
+        },
+        "model_offers": {
+          "0": 1976
+        }
+      },
+      "resources": {
+        "nx": {
+          "samples": 72,
+          "max_ram_mb": 3965,
+          "max_gpu_percent": 99,
+          "max_tj_c": 63.156,
+          "peak_board_w": 14.164,
+          "mean_board_w": 13.738,
+          "peak_mean_cpu_percent": 48.0,
+          "min_cpu_mhz": 1984,
+          "max_cpu_mhz": 1984
+        },
+        "host": {
+          "UE4Editor": {
+            "samples": 73,
+            "cpu_mean_percent": 61.06018655048811,
+            "cpu_max_percent": 64.40876962404164,
+            "rss_first": 4556726272,
+            "rss_last": 4565245952,
+            "rss_peak": 4565245952,
+            "write_bytes_delta": 434814976
+          },
+          "m12_remote_wall_plant": {
+            "samples": 70,
+            "cpu_mean_percent": 11.209273879506028,
+            "cpu_max_percent": 13.6088216744693,
+            "rss_first": 16617472,
+            "rss_last": 17928192,
+            "rss_peak": 17928192,
+            "write_bytes_delta": 744296448
+          }
+        },
+        "peak_evidence_bytes": 119750656,
+        "wal": {
+          "queue_capacity": 256,
+          "batch_window_ns": 20000000,
+          "highwater": 10,
+          "batches": 2772,
+          "max_pickup_ns": 20123866,
+          "max_commit_ns": 21819085,
+          "writer_cpu_at_max_commit_ns": 2960746,
+          "entries_offered": 14440,
+          "entries_committed": 14440
+        }
+      },
+      "storage_closed": true,
+      "storage_fault": false,
+      "empty_diffs": true,
+      "restored": true,
+      "sha256": {
+        "exits.json": "5297ad8d0b33d2526ebed9570649bea47752530fbcc9ac18aa94fa3fadcc8437",
+        "integrated-audit.json": "9d1126fa9f8abec010023aa5a7c3df99adb4fbbbc4a4022b357e5b63b4a63892",
+        "runtime-verdict.json": "2774e183874a1cf8aa2b1bbfdfdd49a555ccee024c67ff3405cebf9ed169e86c",
+        "bounded-verdict.json": "bd0154072b920020bcd5edeba4cf1fabb15b6afeaad74ad0c8138614ba8770d2",
+        "evidence-storage.json": "e10c20e4397712670ad759a8beeba973601e3fd6ace83c76be497457b17200df",
+        "nx/live-plan.jsonl": "53574135a4067a7c02709f5d5ff622d75cc5ac1ac1b4939f7bccc6f9d1485368",
+        "nx/central-1.events.csv": "e07e131d71bd770b6e14adedc752d103bd62f91a7bf8aabed283b23165fd05e1",
+        "trial/result.json": "4511a73eab242038d6a33603f146c6a9e10a1595a35dafb68d7d2f15e4d0e436",
+        "trial/pose-gc.csv": "a7dd480d05097bed5488062d079e6941bf434018e47c5a4b90b76c24799dcf48",
+        "trial/pose-timing.csv": "1958e23aa120d25d224db4ce006f27627b85640875505370aa62829439bd5d2c",
+        "active-plan-audit.json": "d67c7725369cc970b0298fc7ab815a88b0b31239cdbdb4307d09dac1cc91ff0c",
+        "trial/shadow-transport.json": "fd067298cc594021a5444b9294bef17f5f95189a5f1a7aa6a584f2188b52c46d",
+        "spool": {
+          "receipt.idx": "ffd6a1c90cf04e8d59fdc4b9b148ad1d5f5642e23470634dbf0ae2a4530319f9",
+          "settlement.idx": "56d3e66ac8ef2921748f1f8b8c7a70f66f6b5de7d336c9d5109bfee6aff1ae9e",
+          "receipt": "1c65981430864db45f72f328e424f4b3118cf555cf94c8f072a9b54e6a5e8ba6",
+          "solver.idx": "7b0a484dc30ae829787a8d7931467078d3fc50d3478b27be6ee498ccbe3f171d",
+          "ingress.idx": "391a36746f2390f565bf1494e814275404e03c7e44d41c054b7cd6027c58873a",
+          "settlement": "2c4b33467f7c6f8de0bfd743700a215a68d2024fd139e7ae16ff74624bd8ee1f",
+          "solver": "55add07d2e7cda1a4304c60f1b11e308c6a33ae85999ca2a0223b4819ba2177f",
+          "ingress": "281407bd1086370918f39506da472d4348b46f27cdd3b02c4c128507b5f74278"
+        },
+        "wal": {
+          "native-ev.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "native-ev.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+          "native-ev.sqlite": "ca391bf4af7f35d312bb099a030a11254895f64420b86e07d46f2b301a7f328b",
+          "native-ev.sqlite.writer.json": "d86a8abf81e306bef779baffbf78d5089bc7c4de0ef2d55f651401513ea7ed62"
+        },
+        "trial/trace.jsonl": "b586208ef6f06f620c7fc60dd6ad661a1aad89306cd17415546869acc9e395df",
+        "trial/shadow-observations.jsonl": "375ee044c422564172b0648db5937204bc76ffe53bd8f7b97e31e375d4a75a86",
+        "shadow-delivery.json": "14f0b79a0a465ba91b64bef36cc47743a1fdb16820e8eeb64a4b83670424f92c",
+        "route-audit.json": "ab777636ab63910bcf85d6cab295b8119268b1d3e0982ded0fef190041f6fdc1",
+        "nx/adapter.sha256": "aa39d051a5894635df712246845224038b89524c6f7bd680b539eabb7bcbf682",
+        "m138h.active_plan.json": "607b924df662283a7beaa6894cdd5f307a6553b788678f15a77d4845e19282f0",
+        "m138h.handover.json": "71d531a1e8cc4ccf49848a2b7262dc11754a8a7461e86466160644bb96f046c8",
+        "m138h.pose_pipeline.json": "7993d5f6076de05b8d68910cf37b4920b2001627f3a661182521342e74bcefde",
+        "m138h.active_dispatch.json": "2d127a4e7ad4456bf2ea4ba67c577f8dd6ddb1ca2a86b4548926e8aff50e61db",
+        "m138h.stop_transition.json": "a1ca6d800f27c17422b630fea27f6f7e5034c96ce3e8774b374f1fa7162eadba",
+        "src8/central/planning/learned_planner.cpp": "3f818f53ade1e4e70d7958c81b576815f4f3058e037912ee3555fa4b69eba9be",
+        "src8/central/safety/plan_supervisor.cpp": "6a6692387fee1033f5f41195b92ae989845b03d3ddc3a4e54e7e12b012d0d7d5",
+        "src8/deploy/m12_2r/live_planning.py": "4ab7cb7d67a2abf85804852e092351e17bc7a6540182ec5df0822633b44e1f36",
+        "src8/tests/integration/carla/m11_classical_replay.cpp": "97b4cb29427cad0ec583f83e956c4694ed87555aecbf23697139c3fb67e41dfd",
+        "src8/central/coordinator/async_coordinator_port.cpp": "93c00a6064833b76bf76e5c587a13d5ce4e2d8be5e300aaa0463b6656611c5b9",
+        "src8/tools/carla/m7_nodrive/native_admission.hpp": "baa623cd905fa54b89195c0b0a1077422f177103446f78396a85191001b70f71"
+      },
+      "bounded_acceptance": true,
+      "active_test_passed": true,
+      "source_directory": "src8",
+      "vehicle_target_band_s": 30.260017935,
+      "real_time_factor": 0.9998805308696748,
+      "normal_stop_complete_ms": 1896.796081,
+      "watch_faults": {},
+      "pose_pipeline_counts": {
+        "receipt": 7220,
+        "udp": 7219,
+        "push": 7219,
+        "snapshot": 7115,
+        "unmatched": 797,
+        "cached": 985,
+        "sent": 6893,
+        "joined": 6318,
+        "planner": 1976,
+        "blocked": 410
+      },
+      "operating_end_recheck_frames": 7220,
+      "late_host_observations": [
+        {
+          "frame": 2146,
+          "host_elapsed_ns": 101613622,
+          "nx_approval_ns": 100412337
+        },
+        {
+          "frame": 5177,
+          "host_elapsed_ns": 100468637,
+          "nx_approval_ns": 100535434
+        },
+        {
+          "frame": 5408,
+          "host_elapsed_ns": 100432381,
+          "nx_approval_ns": 100296285
+        },
+        {
+          "frame": 5422,
+          "host_elapsed_ns": 100171198,
+          "nx_approval_ns": 99879039
+        }
+      ]
+    },
+    {
+      "run": "m138i",
+      "parameters": {
+        "STRATADRIVE_M13_DEFER_GC2": "1",
+        "STRATADRIVE_M13_MISSION": "0",
+        "STRATADRIVE_M13_WALL_ACTIVE": "learned",
+        "STRATADRIVE_PLATEAU_MS": "12000",
+        "STRATADRIVE_WALL_TICKS": "2950",
+        "STRATADRIVE_M13_LEARNED_CPU": "2",
+        "STRATADRIVE_M13_MOVING_TIMEOUT": "1"
+      },
+      "module_sha256": "5bc4bf854720446184d50c6031f1d68bb5d10847793dceb7c516e8e2a2ff41fb",
+      "exit_code": 1,
+      "exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "strict": true,
+      "outcomes": {
+        "vehicle": "PASS",
+        "control": "PASS",
+        "timing": "PASS",
+        "normal_stop": "PASS",
+        "independent_protection": "NOT_EXERCISED",
+        "shutdown": "PASS",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "errors": [],
+      "physics": {
+        "journal": "PASS",
+        "driving_status": "EXECUTED_REQUIRES_AUDIT",
+        "frames": 2075,
+        "normal": 1889,
+        "expired": 0,
+        "step_ms": 10.0,
+        "active_ratio": 1.0000758519716486,
+        "tick_interval_ms": {
+          "count": 2074,
+          "mean": 10.003685814368371,
+          "p50": 9.999224,
+          "p95": 10.034466,
+          "p99": 11.232435,
+          "maximum": 12.462248,
+          "over_limit": 979,
+          "limit": 10.0
+        },
+        "apply_to_acquired_end_ms": {
+          "count": 2075,
+          "mean": 1.0301296043373493,
+          "p50": 1.046785,
+          "p95": 1.208182,
+          "p99": 1.288202,
+          "maximum": 2.14158,
+          "over_limit": 0,
+          "limit": 10.0
+        }
+      },
+      "camera": {
+        "complete": true,
+        "checks": {
+          "sensor_worker": true,
+          "requested_pairs": true,
+          "cadence": true,
+          "no_queue_loss": true,
+          "matched_physics": true,
+          "consumed": true
+        },
+        "frames": 296,
+        "camera_period_frames": 7,
+        "matched_physical": 296,
+        "scheduled_over_run": 296,
+        "longest_covered_normal_0_5mps_band_s": 12.280029485,
+        "nx_metric_admitted": 281,
+        "scheduled_during_normal": 270,
+        "consumed_during_normal_exposures": 270,
+        "physics_to_consume_ms": {
+          "p50": 86.416403,
+          "p95": 93.547801,
+          "p99": 96.649936,
+          "max": 99.79142
+        },
+        "within_100ms": 296,
+        "within_scene_lifetime": 296,
+        "maximum_valid_supply_gap_ms": 88.129783,
+        "maximum_uncovered_between_valid_scenes_ms": 0.0,
+        "observations": 296,
+        "fresh": 296,
+        "motion_at_exposure": {
+          "normal": 270,
+          "normal_moving": 233
+        },
+        "frame_gaps": [],
+        "physical_acquisition_end_to_consume_p95_ms": 93.547801
+      },
+      "route": {
+        "passed": true,
+        "checks": {
+          "stability": true,
+          "route_identity": true,
+          "wire_pose": true,
+          "all_frames": true,
+          "nx_controller_sources": true,
+          "path": true,
+          "curve_exposure": true,
+          "speed": true
+        },
+        "controller_releases": 1557,
+        "samples_20hz": 377,
+        "target_mps": 0.5,
+        "body_peak_mps": 0.5151439285278321,
+        "rear_wheel_peak_mps": 0.5151768916845322,
+        "overspeed_percent": 3.0353783369064358,
+        "cross_track_p95_m": 0.017290972820268716,
+        "heading_p95_deg": 0.4542347189229203,
+        "progress_m": 7.447630725438585,
+        "curved_band_s": 12.3,
+        "maximum_front_steer_rad": 0.10285402834415436
+      },
+      "plan": {
+        "mode": "learned",
+        "references_offered": 626,
+        "requests_accepted": 1557,
+        "physical": {
+          "native_selection_1": 40,
+          "native_selection_2": 22,
+          "protected_frames": 0,
+          "learned": 677,
+          "classical": 910,
+          "classical_moving": 879,
+          "learned_moving": 648,
+          "stop_transition": 129,
+          "stop_positive_actual": 6
+        },
+        "applied_wall_span_s": 15.860004576,
+        "longest_moving_span_s": 0.839971574,
+        "peak_active_speed_m_s": 0.5151439285278321,
+        "active_distance_m": 7.138645326973836,
+        "longest_active_target_band_s": 0.839971574,
+        "learned_fraction": 0.426591052299937,
+        "plateau_verified": false,
+        "observed_planned_scene_gaps_ms": {
+          "samples": 245,
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "latency_ms": {
+          "capture_to_rgb_depth_callback": {
+            "samples": 296,
+            "p50": 22.043966,
+            "p95": 22.342573,
+            "max": 22.64549
+          },
+          "callback_to_transport": {
+            "samples": 296,
+            "p50": 2.075805,
+            "p95": 2.725316,
+            "max": 9.960351
+          },
+          "compression": {
+            "samples": 296,
+            "p50": 6.045523,
+            "p95": 6.744204,
+            "max": 8.33787
+          },
+          "transmit_and_host_barrier": {
+            "samples": 296,
+            "p50": 1.40188,
+            "p95": 1.911628,
+            "max": 3.690027
+          },
+          "nx_receive_and_restore": {
+            "samples": 296,
+            "p50": 13.920187,
+            "p95": 18.241283,
+            "max": 25.83713
+          },
+          "inference": {
+            "samples": 296,
+            "p50": 36.597323,
+            "p95": 39.980462,
+            "max": 42.131393
+          },
+          "native_metric": {
+            "samples": 296,
+            "p50": 3.960601,
+            "p95": 5.778272,
+            "max": 9.328201
+          },
+          "capture_to_host_ack": {
+            "samples": 296,
+            "p50": 86.399061,
+            "p95": 93.530875,
+            "max": 99.759972
+          },
+          "capture_to_metric_on_planned_frames": {
+            "samples": 246,
+            "p50": 86.799224,
+            "p95": 93.434189,
+            "max": 99.519242
+          },
+          "metric_to_decision": {
+            "samples": 246,
+            "p50": 17.280126,
+            "p95": 26.021073,
+            "max": 30.014059
+          },
+          "decision_to_first_request": {
+            "samples": 577,
+            "p50": 4.136896,
+            "p95": 8.942779,
+            "max": 25.572032
+          },
+          "capture_to_first_physical_apply": {
+            "samples": 576,
+            "p50": 138.85197,
+            "p95": 159.161798,
+            "max": 169.302045
+          }
+        },
+        "demonstrated": true,
+        "authority_changes": {
+          "moving_fallbacks_by_first_applied_status": {
+            "timeout": 39,
+            "injected_timeout": 1,
+            "recovery": 1
+          },
+          "timeout_offers_by_wait_limit": {
+            "handover": 75,
+            "imu": 10,
+            "slot": 3
+          },
+          "moving_recoveries": 40,
+          "injection": {
+            "slot_ns": 888218252877885,
+            "fallback_frame": 598,
+            "recovered_frame": 631,
+            "prior_model": 4302,
+            "speed_m_s": 0.22166303634643555,
+            "slot_to_apply_ns": [
+              8410881,
+              8960013
+            ],
+            "recovered_model": 4302,
+            "classical_span_ns": 329997271
+          }
+        },
+        "moving_timeout_verified": true
+      },
+      "pose": {
+        "physical_frames": 2075,
+        "counts": {
+          "gnss": 415,
+          "imu": 2075,
+          "receipt": 2075,
+          "sent": 2075
+        },
+        "acquisition_to_event_ms": {
+          "imu": {
+            "p50": 0.63051,
+            "p95": 0.842477,
+            "p99": 1.118496,
+            "max": 1.973917,
+            "max_frame": 1341
+          },
+          "gnss": {
+            "p50": 0.634256,
+            "p95": 0.867035,
+            "p99": 1.02666,
+            "max": 1.347437,
+            "max_frame": 1855
+          },
+          "receipt": {
+            "p50": 1.181694,
+            "p95": 1.58575,
+            "p99": 1.706,
+            "max": 2.233638,
+            "max_frame": 1341
+          },
+          "sent": {
+            "p50": 1.310567,
+            "p95": 1.718732,
+            "p99": 1.908045,
+            "max": 2.380117,
+            "max_frame": 1341
+          }
+        },
+        "missing_receipts": 0,
+        "missing_imu": 0,
+        "frames_without_distinct_send": 0,
+        "gc": {
+          "during_acquisition_ms": {
+            "0": {
+              "samples": 44,
+              "p50": 0.126381,
+              "p95": 0.163056,
+              "p99": 0.244482,
+              "max": 0.244482
+            },
+            "1": {
+              "samples": 3,
+              "p50": 0.354072,
+              "p95": 0.38687,
+              "p99": 0.38687,
+              "max": 0.38687
+            }
+          },
+          "slowest_send_overlap_ms": 0.0
+        },
+        "reader": {
+          "nonempty_reads": 2253,
+          "empty_reads": 8015,
+          "partial_reads": 178,
+          "latency_ms": {
+            "wait": {
+              "p50": 0.573571,
+              "p95": 2.692001,
+              "p99": 2.977063,
+              "max": 3.799133
+            },
+            "index": {
+              "p50": 0.007895,
+              "p95": 0.058092,
+              "p99": 0.149832,
+              "max": 1.452274
+            },
+            "read_decode": {
+              "p50": 0.123871,
+              "p95": 0.195998,
+              "p99": 0.248918,
+              "max": 0.687015
+            },
+            "thread_cpu": {
+              "p50": 0.1309,
+              "p95": 0.192991,
+              "p99": 0.22566,
+              "max": 0.482218
+            }
+          }
+        }
+      },
+      "handover": {
+        "normal_frames": 1889,
+        "different_parent_frames": 0,
+        "missing_successor": 0,
+        "arrival_minus_due_ms": {
+          "samples": 0
+        },
+        "within_window_and_cap": 0,
+        "preview_reserve_ns": 2000000,
+        "full_window_fits": 0,
+        "fits_remaining_window": 0,
+        "minimum_prior_margin_ns": null
+      },
+      "dispatch": {
+        "active_batches": 1588,
+        "confirmed_batches": 1588,
+        "reservation_observations": 93,
+        "reserved_jobs": 93,
+        "reserved_new_root": 93,
+        "reserved_new_plan": 93,
+        "reserved_extended": 93,
+        "reserved_before_next_slot": 93,
+        "repeat_batches": 31,
+        "requests": 1557,
+        "allocated_requests": 1557,
+        "reserved_physically_applied": 93
+      },
+      "stop": {
+        "last_driving_frame": 2179,
+        "mismatching": 0,
+        "matching": 1,
+        "stationary_applied": true
+      },
+      "planning": {
+        "attempts": 830,
+        "status": {
+          "1": 141,
+          "0": 22,
+          "10": 560,
+          "4": 107
+        },
+        "supervisor": {
+          "1": 408,
+          "2": 280
+        },
+        "model_offers": {
+          "0": 368,
+          "4302": 258
+        }
+      },
+      "resources": {
+        "nx": {
+          "samples": 21,
+          "max_ram_mb": 3929,
+          "max_gpu_percent": 99,
+          "max_tj_c": 59.343,
+          "peak_board_w": 14.124,
+          "mean_board_w": 13.497,
+          "peak_mean_cpu_percent": 52.5,
+          "min_cpu_mhz": 1984,
+          "max_cpu_mhz": 1984
+        },
+        "host": {
+          "UE4Editor": {
+            "samples": 23,
+            "cpu_mean_percent": 57.61866017145314,
+            "cpu_max_percent": 64.42327890282047,
+            "rss_first": 4405583872,
+            "rss_last": 4413186048,
+            "rss_peak": 4413186048,
+            "write_bytes_delta": 125313024
+          },
+          "m12_remote_wall_plant": {
+            "samples": 20,
+            "cpu_mean_percent": 11.598241231884426,
+            "cpu_max_percent": 12.693290994242819,
+            "rss_first": 16646144,
+            "rss_last": 17956864,
+            "rss_peak": 17956864,
+            "write_bytes_delta": 202731520
+          }
+        },
+        "peak_evidence_bytes": 58191872,
+        "wal": {
+          "queue_capacity": 256,
+          "batch_window_ns": 20000000,
+          "highwater": 12,
+          "batches": 762,
+          "max_pickup_ns": 22216347,
+          "max_commit_ns": 32145579,
+          "writer_cpu_at_max_commit_ns": 2796371,
+          "entries_offered": 4150,
+          "entries_committed": 4150
+        }
+      },
+      "storage_closed": true,
+      "storage_fault": false,
+      "empty_diffs": true,
+      "restored": true,
+      "sha256": {
+        "exits.json": "5297ad8d0b33d2526ebed9570649bea47752530fbcc9ac18aa94fa3fadcc8437",
+        "integrated-audit.json": "c2abbf44f96aa99cebd5d8fe42f50ac42e6314b363b7b740e53ffc062fa3b8f5",
+        "runtime-verdict.json": "4847d9201b7b60b5fa0b52e26f77381f4e09efccf6aeec6519cc4ea58673c26b",
+        "bounded-verdict.json": "f4f8066070436c4be755640284bde8b76dcd326f2230abe73acf6af5dafd8efd",
+        "evidence-storage.json": "fe3b38dd4de9e47ed3a6a3f174cf2739d9222aa1a1280fae862befacb47d5613",
+        "nx/live-plan.jsonl": "1ac369e5a8217beb663f6d9689ecb19e0c2c57509754ec2dfb48366ef08d6ded",
+        "nx/central-1.events.csv": "6675acb30555053730e3dc33037ca91bb79b7d0a8c27a968c13f848066d61197",
+        "trial/result.json": "9fb3594e52a47576c0ea18523d1045047af0bee320a62b490dd3aec881fff864",
+        "trial/pose-gc.csv": "899bb8be5548cb47b1457b0bedb6752f0634e427916ba4ef160f7219cae8135b",
+        "trial/pose-timing.csv": "f83784fcba9b752973cade8b1455a87e67ff8f6baa1b44d03b934853d7739f13",
+        "active-plan-audit.json": "617a731f6269b1ce03054eda56e354ba8c2875f526b63cdb63fad633d35dab7a",
+        "trial/shadow-transport.json": "c5debb839644f143c188d5d5b9135103241e286a52592dfe081aedbaa0babc43",
+        "spool": {
+          "receipt.idx": "a7c2d367260d9911beabe9c48c84c18a70189cfacfe811dea163efe95611fb79",
+          "settlement.idx": "4fc98d0fcf408f7c6e84d78efbc1ca43eba8a827b1d66de3e7a99c10a4d736b0",
+          "receipt": "1775ca1cf6d30785d83692331b6ae55369ad590cf0bcb4c26a736bdd3176c19d",
+          "solver.idx": "65b9d957b4053d412f52dfac25d789409970d427b980b3a402b110751787a2ed",
+          "ingress.idx": "9fb70a594e54a6534b4efa01f80e9d437889cf782569dd37932a205616f61078",
+          "settlement": "ef37372fa4e651c1279b16b3a274cf344afee19a872374ff3c280e12d08e4736",
+          "solver": "763816f50a317afbe3ad3260a45be86b131027f08b330043312b102da62d1f40",
+          "ingress": "247349d51c8c2703542c6b3fe55b3bffd84588ba933808766d0412f205bfa34a"
+        },
+        "wal": {
+          "native-ev.sqlite-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "native-ev.sqlite-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+          "native-ev.sqlite": "255a2a3303620e4eae21f51bca8ae99113133a0716d137e2eb0477d80664620d",
+          "native-ev.sqlite.writer.json": "eebfe672c0f29000f27ee5c870b2c42de726d1b968eb70fd42b21fcadd980fcf"
+        },
+        "trial/trace.jsonl": "c766091a2a9774bf132d8b28e10acd2066f1203140d4d630e0b72adf2c93646c",
+        "trial/shadow-observations.jsonl": "b92425f3f5115dd0942d3770515899cba0716296efbb10c7a3afa59309d5897a",
+        "shadow-delivery.json": "9ae765518f401e813c5c59b2b07440bad16362b939b4a21e347a288a1020ca0f",
+        "route-audit.json": "525ef6d8e9243777fa674fce715730e79d275ab0308beb8c102f2ce45ddfc63b",
+        "nx/adapter.sha256": "ccea53f84bfc0bb6903e5ee8e6a791893c6c6124ff89acd84a67f32a962066d5",
+        "m138i.active_plan.json": "7eef204288b19e4e50e35b677d0191768869209a7b6009a3aa7568aee7f3ad6d",
+        "m138i.handover.json": "348c68bcbc2d3549f02cf1261bfe603fc4a35691babb6298b4925e768b54772c",
+        "m138i.pose_pipeline.json": "885c730d139e2e4b8a450cf633d96d714cff57358374e68309c3c444c80a0a2a",
+        "m138i.active_dispatch.json": "6b3ca961025d18af13574b5f388c4829aa7498c2cdd82dba0281f8e36f6dd520",
+        "m138i.stop_transition.json": "047289786150e77381ceaed69b0f34fbf34f63471f92816825df741de1f21150",
+        "src9/central/planning/learned_planner.cpp": "3f818f53ade1e4e70d7958c81b576815f4f3058e037912ee3555fa4b69eba9be",
+        "src9/central/safety/plan_supervisor.cpp": "6a6692387fee1033f5f41195b92ae989845b03d3ddc3a4e54e7e12b012d0d7d5",
+        "src9/deploy/m12_2r/live_planning.py": "fa9f189a85a9882f9aaf5d9a9962d25fdaa6a44828852807d49501f70bfe9344",
+        "src9/tests/integration/carla/m11_classical_replay.cpp": "fbaf19049dcd6edda0a1d9799b6ec09f58f0f3f6f7b573ccbd06dc7e996b64f7",
+        "src9/central/coordinator/async_coordinator_port.cpp": "8695c961b599083855df36c7d91e9132e78b9df05a4f66053aabca2d5bd39115",
+        "src9/tools/carla/m7_nodrive/native_admission.hpp": "baa623cd905fa54b89195c0b0a1077422f177103446f78396a85191001b70f71"
+      },
+      "bounded_acceptance": true,
+      "active_test_passed": false,
+      "source_directory": "src9",
+      "vehicle_target_band_s": 12.280029484999998,
+      "real_time_factor": 0.9996315543653844,
+      "normal_stop_complete_ms": 1902.61026,
+      "watch_faults": {},
+      "pose_pipeline_counts": {
+        "receipt": 2075,
+        "udp": 2074,
+        "push": 2074,
+        "snapshot": 1970,
+        "unmatched": 888,
+        "cached": 1401,
+        "sent": 1746,
+        "planner": 788,
+        "joined": 679,
+        "blocked": 334
+      },
+      "operating_end_recheck_frames": 2075,
+      "late_host_observations": []
+    }
+  ],
+  "revisions": {
+    "physical": "3cede4bb",
+    "live_planner": "6873b454",
+    "post_run_audit": "20af113a"
+  },
+  "storage_free_gib_rounded": {
+    "host_d": 24,
+    "host_nvme": 27,
+    "host_e": 1653,
+    "orin": 71
+  },
+  "tests": {
+    "host_ctest": {
+      "passed": 1734,
+      "total": 1734
+    },
+    "python_m12_2r": {
+      "passed": 148,
+      "total": 148
+    },
+    "orin_metric": {
+      "passed": 13,
+      "total": 13
+    },
+    "orin_planning": {
+      "passed": 27,
+      "total": 27
+    },
+    "orin_admission": {
+      "passed": 36,
+      "total": 39,
+      "failures": [
+        "M7WallAdmission.CoupledFiveMsPlantProgressWithoutRelaxingNativeBudgets",
+        "M7WallAdmission.StructuredPreviewKeepsOriginalIntervalAndExpiry",
+        "M7WallAdmission.RecoveryPreviewKeepsOriginalGateAfterStaging"
+      ]
+    },
+    "logs_sha256": {
+      "ctest-final.log": "4d69293e0eaecfa71344c7b786e5dffa890fe86f1b7b0cfc7ca9a838f1d7189d",
+      "python-final.log": "ff9f3a6d2eef36620a91a102e904e69842783d09349a9496ca095de6dbfe77f5",
+      "build9.log": "1af04445428f03d2083232a0af466a19140a4225bae0c7094ee1d8a9a61e41f7",
+      "nx-admission.log": "3e6b1360ac4e3535663941d302610447f9d5ead44b170708c64ebc6dc13ed5ef"
+    }
+  }
+}
