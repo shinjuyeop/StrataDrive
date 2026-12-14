@@ -70,6 +70,8 @@ class AuthorityChanges:
         self.causes = Counter()
         self.wait_limits = Counter()
         self.recoveries = 0
+        self.offer_limits = {}
+        self.transitions = []
 
     def observe_slot(self, row):
         if row.get("moving_timeout"):
@@ -91,6 +93,8 @@ class AuthorityChanges:
             key = "+".join(k for k, end in limits.items() if end == cutoff)
             limit = key if row["admission_ns"] >= cutoff else "before_limit"
             self.wait_limits[limit] += 1
+            if row.get("active_reference"):
+                self.offer_limits[tuple(row["active_reference"][6:8])] = limit
             return limit
 
     def observe_frame(self, frame_no, wall, speed, selections, receipt):
@@ -106,6 +110,9 @@ class AuthorityChanges:
             elif prior[1] and not plan[1]:
                 cause = "injected_timeout" if injected else {4: "timeout", 10: "recovery"}.get(status, f"status_{status}")
                 self.causes[cause] += 1
+                self.transitions.append(dict(frame=frame_no, prior_model=prior[1], sequence=plan[0],
+                                             cause=cause, wait_limit=self.offer_limits.get(plan),
+                                             recovered_frame=None, classical_span_ns=None))
                 self.fallback = (wall, injected)
                 if injected:
                     slot = self.injection["slot_ns"]
@@ -117,6 +124,7 @@ class AuthorityChanges:
             elif not prior[1] and plan[1] and self.fallback:
                 self.recoveries += 1
                 start, pending = self.fallback
+                self.transitions[-1].update(recovered_frame=frame_no, classical_span_ns=wall-start)
                 if pending:
                     self.injection.update(recovered_frame=frame_no, recovered_model=plan[1],
                                           classical_span_ns=wall-start)
@@ -193,7 +201,7 @@ class RestartBand:
                              max_command_source_skew_ns=self.max_skew)
 
 
-def audit(run, plateau_ms=None, mission=False, *, band_details=False):
+def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition_details=False):
     require(not band_details or mission, "restart band requires mission tracking")
     band = RestartBand() if band_details else None
     mode = (run / "planner-authority-profile.txt").read_text().strip()
@@ -448,6 +456,8 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
                 demonstrated=counts[f"{mode}_moving"] > 0)
     if switches:
         result["authority_changes"] = switches.result()
+        if transition_details:
+            result["moving_transitions"] = switches.transitions
         result["decision_period_ns"] = period
         if samples:
             result["history_only"] = verify_history(samples, requests)
@@ -472,13 +482,16 @@ if __name__ == "__main__":
     parser.add_argument("--plateau-ms", type=int)
     parser.add_argument("--require-moving-timeout", action="store_true",
                         help="require an injected physical Classical takeover and same-model recovery")
+    parser.add_argument("--transition-details", action="store_true",
+                        help="trace each moving takeover to the first physically applied plan and its wait limit")
     parser.add_argument("--mission", action="store_true",
                         help="require uninterrupted Active authority through the in-drive hold and restart")
     parser.add_argument("--band-details", action="store_true",
                         help="with --mission, report distance, P05 margin and role alignment for the restart band")
     args = parser.parse_args()
     try:
-        result = audit(args.run, args.plateau_ms, args.mission, band_details=args.band_details)
+        result = audit(args.run, args.plateau_ms, args.mission, band_details=args.band_details,
+                       transition_details=args.transition_details)
         if args.require_moving_timeout:
             result["moving_timeout_verified"] = verified_moving_timeout(result)
     except (OSError, ValueError, KeyError, RuntimeError) as exc:

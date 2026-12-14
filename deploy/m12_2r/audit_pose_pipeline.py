@@ -53,7 +53,7 @@ def stages(path):
     return events, counts, planners
 
 
-def controller(stream, frames, epoch):
+def controller(stream, frames, epoch, *, selections=None):
     counts = Counter()
     ages, held, issued = [], set(), {}
     it = iter(stream)
@@ -102,10 +102,14 @@ def controller(stream, frames, epoch):
                     "Central pose has no matching submission")
             if event == "carla-ai-pose":
                 require(frame.get("rx", at + 1) <= at, "used before Central ingestion")
-                _, plan, model = paired("carla-ai-plan")
+                selected, plan, model = paired("carla-ai-plan")
                 recorded, root, expiry = paired("carla-ai-request")
                 require(root not in issued and root <= at <= recorded < expiry, "invalid Controller request")
                 issued[root] = dict(frame=value, plan=plan, model=model, request_ns=root)
+                if selections is not None:
+                    require(at <= selected <= recorded and (not selections or root > selections[-1]["request_ns"]),
+                            "unordered Central plan selection")
+                    selections.append(dict(**issued[root], selected_ns=selected))
             else:
                 require("rx" not in frame and "drop" not in frame, "duplicate Central pose")
                 frame["rx" if event.endswith("-rx") else "drop"] = at

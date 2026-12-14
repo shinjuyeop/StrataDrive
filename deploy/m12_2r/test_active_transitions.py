@@ -63,6 +63,26 @@ class AuthorityChangesTest(unittest.TestCase):
         self.observe(3, other)
         self.assertFalse(verified_moving_timeout(dict(authority_changes=self.trace.result(), physical={})))
 
+    def test_only_the_first_applied_classical_plan_supplies_the_wait_limit(self):
+        row = dict(learned_status=4, active_offered=True, slot=100_000_000, admission_ns=109_000_000,
+                   pose_sources_ns=[89_000_000]*3, pose=[0, 0, 0, 89_000_000],
+                   force=[0, 0, 0, 160_000_000], scene_expiry=160_000_000,
+                   active_reference=[0]*6+[2, 0], prior_offer_expiry_ns=0)
+        self.trace.observe_slot(row)
+        self.trace.observe_slot(dict(row, active_reference=[0]*6+[4, 0], prior_offer_expiry_ns=124_000_000))
+        self.trace.offered[self.fallback] = (4, False)
+        self.trace.offered[(4, 0)] = (4, False)
+        self.observe(10, self.learned)
+        self.observe(11, self.fallback)
+        self.observe(12, (4, 0))
+        self.observe(13, self.recovered)
+        self.assertEqual(self.trace.transitions, [dict(frame=11, prior_model=4302, sequence=2,
+                         cause="timeout", wait_limit="imu", recovered_frame=13, classical_span_ns=20_000_000)])
+        self.observe(14, (4, 0))
+        self.observe(16, self.recovered)
+        self.assertEqual(self.trace.transitions[-1]["wait_limit"], "handover")
+        self.assertIsNone(self.trace.transitions[-1]["recovered_frame"])
+
     def test_timeout_offer_limits_are_distinct_from_physical_fallbacks(self):
         row = dict(learned_status=4, active_offered=True, slot=100_000_000, admission_ns=109_000_000,
                    pose_sources_ns=[90_000_000]*3, pose=[0, 0, 0, 90_000_000],

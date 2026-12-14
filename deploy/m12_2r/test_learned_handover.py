@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 from audit_active_plan import verify_history
-from replay_learned_handover import central_requests, grid, imu_timing, reply_timing, scene_windows, MS
+from replay_learned_handover import central_requests, controller_timing, grid, imu_timing, reply_timing, scene_windows, MS
 
 
 class LearnedHandoverTest(unittest.TestCase):
@@ -50,6 +50,35 @@ class LearnedHandoverTest(unittest.TestCase):
                                               native_decision=25, observed=27, pose=[1, 1, 8, 19])], 10, 20)
             with self.assertRaisesRegex(ValueError, "invalid reply order"):
                 reply_timing(path, [dict(item, native_submit_ns=14)], 10, 20)
+
+    def test_imu_limit_joins_the_first_request_not_the_nearest_pose_or_log(self):
+        slot = 21*MS
+        row = dict(slot=slot, pose=[1, 1, 7, 10*MS], pose_sources_ns=[10*MS]*3,
+                   active_offered=True, learned_status=4, prior_offer_expiry_ns=60*MS,
+                   force=[0, 0, 0, 60*MS], scene_expiry=70*MS, admission_ns=29*MS,
+                   native_decision=29*MS, dispatch_ns=30*MS, active_reference=[0]*6+[4, 0])
+        frames = {8: dict(receipt=dict(source_ns=20*MS, end_ns=22*MS),
+                          push=dict(end_ns=23*MS), first_snapshot=dict(end_ns=24*MS))}
+        def choice(at, n):
+            return dict(request_ns=at, selected_ns=at+10, frame=n, plan=3, model=4302)
+        # The first event was logged after the slot began but used an older request.
+        choices = [choice(slot-5, 7), choice(24*MS, 7), choice(31*MS, 8)]
+        result = controller_timing(frames, choices, [row])
+        self.assertEqual(result["next_snapshot_by_selection"], 1)
+        self.assertIsNone(result["samples"][0]["timeout_request_ns"])
+        choices.append(dict(choice(34*MS, 8), plan=4, model=0))
+        self.assertEqual(controller_timing(frames, choices, [row])["slot_to_timeout_request_ms"]["p50"], 13)
+        with self.assertRaises(ValueError):
+            controller_timing(frames, [dict(choice(24*MS, 7), plan=4, model=0)], [row])
+        self.assertEqual(result["next_pose_selected"], 0)
+        self.assertEqual(result["selection_before_decision"], 1)
+        self.assertEqual(result["samples"][0]["request_ns"], 3*MS)
+        self.assertEqual(controller_timing(frames, choices[2:], [row])["with_selection"], 0)
+        self.assertEqual(controller_timing(frames, [choice(25*MS, 8)], [row])["next_pose_selected"], 1)
+        with self.assertRaises(ValueError):
+            controller_timing(frames, choices, [dict(row, dispatch_ns=28*MS)])
+        with self.assertRaises(ValueError):
+            controller_timing({}, choices, [row])
 
     def test_next_imu_source_does_not_imply_arrival_of_both_inputs(self):
         row = dict(slot=21*MS, pose=[1, 1, 7, 10*MS], pose_sources_ns=[10*MS]*3,

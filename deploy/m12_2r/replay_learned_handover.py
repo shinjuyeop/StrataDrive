@@ -1,6 +1,6 @@
 """Compare recorded Central authority with wall planner wait limits and possible release grids."""
 import argparse
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 import csv
 import json
 from pathlib import Path
@@ -99,6 +99,59 @@ def imu_timing(path, plans):
                 next_source_minus_slot_ms=milliseconds(source),
                 next_both_minus_slot_ms=milliseconds(observed),
                 next_both_minus_read_ms=milliseconds(after_read))
+
+
+def controller_timing(frames, selections, plans):
+    """Join by original request time, never by a delayed log timestamp.
+
+    A snapshot is an observed native PLAN return, not a backdated LOC finish.
+    Only a matching Central pose event proves which frame the request used.
+    """
+    changes = AuthorityChanges()
+    clock = [e["request_ns"] for e in selections]
+    first_request = {}
+    for choice in selections:
+        first_request.setdefault((choice["plan"], choice["model"]), choice["request_ns"])
+    samples = []
+    for row in plans:
+        if changes.observe_slot(row) != "imu":
+            continue
+        n, slot = row["pose"][2]+1, row["slot"]
+        f = frames.get(n, {})
+        require("receipt" in f and "push" in f and
+                row["pose_sources_ns"][0] < f["receipt"]["source_ns"] <= f["receipt"]["end_ns"],
+                "missing adjacent physical input")
+        times = {k: f[k]["end_ns"]-slot for k in ("receipt", "push", "first_snapshot", "sent") if k in f}
+        if "rx" in f:
+            times["rx"] = f["rx"]-slot
+        require(row.get("dispatch_ns") and slot <= row["native_decision"] <= row["dispatch_ns"],
+                "missing or premature timeout dispatch")
+        sequence, model = row["active_reference"][6:8]
+        root = first_request.get((sequence, model))
+        require(model == 0 and (root is None or row["native_decision"] <= root),
+                "timeout did not export a causal Classical plan")
+        sample = dict(slot_ns=slot, next_frame=n, offsets_ns=times, timeout_sequence=sequence,
+                      decision_ns=row["native_decision"]-slot, dispatch_ns=row["dispatch_ns"]-slot,
+                      timeout_request_ns=None if root is None else root-slot)
+        j = bisect_left(clock, slot)
+        if j < len(clock) and clock[j] < slot+10*MS:
+            choice = selections[j]
+            sample.update(selection_ns=choice["selected_ns"]-slot, request_ns=clock[j]-slot,
+                          selected_frame=choice["frame"], selected_plan=[choice["plan"], choice["model"]])
+        samples.append(sample)
+
+    paired = [s for s in samples if "selection_ns" in s]
+    issued = [s["timeout_request_ns"] for s in samples if s["timeout_request_ns"] is not None]
+    return dict(total=len(samples), with_selection=len(paired),
+                slot_to_timeout_request_ms=milliseconds(issued),
+                next_pose_selected=sum(s["selected_frame"] == s["next_frame"] for s in paired),
+                next_snapshot_by_selection=sum("first_snapshot" in s["offsets_ns"] and
+                                               s["offsets_ns"]["first_snapshot"] <= s["selection_ns"]
+                                               for s in paired),
+                selection_before_decision=sum(s["selection_ns"] < s["decision_ns"] for s in paired),
+                slot_to_selection_ms=milliseconds([s["selection_ns"] for s in paired]),
+                slot_to_decision_ms=milliseconds([s["decision_ns"] for s in paired]),
+                slot_to_dispatch_ms=milliseconds([s["dispatch_ns"] for s in paired]), samples=samples)
 
 
 def reply_timing(path, plans, first, last):
@@ -239,7 +292,7 @@ def physical_refreshes(run, observed):
                 break
 
 
-def replay(run, *, pose_timing=False, physical=False):
+def replay(run, *, pose_timing=False, physical=False, controller=False):
     plans = list(rows(run / "nx/live-plan.jsonl"))
     offers, approvals, dispatched = {}, {}, {}
     for row in plans:
@@ -276,6 +329,14 @@ def replay(run, *, pose_timing=False, physical=False):
     if physical:
         require(all(dispatched.values()), "recorded dispatch timestamps required")
         physical_refreshes(run, result["scene_windows"]["observed_waits"])
+    if controller:
+        from audit_pose_pipeline import controller as verify_controller, stages
+        from controller_releases import rows as events
+        frames, _, _ = stages(run / "nx/pose-pipeline.csv")
+        epoch = int(json.loads((run / "trial/result.json").read_text())["binding"]["application"])
+        selections = []
+        verify_controller(events(run / "nx/central-1.events.csv"), frames, epoch, selections=selections)
+        result["controller_timing"] = controller_timing(frames, selections, plans)
     if pose_timing:
         result["imu_timing"] = imu_timing(run / "nx/pose-pipeline.csv", plans)
         result["reply_timing"] = reply_timing(run / "nx/pose-pipeline.csv", plans, times[0], times[-1])
@@ -287,5 +348,7 @@ if __name__ == "__main__":
     parser.add_argument("run", type=Path)
     parser.add_argument("--pose-timing", action="store_true", help="require adjacent Plant and pose observations")
     parser.add_argument("--physical", action="store_true", help="join scene waits to three physical command parents")
+    parser.add_argument("--controller", action="store_true", help="compare adjacent localization and Central selections")
     args = parser.parse_args()
-    print(json.dumps(replay(args.run, pose_timing=args.pose_timing, physical=args.physical), indent=2))
+    print(json.dumps(replay(args.run, pose_timing=args.pose_timing, physical=args.physical,
+                            controller=args.controller), indent=2))
