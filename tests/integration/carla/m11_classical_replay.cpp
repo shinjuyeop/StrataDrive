@@ -115,6 +115,9 @@ int main(int argc,char** argv) {
         std::uint64_t seq=0;
         std::cout<<std::setprecision(17);
         while(std::getline(std::cin,line)) {
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+            const auto input_received=live && reactive?wall():0;
+#endif
             std::istringstream in(line);
             ClassicalAudit audit;
             unsigned flags=0;
@@ -230,6 +233,7 @@ int main(int argc,char** argv) {
                              <<",\"classical_prepared_ns\":"<<classical_ready
                              <<",\"learned_prepared_ns\":"<<learned_ready
                              <<",\"decision_ns\":"<<decision;
+                    if(reactive)std::cout<<",\"classical_input_ns\":"<<input_received;
                     if(!active.empty()) {
                         std::cout<<",\"classical_audit\":";
                         classical_trace(std::cout,audit);

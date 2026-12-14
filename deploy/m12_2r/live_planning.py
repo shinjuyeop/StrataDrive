@@ -75,6 +75,37 @@ def retry_timeout(retry_at, now):
     return .02 if not retry_at else min(.02, max(0, retry_at - now) / 1e9)
 
 
+def submit_with_pose(stream, request, pose, publish):
+    """Let the native worker compute while this thread publishes the pose.
+
+    This is the only writer and the previous reply has already been drained.
+    Never let a full pipe or a large request hold up pose publication. Only
+    the native *input* may precede the pose, never the dependent reference.
+    """
+    payload = (request + "\n").encode("ascii")
+    window = None
+    if len(payload) <= select.PIPE_BUF:
+        fd = stream.fileno()
+        os.set_blocking(fd, False)
+        try:
+            begin = time.monotonic_ns()
+            try:
+                written = os.write(fd, payload)
+            except BlockingIOError:
+                pass  # <= PIPE_BUF is all or nothing.
+            else:
+                if written != len(payload):
+                    raise RuntimeError("partial atomic Classical request")
+                window = (begin, time.monotonic_ns())
+        finally:
+            os.set_blocking(fd, True)
+    publish(pose)
+    if window is None:
+        stream.write(request + "\n")
+        stream.flush()
+    return window
+
+
 def validate_dispatch(message, slot, data):
     """Bind the native Classical decision to this exact request before publishing."""
     ref = message["active_reference"]
@@ -499,7 +530,7 @@ class LivePlanning:
                 if epoch is not None:
                     join_pending(epoch)
             # One lookup per join. Never carry a snapshot to another wake.
-            joint = snapshot = None
+            joint = snapshot = deferred_pose = None
             if (active and pose_changed and self.metric.last_pose > last_offered_pose and
                     (pending is None or self.metric.last_pose > pending.through)):
                 started = time.monotonic_ns()
@@ -517,7 +548,12 @@ class LivePlanning:
                     timing(("snapshot", n, started, ready_at, stamp, 0, 0, 0))
                     timing(("joined" if projected else "unmatched", n, ready_at, time.monotonic_ns(),
                             stamp, 0, 0, 0))
-                offer_pose(projected)
+                # Only defer a newly joined Classical pose. When no decision
+                # is due, keep the independent Controller path immediate.
+                if joint and projected and projected["status"] == 1 and projected["stamp"][2] == joint[3]:
+                    deferred_pose = projected
+                else:
+                    offer_pose(projected)
             pose_event = pending is not None and last_offered_pose > before
             metric_event = wake in readable
             if metric_event:
@@ -528,7 +564,7 @@ class LivePlanning:
                         break
             received = time.monotonic_ns()
             retry = bool(retry_at and received >= retry_at)
-            if metric_event or pose_event or retry:
+            if metric_event or pose_event or retry or deferred_pose:
                 packet = last_force_packet
             if packet is None:
                 continue
@@ -547,6 +583,10 @@ class LivePlanning:
                 slot = joint[0]
                 snap = snapshot
             else:
+                if deferred_pose:
+                    offer_pose(deferred_pose)
+                    deferred_pose = None
+                    pose_event = last_offered_pose > before
                 snap = self.metric.snapshot()
             data, imu = (
                 project(admitted_snapshot(snap, previous, ack), frames, ack, packet, slot)
@@ -567,18 +607,25 @@ class LivePlanning:
             scene = data["scene"]
             if active == "classical":
                 if not covers_classical_slot(data):
+                    offer_pose(deferred_pose)
                     continue
                 if not explicitly_unavailable(data) and scene["stamp"][2] == last_scene:
                     candidate_expiry = min(slot + 80_000_000, scene["times"][1])
                     if candidate_expiry - last_expiry < 10_000_000:
+                        offer_pose(deferred_pose)
                         continue
                 last_attempt = slot
             line = replay_input(data)
             learned_input = line + (" 1 " + " ".join(map(str, imu)) if imu else " 0")
-            inputs = (learned_input,) if active else (line, learned_input)
-            for engine, request in zip(engines, inputs):
-                engine.stdin.write(request + "\n")
-                engine.stdin.flush()
+            request_window = None
+            if deferred_pose:
+                request_window = submit_with_pose(engines[0].stdin, learned_input, deferred_pose, offer_pose)
+                pose_event = last_offered_pose > before
+            else:
+                inputs = (learned_input,) if active else (line, learned_input)
+                for engine, request in zip(engines, inputs):
+                    engine.stdin.write(request + "\n")
+                    engine.stdin.flush()
             if active:
                 learned = json.loads(engines[0].stdout.readline())
             else:
@@ -627,6 +674,8 @@ class LivePlanning:
                 pose_event=pose_event,
                 interval_retry=retry,
                 joint_snapshot=shared,
+                request_before_pose_ns=request_window,
+                classical_input_ns=learned.get("classical_input_ns"),
                 received=received,
                 ready=ready,
                 classical_ready=learned.get("classical_prepared_ns"),

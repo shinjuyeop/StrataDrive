@@ -1,8 +1,11 @@
 from collections import OrderedDict
+import os
+import select
 import socket
+import threading
 import unittest
 
-from live_planning import (joint_release, same_join, read_tap, FRAME, RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
+from live_planning import (joint_release, same_join, submit_with_pose, read_tap, FRAME, RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
                            CLASSICAL_INTERVAL_NS, WALL_CLOCK)
 
@@ -64,8 +67,56 @@ class WallPlanInputs(unittest.TestCase):
         self.assertFalse(same_join(metric, snap, release, None, self.packet))
         self.assertFalse(same_join(metric, snap, (*release[:3], 11), self.ack, self.packet))
         self.assertFalse(same_join(metric, snap, release, self.ack, self.packet[:-1]))
+        # A concurrent update must not stall an independently ready pose.
+        held, resume = threading.Event(), threading.Event()
+        def writer():
+            with metric.lock:
+                held.set()
+                resume.wait(2)
+        thread = threading.Thread(target=writer)
+        thread.start()
+        try:
+            self.assertTrue(held.wait(1))
+            self.assertFalse(same_join(metric, snap, release, self.ack, self.packet))
+        finally:
+            resume.set()
+            thread.join()
         metric.push(meta, overlapping=True)
         self.assertFalse(same_join(metric, snap, release, self.ack, self.packet))
+
+    def test_native_request_is_flushed_before_pose_without_waiting_for_decision(self):
+        read, write = os.pipe()
+        with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "w") as sink:
+            os.set_blocking(read, False)
+            seen = []
+            def publish(pose):
+                seen.append((pose, source.read()))
+                return False  # Publication can fail independently.
+            window = submit_with_pose(sink, "22516", self.snapshot[0]["pose"], publish)
+            self.assertEqual(seen, [(self.snapshot[0]["pose"], b"22516\n")])
+            self.assertLessEqual(window[0], window[1])
+            self.assertTrue(os.get_blocking(write))
+            self.assertIsNone(source.read())
+
+    def test_backpressure_and_oversize_send_pose_first_without_partial_native_request(self):
+        for full in (True, False):
+            read, write = os.pipe()
+            with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "w") as sink:
+                amount = 0
+                if full:
+                    os.set_blocking(write, False)
+                    try:
+                        while True:
+                            amount += os.write(write, b"x" * select.PIPE_BUF)
+                    except BlockingIOError:
+                        os.set_blocking(write, True)
+                request = "22516" if full else "y" * select.PIPE_BUF
+                def drain(pose):
+                    self.assertTrue(os.get_blocking(write))
+                    os.set_blocking(read, False)
+                    self.assertEqual(source.read() or b"", b"x" * amount)
+                self.assertIsNone(submit_with_pose(sink, request, {}, drain))
+                self.assertEqual(source.read(), (request+"\n").encode())
 
     def test_m136a_drain_queued_receipts_before_next_localization(self):
         tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)

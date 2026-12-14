@@ -124,8 +124,14 @@ class NativeMetricShadow:
             return self._current_snapshot
 
     def still_current(self, snapshot):
-        with self.lock:
+        # A writer may already be processing the next scene. Decline sharing
+        # immediately so the Controller's independent pose need not wait for it.
+        if not self.lock.acquire(blocking=False):
+            return False
+        try:
             return snapshot is not None and snapshot is self._current_snapshot
+        finally:
+            self.lock.release()
 
     def ingest(self, meta, result, pixels, *, overlapping=False):
         with self.lock:
