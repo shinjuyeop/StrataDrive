@@ -63,8 +63,18 @@ class LearnedHandoverTest(unittest.TestCase):
             timing = imu_timing(path, [row])
             self.assertEqual(timing["next_source_by_slot"], 1)
             self.assertEqual(timing["next_both_by_read"], 0)
+            self.assertEqual(timing["next_last_event"], dict(receipt=0, push=1, simultaneous=0))
+            self.assertEqual(timing["next_both_by_classical_ready"], 1)
+            self.assertEqual(timing["next_both_by_selected_imu_cutoff"], 1)
             self.assertEqual(timing["next_both_minus_slot_ms"]["p50"], 3)
             self.assertEqual(timing["wait_left_after_classical_ms"]["p50"], 4)
+            original = path.read_text()
+            for at, last, ready in [(24, "simultaneous", 1), (29, "receipt", 1), (30, "receipt", 0)]:
+                path.write_text(original.replace("22000000", str(at*MS)))
+                timing = imu_timing(path, [row])
+                self.assertEqual(timing["next_last_event"][last], 1)
+                self.assertEqual(timing["next_both_by_classical_ready"], int(at <= 25))
+                self.assertEqual(timing["next_both_by_selected_imu_cutoff"], ready)
             path.write_text(path.read_text().split("push,")[0])
             with self.assertRaises(ValueError):
                 imu_timing(path, [row])

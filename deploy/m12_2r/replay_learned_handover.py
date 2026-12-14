@@ -68,6 +68,8 @@ def imu_timing(path, plans):
                 record["source"] = int(row["source_ns"])
     changes = AuthorityChanges()
     age, remaining, source, observed, after_read = [], [], [], [], []
+    later = dict(receipt=0, push=0, simultaneous=0)
+    by_classical = by_cutoff = 0
     for row in plans:
         if changes.observe_slot(row) != "imu":
             continue
@@ -78,6 +80,11 @@ def imu_timing(path, plans):
                 "missing or mismatched adjacent IMU evidence")
         # Both events are necessary. Further localization work may still be pending.
         joined = max(nxt["receipt"], nxt["push"])
+        last = "simultaneous" if nxt["receipt"] == nxt["push"] else max(
+            ("receipt", "push"), key=nxt.get)
+        later[last] += 1
+        by_classical += joined <= row["classical_ready"]
+        by_cutoff += joined <= imu + 19 * MS
         age.append(slot - imu)
         remaining.append(imu + 19 * MS - row["classical_ready"])
         source.append(nxt["source"] - slot)
@@ -87,6 +94,8 @@ def imu_timing(path, plans):
                 next_source_by_slot=sum(t <= 0 for t in source),
                 next_both_by_slot=sum(t <= 0 for t in observed),
                 next_both_by_read=sum(t <= 0 for t in after_read),
+                next_last_event=later, next_both_by_classical_ready=by_classical,
+                next_both_by_selected_imu_cutoff=by_cutoff,
                 next_source_minus_slot_ms=milliseconds(source),
                 next_both_minus_slot_ms=milliseconds(observed),
                 next_both_minus_read_ms=milliseconds(after_read))
