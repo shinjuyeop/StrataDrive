@@ -3,7 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_stop_transition import stop_packets, transition
+from unittest.mock import patch
+
+from audit_stop_transition import physical_handoff, stop_packets, transition
 
 
 class StopTransitionTest(unittest.TestCase):
@@ -34,3 +36,31 @@ class StopTransitionTest(unittest.TestCase):
                 transition(root, integrated)
             write(False, True)
             self.assertEqual(transition(root, integrated)[1]["frame"], 32)
+
+    def test_first_stop_requires_last_command_on_all_three_physical_roles(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "nx").mkdir()
+            (root / "trial").mkdir()
+            (root / "nx/central-1.transport.csv").write_text(
+                "event,epoch,operation,peer,sent,payload_source\n"
+                "central-enqueued,1,3,1,12,10\n"
+                "central-enqueued,1,5,0,34,0\n"
+                "central-enqueued,1,5,1,36,0\n")
+            selected = dict(frame=42, run="r", application=1, wall_applied_ns=222,
+                            original_actual=dict(admitted_actual=dict(normal=True),
+                                                 native=dict(observed_ns=23, actual=[])))
+            (root / "trial/trace.jsonl").write_text("".join(
+                json.dumps(dict(receipt=r)) + "\n" for r in [dict(frame=41), selected]))
+            def check(stamp, source, sequence):
+                (root / "nx/central-1.events.csv").write_text(
+                    "ns,event,epoch,role,value,deadline\n"
+                    "30,carla-stop-applied,1,7,42,23\n"
+                    f"{stamp},carla-stop-command,1,7,7030,{source}\n")
+                with patch("audit_stop_transition.actuals", return_value=[dict(causal=i) for i in sequence]):
+                    return physical_handoff(root, selected, 1)
+            self.assertEqual(check(31, 10, [7030]*3)["first_stop_sent_ns"], 34)
+            for stamp, source, roles in [(35, 10, [7030]*3), (31, 9, [7030]*3),
+                                         (31, 10, [7029, 7029, 7030])]:
+                with self.assertRaises(ValueError):
+                    check(stamp, source, roles)

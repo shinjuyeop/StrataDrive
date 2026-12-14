@@ -176,6 +176,33 @@ def replay_pending(trial, frames, ages, executable, binding):
     return results
 
 
+def plant_receipts(sensors, frames):
+    """Bound the remaining 10 ms plan slot from the original 20 ms IMU budget.
+
+    Both observation points are on NX. The difference includes validation,
+    publication, queueing and reader work. It is not kernel wait time alone.
+    """
+    observed = {}
+    for row in sensors:
+        n = int(row["frame"])
+        require(n not in observed, "duplicate Plant frame")
+        observed[n] = int(row["received_ns"])
+    delays, ages, late = [], [], []
+    for n in sorted(frames):
+        receipt = frames[n].get("receipt")
+        if not receipt:
+            continue
+        at, source = receipt["end_ns"], receipt["source_ns"]
+        require(n in observed and 0 < source <= observed[n] <= at, "unbound Plant receipt")
+        delays.append(at - observed[n])
+        ages.append(at - source)
+        if at - source > 10_000_000:
+            late.append(dict(frame=n, source_ns=source, plant_ns=observed[n], receipt_ns=at))
+    require(delays, "no Plant receipts")
+    return dict(plant_to_reader_ms=milliseconds(delays), source_to_reader_ms=milliseconds(ages),
+                past_full_slot_start=late)
+
+
 def audit(run, executable=None):
     trial = run / "trial"
     nx = run / "nx"
@@ -228,6 +255,7 @@ def audit(run, executable=None):
     require(samples["recv_to_offer_end"] and counts["carla-ai-pose"], "no joined Controller samples")
     result = dict(run=binding["run"], events=events, controller=counts,
                   receipts_after_snapshot=after_snapshot,
+                  plant=plant_receipts(rows(nx / "carla-sensors.csv"), frames),
                   latency_ms={k: milliseconds(v) for k, v in samples.items()},
                   pose_age_checks=len(ages), pose_age_holds=sum(a["held"] for a in ages),
                   same_slot_recoveries=sum(bool(a["same_slot_request"]) for a in ages), age_cases=ages)

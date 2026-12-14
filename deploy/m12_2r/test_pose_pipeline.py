@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_pose_pipeline import stages, controller
+from audit_pose_pipeline import stages, controller, plant_receipts
 
 
 class PosePipelineTest(unittest.TestCase):
@@ -88,3 +88,15 @@ class PosePipelineTest(unittest.TestCase):
         self.events = [("carla-ai-pose", 15, 90000000), self.events[0]]
         with self.assertRaisesRegex(ValueError, "before Central"):
             self.replay()
+
+    def test_m136a_plant_read_before_planner_but_after_full_slot_start(self):
+        frames = {5166: dict(receipt=dict(source_ns=868790232537958, end_ns=868790243209071))}
+        sensor = dict(frame=5166, received_ns=868790233864125)
+        result = plant_receipts([sensor], frames)
+        self.assertEqual(result["plant_to_reader_ms"]["max"], 9.344946)
+        self.assertEqual(result["past_full_slot_start"][0]["frame"], 5166)
+        for bad in ([], [sensor, sensor], [dict(sensor, received_ns=868790243209072)]):
+            with self.assertRaises(ValueError):
+                plant_receipts(bad, frames)
+        frames[5166]["receipt"]["end_ns"] = 868790242537958
+        self.assertFalse(plant_receipts([sensor], frames)["past_full_slot_start"])
