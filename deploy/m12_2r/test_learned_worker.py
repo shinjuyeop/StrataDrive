@@ -1,0 +1,110 @@
+import unittest
+
+from audit_learned_worker import worker_timing
+from replay_learned_handover import MS
+
+
+class WorkerTimingTest(unittest.TestCase):
+    def setUp(self):
+        self.first = dict(slot=21*MS, pose=[1, 1, 7, 10*MS], pose_sources_ns=[10*MS]*3,
+                          active_offered=True, learned_status=4, prior_offer_expiry_ns=60*MS,
+                          force=[0, 0, 0, 60*MS], scene_expiry=70*MS, admission_ns=29*MS,
+                          classical_ready=22*MS, release_return_ns=23*MS, native_decision=30*MS,
+                          learned_sequence=1, active_reference=[0]*6+[40, 0], inference_wall_ns=0,
+                          submitted_ns=23*MS, fixed_live_decision=True)
+        self.timing = dict(started_ns=24*MS, finished_ns=31*MS, cpu_ns=4*MS,
+                           voluntary_switches=0, involuntary_switches=2)
+        self.late = dict(sequence=1, wall_ns=6*MS, enqueue_to_finish_ns=8*MS,
+                         worker_timing=self.timing)
+        self.second = dict(slot=31*MS, classical_ready=32*MS, native_decision=36*MS,
+                           learned_status=4, release_return_ns=33*MS, active_offered=False,
+                           learned_sequence=2, discarded_completion=self.late, inference_wall_ns=0)
+        self.transition = dict(sequence=40, cause="timeout")
+
+    def test_discarded_uses_original_window_and_classical_sequence(self):
+        result = worker_timing([self.first, self.second], [self.transition])
+        item, = result["moving_transitions"]
+        self.assertEqual(item["learned_sequence"], 1)
+        self.assertEqual(item["outcome"], "elapsed_only_exceeds_window")
+        self.assertEqual(item["queue_ns"], MS)
+        self.assertEqual(item["remaining_ns"], 5*MS)
+        self.assertEqual(result["moving_timeouts"]["with_involuntary"], 1)
+        self.assertEqual(result["timeouts"]["measured"], 1)
+        self.assertEqual(result["timeouts"]["total"], 2)
+        self.timing["cpu_ns"] = 6*MS
+        self.assertEqual(worker_timing([self.first, self.second], [])["submitted"]["outcomes"],
+                         {"cpu_exceeds_window": 1})
+
+    def test_missing_and_late_start_are_distinct(self):
+        self.assertEqual(worker_timing([self.first], [])["submitted"]["measured"], 0)
+        self.timing.update(started_ns=29*MS, cpu_ns=2*MS)
+        self.late.update(wall_ns=2*MS)
+        self.assertEqual(worker_timing([self.first, self.second], [])["submitted"]["outcomes"],
+                         {"late_start": 1})
+
+    def test_camera_group_uses_start_in_half_open_nx_interval(self):
+        pair = dict(nx_begin_ns=24*MS, rx_to_pair_ns=2*MS)
+        for start, expected in ((24*MS, 1), (22*MS, 0), (25*MS, 0)):
+            result = worker_timing([self.first, self.second], [], [dict(pair, nx_begin_ns=start)])
+            self.assertEqual(result["started_during_restore"]["total"], expected)
+            self.assertEqual(result["started_outside_restore"]["total"], 1-expected)
+        with self.assertRaisesRegex(ValueError, "camera interval"):
+            worker_timing([self.first, self.second], [], [pair, pair])
+
+    def test_unsubmitted_timeout_requires_proven_overlap_for_attribution(self):
+        other = dict(self.second, slot=41*MS, classical_ready=42*MS, release_return_ns=43*MS,
+                     native_decision=44*MS, learned_sequence=3)
+        del self.second["discarded_completion"]
+        self.timing.update(finished_ns=34*MS)
+        self.late.update(enqueue_to_finish_ns=11*MS)
+        result = worker_timing([self.first, self.second, other], [])
+        self.assertEqual(result["timeouts"]["outcomes"]["prior_still_running"], 1)
+        with self.assertRaisesRegex(ValueError, "after collection"):
+            worker_timing([self.first, dict(self.second, discarded_completion=self.late)], [])
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            worker_timing([self.first, dict(self.second, submitted_ns=33*MS, pose=self.first["pose"],
+                          pose_sources_ns=[30*MS]*3, force=self.first["force"], scene_expiry=70*MS,
+                          prior_offer_expiry_ns=0), other], [])
+
+    def test_direct_result_must_be_visible_and_on_time_to_be_accepted(self):
+        self.timing.update(finished_ns=29*MS)
+        row = dict(self.first, worker_timing=self.timing, learned_status=10, inference_wall_ns=4*MS)
+        self.assertEqual(worker_timing([row], [dict(self.transition, cause="recovery")])
+                         ["moving_timeouts"]["total"], 0)
+        self.timing.update(finished_ns=29*MS+1)
+        with self.assertRaisesRegex(ValueError, "after admission"):
+            worker_timing([row], [])
+        with self.assertRaisesRegex(ValueError, "late worker accepted"):
+            worker_timing([dict(row, admission_ns=30*MS)], [])
+
+    def test_injected_timeout_cannot_be_charged_to_worker(self):
+        injected = dict(self.first, moving_timeout=True, learned_sequence=2, slot=31*MS,
+                        classical_ready=32*MS, release_return_ns=32*MS, native_decision=33*MS,
+                        active_reference=[0]*6+[41, 0])
+        del injected["submitted_ns"]
+        event = dict(sequence=41, cause="injected_timeout")
+        result = worker_timing([self.first, injected], [event])
+        self.assertEqual(result["moving_transitions"][0]["outcome"], "injected")
+        self.assertEqual(result["moving_timeouts"]["total"], 0)
+        self.assertEqual(result["submitted"]["outcomes"], {"unmeasured": 1})
+        with self.assertRaisesRegex(ValueError, "without submission"):
+            worker_timing([self.first, dict(injected, worker_timing=self.timing)], [event])
+
+    def test_older_log_is_not_zero_cost_work(self):
+        del self.first["submitted_ns"]
+        with self.assertRaisesRegex(ValueError, "missing worker submission"):
+            worker_timing([self.first], [])
+
+    def test_reject_bad_identity_order_and_counters(self):
+        with self.assertRaisesRegex(ValueError, "unmatched physical"):
+            worker_timing([self.first], [dict(self.transition, sequence=1)])
+        with self.assertRaisesRegex(ValueError, "duplicate worker"):
+            worker_timing([dict(self.first, worker_timing=self.timing), self.second], [])
+        for change in (dict(started_ns=22*MS), dict(finished_ns=32*MS), dict(cpu_ns=-1),
+                       dict(involuntary_switches=1.5)):
+            late = dict(self.late, worker_timing=dict(self.timing, **change))
+            with self.assertRaises(ValueError):
+                worker_timing([self.first, dict(self.second, discarded_completion=late)], [])
+        for change in (dict(submitted_ns=21*MS), dict(submitted_ns=29*MS), dict(moving_timeout=True)):
+            with self.assertRaises(ValueError):
+                worker_timing([dict(self.first, **change), self.second], [])

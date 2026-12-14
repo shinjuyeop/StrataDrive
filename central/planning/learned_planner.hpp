@@ -53,6 +53,10 @@ LearnedRow pack_learned_row(const PlanningInput&,const PlanningRoute&,const Metr
     const LocalizationImu&);
 LearnedTensor stack_learned_rows(const std::array<LearnedRow,12>&);
 
+struct LearnedWorkerTiming {
+    std::uint64_t started_ns,finished_ns,cpu_ns,voluntary_switches,involuntary_switches;
+};
+
 struct LearnedAudit {
     LearnedStatus status=LearnedStatus::Warmup;
     PlanReason gate_reason=PlanReason::None;
@@ -68,11 +72,14 @@ struct LearnedAudit {
     std::optional<Following> following;
     std::optional<std::uint64_t> following_wall_ns;
     std::optional<std::uint64_t> skipped_submit_ns;
+    std::optional<std::uint64_t> submitted_ns;
+    std::optional<LearnedWorkerTiming> worker_timing;
 };
 
 struct LearnedCompletion {
     std::uint64_t sequence,wall_ns,enqueue_to_finish_ns;
     LearnedStatus inference_status;
+    std::optional<LearnedWorkerTiming> worker_timing;
 };
 
 class LearnedShadow {

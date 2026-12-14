@@ -25,6 +25,19 @@ PLAN_SLOT_NS = 10_000_000  # central/planning/classical_planner.hpp, kPlanSlotNs
 CLASSICAL_INTERVAL_NS = 30_000_000
 
 
+def planner_prefix(cpu, worker, allowed):
+    if cpu is None and worker is None:
+        return []
+    if not cpu or not cpu.isascii() or not cpu.isdecimal() or int(cpu) not in allowed:
+        raise ValueError("unavailable Learned planner CPU")
+    if worker is None:
+        return ["taskset", "-c", cpu]
+    if (not worker.isascii() or not worker.isdecimal() or int(worker) not in allowed
+            or int(worker) == int(cpu)):
+        raise ValueError("unavailable Learned worker CPU")
+    return ["taskset", "-c", f"{cpu},{worker}"]
+
+
 def read_tap(tap, frames, timing, *, batch, through_release=False):
     """Drain a bounded Classical burst before blocking on localization.
 
@@ -464,10 +477,8 @@ class LivePlanning:
         commands = ([manifest, "nominal"],) if active else ([], [manifest, "nominal"])
         prefix = []
         cpu = os.environ.get("STRATADRIVE_M13_LEARNED_CPU")
-        if active == "learned" and cpu is not None:
-            if not cpu.isdecimal() or int(cpu) not in os.sched_getaffinity(0):
-                raise ValueError("unavailable Learned planner CPU")
-            prefix = ["taskset", "-c", cpu]
+        if active == "learned":
+            prefix = planner_prefix(cpu, os.environ.get("STRATADRIVE_M13_WORKER_CPU"), os.sched_getaffinity(0))
         for extra in commands:
             proc = subprocess.Popen(
                 [*prefix, planner, route, "0.5", *extra],
@@ -755,10 +766,9 @@ class LivePlanning:
             if replies:
                 record.update(learned_sequence=learned["sequence"],
                               release_return_ns=learned["release_return_ns"])
-                if "skipped_submit_ns" in learned:
-                    record["skipped_submit_ns"] = learned["skipped_submit_ns"]
-                if "discarded_completion" in learned:
-                    record["discarded_completion"] = learned["discarded_completion"]
+                for field in ("skipped_submit_ns", "submitted_ns", "worker_timing", "discarded_completion"):
+                    if field in learned:
+                        record[field] = learned[field]
             out.write(json.dumps(record, allow_nan=False) + "\n")
             if timing and record["pose"]:
                 timing(("planner", record["pose"][2], slot, time.monotonic_ns(),

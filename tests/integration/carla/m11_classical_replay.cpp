@@ -4,6 +4,7 @@
 #endif
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -13,10 +14,44 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#ifdef __linux__
+#include <sched.h>
+#endif
 
 using namespace stratadrive::central;
 using namespace stratadrive::m7_functional;
 namespace {
+#ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+// In the wall fixture the worker inherits the creating thread's mask.
+// Keep both placements inside the launcher mask and leave FIFO owners alone.
+void pin_live_thread(const char* variable) {
+#ifdef __linux__
+    const auto* value=std::getenv(variable);
+    if(!value)throw std::runtime_error("missing live planner CPU");
+    const auto* end=value+std::char_traits<char>::length(value);
+    unsigned cpu=0;
+    const auto parsed=std::from_chars(value,end,cpu);
+    if(parsed.ec!=std::errc{} || parsed.ptr!=end || cpu>=CPU_SETSIZE)
+        throw std::runtime_error("invalid live planner CPU");
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    CPU_SET(cpu,&mask);
+    if(sched_setaffinity(0,sizeof(mask),&mask))
+        throw std::runtime_error("live planner CPU unavailable");
+#else
+    (void)variable;
+    throw std::runtime_error("live planner CPU placement requires Linux");
+#endif
+}
+
+void worker_trace(const std::optional<LearnedWorkerTiming>& timing) {
+    if(!timing)return;
+    std::cout<<",\"worker_timing\":{\"started_ns\":"<<timing->started_ns
+             <<",\"finished_ns\":"<<timing->finished_ns<<",\"cpu_ns\":"<<timing->cpu_ns
+             <<",\"voluntary_switches\":"<<timing->voluntary_switches
+             <<",\"involuntary_switches\":"<<timing->involuntary_switches<<'}';
+}
+#endif
 std::istream& operator>>(std::istream& in,LocalizationStamp& s) {
     return in>>s.epoch>>s.clock>>s.frame>>s.source_ns;
 }
@@ -113,9 +148,12 @@ int main(int argc,char** argv) {
             fault=argv[4];
             const std::array<std::string,6> modes{"nominal","timeout","late","stale","epoch","clock"};
             if(std::find(modes.begin(),modes.end(),fault)==modes.end())throw std::runtime_error("learned replay mode");
+            const bool split=fixed_live && std::getenv("STRATADRIVE_M13_WORKER_CPU");
+            if(split)pin_live_thread("STRATADRIVE_M13_WORKER_CPU");
             shadow=std::make_unique<LearnedShadow>(argv[3],route,world,
                 fault=="timeout"?std::chrono::milliseconds(0):std::chrono::milliseconds(10),
                 fixed_live?LearnedSchedule::InterleavedWall:LearnedSchedule::Original);
+            if(split)pin_live_thread("STRATADRIVE_M13_LEARNED_CPU");
             if(!shadow->wait_until_loaded(std::chrono::seconds(30)))
                 throw std::runtime_error("learned replay loading deadline");
         }
@@ -263,6 +301,9 @@ int main(int argc,char** argv) {
                                  <<",\"release_return_ns\":"<<released;
                         if(result->skipped_submit_ns)
                             std::cout<<",\"skipped_submit_ns\":"<<*result->skipped_submit_ns;
+                        if(result->submitted_ns)
+                            std::cout<<",\"submitted_ns\":"<<*result->submitted_ns;
+                        worker_trace(result->worker_timing);
                         // Not collected by the original admission. Only the audit
                         // carries this timing, never the current dispatch or model output.
                         const auto& item=shadow->discarded_completion();
@@ -271,7 +312,9 @@ int main(int argc,char** argv) {
                             std::cout<<",\"discarded_completion\":{\"sequence\":"<<item->sequence
                                      <<",\"wall_ns\":"<<item->wall_ns
                                      <<",\"enqueue_to_finish_ns\":"<<item->enqueue_to_finish_ns
-                                     <<",\"inference_status\":"<<unsigned(item->inference_status)<<'}';
+                                     <<",\"inference_status\":"<<unsigned(item->inference_status);
+                            worker_trace(item->worker_timing);
+                            std::cout<<'}';
                         }
                     }
                     if(monitor && result->status==LearnedStatus::Sampled)

@@ -8,6 +8,10 @@
 #include <mutex>
 #include <thread>
 #include <tuple>
+#ifdef __linux__
+#include <sys/resource.h>
+#include <time.h>
+#endif
 
 namespace stratadrive::central {
 namespace {
@@ -15,6 +19,25 @@ constexpr std::array offsets{.5,1.,2.,3.,4.,6.,8.,12.};
 constexpr std::array<unsigned,6> classes{0,1,2,3,5,7};
 using Clock=std::chrono::steady_clock;
 constexpr auto wall_budget=std::chrono::milliseconds(10);
+
+struct ThreadUsage {
+    std::uint64_t cpu_ns,voluntary,involuntary;
+};
+
+std::optional<ThreadUsage> thread_usage() {
+#if defined(__linux__) && defined(RUSAGE_THREAD)
+    rusage usage{};
+    timespec cpu{};
+    if(getrusage(RUSAGE_THREAD,&usage)==0 && clock_gettime(CLOCK_THREAD_CPUTIME_ID,&cpu)==0)
+        return ThreadUsage{static_cast<std::uint64_t>(cpu.tv_sec)*1000000000ULL+cpu.tv_nsec,
+            static_cast<std::uint64_t>(usage.ru_nvcsw),static_cast<std::uint64_t>(usage.ru_nivcsw)};
+#endif
+    return std::nullopt;
+}
+
+std::uint64_t timestamp_ns(Clock::time_point time) {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch()).count();
+}
 
 // Retain the largest feasible portion of every learned velocity. The lower
 // envelope is reachable under the currently guaranteed friction braking.
@@ -205,6 +228,7 @@ struct LearnedShadow::State {
         LearnedInference inference;
         Clock::time_point finished;
         std::uint64_t enqueue_to_finish_ns;
+        std::optional<LearnedWorkerTiming> timing;
     };
     const PlanningRoute& route;
     const MetricWorldModel& world;
@@ -254,12 +278,22 @@ struct LearnedShadow::State {
             const auto work=std::move(*job);
             job.reset();
             lock.unlock();
+            const auto started=interleaved?Clock::now():Clock::time_point{};
+            const auto before=interleaved?thread_usage():std::nullopt;
             const auto inferred=model?model->infer(work.tensor):LearnedInference{};
             const auto finished=Clock::now();
+            // Keep instrumentation out of the result deadline and the mutex.
+            const auto after=before?thread_usage():std::nullopt;
+            std::optional<LearnedWorkerTiming> timing;
+            if(before && after && after->cpu_ns>=before->cpu_ns &&
+                    after->voluntary>=before->voluntary && after->involuntary>=before->involuntary)
+                timing=LearnedWorkerTiming{timestamp_ns(started),timestamp_ns(finished),
+                    after->cpu_ns-before->cpu_ns,after->voluntary-before->voluntary,
+                    after->involuntary-before->involuntary};
             lock.lock();
             const auto latency=std::chrono::duration_cast<std::chrono::nanoseconds>(finished-work.submitted).count();
             result=Result{work.sequence,model?model->revision():0,model?model->decoder():LearnedDecoder::Raw,
-                inferred,finished,static_cast<std::uint64_t>(latency)};
+                inferred,finished,static_cast<std::uint64_t>(latency),timing};
             busy=false;
             cv.notify_one();
         }
@@ -268,7 +302,7 @@ struct LearnedShadow::State {
     void collect_discarded() {
         if(!result || (pending && pending->sequence==result->sequence))return;
         discarded=LearnedCompletion{result->sequence,result->inference.wall_ns,result->enqueue_to_finish_ns,
-            result->inference.status};
+            result->inference.status,result->timing};
         result.reset();
     }
 
@@ -365,6 +399,7 @@ void LearnedShadow::release(std::uint64_t now,const LocalizationSnapshot* pose,c
                 submitted.time_since_epoch()).count();
             return;
         }
+        audit.submitted_ns=timestamp_ns(submitted);
     }
     s.job=State::Job{audit.sequence,tensor,submitted};
     s.busy=true;
@@ -407,6 +442,7 @@ void LearnedShadow::admit(std::uint64_t now,const LocalizationSnapshot* pose,con
         }
     }
     if(s.interleaved) {
+        if(result)audit.worker_timing=result->timing;
         now=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
         audit.admission_ns=now;
         if(now>audit.scheduled_ns) {audit.status=LearnedStatus::Expired;s.conclude();return;}

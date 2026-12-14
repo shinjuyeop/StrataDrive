@@ -7,10 +7,19 @@ import unittest
 
 from live_planning import (joint_release, same_join, submit_with_pose, joined_at_release, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
-                           CLASSICAL_INTERVAL_NS, WALL_CLOCK, PlannerReplies)
+                           CLASSICAL_INTERVAL_NS, WALL_CLOCK, PlannerReplies, planner_prefix)
 
 
 class PlannerReplyTest(unittest.TestCase):
+    def test_split_inference_is_opt_in_and_requires_two_available_cpus(self):
+        self.assertEqual(planner_prefix(None, None, {2}), [])
+        self.assertEqual(planner_prefix("2", None, {2}), ["taskset", "-c", "2"])
+        self.assertEqual(planner_prefix("2", "3", {2, 3}), ["taskset", "-c", "2,3"])
+        for cpu, worker in ((None, "3"), ("2", "2"), ("2", "02"), ("2", "4"),
+                            ("4", "3"), ("2", ""), ("2", "-1"), ("2", "2,3")):
+            with self.assertRaises(ValueError):
+                planner_prefix(cpu, worker, {2, 3})
+
     def test_learned_drain_stops_at_first_release_and_keeps_every_receipt(self):
         tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)
         with tx, rx:
