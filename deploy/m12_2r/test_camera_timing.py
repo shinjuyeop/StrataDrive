@@ -164,3 +164,80 @@ class CameraTimingTest(unittest.TestCase):
             cpu_samples(csv.writer(stream), Path(root))
             row, = csv.reader(stream.getvalue().splitlines())
             self.assertEqual(row[2:], ["3", "", "0", "", "", ""])
+
+    def test_one_pair_ahead_never_sends_before_the_previous_metric_ack(self):
+        class FakeCodec:
+            def __init__(self, *args):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def compress(self, mode, data):
+                if data == b'2222' and mode == 2:
+                    compressed.set()
+                return data
+
+        class Connection(io.BytesIO):
+            def setsockopt(self, *args):
+                pass
+
+            def shutdown(self, *args):
+                pass
+
+            def sendall(self, raw):
+                wire.append(raw)
+
+            def makefile(self, mode):
+                return self
+
+            def readline(self):
+                if len(wire) == 4 and ahead:
+                    self_test.assertTrue(compressed.wait(timeout=2))
+                    self_test.assertEqual(prepared, [1, 2])
+                    self_test.assertEqual(len(wire), 4)
+                return super().readline()
+
+        def pairs():
+            for n in (1, 2, 3):
+                raw = bytes([48+n])*4
+                prepared.append(n)
+                yield "live", n, n*10, [(raw, hashlib.sha256(raw).digest())]*2, None
+
+        def barrier():
+            barriers.append(prepared[-1])
+            return dict(frame=barriers[-1])
+
+        def consume(reply, pair, ack):
+            accepted.append((reply["frame"], pair[0][0], reply["nx_metric"]["frame"]))
+            return True
+
+        self_test = self
+        messages = []
+        for n in (1, 2, 3):
+            identity = dict(seq=n, frame=n, source_ns=n*10)
+            messages.extend([identity, dict(identity, scene=dict(frame=n), duration_ns=1, nx_end_ns=n)])
+        response = "".join(json.dumps(m)+"\n" for m in messages).encode()
+        with TemporaryDirectory() as root, patch("m12_1b_transport.Codec", FakeCodec):
+            args = SimpleNamespace(width=1, height=1, mode=2, bind="", target="", port=1,
+                                   live_planner=True, active_metric=True, parallel_compression=True,
+                                   camera_timing=True, library=None, output=Path(root) / "trace")
+            expected = None
+            for ahead in (False, True):
+                stop, compressed = threading.Event(), threading.Event()
+                prepared, accepted, barriers, wire = [], [], [], []
+                with patch("socket.create_connection", return_value=Connection(response)):
+                    send_pairs(args, pairs(), consume, metric_barrier=barrier,
+                               prefetch_stop=stop if ahead else None)
+                self.assertEqual(barriers, [1, 2, 3])
+                self.assertEqual(accepted, [(1, b'1111', 1), (2, b'2222', 2), (3, b'3333', 3)])
+                expected = expected or wire
+                self.assertEqual(expected, wire)
+                self.assertEqual(stop.is_set(), ahead)
+                for row in json.loads(args.output.read_text()):
+                    self.assertEqual("host_ready_wait_ns" in row, ahead)
+                    self.assertEqual(row["start_to_ack_ns"], sum(row["compress_ns"]) +
+                                     row.get("host_ready_wait_ns", 0) + row["send_to_verified_ack_ns"])

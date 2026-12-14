@@ -9,7 +9,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, ExitStack
 from pathlib import Path
-from queue import Queue, Full
+from queue import Queue, Empty, Full
 import threading
 import time
 from types import SimpleNamespace
@@ -279,10 +279,22 @@ class WallShadow:
         timing = os.environ.get("STRATADRIVE_M13_CAMERA_TIMING") == "1"
         replacement = ReplacementEvidence() if timing else None
 
+        ahead = threading.Event() if self.config.get("prepare_next_pair", False) else None
+
+        def take():
+            if ahead is None:
+                return self.queue.get()
+            while not ahead.is_set():
+                try:
+                    return self.queue.get(timeout=.1)
+                except Empty:
+                    continue
+            return None
+
         def pairs():
             previous = -1
             sent = 0
-            for sides in iter(self.queue.get, None):
+            for sides in iter(take, None):
                 if timing:
                     preparation = ThreadTiming()
                 rgb, rwall = sides["rgb"]
@@ -381,7 +393,14 @@ class WallShadow:
                         )
                     )
 
+                    # The next exposure may be prepared during this ACK. Its
+                    # metadata must never be paired with this frame's pixels.
+                    submitted = {}
+
                     def consume(reply, pair, ack):
+                        current = submitted if ahead is not None else meta
+                        if (current["frame"], current["source_ns"]) != (reply["frame"], reply["source_ns"]):
+                            raise ValueError("camera reply metadata mismatch")
                         if (reply.get("rgb_sha256"), reply.get("depth_sha256")) != (
                             pair[0][1].hex(),
                             pair[1][1].hex(),
@@ -395,15 +414,15 @@ class WallShadow:
                                 receipt = db.execute(
                                     "SELECT r.acquired_end FROM receipt r, session s "
                                     "WHERE r.frame=? AND abs(r.end-?)<=1 AND s.run=? AND s.session=? AND s.actor=?",
-                                    (meta["frame"], meta["source_ns"], meta["run"], meta["session"], meta["ego"]),
+                                    (current["frame"], current["source_ns"], current["run"], current["session"], current["ego"]),
                                 ).fetchone()
                             except sqlite3.OperationalError as error:
                                 if "locked" not in str(error):
                                     raise
                                 receipt = None
-                            meta["physics_acquired_end_ns"] = receipt[0] if receipt else None
+                            current["physics_acquired_end_ns"] = receipt[0] if receipt else None
                         row = observe(
-                            reply, pair[1][0], meta, 100_000_000, cfg["model_sha256"]
+                            reply, pair[1][0], current, 100_000_000, cfg["model_sha256"]
                         )
                         if "nx_metric" in reply:
                             scene = reply["nx_metric"]
@@ -423,10 +442,14 @@ class WallShadow:
                         physical = self.metric.barrier(db, meta)
                         if self.metric.live_receipts:
                             meta["physics_acquired_end_ns"] = physical["acquired"]
+                        if ahead is not None:
+                            submitted.clear()
+                            submitted.update(meta)
                         return physical
 
                     try:
-                        send_pairs(args, stream, consume, metric_barrier=barrier if self.metric else None)
+                        send_pairs(args, stream, consume, metric_barrier=barrier if self.metric else None,
+                                   prefetch_stop=ahead)
                     finally:
                         self.detection_evidence.save(self.output)
                         if replacement:

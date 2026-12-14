@@ -30,7 +30,8 @@ def stage(observation, wire, folder):
     capture, callback = observation["physics_acquired_end_ns"], observation["pair_callback_ns"]
     start, ack = wire["host_send_start_ns"], observation["ack_ns"]
     ready = start + sum(wire["compress_ns"])
-    require(capture and capture <= callback <= start <= ready <= ready + wire["send_ns"] <= ack
+    wait = wire.get("host_ready_wait_ns", 0)
+    require(capture and capture <= callback <= start <= ready <= ready + wait <= ready + wait + wire["send_ns"] <= ack
             and start + wire["start_to_ack_ns"] == ack, "bad Host exposure timing")
     require(wire["nx_begin_ns"] <= wire["nx_inference_end_ns"] <= wire["nx_result_ns"]
             <= wire["nx_metric_end_ns"] - wire["nx_metric_ns"], "bad NX timing")
@@ -38,7 +39,7 @@ def stage(observation, wire, folder):
                   nx_accepted=scene["accepted"], nx_metric_end_ns=wire["nx_metric_end_ns"],
                   rgb_bytes=wire["rgb_bytes"], depth_bytes=wire["depth_bytes"],
                   ms=dict(capture_to_callback=(callback-capture)/1e6, callback_to_transport=(start-callback)/1e6,
-                          compression=(ready-start)/1e6, transmit_and_barrier=wire["send_ns"]/1e6,
+                          compression=(ready-start)/1e6, ready_wait=wait/1e6, transmit_and_barrier=wire["send_ns"]/1e6,
                           receive_to_rgb=wire["rx_to_rgb_ready_ns"]/1e6, inference=wire["inference_stages_ns"][-1]/1e6,
                           metric=wire["nx_metric_ns"]/1e6, capture_to_ack=(ack-capture)/1e6))
     if folder:

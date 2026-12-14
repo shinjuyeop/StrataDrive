@@ -141,7 +141,7 @@ def send(args):
     send_pairs(args, archive(args.trials, args.frames, args.width, args.height))
 
 
-def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
+def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None, prefetch_stop=None):
     rows = []
     with ExitStack() as stack, socket.create_connection(
             (args.target, args.port), source_address=(args.bind, 0), timeout=15) as conn, conn.makefile("rb") as reply:
@@ -160,13 +160,34 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
         wire_mode = ACTIVE_METRIC if active else 5 if live else 4 if metric_barrier else args.mode
         timing = getattr(args, "camera_timing", False)
         compress = timed_compress if timing else Codec.compress
-        for seq, (trial, frame, source_ns, pair, local_capture) in enumerate(pairs, 1):
+        # At most one future exposure is prepared while NX owns the current
+        # request. Only the sender accesses the socket and the metric barrier.
+        ahead = None
+        if prefetch_stop is not None:
+            if not active:
+                raise ValueError("camera read-ahead requires the Active barrier")
+            ahead = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+            stack.callback(prefetch_stop.set)  # unblock the camera before joining
+        source = iter(pairs)
+
+        def prepare():
+            item = next(source, None)
+            if item is None:
+                return None
+            pair = item[3]
             start = now()
             pending = pool.submit(compress, second, depth_mode(args.mode), pair[1][0]) if pool else None
             rgb = compress(codec, args.mode, pair[0][0])
             rgb_done = now()
             depth = pending.result() if pending else compress(codec, depth_mode(args.mode), pair[1][0])
-            ready = now()
+            return item, start, rgb, rgb_done, depth, now()
+
+        batch = prepare()
+        seq = 0
+        while batch is not None:
+            seq += 1
+            (trial, frame, source_ns, pair, local_capture), start, rgb, rgb_done, depth, ready = batch
+            send_begin = now() if ahead else ready
             if timing:
                 rgb, rgb_cost = rgb
                 depth, depth_cost = depth
@@ -179,6 +200,8 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
                 send_metric_barrier(conn, metric_barrier)
                 barrier_ns = now() - barrier_start
             sent = now()
+            # Both codecs are idle and the barrier for this frame is immutable.
+            following = ahead.submit(prepare) if ahead else None
             msg = json.loads(reply.readline())
             ack = now()
             if (msg["seq"], msg["frame"], msg["source_ns"]) != (seq, frame, source_ns):
@@ -205,11 +228,14 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None):
             }
             if timing:
                 capture["host_compression"] = dict(rgb=rgb_cost, depth=depth_cost)
+            if ahead:
+                capture["host_ready_wait_ns"] = send_begin - ready
             rows.append(dict(trial=trial, mode=args.mode, rgb_bytes=len(rgb),
                              depth_bytes=len(depth), compress_ns=[rgb_done-start, ready-rgb_done],
                              host_send_start_ns=start, host_metric_barrier_ns=barrier_ns,
-                             send_ns=sent-ready, send_to_verified_ack_ns=ack-ready,
+                             send_ns=sent-send_begin, send_to_verified_ack_ns=ack-send_begin,
                              start_to_ack_ns=ack-start, **capture, **msg))
+            batch = following.result() if following else prepare()
         conn.shutdown(socket.SHUT_WR)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
 
