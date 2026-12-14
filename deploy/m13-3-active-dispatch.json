@@ -1,0 +1,1522 @@
+{
+  "base_revision": "93d0a787",
+  "runtime_revision": "62c02d5555fc5a51d2b170ac242e3d365665262b",
+  "profile": "operating-v1",
+  "execution": "service-v2",
+  "controller_hz": 100,
+  "gnss_hz": 20,
+  "camera_period_frames": 7,
+  "scene_lifetime_ms": 200,
+  "plan_lifetime_cap_ms": 80,
+  "controller_input_window_ms": 4.5,
+  "active_band_mps": [
+    0.45,
+    0.55
+  ],
+  "authority": "classical",
+  "trials": [
+    {
+      "trial": "m133a",
+      "decision_to_observed_ms": {
+        "samples": 1969,
+        "p50": 0.308779,
+        "p95": 0.699514,
+        "maximum": 2.45609
+      },
+      "decision_to_dispatch_ms": {
+        "samples": 1969,
+        "p50": 0.37387,
+        "p95": 0.836798,
+        "maximum": 2.50998
+      },
+      "pose_send_before_protection_ms": {
+        "samples": 7221,
+        "p50": 1.242715,
+        "p95": 1.640682,
+        "maximum": 4.051751
+      },
+      "sent_over_3ms": 1,
+      "frozen_source": "src1",
+      "source_sha256": {
+        "central/coordinator/async_coordinator_port.cpp": "f784e614af1844c7c7e16bb4cf41eab0ee0009942e487b41ba83a1548f0f750b",
+        "central/coordinator/async_coordinator_port.hpp": "28e2e287410f0cca5328ac4cb60719cee9f3f4d306b86b704ed2fc0e2867163e",
+        "central/coordinator/command_renewal.hpp": "bdca3f820a6426bf5a666df2e19bf869b7d74c1d41fac8a1a1b81be343248eec",
+        "tests/integration/someip/front_adapter.cpp": "fcab1cc6445212497511568962d768db7b4dc6cc7134d6ead90856c7224ecd0c",
+        "tests/integration/carla/m11_classical_replay.cpp": "6ac57672c26ad92e58cd00b7d99a4f5ef0392ccbc15190530e03dfd31ae4d5b7",
+        "tests/integration/carla/m12_metric_capture.py": "1b618eda9bd8a9850a26e4e7a8288206deb289fb496625631edf2f430da3c334",
+        "deploy/m12_2r/live_planning.py": "9cee447eb8401f855d0862dce6f21078f3fc3d63181528a50028290c8d1e079e",
+        "deploy/m12_2r/run_integrated.sh": "0c38b58e8f09d03fc38be794c776215f056a080d9e7254cbdd5ddb317d4ea5a8",
+        "deploy/m12_2r/audit_active_plan.py": "51170aa0745ba1cc1d9d7e83c9e5828e7f41f88c2b9ba2c76a748afd067e6540",
+        "deploy/m12_2r/audit_endurance_mission.py": "bc47ba8d78df19e13eb85dcae04323417dd5061bb7b4544c1cc932d3b02bb986",
+        "tests/integration/carla/scenarios/m13_endurance30_v1.json": "a4e2f8e005754925606fcf650a8701172184de8b38f047b68e20ed1156e2cc2d"
+      },
+      "phase_samples": {
+        "initial": {
+          "frames": 300,
+          "min_mps": 0.5216837692260742,
+          "max_mps": 0.5237041091918946,
+          "minimum_brake_pa": 0,
+          "max_abs_torque_nm": 3.3000000000000003
+        },
+        "reduced": {
+          "frames": 300,
+          "min_mps": 0.3033228302001953,
+          "max_mps": 0.3036128234863281,
+          "minimum_brake_pa": 0,
+          "max_abs_torque_nm": 1.4000000000000001
+        },
+        "hold": {
+          "frames": 300,
+          "min_mps": -1.3929697217918146e-09,
+          "max_mps": 1.6111621903291963e-09,
+          "minimum_brake_pa": 100000,
+          "max_abs_torque_nm": 0
+        },
+        "restart": {
+          "frames": 300,
+          "min_mps": 0.5139490127563476,
+          "max_mps": 0.5167658615112305,
+          "minimum_brake_pa": 0,
+          "max_abs_torque_nm": 3.3000000000000003
+        }
+      },
+      "nx": {
+        "samples": 72,
+        "peak_ram_mb": 3929.0,
+        "peak_cpu_c": 60.562,
+        "peak_gpu_c": 59.25,
+        "peak_input_mw": 14083.0
+      },
+      "interval_retry_references": 1066,
+      "active_ratio": 1.0000317529407923,
+      "normal_frames": 7031,
+      "full_camera_during_normal": true,
+      "camera_normal_expected": 1004,
+      "camera_normal_consumed": 1004,
+      "runtime_outcomes": {
+        "vehicle": "PASS",
+        "control": "PASS",
+        "timing": "PASS",
+        "normal_stop": "PASS",
+        "independent_protection": "NOT_EXERCISED",
+        "shutdown": "PASS",
+        "recording": "PASS",
+        "lifecycle": "PASS",
+        "endurance_300s": "NOT_TESTED"
+      },
+      "active_recheck_sha256": "442bbe62fdfc92ef821be101cd512b6d0e8a9ff9e24e278fedbefe74f22d893f",
+      "pose": {
+        "physical_frames": 7221,
+        "counts": {
+          "gnss": 1445,
+          "imu": 7221,
+          "receipt": 7221,
+          "sent": 7221
+        },
+        "acquisition_to_event_ms": {
+          "imu": {
+            "p50": 0.527021,
+            "p95": 0.667846,
+            "p99": 0.856753,
+            "max": 1.627959,
+            "max_frame": 6567
+          },
+          "gnss": {
+            "p50": 0.528473,
+            "p95": 0.687753,
+            "p99": 0.888764,
+            "max": 1.664089,
+            "max_frame": 6567
+          },
+          "receipt": {
+            "p50": 1.140036,
+            "p95": 1.524685,
+            "p99": 1.688024,
+            "max": 3.9897,
+            "max_frame": 207
+          },
+          "sent": {
+            "p50": 1.242715,
+            "p95": 1.640682,
+            "p99": 1.831892,
+            "max": 4.051751,
+            "max_frame": 207
+          }
+        },
+        "missing_receipts": 0,
+        "missing_imu": 0,
+        "frames_without_distinct_send": 0
+      },
+      "preflight": {
+        "attempts_with_reference": 1969,
+        "max_imu_age_at_release_ms": 9.997813,
+        "max_imu_age_at_decision_ms": 15.477003,
+        "max_decision_latency_ms": 7.054083
+      },
+      "wall_interval_max_ms": 12.133622,
+      "nvme_peak_mib_s": 25.738418304947267,
+      "incremental_writeback": true,
+      "writeback_requested_bytes": {
+        "native-wire.bin": 466321408,
+        "solver": 259203072,
+        "receipt": 84762624,
+        "ingress": 100388864,
+        "settlement": 2838528
+      },
+      "writeback_request_max_ms": 1.006883,
+      "interframe_diagnostics": false,
+      "route": "endurance",
+      "requested_ms": 30000,
+      "wall_ticks_cap": 8250,
+      "passed": true,
+      "runner_exit": 0,
+      "host_fixture_exit": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "normal_stop_ms": 1886.417993,
+      "stationary_frames": 105,
+      "end_ack": {
+        "frame": 7427,
+        "durable": 7427,
+        "count": 7221,
+        "sent_ns": 241989530660498,
+        "ack_ns": 241989531280411
+      },
+      "first_boundary": null,
+      "physical_response": null,
+      "active": {
+        "mode": "classical",
+        "references_offered": 1969,
+        "requests_accepted": 6534,
+        "physical": {
+          "protected_frames": 0,
+          "classical": 6738,
+          "classical_moving": 5623,
+          "stop_transition": 125,
+          "stop_positive_actual": 6
+        },
+        "applied_wall_span_s": 67.370007508,
+        "longest_moving_span_s": 32.920009652,
+        "peak_active_speed_m_s": 0.5237041091918946,
+        "active_distance_m": 24.87449983430501,
+        "longest_active_target_band_s": 30.069978703,
+        "learned_fraction": 0.0,
+        "plateau_verified": true,
+        "observed_planned_scene_gaps_ms": {
+          "samples": 981,
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "demonstrated": true,
+        "mission": {
+          "passed": true,
+          "uninterrupted_seconds": {
+            "initial": 2.990001741,
+            "reduced": 2.990004762,
+            "hold": 2.989997595,
+            "restart": 2.990010409
+          },
+          "authority": "classical",
+          "interruptions": 0,
+          "restart_target_band_s": 30.069978703
+        }
+      },
+      "latency_p95_ms": {
+        "capture_to_rgb_depth_callback": 21.989818,
+        "callback_to_transport": 10.435684,
+        "compression": 6.374508,
+        "transmit_and_host_barrier": 1.376197,
+        "nx_receive_and_restore": 18.800561,
+        "inference": 40.925148,
+        "native_metric": 5.540491,
+        "capture_to_host_ack": 96.018923,
+        "capture_to_metric_on_planned_frames": 96.076851,
+        "metric_to_decision": 7.599766,
+        "decision_to_first_request": 9.620865,
+        "capture_to_first_physical_apply": 139.263571
+      },
+      "frames": 7221,
+      "expired": 0,
+      "wall_interval_p95_ms": 10.023456,
+      "camera_pairs": 1031,
+      "camera_expected": 1031,
+      "camera_complete": true,
+      "camera_within_100ms": 1014,
+      "camera_within_200ms": 1031,
+      "host_shadow_longest_covered_s": 11.550003362,
+      "native_metric_accepted": 1016,
+      "planned_unique_scenes": 982,
+      "intervening_unplanned_scenes": 0,
+      "minimum_replacement_margin_ms": 23.521695,
+      "host_output": "NVMe",
+      "max_queue": 1,
+      "cross_track_p95_m": 0.016395207297967566,
+      "heading_p95_deg": 0.475539559115982,
+      "nx_peak_bytes": 116879360,
+      "strict": true,
+      "operating": true,
+      "sha256": {
+        "nx/central-1.transport.csv": "2e9c699795bb7082fc3cf5f4a26bc34d3e73c502359bf920fa665a9f42fa36ff",
+        "nx/front-1.transport.csv": "8a5063a3426deb5b42159ffccd2781018351a4bb112ef23686d28eaa201de205",
+        "nx/rear-1.transport.csv": "ef68737ecc3fc512ca1af0815a6c94aecb515793958556f734068bd0a4ca521d",
+        "trial/native-wire.bin": "0a2cdf9a18ca15e45c0ad36bc8a5d5d070392c3f93f0a4394a8faab5da86ee0b",
+        "trial/result.json": "09e76e9579072beda0ae0d070ecf0d8046325055e77c55b60b9564e9132c49ec",
+        "nx/front-1-steering.leaf-events.csv": "d19d849298270e5fc807ce110b9ed20e4c61bf4c4e243754c4a3843a836a5f3c",
+        "nx/front-1-brake.leaf-events.csv": "613ca117d9a920d9c2b3a1ee4e43101381426c031f494fda89aa18a022f9caec",
+        "nx/rear-1-drive.leaf-events.csv": "5dc1e5ddbedab017866f80c82d63507b863ab6f7f12ab8a81eeb3ae567e8af6f",
+        "active-plan-audit.json": "442bbe62fdfc92ef821be101cd512b6d0e8a9ff9e24e278fedbefe74f22d893f",
+        "bounded-verdict.json": "75721c8859add05e7141752923074f2fa85e821a425cd552052150caed5f26c6",
+        "route-audit.json": "70cc7a87be2713914890ecab4e6124cd7712fcd0e86c441ab69f7776cb4d022f",
+        "integrated-audit.json": "4074516e2d131c245f642b64a5251fa20a17ce36bf2780984b0c417b93bfabfb",
+        "shadow-delivery.json": "e566201ee0c060ccd4cb779fccb1367f5b946dd31ab562d376b317fad9bfbf26",
+        "evidence-storage.json": "d8cf8f295480a72e9139dcf640c23a339dcd249796a9e69a632c3d805eec527d",
+        "exits.json": "5297ad8d0b33d2526ebed9570649bea47752530fbcc9ac18aa94fa3fadcc8437",
+        "nx/live-plan.jsonl": "66eee394ed0f47a8d9f5e7a7c0e919d2a6361f0500530809557ed87d6b0b1894",
+        "nx/central-1.events.csv": "e6e7c4f8d04cccc1eac6fbe64adc6732127f05f98369178ad39aedc4bca55da9",
+        "trial/shadow-transport.json": "69c6276c95acb5de56414cbe07dfce1e74aaaae9b82a1637fc71f3a7ecaedfb3",
+        "trial/shadow-observations.jsonl": "988e2266a11b5b4e445c9fab150ad20683152291f6470f0d7e99ad5518e997e3",
+        "trial/trace.jsonl": "047b51908e4065b390f147cfa6e2f4003a73c20f39860ef3d5828713a443acaf",
+        "trial/localization-sensors.jsonl": "05d5c155db398c1d6dac24623979c3003b8717bf1b825cf49a1e8e1f337b1c3e",
+        "trial/pose-timing.csv": "59dfefaa3d13bc8a261e2df5e91b4af6e44b77205fd0f4f07204ae1084e36515",
+        "trial/native-end.csv": "c3c0fb2f469729e494e1a63b2b8993e552e4786d957aabf59e593bfd195236cb",
+        "nx/tegrastats.log": "973af7c5a56b96875b7a9cc12846d8c9363290165c5d81403feef5f0f121b4f9",
+        "runtime-verdict.json": "7b867d2c5bc022a67390264dc1e133ac66a3ae757378bdfabef3db6c1a2012dc",
+        "trial/native-clock.csv": "88112904249f9d621cfaf0b8c742c41884e94f54489e4ea54a0358aa80d29e12",
+        "nx/carla-clock.csv": "88112904249f9d621cfaf0b8c742c41884e94f54489e4ea54a0358aa80d29e12",
+        "disk-writes.csv": "a303cd6ec54dce138f7080fdd1dd701ef99d678a3eeb0e4e8327c3a024ed6cbf",
+        "trial/native-ev.sqlite": "b035a4ab0e7897c0402d61532426597dd7339842f45b606a1edabd6da0d4fff9",
+        "trial/shadow-pairs.jsonl": "64f10bd41ac8c3704336ab5b306c84ab3acb838410a0d1a6ecb6afc0f2d90d5e",
+        "stability.json": "072bbad20906f7d1e9e0953070471548ea1170ab7ac395e4562ff9e1da77078f",
+        "journal-audit.json": "424ce6f16f582c1bb1ff9a20dc82120eec39a5a8a516ca34e1e7c27ee3ca12a7",
+        "runtime/server.log": "0edb7d8ddbc9e51792ec668f725d16a1ac5a8ef973e0ad87e2fc7ff58ccfa500",
+        "writeback.csv": "ed7bbce6af35916d55b8c85ba70c2cbc7e740ebea1a2028e8dd0a409ce43db82"
+      },
+      "dispatch": {
+        "counts": {
+          "active_batches": 6738,
+          "confirmed_batches": 6738,
+          "repeat_batches": 204,
+          "reservation_observations": 25,
+          "reserved_jobs": 25,
+          "reserved_new_root": 25,
+          "reserved_new_plan": 24,
+          "reserved_extended": 25,
+          "reserved_before_next_slot": 25,
+          "requests": 6534,
+          "allocated_requests": 6534,
+          "reserved_physically_applied": 25
+        },
+        "latency_ms": {
+          "request_to_first_command": {
+            "samples": 6534,
+            "p50": 0.038753,
+            "p95": 0.05789,
+            "max": 2.85908,
+            "min": 0.024609
+          },
+          "command_to_front": {
+            "samples": 6738,
+            "p50": 0.601206,
+            "p95": 0.802462,
+            "max": 1.985993,
+            "min": 0.384942
+          },
+          "front_to_rear": {
+            "samples": 6738,
+            "p50": 0.873824,
+            "p95": 1.092744,
+            "max": 3.092433,
+            "min": 0.49077
+          },
+          "rear_to_last_leaf": {
+            "samples": 6738,
+            "p50": 0.139301,
+            "p95": 0.150854,
+            "max": 0.212936,
+            "min": 0.102403
+          },
+          "command_to_three_leaves": {
+            "samples": 6738,
+            "p50": 1.615163,
+            "p95": 1.844131,
+            "max": 5.204031,
+            "min": 1.213485
+          },
+          "request_to_three_leaves": {
+            "samples": 6534,
+            "p50": 1.656701,
+            "p95": 1.879813,
+            "max": 5.262753,
+            "min": 1.253166
+          },
+          "reserved_request_to_first_command": {
+            "samples": 25,
+            "p50": 0.041217,
+            "p95": 0.055394,
+            "max": 0.059074,
+            "min": 0.033154
+          },
+          "reserved_prior_margin": {
+            "samples": 25,
+            "p50": 15.382096,
+            "p95": 15.669584,
+            "max": 15.716775,
+            "min": 11.894335
+          },
+          "reserved_request_to_three_leaves": {
+            "samples": 25,
+            "p50": 1.661213,
+            "p95": 2.055563,
+            "max": 2.25093,
+            "min": 1.444181
+          },
+          "reserved_margin_at_leaves": {
+            "samples": 25,
+            "p50": 13.682466,
+            "p95": 14.130534,
+            "max": 14.25878,
+            "min": 10.282948
+          }
+        },
+        "reserved_frame_by_command_ns": {
+          "859853913548980": 1175,
+          "859853983546268": 1182,
+          "859866583540928": 2442,
+          "859867003536875": 2484,
+          "859872533535610": 3037,
+          "859872603544898": 3044,
+          "859872673549577": 3051,
+          "859877433552347": 3527,
+          "859880583551399": 3842,
+          "859887793542529": 4563,
+          "859888773570298": 4661,
+          "859890943542266": 4878,
+          "859891013530336": 4885,
+          "859893173539440": 5101,
+          "859893183547871": 5102,
+          "859896543547520": 5438,
+          "859896613549126": 5445,
+          "859896683529611": 5452,
+          "859901583543877": 5942,
+          "859913203546584": 7104,
+          "859913273547838": 7111,
+          "859913343546499": 7118,
+          "859913483522061": 7132,
+          "859913553522290": 7139,
+          "859913693347574": 7153
+        },
+        "reserved_min_new_minus_previous_expiry_ms": 11.017745,
+        "reserved_max_command_after_slot_ms": 2.673714
+      }
+    },
+    {
+      "trial": "m133b",
+      "decision_to_observed_ms": {
+        "samples": 1587,
+        "p50": 0.311787,
+        "p95": 0.680057,
+        "maximum": 2.311605
+      },
+      "decision_to_dispatch_ms": {
+        "samples": 1587,
+        "p50": 0.379214,
+        "p95": 0.82467,
+        "maximum": 3.134099
+      },
+      "pose_send_before_protection_ms": {
+        "samples": 5544,
+        "p50": 1.221572,
+        "p95": 1.622029,
+        "maximum": 6.028286
+      },
+      "sent_over_3ms": 1,
+      "frozen_source": "src1",
+      "source_sha256": {
+        "central/coordinator/async_coordinator_port.cpp": "f784e614af1844c7c7e16bb4cf41eab0ee0009942e487b41ba83a1548f0f750b",
+        "central/coordinator/async_coordinator_port.hpp": "28e2e287410f0cca5328ac4cb60719cee9f3f4d306b86b704ed2fc0e2867163e",
+        "central/coordinator/command_renewal.hpp": "bdca3f820a6426bf5a666df2e19bf869b7d74c1d41fac8a1a1b81be343248eec",
+        "tests/integration/someip/front_adapter.cpp": "fcab1cc6445212497511568962d768db7b4dc6cc7134d6ead90856c7224ecd0c",
+        "tests/integration/carla/m11_classical_replay.cpp": "6ac57672c26ad92e58cd00b7d99a4f5ef0392ccbc15190530e03dfd31ae4d5b7",
+        "tests/integration/carla/m12_metric_capture.py": "1b618eda9bd8a9850a26e4e7a8288206deb289fb496625631edf2f430da3c334",
+        "deploy/m12_2r/live_planning.py": "9cee447eb8401f855d0862dce6f21078f3fc3d63181528a50028290c8d1e079e",
+        "deploy/m12_2r/run_integrated.sh": "0c38b58e8f09d03fc38be794c776215f056a080d9e7254cbdd5ddb317d4ea5a8",
+        "deploy/m12_2r/audit_active_plan.py": "51170aa0745ba1cc1d9d7e83c9e5828e7f41f88c2b9ba2c76a748afd067e6540",
+        "deploy/m12_2r/audit_endurance_mission.py": "bc47ba8d78df19e13eb85dcae04323417dd5061bb7b4544c1cc932d3b02bb986",
+        "tests/integration/carla/scenarios/m13_endurance30_v1.json": "a4e2f8e005754925606fcf650a8701172184de8b38f047b68e20ed1156e2cc2d"
+      },
+      "phase_samples": {
+        "initial": {
+          "frames": 300,
+          "min_mps": 0.5217998504638672,
+          "max_mps": 0.5236974716186523,
+          "minimum_brake_pa": 0,
+          "max_abs_torque_nm": 3.4000000000000004
+        },
+        "reduced": {
+          "frames": 300,
+          "min_mps": 0.30330312728881836,
+          "max_mps": 0.30358945846557617,
+          "minimum_brake_pa": 0,
+          "max_abs_torque_nm": 1.4000000000000001
+        },
+        "hold": {
+          "frames": 300,
+          "min_mps": -1.884742033553266e-09,
+          "max_mps": 3.1793328503226804e-09,
+          "minimum_brake_pa": 100000,
+          "max_abs_torque_nm": 0
+        },
+        "restart": {
+          "frames": 300,
+          "min_mps": 0.5139125061035156,
+          "max_mps": 0.5167850875854492,
+          "minimum_brake_pa": 0,
+          "max_abs_torque_nm": 3.3000000000000003
+        }
+      },
+      "nx": {
+        "samples": 56,
+        "peak_ram_mb": 3940.0,
+        "peak_cpu_c": 59.687,
+        "peak_gpu_c": 58.625,
+        "peak_input_mw": 14002.0
+      },
+      "interval_retry_references": 972,
+      "active_ratio": 1.000006428831246,
+      "normal_frames": 5460,
+      "full_camera_during_normal": true,
+      "camera_normal_expected": 780,
+      "camera_normal_consumed": 780,
+      "runtime_outcomes": {
+        "vehicle": "FAIL",
+        "control": "FAIL",
+        "timing": "FAIL",
+        "normal_stop": "FAIL",
+        "independent_protection": "OBSERVED",
+        "shutdown": "FAIL",
+        "recording": "PASS",
+        "lifecycle": "FAIL",
+        "endurance_300s": "FAIL"
+      },
+      "active_recheck_sha256": "900514b884716b723e0e2839e4ea195de6bc00befca69fde7398e6a9f24737ab",
+      "pose": {
+        "physical_frames": 35200,
+        "counts": {
+          "gnss": 7040,
+          "imu": 35200,
+          "receipt": 35200,
+          "sent": 35199
+        },
+        "acquisition_to_event_ms": {
+          "imu": {
+            "p50": 0.372332,
+            "p95": 0.568426,
+            "p99": 0.715857,
+            "max": 8.389286,
+            "max_frame": 12687
+          },
+          "gnss": {
+            "p50": 0.374842,
+            "p95": 0.573039,
+            "p99": 0.708547,
+            "max": 1.33684,
+            "max_frame": 14725
+          },
+          "receipt": {
+            "p50": 0.858274,
+            "p95": 1.350488,
+            "p99": 1.511224,
+            "max": 15.036523,
+            "max_frame": 21345
+          },
+          "sent": {
+            "p50": 0.951474,
+            "p95": 1.458096,
+            "p99": 1.630496,
+            "max": 8.947399,
+            "max_frame": 12687
+          }
+        },
+        "missing_receipts": 0,
+        "missing_imu": 0,
+        "frames_without_distinct_send": 1
+      },
+      "preflight": {
+        "attempts_with_reference": 1587,
+        "max_imu_age_at_release_ms": 9.996166,
+        "max_imu_age_at_decision_ms": 15.053808,
+        "max_decision_latency_ms": 5.9358
+      },
+      "wall_interval_max_ms": 10.943847,
+      "nvme_peak_mib_s": 49.35776070416728,
+      "incremental_writeback": true,
+      "writeback_requested_bytes": {
+        "solver": 1263538176,
+        "receipt": 216645632,
+        "ingress": 61829120,
+        "native-wire.bin": 358232064,
+        "settlement": 14057472
+      },
+      "writeback_request_max_ms": 0.511263,
+      "interframe_diagnostics": false,
+      "route": "endurance",
+      "requested_ms": 300000,
+      "wall_ticks_cap": 35200,
+      "passed": false,
+      "runner_exit": 1,
+      "host_fixture_exit": 1,
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "normal_stop_ms": null,
+      "stationary_frames": 0,
+      "end_ack": null,
+      "first_boundary": {
+        "at_ns": "242299709268337",
+        "last_frame": "5753",
+        "predicate": "NX_authority"
+      },
+      "physical_response": {
+        "frame": "5754",
+        "before_mps": 0.5107857894897461,
+        "interval_ms": 9.92948,
+        "torque_cut_ms": 4.917853,
+        "one_mpa_ms": 204.905456,
+        "stop_ms": 404.908873,
+        "distance_m": 0.12046220215734464
+      },
+      "active": {
+        "mode": "classical",
+        "references_offered": 1587,
+        "requests_accepted": 5145,
+        "physical": {
+          "native_selection_1": 1,
+          "native_selection_3": 2,
+          "protected_frames": 29656,
+          "classical": 5291,
+          "classical_moving": 4181
+        },
+        "applied_wall_span_s": 52.900005031,
+        "longest_moving_span_s": 23.300034635,
+        "peak_active_speed_m_s": 0.5236974716186523,
+        "active_distance_m": 17.55248944190565,
+        "longest_active_target_band_s": 15.640003963,
+        "learned_fraction": 0.0,
+        "plateau_verified": false,
+        "observed_planned_scene_gaps_ms": {
+          "samples": 774,
+          "p50": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "demonstrated": true,
+        "mission": {
+          "passed": false,
+          "uninterrupted_seconds": {
+            "initial": 2.990014073,
+            "reduced": 2.990003855,
+            "hold": 2.990007566,
+            "restart": 2.989998535
+          },
+          "authority": "classical",
+          "interruptions": 0,
+          "restart_target_band_s": 15.640003963
+        }
+      },
+      "latency_p95_ms": {
+        "capture_to_rgb_depth_callback": 21.822797,
+        "callback_to_transport": 3.340842,
+        "compression": 6.191616,
+        "transmit_and_host_barrier": 1.101822,
+        "nx_receive_and_restore": 14.22964,
+        "inference": 37.383733,
+        "native_metric": 4.810127,
+        "capture_to_host_ack": 88.238986,
+        "capture_to_metric_on_planned_frames": 92.951018,
+        "metric_to_decision": 11.393216,
+        "decision_to_first_request": 9.156591,
+        "capture_to_first_physical_apply": 139.27368
+      },
+      "frames": 35200,
+      "expired": 0,
+      "wall_interval_p95_ms": 10.012894,
+      "camera_pairs": 5028,
+      "camera_expected": 5028,
+      "camera_complete": true,
+      "camera_within_100ms": 5022,
+      "camera_within_200ms": 5028,
+      "host_shadow_longest_covered_s": 15.640003963,
+      "native_metric_accepted": 1276,
+      "planned_unique_scenes": 775,
+      "intervening_unplanned_scenes": 0,
+      "minimum_replacement_margin_ms": 27.976487,
+      "host_output": "NVMe",
+      "max_queue": 1,
+      "cross_track_p95_m": 0.01661787923945385,
+      "heading_p95_deg": 0.41032051501648775,
+      "nx_peak_bytes": 96157696,
+      "strict": false,
+      "operating": false,
+      "sha256": {
+        "nx/central-1.transport.csv": "327db91a9bbb2de6f6bd24e6e6cb13de2489b4a3a2c9ca07676003b26cefe9b0",
+        "nx/front-1.transport.csv": "31555ebe5602ddb9f08152f65ce8cfcb9e380ab2259aede5a8d8582da5713cf5",
+        "nx/rear-1.transport.csv": "9716d5c065dbbe8bdd2b656912609d3b6d6c86754432293cecd30dfb685b031b",
+        "trial/native-wire.bin": "2a4aad3b6d5612cb5c92b2e2881787cbeb38104a6804644474656009381527fd",
+        "trial/result.json": "122cbf949804bb835efa26b3998f46ba94a46021854dc1b8e1de1a7ff7e1d02f",
+        "nx/front-1-steering.leaf-events.csv": "8ae05b5d37264d982685e9a2f9cb330ff2b53e1e4276c35af4e2207c0175699f",
+        "nx/front-1-brake.leaf-events.csv": "c1c105bc4cd0573b11742a19cbd0ba8ad7c97642c75af706eebf3d0551e20cc6",
+        "nx/rear-1-drive.leaf-events.csv": "2039c19d7bfdfe28fd711dcfdd603a7b68eb202b8da5171f1f94dfb464d680ba",
+        "active-plan-audit.json": "900514b884716b723e0e2839e4ea195de6bc00befca69fde7398e6a9f24737ab",
+        "bounded-verdict.json": "dcd581046c6196728cd53f4ed370e6c63406efd1c1b2aac059ba65fc8c492027",
+        "route-audit.json": "9fa31b01bd07192b34b2a9562abd5a374a24efb13b9f80a26a273fdd67158362",
+        "integrated-audit.json": "709426d73cc600aba1c3ee6233c2788531c08d22cb214f41cf3aad726b46abc8",
+        "shadow-delivery.json": "42c607320daa324e4ff745f001278480bda6761565939c515e9df855379e3954",
+        "evidence-storage.json": "c996f79265dfe4ffdf7c629f28344c254d4c51c2a3d3445434bc92e9e9dc0181",
+        "exits.json": "f9aabf6d4d07629026ee7cb1b713226144fb8a82b3bf3d8eb9780a8b39dc50ed",
+        "nx/live-plan.jsonl": "81e50b25c603b70e1a32a34016d6f8677e06d3285df537eb06fb977f03adcfec",
+        "nx/central-1.events.csv": "5570ec94e071b30b0e5db21db61859d45f3c0925be9dbfea501467912cc6ec4b",
+        "trial/shadow-transport.json": "e3c10ba1c25b5c27633b1bf777ca35f75ddae69b97f4b9c600c467f805500eeb",
+        "trial/shadow-observations.jsonl": "abccaf2aef8ac3110ebcb4f7d62bde50225801eae0495878260533335b99a5c0",
+        "trial/trace.jsonl": "73115c4cf7ea216d3f4628188346397317ca1bcc21701c7d75d92d04049d6560",
+        "trial/localization-sensors.jsonl": "dfadda97bd2c28dca7f6336dc2099ab4feec1ba4d28b2ff0ba4740c6d42f45ab",
+        "trial/pose-timing.csv": "c43e004b423c602c3bae2d1c617ab7b736aa40d68a1a684e060ee37223116624",
+        "trial/native-first-boundary.csv": "d355caa8498e635fe926ee51ee8b2bf1600b448514d08a4d673d4e4dd5223fe7",
+        "nx/tegrastats.log": "e2def46733341e89d7db8c64c5a3495e0bc5ae9e9d864e3a50dc1df5d41cce9d",
+        "runtime-verdict.json": "4671720e76fd56d58007729dff01aa52ca0dadaba86626e93da4cd870ea3fc84",
+        "trial/native-clock.csv": "c43132d42c0a7348e8ad7c3a91061cb428b9b49b879cb01217290acafddcf77f",
+        "nx/carla-clock.csv": "c43132d42c0a7348e8ad7c3a91061cb428b9b49b879cb01217290acafddcf77f",
+        "disk-writes.csv": "15fee4cc9acbd55a7b73195ccb8fc7a64c6ada91d4ab221343fca529fe9308e8",
+        "trial/native-ev.sqlite": "8a74a74c298ae7ca1270ba2f398792ecaea47b9a0199a2df2a0ebc4c0c988e44",
+        "trial/shadow-pairs.jsonl": "7aeea7a1bd7e57274a0e97e3e7dd050c9c203f6310cb4585aa4cacc6b007b435",
+        "stability.json": "d9c64e06c2a90f6d16a85e74150f94e604ebf11cba6a3f2d2c5c0bd833dec8ea",
+        "journal-audit.json": "8c06607db47fbe529ca0908ea398e16d35da257973284c6d45efe5ef82a55914",
+        "runtime/server.log": "52d0a9c256fc7509feda45ecd225e627ec2356184de1e2aff9968be063dff7a9",
+        "writeback.csv": "11be2895937d0b158dd44b4f69be7e083228693d2c94f260da60803af01f0eb1"
+      },
+      "handoff_boundary": {
+        "last_frame": 5753,
+        "prior_plans": [
+          [
+            1588,
+            0
+          ]
+        ],
+        "prior_host_cap_ns": 242299727572438,
+        "prior_nx_expiry_ns": 860226638483822,
+        "host_protection_ns": 242299709268337,
+        "max_roles_before_protection": 0,
+        "first_successor_request": null,
+        "first_partial": null,
+        "first_complete": null
+      },
+      "dispatch": {
+        "counts": {
+          "active_batches": 5291,
+          "confirmed_batches": 5291,
+          "repeat_batches": 146,
+          "reservation_observations": 2,
+          "reserved_jobs": 2,
+          "reserved_new_root": 2,
+          "reserved_new_plan": 2,
+          "reserved_extended": 2,
+          "reserved_before_next_slot": 2,
+          "requests": 5145,
+          "allocated_requests": 5145,
+          "reserved_physically_applied": 2
+        },
+        "latency_ms": {
+          "request_to_first_command": {
+            "samples": 5145,
+            "p50": 0.05341,
+            "p95": 0.087459,
+            "max": 2.249714,
+            "min": 0.021921
+          },
+          "command_to_front": {
+            "samples": 5291,
+            "p50": 0.696378,
+            "p95": 0.905185,
+            "max": 1.32568,
+            "min": 0.321548
+          },
+          "front_to_rear": {
+            "samples": 5291,
+            "p50": 0.891361,
+            "p95": 1.117577,
+            "max": 3.501184,
+            "min": 0.481105
+          },
+          "rear_to_last_leaf": {
+            "samples": 5291,
+            "p50": 0.074467,
+            "p95": 0.086531,
+            "max": 0.306603,
+            "min": 0.047234
+          },
+          "command_to_three_leaves": {
+            "samples": 5291,
+            "p50": 1.65798,
+            "p95": 2.041962,
+            "max": 4.320766,
+            "min": 1.059655
+          },
+          "request_to_three_leaves": {
+            "samples": 5145,
+            "p50": 1.715359,
+            "p95": 2.115918,
+            "max": 3.336474,
+            "min": 1.092936
+          },
+          "reserved_request_to_first_command": {
+            "samples": 2,
+            "p50": 0.051778,
+            "p95": 0.061058,
+            "max": 0.061058,
+            "min": 0.051778
+          },
+          "reserved_prior_margin": {
+            "samples": 2,
+            "p50": 16.02363,
+            "p95": 16.072952,
+            "max": 16.072952,
+            "min": 16.02363
+          },
+          "reserved_request_to_three_leaves": {
+            "samples": 2,
+            "p50": 1.517848,
+            "p95": 1.522072,
+            "max": 1.522072,
+            "min": 1.517848
+          },
+          "reserved_margin_at_leaves": {
+            "samples": 2,
+            "p50": 14.553336,
+            "p95": 14.616162,
+            "max": 14.616162,
+            "min": 14.553336
+          }
+        },
+        "reserved_frame_by_command_ns": {
+          "860177289527027": 821,
+          "860180579541738": 1150
+        },
+        "reserved_min_new_minus_previous_expiry_ms": 12.937843,
+        "reserved_max_command_after_slot_ms": 2.079849
+      },
+      "coverage": {
+        "last_batch": {
+          "epoch": 1,
+          "root_ns": 860226610688696,
+          "command_ns": 860226610723225,
+          "expiry_ns": 860226638483822,
+          "front_token": 29859,
+          "plan": [
+            1588,
+            0
+          ],
+          "first": true,
+          "zones": [
+            [
+              860226611233932,
+              860226610688696,
+              29859,
+              860226638483822
+            ],
+            [
+              860226611735038,
+              860226610688696,
+              29860,
+              860226638483822
+            ]
+          ],
+          "leaf_valid_ns": [
+            860226611337776,
+            860226611491957,
+            860226611801120
+          ],
+          "readiness": [
+            {
+              "at_ns": 860226607484835,
+              "epoch": 1,
+              "reason": 2,
+              "due_ns": 860226607461889,
+              "slot_ns": 860226607461889,
+              "grant_source_ns": 860226598487802,
+              "grant_end_ns": 860226638483822,
+              "grant": 5538,
+              "held_ns": 860226638483822,
+              "previous_ns": 860226599533697,
+              "controller_ns": 860226609301924,
+              "wheel_ns": 860226595349039,
+              "root_end_ns": 860226644558700
+            },
+            {
+              "at_ns": 860226608507272,
+              "epoch": 1,
+              "reason": 4,
+              "due_ns": 860226607461889,
+              "slot_ns": 860226607461889,
+              "grant_source_ns": 860226608497512,
+              "grant_end_ns": 860226638483822,
+              "grant": 5539,
+              "held_ns": 860226638483822,
+              "previous_ns": 860226599533697,
+              "controller_ns": 860226609301924,
+              "wheel_ns": 860226605542258,
+              "root_end_ns": 860226644558700
+            },
+            {
+              "at_ns": 860226609529422,
+              "epoch": 1,
+              "reason": 6,
+              "due_ns": 860226607461889,
+              "slot_ns": 860226607461889,
+              "grant_source_ns": 860226608497512,
+              "grant_end_ns": 860226638483822,
+              "grant": 5539,
+              "held_ns": 860226638483822,
+              "previous_ns": 860226599533697,
+              "controller_ns": 860226609301924,
+              "wheel_ns": 860226605542258,
+              "root_end_ns": 860226644558700
+            },
+            {
+              "at_ns": 860226610722361,
+              "epoch": 1,
+              "reason": 0,
+              "due_ns": 860226607461889,
+              "slot_ns": 860226607461889,
+              "grant_source_ns": 860226608497512,
+              "grant_end_ns": 860226638483822,
+              "grant": 5539,
+              "held_ns": 860226638483822,
+              "previous_ns": 860226599533697,
+              "controller_ns": 860226619301924,
+              "wheel_ns": 860226605542258,
+              "root_end_ns": 860226654559065
+            }
+          ]
+        },
+        "candidate_sequence": 1589,
+        "record": {
+          "slot": 860226610560019,
+          "native_decision": 860226612147053,
+          "observed": 860226612595165,
+          "dispatch_ns": 860226612747395,
+          "original_pose": [
+            1,
+            5562281218596356425,
+            5752,
+            57526367987
+          ],
+          "pose_sources_ns": [
+            860226605542258,
+            860226585351966,
+            860226605542258
+          ],
+          "pose": [
+            1,
+            5562282326850224460,
+            5752,
+            860226605542258
+          ],
+          "scene": [
+            1,
+            5562282326850224460,
+            5744,
+            860226525387117
+          ],
+          "scene_expiry": 860226725387117,
+          "classical_reason": 0,
+          "supervisor": [
+            3,
+            6,
+            0
+          ],
+          "timely_selection": [
+            3,
+            6,
+            0
+          ],
+          "active_reference": null,
+          "active_offered": true,
+          "force": [
+            1,
+            860226575387537,
+            860226575387537,
+            860226644558700,
+            1000.0,
+            5000.0,
+            -0.0,
+            200.0,
+            1
+          ],
+          "native_metric_ack": [
+            5744,
+            57446367989,
+            true,
+            860226609289829
+          ]
+        },
+        "last_observed_scene": [
+          1,
+          5562282326850224460,
+          5737,
+          860226455357803
+        ],
+        "track": {
+          "id": 1,
+          "frame": 5737,
+          "source_ns": 57376367991,
+          "expires_ns": 57576367991,
+          "class_id": 2,
+          "confidence": 0.6119095683097839,
+          "range_m": 11.457150648509629,
+          "status": 2,
+          "reason": 4,
+          "observations": 1,
+          "box": [
+            239.30229949951172,
+            233.47895050048828,
+            279.2685241699219,
+            249.5127182006836
+          ],
+          "world_m": [
+            -493.92288537425713,
+            -288.9727505936422
+          ],
+          "ego_m": [
+            13.407527586741141,
+            4.765807299960099
+          ],
+          "world_velocity": [
+            0,
+            0
+          ],
+          "relative_velocity": [
+            0,
+            0
+          ],
+          "sigma_position_m": [
+            0.42863111454180314,
+            0.6327959874890128
+          ],
+          "sigma_velocity_mps": [
+            0,
+            0
+          ],
+          "extent": [
+            2.7,
+            1.2,
+            8
+          ],
+          "latest": null
+        },
+        "pose_state": [
+          -501.1851171137053,
+          -276.82711959656064,
+          -1.3736410395923182,
+          0.5098100733845901,
+          -0.004692498963975778
+        ],
+        "capture_state": [
+          -501.194130147458,
+          -276.7865307776424,
+          -1.3744904568208143,
+          0.5143158060114434,
+          -0.00468410920343727
+        ],
+        "route_heading_rad": -1.3707142270741968,
+        "position_relative_to_route_m": [
+          13.34669592045434,
+          4.70341048194231
+        ],
+        "at_release": {
+          "now_ns": 860226610560019,
+          "motion_m": 7.32009831507672,
+          "stop_distance_m": 0.30082767722734655,
+          "longitudinal_margin_m": 0.008507699066668373
+        },
+        "at_decision": {
+          "now_ns": 860226612147053,
+          "motion_m": 7.33279458707672,
+          "stop_distance_m": 0.3016367631473504,
+          "longitudinal_margin_m": -0.004997658853336695
+        },
+        "first_nonpositive_margin_ns": 860226611559771,
+        "not_ready": {
+          "ns": "860226619487737",
+          "event": "carla-ai-not-ready",
+          "epoch": "1",
+          "role": "7",
+          "value": "2",
+          "deadline": "5753"
+        },
+        "authority": {
+          "ns": "860226619488409",
+          "event": "carla-ai-authority",
+          "epoch": "1",
+          "role": "7",
+          "value": "0",
+          "deadline": "0"
+        }
+      }
+    }
+  ],
+  "previous_dispatch": {
+    "m132d": {
+      "counts": {
+        "active_batches": 6734,
+        "confirmed_batches": 6734,
+        "repeat_batches": 167,
+        "requests": 6567,
+        "allocated_requests": 6567
+      },
+      "latency_ms": {
+        "request_to_first_command": {
+          "samples": 6567,
+          "p50": 0.038178,
+          "p95": 0.055427,
+          "max": 1.222257,
+          "min": 0.021729
+        },
+        "command_to_front": {
+          "samples": 6734,
+          "p50": 0.767742,
+          "p95": 0.800736,
+          "max": 2.98223,
+          "min": 0.357358
+        },
+        "front_to_rear": {
+          "samples": 6734,
+          "p50": 0.841858,
+          "p95": 1.06321,
+          "max": 1.849385,
+          "min": 0.613656
+        },
+        "rear_to_last_leaf": {
+          "samples": 6734,
+          "p50": 0.187592,
+          "p95": 0.19828,
+          "max": 0.214921,
+          "min": 0.151878
+        },
+        "command_to_three_leaves": {
+          "samples": 6734,
+          "p50": 1.792262,
+          "p95": 2.018767,
+          "max": 4.404142,
+          "min": 1.185871
+        },
+        "request_to_three_leaves": {
+          "samples": 6567,
+          "p50": 1.836648,
+          "p95": 2.057553,
+          "max": 4.457296,
+          "min": 1.217968
+        }
+      }
+    },
+    "m132e": {
+      "counts": {
+        "active_batches": 6308,
+        "confirmed_batches": 6308,
+        "repeat_batches": 82,
+        "requests": 6248,
+        "allocated_requests": 6226
+      },
+      "latency_ms": {
+        "request_to_first_command": {
+          "samples": 6226,
+          "p50": 0.040065,
+          "p95": 0.055394,
+          "max": 4.626998,
+          "min": 0.025665
+        },
+        "command_to_front": {
+          "samples": 6308,
+          "p50": 0.558038,
+          "p95": 0.591959,
+          "max": 2.357309,
+          "min": 0.341965
+        },
+        "front_to_rear": {
+          "samples": 6308,
+          "p50": 0.895267,
+          "p95": 1.135501,
+          "max": 1.761925,
+          "min": 0.697659
+        },
+        "rear_to_last_leaf": {
+          "samples": 6308,
+          "p50": 0.092707,
+          "p95": 0.101988,
+          "max": 0.282315,
+          "min": 0.060803
+        },
+        "command_to_three_leaves": {
+          "samples": 6308,
+          "p50": 1.402519,
+          "p95": 1.793478,
+          "max": 3.396038,
+          "min": 1.171662
+        },
+        "request_to_three_leaves": {
+          "samples": 6226,
+          "p50": 1.440856,
+          "p95": 1.837832,
+          "max": 6.021036,
+          "min": 1.209903
+        }
+      }
+    }
+  },
+  "previous_handoff": [
+    {
+      "epoch": 1,
+      "root_ns": 824317369180476,
+      "command_ns": 824317369217502,
+      "expiry_ns": 824317401089560,
+      "front_token": 35640,
+      "plan": [
+        1880,
+        0
+      ],
+      "first": true,
+      "zones": [
+        [
+          824317369789012,
+          824317369180476,
+          35640,
+          824317401089560
+        ],
+        [
+          824317370526609,
+          824317369180476,
+          35641,
+          824317401089560
+        ]
+      ],
+      "leaf_valid_ns": [
+        824317369884472,
+        824317369926938,
+        824317370619541
+      ],
+      "readiness": [
+        {
+          "at_ns": 824317365583759,
+          "epoch": 1,
+          "reason": 2,
+          "due_ns": 824317365391939,
+          "slot_ns": 824317365391939,
+          "grant_source_ns": 824317356410022,
+          "grant_end_ns": 824317386403828,
+          "grant": 6575,
+          "held_ns": 824317386403828,
+          "previous_ns": 824317359223765,
+          "controller_ns": 824317369010058,
+          "wheel_ns": 824317353362231,
+          "root_end_ns": 824317401089560
+        },
+        {
+          "at_ns": 824317366591574,
+          "epoch": 1,
+          "reason": 4,
+          "due_ns": 824317365391939,
+          "slot_ns": 824317365391939,
+          "grant_source_ns": 824317366583158,
+          "grant_end_ns": 824317406403175,
+          "grant": 6576,
+          "held_ns": 824317386403828,
+          "previous_ns": 824317359223765,
+          "controller_ns": 824317369010058,
+          "wheel_ns": 824317363329618,
+          "root_end_ns": 824317401089560
+        },
+        {
+          "at_ns": 824317367420119,
+          "epoch": 1,
+          "reason": 6,
+          "due_ns": 824317365391939,
+          "slot_ns": 824317365391939,
+          "grant_source_ns": 824317366583158,
+          "grant_end_ns": 824317406403175,
+          "grant": 6576,
+          "held_ns": 824317386403828,
+          "previous_ns": 824317359223765,
+          "controller_ns": 824317369010058,
+          "wheel_ns": 824317363329618,
+          "root_end_ns": 824317401089560
+        },
+        {
+          "at_ns": 824317369215806,
+          "epoch": 1,
+          "reason": 0,
+          "due_ns": 824317365391939,
+          "slot_ns": 824317365391939,
+          "grant_source_ns": 824317366583158,
+          "grant_end_ns": 824317406403175,
+          "grant": 6576,
+          "held_ns": 824317386403828,
+          "previous_ns": 824317359223765,
+          "controller_ns": 824317379010058,
+          "wheel_ns": 824317363329618,
+          "root_end_ns": 824317401089560
+        }
+      ]
+    },
+    {
+      "epoch": 1,
+      "root_ns": 824317369180476,
+      "command_ns": 824317385819051,
+      "expiry_ns": 824317401089560,
+      "front_token": 35644,
+      "plan": [
+        1880,
+        0
+      ],
+      "first": false,
+      "zones": [
+        [
+          824317386187353,
+          824317369180476,
+          35644,
+          824317401089560
+        ],
+        [
+          824317386958712,
+          824317369180476,
+          35646,
+          824317401089560
+        ]
+      ],
+      "leaf_valid_ns": [
+        824317386280221,
+        824317386325727,
+        824317387050907
+      ],
+      "readiness": [
+        {
+          "at_ns": 824317375594905,
+          "epoch": 1,
+          "reason": 2,
+          "due_ns": 824317375391939,
+          "slot_ns": 824317375391939,
+          "grant_source_ns": 824317366583158,
+          "grant_end_ns": 824317406403175,
+          "grant": 6576,
+          "held_ns": 824317401089560,
+          "previous_ns": 824317369217502,
+          "controller_ns": 824317379010058,
+          "wheel_ns": 824317363329618,
+          "root_end_ns": 824317401089560
+        },
+        {
+          "at_ns": 824317376591616,
+          "epoch": 1,
+          "reason": 4,
+          "due_ns": 824317375391939,
+          "slot_ns": 824317375391939,
+          "grant_source_ns": 824317376584608,
+          "grant_end_ns": 824317406403175,
+          "grant": 6577,
+          "held_ns": 824317401089560,
+          "previous_ns": 824317369217502,
+          "controller_ns": 824317379010058,
+          "wheel_ns": 824317373341101,
+          "root_end_ns": 824317401089560
+        },
+        {
+          "at_ns": 824317377429345,
+          "epoch": 1,
+          "reason": 6,
+          "due_ns": 824317375391939,
+          "slot_ns": 824317375391939,
+          "grant_source_ns": 824317376584608,
+          "grant_end_ns": 824317406403175,
+          "grant": 6577,
+          "held_ns": 824317401089560,
+          "previous_ns": 824317369217502,
+          "controller_ns": 824317379010058,
+          "wheel_ns": 824317373341101,
+          "root_end_ns": 824317401089560
+        },
+        {
+          "at_ns": 824317383401612,
+          "epoch": 1,
+          "reason": 5,
+          "due_ns": 824317375391939,
+          "slot_ns": 824317375391939,
+          "grant_source_ns": 824317376584608,
+          "grant_end_ns": 824317406403175,
+          "grant": 6577,
+          "held_ns": 824317401089560,
+          "previous_ns": 824317369217502,
+          "controller_ns": 824317379010058,
+          "wheel_ns": 824317373341101,
+          "root_end_ns": 824317401089560
+        },
+        {
+          "at_ns": 824317385603202,
+          "epoch": 1,
+          "reason": 5,
+          "due_ns": 824317375391939,
+          "slot_ns": 824317385391939,
+          "grant_source_ns": 824317376584608,
+          "grant_end_ns": 824317406403175,
+          "grant": 6577,
+          "held_ns": 824317401089560,
+          "previous_ns": 824317369217502,
+          "controller_ns": 824317389010058,
+          "wheel_ns": 824317373341101,
+          "root_end_ns": 824317401089560
+        },
+        {
+          "at_ns": 824317385817995,
+          "epoch": 1,
+          "reason": 0,
+          "due_ns": 824317375391939,
+          "slot_ns": 824317385391939,
+          "grant_source_ns": 824317376584608,
+          "grant_end_ns": 824317406403175,
+          "grant": 6577,
+          "held_ns": 824317401089560,
+          "previous_ns": 824317369217502,
+          "controller_ns": 824317389010058,
+          "wheel_ns": 824317383341743,
+          "root_end_ns": 824317401089560
+        }
+      ]
+    },
+    {
+      "epoch": 1,
+      "root_ns": 824317392800894,
+      "command_ns": 824317397427892,
+      "expiry_ns": 824317426579968,
+      "front_token": 35651,
+      "plan": [
+        1881,
+        0
+      ],
+      "first": true,
+      "zones": [
+        [
+          824317397811395,
+          824317392800894,
+          35651,
+          824317426579968
+        ],
+        [
+          824317398730247,
+          824317392800894,
+          35652,
+          824317426579968
+        ]
+      ],
+      "leaf_valid_ns": [
+        824317397877125,
+        824317397925031,
+        824317398821930
+      ],
+      "readiness": [
+        {
+          "at_ns": 824317395399428,
+          "epoch": 1,
+          "reason": 2,
+          "due_ns": 824317395391939,
+          "slot_ns": 824317395391939,
+          "grant_source_ns": 824317386404674,
+          "grant_end_ns": 824317426579968,
+          "grant": 6578,
+          "held_ns": 824317401089560,
+          "previous_ns": 824317385819051,
+          "controller_ns": 824317399010058,
+          "wheel_ns": 824317383341743,
+          "root_end_ns": 824317432489545
+        },
+        {
+          "at_ns": 824317396410156,
+          "epoch": 1,
+          "reason": 4,
+          "due_ns": 824317395391939,
+          "slot_ns": 824317395391939,
+          "grant_source_ns": 824317396401803,
+          "grant_end_ns": 824317426579968,
+          "grant": 6579,
+          "held_ns": 824317401089560,
+          "previous_ns": 824317385819051,
+          "controller_ns": 824317399010058,
+          "wheel_ns": 824317383341743,
+          "root_end_ns": 824317432489545
+        },
+        {
+          "at_ns": 824317397426772,
+          "epoch": 1,
+          "reason": 0,
+          "due_ns": 824317395391939,
+          "slot_ns": 824317395391939,
+          "grant_source_ns": 824317396401803,
+          "grant_end_ns": 824317426579968,
+          "grant": 6579,
+          "held_ns": 824317401089560,
+          "previous_ns": 824317385819051,
+          "controller_ns": 824317399010058,
+          "wheel_ns": 824317383341743,
+          "root_end_ns": 824317432489545
+        }
+      ]
+    }
+  ],
+  "regression": {
+    "host_ctest": [
+      1723,
+      1723
+    ],
+    "operating_python": [
+      94,
+      94
+    ],
+    "spool_export": [
+      3,
+      3
+    ],
+    "arm64_wall_active_plan": [
+      7,
+      7
+    ],
+    "arm64_plan_supervisor_and_classical": [
+      16,
+      16
+    ],
+    "arm64_native_admission": [
+      35,
+      38
+    ]
+  },
+  "active_allocation_phase_crosscheck": {
+    "m132d": {
+      "matches": 6734,
+      "wheel_wait_slots": 132,
+      "wheel_observations_available": true
+    },
+    "m132e": {
+      "matches": 6308,
+      "wheel_wait_slots": 156,
+      "wheel_observations_available": true
+    },
+    "m133a": {
+      "matches": 6738,
+      "wheel_wait_slots": 177,
+      "wheel_observations_available": true
+    },
+    "m133b": {
+      "matches": 5291,
+      "wheel_wait_slots": 78,
+      "wheel_observations_available": true
+    }
+  }
+}
