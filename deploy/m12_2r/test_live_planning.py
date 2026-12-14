@@ -1,6 +1,8 @@
+from collections import OrderedDict
+import socket
 import unittest
 
-from live_planning import (LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
+from live_planning import (read_tap, FRAME, RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
                            CLASSICAL_INTERVAL_NS, WALL_CLOCK)
 
@@ -23,6 +25,32 @@ class WallPlanInputs(unittest.TestCase):
         )
         self.frames = {12: (900, "session-run", 1, 1, 92, 920)}
         self.ack = (12, 200, True, 990)
+
+    def test_m136a_drain_queued_receipts_before_next_localization(self):
+        tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)
+        frames, timing = OrderedDict(), []
+        with tx, rx:
+            tx.send(RELEASE.pack(*self.packet))
+            for n, wall in [(5166, 868790232537958), (5167, 868790242592031), (5168, 868790252508910)]:
+                tx.send(FRAME.pack(1, 1, 1, 92, n, wall, b"x"*36))
+            withdrawn = (2, 1, 1010, 1011) + (0,) * 8
+            tx.send(RELEASE.pack(*withdrawn))
+            self.assertEqual(read_tap(rx, frames, timing.append, batch=True), (1, withdrawn))
+            self.assertEqual(list(frames), [5166, 5167, 5168])
+            self.assertEqual([row[4] for row in timing], [v[0] for v in frames.values()])
+            self.assertIsNone(force_input(withdrawn, 1, 1011))
+            self.assertEqual(read_tap(rx, frames, None, batch=True), (None, None))
+
+    def test_tap_respects_work_bound_and_single_release_modes(self):
+        tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)
+        frames = OrderedDict()
+        with tx, rx:
+            for n in range(10):
+                tx.send(FRAME.pack(1, 1, 1, 92, n, n, b"x"*36))
+            read_tap(rx, frames, None, batch=False)
+            self.assertEqual(len(frames), 1)
+            read_tap(rx, frames, None, batch=True)
+            self.assertEqual(len(frames), 9)
 
     def test_native_sources_join_without_renewing_expiry(self):
         row, imu = project(self.snapshot, self.frames, self.ack, self.packet)

@@ -23,6 +23,35 @@ PLAN_SLOT_NS = 10_000_000  # central/planning/classical_planner.hpp, kPlanSlotNs
 CLASSICAL_INTERVAL_NS = 30_000_000
 
 
+def read_tap(tap, frames, timing, *, batch):
+    """Drain a bounded Classical burst before blocking on localization.
+
+    Preserve every physical receipt. Only the latest force observation in
+    the burst can be used, including a withdrawal. Other modes keep their
+    single-packet release order.
+    """
+    epoch = packet = None
+    for _ in range(8 if batch else 1):
+        try:
+            raw = tap.recv(128, socket.MSG_DONTWAIT)
+        except BlockingIOError:
+            break
+        (kind,) = struct.unpack_from("=Q", raw)
+        if kind == 1:
+            _, session, epoch, ego, frame, wall, uid = FRAME.unpack(raw)
+            at = time.monotonic_ns()
+            frames[frame] = (wall, uid.decode(), session, epoch, ego, at)
+            if timing:
+                timing(("receipt", frame, at, at, wall, 0, 0, 0))
+            if len(frames) > 512:
+                frames.popitem(last=False)
+        elif kind == 2:
+            packet = RELEASE.unpack(raw)
+        else:
+            raise ValueError("unknown Central event")
+    return epoch, packet
+
+
 def retry_timeout(retry_at, now):
     """Wake once for inputs that arrived before the next eligible attempt."""
     return .02 if not retry_at else min(.02, max(0, retry_at - now) / 1e9)
@@ -435,27 +464,22 @@ class LivePlanning:
             pose_changed = receive_pose() if pending is None else False
             packet = None
             if tap in readable:
-                raw = tap.recv(128)
-                (kind,) = struct.unpack_from("=Q", raw)
-                if kind == 1:
-                    _, session, epoch, ego, frame, wall, uid = FRAME.unpack(raw)
-                    frames[frame] = (wall, uid.decode(), session, epoch, ego, time.monotonic_ns())
-                    if timing:
-                        at = frames[frame][-1]
-                        timing(("receipt", frame, at, at, wall, 0, 0, 0))
-                    if len(frames) > 512:
-                        frames.popitem(last=False)
+                epoch, packet = read_tap(tap, frames, timing, batch=pending is not None)
+                if packet is not None:
+                    last_force_packet = packet
+                if epoch is not None:
                     pose_changed = True
                     if pending is not None:
-                        # If both sockets are readable, join the previous pose
-                        # before a newer packet advances the native estimator.
                         join_pending(epoch)
-                elif kind == 2:
-                    packet = last_force_packet = RELEASE.unpack(raw)
-                else:
-                    raise ValueError("unknown Central event")
             if pending is not None and receive_pose():
                 pose_changed = True
+                # A Plant receipt may have arrived while native Metric owned
+                # the lock. Join it before paying for another PLAN round trip.
+                epoch, latest = read_tap(tap, frames, timing, batch=True)
+                if latest is not None:
+                    packet = last_force_packet = latest
+                if epoch is not None:
+                    join_pending(epoch)
             # Reuse only the original native pose. The planner still
             # obtains a fresh snapshot, ACK and force for every attempt.
             if (active and pose_changed and self.metric.last_pose > last_offered_pose and
