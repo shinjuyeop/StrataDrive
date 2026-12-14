@@ -243,6 +243,13 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False):
                     "invalid interleaved Learned release")
             last_fixed = release
         reference = row.get("active_reference")
+        if row.get("fixed_live_decision") and "dispatch_check" in row and reference and row["active_offered"]:
+            check = row["dispatch_check"]
+            require(check and check[1] == row["native_metric_ack"] and
+                    row["observed"] <= check[0] <= row["dispatch_ns"] and
+                    check[0] < min(reference[4], row["scene_expiry"], row["force"][3], release + 50_000_000),
+                    "unverified scene or expiry at Learned dispatch")
+            counts["verified_dispatch_checks"] += 1
         if row.get("history_only"):
             require(row.get("fixed_live_decision") and period == 10_000_000 and
                     not (reference or row["active_offered"] or row["supervisor"] or row["moving_timeout"] or

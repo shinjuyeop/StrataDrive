@@ -7,7 +7,45 @@ import unittest
 
 from live_planning import (joint_release, same_join, submit_with_pose, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
-                           CLASSICAL_INTERVAL_NS, WALL_CLOCK)
+                           CLASSICAL_INTERVAL_NS, WALL_CLOCK, PlannerReplies)
+
+
+class PlannerReplyTest(unittest.TestCase):
+    def test_busy_planner_does_not_stop_receipts_or_admit_a_second_request(self):
+        replies = PlannerReplies()
+        waiting, finish = threading.Event(), threading.Event()
+        self.addCleanup(replies.close)
+        self.addCleanup(finish.set)
+
+        def reply():
+            waiting.set()
+            self.assertTrue(finish.wait(2))
+
+        replies.submit(reply)
+        self.assertTrue(waiting.wait(1))
+        replies.join(wait=False)
+        tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)
+        with tx, rx:
+            frames = OrderedDict()
+            tx.send(FRAME.pack(1, 7, 7, 41, 27, 120, b"r"*36))
+            self.assertEqual(read_tap(rx, frames, None, batch=False), (7, None))
+            self.assertEqual(frames[27][:5], (120, "r"*36, 7, 7, 41))
+        with self.assertRaisesRegex(RuntimeError, "overlapping"):
+            replies.submit(reply)
+        finish.set()
+        replies.join()
+        self.assertIsNone(replies.pending)
+
+    def test_reply_errors_propagate_at_next_release_or_shutdown(self):
+        def failed():
+            raise ValueError("invalid dispatch")
+
+        for closing in (False, True):
+            replies = PlannerReplies()
+            self.addCleanup(replies.close)
+            replies.submit(failed)
+            with self.assertRaisesRegex(ValueError, "invalid dispatch"):
+                (replies.close if closing else replies.join)()
 
 
 class WallPlanInputs(unittest.TestCase):
@@ -366,6 +404,7 @@ class WallPlanInputs(unittest.TestCase):
 
     def test_native_admission_preserves_capture_and_receipt(self):
         live = LivePlanning.__new__(LivePlanning)
+        live.dispatch_lock = threading.Lock()
         live.native_ack = None
         live.metric_wake = None
         scene = dict(accepted=True, frame=12, source_ns=200, admitted_ns=260, expires_ns=400)
@@ -381,6 +420,30 @@ class WallPlanInputs(unittest.TestCase):
         self.frames[12] = (800, *self.frames[12][1:])
         row, _ = project(self.snapshot, self.frames, self.ack, self.packet)
         self.assertIsNone(row["scene"])
+
+    def test_superseding_ack_and_expiry_are_rechecked_after_pose_send(self):
+        live = LivePlanning.__new__(LivePlanning)
+        live.dispatch_lock = threading.Lock()
+        live.native_ack = self.ack
+        sent = []
+
+        def offer(data):
+            self.assertTrue(live.dispatch_lock.locked())
+            sent.append(data)
+            return True
+
+        future = 2**63
+        ok, (at, ack), end = live.send_reference(self.ack, future, b"first", offer)
+        self.assertTrue(ok)
+        self.assertEqual(ack, self.ack)
+        self.assertLessEqual(at, end)
+        self.assertFalse(live.send_reference(self.ack, at, b"expired", offer)[0])
+        live.native_ack = (13, 210, True, 1001)
+        ok, (_, ack), end = live.send_reference(self.ack, future, b"old", offer)
+        self.assertFalse(ok)
+        self.assertEqual(ack, live.native_ack)
+        self.assertIsNone(end)
+        self.assertEqual(sent, [b"first"])
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@
 
 namespace stratadrive::m7_functional {
 inline void learned_trace(std::ostream& out,const central::LearnedAudit& a,
-        const central::PlanSupervisor* replay_supervisor=nullptr) {
+        const central::PlanSupervisor* replay_supervisor=nullptr,bool include_row=true) {
     const auto array=[&](const auto& values) {
         out<<'[';
         bool comma=false;
@@ -21,7 +21,7 @@ inline void learned_trace(std::ostream& out,const central::LearnedAudit& a,
     if(replay_supervisor)
         out<<",\"replay_selection\":["<<unsigned(replay_supervisor->authority())<<','
            <<unsigned(replay_supervisor->reason())<<','<<replay_supervisor->recovery_count()<<']';
-    if(a.row) {
+    if(a.row && include_row) {
         const auto& row=*a.row;
         out<<",\"row\":{\"ego\":";array(row.ego);
         out<<",\"route\":";array(row.route);

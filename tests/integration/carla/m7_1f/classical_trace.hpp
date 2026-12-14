@@ -5,6 +5,29 @@
 
 namespace stratadrive::m7_functional {
 
+inline void classical_candidate_trace(std::ostream& out,const ClassicalAudit& audit) {
+    const auto vector=[&](const auto& values) {
+        out<<'[';
+        bool comma=false;
+        for(const auto value:values){if(comma)out<<',';comma=true;out<<value;}
+        out<<']';
+    };
+    out<<",\"candidate\":";
+    if(audit.candidate) {
+        const auto& p=*audit.candidate;
+        out<<"{\"sequence\":"<<p.sequence<<",\"expiry_ns\":"<<p.expires_ns<<",\"route_revision\":"<<p.route_revision
+           <<",\"feature_revision\":"<<p.feature_revision<<",\"target_mps\":"<<p.target_speed_mps
+           <<",\"risk\":"<<p.risk<<",\"normal_stop\":"<<p.normal_stop<<",\"trajectory\":[";
+        bool comma=false;
+        for(const auto& t:p.trajectory) {
+            if(comma)out<<',';
+            comma=true;
+            vector(std::array<double,4>{t.x_m,t.y_m,t.yaw_rad,t.v_mps});
+        }
+        out<<"]}";
+    } else out<<"null";
+}
+
 inline void classical_trace(std::ostream& out,const ClassicalAudit& audit) {
     const auto vector=[&](const auto& values) {
         out<<'[';
@@ -72,20 +95,7 @@ inline void classical_trace(std::ostream& out,const ClassicalAudit& audit) {
         }
         out<<"]}";
     } else out<<"null";
-    out<<",\"candidate\":";
-    if(audit.candidate) {
-        const auto& p=*audit.candidate;
-        out<<"{\"sequence\":"<<p.sequence<<",\"expiry_ns\":"<<p.expires_ns<<",\"route_revision\":"<<p.route_revision
-           <<",\"feature_revision\":"<<p.feature_revision<<",\"target_mps\":"<<p.target_speed_mps
-           <<",\"risk\":"<<p.risk<<",\"normal_stop\":"<<p.normal_stop<<",\"trajectory\":[";
-        bool comma=false;
-        for(const auto& t:p.trajectory) {
-            if(comma)out<<',';
-            comma=true;
-            vector(std::array<double,4>{t.x_m,t.y_m,t.yaw_rad,t.v_mps});
-        }
-        out<<"]}";
-    } else out<<"null";
+    classical_candidate_trace(out,audit);
     out<<'}';
 }
 } // namespace stratadrive::m7_functional

@@ -1,5 +1,6 @@
 """Join NX wall releases, original Plant receipts and native M11 planning."""
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import csv
 import json
@@ -351,11 +352,36 @@ def fixed_snapshot(current, pending, frames, epoch, slot):
     return dict(audit, pose=cached["pose"]), samples, owner
 
 
+class PlannerReplies:
+    """One native request in flight. Never enqueue an old slot behind a busy planner."""
+
+    def __init__(self):
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="NX-plan-reply")
+        self.pending = None
+
+    def submit(self, consume, *args):
+        if self.pending is not None:
+            raise RuntimeError("overlapping native planner requests")
+        self.pending = self.worker.submit(consume, *args)
+
+    def join(self, *, wait=True):
+        if self.pending is not None and (wait or self.pending.done()):
+            prior, self.pending = self.pending, None
+            prior.result()
+
+    def close(self):
+        try:
+            self.join()
+        finally:
+            self.worker.shutdown()
+
+
 class LivePlanning:
     def __init__(self, args, metric):
         self.args, self.metric = args, metric
         self.host_ack = None
         self.native_ack = None
+        self.dispatch_lock = threading.Lock()
         self.metric_wake = None
         if os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical":
             self.metric_wake = socket.socketpair(type=socket.SOCK_DGRAM)
@@ -372,12 +398,22 @@ class LivePlanning:
         if ((scene["frame"], scene["source_ns"]) != (frame, source) or
                 not source <= scene["admitted_ns"] < scene["expires_ns"] <= source + 200_000_000):
             raise ValueError("native Active metric admission identity")
-        self.native_ack = (frame, source, True, receipt)
+        with self.dispatch_lock:
+            self.native_ack = (frame, source, True, receipt)
         if self.metric_wake:
             try:
                 self.metric_wake[1].send(b"m")
             except BlockingIOError:
                 pass  # A pending notification already wakes the same consumer.
+
+    def send_reference(self, ack, expiry, payload, offer):
+        # Only the nonblocking datagram send shares the ACK publication
+        # lock. Localization, model execution and logging never hold it.
+        with self.dispatch_lock:
+            checked = time.monotonic_ns()
+            current = self.native_ack
+            sent = bool(ack and current == ack and checked < expiry and offer(payload))
+            return sent, (checked, current), time.monotonic_ns() if sent else None
 
     def close(self):
         self.stop.set()
@@ -472,7 +508,13 @@ class LivePlanning:
         timing = None
         if active and os.environ.get("STRATADRIVE_M13_POSE_TIMING") == "1":
             stream = stack.enter_context((folder / "pose-pipeline.csv").open("x", buffering=65536, newline=""))
-            timing = csv.writer(stream).writerow
+            writer = csv.writer(stream)
+            trace_lock = threading.Lock()
+
+            def timing(row):
+                with trace_lock:
+                    writer.writerow(row)
+
             timing(("event", "frame", "begin_ns", "end_ns", "source_ns", "imu_ns", "gnss_ns", "wheel_ns"))
         target = str(folder / "active.sock")
         def offer(payload):
@@ -492,7 +534,15 @@ class LivePlanning:
         if wake:
             watches.append(wake)
 
+        # During Learned inference the receiver continues to publish poses.
+        # Serialize the monotonic frame check and send with the reply worker.
+        pose_lock = threading.Lock()
+
         def offer_pose(pose):
+            with pose_lock:
+                return publish_pose(pose)
+
+        def publish_pose(pose):
             nonlocal last_offered_pose
             if not pose or pose["status"] != 1:
                 return False
@@ -546,28 +596,152 @@ class LivePlanning:
                     timing(("cached", n, at, time.monotonic_ns(), source, 0, 0, 0))
                 offer_pose(pose)
 
-        def serve_poses_until_reply(stream):
-            # Do not leave a Controller pose queued behind ORT inference.
-            # The next force release stays on the socket for the outer loop.
-            # Only the original fixed-slot input can drive this decision.
-            for _ in range(8):
-                ready, _, _ = select.select([stream, tap, pose_socket], [], [], .010)
-                if stream in ready or not ready:
-                    return
-                if tap in ready:
-                    if tap.recv(8, socket.MSG_PEEK) != struct.pack("=Q", 1):
-                        return
-                    epoch, _ = read_tap(tap, frames, timing, batch=False)
-                    if epoch is not None:
-                        join_pending(epoch)
-                if receive_pose(ready) and self.metric.last_pose > pending.through:
-                    started = time.monotonic_ns()
-                    latest = self.metric.snapshot()
-                    pending.remember(latest)
-                    if timing and latest and latest[0]["pose"]:
-                        _, _, n, stamp = latest[0]["pose"]["stamp"]
-                        timing(("snapshot", n, started, time.monotonic_ns(), stamp, 0, 0, 0))
-                    join_pending(next(reversed(frames.values()))[3])
+        replies = PlannerReplies() if active == "learned" else None
+        if replies:
+            stack.callback(replies.close)
+
+        def finish_slot(slot, packet, data, snap, ack, metric_event, pose_event, retry,
+                        shared, request_window, received, prior_expiry, controller_request, native_submit):
+            nonlocal last_scene, last_expiry
+            if active:
+                learned = json.loads(engines[0].stdout.readline())
+            else:
+                classic, learned = (json.loads(p.stdout.readline()) for p in engines)
+            early = learned.get("dispatch") is True
+            if early:
+                if not active:
+                    raise ValueError("unexpected early planner decision")
+                validate_dispatch(learned, slot, data, learned=active == "learned")
+            ready = learned["prepared_ns"]
+            deadline = learned["scheduled_ns"]
+            emitted = time.monotonic_ns()
+            scene, force = data["scene"], data["force"]
+            selection = learned.get("replay_selection")
+            usable = bool(
+                ready <= deadline
+                and scene
+                and force
+                and (self.native_ack if active else self.host_ack) == ack
+                and emitted < min(scene["times"][1], force[3], slot + 50_000_000)
+            )
+            reference = learned.get("active_reference")
+            dispatch_check = None
+            with pose_lock:
+                # Capture the frame observed at dispatch, even if the reader
+                # publishes another pose while the full audit is in transit.
+                offered = False
+                if active and reference and usable and publish_pose(data["pose"]):
+                    # Use the same socket to publish a pose at least as recent as
+                    # the plan anchor before exporting the dependent plan.
+                    payload = ACTIVE.pack(2, *reference[:11], 0, 0, 0, *reference[11:])
+                    if replies:
+                        end = min(reference[4], scene["times"][1], force[3], slot + 50_000_000)
+                        offered, dispatch_check, submitted = self.send_reference(ack, end, payload, offer)
+                    else:
+                        offered = offer(payload)
+                    if offered:
+                        last_scene, last_expiry = scene["stamp"][2], reference[4]
+                elif active and (learned.get("active_stop") or (selection and selection[0] == 3)):
+                    offered = offer(ACTIVE.pack(3, packet[1], 0, 0, 0, 0,
+                                                learned["decision_ns"], *([0] * 8), *([0.] * 7)))
+                if dispatch_check is None:
+                    submitted = time.monotonic_ns() if offered else None
+                pose_at_dispatch = last_offered_pose
+            if early:
+                audit = json.loads(engines[0].stdout.readline())
+                verify_dispatch(learned, audit)
+                learned = audit
+                selection = learned["replay_selection"]
+            if active:
+                classic = learned["classical_audit"]
+            record = dict(
+                slot=slot,
+                provider=packet[3],
+                force_observation_slot=packet[2],
+                metric_event=metric_event,
+                pose_event=pose_event,
+                interval_retry=retry,
+                joint_snapshot=shared,
+                request_before_pose_ns=request_window,
+                classical_input_ns=learned.get("classical_input_ns"),
+                received=received,
+                native_submit_ns=native_submit,
+                ready=ready,
+                classical_ready=learned.get("classical_prepared_ns"),
+                learned_ready=learned.get("learned_prepared_ns"),
+                inference_wall_ns=learned.get("wall_ns"),
+                admission_ns=learned.get("admission_ns"),
+                prior_offer_expiry_ns=prior_expiry,
+                controller_request=controller_request,
+                history_only=learned.get("history_only", False),
+                native_decision=learned["decision_ns"],
+                observed=emitted,
+                dispatch_check=dispatch_check,
+                dispatch_ns=submitted,
+                early_reference=early,
+                run=self.metric.owner[0] if self.metric.owner else None,
+                epoch=packet[1],
+                raw_force=packet[4:],
+                force=force,
+                original_pose=snap[0]["pose"]["stamp"]
+                if snap and snap[0]["pose"]
+                else None,
+                host_ack=self.host_ack if active else ack,
+                native_metric_ack=ack if active else None,
+                reactive_release=active == "classical",
+                fixed_live_decision=active == "learned",
+                decision_period_ns=learned.get("decision_period_ns"),
+                pose_sources_ns=data["pose"]["sources"] if data["pose"] else None,
+                pose=data["pose"]["stamp"] if data["pose"] else None,
+                scene=scene["stamp"] if scene else None,
+                scene_expiry=scene["times"][1] if scene else None,
+                classical=classic["candidate"],
+                classical_reason=classic["reason"],
+                learned_status=learned["status"],
+                moving_timeout=learned.get("moving_timeout", False),
+                learned_expiry=learned["expires_ns"],
+                learned_raw=learned.get("raw"),
+                learned_candidate={
+                    key: learned[key]
+                    for key in (
+                        "model_revision",
+                        "scene_source_ns",
+                        "capture_frame",
+                        "pose_source_ns",
+                        "force_source_ns",
+                        "gate_reason",
+                        "adjusted",
+                    )
+                    if key in learned
+                }
+                if "model_revision" in learned
+                else None,
+                raw_pose_sources=snap[0]["pose"]["sources"]
+                if snap and snap[0]["pose"]
+                else None,
+                raw_scene=snap[0]["scene"]["stamp"]
+                if snap and snap[0]["scene"]
+                else None,
+                raw_scene_times=snap[0]["scene"]["times"]
+                if snap and snap[0]["scene"]
+                else None,
+                capture_pose=data["capture_pose"]["stamp"]
+                if data["capture_pose"]
+                else None,
+                latest_loc_frame=next(reversed(snap[1])) if snap else None,
+                supervisor=selection,
+                timely_selection=selection if usable else None,
+                authority="controller-candidate" if active else "shadow",
+                active_reference=reference,
+                active_offered=offered,
+                active_pose_ordered=bool(offered and reference and pose_at_dispatch >= reference[1]),
+                active_pose_frame=pose_at_dispatch if active else None,
+                active_stop=learned.get("active_stop", False),
+            )
+            out.write(json.dumps(record, allow_nan=False) + "\n")
+            if timing and record["pose"]:
+                timing(("planner", record["pose"][2], slot, time.monotonic_ns(),
+                        record["pose"][3], 0, 0, 0))
 
         while not self.stop.is_set():
             timeout = retry_timeout(retry_at, time.monotonic_ns()) if retry_at else .02
@@ -630,6 +804,10 @@ class LivePlanning:
             retry = bool(retry_at and received >= retry_at)
             if active == "classical" and (metric_event or pose_event or retry or deferred_pose):
                 packet = last_force_packet
+            if replies:
+                # No backpressure on pose-only wakes. A subsequent decision
+                # must see the previous dispatch and any audit failure.
+                replies.join(wait=packet is not None)
             if packet is None:
                 continue
             controller_request = None
@@ -695,6 +873,7 @@ class LivePlanning:
             learned_input = line + (" 1 " + " ".join(map(str, imu)) if imu else " 0")
             if active == "learned":
                 learned_input += " " + " ".join(map(str, (last_expiry, *controller_request)))
+            native_submit = time.monotonic_ns()
             request_window = None
             if deferred_pose:
                 request_window = submit_with_pose(engines[0].stdin, learned_input, deferred_pose, offer_pose)
@@ -704,131 +883,11 @@ class LivePlanning:
                 for engine, request in zip(engines, inputs):
                     engine.stdin.write(request + "\n")
                     engine.stdin.flush()
-            if active:
-                if active == "learned":
-                    serve_poses_until_reply(engines[0].stdout)
-                learned = json.loads(engines[0].stdout.readline())
+            # All inputs and their admission clocks are frozen before the worker
+            # starts. The worker checks the current ACK again at dispatch.
+            args_for_reply = (slot, packet, data, snap, ack, metric_event, pose_event, retry, shared,
+                              request_window, received, prior_expiry, controller_request, native_submit)
+            if replies:
+                replies.submit(finish_slot, *args_for_reply)
             else:
-                classic, learned = (json.loads(p.stdout.readline()) for p in engines)
-            early = learned.get("dispatch") is True
-            if early:
-                if not active:
-                    raise ValueError("unexpected early planner decision")
-                validate_dispatch(learned, slot, data, learned=active == "learned")
-            ready = learned["prepared_ns"]
-            deadline = learned["scheduled_ns"]
-            emitted = time.monotonic_ns()
-            scene, force = data["scene"], data["force"]
-            selection = learned.get("replay_selection")
-            usable = bool(
-                ready <= deadline
-                and scene
-                and force
-                and (self.native_ack if active else self.host_ack) == ack
-                and emitted < min(scene["times"][1], force[3], slot + 50_000_000)
-            )
-            reference = learned.get("active_reference")
-            offered = False
-            if active and reference and usable and offer_pose(data["pose"]):
-                # Use the same socket to publish a pose at least as recent as
-                # the plan anchor before exporting the dependent plan.
-                offered = offer(ACTIVE.pack(2, *reference[:11], 0, 0, 0, *reference[11:]))
-                if offered:
-                    last_scene, last_expiry = scene["stamp"][2], reference[4]
-            elif active and (learned.get("active_stop") or (selection and selection[0] == 3)):
-                offered = offer(ACTIVE.pack(3, packet[1], 0, 0, 0, 0,
-                                            learned["decision_ns"], *([0] * 8), *([0.] * 7)))
-            submitted = time.monotonic_ns() if offered else None
-            if early:
-                audit = json.loads(engines[0].stdout.readline())
-                verify_dispatch(learned, audit)
-                learned = audit
-                selection = learned["replay_selection"]
-            if active:
-                classic = learned["classical_audit"]
-            record = dict(
-                slot=slot,
-                provider=packet[3],
-                force_observation_slot=packet[2],
-                metric_event=metric_event,
-                pose_event=pose_event,
-                interval_retry=retry,
-                joint_snapshot=shared,
-                request_before_pose_ns=request_window,
-                classical_input_ns=learned.get("classical_input_ns"),
-                received=received,
-                ready=ready,
-                classical_ready=learned.get("classical_prepared_ns"),
-                learned_ready=learned.get("learned_prepared_ns"),
-                inference_wall_ns=learned.get("wall_ns"),
-                admission_ns=learned.get("admission_ns"),
-                prior_offer_expiry_ns=prior_expiry,
-                controller_request=controller_request,
-                history_only=learned.get("history_only", False),
-                native_decision=learned["decision_ns"],
-                observed=emitted,
-                dispatch_ns=submitted,
-                early_reference=early,
-                run=self.metric.owner[0] if self.metric.owner else None,
-                epoch=packet[1],
-                raw_force=packet[4:],
-                force=force,
-                original_pose=snap[0]["pose"]["stamp"]
-                if snap and snap[0]["pose"]
-                else None,
-                host_ack=self.host_ack if active else ack,
-                native_metric_ack=ack if active else None,
-                reactive_release=active == "classical",
-                fixed_live_decision=active == "learned",
-                decision_period_ns=learned.get("decision_period_ns"),
-                pose_sources_ns=data["pose"]["sources"] if data["pose"] else None,
-                pose=data["pose"]["stamp"] if data["pose"] else None,
-                scene=scene["stamp"] if scene else None,
-                scene_expiry=scene["times"][1] if scene else None,
-                classical=classic["candidate"],
-                classical_reason=classic["reason"],
-                learned_status=learned["status"],
-                moving_timeout=learned.get("moving_timeout", False),
-                learned_expiry=learned["expires_ns"],
-                learned_raw=learned.get("raw"),
-                learned_candidate={
-                    key: learned[key]
-                    for key in (
-                        "model_revision",
-                        "scene_source_ns",
-                        "capture_frame",
-                        "pose_source_ns",
-                        "force_source_ns",
-                        "gate_reason",
-                        "adjusted",
-                    )
-                    if key in learned
-                }
-                if "model_revision" in learned
-                else None,
-                raw_pose_sources=snap[0]["pose"]["sources"]
-                if snap and snap[0]["pose"]
-                else None,
-                raw_scene=snap[0]["scene"]["stamp"]
-                if snap and snap[0]["scene"]
-                else None,
-                raw_scene_times=snap[0]["scene"]["times"]
-                if snap and snap[0]["scene"]
-                else None,
-                capture_pose=data["capture_pose"]["stamp"]
-                if data["capture_pose"]
-                else None,
-                latest_loc_frame=next(reversed(snap[1])) if snap else None,
-                supervisor=selection,
-                timely_selection=selection if usable else None,
-                authority="controller-candidate" if active else "shadow",
-                active_reference=reference,
-                active_offered=offered,
-                active_pose_ordered=bool(offered and reference and last_offered_pose >= reference[1]),
-                active_pose_frame=last_offered_pose if active else None,
-                active_stop=learned.get("active_stop", False),
-            )
-            out.write(json.dumps(record, allow_nan=False) + "\n")
-            if timing and record["pose"]:
-                timing(("planner", record["pose"][2], slot, time.monotonic_ns(),
-                        record["pose"][3], 0, 0, 0))
+                finish_slot(*args_for_reply)

@@ -246,7 +246,10 @@ int main(int argc,char** argv) {
                     }
                     std::ostringstream trace;
                     trace<<std::setprecision(17);
-                    learned_trace(trace,*result,selection);
+                    // The live receiver records inputs directly from its frozen
+                    // request. Do not echo the full feature and input tensors
+                    // back across the pipe where they would only be discarded.
+                    learned_trace(trace,*result,selection,!fixed_live);
                     auto record=trace.str();
                     record.pop_back();
                     std::cout<<record<<",\"prepared_ns\":"<<prepared
@@ -260,7 +263,11 @@ int main(int argc,char** argv) {
                     if(reactive)std::cout<<",\"classical_input_ns\":"<<input_received;
                     if(!active.empty()) {
                         std::cout<<",\"classical_audit\":";
-                        classical_trace(std::cout,audit);
+                        if(fixed_live) {
+                            std::cout<<"{\"reason\":"<<unsigned(audit.reason);
+                            classical_candidate_trace(std::cout,audit);
+                            std::cout<<'}';
+                        } else classical_trace(std::cout,audit);
                     }
                     std::cout<<reference.str();
                     std::cout<<'}';

@@ -40,6 +40,7 @@ cp "$repo/central/world_model/shadow_camera_input.py" "$dest/central/world_model
 cp "$repo/central/world_model/metric_world_model."{cpp,hpp} "$dest/central/world_model/"
 cp "$repo/central/planning/"{learned_planner,classical_planner}.{cpp,hpp} "$dest/central/planning/"
 cp "$repo/tests/unit/metric_world_model_test.cpp" "$dest/tests/unit/"
+cp "$repo/tests/integration/carla/m7_1f/"{classical_trace,learned_trace}.hpp "$dest/tests/integration/carla/m7_1f/"
 cp "$repo/tests/integration/carla/m7_1f/classical_planner_test.cpp" "$dest/tests/integration/carla/m7_1f/"
 cp "$repo/tests/integration/carla/m12_wall_shadow.py" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/m11_localization.py" "$dest/tests/integration/carla/"
