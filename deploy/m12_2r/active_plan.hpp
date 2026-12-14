@@ -32,6 +32,8 @@ struct ActiveReference {
     central::RoutePoint goal;
     std::uint64_t expiry, sequence, model;
     double target, remaining;
+    std::uint64_t scene_expiry = 0;
+    double minimum_deceleration = 0;
 };
 
 enum class ActiveRejection {
@@ -48,6 +50,15 @@ constexpr bool await_new_plan(std::uint64_t now, std::uint64_t old_expiry,
     constexpr auto step = central::allocation_period(central::CommandRenewal::Host10ms);
     return same_plan && old_expiry > now && old_expiry - now <= 2 * step &&
            candidate_expiry == old_expiry;
+}
+
+// A refresh of the same scene can get a new sequence without gaining
+// any lifetime. Never delay a change of authority, target or braking bound.
+constexpr bool same_scene_refresh(const ActiveReference& current, const ActiveReference& next) {
+    return current.sequence != next.sequence && current.model == next.model &&
+           current.scene_expiry && current.scene_expiry == next.scene_expiry &&
+           next.expiry == next.scene_expiry && current.target == next.target &&
+           current.minimum_deceleration == next.minimum_deceleration;
 }
 
 // The controller owns one calculation per grid slot. During that slot it may
@@ -155,7 +166,8 @@ public:
             return reject(ActiveRejection::Goal);
         if (reason) *reason=ActiveRejection::None;
         return ActiveReference{{epoch_,pose->frame,pose->source,pose->x,pose->y,pose->yaw},
-            {plan.goal_x,plan.goal_y},expiry,plan.sequence,plan.model,plan.target,std::hypot(dx,dy)};
+            {plan.goal_x,plan.goal_y},expiry,plan.sequence,plan.model,plan.target,std::hypot(dx,dy),
+            plan.scene_expiry,plan.minimum_deceleration};
     }
 };
 

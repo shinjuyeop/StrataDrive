@@ -3,10 +3,54 @@ import tempfile
 import unittest
 
 from audit_active_plan import verify_history
-from replay_learned_handover import central_requests, grid, imu_timing, MS
+from replay_learned_handover import central_requests, grid, imu_timing, reply_timing, scene_windows, MS
 
 
 class LearnedHandoverTest(unittest.TestCase):
+    def test_alternative_offer_is_distinct_from_an_observed_replacement(self):
+        offers = {}
+        for seq, end in ((1, 80), (2, 80), (3, 150)):
+            ref = [0]*18
+            ref[4] = ref[9] = end*MS
+            ref[16:] = [.5, 1.]
+            offers[seq, 0] = ref
+        dispatched = {(1, 0): 32*MS, (2, 0): 46*MS, (3, 0): 66*MS}
+        initial = ("event,value,deadline\ncarla-controller-late-root,44000000,44000000\n"
+                   "carla-ai-plan,1,0\ncarla-ai-request,44000000,80000000\n")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "events.csv"
+            path.write_text(initial + "carla-controller-late-root,64000000,64000000\n"
+                            "carla-ai-plan,2,0\ncarla-ai-request,64000000,80000000\n")
+            possible = scene_windows(path, offers, dispatched)
+            self.assertEqual(possible["later_offers"][0]["alternative"], (3, 0))
+            self.assertFalse(possible["observed_waits"])
+            path.write_text(initial + "carla-ai-controller-wait,64000000,80000000\n"
+                            "carla-ai-scene-refresh,2,80000000\n"
+                            "carla-controller-late-root,64000000,67000000\n"
+                            "carla-ai-plan,3,0\ncarla-ai-request,67000000,110000000\n")
+            actual = scene_windows(path, offers, dispatched)
+            self.assertEqual(actual["observed_waits"][0]["selected"], (3, 0))
+            self.assertFalse(actual["later_offers"])
+            offers[2, 0][16] = .3
+            with self.assertRaisesRegex(ValueError, "model or limits"):
+                scene_windows(path, offers, dispatched)
+
+    def test_ingress_is_counted_once_and_replies_cannot_overlap(self):
+        item = dict(slot=10, received=11, native_submit_ns=12, classical_ready=13,
+                    native_decision=15, observed=17, pose=[1, 1, 7, 9])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pose-pipeline.csv"
+            path.write_text("event,frame,begin_ns,end_ns\nreceipt,8,15,15\npush,8,15,16\n"
+                            "sent,8,17,18\nplanner,7,10,23\nplanner,8,20,29\n")
+            timing = reply_timing(path, [item], 10, 20)
+            self.assertEqual(timing["during_native"], dict(receipt=1, push=0, sent=0))
+            self.assertEqual(timing["during_reply"], dict(receipt=0, push=1, sent=1))
+            with self.assertRaisesRegex(ValueError, "overlapping"):
+                reply_timing(path, [item, dict(slot=20, received=21, classical_ready=22,
+                                              native_decision=25, observed=27, pose=[1, 1, 8, 19])], 10, 20)
+            with self.assertRaisesRegex(ValueError, "invalid reply order"):
+                reply_timing(path, [dict(item, native_submit_ns=14)], 10, 20)
+
     def test_next_imu_source_does_not_imply_arrival_of_both_inputs(self):
         row = dict(slot=21*MS, pose=[1, 1, 7, 10*MS], pose_sources_ns=[10*MS]*3,
                    received=23*MS, classical_ready=25*MS, admission_ns=29*MS,

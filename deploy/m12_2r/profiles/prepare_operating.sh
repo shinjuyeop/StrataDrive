@@ -114,7 +114,8 @@ replace('tests/integration/someip/front_adapter.cpp', '    std::unique_ptr<m12::
     std::unique_ptr<m12::ActivePlanInbox> active_plan;
     bool active_learned=false,active_started=false;
     std::uint64_t active_root_expiry=0, active_input_source=0, active_force_source=0, active_force_expiry=0;
-    std::uint64_t active_sequence=0, active_model=0, last_stop_frame=0;''')
+    std::uint64_t active_sequence=0, active_model=0, last_stop_frame=0;
+    std::optional<m12::ActiveReference> published_reference;''')
 replace('tests/integration/someip/front_adapter.cpp',
         '            if(!full_fixture_quiesced)core.tick(feedback,now(),due);',
         '''            if(active_plan && stop_requested && !stop_complete) {
@@ -216,8 +217,11 @@ replace('tests/integration/someip/front_adapter.cpp',
                             const bool input_ready=ai && wheel &&
                                 advances(std::min(wheel->source_time_ns,ai->pose.source_ns),active_input_source);
                             const bool force_ready=ai && advances(ai_force->source_ns,active_force_source);
+                            const bool refresh=active_learned && ai && published_reference &&
+                                m12::same_scene_refresh(*published_reference,*ai);
                             const bool redundant=ai && active_started && m12::await_new_plan(t,
-                                active_root_expiry,ai->expiry,ai->sequence==active_sequence && ai->model==active_model);
+                                active_root_expiry,ai->expiry,refresh ||
+                                    (ai->sequence==active_sequence && ai->model==active_model));
                             const bool plan_ready=wheel_ready && pose_ready && input_ready && force_ready && !redundant;
                             const auto old_expiry=previous ? active_root_expiry : std::numeric_limits<std::uint64_t>::max();
                             const auto release=m12::active_release(speed_slot,t,old_expiry,
@@ -234,6 +238,7 @@ replace('tests/integration/someip/front_adapter.cpp',
                                 input_wait_slot=speed_slot;
                                 event("carla-ai-controller-wait",7,speed_slot,old_expiry);
                                 if(ai) event("carla-ai-input-wait",7,wheel_ready+2*pose_ready+4*input_ready+8*force_ready,ai->expiry);
+                                if(refresh && redundant) event("carla-ai-scene-refresh",7,ai->sequence,ai->expiry);
                             }
                             if(!plan_ready) ai.reset();
                             if(held) held_wheel_source=previous->input.wheel_speed->source_time_ns;
@@ -295,6 +300,7 @@ replace('tests/integration/someip/front_adapter.cpp',
                             active_force_expiry=ai_force->expires_ns;
                             active_sequence=ai->sequence;
                             active_model=ai->model;
+                            published_reference=*ai;
                             event("carla-ai-plan",7,ai->sequence,ai->model);
                             event("carla-ai-request",7,result->request.source_time_ns,result->request.expires_at_ns);
                         }''')

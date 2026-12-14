@@ -166,6 +166,38 @@ TEST(WallActivePlan, S131aObservesReplacementBeforeCommittingTheSlot) {
     EXPECT_FALSE(m12::await_new_plan(end,end,end,true));
 }
 
+TEST(WallActivePlan, M1310bDifferentSequenceCannotExtendTheSameScene) {
+    // Recorded Controller and planner timestamps. The dispatch is the earliest
+    // possible recheck, not evidence of alternate physical admission.
+    constexpr std::uint64_t slot=906591064470542, first=906591064478410;
+    constexpr std::uint64_t end=906591080460325, dispatch=906591065867647;
+    m12::ActiveReference prior{};
+    prior.sequence=2210;prior.expiry=end;prior.scene_expiry=end;
+    prior.target=.5;prior.minimum_deceleration=1;
+    auto next=prior;
+    next.sequence=2211;
+    EXPECT_FALSE(m12::await_new_plan(first,end,end,false));
+    ASSERT_TRUE(m12::same_scene_refresh(prior,next));
+    const bool ready=!m12::await_new_plan(first,end,next.expiry,m12::same_scene_refresh(prior,next));
+    EXPECT_EQ(m12::active_release(slot,first,end,ready,false),m12::ActiveRelease::Wait);
+    EXPECT_EQ(m12::active_release(slot,first,end,ready,true),m12::ActiveRelease::Protect);
+    EXPECT_EQ(m12::active_release(slot,slot+4500000,end,ready,false),m12::ActiveRelease::Hold);
+    EXPECT_EQ(m12::active_release(slot,end,end,ready,false),m12::ActiveRelease::Protect);
+    auto change=next;
+    change.model=4302;
+    EXPECT_FALSE(m12::same_scene_refresh(prior,change));
+    change=next;change.target=.3;
+    EXPECT_FALSE(m12::same_scene_refresh(prior,change));
+    change=next;change.minimum_deceleration=.8;
+    EXPECT_FALSE(m12::same_scene_refresh(prior,change));
+    change=next;--change.expiry;
+    EXPECT_FALSE(m12::same_scene_refresh(prior,change));
+    next.sequence=2213;next.expiry=906591141072756;next.scene_expiry=906591150339873;
+    EXPECT_FALSE(m12::same_scene_refresh(prior,next));
+    EXPECT_FALSE(m12::await_new_plan(dispatch,end,next.expiry,false));
+    EXPECT_EQ(m12::active_release(slot,dispatch,end,true,false),m12::ActiveRelease::Publish);
+}
+
 TEST(WallActivePlan, Aim13c7RecordedOrderFitsTheBounded100HzRelease) {
     // NX timestamps in aim13c7/live-plan.jsonl and central-1.events.csv,
     // rebased at 623224000000000 ns. The new plan is offered after the
