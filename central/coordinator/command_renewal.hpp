@@ -38,6 +38,22 @@ constexpr bool controller_start_ready(std::uint64_t due, std::uint64_t now,
 // acquired by that release. Neither the grid nor the root's authority moves.
 constexpr std::uint64_t carla_controller_input_wait_ns = 4000000;
 constexpr std::uint64_t carla_late_input_wait_ns = 4500000;
+// A duplicate batch cannot outlive its request. If the next grid point
+// cannot cover a complete physical step, leave this due job available to
+// the controller turn inside the slot. No extra release or permission.
+constexpr bool reserve_active_allocation(std::uint64_t now, std::uint64_t release,
+        std::uint64_t controller, std::uint64_t command_source,
+        std::uint64_t command_end, std::uint64_t request_end) {
+    constexpr auto period = allocation_period(CommandRenewal::Host10ms);
+    if (!command_source || command_source > release || release > now || controller < release ||
+        now > controller || command_end != request_end || command_end <= now) return false;
+    // Do not carry an extra skipped slot or span another allocation release.
+    // The existing final-step wait handles a controller already in its turn.
+    return release - command_source < 2 * period &&
+           controller - release < period - carla_late_input_wait_ns &&
+           command_end - release <= 2 * period && command_end - now > period;
+}
+
 enum class CarlaControllerInput { Invalid, Ready, Wait, Hold };
 constexpr CarlaControllerInput carla_controller_input(std::uint64_t release, std::uint64_t now,
         std::uint64_t wheel, std::uint64_t pose, bool new_pair, bool was_waiting, bool accept_late = false) {

@@ -71,6 +71,7 @@ private:
     void fail(AsyncTransportFault fault = AsyncTransportFault::Send,const Pending* pending=nullptr);
     const CommandRenewal renewal_;
     bool active_intervals_{false};
+    std::optional<std::uint32_t> vehicle_sequence_;
     std::uint64_t next_controller_release_=0, vehicle_expiry_ns_=0;
     bool wait_for_wheel_renewal_{false},remote_wheel_headroom_{false}, align_wheel_{false};
     transport::Clock& clock_; transport::RunGate& gate_;

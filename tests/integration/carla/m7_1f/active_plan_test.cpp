@@ -81,6 +81,41 @@ TEST(WallActivePlan, Cc90aPreservesDueJobUntilAnExtendingRequestArrives) {
     EXPECT_FALSE(central::await_active_replacement(held-10*ms-1,held,held));
 }
 
+TEST(WallActivePlan, M132eRetainsTheDueAllocationForPlan1881) {
+    // Original NX monotonic times relative to 824317000000000 ns.
+    constexpr std::uint64_t sent=369217502, ready=385817995, release=385391939;
+    constexpr std::uint64_t controller=389010058, held=401089560, next=release+10*ms;
+    constexpr std::uint64_t accepted=392800894, replacement=432489545;
+    constexpr std::uint64_t grant_source=386404674, grant_end=426579968;
+    EXPECT_FALSE(central::await_active_replacement(ready,held,held));
+    EXPECT_TRUE(central::reserve_active_allocation(ready,release,controller,sent,held,held));
+    EXPECT_FALSE(central::reserve_active_allocation(accepted,release,controller,sent,held,replacement));
+    EXPECT_FALSE(central::await_active_replacement(accepted,held,replacement));
+    EXPECT_GT(accepted,grant_source);
+    EXPECT_LT(accepted,controller+central::carla_late_input_wait_ns);
+    EXPECT_LT(accepted,next);
+    EXPECT_LT(grant_source,next);
+    EXPECT_GT(grant_end-release,central::permission_support(central::CommandRenewal::Host10ms));
+    EXPECT_LT(held-next,10*ms);
+}
+
+TEST(WallActivePlan, AReservationCannotReplaceFreshWorkOrCrossTheFollowingSlot) {
+    constexpr auto slot=100*ms, end=slot+16*ms;
+    const auto reserve=[&](std::uint64_t previous,std::uint64_t controller,std::uint64_t expiry) {
+        return central::reserve_active_allocation(slot+ms,slot,controller,previous,expiry,expiry);
+    };
+    EXPECT_TRUE(reserve(slot-19*ms,slot+5*ms,end));
+    EXPECT_FALSE(reserve(slot-20*ms,slot+5*ms,end));
+    EXPECT_FALSE(reserve(slot+1,slot+5*ms,end));
+    EXPECT_FALSE(reserve(slot-ms,slot+10*ms-central::carla_late_input_wait_ns,end));
+    EXPECT_FALSE(reserve(slot-ms,slot, end));
+    EXPECT_FALSE(reserve(slot-ms,slot+5*ms,slot+20*ms+1));
+    EXPECT_FALSE(reserve(slot-ms,slot+5*ms,slot+11*ms));
+    EXPECT_FALSE(reserve(slot-ms,slot+5*ms,slot+ms));
+    EXPECT_FALSE(central::reserve_active_allocation(slot,slot,slot+ms,slot-ms,end,end+1));
+    EXPECT_FALSE(central::reserve_active_allocation(slot-1,slot,slot+ms,slot-ms,end,end));
+}
+
 TEST(WallActivePlan, S131aObservesReplacementBeforeCommittingTheSlot) {
     // First comparison run on the pinned board, relative to 814569000000000.
     constexpr std::uint64_t slot=394657776, first=394826435, offered=397514729, end=410741532;

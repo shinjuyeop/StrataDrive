@@ -37,6 +37,8 @@ bool AsyncCoordinatorPort::initialize(CoordinatorSession s) {
         !front_.start_session(s.epoch,s.enable_ns) || !rear_.start_session(s.epoch,s.enable_ns)) return false;
     session_=s; observed_=now; failed_=false; fault_=AsyncTransportFault::None; fault_observation_.reset(); failed_operation_=-1; pending_={}; issued_={}; issued_next_=0; commands_.reset();
     deferred_vehicle_count_=0;
+    vehicle_sequence_.reset();
+    active_intervals_=false;
     armed_={}; stopped_={}; arm_sent_=false; stop_.reset(); command_source_ns_=0; vehicle_expiry_ns_=0; next_controller_release_=0; command_root_sequence_=0; traced_release_=command_expiry_ns_=0; traced_permission_=0; traced_readiness_=-1; return true;
 }
 bool AsyncCoordinatorPort::session_ready(CoordinatorSession s) noexcept {
@@ -91,12 +93,14 @@ bool AsyncCoordinatorPort::authorize_vehicle(const VehicleRequest& root) noexcep
         if(deferred_vehicle_count_==deferred_vehicles_.size()){fail();return false;}
         const auto deadline=now+std::min(transport::kResultBudgetNs,root.expires_at_ns-now);
         deferred_vehicles_[deferred_vehicle_count_++]={root,now,deadline};
+        vehicle_sequence_=root.sequence;
         vehicle_expiry_ns_=root.expires_at_ns;
         if(trace_)transport::trace(trace_,"vehicle-authorization-deferred",now,7,
             transport::ZoneRequest{session_.epoch,0,now,deadline,root});
         return true;
     }
     if(!post(0,root,root.expires_at_ns) || !post(1,root,root.expires_at_ns))return false;
+    vehicle_sequence_=root.sequence;
     vehicle_expiry_ns_=root.expires_at_ns;
     return true;
 }
@@ -178,6 +182,12 @@ bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,s
     // polling request and feedback loss, including on the expiry boundary.
     if(reason==0 && normal && active_intervals_ && next_controller_release_ &&
        await_active_replacement(now,command_expiry_ns_,vehicle_expiry_ns_))reason=8;
+    // Only an already settled, identical root can give up this repeat.
+    // Recheck the actual received grant and wheel on every subsequent poll.
+    if(reason==0 && normal && active_intervals_ && remote_wheel_headroom_ && !stop_ &&
+       vehicle_sequence_==command_root_sequence_ &&
+       reserve_active_allocation(now,release,next_controller_release_,command_source_ns_,
+                                 command_expiry_ns_,vehicle_expiry_ns_))reason=9;
     // Wait for a fresher wheel while the current command still covers the
     // dispatch window. A new request can extend an older root even on the
     // same wheel. The allocator derives its expiry from all original inputs.

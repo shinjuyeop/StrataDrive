@@ -330,6 +330,73 @@ TEST(AllocationPhase, HeldWheelMustAdvanceOriginalAuthorityAndCoverBothHorizons)
     constexpr auto max = std::numeric_limits<std::uint64_t>::max();
     EXPECT_FALSE(wheel_covers_allocation(max-1, lifetime, max-1, max, previous, max, max));
 }
+TEST_F(AsyncOwnerTest, M132eWaitsWithoutPublishingAndRequiresTheActualNewGrant) {
+    central::AsyncCoordinatorPort host{clock,gate,*front,*rear,central::CommandRenewal::Host10ms};
+    ASSERT_TRUE(host.initialize({3,kStart}));gate.release(3);
+    host.require_remote_wheel_headroom();
+    constexpr auto base=kStart-360*kMs;
+    constexpr auto expiry=base+401089560, due=base+375391939, slot=base+385391939;
+    clock.now=base+369180476;
+    const central::VehicleRequest root{3,27,clock.now,expiry};
+    ASSERT_TRUE(host.authorize_vehicle(root));
+    const auto af=front->work.pop(),ar=rear->work.pop();ASSERT_TRUE(af);ASSERT_TRUE(ar);
+    ack(*front,*af);ack(*rear,*ar);host.service();
+    central::AllocatedCommands batch;
+    batch.parent=root;batch.expires_at_ns=expiry;
+    batch.steering.source_time_ns=clock.now=base+369217502;
+    ASSERT_TRUE(host.deliver_commands(batch));
+    const auto f=front->work.pop();ASSERT_TRUE(f);ack(*front,*f,true,2);host.service();
+    const auto r=rear->work.pop();ASSERT_TRUE(r);ack(*rear,*r,true,1);host.service();
+    ASSERT_TRUE(host.commands_settled());
+
+    central::VehicleManagementOutput out;
+    out.power_request.kind=can::BmsFrameKind::PowerRequest;
+    out.drive_permission.kind=can::BmsFrameKind::DrivePermission;
+    can::BmsTxState permission_tx{can::BmsFrameKind::DrivePermission};
+    const auto power=[&](std::uint32_t seq,std::uint64_t source,std::uint64_t end) {
+        clock.now=source;
+        for(auto* m:{&out.power_request,&out.drive_permission}) {
+            m->epoch=3;m->sequence=seq;m->causal_sequence=seq;m->source_time_ns=source;
+            m->local_state=can::ActuatorLocalState::Normal;m->origin=can::ActuatorOrigin::NormalPath;
+        }
+        out.power_request.content=can::BmsPowerRequest{can::BmsPowerAction::Enable,end,source};
+        out.drive_permission.content=can::BmsDriveGrant{can::BmsDrivePermission::AllowNormal,seq,source,source,end};
+        out.power_parent=out.permission_parent=can::BmsParentContext{3,seq,source,end};
+        ASSERT_TRUE(host.deliver_power(out));
+        const auto work=rear->work.pop();ASSERT_TRUE(work);ack(*rear,*work,true,2);host.service();
+    };
+    power(0,base+376584608,base+406403175);
+    const auto grant=can::encode_bms_frame(out.drive_permission,permission_tx);ASSERT_TRUE(grant);
+    ASSERT_TRUE(rear->feedback.push(*grant));host.service();
+    clock.now=base+385817995;
+    can::DriveTxState drive_tx{can::DriveFrameKind::Actual};
+    can::DriveMessage actual;
+    actual.kind=can::DriveFrameKind::Actual;actual.epoch=3;actual.source_time_ns=clock.now;
+    actual.local_state=can::ActuatorLocalState::Normal;actual.origin=can::ActuatorOrigin::NormalPath;
+    actual.torque_nm=0;actual.wheel_speed=can::DriveWheelSpeed{1,base+383341743};
+    const auto wheel=can::encode_drive_frame(actual,drive_tx);ASSERT_TRUE(wheel);
+    ASSERT_TRUE(rear->feedback.push(*wheel));host.service();
+    host.next_controller_release(base+389010058);
+    ASSERT_TRUE(host.current_permission());ASSERT_TRUE(host.remote_inputs_ready(due,clock.now));
+    EXPECT_TRUE(host.allocation_ready(out,slot,due)); // non-Active behavior
+    host.active_physical_intervals(true);
+    EXPECT_FALSE(host.allocation_ready(out,slot,due));
+    EXPECT_EQ(host.completed_batches(),1U);
+    EXPECT_FALSE(front->work.pop());EXPECT_FALSE(rear->work.pop());
+    power(1,base+386404674,base+426579968);
+    clock.now=base+392800894;
+    ASSERT_TRUE(host.authorize_vehicle({3,28,clock.now,base+432489545}));
+    host.next_controller_release(base+399010058);
+    EXPECT_FALSE(host.allocation_ready(out,slot,due));
+    const auto replacement=can::encode_bms_frame(out.drive_permission,permission_tx);ASSERT_TRUE(replacement);
+    ASSERT_TRUE(rear->feedback.push(*replacement));host.service();
+    ASSERT_TRUE(host.current_permission()); ASSERT_EQ(host.current_permission()->message.sequence,1U);
+    ASSERT_TRUE(host.remote_inputs_ready(due,clock.now));
+    EXPECT_TRUE(host.allocation_ready(out,slot,due));
+    EXPECT_FALSE(host.allocation_ready(out,slot+10*kMs));
+    EXPECT_EQ(host.command_source_ns(),batch.steering.source_time_ns);
+    EXPECT_FALSE(host.transport_fault());
+}
 TEST_F(AsyncOwnerTest, HostWheelRenewalWaitKeepsTheSettledCommandAndItsOriginalExpiry) {
     central::AsyncCoordinatorPort host{clock,gate,*front,*rear,central::CommandRenewal::Host10ms};
     ASSERT_TRUE(host.enable_wheel_renewal_wait());
