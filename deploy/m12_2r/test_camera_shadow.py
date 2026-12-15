@@ -1,4 +1,5 @@
 import hashlib
+from ctypes import c_float
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -71,6 +72,30 @@ class ShadowInput(unittest.TestCase):
         self.assertFalse(metric_scene_available(observation, dict(scene, source_ns=801)))
         self.capture['physics_acquired_end_ns'] = None
         self.assertFalse(metric_scene_available(self.read(201), scene))
+
+    def test_camera_interval_carries_overrun_without_advancing_a_frame(self):
+        with patch.dict("sys.modules", shadow_camera_input=shadow_camera_input):
+            from m12_wall_shadow import camera_tick_seconds
+
+        # Single-precision cooldown with UE's strict comparison. The SIL
+        # audit separately checks the original paired sensor frame numbers.
+        step = c_float(.01).value
+        def first_mismatch(period, seconds):
+            interval = remaining = c_float(float(seconds)).value
+            for tick in range(1, 181801):
+                due = remaining < step
+                if due != (tick % period == 0):
+                    return tick
+                if due:
+                    remaining = c_float(interval - c_float(step - remaining).value).value
+                else:
+                    remaining = c_float(remaining - step).value
+            return None
+
+        self.assertLess(first_mismatch(7, "0.069999"), 91800)
+        for period in range(6, 11):
+            with self.subTest(period=period):
+                self.assertIsNone(first_mismatch(period, camera_tick_seconds(period)))
 
     def test_shorter_cadences_are_scoped_to_the_active_metric_fixture(self):
         # The CARLA launcher copies the perception module beside the probe.

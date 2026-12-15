@@ -21,6 +21,13 @@ from m12_metric_capture import simulation_ns
 from shadow_camera_input import metric_scene_available, observe
 
 
+def camera_tick_seconds(period_frames):
+    # UE subtracts the overrun from the next interval and defers equality.
+    # A 1 us bias advances a frame after about 10,000 exposures. At 100 ns
+    # the accumulated lead stays below a 10 ms step over the 30 min run.
+    return f"{period_frames * .01 - .0000001:.7f}"
+
+
 def camera_pixels(image):
     raw = bytes(image.raw_data)
     if len(raw) != 960 * 576 * 4:
@@ -224,7 +231,7 @@ class WallShadow:
                     ),
                 )
         mount = carla.Transform(carla.Location(x=1.6, z=1.7), carla.Rotation(pitch=-5))
-        sensor_tick = f"{self.period_frames * .01 - .000001:.6f}"
+        sensor_tick = camera_tick_seconds(self.period_frames)
         for kind in ("rgb", "depth"):
             camera = bp.find("sensor.camera." + kind)
             for key, value in dict(
