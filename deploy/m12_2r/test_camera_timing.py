@@ -16,13 +16,34 @@ from unittest.mock import patch
 import zlib
 
 from central.world_model import shadow_camera_input
-from audit_camera_transition import audit
+from audit_camera_transition import audit, handover_window
 from audit_rgb_restore import audit as audit_rgb, owners, stages
 from m12_1b_transport import ACTIVE_RGB_HALVES, FIRST_LENGTH, HEADER, RGBHalves, send_pairs
 from runtime_sample import cpu_samples
 
 
 class CameraTimingTest(unittest.TestCase):
+    def test_handover_uses_nx_completion_and_preserves_both_sides_of_the_slot(self):
+        prior = dict(slot=100, history_only=True, scene=[1, 2, 70, 0], scene_expiry=129)
+        slot = dict(slot=110, scene=[1, 2, 77, 0], prior_offer_expiry_ns=129)
+        image = dict(frame=77, source_ns=80, nx_metric=dict(accepted=True), inference_stages_ns=[2, 3, 1, 6])
+        for end in (99, 100, 101, 110):
+            image["nx_metric_end_ns"] = end
+            slot["native_metric_ack"] = [77, 80, True, end]
+            window = handover_window(prior, slot, image)
+            self.assertEqual(window["metric_after_prior_slot_ns"], end - 100)
+            self.assertEqual(window["metric_before_slot_ns"], 110 - end)
+            self.assertEqual(window["prior_remaining_ns"], 19)
+            self.assertTrue(window["prior_scene_bound"])
+        with patch.dict(prior, scene_expiry=130):
+            self.assertFalse(handover_window(prior, slot, image)["prior_scene_bound"])
+        for bad in (dict(source_ns=81), dict(frame=78), dict(nx_metric=dict(accepted=False)),
+                    dict(nx_metric_end_ns=109), dict(inference_stages_ns=[2, 3, 1, 7])):
+            with self.assertRaises(ValueError):
+                handover_window(prior, slot, {**image, **bad})
+        with self.assertRaises(ValueError):
+            handover_window(prior, dict(slot, slot=109), image)
+
     def test_archived_affinity_experiment_requires_dedicated_threads(self):
         top = dict(allowed=[5], decode=dict(tid=22))
         bottom = dict(allowed=[6], decode=dict(tid=33))
