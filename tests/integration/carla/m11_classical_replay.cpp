@@ -222,7 +222,7 @@ int main(int argc,char** argv) {
                 const bool monitor=fixed_live && !inject && (classic || repeated) &&
                     !audit.candidate->normal_stop && imu && replay_supervisor.monitor(audit.release_ns,
                         {classical_ready,*pose,*scene,*audit.capture_pose,*force},world,prior_expiry,
-                        controller_sequence,controller_model,request_expiry);
+                        controller_sequence,controller_model,request_expiry,repeated);
                 const bool empty_phase=monitor && repeated;
                 shadow->release(audit.release_ns,(empty_phase || expired_repeat)?nullptr:pose,scene,audit.capture_pose?&*audit.capture_pose:nullptr,
                     force,imu?&*imu:nullptr,(reactive || inject)?LearnedTestFault::Timeout:LearnedTestFault::None,

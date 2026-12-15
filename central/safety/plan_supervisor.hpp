@@ -20,7 +20,7 @@ public:
     const ValidatedPlan* select(const PlanningInput&,const MetricWorldModel&) noexcept;
     bool monitor(std::uint64_t release,const PlanningInput&,const MetricWorldModel&,
         std::uint64_t last_offer_expiry,std::uint64_t sequence,std::uint64_t model,
-        std::uint64_t request_expiry) noexcept;
+        std::uint64_t request_expiry,bool repeated_sample=false) noexcept;
     PlanReason check(const ValidatedPlan&,const PlanningInput&,const MetricWorldModel&) const noexcept;
     void protect(PlanReason reason) noexcept;
     PlanAuthority authority() const noexcept {return authority_;}
@@ -35,6 +35,7 @@ private:
     const unsigned recovery_slots_;
     std::optional<ValidatedPlan> classical_,learned_;
     std::uint64_t release_=0,last_check_=0;
+    LocalizationStamp monitored_pose_{};
     unsigned consecutive_=0;
     PlanAuthority authority_=PlanAuthority::None;
     PlanReason reason_=PlanReason::None;

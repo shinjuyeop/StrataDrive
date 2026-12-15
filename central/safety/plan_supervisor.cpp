@@ -29,6 +29,7 @@ bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
     // of the selected history. A missing phase or fallback restarts it.
     if(release_ && interval!=period_)consecutive_=0;
     last_check_=release_=release;
+    monitored_pose_={};
     classical_=on_time(classical,PlannerKind::Classical)?std::move(classical):std::nullopt;
     learned_=on_time(learned,PlannerKind::Learned)?std::move(learned):std::nullopt;
     consecutive_=learned_?std::min(consecutive_+1,recovery_slots_):0;
@@ -40,7 +41,7 @@ bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
 // This advances the observation grid only. No new admission or lease.
 bool PlanSupervisor::monitor(std::uint64_t release,const PlanningInput& in,
         const MetricWorldModel& world,std::uint64_t last_offer_expiry,
-        std::uint64_t sequence,std::uint64_t model,std::uint64_t request_expiry) noexcept {
+        std::uint64_t sequence,std::uint64_t model,std::uint64_t request_expiry,bool repeated_sample) noexcept {
     if(period_!=kInterleavedPeriodNs || authority_!=PlanAuthority::Learned || !learned_ ||
        !sequence || !model || release<=last_check_ || release-last_check_!=period_ ||
        in.now_ns<release || in.now_ns-release>kPlanSlotNs)return false;
@@ -49,10 +50,16 @@ bool PlanSupervisor::monitor(std::uint64_t release,const PlanningInput& in,
     if(sequence>p.sequence || model!=p.model_revision || p.expires_ns!=last_offer_expiry ||
        p.normal_stop || !same_stamp(p.capture,in.scene.capture) ||
        until<=in.now_ns || until-in.now_ns<=2*kPlanSlotNs)return false;
-    // Refresh after three steps unless the scene itself caps this plan.
-    if(release-release_>=3*kPlanSlotNs && p.expires_ns<in.scene.expires_ns)return false;
+    // A duplicate cannot produce the scheduled refresh. Only the first
+    // refresh slot may stay empty, with the exact plan already in use and
+    // a full extra slot beyond the usual two-slot handover reserve.
+    if(release-release_>=3*kPlanSlotNs && p.expires_ns<in.scene.expires_ns) {
+        if(!repeated_sample || release-release_!=3*kPlanSlotNs || sequence!=p.sequence ||
+           !same_stamp(in.pose.stamp,monitored_pose_) || until-in.now_ns<=3*kPlanSlotNs)return false;
+    }
     if(check(*learned_,in,world)!=PlanReason::None || !learned_->has_pursuit_goal(in.pose))return false;
     last_check_=release;
+    monitored_pose_=repeated_sample?LocalizationStamp{}:in.pose.stamp;
     return true;
 }
 
