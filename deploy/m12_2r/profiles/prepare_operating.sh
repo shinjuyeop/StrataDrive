@@ -76,6 +76,16 @@ def replace(path, old, new):
         raise ValueError(f'unexpected frozen source: {path}')
     target.write_text(text.replace(old, new))
 
+# V9 offline calibration pins the original decoder byte for byte. Apply
+# the measured M13 score cutoff only to the isolated operating copy.
+replace('physical_ai/perception/model_screen_v2.py',
+        '        if int(labels[i]) not in CLASSES or scores[i] < threshold:',
+        '''        # The entire tensor is validated above. No later score can pass
+        # once this descending, stable ordering falls below the floor.
+        if scores[i] < threshold:
+            break
+        if int(labels[i]) not in CLASSES:''')
+
 port = 'tools/carla/m7_nodrive/M7NoDrivePort.cpp'
 replace(port, '  std::unique_lock<std::mutex> FeedbackLock;',
         '''  unsigned DrainedAtRelease=0;
