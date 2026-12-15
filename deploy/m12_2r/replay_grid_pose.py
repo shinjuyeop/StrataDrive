@@ -13,7 +13,7 @@ from audit_active_plan import rows
 from audit_integrated import require
 from audit_pose_pipeline import fixed_slot_receipts, stages
 from audit_m11_classical import replay_input
-from live_planning import PLAN_SLOT_NS, PendingPoses, ordered_grid_pose, project_live_pose
+from live_planning import PLAN_SLOT_NS, PendingPoses, admitted_snapshot, ordered_grid_pose, project_live_pose
 from nx_metric_shadow import NativeMetricShadow
 
 
@@ -40,8 +40,21 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
             "expected a skipped pose then a repeated pose across a scene change")
     fixed_slot_receipts(original, events)
     ack = current["native_metric_ack"]
-    require(ack and ack[2] and ack[3] <= slot and current["raw_scene"][2:] == ack[:2] and
-            current["scene"][2] == ack[0], "scene admission mismatch")
+    require(ack and ack[2] and ack[3] <= slot and current["scene"][2] == ack[0], "scene admission mismatch")
+    boundary = current["raw_scene"][2:] != ack[:2]
+    if boundary:
+        # A later PAIR completed between release and lookup. Only the
+        # predecessor's scene was available to this release.
+        newer = after["native_metric_ack"]
+        require(before["native_metric_ack"] == ack and before["raw_scene"][2:] == ack[:2] and
+                current["scene_expiry"] == before["scene_expiry"] and
+                current["capture_pose"] == before["capture_pose"] and
+                current["raw_scene"] == after["raw_scene"] and
+                current["raw_scene_times"] == after["raw_scene_times"] and
+                newer and newer[2] and newer[:2] == current["raw_scene"][2:] and newer[0] > ack[0] and
+                slot < newer[3] <= current["native_submit_ns"] and not current.get("pair_input_frame") and
+                not (current["active_offered"] and current["active_reference"]),
+                "wrong release-time scene")
     if "pair_input_frame" in current:
         pair = next((w for w in json.loads((trial / "shadow-transport.json").read_text())
                      if w["frame"] == after["scene"][2]), None)
@@ -89,6 +102,10 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
     # The original valid Classical candidate establishes scene availability.
     # Only its stamp is used. Do not simulate tracks or a new admission.
     context = dict(snap[0], scene=dict(stamp=current["raw_scene"], status=1)), snap[1], snap[2]
+    if boundary:
+        earlier = dict(scene=dict(stamp=before["raw_scene"], status=1), capture_pose=None), snap[1], snap[2]
+        context = admitted_snapshot(context, earlier, ack)
+    require(context[0]["scene"]["stamp"][2:] == ack[:2], "unbound release scene")
     projected = project_live_pose(context, frames, epoch, slot)
     require(projected and projected["stamp"] == current["pose"] and
             projected["sources"] == current["pose_sources_ns"], "original source mismatch")
@@ -112,6 +129,8 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
                 input_audit=audit, scope="localization_and_input_selection_only")
     if "pair_input_frame" in current:
         result["pair_input_frame"] = current["pair_input_frame"]
+    if boundary:
+        result["metric_advance"] = dict(raw_frame=newer[0], admitted_frame=ack[0], after_slot_ns=newer[3]-slot)
     if classical:
         require(poses[n - 1] == pose, "selected pose differs from native localization")
         result["classical"] = replay_gate(trial, original, poses, snap, frames, classical, route)
@@ -129,8 +148,9 @@ def replay_gate(trial, original, poses, snapshot, frames, executable, route):
         number = row["scene"][2]
         w = wire[number]
         metric = w["nx_metric"]
-        times = row["raw_scene_times"]
-        require(w["source_ns"] == metric["source_ns"] == row["raw_scene"][3] and
+        seen = original[0] if row is original[1] and row["raw_scene"][2] != number else row
+        times = seen["raw_scene_times"]
+        require(w["source_ns"] == metric["source_ns"] == seen["raw_scene"][3] and
                 w["model_sha256"] == "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863" and
                 metric["accepted"] and metric["detector_empty"] and not metric["tracks"] and
                 not w["detections"] and row["native_metric_ack"] ==

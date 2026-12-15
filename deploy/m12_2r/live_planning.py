@@ -1093,25 +1093,25 @@ class LivePlanning:
             grid_successor = None
             if active == "learned":
                 snap = fixed_snapshot(snap, pending, frames, packet[1], slot)
-                # A frozen PAIR input also contains the localization history.
-                # Keep pair_frame as its latest frame even if the slot uses
-                # the preceding pose. The scene and its dispatch check stay fixed.
-                if (grid_pose and priority is None and snap and ack and ack[2] and
-                        snap[0]["scene"] and snap[0]["scene"]["stamp"][2:] == list(ack[:2])):
-                    publication = last_publication
-                    if publication and publication[1] <= received:
-                        chosen = ordered_grid_pose(snap, pending, frames, packet[1], slot, previous_grid,
-                                                   arrival, publication, time.monotonic_ns(), pair_frame=pair_frame)
-                    else:
-                        chosen = snap
-                    if chosen is not snap:
-                        grid_successor = snap[0]["pose"]["stamp"][2]
-                        snap = chosen
+            # Order poses against exactly the scene project() will use.
+            # Metric may already have advanced while a release was in flight.
+            admitted = admitted_snapshot(snap, previous, ack)
+            if (grid_pose and priority is None and admitted and ack and ack[2] and
+                    admitted[0]["scene"] and admitted[0]["scene"]["stamp"][2:] == list(ack[:2]) and
+                    last_publication and last_publication[1] <= received):
+                chosen = ordered_grid_pose(admitted, pending, frames, packet[1], slot, previous_grid,
+                                           arrival, last_publication, time.monotonic_ns(), pair_frame=pair_frame)
+                if chosen is not admitted:
+                    grid_successor = snap[0]["pose"]["stamp"][2]
+                    # Keep the raw Metric stamp and the frozen PAIR's latest
+                    # frame in the record, along with the pose actually used.
+                    snap = (dict(snap[0], pose=chosen[0]["pose"]), snap[1], snap[2])
+                    admitted = chosen
             if trace:
                 trace.mark("fixed")
             data, imu = (
-                project(admitted_snapshot(snap, previous, ack), frames, ack, packet, slot)
-                if snap
+                project(admitted, frames, ack, packet, slot)
+                if admitted
                 else (
                     dict(
                         release_ns=slot,

@@ -596,6 +596,20 @@ class WallPlanInputs(unittest.TestCase):
         self.assertEqual(current[0]["pose"]["stamp"][2], 13442)
         self.assertEqual(choose(pair=13442), first)
         self.assertIs(choose(pair=13441), current)
+        # Metric finishes a new exposure while the reader handles this slot.
+        # Raw evidence stays on the newer scene. Ordering follows the slot's ACK.
+        old = (dict(current[0], capture_pose={"stamp": scene["stamp"]}), *current[1:])
+        newer = dict(stamp=[1, 95, 13435, 134467855100], status=1)
+        advanced = (dict(current[0], scene=newer), *current[1:])
+        ack = (13428, 134397855102, True, slot - 1)
+        self.assertIs(choose(snap=advanced), advanced)
+        ordered = choose(snap=admitted_snapshot(advanced, old, ack))
+        self.assertEqual(ordered[0]["pose"]["stamp"][2], 13441)
+        self.assertIs(ordered[0]["scene"], scene)
+        self.assertIs(ordered[0]["capture_pose"], old[0]["capture_pose"])
+        self.assertIs(advanced[0]["scene"], newer)
+        stale = (*old[:2], ("other",))
+        self.assertIs(choose(snap=admitted_snapshot(advanced, stale, ack)), advanced)
         self.assertIs(ordered_grid_pose(current, pending, frames, 1, slot + 10_000_000,
                       (1, slot, 13441, 13428), arrival, publication, slot + 11_000_000), current)
         for p in (None, (1, slot, 13440, 13428), (1, slot - 10_000_000, 13441, 13428),

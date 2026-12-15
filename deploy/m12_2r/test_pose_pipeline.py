@@ -20,6 +20,17 @@ class PosePipelineTest(unittest.TestCase):
         frames[22]["udp"] = dict(begin_ns=30_000_001)
         frames[22]["sent"] = dict(begin_ns=30_100_000, end_ns=30_200_000, source_ns=29_000_000)
         self.assertEqual(fixed_slot_receipts([first, second], frames)["ordered_poses"], 1)
+        # m1324a. A PAIR advanced during this release, after its admission cutoff.
+        admitted = dict(first, raw_scene=[1, 3, 10, 75], native_metric_ack=[10, 75, True, 19_000_000],
+                        scene_expiry=50_000_000, capture_pose=first["scene"])
+        advanced = dict(admitted, **second, raw_scene=[1, 3, 17, 145],
+                        active_offered=False, active_reference=[1])
+        self.assertEqual(fixed_slot_receipts([admitted, advanced], frames)["ordered_poses"], 1)
+        for changes in (dict(raw_scene=[1, 4, 17, 145]), dict(raw_scene=[1, 3, 17, 75]),
+                        dict(scene_expiry=50_000_001), dict(capture_pose=None), dict(active_offered=True),
+                        dict(native_metric_ack=[17, 145, True, 30_000_001])):
+            with self.assertRaisesRegex(ValueError, "ordered release scene"):
+                fixed_slot_receipts([admitted, dict(advanced, **changes)], frames)
         pair = dict(second, pair_input_frame=22, original_pose=[1, 3, 21, 202])
         frames[21]["udp"] = dict(source_ns=202)
         self.assertEqual(fixed_slot_receipts([first, pair], frames)["ordered_poses"], 1)

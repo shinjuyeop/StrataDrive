@@ -244,6 +244,20 @@ def fixed_slot_receipts(plans, frames):
                     prior["pose"][:2] == pose[:2] and prior["pose"][2] + 1 == pose[2] == successor - 1 and
                     plan.get("latest_loc_frame") == successor and not plan.get("pose_deferral") and
                     plan.get("pair_input_frame", successor) == successor, "invalid ordered grid pose")
+            raw = plan.get("raw_scene")
+            if raw and raw[2] != plan["scene"][2]:
+                # Metric stamps are in simulation time. Compare them with
+                # the Metric acknowledgement, not with projected wall time.
+                ack = plan.get("native_metric_ack")
+                old = prior.get("raw_scene")
+                require(ack and ack == prior.get("native_metric_ack") and ack[2] and
+                        ack[3] <= plan["slot"] and ack[0] == plan["scene"][2] and
+                        old and old[:2] == raw[:2] and old[2:] == ack[:2] and
+                        raw[2] > ack[0] and raw[3] > ack[1] and
+                        plan.get("capture_pose") and plan["capture_pose"] == prior.get("capture_pose") and
+                        plan["slot"] < plan["scene_expiry"] == prior.get("scene_expiry") and
+                        not (plan["active_offered"] and plan["active_reference"]),
+                        "unbound ordered release scene")
             if "pair_input_frame" in plan:
                 udp = frames.get(pose[2], {}).get("udp")
                 require(udp and plan.get("original_pose") and plan["original_pose"][2] == pose[2] and
