@@ -455,7 +455,7 @@ def fixed_snapshot(current, pending, frames, epoch, slot):
     return dict(audit, pose=cached["pose"]), samples, owner
 
 
-def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, publication, now):
+def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, publication, now, *, pair_frame=None):
     """Use the intervening pose when the two publications straddle the slot.
 
     UDP receipt can precede the release even though localization and
@@ -470,7 +470,7 @@ def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, 
     n = pose["stamp"][2]
     received_frame, received_at, published = arrival
     if (previous != (epoch, slot - PLAN_SLOT_NS, n - 2, scene["stamp"][2]) or
-            received_frame != n or not published or published[0] != n - 1 or
+            pair_frame not in (None, n) or received_frame != n or not published or published[0] != n - 1 or
             not publication or publication[0] != n or not published[1] <= slot < publication[1] <= now or
             not published[1] <= received_at <= publication[1] or
             n not in frames or frames[n][5] > slot or n - 1 not in pending.items or
@@ -1093,12 +1093,15 @@ class LivePlanning:
             grid_successor = None
             if active == "learned":
                 snap = fixed_snapshot(snap, pending, frames, packet[1], slot)
-                if (grid_pose and pair_frame is None and priority is None and snap and ack and ack[2] and
+                # A frozen PAIR input also contains the localization history.
+                # Keep pair_frame as its latest frame even if the slot uses
+                # the preceding pose. The scene and its dispatch check stay fixed.
+                if (grid_pose and priority is None and snap and ack and ack[2] and
                         snap[0]["scene"] and snap[0]["scene"]["stamp"][2:] == list(ack[:2])):
                     publication = last_publication
                     if publication and publication[1] <= received:
                         chosen = ordered_grid_pose(snap, pending, frames, packet[1], slot, previous_grid,
-                                                   arrival, publication, time.monotonic_ns())
+                                                   arrival, publication, time.monotonic_ns(), pair_frame=pair_frame)
                     else:
                         chosen = snap
                     if chosen is not snap:

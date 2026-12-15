@@ -586,14 +586,16 @@ class WallPlanInputs(unittest.TestCase):
 
         publication = (13442, slot + 1_491_122)
 
-        def choose(prior=previous, received=arrival, sent=publication, now=965880181808246, snap=current):
-            return ordered_grid_pose(snap, pending, frames, 1, slot, prior, received, sent, now)
+        def choose(prior=previous, received=arrival, sent=publication, now=965880181808246, snap=current, pair=None):
+            return ordered_grid_pose(snap, pending, frames, 1, slot, prior, received, sent, now, pair_frame=pair)
 
         first = choose()
         self.assertIs(first[0]["scene"], scene)
         self.assertIs(first[0]["pose"], pending.items[13441][0]["pose"])
         self.assertEqual(project_live_pose(first, frames, 1, slot)["stamp"][3], 965880169191199)
         self.assertEqual(current[0]["pose"]["stamp"][2], 13442)
+        self.assertEqual(choose(pair=13442), first)
+        self.assertIs(choose(pair=13441), current)
         self.assertIs(ordered_grid_pose(current, pending, frames, 1, slot + 10_000_000,
                       (1, slot, 13441, 13428), arrival, publication, slot + 11_000_000), current)
         for p in (None, (1, slot, 13440, 13428), (1, slot - 10_000_000, 13441, 13428),

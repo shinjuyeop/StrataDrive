@@ -163,6 +163,13 @@ class WorkerTimingTest(unittest.TestCase):
                 submission_path([dict(row, **change)], [], camera)
         with self.assertRaises(ValueError):
             submission_path([row], [], camera[:1])
+        # m1323c used the frozen snapshot while a newer scene was being computed.
+        ordered = dict(row, latest_loc_frame=8, pair_input_frame=8, grid_successor=8)
+        self.assertEqual(submission_path([ordered], [], camera)["pair_inputs"], 1)
+        for changes in (dict(grid_successor=9), dict(latest_loc_frame=7), dict(dispatch_check=None),
+                        dict(original_pose=[1, 1, 8, 11*MS]), dict(pose_deferral={"frame": 8})):
+            with self.assertRaises(ValueError):
+                submission_path([dict(ordered, **changes)], [], camera)
 
     def test_discarded_uses_original_window_and_classical_sequence(self):
         result = worker_timing([self.first, self.second], [self.transition])

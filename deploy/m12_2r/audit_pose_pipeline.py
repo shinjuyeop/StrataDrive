@@ -243,7 +243,12 @@ def fixed_slot_receipts(plans, frames):
                     prior["scene"] == plan.get("scene") and prior["slot"] + 10_000_000 == plan["slot"] and
                     prior["pose"][:2] == pose[:2] and prior["pose"][2] + 1 == pose[2] == successor - 1 and
                     plan.get("latest_loc_frame") == successor and not plan.get("pose_deferral") and
-                    not plan.get("pair_input_frame"), "invalid ordered grid pose")
+                    plan.get("pair_input_frame", successor) == successor, "invalid ordered grid pose")
+            if "pair_input_frame" in plan:
+                udp = frames.get(pose[2], {}).get("udp")
+                require(udp and plan.get("original_pose") and plan["original_pose"][2] == pose[2] and
+                        plan["original_pose"][3] == udp["source_ns"],
+                        "wrong original ordered PAIR pose")
             published = frames.get(pose[2], {}).get("sent")
             later = frames.get(successor, {})
             require(published and later.get("receipt") and later.get("udp") and later.get("sent") and

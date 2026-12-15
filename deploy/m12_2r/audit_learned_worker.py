@@ -247,14 +247,21 @@ def submission_path(plans, transitions, camera):
             overlap.append(path)
         if "pair_input_frame" in row:
             frame, ack = row["pair_input_frame"], row["native_metric_ack"]
+            selected = frame
+            if "grid_successor" in row:
+                require(row["grid_successor"] == frame and row.get("pose") and
+                        row["pose"][2] == frame - 1 and not row.get("pose_deferral"),
+                        "invalid ordered PAIR input")
+                selected = frame - 1
             require(pair and ack and len(ack) == 4 and ack[2] is True and ack[3] <= slot and
                     receipts.get(ack[0]) == (ack[1], ack[3]) and
                     row.get("raw_scene") and row["raw_scene"][2:] == ack[:2] and ack[0] < pair["frame"] and
                     ack[1] < pair["source_ns"] and
-                    row.get("original_pose") and row["latest_loc_frame"] == row["original_pose"][2] == frame,
+                    row.get("original_pose") and row["latest_loc_frame"] == frame and
+                    row["original_pose"][2] == selected,
                     "invalid overlapping Metric input")
             if row["active_offered"]:
-                require(row.get("pose") and row["pose"][2] == frame and row.get("scene") and
+                require(row.get("pose") and row["pose"][2] == selected and row.get("scene") and
                         row["scene"][2] == ack[0] and row.get("dispatch_check") and
                         row["dispatch_check"][1] == ack, "unverified overlapping Metric dispatch")
             reused.append(path)

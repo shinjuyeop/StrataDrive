@@ -20,6 +20,13 @@ class PosePipelineTest(unittest.TestCase):
         frames[22]["udp"] = dict(begin_ns=30_000_001)
         frames[22]["sent"] = dict(begin_ns=30_100_000, end_ns=30_200_000, source_ns=29_000_000)
         self.assertEqual(fixed_slot_receipts([first, second], frames)["ordered_poses"], 1)
+        pair = dict(second, pair_input_frame=22, original_pose=[1, 3, 21, 202])
+        frames[21]["udp"] = dict(source_ns=202)
+        self.assertEqual(fixed_slot_receipts([first, pair], frames)["ordered_poses"], 1)
+        for bad in (dict(pair, pair_input_frame=21), dict(pair, original_pose=[1, 3, 22, 202]),
+                    dict(pair, original_pose=[1, 3, 21, 203])):
+            with self.assertRaises(ValueError):
+                fixed_slot_receipts([first, bad], frames)
         for invalid in (dict(second, grid_successor=23), dict(second, scene=None), dict(second, pose=None)):
             with self.assertRaisesRegex(ValueError, "ordered grid"):
                 fixed_slot_receipts([first, invalid], frames)

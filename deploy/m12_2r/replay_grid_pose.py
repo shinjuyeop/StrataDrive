@@ -36,12 +36,21 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
     require([r["pose"][2] for r in original] == [n - 2, n, n] and
             current["latest_loc_frame"] == n and before["scene"] == current["scene"] and
             current["scene"] != after["scene"] and current["classical_reason"] == 0 and
-            not current.get("pair_input_frame") and not current.get("pose_deferral"),
+            current.get("pair_input_frame", n) == n and not current.get("pose_deferral"),
             "expected a skipped pose then a repeated pose across a scene change")
     fixed_slot_receipts(original, events)
     ack = current["native_metric_ack"]
     require(ack and ack[2] and ack[3] <= slot and current["raw_scene"][2:] == ack[:2] and
             current["scene"][2] == ack[0], "scene admission mismatch")
+    if "pair_input_frame" in current:
+        pair = next((w for w in json.loads((trial / "shadow-transport.json").read_text())
+                     if w["frame"] == after["scene"][2]), None)
+        require(pair and ack[0] < pair["frame"] and ack[1] < pair["source_ns"] and
+                current["original_pose"][2] == n and
+                current["received"] < pair["nx_metric_end_ns"] and
+                pair["nx_metric_end_ns"] - pair["nx_metric_ns"] <= current["native_submit_ns"] and
+                after["native_metric_ack"] == [pair["frame"], pair["source_ns"], True, pair["nx_metric_end_ns"]],
+                "unbound overlapping PAIR")
     frames = {j: (e["receipt"]["source_ns"], owner, session, epoch, actor, e["receipt"]["end_ns"])
               for j, e in events.items() if "receipt" in e and j <= n}
     pending = PendingPoses()
@@ -88,10 +97,12 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
     published = events[n]["sent"]["end_ns"]
     previous = (epoch, before["slot"], n - 2, before["scene"][2])
     chosen = ordered_grid_pose(context, pending, frames, epoch, slot, previous,
-                               (n, udp, (n - 1, sent)), (n, published), current["received"])
+                               (n, udp, (n - 1, sent)), (n, published), current["received"],
+                               pair_frame=current.get("pair_input_frame"))
     pose = project_live_pose(chosen, frames, epoch, slot)
     require(pose and pose["stamp"][2] == n - 1, "no intervening pose eligible")
-    changed = dict(current, pose=pose["stamp"], pose_sources_ns=pose["sources"], grid_successor=n)
+    changed = dict(current, pose=pose["stamp"], original_pose=chosen[0]["pose"]["stamp"],
+                   pose_sources_ns=pose["sources"], grid_successor=n)
     audit = fixed_slot_receipts([before, changed, after], events)
     result = dict(run=owner, sequence=sequence, original=[n - 2, n, n], replay=[n - 2, n - 1, n],
                 scene_frames=[r["scene"][2] for r in original], sources_ns=pose["sources"],
@@ -99,6 +110,8 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
                 successor_publication_after_slot_ns=published - slot,
                 imu_margin_at_recorded_decision_ns=pose["sources"][0] + 20_000_000 - current["native_decision"],
                 input_audit=audit, scope="localization_and_input_selection_only")
+    if "pair_input_frame" in current:
+        result["pair_input_frame"] = current["pair_input_frame"]
     if classical:
         require(poses[n - 1] == pose, "selected pose differs from native localization")
         result["classical"] = replay_gate(trial, original, poses, snap, frames, classical, route)
