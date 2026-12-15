@@ -113,9 +113,14 @@ class WallShadow:
     def __init__(self, output, config):
         self.output, self.config = output, config
         self.period_frames = config.get("period_frames", 10)
+        active = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE")
+        # The six-tick trial needs overlap with the preceding camera reply.
+        # Keep the same bounded queue and account for every missing pair.
+        pipelined = (self.period_frames == 6 and active == "learned" and config.get("mode") == "infer"
+                     and config.get("parallel_compression") is True and config.get("prepare_next_pair") is True)
         if type(self.period_frames) is not int or (self.period_frames != 10 and not (
-            self.period_frames in (7, 8, 9) and config.get("live_planner") and config.get("nx_metric")
-            and os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") in ("classical", "learned")
+            (pipelined or self.period_frames in (7, 8, 9)) and config.get("live_planner") and config.get("nx_metric")
+            and active in ("classical", "learned")
         )):
             raise ValueError("unsupported camera acquisition period")
         budget = config["frames"]

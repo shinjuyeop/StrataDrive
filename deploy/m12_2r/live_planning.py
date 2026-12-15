@@ -379,6 +379,17 @@ def fixed_snapshot(current, pending, frames, epoch, slot):
     return dict(audit, pose=cached["pose"]), samples, owner
 
 
+def reader_scheduler(stack):
+    # Reading /proc drops the GIL twice per slot. Keep this intrusive probe
+    # independent from the wall and thread CPU counters needed by the audit.
+    if os.environ.get("STRATADRIVE_M13_READER_SCHEDSTAT") == "1":
+        try:
+            return stack.enter_context(open("/proc/thread-self/schedstat", "rb", buffering=0))
+        except OSError:
+            pass
+    return None
+
+
 def scheduler_wait(stream):
     """Cumulative runnable delay for the thread which opened schedstat."""
     if stream is None:
@@ -662,10 +673,7 @@ class LivePlanning:
         if replies:
             stack.callback(replies.close)
             if timing:
-                try:
-                    scheduler = stack.enter_context(open("/proc/thread-self/schedstat", "rb", buffering=0))
-                except OSError:
-                    pass
+                scheduler = reader_scheduler(stack)
 
         def finish_slot(slot, packet, data, snap, ack, metric_event, pose_event, retry,
                         shared, request_window, received, prior_expiry, controller_request, native_submit,

@@ -124,7 +124,7 @@ def timing(trial):
     images = exposures(trial)
     sensors = trial / "sensors.json"
     period = json.loads(sensors.read_bytes())["config"].get("period_frames", 10) if sensors.is_file() else 10
-    if type(period) is not int or period not in (7, 8, 9, 10):
+    if type(period) is not int or period not in (6, 7, 8, 9, 10):
         raise ValueError("unknown camera frame period")
     indices = {r["frame"]: r for r in images}
     observations = [

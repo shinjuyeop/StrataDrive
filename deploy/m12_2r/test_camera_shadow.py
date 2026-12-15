@@ -89,6 +89,19 @@ class ShadowInput(unittest.TestCase):
                     self.assertEqual(WallShadow(None, dict(config, period_frames=period)).period_frames, period)
             with self.assertRaises(ValueError):
                 WallShadow(None, dict(config, period_frames=6))
+        fast = dict(config, period_frames=6, parallel_compression=True, prepare_next_pair=True)
+        for mode in ("", "classical", "learned"):
+            with patch.dict(os.environ, STRATADRIVE_M13_WALL_ACTIVE=mode):
+                if mode != "learned":
+                    with self.assertRaises(ValueError):
+                        WallShadow(None, fast)
+                    continue
+                self.assertEqual(WallShadow(None, fast).period_frames, 6)
+                for key in ("live_planner", "nx_metric", "parallel_compression", "prepare_next_pair"):
+                    with self.subTest(key=key), self.assertRaises(ValueError):
+                        WallShadow(None, dict(fast, **{key: False}))
+                with self.assertRaises(ValueError):
+                    WallShadow(None, dict(fast, period_frames=5))
 
     def test_detection_evidence_tracks_neighbors_without_growing_or_repeating(self):
         with patch.dict("sys.modules", shadow_camera_input=shadow_camera_input):

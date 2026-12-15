@@ -1,12 +1,14 @@
 import io
 import json
+import os
+from contextlib import ExitStack
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
 
 from audit_learned_worker import preparation_timing, reader_distribution, submission_path, worker_timing
-from live_planning import PreparationTiming, scheduler_wait
+from live_planning import PreparationTiming, reader_scheduler, scheduler_wait
 from nx_metric_shadow import NativeMetricShadow
 from replay_learned_handover import MS
 
@@ -43,6 +45,17 @@ class WorkerTimingTest(unittest.TestCase):
                 self.assertEqual(sum(result["elapsed_ns"].values())+result["outside_samples_ns"],
                                  row["native_submit_ns"]-start)
             self.assertEqual(process.return_value.stdin.getvalue(), b"PLAN 10000000\n")
+
+    def test_schedstat_requires_explicit_opt_in_and_is_not_a_zero_wait(self):
+        with ExitStack() as stack, patch.dict(os.environ, STRATADRIVE_M13_READER_SCHEDSTAT="0"), \
+                patch("builtins.open") as probe:
+            self.assertNotIn("runqueue_ns", PreparationTiming(reader_scheduler(stack)).finish())
+            probe.assert_not_called()
+            os.environ["STRATADRIVE_M13_READER_SCHEDSTAT"] = "1"
+            self.assertIsNotNone(reader_scheduler(stack))
+            probe.assert_called_once()
+            probe.side_effect = OSError()
+            self.assertIsNone(reader_scheduler(stack))
 
     def test_reader_wait_is_optional_and_uses_its_own_file_offset(self):
         for raw, expected in ((b"10 21 3\n", 21), (b"10 0 3\n", 0), (b"10 1", None),
