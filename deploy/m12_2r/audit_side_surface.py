@@ -4,6 +4,7 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from audit_camera_shadow import exposures
 from nx_metric_shadow import NativeMetricShadow
@@ -33,7 +34,17 @@ def check_strip(scene, current, prior):
         require(old[key] == current[key], "replaced original track " + key)
 
 
-def audit(trial, reconstruction=None, executable=None, retain_limit=None):
+def check_prefetched_plan(native):
+    steps = []
+    first = native.snapshot(reuse=True, trace=SimpleNamespace(mark=steps.append))
+    require(first is not None and "prefetched" in steps and "plan_sent" not in steps,
+            "missing prefetched PLAN")
+    # No intervening LOC. Include the frozen sample index and owner as well
+    # as the complete native result, before projection onto the wall clock.
+    require(first == native.snapshot(), "prefetched PLAN differs from direct query")
+
+
+def audit(trial, reconstruction=None, executable=None, retain_limit=None, *, check_prefetch=False):
     rows = exposures(trial)
     transport = json.loads((trial / "shadow-transport.json").read_text())
     folder = reconstruction if reconstruction else trial / "detection-pairs"
@@ -89,6 +100,8 @@ def audit(trial, reconstruction=None, executable=None, retain_limit=None):
     result = dict(source="reconstruction" if reconstruction else "original", frames=len(rows),
                   detection_frames=sum(bool(r["detections"]) for r in transport),
                   recorded_track_reasons=dict(counts), pairs=retained)
+    if check_prefetch:
+        require(executable and retained and not reconstruction, "PLAN comparison requires original pairs and native replay")
     if not executable or not retained:
         return result
 
@@ -96,14 +109,17 @@ def audit(trial, reconstruction=None, executable=None, retain_limit=None):
     # exposures with an invented empty image or a previous depth buffer.
     replayed = {}
     for window in windows:
-        replayed.update(replay_window(trial, folder, rows[0]["run"], recorded, window, executable))
+        replayed.update(replay_window(trial, folder, rows[0]["run"], recorded, window, executable,
+                                      check_prefetch=check_prefetch))
     require(list(replayed) == list(retained), "incomplete replay")
     result["offline_replay"] = replayed
+    if check_prefetch:
+        result["prefetched_plans_matched"] = len(replayed)
     return result
 
 
-def replay_window(trial, folder, run, recorded, window, executable):
-    native = NativeMetricShadow(executable)
+def replay_window(trial, folder, run, recorded, window, executable, *, check_prefetch=False):
+    native = NativeMetricShadow(executable, prefetch_plan=check_prefetch)
     replayed = {}
     prior = None
     try:
@@ -121,6 +137,8 @@ def replay_window(trial, folder, run, recorded, window, executable):
                 depth = (folder / f"{n}-depth.bgra").read_bytes()
                 scene = native.ingest(meta, recorded[n], depth, overlapping=True)
                 require(scene["accepted"] and scene["frame"] == n, "native replay did not accept pair")
+                if check_prefetch:
+                    check_prefetched_plan(native)
                 for track in scene["tracks"]:
                     if track["reason"] == 6:
                         check_strip(scene, track, prior)
@@ -136,7 +154,9 @@ if __name__ == "__main__":
     parser.add_argument("trial", type=Path)
     parser.add_argument("--reconstruction", type=Path, help="separate re-rendered data, never counted as original")
     parser.add_argument("--metric-executable", type=Path)
+    parser.add_argument("--check-prefetch", action="store_true",
+                        help="compare each prefetched PLAN to a fresh query on the same original inputs")
     parser.add_argument("--retain-detection-pairs", type=int, help="verify the configured window limit")
     args = parser.parse_args()
     print(json.dumps(audit(args.trial, args.reconstruction, args.metric_executable,
-                           args.retain_detection_pairs), indent=2, allow_nan=False))
+                           args.retain_detection_pairs, check_prefetch=args.check_prefetch), indent=2, allow_nan=False))

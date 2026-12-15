@@ -131,6 +131,62 @@ def worker_timing(plans, transitions, camera=()):
                 moving_transitions=physical)
 
 
+def preparation_timing(row):
+    """Partition reader time without treating time blocked on a pipe as runnable delay."""
+    trace = row["preparation_timing"]
+    require(isinstance(trace, dict) and isinstance(trace.get("samples"), dict), "missing reader samples")
+    samples = trace["samples"]
+    stages = ["begin", "sampled", "joined", "lookup"]
+    source = "pair"
+    if "pair_input_frame" not in row:
+        stages.extend(("lock", "locked"))
+        source = "cached" if row.get("latest_loc_frame") else "empty"
+        if "plan_sent" in samples:
+            stages.extend(("plan_sent", "plan_read"))
+            source = "native"
+        elif "prefetched" in samples:
+            stages.append("prefetched")
+            source = "prefetched"
+    stages.extend(("snapshot", "fixed", "projected", "serialized", "end"))
+    require(set(samples) == set(stages), "inconsistent reader stages")
+    require(all(isinstance(v, (list, tuple)) and len(v) == 2 and
+                all(type(t) is int and t >= 0 for t in v) for v in samples.values()),
+            "invalid reader counter")
+    require(row["received"] <= samples["begin"][0] and samples["end"][0] <= row["native_submit_ns"],
+            "reader outside submission interval")
+    wall, cpu = {}, {}
+    for left, right in zip(stages, stages[1:]):
+        elapsed, used = (b-a for a, b in zip(samples[left], samples[right]))
+        require(elapsed >= 0 and used >= 0, "reversed reader samples")
+        wall[right], cpu[right] = elapsed, used
+    result = dict(source=source, elapsed_ns=wall, cpu_ns=cpu,
+                  outside_samples_ns=row["native_submit_ns"]-row["received"]-sum(wall.values()))
+    if "runqueue_ns" in trace:
+        wait = trace["runqueue_ns"]
+        require(type(wait) is int and wait >= 0, "invalid reader scheduler delay")
+        result.update(runqueue_ns=wait, residual_ns=sum(wall.values())-sum(cpu.values())-wait)
+    return result
+
+
+def reader_distribution(paths):
+    readers = [p["reader"] for p in paths if "reader" in p]
+    require(not readers or len(readers) == len(paths), "partial reader timing")
+    stages = sorted({key for r in readers for key in r["elapsed_ns"]})
+    sources = Counter(r["source"] for r in readers)
+
+    def by_stage(counter):
+        return {key: milliseconds([r[counter][key] for r in readers if key in r[counter]])
+                for key in stages}
+
+    return dict(measured=len(readers), sources=dict(sources),
+                by_source_ms={key: milliseconds([p["receive_to_native_ns"] for p in paths
+                                                 if p["reader"]["source"] == key]) for key in sources},
+                runqueue_ms=milliseconds([r["runqueue_ns"] for r in readers if "runqueue_ns" in r]),
+                residual_ms=milliseconds([r["residual_ns"] for r in readers if "residual_ns" in r]),
+                stages_ms=by_stage("elapsed_ns"), stage_cpu_ms=by_stage("cpu_ns"),
+                slowest=max(paths, key=lambda p: p["receive_to_native_ns"]) if readers else None)
+
+
 def submission_path(plans, transitions, camera):
     """Match input preparation against NX Metric intervals on the same monotonic clock."""
     ends = [wire["nx_metric_end_ns"] for wire in camera]
@@ -150,6 +206,8 @@ def submission_path(plans, transitions, camera):
                     native_to_classical_ns=row["classical_ready"]-write,
                     metric_overlap=pair["frame"] if pair else None)
         offsets[row["learned_sequence"]] = path
+        if "preparation_timing" in row:
+            path["reader"] = preparation_timing(row)
         if pair:
             overlap.append(path)
         if "pair_input_frame" in row:
@@ -177,7 +235,11 @@ def submission_path(plans, transitions, camera):
                 seq -= 1
             if plans[seq-1]["learned_status"] not in (10, 11):
                 event["preceding_interruption"] = offsets[seq]
-    return dict(metric_overlap=len(overlap), pair_inputs=len(reused),
+    # Observation-only and post-stop slots do not submit to the worker.
+    submitted = [offsets[r["learned_sequence"]] for r in plans if r.get("submitted_ns") is not None]
+    return dict(metric_overlap=len(overlap), pair_inputs=len(reused), reader=reader_distribution(offsets.values()),
+                submitted_reader=reader_distribution(submitted),
+                receive_to_native_ms=milliseconds([x["receive_to_native_ns"] for x in offsets.values()]),
                 overlap_receive_to_native_ms=milliseconds([x["receive_to_native_ns"] for x in overlap]),
                 pair_receive_to_native_ms=milliseconds([x["receive_to_native_ns"] for x in reused]))
 

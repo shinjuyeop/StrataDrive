@@ -7,7 +7,7 @@ from collections import OrderedDict
 
 
 class NativeMetricShadow:
-    def __init__(self, executable):
+    def __init__(self, executable, *, prefetch_plan=False):
         self.process = subprocess.Popen(
             [executable, "--nano960-shadow"],
             stdin=subprocess.PIPE,
@@ -18,6 +18,8 @@ class NativeMetricShadow:
         self.owner = None
         self.last_pose = 0
         self.last_source = None
+        self.prefetch_plan = prefetch_plan
+        self._prefetched = False
         self._current_snapshot = None
         self._pair_input = None
 
@@ -61,6 +63,7 @@ class NativeMetricShadow:
             # All scene changes (including MISS) call push under the same
             # lock. Even an overlapping input invalidates the previous view.
             self._current_snapshot = None
+            self._prefetched = False
             owner = self.identity(meta)
             poses = meta["poses"]
             if self.owner is None:
@@ -110,23 +113,36 @@ class NativeMetricShadow:
             self.process.stdin.flush()
             return True
 
-    def snapshot(self, *, reuse=False):
+    def snapshot(self, *, reuse=False, trace=None):
+        if trace:
+            trace.mark("lock")
         with self.lock:
+            if trace:
+                trace.mark("locked")
             # Every push (including MISS and overlap) clears this identity.
             # Reuse only the unprojected native result, never a wall deadline.
             if reuse and self._current_snapshot is not None:
+                if trace and self._prefetched:
+                    trace.mark("prefetched")
                 return self._current_snapshot
             if not self.samples:
                 return None
             now = self.samples[self.last_pose][0]
             self.line("PLAN", now)
             self.process.stdin.flush()
-            self._current_snapshot = (
-                json.loads(self.process.stdout.readline()),
-                dict(self.samples),
-                self.owner,
-            )
+            if trace:
+                trace.mark("plan_sent")
+            self._current_snapshot = self._read_plan(trace)
+            self._prefetched = False
             return self._current_snapshot
+
+    def _read_plan(self, trace=None):
+        reply = self.process.stdout.readline()
+        if trace:
+            trace.mark("plan_read")
+        if not reply:
+            raise RuntimeError("missing native NX PLAN")
+        return json.loads(reply), dict(self.samples), self.owner
 
     def still_current(self, snapshot):
         # A writer may already be processing the next scene. Decline sharing
@@ -175,6 +191,7 @@ class NativeMetricShadow:
         # The Host checks physical age again after receiving the native result.
         if now is not None:
             self.last_source = now
+        prefetch = False
         if now is None or acquired is None or not 0 <= wall - acquired < 200_000_000:
             # With no trusted current source stamp do not advance a native clock.
             self.line("MISS", self.last_source, wall, wall)
@@ -211,8 +228,20 @@ class NativeMetricShadow:
             )
             self.process.stdin.write(pixels)
             self.process.stdin.write(b"\n")
+            # Issue the read-only query in the same flush. Hold the writer
+            # lock through both replies so no LOC can change the PLAN epoch.
+            prefetch = overlapping and self.prefetch_plan
+            if prefetch:
+                self.line("PLAN", self.samples[self.last_pose][0])
         self.process.stdin.flush()
         output = self.process.stdout.readline()
         if not output:
             raise RuntimeError("missing native NX metric verdict")
-        return json.loads(output)
+        verdict = json.loads(output)
+        if prefetch:
+            # Drain even on rejection to preserve the next command boundary.
+            snapshot = self._read_plan()
+            if verdict.get("accepted") is True:
+                self._current_snapshot = snapshot
+                self._prefetched = True
+        return verdict

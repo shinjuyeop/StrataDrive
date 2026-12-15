@@ -2,9 +2,10 @@ import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 
-from audit_side_surface import audit, check_strip
+from audit_side_surface import audit, check_prefetched_plan, check_strip
 
 
 class SideSurfaceAudit(unittest.TestCase):
@@ -29,6 +30,19 @@ class SideSurfaceAudit(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_strip(dict(self.scene, **bad), self.track, self.prior)
 
+    def test_prefetch_comparison_cannot_fall_back_to_two_direct_queries(self):
+        def snapshot(*, reuse=False, trace=None):
+            if trace:
+                trace.mark(source)
+            return self.scene, {28: (70000100, None)}, "original" if reuse else owner
+
+        native = SimpleNamespace(snapshot=snapshot)
+        source, owner = "prefetched", "original"
+        check_prefetched_plan(native)
+        for source, owner in (("plan_sent", "original"), ("cached", "original"), ("prefetched", "other")):
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "PLAN"):
+                check_prefetched_plan(native)
+
     def test_raw_files_must_match_the_original_exposure_and_reply(self):
         with TemporaryDirectory() as name:
             trial = Path(name)
@@ -47,6 +61,8 @@ class SideSurfaceAudit(unittest.TestCase):
             rgb = folder / "21-rgb.bgra"
             rgb.write_bytes(original)
             self.assertEqual(audit(trial)["pairs"][21]["depth"], digest)
+            with self.assertRaisesRegex(ValueError, "native replay"):
+                audit(trial, check_prefetch=True)
             rgb.write_bytes(b"x" + original[1:])
             with self.assertRaises(ValueError):
                 audit(trial)

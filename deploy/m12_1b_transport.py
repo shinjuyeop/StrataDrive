@@ -388,7 +388,10 @@ def receive(args):
             from m12_2r.nx_metric_shadow import NativeMetricShadow
             if not (candidate and args.shadow_detections and (args.width,args.height)==(960,576)):
                 raise ValueError("NX metric requires the 960 shadow candidate")
-            metric = NativeMetricShadow(args.metric_executable)
+            metric = NativeMetricShadow(
+                args.metric_executable,
+                prefetch_plan=os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "learned",
+            )
             stack.callback(metric.close)
         live = None
         active = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE", "") in ("classical", "learned")

@@ -146,6 +146,38 @@ class WallPlanInputs(unittest.TestCase):
                 self.assertIsNone(metric.pair_input(12, self.ack, 1000))
                 self.assertIsNone(metric._current_snapshot)
 
+    def test_plan_prefetch_consumes_both_replies_and_preserves_source_time(self):
+        meta = dict(zip(("run", "session", "episode", "ego", "rgb_sensor", "depth_sensor",
+                         "clock", "yaw", "lever"), self.owner))
+        meta.update(poses=[(12, 200, (.1, .2), None, 0.)], callback=203, frame=13,
+                    source_ns=210, host_barrier=400, state_source=211, acquired=201)
+        result = dict(frame=13, source_ns=210, detections=[], model_sha256="x")
+        for case in ("accepted", "rejected", "missing", "miss", "offline"):
+            with self.subTest(case=case), patch("nx_metric_shadow.subprocess.Popen") as process:
+                metric = NativeMetricShadow("test", prefetch_plan=True)
+                proc = process.return_value
+                proc.stdin = BytesIO()
+                verdict = b'{"accepted":false}\n' if case == "rejected" else b'{"accepted":true}\n'
+                prefetched = case in ("accepted", "rejected")
+                replies = verdict + (b'{"id":1}\n' if prefetched else b'')
+                proc.stdout = BytesIO(replies if case == "missing" else replies + b'{"id":2}\n')
+                if case == "missing":
+                    with self.assertRaisesRegex(RuntimeError, "missing native NX PLAN"):
+                        metric.ingest(meta, result, b"pixels", overlapping=True)
+                    self.assertIsNone(metric._current_snapshot)
+                    continue
+                data = dict(meta, acquired=None) if case == "miss" else meta
+                metric.ingest(data, result, b"pixels", overlapping=case != "offline")
+                self.assertEqual(proc.stdin.getvalue().endswith(b"pixels\nPLAN 200\n"), prefetched)
+                self.assertEqual(proc.stdout.tell(), len(replies))
+                if case == "accepted":
+                    snap = metric.snapshot(reuse=True)
+                    self.assertEqual(snap, ({"id": 1}, {12: (200, (.1, .2))}, self.owner))
+                    self.assertEqual(proc.stdin.getvalue().count(b"PLAN "), 1)
+                    metric.push(meta, overlapping=True)
+                self.assertIsNone(metric._current_snapshot)
+                self.assertEqual(metric.snapshot(reuse=True)[0]["id"], 2)
+
     def test_m136e_joint_lookup_must_include_localization_time_in_the_deadline(self):
         source, ready = 871891012911907, 871891022273317
         last = 871890971090630

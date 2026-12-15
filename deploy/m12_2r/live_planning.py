@@ -379,6 +379,42 @@ def fixed_snapshot(current, pending, frames, epoch, slot):
     return dict(audit, pose=cached["pose"]), samples, owner
 
 
+def scheduler_wait(stream):
+    """Cumulative runnable delay for the thread which opened schedstat."""
+    if stream is None:
+        return None
+    try:
+        raw = os.pread(stream.fileno(), 96, 0)
+        fields = raw.split()
+        if raw.endswith(b"\n") and len(fields) == 3 and fields[1].isdigit():
+            return int(fields[1])
+    except OSError:
+        pass
+    return None
+
+
+class PreparationTiming:
+    """Only the planning reader writes these samples, before issuing native input."""
+    def __init__(self, scheduler):
+        self.scheduler = scheduler
+        self.samples = {}
+        self.mark("begin")
+        self.wait = scheduler_wait(scheduler)
+        self.mark("sampled")
+
+    def mark(self, stage):
+        self.samples[stage] = (time.monotonic_ns(), time.thread_time_ns())
+
+    def finish(self):
+        self.mark("serialized")
+        end = scheduler_wait(self.scheduler)
+        self.mark("end")
+        result = dict(samples=self.samples)
+        if self.wait is not None and end is not None and end >= self.wait:
+            result["runqueue_ns"] = end-self.wait
+        return result
+
+
 class PlannerReplies:
     """One native request in flight. Never enqueue an old slot behind a busy planner."""
 
@@ -622,12 +658,18 @@ class LivePlanning:
                 offer_pose(pose)
 
         replies = PlannerReplies() if active == "learned" else None
+        scheduler = None
         if replies:
             stack.callback(replies.close)
+            if timing:
+                try:
+                    scheduler = stack.enter_context(open("/proc/thread-self/schedstat", "rb", buffering=0))
+                except OSError:
+                    pass
 
         def finish_slot(slot, packet, data, snap, ack, metric_event, pose_event, retry,
                         shared, request_window, received, prior_expiry, controller_request, native_submit,
-                        pair_frame):
+                        pair_frame, preparation):
             nonlocal last_scene, last_expiry
             if active:
                 learned = json.loads(engines[0].stdout.readline())
@@ -769,6 +811,8 @@ class LivePlanning:
                               release_return_ns=learned["release_return_ns"])
                 if pair_frame is not None:
                     record["pair_input_frame"] = pair_frame
+                if preparation is not None:
+                    record["preparation_timing"] = preparation
                 for field in ("skipped_submit_ns", "submitted_ns", "worker_timing", "discarded_completion",
                               "empty_phase"):
                     if field in learned:
@@ -841,6 +885,7 @@ class LivePlanning:
                     except BlockingIOError:
                         break
             received = time.monotonic_ns()
+            trace = PreparationTiming(scheduler) if replies and packet and timing else None
             retry = bool(retry_at and received >= retry_at)
             if active == "classical" and (metric_event or pose_event or retry or deferred_pose):
                 packet = last_force_packet
@@ -850,6 +895,8 @@ class LivePlanning:
                 replies.join(wait=packet is not None)
             if packet is None:
                 continue
+            if trace:
+                trace.mark("joined")
             controller_request = None
             if active == "learned":
                 if len(packet) != 15:
@@ -871,6 +918,8 @@ class LivePlanning:
             retry_at = 0
             shared = same_join(self.metric, snapshot, joint, ack, packet)
             pair_frame = None
+            if trace:
+                trace.mark("lookup")
             if shared:
                 slot = joint[0]
                 snap = snapshot
@@ -885,9 +934,13 @@ class LivePlanning:
                     if snap:
                         pair_frame = snap[0]["pose"]["stamp"][2]
                 if not snap:
-                    snap = self.metric.snapshot(reuse=active == "learned")
+                    snap = self.metric.snapshot(reuse=active == "learned", trace=trace)
+            if trace:
+                trace.mark("snapshot")
             if active == "learned":
                 snap = fixed_snapshot(snap, pending, frames, packet[1], slot)
+            if trace:
+                trace.mark("fixed")
             data, imu = (
                 project(admitted_snapshot(snap, previous, ack), frames, ack, packet, slot)
                 if snap
@@ -916,10 +969,13 @@ class LivePlanning:
                         continue
                 last_attempt = slot
             prior_expiry = last_expiry
+            if trace:
+                trace.mark("projected")
             line = replay_input(data)
             learned_input = line + (" 1 " + " ".join(map(str, imu)) if imu else " 0")
             if active == "learned":
                 learned_input += " " + " ".join(map(str, (last_expiry, *controller_request)))
+            preparation = trace.finish() if trace else None
             native_submit = time.monotonic_ns()
             request_window = None
             if deferred_pose:
@@ -933,7 +989,8 @@ class LivePlanning:
             # All inputs and their admission clocks are frozen before the worker
             # starts. The worker checks the current ACK again at dispatch.
             args_for_reply = (slot, packet, data, snap, ack, metric_event, pose_event, retry, shared,
-                              request_window, received, prior_expiry, controller_request, native_submit, pair_frame)
+                              request_window, received, prior_expiry, controller_request, native_submit, pair_frame,
+                              preparation)
             if replies:
                 replies.submit(finish_slot, *args_for_reply)
             else:

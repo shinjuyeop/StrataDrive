@@ -1,10 +1,83 @@
+import io
+import json
+import tempfile
+import time
 import unittest
+from unittest.mock import patch
 
-from audit_learned_worker import submission_path, worker_timing
+from audit_learned_worker import preparation_timing, reader_distribution, submission_path, worker_timing
+from live_planning import PreparationTiming, scheduler_wait
+from nx_metric_shadow import NativeMetricShadow
 from replay_learned_handover import MS
 
 
 class WorkerTimingTest(unittest.TestCase):
+    def test_reader_samples_bracket_native_and_cached_plan_lookups(self):
+        with patch("nx_metric_shadow.subprocess.Popen") as process:
+            metric = NativeMetricShadow("test")
+            metric.samples[7] = (10*MS, (0., 0.))
+            metric.last_pose = 7
+            process.return_value.stdin = io.BytesIO()
+            process.return_value.stdout = io.BytesIO(b'{"pose":null}\n')
+            for source in ("native", "cached", "prefetched", "pair"):
+                start = time.monotonic_ns()
+                trace = PreparationTiming(None)
+                trace.mark("joined")
+                trace.mark("lookup")
+                if source != "pair":
+                    metric._prefetched = source == "prefetched"
+                    metric.snapshot(reuse=True, trace=trace)
+                for key in ("snapshot", "fixed", "projected"):
+                    trace.mark(key)
+                row = dict(preparation_timing=trace.finish(), latest_loc_frame=7,
+                           received=start, native_submit_ns=time.monotonic_ns())
+                if source == "pair":
+                    row["pair_input_frame"] = 7
+                result = preparation_timing(json.loads(json.dumps(row)))
+                self.assertEqual(result["source"], source)
+                self.assertNotIn("runqueue_ns", result)
+                self.assertEqual("plan_read" in result["elapsed_ns"], source == "native")
+                self.assertEqual(sum(result["elapsed_ns"].values())+result["outside_samples_ns"],
+                                 row["native_submit_ns"]-start)
+            self.assertEqual(process.return_value.stdin.getvalue(), b"PLAN 10000000\n")
+
+    def test_reader_wait_is_optional_and_uses_its_own_file_offset(self):
+        for raw, expected in ((b"10 21 3\n", 21), (b"10 0 3\n", 0), (b"10 1", None),
+                              (b"10 -1 3\n", None), (b"10 21 3", None)):
+            with tempfile.TemporaryFile() as stream:
+                stream.write(raw)
+                stream.flush()
+                self.assertEqual(scheduler_wait(stream), expected)
+                self.assertEqual(stream.tell(), len(raw))
+        with patch("live_planning.scheduler_wait", side_effect=[20, 19]):
+            self.assertNotIn("runqueue_ns", PreparationTiming(None).finish())
+
+    def test_reader_rejects_invalid_intervals_and_missing_stages(self):
+        stages = ("begin", "sampled", "joined", "lookup", "lock", "locked", "plan_sent",
+                  "plan_read", "snapshot", "fixed", "projected", "serialized", "end")
+        samples = {key: (10*n, n) for n, key in enumerate(stages)}
+        row = dict(received=0, native_submit_ns=125, preparation_timing=dict(samples=samples, runqueue_ns=110))
+        result = preparation_timing(row)
+        self.assertEqual((result["outside_samples_ns"], result["residual_ns"]), (5, -2))
+        inputs = [dict(row, slot=0, learned_sequence=1, learned_status=11, classical_ready=130),
+                  dict(row, slot=0, learned_sequence=2, learned_status=10, classical_ready=130, submitted_ns=131)]
+        paths = submission_path(inputs, [], [])
+        self.assertEqual(paths["reader"]["sources"], {"native": 2})
+        self.assertEqual(paths["submitted_reader"]["by_source_ms"]["native"]["samples"], 1)
+        self.assertEqual(paths["submitted_reader"]["stage_cpu_ms"]["plan_read"]["max"], 1e-6)
+        self.assertEqual(reader_distribution([])["measured"], 0)
+        with self.assertRaisesRegex(ValueError, "partial"):
+            reader_distribution([dict(reader=result), {}])
+        for key, value in (("plan_read", (59, 7)), ("fixed", (90, 6)), ("lookup", (True, 3)),
+                           ("end", (126, 12))):
+            with patch.dict(samples, {key: value}), self.assertRaises(ValueError):
+                preparation_timing(row)
+        with self.assertRaises(ValueError):
+            preparation_timing(dict(row, pair_input_frame=7))
+        del samples["plan_read"]
+        with self.assertRaisesRegex(ValueError, "stages"):
+            preparation_timing(row)
+
     def setUp(self):
         self.first = dict(slot=21*MS, pose=[1, 1, 7, 10*MS], pose_sources_ns=[10*MS]*3,
                           active_offered=True, learned_status=4, prior_offer_expiry_ns=60*MS,
