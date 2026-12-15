@@ -370,6 +370,52 @@ TEST(PlanSupervisor, M1315hDuplicateRequiresTheDeliveredClassicalSequenceAndRest
     EXPECT_FALSE(live.monitor(slot+kPlanSlotNs,in,f.world,expiry,2632,0,expiry,true));
 }
 
+TEST(PlanSupervisor, M1316dRechecksTheConfirmedPredecessorAndTheDispatchedSuccessor) {
+    Fixture f;
+    PlanGate classical(f.route,true,kInterleavedPeriodNs),learned(f.route,true,kInterleavedPeriodNs);
+    PlanSupervisor live(f.route,true,0,PlanDecision::InterleavedWall);
+    constexpr std::uint64_t slot=953933792058964,end=953933830231166,expiry=953933840967719;
+    f.capture=pose(3974,953933640967719,.5);
+    f.scene.capture=f.capture.stamp;
+    f.scene.expires_ns=expiry;
+    f.scene.admitted_ns=953933727343354;
+    auto in=f.input;
+    for(unsigned step:{0U,1U}) {
+        const auto release=slot-(2-step)*kPlanSlotNs;
+        f.current=step?pose(3988,953933780680441,.5):pose(3986,953933760697553,.5);
+        f.force.source_ns=step?953933760697553:953933750734784;
+        f.force.expires_ns=step?end:953933820230458;
+        in.now_ns=release;
+        auto candidate=f.planner.plan(in,f.world,3647+step,f.limits);
+        ASSERT_TRUE(candidate);
+        ASSERT_EQ(candidate->expires_ns,expiry);
+        PlanReason reason{};
+        auto c=classical.evaluate(*candidate,in,f.world,reason);
+        candidate->kind=PlannerKind::Learned;
+        candidate->model_revision=4302;
+        auto l=learned.evaluate(*candidate,in,f.world,reason);
+        ASSERT_TRUE(c && l);
+        in.now_ns=step?953933787473686:953933776778871;
+        ASSERT_TRUE(live.admit(release,in.now_ns,c,l));
+        ASSERT_TRUE(live.select(in,f.world));
+        ASSERT_EQ(live.authority(),PlanAuthority::Classical);
+    }
+    in.now_ns=953933793098480;
+    f.force.source_ns=953933770706878;
+    f.force.expires_ns=953933840233442;
+    const auto repeat=[&] {return live.monitor(slot,in,f.world,expiry,3647,0,end,true,3648);};
+    EXPECT_FALSE(live.monitor(slot,in,f.world,expiry,3647,0,end,true));
+    EXPECT_FALSE(live.monitor(slot,in,f.world,expiry,3646,0,end,true,3648));
+    EXPECT_FALSE(live.monitor(slot,in,f.world,expiry,3647,0,end,true,3649));
+    EXPECT_FALSE(live.monitor(slot,in,f.world,expiry,3647,0,in.now_ns+2*kPlanSlotNs,true,3648));
+    ++f.scene.capture.frame; EXPECT_FALSE(repeat()); --f.scene.capture.frame;
+    f.force.braking_n=0; EXPECT_FALSE(repeat()); f.force.braking_n=6000;
+    ASSERT_TRUE(repeat());
+    EXPECT_EQ(live.admitted_release(),slot-kPlanSlotNs);
+    EXPECT_EQ(live.recovery_count(),0U);
+    EXPECT_FALSE(repeat());
+}
+
 TEST(PlanSupervisor, M1315gOnlyOneVerifiedRepeatCanDeferTheThirdSlotRefresh) {
     Fixture f;
     PlanGate classical(f.route,true,kInterleavedPeriodNs),learned(f.route,true,kInterleavedPeriodNs);

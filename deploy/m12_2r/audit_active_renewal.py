@@ -42,7 +42,7 @@ def expired_repeats(plans):
 
 def duplicate_boundaries(plans):
     """Distinguish an empty refresh from a protection dispatch on an identical pose."""
-    previous = reference = None
+    earlier = previous = reference = None
     result = []
     for row in plans:
         empty = row.get("empty_phase")
@@ -57,10 +57,10 @@ def duplicate_boundaries(plans):
             same_plan = reference[6:8] == [sequence, model]
             refresh = offset >= 30*MS and reference[4] < row["scene_expiry"]
             if empty:
-                recovery = verify_empty_phase(previous, row)
+                recovery = verify_empty_phase(previous, row, earlier)
                 require(reference[4] == row["prior_offer_expiry_ns"] and
                         reference[8] == row["scene"][3] and
-                        (reference[7] or (recovery and same_plan and offset == 10*MS and margin > 20*MS)) and
+                        (reference[7] or (recovery and offset == 10*MS and margin > 20*MS)) and
                         not any(row.get(k) for k in ("supervisor", "active_offered", "dispatch_ns",
                                                      "inference_wall_ns", "learned_candidate")),
                         "unverified empty phase or new decision")
@@ -73,7 +73,7 @@ def duplicate_boundaries(plans):
                                refresh_due=refresh, outcome="empty" if empty else "protection"))
         if row.get("active_offered"):
             reference = row.get("active_reference")
-        previous = row
+        earlier, previous = previous, row
     return result
 
 

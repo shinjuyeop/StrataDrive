@@ -179,11 +179,12 @@ int main(int argc,char** argv) {
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
             std::optional<LocalizationImu> imu;
             std::uint64_t prior_expiry=0,controller_sequence=0,controller_model=0,request_expiry=0;
+            std::uint64_t dispatched_classical=0;
             if(shadow) {
                 unsigned has_imu=0;
                 in>>has_imu;
                 if(has_imu)in>>imu.emplace().stamp>>imu->ax_mps2;
-                if(fixed_live)in>>prior_expiry>>controller_sequence>>controller_model>>request_expiry;
+                if(fixed_live)in>>prior_expiry>>controller_sequence>>controller_model>>request_expiry>>dispatched_classical;
             }
 #endif
             std::string extra;
@@ -223,7 +224,7 @@ int main(int argc,char** argv) {
                 const bool monitor=fixed_live && !inject && (classic || repeated) &&
                     !audit.candidate->normal_stop && imu && replay_supervisor.monitor(audit.release_ns,
                         {classical_ready,*pose,*scene,*audit.capture_pose,*force},world,prior_expiry,
-                        controller_sequence,controller_model,request_expiry,repeated);
+                        controller_sequence,controller_model,request_expiry,repeated,dispatched_classical);
                 const bool empty_phase=monitor && repeated;
                 shadow->release(audit.release_ns,(empty_phase || expired_repeat)?nullptr:pose,scene,audit.capture_pose?&*audit.capture_pose:nullptr,
                     force,imu?&*imu:nullptr,(reactive || inject)?LearnedTestFault::Timeout:LearnedTestFault::None,
@@ -271,14 +272,12 @@ int main(int argc,char** argv) {
                             learned_on_time && active!="classical"?shadow->approved():std::nullopt);
                         selected=replay_supervisor.select({decision,*pose,*scene,*audit.capture_pose,*force},world);
                         selection=&replay_supervisor;
-                            const bool learned_selected=selection->authority()==PlanAuthority::Learned;
-                            if(learned_selected)prepared=learned_ready;
-                            // Classical recovery additionally requires exact sequence and
-                            // model confirmation at the next Controller observation.
-                            if(fixed_live && selected && imu && !selected->candidate().normal_stop &&
-                               (learned_selected ? selected->candidate().expires_ns>prior_expiry :
-                                selection->recovery_count()>0))
-                                previous_sample=SampledPose{*pose,*imu,scene->pair,scene->capture,audit.release_ns};
+                        const bool learned_selected=selection->authority()==PlanAuthority::Learned;
+                        if(learned_selected)prepared=learned_ready;
+                        if(fixed_live && selected && imu && !selected->candidate().normal_stop &&
+                           (learned_selected ? selected->candidate().expires_ns>prior_expiry :
+                            selection->recovery_count()>0))
+                            previous_sample=SampledPose{*pose,*imu,scene->pair,scene->capture,audit.release_ns};
                     } else if(live && activated &&
                               (active.empty() || (pose && pose->status!=LocalizationStatus::Valid) ||
                                (scene && scene->status==MetricStatus::Unavailable))) {

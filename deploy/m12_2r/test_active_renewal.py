@@ -63,6 +63,33 @@ class ActiveRenewalTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_history(samples, [(requests[0][0], (2631, 0), end)], classical=True)
 
+    def test_m1316d_confirms_two_consecutive_classical_dispatches_on_the_same_scene(self):
+        slot, expiry = 953933792058964, 953933840967719
+        pose = [1, 2, 3988, 953933780680441]
+        scene = [1, 2, 3974, 953933640967719]
+        ref = [1, *pose[2:], slot-10_000_000, expiry, 953933787473686, 3648, 0,
+               scene[3], expiry, 953933760697553, 0, 0, 0, 0, 0, .5, 1]
+        prior = dict(slot=ref[3], active_offered=True, supervisor=[1, 0, 4], learned_status=10,
+                     pose=pose, pose_sources_ns=[pose[3], 953933750734784, pose[3]], original_pose=pose,
+                     scene=scene, scene_expiry=expiry, active_reference=ref, prior_offer_expiry_ns=expiry)
+        old = [1, 3986, 953933760697553, slot-20_000_000, expiry, 953933776778871, 3647, 0,
+               scene[3], expiry, 953933750734784, *ref[11:]]
+        earlier = dict(prior, slot=old[3], active_reference=old, pose=[1, 2, *old[1:3]])
+        row = dict(prior, slot=slot, active_offered=False, supervisor=None, active_reference=None,
+                   empty_phase=True, learned_status=1, learned_sequence=3763, classical_reason=2,
+                   classical=dict(normal_stop=False), classical_ready=953933793098480,
+                   native_decision=953933793104529, force=[1, 2, 3, 953933840233442],
+                   controller_request=[3647, 0, 953933830231166])
+        boundary, = duplicate_boundaries([earlier, prior, row])
+        self.assertEqual((boundary["outcome"], boundary["margin_ns"]), ("empty", 37_132_686))
+        for i in (1, 2, 3, 4, 6, 7, 8, 9, 10, 16, 17):
+            changed = old.copy()
+            changed[i] = ref[i]+1
+            with self.subTest(index=i), self.assertRaises(ValueError):
+                duplicate_boundaries([dict(earlier, active_reference=changed), prior, row])
+        with self.assertRaises(ValueError):
+            duplicate_boundaries([dict(earlier, active_offered=False), prior, row])
+
     def test_m1315g_first_refresh_requires_matching_controller_and_three_full_slots(self):
         dispatch = dict(active_offered=True, active_reference=[
             1, 4539, 949954621153918, 949954632757427, 949954712757427,

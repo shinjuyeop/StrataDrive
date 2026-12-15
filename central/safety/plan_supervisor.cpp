@@ -28,6 +28,10 @@ bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
     // Recovery still spans 100 ms and includes three successful checks
     // of the selected history. A missing phase or fallback restarts it.
     if(release_ && interval!=period_)consecutive_=0;
+    previous_classical_.reset();
+    if(period_==kInterleavedPeriodNs && authority_==PlanAuthority::Classical &&
+       last_check_==release_ && interval==period_)
+        previous_classical_=std::move(classical_);
     last_check_=release_=release;
     monitored_pose_={};
     classical_=on_time(classical,PlannerKind::Classical)?std::move(classical):std::nullopt;
@@ -41,19 +45,33 @@ bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
 // This advances the observation grid only. No new admission or lease.
 bool PlanSupervisor::monitor(std::uint64_t release,const PlanningInput& in,
         const MetricWorldModel& world,std::uint64_t last_offer_expiry,
-        std::uint64_t sequence,std::uint64_t model,std::uint64_t request_expiry,bool repeated_sample) noexcept {
+        std::uint64_t sequence,std::uint64_t model,std::uint64_t request_expiry,bool repeated_sample,
+        std::uint64_t dispatched_classical) noexcept {
     if(period_!=kInterleavedPeriodNs || !sequence || release<=last_check_ || release-last_check_!=period_ ||
        in.now_ns<release || in.now_ns-release>kPlanSlotNs)return false;
-    // During recovery a duplicate is only a missing observation. The actual
-    // Controller must already be using this exact Classical dispatch.
+    // During recovery a duplicate is only a missing observation.
     const bool recovering=authority_==PlanAuthority::Classical;
     if(recovering) {
         if(!repeated_sample || model || !consecutive_ || !classical_ || last_check_!=release_)return false;
     } else if(authority_!=PlanAuthority::Learned || !model || !learned_)return false;
     const auto& plan=recovering?*classical_:*learned_;
     const auto& p=plan.candidate();
-    if(recovering && (sequence!=p.sequence || !same_stamp(in.pose.stamp,p.anchor) ||
+    if(recovering && (!same_stamp(in.pose.stamp,p.anchor) ||
                       in.pose.state!=p.anchor_state || request_expiry>p.expires_ns))return false;
+    if(recovering && sequence!=p.sequence) {
+        // The Controller can have consumed the preceding plan just before
+        // dispatch. Verify both original plans. Neither acquires a new lease.
+        if(!previous_classical_ || dispatched_classical!=p.sequence)return false;
+        const auto& old=previous_classical_->candidate();
+        if(old.sequence!=sequence || p.sequence!=sequence+1 || old.model_revision || old.normal_stop ||
+           old.release_ns+period_!=p.release_ns || old.expires_ns!=p.expires_ns ||
+           !same_stamp(old.capture,p.capture) || old.target_speed_mps!=p.target_speed_mps ||
+           p.target_speed_mps<=0 || old.anchor.frame>=p.anchor.frame ||
+           old.anchor.source_ns>=p.anchor.source_ns || old.force_source_ns>p.force_source_ns ||
+           previous_classical_->limits().deceleration_mps2!=plan.limits().deceleration_mps2 ||
+           check(*previous_classical_,in,world)!=PlanReason::None ||
+           !previous_classical_->has_pursuit_goal(in.pose))return false;
+    }
     const auto until=std::min(request_expiry,p.expires_ns);
     if(sequence>p.sequence || model!=p.model_revision || p.expires_ns!=last_offer_expiry ||
        p.normal_stop || !same_stamp(p.capture,in.scene.capture) ||
@@ -148,7 +166,7 @@ void PlanSupervisor::protect(PlanReason reason) noexcept {
     authority_=PlanAuthority::Protection;
     reason_=reason;
     consecutive_=0;
-    classical_.reset();learned_.reset();
+    classical_.reset();learned_.reset();previous_classical_.reset();
 }
 
 } // namespace stratadrive::central

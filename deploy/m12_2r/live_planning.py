@@ -598,7 +598,7 @@ class LivePlanning:
 
         previous = previous_ack = None
         last_offered_pose = 0
-        last_attempt = last_scene = last_expiry = 0
+        last_attempt = last_scene = last_expiry = last_classical_dispatch = 0
         retry_at = 0
         last_force_packet = None
         watches = [tap, pose_socket]
@@ -678,7 +678,7 @@ class LivePlanning:
         def finish_slot(slot, packet, data, snap, ack, metric_event, pose_event, retry,
                         shared, request_window, received, prior_expiry, controller_request, native_submit,
                         pair_frame, preparation):
-            nonlocal last_scene, last_expiry
+            nonlocal last_scene, last_expiry, last_classical_dispatch
             if active:
                 learned = json.loads(engines[0].stdout.readline())
             else:
@@ -720,6 +720,7 @@ class LivePlanning:
                 elif active and (learned.get("active_stop") or (selection and selection[0] == 3)):
                     offered = offer(ACTIVE.pack(3, packet[1], 0, 0, 0, 0,
                                                 learned["decision_ns"], *([0] * 8), *([0.] * 7)))
+                last_classical_dispatch = reference[6] if offered and reference and not reference[7] else 0
                 if dispatch_check is None:
                     submitted = time.monotonic_ns() if offered else None
                 pose_at_dispatch = last_offered_pose
@@ -985,7 +986,7 @@ class LivePlanning:
             line = replay_input(data)
             learned_input = line + (" 1 " + " ".join(map(str, imu)) if imu else " 0")
             if active == "learned":
-                learned_input += " " + " ".join(map(str, (last_expiry, *controller_request)))
+                learned_input += " " + " ".join(map(str, (prior_expiry, *controller_request, last_classical_dispatch)))
             preparation = trace.finish() if trace else None
             native_submit = time.monotonic_ns()
             request_window = None

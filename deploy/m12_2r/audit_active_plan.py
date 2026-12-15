@@ -44,7 +44,7 @@ def classical_input_window(release, pose, sources, scene_end, force_end):
             scene_end - deadline >= 10_000_000)
 
 
-def verify_empty_phase(previous, row):
+def verify_empty_phase(previous, row, earlier=None):
     """A repeated localization is neither a new model feature nor a new admission."""
     require(previous and not row.get("history_only") and not previous.get("empty_phase"),
             "invalid empty Learned predecessor")
@@ -59,9 +59,19 @@ def verify_empty_phase(previous, row):
             request = row["controller_request"]
             owner = previous.get("supervisor")
             require(owner and owner[0] == 1 and owner[2] > 0 and
-                    ref[6] and ref[6:8] == request[:2] and request[2] <= ref[4] and
+                    ref[6] and not request[1] and request[2] <= ref[4] and
                     ref[1:3] == previous["pose"][2:] and ref[8] == previous["scene"][3],
                     "unconfirmed Classical recovery")
+            if ref[6:8] != request[:2]:
+                old = earlier and earlier.get("active_reference")
+                require(old and len(old) == len(ref) == 18 and earlier.get("active_offered") and
+                        (earlier.get("supervisor") or [None])[0] == 1 and
+                        old[6:8] == request[:2] and old[6] + 1 == ref[6] and
+                        old[0] == ref[0] and old[1] < ref[1] and old[2] < ref[2] and
+                        earlier["slot"] == old[3] == ref[3] - 10_000_000 == previous["slot"] - 10_000_000 and
+                        earlier["scene"] == previous["scene"] and old[8:10] == ref[8:10] and
+                        old[4] == ref[4] and old[10] <= ref[10] and old[16:] == ref[16:] and ref[16] > 0,
+                        "unverified Classical predecessor")
         else:
             require(ref[4] > prior, "unconfirmed Learned predecessor")
         prior = ref[4]
@@ -275,7 +285,7 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
     planned_scenes = {}
     switches = AuthorityChanges() if mode == "learned" else None
     samples, requests = [], []
-    previous, empty, recovery_empty = None, [], []
+    earlier, previous, empty, recovery_empty = None, None, [], []
     last_fixed = period = None
     for row in rows(run / "nx/live-plan.jsonl"):
         if switches:
@@ -301,10 +311,10 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
                     "unverified scene or expiry at Learned dispatch")
             counts["verified_dispatch_checks"] += 1
         if row.get("empty_phase"):
-            target = recovery_empty if verify_empty_phase(previous, row) else empty
+            target = recovery_empty if verify_empty_phase(previous, row, earlier) else empty
             target.append((row["provider"], row["classical_ready"], row["controller_request"],
                            row["prior_offer_expiry_ns"]))
-        previous = row
+        earlier, previous = previous, row
         if row.get("history_only") or row.get("empty_phase"):
             require(row.get("fixed_live_decision") and period == 10_000_000 and
                     not (reference or row["active_offered"] or row["supervisor"] or row["moving_timeout"] or
