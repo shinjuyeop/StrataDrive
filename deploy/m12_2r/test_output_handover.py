@@ -1,10 +1,12 @@
 """Check the evidence boundary between Host FIFO, receipt and physical application."""
+from collections import Counter
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from audit_output_handover import host_stages, publications, release_drains
+from audit_output_handover import compare_drain, host_stages, publications, release_drains
 from replay_active_repeat import compare
 
 
@@ -46,17 +48,36 @@ class OutputHandoverTest(unittest.TestCase):
         state = dict(admitted_actual=dict(normal=True), native=native, ordered_drained_at_release=2)
         row = dict(frame=22, original_actual=state, wall_selected_pump_ns="100",
                    wall_stage_admission_ns="130", wall_staged_ns="135", wall_applied_ns="140")
-        result = release_drains([row], {})
+        result = release_drains([row], {}, {})
         self.assertEqual((result["outputs"], result["changed_and_applied"]), (2, 0))
         packets = ["a", "b", "c", "p"]
-        self.assertEqual(release_drains([row], {70: (110, packets, True)})["changed_and_applied"], 1)
+        self.assertEqual(release_drains([row], {70: (110, packets, True)}, {})["changed_and_applied"], 1)
         for entry in ((99, packets, True), (131, packets, True), (110, packets, False)):
             with self.assertRaises(ValueError):
-                release_drains([row], {70: entry})
+                release_drains([row], {70: entry}, {})
         for count in (0, 257, True):
             state["ordered_drained_at_release"] = count
             with self.assertRaises(ValueError):
-                release_drains([row], {})
+                release_drains([row], {}, {})
+
+    def test_drain_uses_pre_batch_wire_even_for_coalesced_outputs(self):
+        native = dict(actual=list("abc"), commands=list("def"), permission="p")
+        row = dict(frame=2, original_actual=dict(native=native), wall_release_ns=300,
+                   wall_selected_pump_ns=330, wall_applied_ns=360)
+        current = (8, 305, (1, 1), list("abcdefp"))
+        history = [(4, 280, (1, 1), ["mixed"]), (6, 290, (1, 1), ["next"])]
+        counts, examples = Counter(), []
+        old, new = (2, 22), (3, 33)
+        with patch("audit_output_handover.parents", side_effect=[[old, old, new], [new]*3]) as decode:
+            compare_drain((2, row), history, current, 1, counts, examples)
+            self.assertEqual(decode.call_args_list[0].args, (["mixed"], 1))
+        self.assertEqual(counts, {"mixed_to_matching": 1})
+        self.assertEqual(examples[0]["previous_sequence"], 4)
+        with self.assertRaises(ValueError):
+            compare_drain((3, row), history, current, 1, counts, examples)
+        native["commands"][0] = "x"
+        with self.assertRaises(ValueError):
+            compare_drain((2, row), history, current, 1, counts, examples)
 
     def test_historical_window_is_not_a_dispatch(self):
         roots = {t: dict(deadline_ns=46_000_000) for t in (9_000_000, 25_000_000, 35_000_000)}

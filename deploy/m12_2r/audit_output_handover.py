@@ -4,13 +4,14 @@ These are transport observations, not claims of command eligibility or applicati
 Clocks on opposite ends of the transport are never subtracted.
 """
 import argparse
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 import csv
 import json
 from pathlib import Path
 
 from audit_active_plan import milliseconds
 from audit_integrated import proof_bytes, records, require
+from audit_parent_handover import parents
 from command_supply import receipts
 from release_windows import changed_ingress
 from timing_contract import packet_limits
@@ -54,7 +55,7 @@ def host_stages(wire, observed, packets, publication, ingress):
     return result
 
 
-def release_drains(rows, entries):
+def release_drains(rows, entries, selected):
     """Only the pump that actually staged a physical receipt carries this marker."""
     sizes, elapsed, first = Counter(), [], None
     applied = changed = 0
@@ -73,6 +74,8 @@ def release_drains(rows, entries):
         require(0 < pump <= admission <= staged <= at, "noncausal pump")
         native = state["native"]
         obs = int(native["observed_ns"])
+        require(obs not in selected, "reused drained observation")
+        selected[obs] = (count, row)
         entry = entries.get(obs)
         if entry is None:  # An unchanged heartbeat has no new ingress event.
             continue
@@ -89,6 +92,34 @@ def release_drains(rows, entries):
                 changed_ingress_to_application_ms=milliseconds(elapsed), first=first)
 
 
+def compare_drain(mark, history, current, epoch, counts, examples):
+    """A drain of N ends at the staged output. Compare to the packet N positions earlier."""
+    count, row = mark
+    seq, wire, flags, packets = current
+    native = row["original_actual"]["native"]
+    require(flags[1] and packets[:6] == [*native["actual"], *native["commands"]] and
+            packets[-1] == native["permission"], "wrong drained output")
+    require(len(history) >= count, "missing pre-drain history")
+    prior_seq, _, prior_flags, prior_packets = history[-count]
+    if not prior_flags[1]:
+        counts["prior_not_normal"] += 1
+        return
+    before, after = parents(prior_packets, epoch), parents(packets, epoch)
+    if len(set(after)) != 1:
+        counts["selected_mixed"] += 1
+    elif len(set(before)) > 1:
+        counts["mixed_to_matching"] += 1
+        if len(examples) < 8:
+            due = int(row["wall_release_ns"])
+            examples.append(dict(frame=int(row["frame"]), before=before, after=after,
+                                 previous_sequence=prior_seq, sequence=seq, drained=count,
+                                 wire_after_due_ns=wire-due,
+                                 pump_after_due_ns=int(row["wall_selected_pump_ns"])-due,
+                                 applied_after_due_ns=int(row["wall_applied_ns"])-due))
+    else:
+        counts["same_parent" if before == after else "changed_parent"] += 1
+
+
 def audit(run, focus=None):
     trial = run / "trial"
     binding = json.loads((trial / "result.json").read_text())["binding"]
@@ -98,6 +129,9 @@ def audit(run, focus=None):
             "Host and NX output mode differ")
     pubs = publications(trial)
     entries = changed_ingress(run / "engine-spool")
+    selected, transitions, examples = {}, Counter(), []
+    drains = release_drains(receipts(run, binding), entries, selected)
+    history = deque(maxlen=256)
     sdk = defaultdict(list)
     with (run / "nx/central-1.sdk-api.csv").open() as stream:
         for row in csv.DictReader(stream):
@@ -119,6 +153,11 @@ def audit(run, focus=None):
         publication = pubs.pop(seq, None) if pubs is not None else None
         entry = entries.get(obs)
         timings = host_stages(wire, obs, packets, publication, entry)
+        if selected:
+            current = (seq, wire, flags, packets)
+            if obs in selected:
+                compare_drain(selected.pop(obs), history, current, int(binding["application"]), transitions, examples)
+            history.append(current)
         if not flags[1] or not all(v == 255 for v in flags[2:]) or packets[3:6] == last:
             continue
         last = packets[3:6]
@@ -154,8 +193,10 @@ def audit(run, focus=None):
                            ingress_host=entry[0] if entry else None, durations_ns=timings)
     require(not pubs and seen and (focus is None or example), "missing publication, batch or focus")
     require(next(board, None) is None, "unmatched trailing NX Outputs")
+    require(not selected and sum(transitions.values()) == drains["normal"], "missing drained output")
+    drains.update(parent_transitions=dict(transitions), mixed_to_matching_examples=examples)
     return dict(eager=eager == "1", publication_detail=pubs is not None, counts=dict(counts),
-                release_drains=release_drains(receipts(run, binding), entries),
+                release_drains=drains,
                 latency_ms={k: milliseconds(v) for k, v in samples.items()}, focus=example)
 
 
