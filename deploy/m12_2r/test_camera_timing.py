@@ -1,4 +1,5 @@
 import csv
+import ctypes
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import hashlib
@@ -211,6 +212,23 @@ class CameraTimingTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "changed"):
                 audit_rgb(trial, True, 1)
 
+    def test_split_worker_pins_correct_span_until_decode(self):
+        decoder = object.__new__(RGBHalves)
+        decoder.top = SimpleNamespace(packed=bytearray(32))
+        decoder.bottom = SimpleNamespace(packed=bytearray(32))
+        decoder.timing = False
+        # Keep the submitted arguments alive after read() returns.
+        decoder.pool = SimpleNamespace(submit=lambda fn, codec, ptr, n, at: (ptr, n))
+        buffer = bytearray(64)
+        for top, bottom in ((b"abc", b"\0d"), (b"\0", b"efghijk")):
+            packet = FIRST_LENGTH.pack(len(top)) + top + bottom
+            jobs = decoder.read(io.BytesIO(packet), buffer, len(packet))
+            with self.assertRaises(BufferError):
+                buffer.extend(b"x")
+            self.assertEqual([ctypes.string_at(ptr, n) for ptr, n in jobs], [top, bottom])
+            del jobs
+            buffer.extend(b"x")
+
     def test_split_wire_with_or_without_timing_uses_one_full_exposure_digest(self):
         class FakeCodec:
             def __init__(self, path, size):
@@ -226,7 +244,7 @@ class CameraTimingTest(unittest.TestCase):
                 return zlib.compress(data)
 
             def _decode(self, mode, ptr, size):
-                self.output = zlib.decompress(bytes(ptr))
+                self.output = zlib.decompress(ctypes.string_at(ptr, size))
                 return size
 
         class Connection(io.BytesIO):

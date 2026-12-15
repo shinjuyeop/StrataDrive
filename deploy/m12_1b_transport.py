@@ -235,7 +235,10 @@ class RGBHalves:
         for codec, start, size in ((self.top, 0, first), (self.bottom, first, second)):
             if stream.readinto(memoryview(buffer)[start:start+size]) != size:
                 raise EOFError("partial split RGB payload")
-            ptr = (c.c_ubyte * size).from_buffer(buffer, start)
+            # The codec takes a void pointer and an explicit length. Keep the
+            # buffer pinned for the worker without creating a ctypes array
+            # type for each distinct compressed length.
+            ptr = c.byref(c.c_ubyte.from_buffer(buffer, start))
             jobs.append(self.pool.submit(self._restore, codec, ptr, size, now() if self.timing else None))
         return jobs
 
