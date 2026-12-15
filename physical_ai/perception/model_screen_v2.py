@@ -51,7 +51,11 @@ def select(labels, scores, boxes, threshold):
         raise ValueError("invalid screen confidence/box")
     result = []
     for i in np.argsort(-scores, kind="stable"):
-        if int(labels[i]) not in CLASSES or scores[i] < threshold:
+        # The entire tensor is validated above. No later score can pass
+        # once this descending, stable ordering falls below the floor.
+        if scores[i] < threshold:
+            break
+        if int(labels[i]) not in CLASSES:
             continue
         box = np.clip(boxes[i], [0, 0, 0, 0], [WIDTH, HEIGHT, WIDTH, HEIGHT])
         if box[0] >= box[2] or box[1] >= box[3]:

@@ -52,6 +52,18 @@ class ModelScreenV2Tests(unittest.TestCase):
             [asdict(d) for d in decode_rtdetr(raw)],
         )
 
+    def test_sorted_score_cutoff_keeps_ties_and_ignores_unsupported_classes(self):
+        raw = self.detr()
+        raw["labels"][0, [0, 1, 2, 7, 299]] = [79, 7, 2, 1, 3]
+        raw["scores"][0, [0, 1, 2, 7, 299]] = [
+            0.99, 0.5, np.nextafter(np.float32(0.5), np.float32(0)), 0.75, 0.5,
+        ]
+        found = decode(raw, "rtdetr", 0.5)
+        self.assertEqual([d.class_id for d in found], [1, 7, 3])
+        raw["labels"][0, 2] = 80
+        with self.assertRaisesRegex(ValueError, "raw contract"):
+            decode(raw, "rtdetr", 0.5)
+
     def test_nonfinite_low_score_and_inverted_box_are_errors(self):
         for field, value in (("boxes", np.nan), ("scores", np.inf)):
             raw = self.detr()

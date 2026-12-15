@@ -61,6 +61,7 @@ cp "$repo/deploy/m12_2r/audit_route.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/audit_camera_shadow.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/controller_releases.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/"{m12_1b_transport,m12_1c_perception}.py "$dest/deploy/"
+cp "$repo/physical_ai/perception/model_screen_v2.py" "$dest/physical_ai/perception/"
 python3 - "$dest" <<'PY'
 import sys
 from pathlib import Path
