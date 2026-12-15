@@ -17,12 +17,25 @@ import zlib
 
 from central.world_model import shadow_camera_input
 from audit_camera_transition import audit
-from audit_rgb_restore import audit as audit_rgb, stages
+from audit_rgb_restore import audit as audit_rgb, owners, stages
 from m12_1b_transport import ACTIVE_RGB_HALVES, FIRST_LENGTH, HEADER, RGBHalves, send_pairs
 from runtime_sample import cpu_samples
 
 
 class CameraTimingTest(unittest.TestCase):
+    def test_archived_affinity_experiment_requires_dedicated_threads(self):
+        top = dict(allowed=[5], decode=dict(tid=22))
+        bottom = dict(allowed=[6], decode=dict(tid=33))
+        trace = dict(allowed=[1], verify=dict(tid=11), halves=[top, bottom])
+        self.assertEqual(owners(trace, [1, 5, 6]), [11, 22, 33])
+        for wrong in (None, [1, 6, 5], [1, 5, 5]):
+            with self.assertRaises(ValueError):
+                owners(trace, wrong)
+        with patch.dict(top["decode"], tid=33), self.assertRaises(ValueError):
+            owners(trace, [1, 5, 6])
+        with patch.dict(bottom, allowed=[5, 6]), self.assertRaises(ValueError):
+            owners(trace, [1, 5, 6])
+
     def test_split_worker_ownership_bounds_and_slowest_pair_identity(self):
         def span(tid, start, end):
             return dict(tid=tid, begin_ns=start, end_ns=end, cpu_ns=2)

@@ -62,12 +62,25 @@ def stages(wire, prefix_hash):
     return values
 
 
-def audit(trial, prefix_hash=False, retain=0):
+def owners(trace, cpus):
+    parts = [trace, *trace["halves"]]
+    if cpus is None:
+        require(all("allowed" not in part for part in parts), "unexpected RGB affinity")
+        return None
+    require(len(cpus) == len(set(cpus)) == 3 and all(type(c) is int and c >= 0 for c in cpus)
+            and [part.get("allowed") for part in parts] == [[c] for c in cpus], "wrong RGB affinity")
+    tids = [trace["verify"]["tid"], *(part["decode"]["tid"] for part in trace["halves"])]
+    require(len(set(tids)) == 3, "shared RGB thread")
+    return tids
+
+
+def audit(trial, prefix_hash=False, retain=0, cpus=None):
     require(type(retain) is int and 0 <= retain <= 4, "invalid slow pair limit")
     packets = json.loads((trial / "shadow-transport.json").read_text())
     observed = rows(trial / "shadow-observations.jsonl")
     metrics = defaultdict(list)
     by_frame = {}
+    threads = None
     for index, (raw, wire, obs) in enumerate(zip(exposures(trial), packets, observed, strict=True), 1):
         n = raw["frame"]
         require(wire["seq"] == index and (raw["width"], raw["height"]) == (960, 576)
@@ -77,6 +90,9 @@ def audit(trial, prefix_hash=False, retain=0):
         require(wire["start_to_ack_ns"] >= 0 and
                 wire["host_send_start_ns"] + wire["start_to_ack_ns"] == obs["ack_ns"], "unbound Host ACK")
         values = stages(wire, prefix_hash)
+        current = owners(wire["rgb_restore_timing"], cpus)
+        require(index == 1 or threads == current, "RGB owner changed")
+        threads = current
         if obs["physics_acquired_end_ns"]:
             values["capture_to_ack"] = obs["ack_ns"] - obs["physics_acquired_end_ns"]
             require(wire["host_send_start_ns"] >= obs["physics_acquired_end_ns"], "send before exposure")
@@ -95,6 +111,7 @@ def audit(trial, prefix_hash=False, retain=0):
                 require(len(pixels) == 960*576*4 and hashlib.sha256(pixels).hexdigest() == packet[kind+"_sha256"],
                         "changed slow pair")
     return dict(frames=len(packets), prefix_hash=prefix_hash, retained=ranked[:retain],
+                cpus=cpus, threads=threads,
                 fully_overlapped=sum(v == 0 for v in metrics.get("prefix_exposed", ())),
                 latency_ms={key: milliseconds(values) for key, values in metrics.items()},
                 slowest_ns={n: by_frame[n] for n in ranked[:4]})
@@ -105,5 +122,6 @@ if __name__ == "__main__":
     parser.add_argument("trial", type=Path)
     parser.add_argument("--prefix-hash", action="store_true")
     parser.add_argument("--retain-slowest-pairs", type=int, default=0)
+    parser.add_argument("--cpus", nargs=3, type=int, metavar=("RECEIVER", "TOP", "BOTTOM"))
     args = parser.parse_args()
-    print(json.dumps(audit(args.trial, args.prefix_hash, args.retain_slowest_pairs), indent=2))
+    print(json.dumps(audit(args.trial, args.prefix_hash, args.retain_slowest_pairs, args.cpus), indent=2))
