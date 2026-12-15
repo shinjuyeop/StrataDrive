@@ -49,7 +49,7 @@ enum class MetricReason { None, Session, PairIdentity, DepthLayout, BadTime, Per
     CapturePose, Expired, MissingDepth, CorridorSupport, UnassociatedObstacle };
 enum class TrackStatus { PositionOnly, PositionVelocity, Unavailable };
 enum class TrackReason { None, NeedObservations, DepthUnsupported, OutsideRange, Lost, GeometryDiscontinuity,
-                         ContinuousSideSurface };
+                         ContinuousSideSurface, ContinuousSideDivider };
 enum class MetricCorridorProfile { Standard, WideFlatFixture };
 enum class CorridorStatus { ClearObserved, DetectedObject, UnassociatedObject, InsufficientSupport, Invalid };
 
@@ -125,7 +125,7 @@ private:
     MetricPairIdentity pair_;
     MetricScene scene_;
     std::array<History,kMaxDetections> histories_{};
-    // World endpoints of a depth strip for a single isolated detection.
+    // World endpoints for the solid panel and stepped base, respectively.
     // Never substitute a depth match for a detector observation.
     std::array<std::optional<std::array<MetricPoint,4>>,2> side_{};
 };

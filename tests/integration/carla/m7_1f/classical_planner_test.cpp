@@ -594,7 +594,16 @@ TEST(PlanSupervisor, M133bLostTrackReachesStoppingEnvelopeBeforeSelection) {
     track.class_id=2;
     track.observations=2;
     EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
+    track.reason=TrackReason::ContinuousSideDivider;
+    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::None);
+    track.class_id=0;
+    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
+    track.class_id=2;
+    track.observations=3;
+    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
     track.observations=1;
+    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
+    track.reason=TrackReason::ContinuousSideSurface;
     f.scene.revision=1;
     EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
 

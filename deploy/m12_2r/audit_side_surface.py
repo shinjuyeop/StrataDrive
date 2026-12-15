@@ -19,6 +19,28 @@ def require(condition, message):
 def check_strip(scene, current, prior, earlier=None):
     require(prior and len(prior.get("tracks", [])) in (1, 2), "missing prior surface observation")
     old = prior["tracks"][0]
+    divider = current["reason"] == 7
+    if divider:
+        require(len(prior["tracks"]) == 1 and prior["accepted"] and prior["status"] == 0
+                and prior["corridor"]["status"] == 0 and old["observations"] == 2,
+                "divider must follow one isolated track")
+        if old["reason"] == 1:
+            require(earlier and earlier["accepted"] and not earlier["detector_empty"]
+                    and not prior["detector_empty"] and len(earlier["tracks"]) == 1
+                    and earlier["status"] == earlier["corridor"]["status"] == 0,
+                    "missing first divider observation")
+            first = earlier["tracks"][0]
+            a, b = first["box"], old["box"]
+            require(first["class_id"] == 2 and first["observations"] == first["reason"] == 1
+                    and first["status"] == 0 and first["id"] == old["id"]
+                    and first["frame"] == earlier["frame"] < prior["frame"]
+                    and first["source_ns"] == earlier["source_ns"]
+                    and 0 < old["source_ns"] - first["source_ns"] <= 150_000_000
+                    and a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+                    and math.dist(first["world_m"], old["world_m"]) <= .25,
+                    "inconsistent divider observations")
+        else:
+            require(prior["detector_empty"] and old == current, "changed divider after detection loss")
     if len(prior["tracks"]) == 2:
         # Both tracks must have survived the overlap as separate envelopes.
         # Pixel continuity is checked by replaying the original depth pairs.
@@ -38,14 +60,15 @@ def check_strip(scene, current, prior, earlier=None):
     require(scene["accepted"] and scene["detector_empty"] and scene["status"] == 0
             and scene["corridor"]["status"] == 0 and scene["corridor"]["first_obstacle_m"] is None
             and len(scene["tracks"]) == 1, "side surface without clear, empty detector scene")
-    require(current["class_id"] == 2 and current["observations"] == 1 and current["status"] == 2
-            and current["latest"] is None and old["reason"] in (1, 6)
-            and (old["reason"] == 6 or (old["status"] == 0 and old["frame"] == prior["frame"]
+    require(current["reason"] in (6, 7) and current["class_id"] == 2
+            and current["observations"] == (2 if divider else 1) and current["status"] == 2
+            and current["latest"] is None and old["reason"] in (1, current["reason"])
+            and (old["reason"] == current["reason"] or (old["status"] == 0 and old["frame"] == prior["frame"]
                                        and old["source_ns"] == prior["source_ns"]))
             and prior["frame"] < scene["frame"] and current["frame"] <= prior["frame"]
             and current["source_ns"] <= prior["source_ns"] < scene["source_ns"] < current["expires_ns"]
             and scene["source_ns"] - current["source_ns"] <= 150_000_000,
-            "surface evidence is not a single, unrenewed observation")
+            "surface evidence changed the original observation")
     for key in ("id", "class_id", "frame", "source_ns", "expires_ns", "observations",
                 "box", "confidence", "range_m", "world_m", "sigma_position_m", "extent"):
         require(old[key] == current[key], "replaced original track " + key)
@@ -87,7 +110,7 @@ def audit(trial, reconstruction=None, executable=None, retain_limit=None, *, che
             require((scene["frame"], scene["source_ns"]) == (n, row["source_ns"]), "stale scene")
             for track in scene["tracks"]:
                 counts[track["reason"]] += 1
-                if track["reason"] == 6:
+                if track["reason"] in (6, 7):
                     require(not reply["detections"], "detected object in side-only scene")
                     check_strip(scene, track, prior, earlier)
         earlier, prior = prior, scene if scene.get("accepted") else None
@@ -167,7 +190,7 @@ def replay_window(trial, folder, run, recorded, window, executable, *, check_pre
                 require(scene["accepted"] and scene["frame"] == n, "native replay did not accept pair")
                 plan = check_prefetched_plan(native) if check_prefetch else None
                 for track in scene["tracks"]:
-                    if track["reason"] == 6:
+                    if track["reason"] in (6, 7):
                         check_strip(scene, track, prior, earlier)
                 replayed[n] = scene, plan
                 earlier, prior = prior, scene

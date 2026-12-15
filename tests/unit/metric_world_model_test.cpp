@@ -105,7 +105,7 @@ protected:
         }
     }
     std::uint8_t* pixel(unsigned u,unsigned v) {return pixels.data()+(v*camera.width+u)*4;}
-    void divider(double inset=.15) {
+    void divider(double inset=.15,bool mesh=true) {
         wall(4.75);
         const auto c=metric_calibration(nano);
         for(unsigned u=0;u<camera.width/2;++u) {
@@ -117,7 +117,7 @@ protected:
             }
         }
         // A distant return at the box centre breaks a solid panel proof.
-        encode(pixel(259,241),60.);
+        if(mesh)encode(pixel(259,241),60.);
     }
     MetricScene capture(unsigned index,const ImageDetection* box=nullptr) {
         prepare(index);
@@ -271,6 +271,70 @@ TEST_F(MetricSideStrip, PedestriansAndRepeatedDetectionsAlwaysRetainLostEnvelope
     capture(168,&patch);
     EXPECT_EQ(capture(175,&patch).tracks[0].observations,2U);
     EXPECT_EQ(capture(182).tracks[0].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricSideStrip, TwoBoxesNeedBothRaisedBaseAndSolidPanelUntilExpiry) {
+    divider(.15,false);
+    auto shifted=patch;
+    shifted.x1-=1;
+    shifted.x2+=1;
+    ASSERT_EQ(capture(140,&patch).tracks[0].observations,1U);
+    const auto observed=capture(147,&shifted).tracks[0];
+    ASSERT_EQ(observed.observations,2U);
+    ASSERT_EQ(observed.reason,TrackReason::NeedObservations);
+    for(unsigned n:{154U,161U}) {
+        const auto scene=capture(n);
+        ASSERT_TRUE(scene.detector_empty);
+        ASSERT_EQ(scene.count,1U);
+        const auto& t=scene.tracks[0];
+        EXPECT_EQ(t.reason,TrackReason::ContinuousSideDivider);
+        EXPECT_EQ(t.status,TrackStatus::Unavailable);
+        EXPECT_EQ(t.observations,2U);
+        EXPECT_EQ(t.source_ns,observed.source_ns);
+        EXPECT_EQ(t.expires_ns,observed.expires_ns);
+        EXPECT_EQ(t.track_id,observed.track_id);
+        EXPECT_EQ(t.frame,observed.frame);
+    }
+    EXPECT_EQ(capture(168).count,0U);
+}
+
+TEST_F(MetricSideStrip, DividerRejectsOcclusionOnEitherDetectionOrAfterLoss) {
+    for(unsigned bad=0;bad<3;++bad) {
+        const auto n=140+56*bad;
+        for(unsigned i=0;i<3;++i) {
+            divider(.15,false);
+            if(i==bad)encode(pixel(261,240),7.);
+            const auto scene=capture(n+7*i,i<2?&patch:nullptr);
+            if(i==2) {
+                ASSERT_EQ(scene.count,1U);
+                EXPECT_EQ(scene.tracks[0].reason,TrackReason::Lost);
+            }
+        }
+        divider(.15,false);
+        EXPECT_EQ(capture(n+21).tracks[0].reason,TrackReason::Lost);
+    }
+}
+
+TEST_F(MetricSideStrip, DividerRequiresTwoIsolatedCarDetectionsAndNoDepthHoles) {
+    divider();
+    capture(140,&patch);
+    capture(147,&patch);
+    EXPECT_EQ(capture(154).tracks[0].reason,TrackReason::Lost);
+    divider(.15,false);
+    auto pedestrian=patch;
+    pedestrian.class_id=0;
+    capture(182,&pedestrian);
+    capture(189,&pedestrian);
+    EXPECT_EQ(capture(196).tracks[0].reason,TrackReason::Lost);
+    capture(224,&patch);
+    capture(231,&patch);
+    ASSERT_EQ(capture(238,&patch).tracks[0].observations,3U);
+    EXPECT_EQ(capture(245).tracks[0].reason,TrackReason::Lost);
+    capture(280,&patch);
+    capture(287,&patch);
+    for(unsigned v=233;v<=249;++v)
+        for(unsigned u=239;u<=279;++u)encode(pixel(u,v),10.);
+    EXPECT_EQ(capture(294).tracks[0].reason,TrackReason::Lost);
 }
 
 TEST_F(MetricSideStrip, CannotHideShortCarOrObstacleInCorridor) {

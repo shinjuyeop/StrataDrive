@@ -61,6 +61,27 @@ class SideSurfaceAudit(unittest.TestCase):
             with self.subTest(source=source), self.assertRaisesRegex(ValueError, "PLAN"):
                 check_prefetched_plan(native)
 
+    def test_two_detection_divider_needs_both_boxes_and_preserves_second(self):
+        first = dict(self.scene, frame=21, source_ns=100, detector_empty=False, tracks=[self.first])
+        second = dict(self.first, frame=28, source_ns=70000100, expires_ns=270000100, observations=2)
+        prior = dict(self.scene, detector_empty=False, tracks=[second])
+        lost = dict(second, status=2, reason=7)
+        current = dict(self.scene, frame=35, source_ns=140000100, tracks=[lost])
+        check_strip(current, lost, prior, first)
+        later = dict(current, frame=42, source_ns=210000100)
+        check_strip(later, lost, current, prior)
+        for change in (dict(id=7), dict(class_id=0), dict(observations=2),
+                       dict(world_m=[13.3, 4.7]), dict(box=[4, 5, 6, 7])):
+            with self.assertRaises(ValueError):
+                check_strip(current, lost, prior, dict(first, tracks=[dict(self.first, **change)]))
+        for earlier in (None, dict(first, tracks=[]), dict(first, detector_empty=True)):
+            with self.assertRaises(ValueError):
+                check_strip(current, lost, prior, earlier)
+        for change in (dict(reason=6), dict(expires_ns=340000100), dict(observations=1)):
+            changed = dict(lost, **change)
+            with self.assertRaises(ValueError):
+                check_strip(dict(later, tracks=[changed]), changed, current, prior)
+
     def test_raw_files_must_match_the_original_exposure_and_reply(self):
         with TemporaryDirectory() as name:
             trial = Path(name)

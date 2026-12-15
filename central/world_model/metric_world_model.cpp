@@ -117,7 +117,7 @@ std::optional<SideStrip> side_strip(const MetricCalibration& c,const DepthObserv
                                    const LocalizationSnapshot& pose,const MetricTrack& track,
                                    SideProfile profile) {
     const auto& box=track.image_box;
-    if(track.class_id!=2 || track.observations!=1 || std::abs(pose.state[3])>.6 ||
+    if(track.class_id!=2 || (track.observations!=1 && track.observations!=2) || std::abs(pose.state[3])>.6 ||
        box.x2-box.x1<8 || box.x2-box.x1>96 || box.y2-box.y1<4 || box.y2-box.y1>32 ||
        box.x1<1 || box.y1<1 || box.x2>=depth.width-1 || box.y2>=depth.height-1)return {};
     const int mid=static_cast<int>((box.x1+box.x2)/2);
@@ -229,6 +229,26 @@ bool same_strip(const SideStrip& original,const SideStrip& current) {
         // Endpoints can slide along the wall as the camera moves. Do not
         // accept the same amount of motion towards the driving corridor.
         if(!(std::hypot(x,y)<=.25 && std::abs(dx*y-dy*x)<=.08*std::hypot(dx,dy)))return false;
+    }
+    return true;
+}
+
+// Two detections on one track require a solid panel AND a continuous
+// projecting base. Neither an ordinary flat wall nor a mesh suffices.
+// Check both boxes on the second exposure before freezing its endpoints.
+bool confirm_divider(const MetricCalibration& calibration,const DepthObservation& depth,
+                     const LocalizationSnapshot& pose,const MetricTrack& track,
+                     const MetricTrack* first,std::array<std::optional<SideStrip>,2>& strips) {
+    for(const auto profile:{SideProfile::Solid,SideProfile::Stepped}) {
+        auto& anchor=strips[static_cast<unsigned>(profile)];
+        if(!anchor)return false;
+        const auto current=side_strip(calibration,depth,pose,track,profile);
+        if(!current || !same_strip(*anchor,*current))return false;
+        if(first) {
+            const auto retained=side_strip(calibration,depth,pose,*first,profile);
+            if(!retained || !same_strip(*anchor,*retained) || !same_strip(*retained,*current))return false;
+            anchor=current;
+        }
     }
     return true;
 }
@@ -484,7 +504,26 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
              previous.tracks[1].expires_ns<=pose.stamp.source_ns)) &&
             previous.tracks[0].track_id==t.track_id &&
             pose.stamp.source_ns-t.source_ns<=maximum_observation_gap;
-        for(const auto profile:{SideProfile::Solid,SideProfile::Stepped}) {
+        if(t.observations==2 && scene_.count==1 && previous.count==1) {
+            const auto& old=previous.tracks[0];
+            const auto& box=old.image_box;
+            const bool consecutive=detected && !previous.detector_empty &&
+                old.track_id==t.track_id && old.observations==1 &&
+                old.status==TrackStatus::PositionOnly && old.reason==TrackReason::NeedObservations &&
+                old.frame==previous.capture.frame && old.source_ns<t.source_ns &&
+                t.source_ns-old.source_ns<=maximum_observation_gap &&
+                a.x1<box.x2 && box.x1<a.x2 && a.y1<box.y2 && box.y1<a.y2 &&
+                std::hypot(t.surface_world_m.x-old.surface_world_m.x,
+                           t.surface_world_m.y-old.surface_world_m.y)<=.25;
+            // A failed check clears both proofs. Empty scenes may only
+            // recheck the frozen second detection, never refresh it.
+            auto verified=original;
+            if((consecutive || lost) && confirm_divider(calibration_,depth,pose,t,
+                                                        consecutive?&old:nullptr,verified)) {
+                side_=verified;
+                if(lost)t.reason=TrackReason::ContinuousSideDivider;
+            }
+        } else if(t.observations==1)for(const auto profile:{SideProfile::Solid,SideProfile::Stepped}) {
             const auto i=static_cast<unsigned>(profile);
             if(detected && scene_.count==1) {
                 side_[i]=side_strip(calibration_,depth,pose,t,profile);

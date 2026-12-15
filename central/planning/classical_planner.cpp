@@ -167,7 +167,8 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         const auto& track=scene.tracks[i];
         const auto relative=world.relative(scene,track,pose,in.now_ns,true);
         if(!relative) {
-            const bool side=track.reason==TrackReason::ContinuousSideSurface;
+            const bool divider=track.reason==TrackReason::ContinuousSideDivider;
+            const bool side=track.reason==TrackReason::ContinuousSideSurface || divider;
             const bool stale=track.reason==TrackReason::Lost || side ||
                 (track.status!=TrackStatus::Unavailable && in.now_ns>=track.expires_ns);
             bool could_block=false;
@@ -199,8 +200,10 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
                    scene.revision==camera_contract(MetricCameraProfile::Nano960Shadow).revision &&
                    scene.status==MetricStatus::Observed && scene.count==1 &&
                    corridor.status==CorridorStatus::ClearObserved && !corridor.first_obstacle_m &&
-                   track.status==TrackStatus::Unavailable && track.class_id==2 && track.observations==1 &&
+                   track.status==TrackStatus::Unavailable && track.class_id==2 &&
+                   track.observations==(divider?2U:1U) &&
                    track.frame<scene.capture.frame && track.source_ns<scene.capture.source_ns &&
+                   scene.capture.source_ns-track.source_ns<=150000000 &&
                    scene.capture.source_ns<track.expires_ns &&
                    std::abs(p.y-ahead.y_m)>corridor.half_width_m+track.half_width_m+2*track.sigma_position_m.y)
                     continue;
