@@ -455,7 +455,8 @@ def fixed_snapshot(current, pending, frames, epoch, slot):
     return dict(audit, pose=cached["pose"]), samples, owner
 
 
-def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, publication, now, *, pair_frame=None):
+def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, publication, now, *,
+                      pair_frame=None, ack=None):
     """Use the intervening pose when the two publications straddle the slot.
 
     UDP receipt can precede the release even though localization and
@@ -469,7 +470,7 @@ def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, 
         return current
     n = pose["stamp"][2]
     received_frame, received_at, published = arrival
-    if (previous != (epoch, slot - PLAN_SLOT_NS, n - 2, scene["stamp"][2]) or
+    if (previous[:3] != (epoch, slot - PLAN_SLOT_NS, n - 2) or
             pair_frame not in (None, n) or received_frame != n or not published or published[0] != n - 1 or
             not publication or publication[0] != n or not published[1] <= slot < publication[1] <= now or
             not published[1] <= received_at <= publication[1] or
@@ -480,6 +481,17 @@ def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, 
     if (identity != owner or n - 1 not in samples or original[n - 1] != samples[n - 1] or
             not samples[n - 1][1] or cached["pose"]["stamp"][3] >= pose["stamp"][3]):
         return current
+    # The camera and localization advance independently. A newly admitted
+    # scene can accompany this pose only if its capture and admission already
+    # precede the pose in simulation time. Keep its own tracks and expiry.
+    stamp = scene["stamp"]
+    if previous[3] != stamp[2]:
+        capture = audit.get("capture_pose")
+        if (not ack or not ack[2] or list(ack[:2]) != stamp[2:] or ack[3] > slot or
+                not capture or capture["stamp"] != stamp or not scene.get("times") or
+                not previous[3] < stamp[2] <= n - 1 or
+                not stamp[3] <= scene["times"][0] <= original[n - 1][0] < scene["times"][1]):
+            return current
     prior = project_live_pose((cached, samples, owner), frames, epoch, slot)
     if not prior:
         return current
@@ -1100,7 +1112,7 @@ class LivePlanning:
                     admitted[0]["scene"] and admitted[0]["scene"]["stamp"][2:] == list(ack[:2]) and
                     last_publication and last_publication[1] <= received):
                 chosen = ordered_grid_pose(admitted, pending, frames, packet[1], slot, previous_grid,
-                                           arrival, last_publication, time.monotonic_ns(), pair_frame=pair_frame)
+                                           arrival, last_publication, time.monotonic_ns(), pair_frame=pair_frame, ack=ack)
                 if chosen is not admitted:
                     grid_successor = snap[0]["pose"]["stamp"][2]
                     # Keep the raw Metric stamp and the frozen PAIR's latest

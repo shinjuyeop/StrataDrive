@@ -26,6 +26,18 @@ class PosePipelineTest(unittest.TestCase):
         advanced = dict(admitted, **second, raw_scene=[1, 3, 17, 145],
                         active_offered=False, active_reference=[1])
         self.assertEqual(fixed_slot_receipts([admitted, advanced], frames)["ordered_poses"], 1)
+        # Another exposure admitted before this slot must keep its own
+        # capture and projected expiry when using the intervening pose.
+        stamp = [1, 2, 17, 21_000_000]
+        changed = dict(advanced, scene=stamp, capture_pose=stamp, raw_scene_times=[146, 30_000_145],
+                       original_pose=[1, 3, 21, 202], native_metric_ack=[17, 145, True, 29_000_000],
+                       scene_expiry=51_000_000, active_offered=True)
+        self.assertEqual(fixed_slot_receipts([admitted, changed], frames)["ordered_poses"], 1)
+        for changes in (dict(scene_expiry=51_000_001), dict(capture_pose=first["scene"]),
+                        dict(native_metric_ack=[17, 145, True, 30_000_001]),
+                        dict(raw_scene_times=[203, 30_000_145]), dict(raw_scene=[1, 3, 18, 145])):
+            with self.assertRaisesRegex(ValueError, "ordered scene advance"):
+                fixed_slot_receipts([admitted, dict(changed, **changes)], frames)
         for changes in (dict(raw_scene=[1, 4, 17, 145]), dict(raw_scene=[1, 3, 17, 75]),
                         dict(scene_expiry=50_000_001), dict(capture_pose=None), dict(active_offered=True),
                         dict(native_metric_ack=[17, 145, True, 30_000_001])):

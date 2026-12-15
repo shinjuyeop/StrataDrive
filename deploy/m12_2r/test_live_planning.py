@@ -586,8 +586,10 @@ class WallPlanInputs(unittest.TestCase):
 
         publication = (13442, slot + 1_491_122)
 
-        def choose(prior=previous, received=arrival, sent=publication, now=965880181808246, snap=current, pair=None):
-            return ordered_grid_pose(snap, pending, frames, 1, slot, prior, received, sent, now, pair_frame=pair)
+        def choose(prior=previous, received=arrival, sent=publication, now=965880181808246, snap=current,
+                   pair=None, ack=None):
+            return ordered_grid_pose(snap, pending, frames, 1, slot, prior, received, sent, now,
+                                     pair_frame=pair, ack=ack)
 
         first = choose()
         self.assertIs(first[0]["scene"], scene)
@@ -610,6 +612,21 @@ class WallPlanInputs(unittest.TestCase):
         self.assertIs(advanced[0]["scene"], newer)
         stale = (*old[:2], ("other",))
         self.assertIs(choose(snap=admitted_snapshot(advanced, stale, ack)), advanced)
+        # m1324g. A different exposure was already admitted at release.
+        accepted = (13435, 134467855100, True, slot - 1_476_056)
+        exposed = dict(newer, times=[134477855100, 134667855100])
+        fresh = (dict(advanced[0], scene=exposed, capture_pose=dict(stamp=exposed["stamp"])), *advanced[1:])
+        selected = choose(snap=fresh, ack=accepted)
+        self.assertEqual(selected[0]["pose"]["stamp"][2], 13441)
+        self.assertIs(selected[0]["scene"], exposed)
+        self.assertIs(selected[0]["capture_pose"], fresh[0]["capture_pose"])
+        for invalid in (ack, (*accepted[:3], slot + 1), (*accepted[:2], False, slot)):
+            self.assertIs(choose(snap=fresh, ack=invalid), fresh)
+        for fields in (dict(capture_pose=old[0]["capture_pose"]),
+                       dict(scene=dict(exposed, times=[134527855100, 134667855100])),
+                       dict(scene=dict(exposed, times=[134477855100, 134527855099]))):
+            invalid = (dict(fresh[0], **fields), *fresh[1:])
+            self.assertIs(choose(snap=invalid, ack=accepted), invalid)
         self.assertIs(ordered_grid_pose(current, pending, frames, 1, slot + 10_000_000,
                       (1, slot, 13441, 13428), arrival, publication, slot + 11_000_000), current)
         for p in (None, (1, slot, 13440, 13428), (1, slot - 10_000_000, 13441, 13428),

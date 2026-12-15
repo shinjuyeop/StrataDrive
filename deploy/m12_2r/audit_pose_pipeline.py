@@ -240,11 +240,24 @@ def fixed_slot_receipts(plans, frames):
         successor = plan.get("grid_successor")
         if successor is not None:
             require(pose and prior and prior.get("pose") and prior.get("scene") and
-                    prior["scene"] == plan.get("scene") and prior["slot"] + 10_000_000 == plan["slot"] and
+                    plan.get("scene") and prior["slot"] + 10_000_000 == plan["slot"] and
                     prior["pose"][:2] == pose[:2] and prior["pose"][2] + 1 == pose[2] == successor - 1 and
                     plan.get("latest_loc_frame") == successor and not plan.get("pose_deferral") and
                     plan.get("pair_input_frame", successor) == successor, "invalid ordered grid pose")
             raw = plan.get("raw_scene")
+            scene = plan["scene"]
+            if prior["scene"] != scene:
+                ack = plan.get("native_metric_ack")
+                times = plan.get("raw_scene_times")
+                original = plan.get("original_pose")
+                require(scene[:2] == prior["scene"][:2] == pose[:2] and
+                        prior["scene"][2] < scene[2] <= pose[2] and scene[3] <= pose[3] and
+                        plan.get("capture_pose") == scene and raw and raw[2] == scene[2] and
+                        ack and ack[2] and ack[:2] == raw[2:] and ack[3] <= plan["slot"] and
+                        times and original and original[:2] == raw[:2] and original[2] == pose[2] and
+                        raw[3] <= times[0] <= original[3] < times[1] and
+                        plan["slot"] < plan["scene_expiry"] == scene[3] + times[1] - raw[3],
+                        "unbound ordered scene advance")
             if raw and raw[2] != plan["scene"][2]:
                 # Metric stamps are in simulation time. Compare them with
                 # the Metric acknowledgement, not with projected wall time.
