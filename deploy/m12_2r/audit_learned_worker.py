@@ -49,10 +49,15 @@ def measure(row, late):
         outcome = "cpu_exceeds_window"
     else:
         outcome = "elapsed_only_exceeds_window"
-    return dict(outcome=outcome, discarded=bool(late), slot_to_submit_ns=submitted-row["slot"],
-                queue_ns=start-submitted, remaining_ns=cutoff-start, elapsed_ns=end-start, cpu_ns=cpu,
-                residual_ns=end-start-cpu, voluntary=timing["voluntary_switches"],
-                involuntary=timing["involuntary_switches"])
+    result = dict(outcome=outcome, discarded=bool(late), slot_to_submit_ns=submitted-row["slot"],
+                  queue_ns=start-submitted, remaining_ns=cutoff-start, elapsed_ns=end-start, cpu_ns=cpu,
+                  residual_ns=end-start-cpu, voluntary=timing["voluntary_switches"],
+                  involuntary=timing["involuntary_switches"])
+    if "runqueue_ns" in timing:
+        wait = timing["runqueue_ns"]
+        require(type(wait) is int and wait >= 0, "invalid scheduler delay")
+        result.update(runqueue_ns=wait, unaccounted_ns=end-start-cpu-wait)
+    return result
 
 
 def distribution(samples):
@@ -63,6 +68,8 @@ def distribution(samples):
                 with_involuntary=sum(s["involuntary"] > 0 for s in measured),
                 with_voluntary=sum(s["voluntary"] > 0 for s in measured),
                 negative_residuals=sum(s["residual_ns"] < 0 for s in measured),
+                runqueue_ms=milliseconds([s["runqueue_ns"] for s in measured if "runqueue_ns" in s]),
+                unaccounted_ms=milliseconds([s["unaccounted_ns"] for s in measured if "runqueue_ns" in s]),
                 **{k+"_ms": milliseconds([s[k+"_ns"] for s in measured])
                    for k in ("slot_to_submit", "queue", "remaining", "elapsed", "cpu", "residual")})
 
@@ -124,6 +131,57 @@ def worker_timing(plans, transitions, camera=()):
                 moving_transitions=physical)
 
 
+def submission_path(plans, transitions, camera):
+    """Match input preparation against NX Metric intervals on the same monotonic clock."""
+    ends = [wire["nx_metric_end_ns"] for wire in camera]
+    receipts = {wire["frame"]: (wire["source_ns"], at) for wire, at in zip(camera, ends)}
+    require(len(receipts) == len(ends) and all(wire["nx_metric_ns"] > 0 for wire in camera)
+            and all(a <= b["nx_metric_end_ns"]-b["nx_metric_ns"] for a, b in zip(ends, camera[1:])),
+            "unordered Metric evidence")
+    overlap, reused, offsets = [], [], {}
+    for index, row in enumerate(plans, 1):
+        slot, receive, write = row["slot"], row["received"], row["native_submit_ns"]
+        require(row["learned_sequence"] == index and slot <= receive <= write <= row["classical_ready"],
+                "invalid native submission order")
+        i = bisect_right(ends, receive)
+        pair = camera[i] if i < len(ends) and ends[i]-camera[i]["nx_metric_ns"] <= write else None
+        path = dict(learned_sequence=row["learned_sequence"], status=row["learned_status"],
+                    slot_to_receive_ns=receive-slot, receive_to_native_ns=write-receive,
+                    native_to_classical_ns=row["classical_ready"]-write,
+                    metric_overlap=pair["frame"] if pair else None)
+        offsets[row["learned_sequence"]] = path
+        if pair:
+            overlap.append(path)
+        if "pair_input_frame" in row:
+            frame, ack = row["pair_input_frame"], row["native_metric_ack"]
+            require(pair and ack and len(ack) == 4 and ack[2] is True and ack[3] <= slot and
+                    receipts.get(ack[0]) == (ack[1], ack[3]) and
+                    row.get("raw_scene") and row["raw_scene"][2:] == ack[:2] and ack[0] < pair["frame"] and
+                    ack[1] < pair["source_ns"] and
+                    row.get("original_pose") and row["latest_loc_frame"] == row["original_pose"][2] == frame,
+                    "invalid overlapping Metric input")
+            if row["active_offered"]:
+                require(row.get("pose") and row["pose"][2] == frame and row.get("scene") and
+                        row["scene"][2] == ack[0] and row.get("dispatch_check") and
+                        row["dispatch_check"][1] == ack, "unverified overlapping Metric dispatch")
+            reused.append(path)
+    for event in transitions:
+        seq = event["learned_sequence"]
+        event["preparation"] = offsets[seq]
+        # The first physically observed fallback can already be in recovery.
+        # Record the preceding interruption only across consecutive slots.
+        if event["cause"] == "recovery":
+            while seq > 1 and plans[seq-1]["learned_status"] == 10:
+                if plans[seq-1]["slot"]-plans[seq-2]["slot"] != 10_000_000:
+                    break
+                seq -= 1
+            if plans[seq-1]["learned_status"] not in (10, 11):
+                event["preceding_interruption"] = offsets[seq]
+    return dict(metric_overlap=len(overlap), pair_inputs=len(reused),
+                overlap_receive_to_native_ms=milliseconds([x["receive_to_native_ns"] for x in overlap]),
+                pair_receive_to_native_ms=milliseconds([x["receive_to_native_ns"] for x in reused]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
@@ -131,7 +189,9 @@ def main():
     result = audit(run, transition_details=True)
     require(result["mode"] == "learned", "requires Learned authority")
     camera = json.loads((run / "trial/shadow-transport.json").read_text())
-    evidence = worker_timing(list(rows(run / "nx/live-plan.jsonl")), result["moving_transitions"], camera)
+    plans = list(rows(run / "nx/live-plan.jsonl"))
+    evidence = worker_timing(plans, result["moving_transitions"], camera)
+    evidence["submission"] = submission_path(plans, evidence["moving_transitions"], camera)
     print(json.dumps(evidence, indent=2, allow_nan=False))
 
 

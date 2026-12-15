@@ -9,8 +9,11 @@
 #include <thread>
 #include <tuple>
 #ifdef __linux__
+#include <charconv>
+#include <fcntl.h>
 #include <sys/resource.h>
 #include <time.h>
+#include <unistd.h>
 #endif
 
 namespace stratadrive::central {
@@ -22,15 +25,39 @@ constexpr auto wall_budget=std::chrono::milliseconds(10);
 
 struct ThreadUsage {
     std::uint64_t cpu_ns,voluntary,involuntary;
+    std::optional<std::uint64_t> runqueue;
 };
+
+#ifdef __linux__
+// Open once, on this worker. A failed or incomplete read is not a zero wait.
+struct SchedulerStats {
+    const int fd=open("/proc/thread-self/schedstat",O_RDONLY|O_CLOEXEC);
+    ~SchedulerStats() {if(fd>=0)close(fd);}
+
+    std::optional<std::uint64_t> delay() const {
+        if(fd<0)return {};
+        char buf[96];
+        const auto n=pread(fd,buf,sizeof(buf),0);
+        if(n<=0 || buf[n-1]!='\n')return {};
+        std::uint64_t value=0;
+        const auto runtime=std::from_chars(buf,buf+n,value);
+        if(runtime.ec!=std::errc{} || runtime.ptr==buf+n || *runtime.ptr!=' ')return {};
+        const auto wait=std::from_chars(runtime.ptr+1,buf+n,value);
+        if(wait.ec!=std::errc{} || wait.ptr==buf+n || *wait.ptr!=' ')return {};
+        return value;
+    }
+};
+#endif
 
 std::optional<ThreadUsage> thread_usage() {
 #if defined(__linux__) && defined(RUSAGE_THREAD)
+    static thread_local const SchedulerStats scheduler;
     rusage usage{};
     timespec cpu{};
     if(getrusage(RUSAGE_THREAD,&usage)==0 && clock_gettime(CLOCK_THREAD_CPUTIME_ID,&cpu)==0)
         return ThreadUsage{static_cast<std::uint64_t>(cpu.tv_sec)*1000000000ULL+cpu.tv_nsec,
-            static_cast<std::uint64_t>(usage.ru_nvcsw),static_cast<std::uint64_t>(usage.ru_nivcsw)};
+            static_cast<std::uint64_t>(usage.ru_nvcsw),static_cast<std::uint64_t>(usage.ru_nivcsw),
+            scheduler.delay()};
 #endif
     return std::nullopt;
 }
@@ -286,10 +313,13 @@ struct LearnedShadow::State {
             const auto after=before?thread_usage():std::nullopt;
             std::optional<LearnedWorkerTiming> timing;
             if(before && after && after->cpu_ns>=before->cpu_ns &&
-                    after->voluntary>=before->voluntary && after->involuntary>=before->involuntary)
+                    after->voluntary>=before->voluntary && after->involuntary>=before->involuntary) {
                 timing=LearnedWorkerTiming{timestamp_ns(started),timestamp_ns(finished),
                     after->cpu_ns-before->cpu_ns,after->voluntary-before->voluntary,
-                    after->involuntary-before->involuntary};
+                    after->involuntary-before->involuntary,{}};
+                if(before->runqueue && after->runqueue && *after->runqueue>=*before->runqueue)
+                    timing->runqueue_ns=*after->runqueue-*before->runqueue;
+            }
             lock.lock();
             const auto latency=std::chrono::duration_cast<std::chrono::nanoseconds>(finished-work.submitted).count();
             result=Result{work.sequence,model?model->revision():0,model?model->decoder():LearnedDecoder::Raw,

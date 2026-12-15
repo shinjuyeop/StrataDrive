@@ -261,6 +261,24 @@ TEST(PlanSupervisor, MonitorRequiresLiveControllerAndCannotRenewOrSkipNewScene) 
     PlanReason reason{};
     auto backup=classical.evaluate(*candidate,at_sample,f.world,reason);
     ASSERT_TRUE(backup);
+    // m1313e: frame 1580 arrived 82,298 ns after release. Frame 1579
+    // cannot create a second plan, even while the old request is valid.
+    auto duplicate=live;
+    auto repeated=at_sample;
+    repeated.now_ns+=kInterleavedPeriodNs;
+    auto copy=f.planner.plan(repeated,f.world,13,f.limits);
+    ASSERT_TRUE(copy);
+    EXPECT_FALSE(classical.evaluate(*copy,repeated,f.world,reason));
+    EXPECT_EQ(reason,PlanReason::Identity);
+    const auto release=repeated.now_ns;
+    repeated.now_ns+=1240256;
+    EXPECT_FALSE(duplicate.monitor(release,repeated,f.world,expiry,11,4302,repeated.now_ns+20000000));
+    ASSERT_TRUE(duplicate.monitor(release,repeated,f.world,expiry,11,4302,release+38031035));
+    EXPECT_EQ(duplicate.admitted_release(),anchor);
+    EXPECT_EQ(duplicate.recovery_count(),11U);
+    repeated.now_ns+=kInterleavedPeriodNs;
+    EXPECT_FALSE(duplicate.monitor(release+kInterleavedPeriodNs,repeated,f.world,expiry,11,4302,expiry));
+
     ASSERT_TRUE(retry.admit(sample,in.now_ns,backup,std::nullopt));
     ASSERT_TRUE(retry.select(in,f.world));
     EXPECT_EQ(retry.authority(),PlanAuthority::Classical);

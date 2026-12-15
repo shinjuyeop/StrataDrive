@@ -1,6 +1,6 @@
 import unittest
 
-from audit_learned_worker import worker_timing
+from audit_learned_worker import submission_path, worker_timing
 from replay_learned_handover import MS
 
 
@@ -20,6 +20,42 @@ class WorkerTimingTest(unittest.TestCase):
                            learned_status=4, release_return_ns=33*MS, active_offered=False,
                            learned_sequence=2, discarded_completion=self.late, inference_wall_ns=0)
         self.transition = dict(sequence=40, cause="timeout")
+
+    def test_scheduler_wait_is_optional_and_signed_remainder_is_preserved(self):
+        rows = [self.first, self.second]
+        self.assertEqual(worker_timing(rows, [])["submitted"]["runqueue_ms"], {"samples": 0})
+        self.timing["runqueue_ns"] = 3*MS+1000
+        result = worker_timing(rows, [])["submitted"]
+        self.assertEqual(result["runqueue_ms"]["p50"], 3.001)
+        self.assertEqual(result["unaccounted_ms"]["max"], -.001)
+        for value in (-1, True, .1):
+            self.timing["runqueue_ns"] = value
+            with self.assertRaisesRegex(ValueError, "scheduler delay"):
+                worker_timing(rows, [])
+
+    def test_overlapping_pair_needs_original_ack_and_latest_pose_at_dispatch(self):
+        camera = [dict(frame=4, source_ns=8*MS, nx_metric_end_ns=20*MS, nx_metric_ns=MS),
+                  dict(frame=8, source_ns=14*MS, nx_metric_end_ns=24*MS, nx_metric_ns=3*MS)]
+        ack = [4, 8*MS, True, 20*MS]
+        scene = [1, 1, 4, 8*MS]
+        row = dict(self.first, pair_input_frame=7, native_metric_ack=ack, raw_scene=scene, scene=scene,
+                   received=21*MS, native_submit_ns=22*MS, original_pose=self.first["pose"],
+                   latest_loc_frame=7, dispatch_check=[30*MS, ack])
+        recovery = dict(self.second, received=31*MS, native_submit_ns=32*MS, learned_status=10)
+        event = dict(learned_sequence=2, cause="recovery")
+        result = submission_path([row, recovery], [event], camera)
+        self.assertEqual(result["pair_inputs"], 1)
+        self.assertEqual(event["preceding_interruption"]["metric_overlap"], 8)
+        self.assertIsNone(event["preparation"]["metric_overlap"])
+        event.pop("preceding_interruption")
+        submission_path([row, dict(recovery, slot=30*MS)], [event], camera)
+        self.assertNotIn("preceding_interruption", event)
+        for change in (dict(pair_input_frame=6), dict(dispatch_check=None), dict(raw_scene=None),
+                       dict(native_metric_ack=[4, 8*MS, False, 20*MS]), dict(native_submit_ns=20*MS)):
+            with self.assertRaises(ValueError):
+                submission_path([dict(row, **change)], [], camera)
+        with self.assertRaises(ValueError):
+            submission_path([row], [], camera[:1])
 
     def test_discarded_uses_original_window_and_classical_sequence(self):
         result = worker_timing([self.first, self.second], [self.transition])

@@ -19,6 +19,7 @@ class NativeMetricShadow:
         self.last_pose = 0
         self.last_source = None
         self._current_snapshot = None
+        self._pair_input = None
 
     def line(self, *fields):
         self.process.stdin.write((" ".join(map(str, fields)) + "\n").encode("ascii"))
@@ -137,9 +138,24 @@ class NativeMetricShadow:
         finally:
             self.lock.release()
 
+    def pair_input(self, frame, ack, slot):
+        """Read a frozen PLAN while the only writer is evaluating a newer PAIR."""
+        prior = self._pair_input
+        if not prior or not ack or not ack[2] or ack[3] > slot:
+            return None
+        audit, samples, _ = prior
+        pose, scene = audit["pose"], audit["scene"]
+        if (pose and pose["status"] == 1 and pose["stamp"][2] == frame == next(reversed(samples))
+                and scene and scene["stamp"][2:] == list(ack[:2]) and audit["capture_pose"]):
+            return prior
+        return None
+
     def ingest(self, meta, result, pixels, *, overlapping=False):
         with self.lock:
-            return self._ingest(meta, result, pixels, overlapping)
+            try:
+                return self._ingest(meta, result, pixels, overlapping)
+            finally:
+                self._pair_input = None
 
     def _ingest(self, meta, result, pixels, overlapping):
         frame, source = result["frame"], result["source_ns"]
@@ -147,6 +163,7 @@ class NativeMetricShadow:
             raise ValueError("metric exposure identity")
         owner = self.identity(meta)
         epoch = owner[1]
+        prior = self._current_snapshot
         if not self.push(meta, overlapping=overlapping):
             return {"accepted": False, "unavailable": "no localization samples"}
         wall, now, acquired = (
@@ -164,6 +181,14 @@ class NativeMetricShadow:
         else:
             boxes = result["detections"]
             stamp = (epoch, meta["clock"], frame, source)
+            # push validated the owner and all overlapping samples. Publish
+            # only if it added no LOC and this is a strictly newer exposure.
+            # A MISS, pose advance or withdrawal cannot use this shortcut.
+            if overlapping and prior and prior[2] == owner and prior[0]["scene"]:
+                previous = prior[0]["scene"]["stamp"]
+                if (next(reversed(prior[1])) == self.last_pose and
+                        previous[2] < frame and previous[3] < source):
+                    self._pair_input = prior
             self.line(
                 "PAIR",
                 now,

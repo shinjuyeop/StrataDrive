@@ -55,6 +55,7 @@ LearnedTensor stack_learned_rows(const std::array<LearnedRow,12>&);
 
 struct LearnedWorkerTiming {
     std::uint64_t started_ns,finished_ns,cpu_ns,voluntary_switches,involuntary_switches;
+    std::optional<std::uint64_t> runqueue_ns;
 };
 
 struct LearnedAudit {

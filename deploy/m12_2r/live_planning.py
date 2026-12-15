@@ -626,7 +626,8 @@ class LivePlanning:
             stack.callback(replies.close)
 
         def finish_slot(slot, packet, data, snap, ack, metric_event, pose_event, retry,
-                        shared, request_window, received, prior_expiry, controller_request, native_submit):
+                        shared, request_window, received, prior_expiry, controller_request, native_submit,
+                        pair_frame):
             nonlocal last_scene, last_expiry
             if active:
                 learned = json.loads(engines[0].stdout.readline())
@@ -766,7 +767,10 @@ class LivePlanning:
             if replies:
                 record.update(learned_sequence=learned["sequence"],
                               release_return_ns=learned["release_return_ns"])
-                for field in ("skipped_submit_ns", "submitted_ns", "worker_timing", "discarded_completion"):
+                if pair_frame is not None:
+                    record["pair_input_frame"] = pair_frame
+                for field in ("skipped_submit_ns", "submitted_ns", "worker_timing", "discarded_completion",
+                              "empty_phase"):
                     if field in learned:
                         record[field] = learned[field]
             out.write(json.dumps(record, allow_nan=False) + "\n")
@@ -866,6 +870,7 @@ class LivePlanning:
             # source times and expiry. A rejected retry waits for new evidence.
             retry_at = 0
             shared = same_join(self.metric, snapshot, joint, ack, packet)
+            pair_frame = None
             if shared:
                 slot = joint[0]
                 snap = snapshot
@@ -874,7 +879,13 @@ class LivePlanning:
                     offer_pose(deferred_pose)
                     deferred_pose = None
                     pose_event = last_offered_pose > before
-                snap = self.metric.snapshot(reuse=active == "learned")
+                snap = None
+                if active == "learned" and joined_at_release(packet, frames, last_offered_pose):
+                    snap = self.metric.pair_input(last_offered_pose, ack, slot)
+                    if snap:
+                        pair_frame = snap[0]["pose"]["stamp"][2]
+                if not snap:
+                    snap = self.metric.snapshot(reuse=active == "learned")
             if active == "learned":
                 snap = fixed_snapshot(snap, pending, frames, packet[1], slot)
             data, imu = (
@@ -922,7 +933,7 @@ class LivePlanning:
             # All inputs and their admission clocks are frozen before the worker
             # starts. The worker checks the current ACK again at dispatch.
             args_for_reply = (slot, packet, data, snap, ack, metric_event, pose_event, retry, shared,
-                              request_window, received, prior_expiry, controller_request, native_submit)
+                              request_window, received, prior_expiry, controller_request, native_submit, pair_frame)
             if replies:
                 replies.submit(finish_slot, *args_for_reply)
             else:

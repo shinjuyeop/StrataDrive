@@ -2,11 +2,37 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from audit_active_plan import verify_history
+from audit_active_plan import verify_empty_phase, verify_history
 from replay_learned_handover import central_requests, completion_timing, controller_timing, grid, imu_timing, reply_timing, scene_windows, MS
 
 
 class LearnedHandoverTest(unittest.TestCase):
+    def test_m1313e_duplicate_is_only_an_empty_phase_after_a_sample(self):
+        prior = dict(slot=944348273556219, history_only=True, pose=[1, 2, 1579, 944348272388617],
+                     pose_sources_ns=[944348272388617, 944348252630059, 944348272388617],
+                     original_pose=[1, 3, 1579, 15827763035], scene=[1, 2, 1567, 944348152384789],
+                     scene_expiry=944348352384789, prior_offer_expiry_ns=944348343556219)
+        row = dict(prior, slot=944348283556219, history_only=False, learned_status=1,
+                   classical_reason=2, classical=dict(normal_stop=0), classical_ready=944348284796475,
+                   native_decision=944348284801435, force=[1, 2, 3, 944348331587755])
+        verify_empty_phase(prior, row)
+        for change in (dict(slot=row["slot"]+1), dict(learned_status=2), dict(scene=None),
+                       dict(submitted_ns=row["classical_ready"]), dict(pose=[1, 2, 1580, 944348282371536]),
+                       dict(native_decision=944348293556219), dict(prior_offer_expiry_ns=944348353556219)):
+            with self.assertRaises(ValueError):
+                verify_empty_phase(prior, dict(row, **change))
+        with self.assertRaises(ValueError):
+            verify_empty_phase(dict(prior, history_only=False), row)
+        # m1313g had a new, dispatched Learned reference before the duplicate.
+        expiry = prior["prior_offer_expiry_ns"]
+        dispatched = dict(prior, history_only=False, learned_status=10, active_offered=True,
+                          prior_offer_expiry_ns=expiry-MS, active_reference=[0]*4+[expiry, 0, 3887, 4302])
+        verify_empty_phase(dispatched, row)
+        for change in (dict(active_offered=False), dict(prior_offer_expiry_ns=expiry),
+                       dict(learned_status=4), dict(empty_phase=True)):
+            with self.assertRaises(ValueError):
+                verify_empty_phase(dict(dispatched, **change), row)
+
     def test_alternative_offer_is_distinct_from_an_observed_replacement(self):
         offers = {}
         for seq, end in ((1, 80), (2, 80), (3, 150)):

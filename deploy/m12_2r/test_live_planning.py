@@ -1,9 +1,13 @@
 from collections import OrderedDict
+from io import BytesIO
 import os
 import select
 import socket
 import threading
 import unittest
+from unittest.mock import patch
+
+from nx_metric_shadow import NativeMetricShadow
 
 from live_planning import (joint_release, same_join, submit_with_pose, joined_at_release, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
@@ -99,6 +103,49 @@ class WallPlanInputs(unittest.TestCase):
         self.frames = {12: (900, "session-run", 1, 1, 92, 920)}
         self.ack = (12, 200, True, 990)
 
+    def test_only_a_validated_pair_can_share_the_frozen_plan_during_ingest(self):
+        meta = dict(zip(("run", "session", "episode", "ego", "rgb_sensor", "depth_sensor",
+                         "clock", "yaw", "lever"), self.owner))
+        meta.update(poses=[(12, 200, (.1, .2), None, 0.)], callback=203, frame=13,
+                    source_ns=210, host_barrier=400, state_source=211, acquired=201)
+        result = dict(frame=13, source_ns=210, detections=[], model_sha256="x")
+        self.snapshot[0]["pose"]["status"] = 1
+        for case in ("pair", "miss", "advance", "owner", "stale", "error"):
+            with self.subTest(case=case), patch("nx_metric_shadow.subprocess.Popen") as process:
+                metric = NativeMetricShadow("test")
+                process.return_value.stdin = BytesIO()
+                metric.push(meta)
+                metric._current_snapshot = self.snapshot
+                seen = []
+
+                def reply():
+                    seen.append(metric.pair_input(12, self.ack, 1000))
+                    for ack in (None, (12, 200, False, 990), (12, 200, True, 1001), (11, 200, True, 990)):
+                        self.assertIsNone(metric.pair_input(12, ack, 1000))
+                    self.assertIsNone(metric.pair_input(13, self.ack, 1000))
+                    return b"" if case == "error" else b"{}"
+
+                process.return_value.stdout.readline.side_effect = reply
+                data, exposure = dict(meta), dict(result)
+                if case == "miss":
+                    data["acquired"] = None
+                if case == "advance":
+                    data["poses"] = [(13, 210, (.1, .2), None, 0.)]
+                if case == "stale":
+                    data["frame"] = exposure["frame"] = 12
+                if case == "owner":
+                    with self.assertRaisesRegex(ValueError, "owner changed"):
+                        metric.ingest(dict(data, ego=100), exposure, b"", overlapping=True)
+                    self.assertFalse(seen)
+                elif case == "error":
+                    with self.assertRaisesRegex(RuntimeError, "missing native"):
+                        metric.ingest(data, exposure, b"", overlapping=True)
+                else:
+                    metric.ingest(data, exposure, b"", overlapping=True)
+                    self.assertEqual(seen, [self.snapshot if case == "pair" else None])
+                self.assertIsNone(metric.pair_input(12, self.ack, 1000))
+                self.assertIsNone(metric._current_snapshot)
+
     def test_m136e_joint_lookup_must_include_localization_time_in_the_deadline(self):
         source, ready = 871891012911907, 871891022273317
         last = 871890971090630
@@ -119,10 +166,7 @@ class WallPlanInputs(unittest.TestCase):
             self.assertIsNone(joint_release(t, previous, frame, frames, scene, packet))
 
     def test_push_invalidates_snapshot_even_for_an_overlapping_frame(self):
-        from io import BytesIO
         from types import SimpleNamespace
-        from unittest.mock import patch
-        from nx_metric_shadow import NativeMetricShadow
 
         proc = SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(b'{}\n'))
         with patch("nx_metric_shadow.subprocess.Popen", return_value=proc):

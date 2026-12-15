@@ -44,6 +44,29 @@ def classical_input_window(release, pose, sources, scene_end, force_end):
             scene_end - deadline >= 10_000_000)
 
 
+def verify_empty_phase(previous, row):
+    """A repeated localization is neither a new model feature nor a new admission."""
+    require(previous and not row.get("history_only") and not previous.get("empty_phase"),
+            "invalid empty Learned predecessor")
+    prior = previous["prior_offer_expiry_ns"]
+    if not previous.get("history_only"):
+        ref = previous.get("active_reference")
+        require(previous.get("learned_status") == 10 and previous.get("active_offered") and
+                ref and ref[7] and ref[4] > prior, "unconfirmed Learned predecessor")
+        prior = ref[4]
+    require(row["prior_offer_expiry_ns"] == prior and
+            row["slot"] == previous["slot"]+10_000_000 and row["learned_status"] == 1 and
+            row["classical_reason"] == 2 and row["classical"] and not row["classical"]["normal_stop"] and
+            row["classical_ready"] <= row["native_decision"] <= row["slot"]+10_000_000 and
+            row["pose"] and row["scene"] and row["force"] and
+            all(row[key] == previous[key] for key in
+                ("pose", "pose_sources_ns", "original_pose", "scene", "scene_expiry")) and
+            row["pose"][3] <= row["slot"] and row["native_decision"] <= row["pose_sources_ns"][0]+20_000_000 and
+            row["native_decision"] < row["force"][3] and row["scene_expiry"] >= row["native_decision"]+10_000_000 and
+            not any(row.get(k) for k in ("submitted_ns", "worker_timing", "skipped_submit_ns", "admission_ns")),
+            "invalid empty Learned phase")
+
+
 def verify_history(samples, requests):
     """Join each no-inference sample to the last Central request visible at the tap."""
     logged = [at for at, _, _ in requests]
@@ -240,6 +263,7 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
     planned_scenes = {}
     switches = AuthorityChanges() if mode == "learned" else None
     samples, requests = [], []
+    previous, empty = None, []
     last_fixed = period = None
     for row in rows(run / "nx/live-plan.jsonl"):
         if switches:
@@ -264,15 +288,21 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
                     check[0] < min(reference[4], row["scene_expiry"], row["force"][3], release + 50_000_000),
                     "unverified scene or expiry at Learned dispatch")
             counts["verified_dispatch_checks"] += 1
-        if row.get("history_only"):
+        if row.get("empty_phase"):
+            verify_empty_phase(previous, row)
+            empty.append((row["provider"], row["classical_ready"], row["controller_request"],
+                          row["prior_offer_expiry_ns"]))
+        previous = row
+        if row.get("history_only") or row.get("empty_phase"):
             require(row.get("fixed_live_decision") and period == 10_000_000 and
                     not (reference or row["active_offered"] or row["supervisor"] or row["moving_timeout"] or
                          row["active_stop"] or row["dispatch_ns"] or row["learned_candidate"] or
-                         row["inference_wall_ns"]) and row["learned_status"] == 11 and
+                         row["inference_wall_ns"]) and (row.get("empty_phase") or row["learned_status"] == 11) and
                     row["received"] <= row["classical_ready"] <= row["slot"] + 10_000_000,
                     "history-only sample issued a decision or missed its check")
-            samples.append((row["provider"], row["classical_ready"], row["controller_request"],
-                            row["prior_offer_expiry_ns"]))
+            if row.get("history_only"):
+                samples.append((row["provider"], row["classical_ready"], row["controller_request"],
+                                row["prior_offer_expiry_ns"]))
         if not row.get("active_offered") or not reference:
             if row.get("supervisor"):
                 counts[f'native_selection_{row["supervisor"][0]}'] += 1
@@ -467,6 +497,8 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
         result["decision_period_ns"] = period
         if samples:
             result["history_only"] = verify_history(samples, requests)
+        if empty:
+            result["empty_phase"] = verify_history(empty, requests)
     if phases:
         result["mission"] = phases.result(plateau_ms)
         if band:
