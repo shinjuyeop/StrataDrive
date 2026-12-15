@@ -234,6 +234,14 @@ Learned Active에서 `STRATADRIVE_M13_ISOLATE_PLANNING=1`을 지정하면 NX의 
 
 `ordered_drained_at_release`는 실제 적용을 준비한 처리 주기에서 읽은 출력 개수다. UE 수신 승인, 역할별 부모의 일치, 실제 적용 여부는 각각 원본으로 검증한다. Host 영상 준비·압축의 선택 계측 `STRATADRIVE_M13_HOST_CAMERA_SCHEDSTAT=1`에는 영상 시간 계측이 필요하다. 실행 대기와 스레드 CPU를 개별 보고하며 유효기간에서 차감하지 않는다. [실측과 주기 누락 판정](../../deploy/m13-20-controller-handover.md)
 
+### M13.21 수신 시각, 해시 완료와 종료 교환
+
+Learned의 `STRATADRIVE_M13_TAP_READER=1`은 NX Plant 영수증 수신 직후의 단조 시각과 계획 스레드가 큐에서 꺼낸 시각을 구분한다. 최초 수신은 고정 계획 시점 이하여야 하고, 계획 입력을 확정하기 전에 큐에서 꺼내야 한다. 위치 원본의 취득 시각, IMU 20ms, 기존 허가 만료는 그대로 적용한다. 원본부터 수신까지 10ms 초과는 다음 계획 기회를 비교하는 지표다. Host에서 빈 인덱스 조회 시간은 데이터가 있는 조회와 따로 집계한다.
+
+`STRATADRIVE_M13_OVERLAP_CAMERA_HASH=1`은 Active 영상 선읽기와 독립 Depth 압축에서 사용한다. 두 원본의 SHA-256과 증거 기록이 끝나기 전에 송신하지 않는다. 콜백부터 송신까지는 두 콜백 중 늦은 시점부터 실제 헤더 송신 시작까지 측정한다. 해시와 압축의 중첩 시간은 한 번만 센다. 장면 수명 200ms와 영상 처리 목표 100ms를 구분한다.
+
+양단 시계를 사용하는 종료에서는 최종 물리 정산 후 미결 Ping의 네 시각을 End보다 먼저 전송한다. 정산, 미결 교환과 EndAck는 기존 500ms 종료 기한을 공유한다. Host와 NX의 시계 원장이 다르거나 End 이후 시계 교환이 완료되면 종료 감사에 실패한다. [M13.21 실측](../../deploy/m13-21-input-pipeline.md)에서 c의 보호 선택부터 1MPa까지는 210.245ms였다. 100ms 통신 상실 검출과 230ms 물리 응답은 해당 장애의 원점부터 별도 검증해야 한다.
+
 ## Logical rate baseline
 
 | 단계 | Rate | Period | 적용 의미 |
