@@ -129,6 +129,19 @@ def physical_batches(run, binding, roots, reserved):
     return applied
 
 
+def allocation_coverage(roots, seen, repeats):
+    """Count parent requests separately from distinct (sequence, model) plans."""
+    require(seen <= roots.keys(), "unknown allocated request")
+    used_plans = {roots[root]["plan"] for root in seen}
+    requested = {info["plan"] for info in roots.values()}
+    missing = roots.keys() - seen
+    return dict(requests_without_batch=len(missing),
+                requests_without_batch_but_plan_used=sum(roots[r]["plan"] in used_plans for r in missing),
+                requested_references=len(requested), references_without_batch=len(requested - used_plans),
+                repeat_parent_age_ms=milliseconds([age for age, _ in repeats]),
+                min_repeat_remaining_ms=min((remaining/MS for _, remaining in repeats), default=None))
+
+
 def audit(run, details=None, physical=False):
     nx = run / "nx"
     require(period_ns(run) == 10*MS, "100 Hz Active only")
@@ -147,6 +160,7 @@ def audit(run, details=None, physical=False):
     metrics, counts = defaultdict(list), Counter()
     reserved_batches = {}
     seen = set()
+    repeats = []
     for batch, changes in allocation_path(nx, counts):
         root, command = batch["root_ns"], batch["command_ns"]
         if root not in roots:
@@ -179,6 +193,7 @@ def audit(run, details=None, physical=False):
                 metrics["reserved_prior_margin"].append(reserved["held_ns"]-command)
         else:
             counts["repeat_batches"] += 1
+            repeats.append((command-root, batch["expiry_ns"]-command))
         pair = [zones.get((peer, command)) for peer in (0, 1)]
         inputs = [leaves.get((leaf, command)) for leaf in LEAVES]
         valid = [item[0] if item else None for item in inputs]
@@ -206,6 +221,7 @@ def audit(run, details=None, physical=False):
                                           leaf_valid_ns=valid, readiness=changes)) + "\n")
     require(seen, "no Active requests joined to batches")
     result = dict(counts=dict(counts, requests=len(roots), allocated_requests=len(seen)),
+                  allocation_coverage=allocation_coverage(roots, seen, repeats),
                   latency_ms={name: dict(milliseconds(data), min=min(data)/MS) for name, data in metrics.items()})
     if physical:
         applied = physical_batches(run, binding, roots, reserved_batches)

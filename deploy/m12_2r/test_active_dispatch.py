@@ -7,10 +7,26 @@ import unittest
 from unittest.mock import patch
 
 from allocation_phase import active_parents
-from audit_active_dispatch import allocation_path, physical_batches, zone_receipts
+from audit_active_dispatch import allocation_coverage, allocation_path, physical_batches, zone_receipts
 
 
 class ActiveDispatchTest(unittest.TestCase):
+    def test_unallocated_request_can_share_a_plan_but_not_a_different_model(self):
+        roots = {10: dict(plan=(3, 4302)), 20: dict(plan=(3, 4302)),
+                 30: dict(plan=(3, 0)), 40: dict(plan=(4, 4302))}
+        result = allocation_coverage(roots, {10}, [(7_000_000, 25_000_000), (17_000_000, 15_000_000)])
+        self.assertEqual(result["requests_without_batch"], 3)
+        self.assertEqual(result["requests_without_batch_but_plan_used"], 1)
+        self.assertEqual(result["requested_references"], 3)
+        self.assertEqual(result["references_without_batch"], 2)
+        self.assertEqual(result["repeat_parent_age_ms"]["max"], 17)
+        self.assertEqual(result["min_repeat_remaining_ms"], 15)
+        full = allocation_coverage(roots, set(roots), [])
+        self.assertEqual(full["requests_without_batch"], 0)
+        self.assertIsNone(full["min_repeat_remaining_ms"])
+        with self.assertRaisesRegex(ValueError, "unknown allocated request"):
+            allocation_coverage(roots, {50}, [])
+
     def setUp(self):
         self.folder = TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
