@@ -17,12 +17,51 @@ import zlib
 
 from central.world_model import shadow_camera_input
 from audit_camera_transition import audit, handover_window
-from audit_rgb_restore import audit as audit_rgb, owners, stages
-from m12_1b_transport import ACTIVE_RGB_HALVES, FIRST_LENGTH, HEADER, RGBHalves, send_pairs
+from audit_rgb_restore import audit as audit_rgb, owners, scheduler_stages, stages, summarize_scheduler
+from m12_1b_transport import (ACTIVE_RGB_HALVES, FIRST_LENGTH, HEADER, CameraScheduler, InferenceTiming,
+                              RGBHalves, ThreadTiming, send_pairs)
 from runtime_sample import cpu_samples
 
 
 class CameraTimingTest(unittest.TestCase):
+    def test_scheduler_samples_follow_the_executing_thread(self):
+        with ExitStack() as stack:
+            scheduler = CameraScheduler(stack)
+            pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+            with patch("m12_1b_transport.os.pread", return_value=b"broken"):
+                with self.assertRaises(ValueError):
+                    scheduler.sample()
+            owner = ThreadTiming(scheduler)
+            with self.assertRaises(ValueError):
+                pool.submit(owner.finish).result()
+            timer = InferenceTiming(scheduler)
+            for name in ("health", "prepare", "model", "decode"):
+                timer.mark(name)
+            self.assertEqual(list(timer.trace), ["health", "prepare", "model", "decode"])
+            for part in timer.trace.values():
+                self.assertEqual(part["tid"], threading.get_native_id())
+                self.assertGreaterEqual(part["runqueue_ns"], 0)
+            with patch.object(scheduler, "sample", side_effect=[(30, 1, 0), (29, 1, 0)]):
+                with self.assertRaises(ValueError):
+                    ThreadTiming(scheduler).finish()
+
+    def test_scheduler_audit_retains_signed_residual_and_rejects_missing_evidence(self):
+        def span(tid, start):
+            return dict(tid=tid, begin_ns=start, end_ns=start+10, cpu_ns=7,
+                        runqueue_ns=4, voluntary=0, involuntary=1)
+        inference = {key: span(1, i*10+50) for i, key in enumerate(("health", "prepare", "model", "decode"))}
+        trace = dict(halves=[dict(decode=span(2, 20)), dict(decode=span(3, 25))], verify=span(1, 40))
+        wire = dict(nx_begin_ns=10, rx_to_rgb_ready_ns=40, nx_inference_end_ns=90,
+                    inference_stages_ns=[20, 10, 10, 40], rgb_restore_timing=trace, inference_timing=inference)
+        sample = scheduler_stages(wire)
+        self.assertEqual(sample["top"]["residual_ns"], -1)
+        report = summarize_scheduler({"top": {77: sample["top"]}})["top"]
+        self.assertEqual((report["slowest"]["frame"], report["negative_residuals"]), (77, 1))
+        for bad in (dict(tid=2), dict(begin_ns=49), dict(runqueue_ns=None), dict(runqueue_ns=11),
+                    dict(involuntary=-1), dict(voluntary=True)):
+            with patch.dict(inference["health"], bad), self.assertRaises(ValueError):
+                scheduler_stages(wire)
+
     def test_handover_uses_nx_completion_and_preserves_both_sides_of_the_slot(self):
         prior = dict(slot=100, history_only=True, scene=[1, 2, 70, 0], scene_expiry=129)
         slot = dict(slot=110, scene=[1, 2, 77, 0], prior_offer_expiry_ns=129)

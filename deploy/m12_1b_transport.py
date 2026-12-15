@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import resource
 import socket
 import struct
 import threading
@@ -26,19 +27,61 @@ def now():
     return time.monotonic_ns()
 
 
+class CameraScheduler:
+    """One Linux counter file per executing thread, closed after both pools join."""
+    def __init__(self, stack):
+        self.files = stack.enter_context(ExitStack())
+        self.local = threading.local()
+        self.lock = threading.Lock()
+
+    def sample(self):
+        if not hasattr(self.local, "stream"):
+            with self.lock:
+                self.local.stream = self.files.enter_context(open("/proc/thread-self/schedstat", "rb", buffering=0))
+        fields = os.pread(self.local.stream.fileno(), 96, 0).split()
+        if len(fields) != 3 or not fields[1].isdigit():
+            raise ValueError("invalid camera scheduler counter")
+        usage = resource.getrusage(resource.RUSAGE_THREAD)
+        return int(fields[1]), usage.ru_nvcsw, usage.ru_nivcsw
+
+
 class ThreadTiming:
     """Measure one stage on its executing thread, including a pool worker."""
-    def __init__(self):
+    def __init__(self, scheduler=None):
         self.tid = threading.get_native_id()
+        self.scheduler = scheduler
         self.start = now()
         self.cpu = time.thread_time_ns()
+        if scheduler:
+            self.before = scheduler.sample()
 
     def finish(self):
+        if self.scheduler:
+            after = self.scheduler.sample()
         cpu_ns = time.thread_time_ns() - self.cpu
         end_ns = now()
         if threading.get_native_id() != self.tid:
             raise ValueError("timing crossed camera threads")
-        return dict(tid=self.tid, begin_ns=self.start, end_ns=end_ns, cpu_ns=cpu_ns)
+        result = dict(tid=self.tid, begin_ns=self.start, end_ns=end_ns, cpu_ns=cpu_ns)
+        if self.scheduler:
+            changes = [b-a for a, b in zip(self.before, after, strict=True)]
+            if min(changes) < 0:
+                raise ValueError("camera scheduler counter reversed")
+            result.update(runqueue_ns=changes[0], voluntary=changes[1], involuntary=changes[2])
+        return result
+
+
+class InferenceTiming:
+    """Observe existing detector boundaries without re-running any detector stage."""
+    def __init__(self, scheduler):
+        self.scheduler = scheduler
+        self.trace = {}
+        self.timer = ThreadTiming(scheduler)
+
+    def mark(self, name):
+        self.trace[name] = self.timer.finish()
+        if name != "decode":
+            self.timer = ThreadTiming(self.scheduler)
 
 
 def timed_compress(codec, mode, data):
@@ -123,12 +166,13 @@ class Codec:
 
 class RGBHalves:
     """Two independent row-aligned Zstd frames, one original exposure digest."""
-    def __init__(self, stack, library, width, height, *, prefix_hash=False, timing=False):
+    def __init__(self, stack, library, width, height, *, prefix_hash=False, timing=False, scheduler=None):
         if (width, height) != (960, 576):
             raise ValueError("split RGB requires 960x576")
         self.half = width*height*2
         self.prefix_hash = prefix_hash
         self.timing = timing
+        self.scheduler = scheduler
         self.top, self.bottom = [stack.enter_context(Codec(Path(library), self.half)) for _ in range(2)]
         self.pool = stack.enter_context(ThreadPoolExecutor(max_workers=2))
 
@@ -140,14 +184,14 @@ class RGBHalves:
         return b"".join((FIRST_LENGTH.pack(len(first)), first, future.result()))
 
     def _restore(self, codec, ptr, size, received):
-        timer = ThreadTiming() if self.timing else None
+        timer = ThreadTiming(self.scheduler) if self.timing else None
         cost = codec._decode(2, ptr, size)
         trace = dict(received_ns=received, size=size, decode=timer.finish()) if timer else None
         prefix = None
         if self.prefix_hash and codec is self.top:
             # Freeze the exact bytes that are hashed. Do not export a view
             # of the codec's reusable workspace to the inference owner.
-            timer = ThreadTiming() if self.timing else None
+            timer = ThreadTiming(self.scheduler) if self.timing else None
             top = bytes(codec.output)
             prefix = top, hashlib.sha256(top)
             if timer:
@@ -175,7 +219,7 @@ class RGBHalves:
 
     def restored(self, jobs, digest, timing=None):
         (first, prefix, top_trace), (second, _, bottom_trace) = [job.result() for job in jobs]
-        timer = ThreadTiming() if self.timing else None
+        timer = ThreadTiming(self.scheduler) if self.timing else None
         if prefix is None:
             raw = b"".join((self.top.output, self.bottom.output))
             checksum = hashlib.sha256(raw)
@@ -433,9 +477,14 @@ def receive(args):
             raise ValueError("Active transport requires live planning")
         split = os.environ.get("STRATADRIVE_M13_RGB_HALF_LIBRARY")
         measure_rgb = os.environ.get("STRATADRIVE_M13_CAMERA_TIMING") == "1"
+        scheduler = None
+        if os.environ.get("STRATADRIVE_M13_CAMERA_SCHEDSTAT") == "1":
+            if not (active and candidate and split and measure_rgb):
+                raise ValueError("camera scheduler probe requires timed split Active RGB")
+            scheduler = CameraScheduler(stack)
         prefix_hash = os.environ.get("STRATADRIVE_M13_RGB_PREFIX_HASH") == "1"
         halves = RGBHalves(stack, split, args.width, args.height, prefix_hash=prefix_hash,
-                           timing=measure_rgb) if active and split else None
+                           timing=measure_rgb, scheduler=scheduler) if active and split else None
         if args.live_planner and not remote:
             if not metric:
                 raise ValueError("live planning requires native metric input")
@@ -509,7 +558,12 @@ def receive(args):
                             result["rgb_restore_timing"] = rgb_timing
                     else:
                         raw = bytes(rgb.output)
-                    detections, stages = detector.infer(raw)
+                    if scheduler:
+                        probe = InferenceTiming(scheduler)
+                        detections, stages = detector.infer(raw, mark=probe.mark)
+                        result["inference_timing"] = probe.trace
+                    else:
+                        detections, stages = detector.infer(raw)
                     if args.shadow_zoom:
                         zoom_start = now()
                         detections = zoom_detections(detector,raw,args.width,args.height,detections)

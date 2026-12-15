@@ -84,11 +84,60 @@ def planning_ipc(wire, values):
     return [camera, planner]
 
 
-def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False):
+def scheduler_stages(wire):
+    """Keep scheduler delay distinct from time waiting for I/O, libraries or the GIL."""
+    trace = wire["rgb_restore_timing"]
+    top, bottom = trace["halves"]
+    parts = dict(top=top["decode"], bottom=bottom["decode"], verify=trace["verify"])
+    if "prefix" in top:
+        parts["prefix"] = top["prefix"]
+    inference = wire["inference_timing"]
+    names = ("health", "prepare", "model", "decode")
+    require(set(inference) == set(names), "incomplete detector timing")
+    prior = wire["nx_begin_ns"] + wire["rx_to_rgb_ready_ns"]
+    for name in names:
+        part = inference[name]
+        require(part["tid"] == trace["verify"]["tid"], "detector owner changed")
+        interval(part, prior, wire["nx_inference_end_ns"])
+        prior = part["end_ns"]
+        parts[name] = part
+    prep, model, decode, total = wire["inference_stages_ns"]
+    require(min(prep, model, decode) >= 0 and prep+model+decode == total
+            and total <= wire["nx_inference_end_ns"]-inference["health"]["begin_ns"],
+            "unbound detector duration")
+    result = {}
+    for name, part in parts.items():
+        require(all(type(part.get(k)) is int and part[k] >= 0 for k in
+                    ("cpu_ns", "runqueue_ns", "voluntary", "involuntary")), "missing scheduler counter")
+        elapsed = part["end_ns"] - part["begin_ns"]
+        wait = part["runqueue_ns"]
+        require(0 <= wait <= elapsed, "scheduler delay outside interval")
+        # Samples are sequential, not atomic. Retain small signed residuals.
+        result[name] = dict(elapsed_ns=elapsed, cpu_ns=part["cpu_ns"], runqueue_ns=wait,
+                            residual_ns=elapsed-part["cpu_ns"]-wait,
+                            voluntary=part["voluntary"], involuntary=part["involuntary"])
+    return result
+
+
+def summarize_scheduler(samples):
+    result = {}
+    for name, events in samples.items():
+        frame = max(events, key=lambda n: events[n]["elapsed_ns"])
+        timings = {k[:-3]: milliseconds([e[k] for e in events.values()])
+                   for k in ("elapsed_ns", "cpu_ns", "runqueue_ns", "residual_ns")}
+        result[name] = dict(ms=timings, slowest=dict(frame=frame, **events[frame]),
+                            negative_residuals=sum(e["residual_ns"] < 0 for e in events.values()),
+                            with_voluntary=sum(e["voluntary"] > 0 for e in events.values()),
+                            with_involuntary=sum(e["involuntary"] > 0 for e in events.values()))
+    return result
+
+
+def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, scheduler=False):
     require(type(retain) is int and 0 <= retain <= 4, "invalid slow pair limit")
     packets = json.loads((trial / "shadow-transport.json").read_text())
     observed = rows(trial / "shadow-observations.jsonl")
     metrics = defaultdict(list)
+    schedule = defaultdict(dict)
     by_frame = {}
     threads = None
     processes = None
@@ -101,6 +150,10 @@ def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False):
         require(wire["start_to_ack_ns"] >= 0 and
                 wire["host_send_start_ns"] + wire["start_to_ack_ns"] == obs["ack_ns"], "unbound Host ACK")
         values = stages(wire, prefix_hash)
+        require(("inference_timing" in wire) == scheduler, "wrong camera scheduler mode")
+        if scheduler:
+            for name, counters in scheduler_stages(wire).items():
+                schedule[name][n] = counters
         require(("planning_ipc" in wire) == isolated, "wrong planning process mode")
         if isolated:
             pair = planning_ipc(wire, values)
@@ -126,7 +179,8 @@ def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False):
                 pixels = (folder / f"{packet['frame']}-{kind}.bgra").read_bytes()
                 require(len(pixels) == 960*576*4 and hashlib.sha256(pixels).hexdigest() == packet[kind+"_sha256"],
                         "changed slow pair")
-    return dict(frames=len(packets), prefix_hash=prefix_hash, retained=ranked[:retain],
+    details = dict(scheduler=summarize_scheduler(schedule)) if scheduler else {}
+    return dict(frames=len(packets), prefix_hash=prefix_hash, retained=ranked[:retain], **details,
                 cpus=cpus, threads=threads, processes=processes,
                 fully_overlapped=sum(v == 0 for v in metrics.get("prefix_exposed", ())),
                 latency_ms={key: milliseconds(values) for key, values in metrics.items()},
@@ -140,6 +194,7 @@ if __name__ == "__main__":
     parser.add_argument("--retain-slowest-pairs", type=int, default=0)
     parser.add_argument("--cpus", nargs=3, type=int, metavar=("RECEIVER", "TOP", "BOTTOM"))
     parser.add_argument("--isolated", action="store_true")
+    parser.add_argument("--scheduler", action="store_true")
     args = parser.parse_args()
     print(json.dumps(audit(args.trial, args.prefix_hash, args.retain_slowest_pairs, args.cpus,
-                           args.isolated), indent=2))
+                           args.isolated, args.scheduler), indent=2))
