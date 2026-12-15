@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 from audit_active_boundary import central_requests
-from audit_active_plan import milliseconds, rows
+from audit_active_plan import milliseconds, rows, verify_empty_phase
 from audit_integrated import require
 from audit_parent_handover import parents
 from command_supply import receipts
@@ -36,6 +36,42 @@ def expired_repeats(plans):
             result.append(dict(sequence=r["learned_sequence"], frame=r["pose"][2],
                                expired_by_ns=r["slot"]-end))
         previous = r
+    return result
+
+
+def duplicate_boundaries(plans):
+    """Distinguish an empty refresh from a protection dispatch on an identical pose."""
+    previous = reference = None
+    result = []
+    for row in plans:
+        empty = row.get("empty_phase")
+        revoked = (row.get("supervisor") or [None])[0] == 3
+        if empty or (revoked and row.get("classical_reason") == 2 and previous and
+                     row.get("pose") and row["pose"] == previous["pose"]):
+            require(reference and previous and not row.get("active_reference"),
+                    "duplicate without prior dispatch or with new reference")
+            offset = row["slot"] - reference[3]
+            sequence, model, until = row["controller_request"]
+            margin = min(until, reference[4]) - row["classical_ready"]
+            same_plan = reference[6:8] == [sequence, model]
+            refresh = offset >= 30*MS and reference[4] < row["scene_expiry"]
+            if empty:
+                verify_empty_phase(previous, row)
+                require(reference[4] == row["prior_offer_expiry_ns"] and
+                        reference[8] == row["scene"][3] and reference[7] and
+                        not any(row.get(k) for k in ("supervisor", "active_offered", "dispatch_ns",
+                                                     "inference_wall_ns", "learned_candidate")),
+                        "unverified empty phase or new decision")
+                if refresh:
+                    require(offset == 30*MS and previous.get("history_only") and same_plan and margin > 30*MS,
+                            "unverified duplicate refresh")
+            result.append(dict(sequence=row["learned_sequence"], frame=row["pose"][2],
+                               dispatched_plan=reference[6:8], controller_plan=[sequence, model],
+                               since_dispatch_slot_ns=offset, margin_ns=margin,
+                               refresh_due=refresh, outcome="empty" if empty else "protection"))
+        if row.get("active_offered"):
+            reference = row.get("active_reference")
+        previous = row
     return result
 
 
@@ -108,6 +144,7 @@ def audit(run):
                 tightest=min(changes, key=lambda v: v["physical_remaining_ns"]),
                 limiting_by_frame=[dict(limits=k, frames=v) for k, v in counts.most_common()],
                 expired_repeats=expired_repeats(rows(run / "nx/live-plan.jsonl")),
+                duplicate_boundaries=duplicate_boundaries(rows(run / "nx/live-plan.jsonl")),
                 different_parent_frames=partial, protection_boundaries=protections)
 
 

@@ -1,10 +1,48 @@
 import unittest
 from unittest.mock import patch
 
-from audit_active_renewal import applied, expired_repeats, transition
+from audit_active_renewal import applied, duplicate_boundaries, expired_repeats, transition
 
 
 class ActiveRenewalTest(unittest.TestCase):
+    def test_m1315g_first_refresh_requires_matching_controller_and_three_full_slots(self):
+        dispatch = dict(active_offered=True, active_reference=[
+            1, 4539, 949954621153918, 949954632757427, 949954712757427,
+            949954637626229, 4328, 4302, 949954541426178])
+        prior = dict(slot=949954652757427, history_only=True, pose=[1, 2, 4542, 949954650972072],
+                     pose_sources_ns=[949954650972072, 949954641070021, 949954650972072],
+                     original_pose=[1, 3, 4542, 45481274812], scene=[1, 2, 4531, 949954541426178],
+                     scene_expiry=949954741426178, prior_offer_expiry_ns=949954712757427)
+        # Counterfactual empty slot at the recorded protection boundary.
+        row = dict(prior, slot=949954662757427, history_only=False, empty_phase=True,
+                   learned_sequence=4331, learned_status=1, classical_reason=2,
+                   classical=dict(normal_stop=False), classical_ready=949954664874125,
+                   native_decision=949954664881901, force=[1, 2, 3, 949954710878576],
+                   controller_request=[4328, 4302, 949954700876675])
+        boundary, = duplicate_boundaries([dispatch, prior, row])
+        self.assertEqual((boundary["margin_ns"], boundary["outcome"]), (36_002_550, "empty"))
+        for change in (dict(controller_request=[4325, 4302, 949954700876675]),
+                       dict(controller_request=[4328, 4302, 949954694874125]),
+                       dict(dispatch_ns=1), dict(inference_wall_ns=1)):
+            with self.assertRaises(ValueError):
+                duplicate_boundaries([dispatch, prior, dict(row, **change)])
+        dispatch["active_reference"][3] -= 10_000_000
+        with self.assertRaisesRegex(ValueError, "duplicate refresh"):
+            duplicate_boundaries([dispatch, prior, row])
+
+    def test_m1315h_protection_retains_both_classical_sequences(self):
+        dispatch = dict(active_offered=True, active_reference=[
+            1, 2952, 950398398836133, 950398401377233, 950398470339919,
+            950398407599026, 2632, 0, 950398270339919], pose=[1, 2, 2952, 950398398836133])
+        row = dict(learned_sequence=2747, pose=dispatch["pose"], supervisor=[3, 1, 0],
+                   classical_reason=2, slot=950398411377233, classical_ready=950398412259082,
+                   active_offered=True, scene_expiry=950398470339919,
+                   controller_request=[2631, 0, 950398439486825])
+        boundary, = duplicate_boundaries([dispatch, row])
+        self.assertEqual((boundary["dispatched_plan"], boundary["controller_plan"],
+                          boundary["margin_ns"], boundary["outcome"]),
+                         ([2632, 0], [2631, 0], 27_227_743, "protection"))
+
     def test_expired_duplicate_requires_unchanged_inputs_and_no_submission(self):
         prior = dict(learned_status=11, slot=30_000_000, pose=[1, 1, 3, 19_400_000],
                      original_pose=[1, 1, 3, 10], pose_sources_ns=[19_400_000]*3)
