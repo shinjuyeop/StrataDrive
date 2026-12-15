@@ -18,11 +18,17 @@ class PosePipelineTest(unittest.TestCase):
         frames[21]["sent"] = dict(end_ns=29_000_000, source_ns=28_000_000, imu_ns=28_000_000,
                                   wheel_ns=28_000_000, gnss_ns=16_000_000)
         frames[22]["udp"] = dict(begin_ns=30_000_001)
+        frames[22]["sent"] = dict(begin_ns=30_100_000, end_ns=30_200_000, source_ns=29_000_000)
         self.assertEqual(fixed_slot_receipts([first, second], frames)["ordered_poses"], 1)
         for invalid in (dict(second, grid_successor=23), dict(second, scene=None), dict(second, pose=None)):
             with self.assertRaisesRegex(ValueError, "ordered grid"):
                 fixed_slot_receipts([first, invalid], frames)
-        frames[22]["udp"]["begin_ns"] = second["slot"]
+        frames[22]["udp"]["begin_ns"] = second["slot"] - 95_136
+        self.assertEqual(fixed_slot_receipts([first, second], frames)["ordered_poses"], 1)
+        frames[22]["sent"].update(begin_ns=29_999_900, end_ns=second["slot"])
+        with self.assertRaisesRegex(ValueError, "unbound"):
+            fixed_slot_receipts([first, second], frames)
+        del frames[22]["sent"]
         with self.assertRaisesRegex(ValueError, "unbound"):
             fixed_slot_receipts([first, second], frames)
 

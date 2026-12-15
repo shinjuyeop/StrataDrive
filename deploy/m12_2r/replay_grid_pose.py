@@ -1,26 +1,29 @@
 """Replay one three-slot input boundary from the original localization stream.
 
-This tests the fixed-grid input selector only. Preserve the recorded scene
-and observation times. No plan, authority or physical outcome is credited.
+Optionally replay the native Classical gate for recorded empty scenes.
+Neither replay establishes live admission, authority or physical motion.
 """
 import argparse
 import json
+import math
 from pathlib import Path
+import subprocess
 
 from audit_active_plan import rows
 from audit_integrated import require
 from audit_pose_pipeline import fixed_slot_receipts, stages
+from audit_m11_classical import replay_input
 from live_planning import PLAN_SLOT_NS, PendingPoses, ordered_grid_pose, project_live_pose
 from nx_metric_shadow import NativeMetricShadow
 
 
-def replay(run, sequence, executable):
+def replay(run, sequence, executable, classical=None, route=None):
     nx, trial = run / "nx", run / "trial"
     binding = json.loads((trial / "result.json").read_text())["binding"]
-    return replay_inputs(nx, trial, binding, sequence, executable)
+    return replay_inputs(nx, trial, binding, sequence, executable, classical, route)
 
 
-def replay_inputs(nx, trial, binding, sequence, executable):
+def replay_inputs(nx, trial, binding, sequence, executable, classical=None, route=None):
     owner, session = binding["run"], int(binding["session"])
     actor, epoch = int(binding["actor"]), int(binding["application"])
     events, _, _ = stages(nx / "pose-pipeline.csv")
@@ -42,6 +45,11 @@ def replay_inputs(nx, trial, binding, sequence, executable):
     frames = {j: (e["receipt"]["source_ns"], owner, session, epoch, actor, e["receipt"]["end_ns"])
               for j, e in events.items() if "receipt" in e and j <= n}
     pending = PendingPoses()
+    poses = {}
+    wanted = {n - 1, n}
+    if classical:
+        wanted.add(n - 2)
+        wanted.update(r["scene"][2] for r in original)
     metric = NativeMetricShadow(executable)
     try:
         for meta in rows(trial / "localization-sensors.jsonl"):
@@ -52,11 +60,14 @@ def replay_inputs(nx, trial, binding, sequence, executable):
                 if j <= metric.last_pose:
                     continue
                 metric.push(dict(meta, poses=[sample]))
-                if j in (n - 1, n):
+                if j in wanted:
                     snap = metric.snapshot()
-                    require(snap and snap[0]["pose"]["stamp"][2:] == [j, stamp] and
-                            events[j]["first_snapshot"]["source_ns"] == stamp, "wrong native pose")
-                    pending.remember(snap)
+                    require(snap and snap[0]["pose"]["stamp"][2:] == [j, stamp], "wrong native pose")
+                    if j in (n - 1, n):
+                        require(events[j]["first_snapshot"]["source_ns"] == stamp, "unmatched pose source")
+                        pending.remember(snap)
+                    if classical:
+                        poses[j] = project_live_pose(snap, frames, epoch, slot)
                 if j == n:
                     break
             if metric.last_pose == n:
@@ -74,18 +85,86 @@ def replay_inputs(nx, trial, binding, sequence, executable):
             projected["sources"] == current["pose_sources_ns"], "original source mismatch")
     sent = events[n - 1]["sent"]["end_ns"]
     udp = events[n]["udp"]["begin_ns"]
+    published = events[n]["sent"]["end_ns"]
     previous = (epoch, before["slot"], n - 2, before["scene"][2])
     chosen = ordered_grid_pose(context, pending, frames, epoch, slot, previous,
-                               (n, udp, (n - 1, sent)), current["received"])
+                               (n, udp, (n - 1, sent)), (n, published), current["received"])
     pose = project_live_pose(chosen, frames, epoch, slot)
     require(pose and pose["stamp"][2] == n - 1, "no intervening pose eligible")
     changed = dict(current, pose=pose["stamp"], pose_sources_ns=pose["sources"], grid_successor=n)
     audit = fixed_slot_receipts([before, changed, after], events)
-    return dict(run=owner, sequence=sequence, original=[n - 2, n, n], replay=[n - 2, n - 1, n],
+    result = dict(run=owner, sequence=sequence, original=[n - 2, n, n], replay=[n - 2, n - 1, n],
                 scene_frames=[r["scene"][2] for r in original], sources_ns=pose["sources"],
                 offered_before_slot_ns=slot - sent, successor_udp_after_slot_ns=udp - slot,
+                successor_publication_after_slot_ns=published - slot,
                 imu_margin_at_recorded_decision_ns=pose["sources"][0] + 20_000_000 - current["native_decision"],
                 input_audit=audit, scope="localization_and_input_selection_only")
+    if classical:
+        require(poses[n - 1] == pose, "selected pose differs from native localization")
+        result["classical"] = replay_gate(trial, original, poses, snap, frames, classical, route)
+        result["scope"] = "input_selection_and_offline_classical_gate"
+    return result
+
+
+def replay_gate(trial, original, poses, snapshot, frames, executable, route):
+    """Use only the recorded Nano960 corridor with no tracks. Never synthesize free space."""
+    wire = {w["frame"]: w for w in json.loads((trial / "shadow-transport.json").read_text())}
+    _, samples, owner = snapshot
+    by_source = {source: j for j, (source, _) in samples.items()}
+    inputs = []
+    for row in original:
+        number = row["scene"][2]
+        w = wire[number]
+        metric = w["nx_metric"]
+        times = row["raw_scene_times"]
+        require(w["source_ns"] == metric["source_ns"] == row["raw_scene"][3] and
+                w["model_sha256"] == "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863" and
+                metric["accepted"] and metric["detector_empty"] and not metric["tracks"] and
+                not w["detections"] and row["native_metric_ack"] ==
+                [metric["frame"], metric["source_ns"], True, w["nx_metric_end_ns"]] and
+                metric["frame"] == number and w["nx_metric_end_ns"] <= row["slot"] and
+                times[:2] == [metric["admitted_ns"], metric["expires_ns"]] and
+                row["scene_expiry"] - row["scene"][3] == times[1] - metric["source_ns"],
+                "missing original empty-scene approval")
+        capture = poses[number]
+        pose = poses[row["pose"][2]]
+        require(capture and pose and capture["stamp"] == row["capture_pose"] == row["scene"] and
+                math.dist(capture["state"], metric["capture_state"]) < 1e-7 and
+                pose["stamp"] == row["pose"] and pose["sources"] == row["pose_sources_ns"],
+                "native pose does not match recorded inputs")
+        admitted = by_source[times[0]]
+        require(number <= admitted <= pose["stamp"][2] and frames[admitted][5] <= row["slot"] and
+                frames[number][5] <= row["slot"] and frames[pose["stamp"][2]][5] <= row["slot"],
+                "missing frame at original slot")
+        corridor = [metric["corridor"][key] for key in ("status", "blind_to_m", "clear_to_m",
+                    "far_limit_m", "half_width_m", "ground_cells", "total_cells", "first_obstacle_m")]
+        scene = dict(stamp=row["scene"], pair=owner[2:6], revision=2, status=metric["status"],
+                     reason=metric["reason"], corridor=corridor, tracks=[],
+                     times=[frames[admitted][0], row["scene_expiry"], *times[2:]])
+        inputs.append(dict(release_ns=row["slot"], pose=pose, capture_pose=capture,
+                           force=row["force"], scene=scene))
+
+    def run(data):
+        # The non-ORT replay uses the 10 ms PlanGate interval without starting a live worker.
+        proc = subprocess.run([executable, route, "0.5"], input="".join(replay_input(d)+"\n" for d in data),
+                              env={"STRATADRIVE_M13_WALL_ACTIVE": "learned"}, text=True,
+                              capture_output=True, check=True)
+        records = list(map(json.loads, proc.stdout.splitlines()))
+        require(len(records) == 3 and all(r["candidate"] for r in records), "missing Classical plan")
+        return records
+
+    baseline = run(inputs)
+    for out, row in zip(baseline, original):
+        candidate, actual = out["candidate"], row["classical"]
+        require(actual and out["reason"] == row["classical_reason"] and candidate["expiry_ns"] == actual["expiry_ns"]
+                and len(candidate["trajectory"]) == len(actual["trajectory"]) and
+                all(math.dist(a, b) < 1e-7 for a, b in zip(candidate["trajectory"], actual["trajectory"])),
+                "original Classical trajectory or gate did not reproduce")
+    inputs[1]["pose"] = poses[original[1]["pose"][2] - 1]
+    corrected = run(inputs)
+    return dict(original_reasons=[r["reason"] for r in baseline],
+                replay_reasons=[r["reason"] for r in corrected],
+                target_mps=[r["candidate"]["target_mps"] for r in corrected])
 
 
 if __name__ == "__main__":
@@ -93,5 +172,10 @@ if __name__ == "__main__":
     parser.add_argument("run", type=Path)
     parser.add_argument("sequence", type=int)
     parser.add_argument("--metric-executable", type=Path, required=True)
+    parser.add_argument("--classical-executable", type=Path, help="non-ORT m11_classical_replay")
+    parser.add_argument("--route", type=Path)
     args = parser.parse_args()
-    print(json.dumps(replay(args.run, args.sequence, args.metric_executable), indent=2, allow_nan=False))
+    if bool(args.route) != bool(args.classical_executable):
+        parser.error("--classical-executable and --route must be specified together")
+    print(json.dumps(replay(args.run, args.sequence, args.metric_executable,
+                            args.classical_executable, args.route), indent=2, allow_nan=False))

@@ -246,8 +246,10 @@ def fixed_slot_receipts(plans, frames):
                     not plan.get("pair_input_frame"), "invalid ordered grid pose")
             published = frames.get(pose[2], {}).get("sent")
             later = frames.get(successor, {})
-            require(published and later.get("receipt") and later.get("udp") and
-                    published["end_ns"] <= plan["slot"] < later["udp"]["begin_ns"] <= plan["received"] and
+            require(published and later.get("receipt") and later.get("udp") and later.get("sent") and
+                    published["end_ns"] <= plan["slot"] < later["sent"]["end_ns"] <= plan["received"] and
+                    published["end_ns"] <= later["udp"]["begin_ns"] <= later["sent"]["begin_ns"] and
+                    later["sent"]["source_ns"] == later["receipt"]["source_ns"] and
                     later["receipt"]["end_ns"] <= plan["slot"] and
                     published["source_ns"] == published["imu_ns"] == published["wheel_ns"] == pose[3] and
                     plan.get("pose_sources_ns") == [pose[3], published["gnss_ns"], pose[3]],

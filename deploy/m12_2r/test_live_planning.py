@@ -584,8 +584,10 @@ class WallPlanInputs(unittest.TestCase):
             current = (dict(pose=pose, scene=scene, capture_pose=None), samples.copy(), self.owner)
             pending.remember(current)
 
-        def choose(prior=previous, received=arrival, now=965880181808246, snap=current):
-            return ordered_grid_pose(snap, pending, frames, 1, slot, prior, received, now)
+        publication = (13442, slot + 1_491_122)
+
+        def choose(prior=previous, received=arrival, sent=publication, now=965880181808246, snap=current):
+            return ordered_grid_pose(snap, pending, frames, 1, slot, prior, received, sent, now)
 
         first = choose()
         self.assertIs(first[0]["scene"], scene)
@@ -593,11 +595,18 @@ class WallPlanInputs(unittest.TestCase):
         self.assertEqual(project_live_pose(first, frames, 1, slot)["stamp"][3], 965880169191199)
         self.assertEqual(current[0]["pose"]["stamp"][2], 13442)
         self.assertIs(ordered_grid_pose(current, pending, frames, 1, slot + 10_000_000,
-                      (1, slot, 13441, 13428), arrival, slot + 11_000_000), current)
+                      (1, slot, 13441, 13428), arrival, publication, slot + 11_000_000), current)
         for p in (None, (1, slot, 13440, 13428), (1, slot - 10_000_000, 13441, 13428),
                   (1, slot - 10_000_000, 13440, 13421), (2, slot - 10_000_000, 13440, 13428)):
             self.assertIs(choose(prior=p), current)
-        for rec in (None, (13442, slot, arrival[2]), (13442, slot + 1, (13441, slot + 1))):
+        # m1323a received UDP 95 us before the slot but published 928 us after it.
+        earlier = (13442, slot - 95_136, arrival[2])
+        self.assertIs(choose(received=earlier, sent=(13442, slot + 927_559))[0]["pose"],
+                      pending.items[13441][0]["pose"])
+        for sent in (None, (13441, slot+1), (13442, slot), (13442, slot + 1_808_247)):
+            self.assertIs(choose(received=earlier, sent=sent), current)
+        for rec in (None, (13442, slot - 7_000_000, arrival[2]), (13442, publication[1]+1, arrival[2]),
+                    (13442, slot + 1, (13441, slot + 1))):
             self.assertIs(choose(received=rec), current)
         self.assertIs(choose(now=965880189191199), current)
         for edit in (dict(pose=dict(pose, status=0)), dict(scene=dict(scene, status=2))):
