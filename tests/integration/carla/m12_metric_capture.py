@@ -230,6 +230,12 @@ class MetricSensors(LocalizationSensors):
         self.settled = bytearray()
         # Keep diagnostic writes off both the callback and the UDP sender.
         self.pose_timing = [] if os.environ.get("STRATADRIVE_M13_POSE_TIMING") == "1" else None
+        self.imu_loss_after = int(os.environ.get("STRATADRIVE_M13_IMU_LOSS_AFTER", "0"))
+        if self.imu_loss_after and (self.imu_loss_after < 1 or self.pose_timing is None or
+                                    os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") not in ("learned", "classical")):
+            raise ValueError("IMU loss injection requires a positive callback count and timed Active SIL")
+        self.imu_received = 0
+        self.imu_drops = []
         self.reader_timing = []
         self.gc_timing = []
         spool = output.parent / "engine-spool"
@@ -254,6 +260,14 @@ class MetricSensors(LocalizationSensors):
             )
             value = [pos.x, -pos.y]
         with self.condition:
+            # Test-only loss at the common input, before either the direct
+            # pose feed or the camera barrier can consume this measurement.
+            # The sensor also runs during setup, before the live Plant.
+            if kind == "imu" and self.imu_loss_after and self.live_samples is not None:
+                self.imu_received += 1
+                if self.imu_received > self.imu_loss_after:
+                    self.imu_drops.append((self.imu_received, sample.frame, source, arrived, time.monotonic_ns(), *value))
+                    return
             bucket = self.queue[kind]
             if sample.frame in bucket:
                 self.error = "duplicate localization sample"
@@ -435,6 +449,11 @@ class MetricSensors(LocalizationSensors):
             with (self.output / "pose-settled.bin").open("xb") as stream:
                 stream.write(self.settled)
         super().close()
+        if self.imu_loss_after:
+            with (self.output / "imu-loss.csv").open("x", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(("callback", "frame", "source_ns", "arrived_ns", "dropped_ns", "accel_x", "yaw_rate"))
+                writer.writerows(self.imu_drops)
         if self.pose_timing is not None:
             with (self.output / "pose-timing.csv").open("x", newline="") as stream:
                 writer = csv.writer(stream)

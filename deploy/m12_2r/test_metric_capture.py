@@ -10,6 +10,7 @@ import struct
 import sys
 from tempfile import TemporaryDirectory
 from threading import Condition
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -167,6 +168,22 @@ class MetricBarrierTest(unittest.TestCase):
         self.assertEqual(result["state_source"], 140)
         self.assertEqual(result["acquired"], 112)
         self.assertEqual([pose[:2] for pose in result["poses"]], [[11, 110], [12, 120]])
+
+    def test_imu_injection_withholds_the_same_source_from_both_paths(self):
+        s = self.sensor
+        s.imu_loss_after, s.imu_received, s.imu_drops = 1, 0, []
+        s.live_samples = None
+        s.receive("imu", SimpleNamespace(frame=9, timestamp=9e-8,
+                  accelerometer=SimpleNamespace(x=.1), gyroscope=SimpleNamespace(z=.2)))
+        self.assertEqual(s.imu_received, 0)
+        s.pose_timing, s.live_samples = [], {"imu": {}, "gnss": {}}
+        for n in (11, 12, 13):
+            s.receive("imu", SimpleNamespace(frame=n, timestamp=n*1e-8,
+                      accelerometer=SimpleNamespace(x=.1), gyroscope=SimpleNamespace(z=.2)))
+        self.assertEqual(list(s.live_samples["imu"]), [11])
+        self.assertEqual([v[1] for v in s.pose_timing], [11])
+        self.assertEqual([d[:3] for d in s.imu_drops], [(2, 12, 120), (3, 13, 130)])
+        self.assertEqual([v[2] for v in s.barrier(self.db, self.capture)["poses"]], [[.1, -.2], None])
 
     def test_session_mismatch_does_not_supply_receipts(self):
         self.capture["session"] = 2

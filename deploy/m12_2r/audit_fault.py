@@ -107,7 +107,7 @@ def component_injection(run, rows):
     return name,earliest,latest,detected,motion,chain
 
 
-def audit(run):
+def audit(run, *, imu_loss=None):
     trial = run / "trial"
     joint=json.loads((run/"integrated-audit.json").read_text())
     report=json.loads((trial/"result.json").read_text())
@@ -115,7 +115,15 @@ def audit(run):
     with (trial/"trace.jsonl").open() as stream:
         rows=[json.loads(line)["receipt"] for line in stream]
     chain=None
-    if (trial/"native-injection.csv").exists():
+    expected_ticks=800
+    extras={}
+    if imu_loss is not None:
+        from audit_imu_loss import evidence
+        after,expected_ticks=imu_loss
+        name="imu"
+        injected,latest,detected,motion,info=evidence(run, report["binding"], rows, after, expected_ticks)
+        extras["imu_loss"]=info
+    elif (trial/"native-injection.csv").exists():
         with (trial/"native-injection.csv").open() as f:
             rec,=csv.DictReader(f)
         name=rec["fault"]
@@ -146,7 +154,7 @@ def audit(run):
                 latched=len(local)==int(rows[-1]["frame"])-int(local[0]["frame"])+1 and all(zero(r) for r in local),
                 stop_hold=len(tail)==100 and all(stopped(r) and all(r["physics"][k]==tail[-1]["physics"][k]
                           for k in ("body_world_position_m","body_quaternion_xyzw")) for r in tail),
-                physical=joint["physics"]["frames"]==report["completed_physics"]==800 and report["skipped_wall_releases"]==0,
+                physical=joint["physics"]["frames"]==report["completed_physics"]==expected_ticks and report["skipped_wall_releases"]==0,
                 ev=joint["physics"]["journal"]=="PASS" and joint["physics"]["expired"]==0,
                 authority=joint["original_packet_comparison"]=="PASS" and joint["nx_normal_intervals"]>=50)
     start_pos=motion["physics"]["body_world_position_m"]
@@ -162,7 +170,6 @@ def audit(run):
         terminal=bool(nx['pass'] and int(end['frame'])==int(end['durable'])==nx['durable_frame']==int(rows[-1]['frame'])
                       and int(end['count'])==nx['sensor_frames']==len(rows)
                       and int(end['ack_ns'])>=int(end['sent_ns'])>0)
-    extras={}
     if name in ('wheel','hv','coil'):
         from runtime_verdict import drive_contract
         contract=drive_contract(run)
@@ -198,9 +205,12 @@ def audit(run):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("run",type=Path)
-    run=p.parse_args().run
+    p.add_argument("--imu-loss", type=int, nargs=2, metavar=("AFTER_CALLBACKS", "TICKS"),
+                   help="verify an intentional common IMU loss during Learned Active SIL")
+    args=p.parse_args()
+    run=args.run
     try:
-        result=audit(run)
+        result=audit(run, imu_loss=args.imu_loss)
     except (ValueError, FileNotFoundError, StopIteration) as error:
         requested=run/"sensor-loss.txt"
         if not requested.exists():
