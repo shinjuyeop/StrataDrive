@@ -1,4 +1,5 @@
 #include "plan_supervisor.hpp"
+#include "wall_sample.hpp"
 
 #include <gtest/gtest.h>
 #include <limits>
@@ -160,6 +161,37 @@ TEST(PlanSupervisor, WallGapRestartsLearnedRecoveryOnAnOriginalSlot) {
         EXPECT_EQ(supervisor.authority(),PlanAuthority::Classical);
         EXPECT_EQ(supervisor.recovery_count(),slot==1?2u:1u);
     }
+}
+
+TEST(PlanSupervisor, ExpiredRepeatedPoseLeavesOnlyItsOwnHistoryPhaseEmpty) {
+    Fixture f;
+    const auto slot=now+kInterleavedPeriodNs;
+    f.current.imu_ns=now-10'600'000;
+    auto imu=LocalizationImu{f.current.stamp,.2,0.};
+    imu.stamp.source_ns=f.current.imu_ns;
+    stratadrive::m7_functional::SampledPose last{f.current,imu,f.scene.pair,f.scene.capture,now};
+    const auto repeated=[&]{return last.expired_repeat(slot,f.current,imu,f.scene);};
+    ASSERT_TRUE(repeated());
+    EXPECT_FALSE(last.expired_repeat(slot+kInterleavedPeriodNs,f.current,imu,f.scene));
+    EXPECT_FALSE(last.expired_repeat(now,f.current,imu,f.scene));
+    f.current.state[3]+=.1;
+    EXPECT_FALSE(repeated());
+    f.current=last.pose;
+    imu.ax_mps2+=.1;
+    EXPECT_FALSE(repeated());
+    imu=last.imu;
+    ++f.scene.capture.frame;
+    EXPECT_FALSE(repeated());
+    ++f.scene.capture.source_ns;
+    EXPECT_TRUE(repeated());
+    ++f.scene.pair.ego;
+    EXPECT_FALSE(repeated());
+    f.scene.pair=last.pair;
+    ++f.scene.capture.clock;
+    EXPECT_FALSE(repeated());
+    f.scene.capture=last.capture;
+    f.scene.expires_ns=slot;
+    EXPECT_FALSE(repeated());
 }
 
 TEST(PlanSupervisor, EarlyDecisionPreservesLearnedGridAndDeadline) {

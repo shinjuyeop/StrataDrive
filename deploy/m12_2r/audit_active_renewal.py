@@ -9,11 +9,34 @@ import json
 from pathlib import Path
 
 from audit_active_boundary import central_requests
-from audit_active_plan import milliseconds
+from audit_active_plan import milliseconds, rows
 from audit_integrated import require
 from audit_parent_handover import parents
 from command_supply import receipts
-from timing_contract import packet_limits
+from timing_contract import MS, packet_limits
+
+
+def expired_repeats(plans):
+    """A missed phase has no new feature, inference or authority."""
+    previous = None
+    result = []
+    for r in plans:
+        if r.get("expired_repeat"):
+            require(previous and previous["learned_status"] in (10, 11) and
+                    r["slot"] == previous["slot"] + 10*MS and r["pose"] and
+                    all(r[k] == previous[k] for k in ("pose", "original_pose", "pose_sources_ns")) and
+                    r["learned_status"] == r["classical_reason"] == 1 and
+                    not any(r.get(k) for k in ("submitted_ns", "worker_timing", "active_reference",
+                                               "active_offered", "dispatch_ns", "inference_wall_ns",
+                                               "learned_candidate", "history_only", "empty_phase")),
+                    "invalid expired duplicate")
+            imu, fix, wheel = r["pose_sources_ns"]
+            end = min(imu+20*MS, fix+150*MS-1, wheel+30*MS, r["pose"][3]+30*MS)
+            require(previous["slot"] <= end < r["slot"], "repeat was not newly expired")
+            result.append(dict(sequence=r["learned_sequence"], frame=r["pose"][2],
+                               expired_by_ns=r["slot"]-end))
+        previous = r
+    return result
 
 
 def transition(previous, successor):
@@ -84,6 +107,7 @@ def audit(run):
                 request_before_prior_physical_expiry_ms=dict(milliseconds(values), min=min(values)/1e6),
                 tightest=min(changes, key=lambda v: v["physical_remaining_ns"]),
                 limiting_by_frame=[dict(limits=k, frames=v) for k, v in counts.most_common()],
+                expired_repeats=expired_repeats(rows(run / "nx/live-plan.jsonl")),
                 different_parent_frames=partial, protection_boundaries=protections)
 
 

@@ -1,10 +1,23 @@
 import unittest
 from unittest.mock import patch
 
-from audit_active_renewal import applied, transition
+from audit_active_renewal import applied, expired_repeats, transition
 
 
 class ActiveRenewalTest(unittest.TestCase):
+    def test_expired_duplicate_requires_unchanged_inputs_and_no_submission(self):
+        prior = dict(learned_status=11, slot=30_000_000, pose=[1, 1, 3, 19_400_000],
+                     original_pose=[1, 1, 3, 10], pose_sources_ns=[19_400_000]*3)
+        row = dict(prior, expired_repeat=True, learned_sequence=4, learned_status=1,
+                   classical_reason=1, slot=40_000_000)
+        self.assertEqual(expired_repeats([prior, row]), [dict(sequence=4, frame=3, expired_by_ns=600_000)])
+        for change in (dict(submitted_ns=1), dict(active_offered=True), dict(pose_sources_ns=[20_000_000]*3),
+                       dict(slot=50_000_000), dict(history_only=True)):
+            with self.assertRaises(ValueError):
+                expired_repeats([prior, dict(row, **change)])
+        with self.assertRaisesRegex(ValueError, "newly expired"):
+            expired_repeats([dict(r, pose_sources_ns=[20_000_000]*3) for r in (prior, row)])
+
     def test_m1314e_prior_command_ended_while_plan_and_controller_were_current(self):
         previous = dict(plan=(2927, 4302), request_ns=947158870901359, expires_ns=947158906320824,
                         deadline_ns=947158906320824, command_expiry_ns=947158898874926,

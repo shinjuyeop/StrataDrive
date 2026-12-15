@@ -1,6 +1,7 @@
 #include "m7_1f/classical_trace.hpp"
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
 #include "m7_1f/learned_trace.hpp"
+#include "m7_1f/wall_sample.hpp"
 #endif
 
 #include <algorithm>
@@ -22,17 +23,6 @@ using namespace stratadrive::central;
 using namespace stratadrive::m7_functional;
 namespace {
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
-struct SampledPose {
-    LocalizationSnapshot pose;
-    LocalizationImu imu;
-    bool unchanged(const LocalizationSnapshot& p,const LocalizationImu& i) const {
-        return same_stamp(pose.stamp,p.stamp) && same_stamp(imu.stamp,i.stamp) &&
-            imu.ax_mps2==i.ax_mps2 && pose.status==p.status && pose.reason==p.reason &&
-            pose.imu_ns==p.imu_ns && pose.gnss_ns==p.gnss_ns && pose.wheel_ns==p.wheel_ns &&
-            pose.state==p.state && pose.covariance==p.covariance && pose.yaw_rate_rad_s==p.yaw_rate_rad_s;
-    }
-};
-
 // In the wall fixture the worker inherits the creating thread's mask.
 // Keep both placements inside the launcher mask and leave FIFO owners alone.
 void pin_live_thread(const char* variable) {
@@ -222,13 +212,19 @@ int main(int argc,char** argv) {
                 // Keep the duplicate rejected by the gate. Never copy a GRU row.
                 const bool repeated=fixed_live && previous_sample && imu && audit.candidate &&
                     !classic && audit.reason==PlanReason::Identity && previous_sample->unchanged(*pose,*imu);
+                // A stale, identical pose cannot be fed to the model. Leave
+                // just its phase empty. This never authorizes a monitor pass
+                // or changes the live validity checks below.
+                const bool expired_repeat=fixed_live && previous_sample && flags==15 && imu &&
+                    !classic && audit.reason==PlanReason::Input &&
+                    previous_sample->expired_repeat(audit.release_ns,*pose,*imu,*scene);
                 previous_sample.reset();
                 const bool monitor=fixed_live && !inject && (classic || repeated) &&
                     !audit.candidate->normal_stop && imu && replay_supervisor.monitor(audit.release_ns,
                         {classical_ready,*pose,*scene,*audit.capture_pose,*force},world,prior_expiry,
                         controller_sequence,controller_model,request_expiry);
                 const bool empty_phase=monitor && repeated;
-                shadow->release(audit.release_ns,empty_phase?nullptr:pose,scene,audit.capture_pose?&*audit.capture_pose:nullptr,
+                shadow->release(audit.release_ns,(empty_phase || expired_repeat)?nullptr:pose,scene,audit.capture_pose?&*audit.capture_pose:nullptr,
                     force,imu?&*imu:nullptr,(reactive || inject)?LearnedTestFault::Timeout:LearnedTestFault::None,
                     prior_expiry,monitor);
                 const auto released=fixed_live ? wall() : 0;
@@ -262,7 +258,7 @@ int main(int argc,char** argv) {
                         scene->expires_ns-decision>=kPlanSlotNs && force->expires_ns>decision));
                     if(monitor && common_ready && shadow->audit()->status==LearnedStatus::Sampled) {
                         // No reference is exported. Central still polls the original expiry.
-                        previous_sample=SampledPose{*pose,*imu};
+                        previous_sample=SampledPose{*pose,*imu,scene->pair,scene->capture,audit.release_ns};
                     } else if(empty_phase && common_ready && decision<=scheduled &&
                               shadow->audit()->status==LearnedStatus::Input) {
                         observed_duplicate=true;
@@ -280,7 +276,7 @@ int main(int argc,char** argv) {
                             // this reference actually crossed the dispatch socket.
                             if(fixed_live && selected && imu && !selected->candidate().normal_stop &&
                                selected->candidate().expires_ns>prior_expiry)
-                                previous_sample=SampledPose{*pose,*imu};
+                                previous_sample=SampledPose{*pose,*imu,scene->pair,scene->capture,audit.release_ns};
                         }
                     } else if(live && activated &&
                               (active.empty() || (pose && pose->status!=LocalizationStatus::Valid) ||
@@ -352,6 +348,7 @@ int main(int argc,char** argv) {
                     }
                     if(monitor && result->status==LearnedStatus::Sampled)
                         std::cout<<",\"history_only\":true";
+                    if(expired_repeat)std::cout<<",\"expired_repeat\":true";
                     if(observed_duplicate)std::cout<<",\"empty_phase\":true";
                     if(inject)std::cout<<",\"moving_timeout\":true";
                     if(reactive)std::cout<<",\"classical_input_ns\":"<<input_received;

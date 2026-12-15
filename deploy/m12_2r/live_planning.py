@@ -822,7 +822,7 @@ class LivePlanning:
                 if preparation is not None:
                     record["preparation_timing"] = preparation
                 for field in ("skipped_submit_ns", "submitted_ns", "worker_timing", "discarded_completion",
-                              "empty_phase"):
+                              "empty_phase", "expired_repeat"):
                     if field in learned:
                         record[field] = learned[field]
             out.write(json.dumps(record, allow_nan=False) + "\n")
