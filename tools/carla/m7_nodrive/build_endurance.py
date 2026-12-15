@@ -75,13 +75,15 @@ def main(a):
         text=text.replace('"'+constants+'"','"'+str(external/constants)+'"')
         if a.wall_render_lead and source == "M7NoDrivePort.cpp":
             header = '#include "M7NoDrivePort.h"'
-            publication = '    S.ReceiptWriter.publish(S.Bridge->receipt,Completed);'
+            # Both publication paths have completed here. The terminal hold
+            # can shorten WallLimit after the early publication.
+            publication = '    if(!S.OperatingCommandHandover)Publish();'
             if text.count(header) != 1 or text.count(publication) != 1:
                 raise ValueError("unexpected wall physics publication point")
             text = text.replace(header, header + '\n#include "wall_render_lead.hpp"')
             text = text.replace(publication, publication +
-                                '\n    if (S.RemoteBridge && S.WallFrames < S.WallLimit)\n'
-                                '      M12WallRenderLead::PhysicsComplete();')
+                                '\n    if (S.RemoteBridge && S.WallFrames < S.WallLimit) {\n'
+                                '      M12WallRenderLead::PhysicsComplete();\n    }')
         (out/source).write_text(text)
     def stage_camera(name,kind):
         camera=plugin/'Source/Carla/Sensor'/(name+'.cpp')
