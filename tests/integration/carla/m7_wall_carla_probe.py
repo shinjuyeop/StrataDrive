@@ -173,6 +173,15 @@ def main():
         finally:
             if channel is not None:
                 channel.close()
+        # Bind before START so the Plant workers inherit a consistent mask.
+        # The UE process and the forwarding tunnel have separate schedules.
+        if 'STRATADRIVE_M13_PLANT_CPU' in os.environ:
+            plant_cpu = int(os.environ['STRATADRIVE_M13_PLANT_CPU'])
+            require(plant_cpu >= 0 and plant_cpu != int(os.getenv('STRATADRIVE_M13_TUNNEL_CPU', '-1')),
+                    'invalid or shared Plant and tunnel CPU')
+            os.sched_setaffinity(process.pid, {plant_cpu})
+            require(os.sched_getaffinity(process.pid) == {plant_cpu}, 'Plant affinity was not applied')
+            report['plant_cpu'] = plant_cpu
         started=native(f'START {actor.id} {model} {session} {binding["physics"]["generation"]} {run}');report['native_initial']=started
         require(rpc('wall_start',initial=str(started['initial']),signal_path=str(signal),limit=str(a.ticks))['ok'],'same host wall start')
         if shadow_config:

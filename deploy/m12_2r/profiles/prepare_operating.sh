@@ -450,6 +450,19 @@ printf '%s\\n' 'certified-horizon' > "$out/clock-policy.txt"
 printf '%s\\n' 'aes128-gcm@openssh.com' > "$out/tunnel-policy.txt"
 printf '%s\\n' 'control-close-before-artifacts' > "$out/close-policy.txt"
 export STRATADRIVE_CARLA_PLANT=1''')
+# Restrict only the forwarding child. The other SSH sessions collect evidence
+# and must not inherit the control tunnel's CPU.
+replace(integrated, 'policy = os.sched_getscheduler(pid)', '''tunnel_cpu = os.getenv("STRATADRIVE_M13_TUNNEL_CPU")
+if tunnel_cpu is not None:
+    cpu = int(tunnel_cpu)
+    if cpu < 0 or cpu == int(os.getenv("STRATADRIVE_M13_PLANT_CPU", "-1")):
+        raise ValueError("invalid or shared Plant and tunnel CPU")
+    os.sched_setaffinity(pid, {cpu})
+    if os.sched_getaffinity(pid) != {cpu}:
+        raise RuntimeError("SSH tunnel affinity was not applied")
+policy = os.sched_getscheduler(pid)''')
+replace(integrated, 'dict(pid=pid, policy=policy, priority=priority)',
+        'dict(pid=pid, policy=policy, priority=priority, cpus=sorted(os.sched_getaffinity(pid)))')
 replace(integrated, 'STRATADRIVE_CARLA_PLANT=1 bash $nxsrc',
         'STRATADRIVE_CARLA_PLANT=1 STRATADRIVE_M13_OPERATING=1 '
         'STRATADRIVE_M13_EXECUTION=$STRATADRIVE_M13_EXECUTION '
