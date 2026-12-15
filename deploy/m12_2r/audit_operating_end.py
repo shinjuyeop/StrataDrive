@@ -15,6 +15,11 @@ def audit(run, cap):
     count = result['completed_physics']
     if not frame or not 100 <= count <= cap or result['native_exit'] != 0:
         raise ValueError('bounded normal operating close not observed')
+    if result.get('pose_source') is not None or (trial / 'pose-settled.bin').exists():
+        from audit_pose_timing import audit as audit_poses
+        if (result.get('pose_source') != 'settled-plant-v1' or not (trial / 'pose-settled.bin').is_file() or
+                audit_poses(trial)['settled']['matched'] != count):
+            raise ValueError('incomplete settled pose evidence')
     boundary = trial / 'native-first-boundary.csv'
     if boundary.is_file():
         with boundary.open() as stream:

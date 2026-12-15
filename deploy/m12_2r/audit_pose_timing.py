@@ -10,8 +10,38 @@ from itertools import chain
 import json
 from pathlib import Path
 import sqlite3
+import struct
 
 from audit_camera_shadow import distribution
+
+
+def settled_timing(path, db, receipts):
+    """Match every local packet and its consumption to the sealed native journal."""
+    owner, = db.execute("SELECT run, session, actor FROM session")
+    packet = struct.Struct("=36sI6Q32sQ")
+    publish, delivery, processing = [], [], []
+    last = None
+    with path.open("rb") as stream:
+        for n, end, acquired, omega in db.execute(
+                "SELECT frame, end, acquired_end, omega FROM receipt ORDER BY frame"):
+            raw = stream.read(packet.size)
+            if len(raw) != packet.size:
+                raise ValueError("missing settled pose packet")
+            run, version, session, actor, frame, stamp, source, sent, wheels, read = packet.unpack(raw)
+            if (version != 1 or (run.decode("ascii"), session, actor) != owner or
+                    (frame, stamp, source, wheels) != (n, end, acquired, omega)):
+                raise ValueError("settled pose differs from EV journal")
+            if ((last is not None and n != last + 1) or
+                    not 0 < acquired <= sent <= read <= receipts.get(n, 0)):
+                raise ValueError("settled pose order or consumption mismatch")
+            last = n
+            publish.append((sent - acquired) / 1e6)
+            delivery.append((read - sent) / 1e6)
+            processing.append((receipts[n] - read) / 1e6)
+        if last is None or stream.read(1) or len(receipts) != len(publish):
+            raise ValueError("settled pose extent mismatch")
+    return dict(matched=len(publish), acquisition_to_publish_ms=distribution(publish),
+                publish_to_read_ms=distribution(delivery), read_to_consumed_ms=distribution(processing))
 
 
 def reader_timing(path, frames, receipts):
@@ -109,6 +139,12 @@ def gc_timing(path, frames, slowest):
 
 
 def audit(trial):
+    report = trial / "result.json"
+    settled = trial / "pose-settled.bin"
+    if report.is_file():
+        source = json.loads(report.read_text()).get("pose_source")
+        if source not in (None, "settled-plant-v1") or (source is not None) != settled.is_file():
+            raise ValueError("settled pose source and evidence disagree")
     path = (trial / "native-ev.sqlite").resolve(strict=True)
     db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
     try:
@@ -158,6 +194,14 @@ def audit(trial):
         result["gc"] = gc_timing(trial / "pose-gc.csv", frames, summary.get("sent"))
     if (trial / "pose-reader.csv").exists():
         result["reader"] = reader_timing(trial / "pose-reader.csv", frames, receipts)
+    if settled.exists():
+        if "reader" in result:
+            raise ValueError("ambiguous live pose source")
+        db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+        try:
+            result["settled"] = settled_timing(settled, db, receipts)
+        finally:
+            db.close()
     return result
 
 

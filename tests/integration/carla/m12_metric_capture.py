@@ -18,6 +18,45 @@ from m11_localization import LocalizationSensors, configure_gnss_rate
 
 CLOCK = 0x4D31314C4F434149
 RECEIPT_INDEX = struct.Struct("<QQ")
+POSE_PACKET = struct.Struct("=36sI6Q4d")
+
+
+class SettledPoseReader:
+    """Single-owner Plant channel. Retry a prefix until its sensor callbacks arrive."""
+    def __init__(self, channel, evidence):
+        self.channel = channel
+        self.evidence = evidence
+        self.pending = []
+        self.eof = False
+        self.latest = None
+
+    def read(self, identity, after):
+        self.pending = [row for row in self.pending if row[0] > after]
+        while not self.eof and len(self.pending) < 16:
+            try:
+                raw = self.channel.recv(POSE_PACKET.size + 1, socket.MSG_DONTWAIT)
+            except BlockingIOError:
+                break
+            at = time.monotonic_ns()
+            if not raw:
+                self.eof = True
+                break
+            if len(raw) != POSE_PACKET.size:
+                raise ValueError("invalid settled pose extent")
+            run, version, session, actor, frame, end, acquired, published, *wheels = POSE_PACKET.unpack(raw)
+            if version != 1 or (run.decode("ascii"), session, actor) != identity:
+                raise ValueError("settled pose identity mismatch")
+            if not (frame and end and 0 < acquired <= published <= at and all(map(math.isfinite, wheels))):
+                raise ValueError("invalid settled pose values")
+            if self.latest is not None:
+                last, source, wall = self.latest
+                if frame != last + 1 or end <= source or acquired <= wall:
+                    raise ValueError("settled pose gap or regression")
+            self.latest = frame, end, acquired
+            self.evidence.extend(raw)
+            self.evidence.extend(struct.pack("=Q", at))
+            self.pending.append((frame, end, raw[-32:], acquired))
+        return self.pending
 
 
 def receipt_row(receipt, identity, frame):
@@ -187,6 +226,8 @@ class MetricSensors(LocalizationSensors):
         self.live_samples = None
         self.live_stop = threading.Event()
         self.live_worker = None
+        self.pose_socket = None
+        self.settled = bytearray()
         # Keep diagnostic writes off both the callback and the UDP sender.
         self.pose_timing = [] if os.environ.get("STRATADRIVE_M13_POSE_TIMING") == "1" else None
         self.reader_timing = []
@@ -246,11 +287,13 @@ class MetricSensors(LocalizationSensors):
             last = 0
             recent = []
             watch = pending = None
+            direct = SettledPoseReader(self.pose_socket, self.settled) if self.pose_socket else None
             reader = PoseReceiptReader(self.live_receipts.folder) if (
-                self.live_receipts and os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") in ("classical", "learned")
+                not direct and self.live_receipts and
+                os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") in ("classical", "learned")
             ) else None
             collections = PoseCollections() if (
-                reader is not None and os.environ.get("STRATADRIVE_M13_DEFER_GC2") == "1"
+                (reader or direct) and os.environ.get("STRATADRIVE_M13_DEFER_GC2") == "1"
             ) else None
 
             def record_gc(phase, info):
@@ -266,7 +309,12 @@ class MetricSensors(LocalizationSensors):
                     sock.setblocking(False)
                     while not self.live_stop.is_set():
                         wait_at = time.monotonic_ns()
-                        if watch is not None and pending is None:
+                        if direct and pending is None:
+                            if direct.eof:
+                                break
+                            if not select.select([self.pose_socket], [], [], .003)[0]:
+                                continue
+                        elif watch is not None and pending is None:
                             # If IMU arrived first, wake as soon as the index advances.
                             # A timeout or coalesced event still reads the entire new prefix.
                             if select.select([watch], [], [], .003)[0]:
@@ -282,7 +330,9 @@ class MetricSensors(LocalizationSensors):
                         pending = None
                         if self.live_stop.is_set():
                             break
-                        if reader is not None:
+                        if direct:
+                            rows = direct.read(owner, last)
+                        elif reader is not None:
                             begin = time.monotonic_ns()
                             cpu = time.thread_time_ns()
                             rows, indexed = reader.read(owner, last)
@@ -321,7 +371,7 @@ class MetricSensors(LocalizationSensors):
                                     for k in ("imu", "gnss")
                                 )
                                 if self.awaiting_pose_sample(number, imu, fix, acquired, time.monotonic_ns()):
-                                    if watch is not None:
+                                    if direct or watch is not None:
                                         pending = number, acquired
                                     break
                                 left, right = struct.unpack("=4d", blob)[2:]
@@ -335,7 +385,7 @@ class MetricSensors(LocalizationSensors):
                                 last = number
                                 if self.pose_timing is not None:
                                     self.pose_timing.append(("receipt", number, stamp, acquired, read_at))
-                        if recent and (watch is None or last > before):
+                        if recent and ((not direct and watch is None) or last > before):
                             recent = recent[-16:]
                             packet = dict(
                                 identity,
@@ -380,6 +430,10 @@ class MetricSensors(LocalizationSensors):
             self.condition.notify_all()
         if self.live_worker:
             self.live_worker.join()
+        if self.pose_socket is not None:
+            self.pose_socket.close()
+            with (self.output / "pose-settled.bin").open("xb") as stream:
+                stream.write(self.settled)
         super().close()
         if self.pose_timing is not None:
             with (self.output / "pose-timing.csv").open("x", newline="") as stream:

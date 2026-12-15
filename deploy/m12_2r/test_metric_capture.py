@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import select
+import socket
 import sqlite3
 import struct
 import sys
@@ -15,6 +16,46 @@ from unittest.mock import patch
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2] / "tests/integration/carla"), *sys.path]):
     from m12_metric_capture import LiveReceipts, MetricSensors, PoseCollections, PoseReceiptReader, RECEIPT_INDEX, simulation_ns
+    from m12_metric_capture import SettledPoseReader
+
+
+class SettledPoseReaderTest(unittest.TestCase):
+    owner = ("a" * 36, 1, 6)
+
+    def setUp(self):
+        incoming, self.writer = socket.socketpair(type=socket.SOCK_SEQPACKET)
+        self.addCleanup(incoming.close)
+        self.addCleanup(self.writer.close)
+        self.reader = SettledPoseReader(incoming, bytearray())
+
+    def packet(self, n, *, session=1, actor=6, speed=1.2, acquired=None):
+        return struct.pack("=36sI6Q4d", b"a" * 36, 1, session, actor, n, n * 10,
+                           acquired or n + 100, n + 110, 0, 1, 2, speed)
+
+    def test_waiting_for_imu_preserves_order_and_does_not_reread_spool(self):
+        for n in range(10, 28):
+            self.writer.send(self.packet(n))
+        self.writer.close()
+        with patch.object(Path, "open", side_effect=AssertionError("read spool")):
+            initial = self.reader.read(self.owner, 0)
+            self.assertEqual(len(initial), 16)
+            self.assertEqual(self.reader.read(self.owner, 0), initial)
+            self.assertEqual(initial[0], (10, 100, struct.pack("=4d", 0, 1, 2, 1.2), 110))
+            self.assertEqual([r[0] for r in self.reader.read(self.owner, 24)], [25, 26, 27])
+            self.assertTrue(self.reader.eof)
+            self.assertEqual(self.reader.read(self.owner, 27), [])
+            self.assertEqual(len(self.reader.evidence), 18 * 128)
+
+    def test_rejects_unbound_corrupt_and_nonconsecutive_data(self):
+        self.writer.send(self.packet(10))
+        self.reader.read(self.owner, 0)
+        for raw in (self.packet(11, session=4), self.packet(11, actor=8), self.packet(11, speed=float("nan")),
+                    self.packet(10), self.packet(12), self.packet(11, acquired=110),
+                    self.packet(11, acquired=999), self.packet(11)[:-1], self.packet(11) + b"x"):
+            self.writer.send(raw)
+            with self.assertRaises(ValueError):
+                self.reader.read(self.owner, 10)
+        self.assertEqual(len(self.reader.evidence), 128)
 
 
 class PoseCollectionsTest(unittest.TestCase):

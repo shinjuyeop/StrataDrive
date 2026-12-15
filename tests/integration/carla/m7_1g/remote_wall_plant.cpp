@@ -5,6 +5,7 @@
 #include "wall_journal.hpp"
 #include "publication_capture.hpp"
 #include <atomic>
+#include <charconv>
 #include <cstdio>
 #include <fcntl.h>
 #include <fstream>
@@ -21,6 +22,46 @@
 using namespace stratadrive;
 using namespace m12;
 namespace {
+// Local SOCK_SEQPACKET only. Keep the raw wheel bits and the two distinct
+// clocks of the settled receipt. No file access or queue wait on the owner.
+class PoseFeed {
+    struct Packet {
+        std::array<uint8_t,36> run;
+        uint32_t version;
+        uint64_t session, actor, frame, model_end, acquired_end, published;
+        double omega[4];
+    };
+    static_assert(sizeof(Packet)==120);
+    int fd_=-1;
+    bool failed_=false;
+public:
+    PoseFeed() {
+        const auto* value=std::getenv("STRATADRIVE_M13_POSE_FD");
+        if (!value) return;
+        const auto* end=value+std::strlen(value);
+        const auto parsed=std::from_chars(value,end,fd_);
+        int type=0;
+        socklen_t size=sizeof(type);
+        demand(parsed.ec==std::errc{} && parsed.ptr==end && fd_>2 &&
+               !getsockopt(fd_,SOL_SOCKET,SO_TYPE,&type,&size) && type==SOCK_SEQPACKET,
+               "invalid local pose channel");
+    }
+    void publish(const Header& h,const m7_native::SharedReceipt& r) {
+        if (fd_<0) return;
+        const Packet row{h.run,1,h.session,h.actor,r.frame,r.end,r.acquired_end,now(),
+                         {r.omega[0],r.omega[1],r.omega[2],r.omega[3]}};
+        if (send(fd_,&row,sizeof(row),MSG_DONTWAIT|MSG_NOSIGNAL)!=sizeof(row)) {
+            // Never skip ahead over a lost frame. Leave the independent
+            // physical owner running and reject this run at shutdown.
+            failed_=true;
+            shutdown(fd_,SHUT_WR);
+            close(fd_);
+            fd_=-1;
+        }
+    }
+    bool failed() const { return failed_; }
+};
+
 // Reserve ext4 blocks on the already opened output without adding artificial wire records.
 class HostWireReservation {
     std::unique_ptr<FILE, decltype(&std::fclose)> file_{nullptr, &std::fclose};
@@ -346,6 +387,7 @@ int main(int argc, char **argv) try {
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     demand(fd >= 0 && !connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)), "connect NX Plant");
     const std::string prefix = argv[2];
+    PoseFeed pose_feed;
     std::copy(run.begin(), run.end(), h.run.begin());
     pollfd incoming{fd, POLLIN, 0};
     const auto duration_ms=std::getenv("STRATADRIVE_NATIVE_DURATION_MS");
@@ -626,6 +668,7 @@ int main(int argc, char **argv) try {
                 if(terminal_receipt && withhold_feedback)++withheld_receipts;
                 if (!plant.settle_carla_frame(c,terminal_receipt && !withhold_feedback?witness.source:0))
                     throw std::runtime_error(plant.error());
+                pose_feed.publish(h,r);
                 if(trace_supply) {
                     demand(receipt_times.size()<expected_frames,"receipt timing exceeds physical horizon");
                     receipt_times.push_back({r.frame,t,settle_begin,now()});
@@ -834,6 +877,7 @@ int main(int argc, char **argv) try {
     provenance.close();
     demand(bool(provenance), "EV source capture write");
     munmap(map, size);
+    demand(!pose_feed.failed(),"local pose channel interrupted");
     if (!error.empty())
         throw std::runtime_error(error);
     return 0;

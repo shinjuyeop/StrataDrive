@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import select
+import socket
 import subprocess
 import tempfile
 import time
@@ -154,8 +155,24 @@ def main():
         else:
             signal=(a.output/'wall-signal').resolve()
         stderr=(a.output/'native.stderr').open('w')
-        process=subprocess.Popen(['chrt','-f','18',str(a.native.resolve()),str(signal),str((a.output/'native').resolve()),str(a.scenario.resolve()),str(a.step_ms),str(a.hv_dependency_ms)],
-            stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True)
+        channel=None
+        options={}
+        if os.environ.get('STRATADRIVE_M13_DIRECT_POSE')=='1':
+            require(shadow_config and capture.config.get('live_planner') and capture.metric and
+                    capture.metric.live_receipts and capture.metric.pose_timing is not None and
+                    os.environ.get('STRATADRIVE_CARLA_PLANT')=='1' and
+                    os.environ.get('STRATADRIVE_M13_WALL_ACTIVE') in ('classical','learned'),
+                    'direct pose requires an Active Plant and timed live receipts')
+            capture.metric.pose_socket,channel=socket.socketpair(type=socket.SOCK_SEQPACKET)
+            options=dict(pass_fds=(channel.fileno(),),
+                         env=dict(os.environ,STRATADRIVE_M13_POSE_FD=str(channel.fileno())))
+            report['pose_source']='settled-plant-v1'
+        try:
+            process=subprocess.Popen(['chrt','-f','18',str(a.native.resolve()),str(signal),str((a.output/'native').resolve()),str(a.scenario.resolve()),str(a.step_ms),str(a.hv_dependency_ms)],
+                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True,**options)
+        finally:
+            if channel is not None:
+                channel.close()
         started=native(f'START {actor.id} {model} {session} {binding["physics"]["generation"]} {run}');report['native_initial']=started
         require(rpc('wall_start',initial=str(started['initial']),signal_path=str(signal),limit=str(a.ticks))['ok'],'same host wall start')
         if shadow_config:

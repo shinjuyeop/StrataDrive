@@ -1,5 +1,6 @@
 from pathlib import Path
 import sqlite3
+import struct
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -63,6 +64,38 @@ stop,0,199821444442840,0
                                                          "199821444327595,199821444432840"))
         with self.assertRaisesRegex(ValueError, "unmatched pose send"):
             audit(self.trial)
+
+    def test_standalone_audit_rejects_missing_or_unmarked_channel(self):
+        report = self.trial / "result.json"
+        report.write_text('{"pose_source":"settled-plant-v1"}')
+        with self.assertRaisesRegex(ValueError, "source and evidence"):
+            audit(self.trial)
+        report.write_text('{}')
+        (self.trial / "pose-settled.bin").touch()
+        with self.assertRaisesRegex(ValueError, "source and evidence"):
+            audit(self.trial)
+
+    def test_direct_receipts_require_every_original_wheel_and_timestamp(self):
+        db = sqlite3.connect(self.trial / "native-ev.sqlite")
+        self.addCleanup(db.close)
+        db.executescript("CREATE TABLE session(run,session,actor); ALTER TABLE receipt ADD COLUMN omega BLOB;")
+        db.execute("INSERT INTO session VALUES(?,1,6)", ("a" * 36,))
+        db.execute("UPDATE receipt SET omega=?", (struct.pack("=4d", 1, 2, 3, 4),))
+        db.commit()
+        records = [struct.pack("=36sI6Q4dQ", b"a" * 36, 1, 1, 6, n, end, acquired, acquired + 100,
+                               1, 2, 3, 4, acquired + 300)
+                   for n, end, acquired in db.execute("SELECT frame,end,acquired_end FROM receipt ORDER BY frame")]
+        evidence = self.trial / "pose-settled.bin"
+        evidence.write_bytes(b"".join(records))
+        result = audit(self.trial)["settled"]
+        self.assertEqual(result["matched"], 2)
+        self.assertAlmostEqual(result["publish_to_read_ms"]["max"], .0002)
+        a, b = records
+        for invalid in (a, a + b + b"x", a + a, b + a, a[:88] + bytes(32) + a[120:] + b,
+                        a[:120] + bytes(8) + b, a + b[:-2]):
+            evidence.write_bytes(invalid)
+            with self.assertRaisesRegex(ValueError, "settled pose"):
+                audit(self.trial)
 
     def test_reader_retries_a_pending_frame_and_consumes_a_batch(self):
         reader = self.trial / "pose-reader.csv"

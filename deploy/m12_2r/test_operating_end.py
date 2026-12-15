@@ -33,6 +33,12 @@ class OperatingEndTest(unittest.TestCase):
     def test_accepts_complete_physical_hold_with_smaller_sealed_horizon(self):
         self.assertEqual(self.verify(), 100)
 
+    def test_direct_pose_cannot_silently_lose_its_evidence(self):
+        path = self.trial / 'result.json'
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), pose_source='settled-plant-v1')))
+        with self.assertRaisesRegex(ValueError, 'incomplete settled pose'):
+            self.verify()
+
     def test_end_seals_only_clock_observations_already_delivered_to_both_peers(self):
         (self.run / 'clock-policy.txt').write_text('certified-horizon\n')
         (self.run / 'nx').mkdir()
