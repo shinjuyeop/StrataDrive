@@ -1,5 +1,6 @@
 import csv
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import hashlib
 import io
 import json
@@ -12,14 +13,75 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import zlib
 
 from central.world_model import shadow_camera_input
 from audit_camera_transition import audit
-from m12_1b_transport import send_pairs
+from m12_1b_transport import ACTIVE_RGB_HALVES, FIRST_LENGTH, HEADER, RGBHalves, send_pairs
 from runtime_sample import cpu_samples
 
 
 class CameraTimingTest(unittest.TestCase):
+    def test_split_wire_with_or_without_timing_uses_one_full_exposure_digest(self):
+        class FakeCodec:
+            def __init__(self, path, size):
+                self.packed = bytearray(size+128)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def compress(self, mode, data):
+                return zlib.compress(data)
+
+            def _decode(self, mode, ptr, size):
+                self.output = zlib.decompress(bytes(ptr))
+                return size
+
+        class Connection(io.BytesIO):
+            def setsockopt(self, *args):
+                pass
+
+            def shutdown(self, *args):
+                pass
+
+            def sendall(self, data):
+                wire.append(data)
+
+            def makefile(self, mode):
+                return self
+
+        raw = (b"abcd"*(960*288)) + (b"xyz!"*(960*288))
+        pair = [(data, hashlib.sha256(data).digest()) for data in (raw, raw[::-1])]
+        ack = dict(seq=1, frame=7, source_ns=10)
+        reply = (json.dumps(ack)+"\n"+json.dumps(dict(ack, scene={}, duration_ns=1, nx_end_ns=2))+"\n").encode()
+        with ExitStack() as stack:
+            root = Path(stack.enter_context(TemporaryDirectory()))
+            stack.enter_context(patch("m12_1b_transport.Codec", FakeCodec))
+            stack.enter_context(patch.dict(os.environ, STRATADRIVE_M13_RGB_HALF_LIBRARY="half.so"))
+            decoder = RGBHalves(stack, "half.so", 960, 576)
+            args = SimpleNamespace(width=960, height=576, mode=2, bind="", target="", port=1,
+                                   live_planner=True, active_metric=True, parallel_compression=True,
+                                   library=None, output=root / "trace")
+            for args.camera_timing in (False, True):
+                wire = []
+                with patch("socket.create_connection", return_value=Connection(reply)):
+                    send_pairs(args, [("live", 7, 10, pair, None)], lambda *_: True, metric_barrier=lambda: {})
+                mode, _, _, _, size, _, digest, depth = HEADER.unpack(wire[0])
+                self.assertEqual((mode, size, digest, depth), (ACTIVE_RGB_HALVES, len(wire[1]), pair[0][1], pair[1][1]))
+                self.assertEqual(zlib.decompress(wire[2]), pair[1][0])
+                jobs = decoder.read(io.BytesIO(wire[1]), bytearray(size), size)
+                self.assertEqual(decoder.restored(jobs, digest)[0], raw)
+                with self.assertRaisesRegex(ValueError, "restoration"):
+                    decoder.restored(jobs, depth)
+                for bad in (0, size, size-4):
+                    with self.assertRaises(ValueError):
+                        decoder.read(io.BytesIO(FIRST_LENGTH.pack(bad)), bytearray(size), size)
+                with self.assertRaises(EOFError):
+                    decoder.read(io.BytesIO(wire[1][:-1]), bytearray(size), size)
+
     def test_parallel_hash_uses_the_same_bytes_in_rgb_depth_order(self):
         with patch.dict(sys.modules, shadow_camera_input=shadow_camera_input):
             from m12_wall_shadow import camera_pair

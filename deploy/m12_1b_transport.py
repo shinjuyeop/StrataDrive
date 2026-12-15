@@ -18,6 +18,8 @@ BYTES = 2560 * 1536 * 4
 HEADER = struct.Struct("!IQQQII32s32s")
 METRIC_BARRIER_BYTES = 262144
 ACTIVE_METRIC = 6
+ACTIVE_RGB_HALVES = 7
+FIRST_LENGTH = struct.Struct("!I")
 
 
 def now():
@@ -98,7 +100,7 @@ class Codec:
             raise ValueError("compression failed")
         return self.packed[:used]
 
-    def decompress(self, mode, source, length, sha):
+    def _decode(self, mode, source, length):
         a = now()
         if mode == 3:
             if length != self.size:
@@ -108,10 +110,58 @@ class Codec:
         else:
             code = self.lib.strata_zstd_decompress(self.context, mode, source, length, self.output, self.size)
         b = now()
-        data = memoryview(self.output)
-        if code or hashlib.sha256(data).digest() != sha:
+        if code:
             raise ValueError("lossless restoration failed")
         return b - a
+
+    def decompress(self, mode, source, length, sha):
+        duration = self._decode(mode, source, length)
+        if hashlib.sha256(memoryview(self.output)).digest() != sha:
+            raise ValueError("lossless restoration failed")
+        return duration
+
+
+class RGBHalves:
+    """Two independent row-aligned Zstd frames, one original exposure digest."""
+    def __init__(self, stack, library, width, height):
+        if (width, height) != (960, 576):
+            raise ValueError("split RGB requires 960x576")
+        self.half = width*height*2
+        self.top, self.bottom = [stack.enter_context(Codec(Path(library), self.half)) for _ in range(2)]
+        self.pool = stack.enter_context(ThreadPoolExecutor(max_workers=2))
+
+    def compress(self, mode, data):
+        if mode != 2 or len(data) != 2*self.half:
+            raise ValueError("split RGB format")
+        future = self.pool.submit(self.bottom.compress, mode, data[self.half:])
+        first = self.top.compress(mode, data[:self.half])
+        return b"".join((FIRST_LENGTH.pack(len(first)), first, future.result()))
+
+    def read(self, stream, buffer, total):
+        # Start the first half as soon as its last byte has arrived.
+        if total <= FIRST_LENGTH.size or total > len(buffer):
+            raise ValueError("split RGB size")
+        header = stream.read(FIRST_LENGTH.size)
+        if len(header) != FIRST_LENGTH.size:
+            raise EOFError("partial split RGB header")
+        first, = FIRST_LENGTH.unpack(header)
+        second = total - FIRST_LENGTH.size - first
+        if not (0 < first <= len(self.top.packed) and 0 < second <= len(self.bottom.packed)):
+            raise ValueError("split RGB boundaries")
+        jobs = []
+        for codec, start, size in ((self.top, 0, first), (self.bottom, first, second)):
+            if stream.readinto(memoryview(buffer)[start:start+size]) != size:
+                raise EOFError("partial split RGB payload")
+            ptr = (c.c_ubyte * size).from_buffer(buffer, start)
+            jobs.append(self.pool.submit(codec._decode, 2, ptr, size))
+        return jobs
+
+    def restored(self, jobs, digest):
+        costs = [job.result() for job in jobs]
+        raw = b"".join((self.top.output, self.bottom.output))
+        if hashlib.sha256(raw).digest() != digest:
+            raise ValueError("lossless split RGB restoration failed")
+        return raw, costs, now()
 
 
 def archive(trials, count, width=2560, height=1536):
@@ -158,8 +208,17 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None, prefetch_stop
         if active:
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         wire_mode = ACTIVE_METRIC if active else 5 if live else 4 if metric_barrier else args.mode
+        split = os.environ.get("STRATADRIVE_M13_RGB_HALF_LIBRARY")
+        if active and split:
+            if not pool:
+                raise ValueError("split RGB requires independent Depth compression")
+            codec = RGBHalves(stack, split, args.width, args.height)
+            wire_mode = ACTIVE_RGB_HALVES
         timing = getattr(args, "camera_timing", False)
-        compress = timed_compress if timing else Codec.compress
+
+        def compress(encoder, mode, data):
+            return timed_compress(encoder, mode, data) if timing else encoder.compress(mode, data)
+
         # At most one future exposure is prepared while NX owns the current
         # request. Only the sender accesses the socket and the metric barrier.
         ahead = None
@@ -335,6 +394,8 @@ def receive(args):
         active = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE", "") in ("classical", "learned")
         if active and not args.live_planner:
             raise ValueError("Active transport requires live planning")
+        split = os.environ.get("STRATADRIVE_M13_RGB_HALF_LIBRARY")
+        halves = RGBHalves(stack, split, args.width, args.height) if active and split else None
         if args.live_planner:
             if not metric:
                 raise ValueError("live planning requires native metric input")
@@ -358,9 +419,11 @@ def receive(args):
             expected = 1
             while header := stream.read(HEADER.size):
                 mode, seq, frame, source_ns, rgb_size, depth_size, rgb_sha, depth_sha = HEADER.unpack(header)
-                if (mode in (5, ACTIVE_METRIC)) != bool(live) or (mode == ACTIVE_METRIC) != active:
+                if ((mode in (5, ACTIVE_METRIC, ACTIVE_RGB_HALVES)) != bool(live)
+                        or (mode in (ACTIVE_METRIC, ACTIVE_RGB_HALVES)) != active
+                        or (mode == ACTIVE_RGB_HALVES) != bool(halves)):
                     raise ValueError("live planning transport profile mismatch")
-                wants_metric = mode in (4, 5, ACTIVE_METRIC)
+                wants_metric = mode in (4, 5, ACTIVE_METRIC, ACTIVE_RGB_HALVES)
                 if wants_metric != bool(metric):
                     raise ValueError("metric transport profile mismatch")
                 if wants_metric:
@@ -370,24 +433,34 @@ def receive(args):
                     raise ValueError("invalid transport frame")
                 expected += 1
                 start = now()
-                if stream.readinto(memoryview(rgb_wire)[:rgb_size]) != rgb_size:
+                if halves:
+                    jobs = halves.read(stream, rgb_wire, rgb_size)
+                elif stream.readinto(memoryview(rgb_wire)[:rgb_size]) != rgb_size:
                     raise EOFError("partial RGB")
                 rgb_received = now()
-                first = pool.submit(restore_frame, rgb, mode, rgb_ptr, rgb_size, rgb_sha)
+                if not halves:
+                    first = pool.submit(restore_frame, rgb, mode, rgb_ptr, rgb_size, rgb_sha)
                 if stream.readinto(memoryview(depth_wire)[:depth_size]) != depth_size:
                     raise EOFError("partial Depth")
                 depth_received = now()
                 second = pool.submit(restore_frame, depth, depth_mode(mode), depth_ptr, depth_size, depth_sha)
                 # RGB inference can overlap Depth restoration and arrival of
                 # the original pose/physics barrier. Metric still requires both.
-                rgb_restore_ns, rgb_restored = first.result()
+                if halves:
+                    raw, costs, rgb_restored = halves.restored(jobs, rgb_sha)
+                    rgb_restore_ns = max(costs)
+                else:
+                    rgb_restore_ns, rgb_restored = first.result()
                 if not active:
                     depth_restore_ns, depth_restored = second.result()
                 ready = now()
                 result = dict(seq=seq, frame=frame, source_ns=source_ns, rx_ns=[rgb_received-start, depth_received-rgb_received],
                               rx_to_rgb_ready_ns=ready-start)
                 if candidate:
-                    raw = bytes(rgb.output)
+                    if halves:
+                        result["rgb_half_restore_ns"] = costs
+                    else:
+                        raw = bytes(rgb.output)
                     detections, stages = detector.infer(raw)
                     if args.shadow_zoom:
                         zoom_start = now()
