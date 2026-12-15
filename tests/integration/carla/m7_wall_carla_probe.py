@@ -276,13 +276,22 @@ def main():
                 ingress=ArrayFile(a.output/'ingress.json') if streaming else []
                 ingress_count=int(final.get('wall_ingress_count','0'))
                 sealed=report.get('operating_terminal_frame')
-                direct=(streaming and sealed and report.get('native_exit')==0 and
-                        os.environ.get('STRATADRIVE_M13_EXPORT_SPOOL')=='1' and
-                        os.environ.get('STRATADRIVE_M12_STATE_PATH')!='1')
-                if direct:
+                durable=None
+                if (streaming and os.environ.get('STRATADRIVE_M13_EXPORT_SPOOL')=='1' and
+                        os.environ.get('STRATADRIVE_M12_STATE_PATH')!='1'):
+                    if sealed and report.get('native_exit')==0:
+                        durable=sealed
+                        last=rpc('wall_trace',index=str(count-1))
+                    elif (not sealed and a.m12_absolute_grid and count==a.ticks and
+                          report.get('native_exit')==1 and int(final.get('wall_protected_intervals',0))>0):
+                        # The bounded protection run remains a failed normal
+                        # close. Confirm durability separately, after the drain.
+                        from m13_spool_export import protected_export_frame
+                        last=rpc('wall_trace',index=str(count-1))
+                        durable=protected_export_frame(binding,final,count,last)
+                if durable:
                     from m13_spool_export import export
-                    last=rpc('wall_trace',index=str(count-1))
-                    require(last['ok'] and last['storage_committed'] and int(last['receipt']['frame'])==sealed,
+                    require(last['ok'] and last['storage_committed'] and int(last['receipt']['frame'])==durable,
                             'engine confirmed durable final physical frame')
                     raw=rpc('solver_trace',ticket=last['receipt']['ticket'])
                     ingress_example=rpc('wall_ingress',index='0') if ingress_count else {}
@@ -292,8 +301,8 @@ def main():
                         trace_file.write(json.dumps(entry,separators=(',',':'))+'\n')
                         captured+=1
                     export(Path(os.environ['STRATADRIVE_M12_EVIDENCE_DIR']),binding,count,ingress_count,
-                           sealed,raw,ingress_example,append_trace,ingress.append)
-                    report['physical_export']='sealed-ordered-spool'
+                           durable,raw,ingress_example,append_trace,ingress.append)
+                    report['physical_export']='sealed-ordered-spool' if sealed else 'protected-ordered-spool'
                 else:
                     for index in range(ingress_count):
                         reply=rpc('wall_ingress',index=str(index));require(reply['ok'],'complete CAN ingress history')

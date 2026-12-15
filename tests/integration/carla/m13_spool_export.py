@@ -71,6 +71,21 @@ def decode_solver(raw, frame, ticket):
     return rows
 
 
+def protected_export_frame(binding, final, total, last):
+    """A drained protective tail can be exported without claiming an EndAck."""
+    if (total <= 0 or not last.get("ok") or not last.get("storage_committed") or
+            final.get("awaiting_ev_settlement", True) or final.get("in_flight", True)):
+        return None
+    receipt = last["receipt"]
+    frame = int(receipt["frame"])
+    applied = receipt["original_actual"]
+    if (frame != int(binding["frame"]) + total or frame != int(final["frame"]) or
+            any(receipt[k] != binding[k] for k in ("run", "actor", "session", "application")) or
+            not applied.get("host_protection_selected_ns") or not applied["admitted_actual"]["protection"]):
+        return None
+    return frame
+
+
 def export(folder, binding, total, ingress_count, durable_frame, raw_example, ingress_example, write_trace, write_ingress):
     for raw in records(folder, "ingress", ingress_count, INGRESS_SIZE):
         write_ingress(dict(ingress_example, ingress=decode_ingress(raw)))
