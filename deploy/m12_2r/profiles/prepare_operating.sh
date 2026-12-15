@@ -75,6 +75,20 @@ def replace(path, old, new):
         raise ValueError(f'unexpected frozen source: {path}')
     target.write_text(text.replace(old, new))
 
+port = 'tools/carla/m7_nodrive/M7NoDrivePort.cpp'
+replace(port, '  std::unique_lock<std::mutex> FeedbackLock;',
+        '''  unsigned DrainedAtRelease=0;
+  std::unique_lock<std::mutex> FeedbackLock;''')
+replace(port, '    FeedbackLock=std::unique_lock<std::mutex>(S.Feedback->gate_mutex);',
+        '''    FeedbackLock=std::unique_lock<std::mutex>(S.Feedback->gate_mutex);
+    // A ready FIFO must not wait behind this pump's own preview/staging lock.
+    if(S.ActiveCommandHandover && S.WallNormal && S.LastPump>=S.NextDue) {
+      DrainedAtRelease=S.Feedback->drain_locked();
+      S.SnapshotClock();
+    }''')
+replace(port, '  if(S.RemoteBridge){S.SelectedPump=S.LastPump;S.StagedWall=WallNow();}',
+        '''  if(DrainedAtRelease)S.Pending->SetNumberField(TEXT("ordered_drained_at_release"),DrainedAtRelease);
+  if(S.RemoteBridge){S.SelectedPump=S.LastPump;S.StagedWall=WallNow();}''')
 admission = 'tools/carla/m7_nodrive/native_admission.hpp'
 replace('tests/integration/carla/m7_1f/CMakeLists.txt',
         '    stratadrive_quality(m7_functional_test)',
@@ -386,6 +400,13 @@ paced_writeback=${STRATADRIVE_M13_PACED_WRITEBACK:-$paced_writeback}
 [[ $hv_profile = m12-wall10-joint50-hv70-v1 && $bounded = 1 && $fast = 0 &&
    ( ( -z $active && $controller_hz = 100 ) ||
      ( ( $active = classical || $active = learned ) && ( $controller_hz = 50 || $controller_hz = 100 ) ) ) ]]''')
+# The frozen 100 Hz profile requires periodic Outputs. Only the Active
+# operating trial may additionally send a complete three-Actual batch.
+replace(integrated, '$wheel_phase = 0 && $eager = 0',
+        '$wheel_phase = 0 && ( $eager = 0 || $active = learned || $active = classical )')
+replace(integrated, 'printf \'%s\\n\' "$controller_hz" >"$out/controller-hz.txt"',
+        '''printf '%s\\n' "$controller_hz" >"$out/controller-hz.txt"
+printf '%s\\n' "$eager" >"$out/eager-outputs.txt"''')
 replace(integrated, 'forward=(ssh "${ssh_opts[@]}" -o ControlPath=none',
         'forward=(ssh "${ssh_opts[@]}" -v -o Ciphers=aes128-gcm@openssh.com -o ControlPath=none')
 replace(integrated, 'link:|:central-stop|:socketcan-bus-loss|:socketcan-crc)',
@@ -560,6 +581,10 @@ replace(nx_runner, 'if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then', '''if [[ 
 fi
 if [[ ${STRATADRIVE_CARLA_PLANT:-0} = 1 ]]; then''')
 replace(nx_runner, '''    trap 'kill "$thermal" "$metrics" 2>/dev/null || true; wait "$thermal" "$metrics" 2>/dev/null || true' EXIT\n''', '')
+replace(nx_runner, '${STRATADRIVE_M12_EAGER_OUTPUTS:-0} = 0 ]]',
+        '''( ${STRATADRIVE_M12_EAGER_OUTPUTS:-0} = 0 ||
+                 ${STRATADRIVE_M13_WALL_ACTIVE:-} = learned ||
+                 ${STRATADRIVE_M13_WALL_ACTIVE:-} = classical ) ]]''')
 replace(nx_runner, 'case "$STRATADRIVE_M12_ROUTE" in curve|straight)',
         'case "$STRATADRIVE_M12_ROUTE" in curve|straight|endurance)')
 replace(nx_runner, '        profiles="$repo/tests/integration/carla"', '''        case ${STRATADRIVE_M13_MISSION:-0} in

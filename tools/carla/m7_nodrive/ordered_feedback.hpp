@@ -64,8 +64,8 @@ struct FeedbackObservation {
     std::string reason;
 };
 
-// The receiver thread owns transport order. A single pump holds the same mutex only
-// through preview and staging. World tick, solver, rendering and settlement run outside it.
+// The receiver and a due physics pump serialize FIFO consumption under gate_mutex.
+// World tick, solver, rendering and settlement run outside it.
 class OrderedFeedback {
 public:
     using Clock = Time(*)();
@@ -83,6 +83,20 @@ public:
         __atomic_store_n(&bridge_.fifo.enabled, Time(0), __ATOMIC_RELEASE);
         stop_.store(true);
         if (worker_.joinable()) worker_.join();
+    }
+    // Called with gate_mutex held. Snapshot once *after* acquiring the lock:
+    // the other consumer may already have drained the entire previously seen batch.
+    // Never wait for another publication or skip an intermediate receiver update.
+    unsigned drain_locked() {
+        const unsigned count = bridge_.fifo.available();
+        if (!count) return 0;
+        if (count > OrderedProofQueue::capacity) { reject("ordered_feedback_cursor"); return 0; }
+        OrderedProofQueue::Item item;
+        for (unsigned i = 0; i < count; ++i) {
+            if (!bridge_.fifo.pop(item)) { reject("ordered_feedback_cursor"); return i; }
+            consume(item);
+        }
+        return count;
     }
     // Called with gate_mutex held. All session and source clocks are rechecked by Admission.
     bool selected(SharedProof& proof) const {
@@ -128,14 +142,10 @@ private:
         if (reason) reject(reason);
     }
     void run() {
-        OrderedProofQueue::Item item;
         while (!stop_.load()) {
-            if (const auto count = bridge_.fifo.available()) {
+            if (bridge_.fifo.available()) {
                 std::lock_guard<std::mutex> lock(gate_mutex);
-                for (unsigned i = 0; i < count; ++i) {
-                    if (!bridge_.fifo.pop(item)) { reject("ordered_feedback_cursor"); break; }
-                    consume(item);
-                }
+                drain_locked();
             } else {
                 std::this_thread::sleep_for(std::chrono::microseconds(100));
             }

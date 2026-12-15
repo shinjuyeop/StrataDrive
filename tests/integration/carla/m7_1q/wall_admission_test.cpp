@@ -1,5 +1,6 @@
 #include "wall_rig.hpp"
 #include "wall_bridge.hpp"
+#include "ordered_feedback.hpp"
 #include <gtest/gtest.h>
 #include <atomic>
 #include <thread>
@@ -332,5 +333,63 @@ TEST(M7WallAdmission, RecoveryPreviewKeepsOriginalGateAfterStaging) {
         EXPECT_EQ(final.oldest_actuator,out.oldest_actuator);
     }
     EXPECT_GT(normal,100U);EXPECT_GT(saved_waits,0U);
+}
+}
+
+
+namespace {
+using namespace stratadrive::m7_native;
+
+TEST(OrderedHandover, DuePumpConsumesCompletedBatchExactlyOnceBeforeSelection) {
+    auto bridge = std::make_unique<OrderedWallBridge>();
+    Admission gate(42, 100, ClockPolicy::RemoteMonotonic);
+    OrderedFeedback receiver(*bridge, gate, []() -> Time { return 500; });
+    std::lock_guard<std::mutex> lock(receiver.gate_mutex);
+    OrderedProofQueue::Item batch[2]{};
+    batch[0].sequence = 10;
+    batch[0].proof.observed = 200;
+    batch[0].proof.actual[1].size = 1;
+    batch[0].proof.actual[1].bytes[0] = 7;
+    ASSERT_TRUE(bridge->fifo.publish(batch, 1, batch[0].proof));
+    ASSERT_EQ(receiver.drain_locked(), 1U);
+    batch[0].sequence = 11;
+    batch[0].proof.observed = 201;
+    batch[1] = batch[0];
+    batch[1].sequence = 12;
+    batch[1].proof.observed = 202;
+    batch[1].proof.actual[1].bytes[0] = 8;
+    auto complete = batch[1].proof;
+    complete.energy_end = 9000;
+    ASSERT_TRUE(bridge->fifo.publish(batch, 2, complete));
+    SharedProof selected{};
+    ASSERT_TRUE(receiver.selected(selected));
+    EXPECT_EQ(selected.actual[1].bytes[0], 7);
+    EXPECT_EQ(receiver.drain_locked(), 2U);
+    ASSERT_TRUE(receiver.selected(selected));
+    EXPECT_TRUE(equal_feedback(selected, complete));
+    EXPECT_EQ(selected.observed, 202U);
+    EXPECT_EQ(selected.energy_end, 9000U);
+    EXPECT_EQ(receiver.drain_locked(), 0U);
+    EXPECT_FALSE(gate.started());
+}
+
+TEST(OrderedHandover, InvalidIntermediateSequenceTripsEvenWithValidTail) {
+    auto bridge = std::make_unique<OrderedWallBridge>();
+    Admission gate(42, 100, ClockPolicy::RemoteMonotonic);
+    OrderedFeedback receiver(*bridge, gate, []() -> Time { return 500; });
+    std::lock_guard<std::mutex> lock(receiver.gate_mutex);
+    OrderedProofQueue::Item batch[3]{};
+    for (unsigned i = 0; i < 3; ++i) {
+        batch[i].sequence = 10 + i;
+        batch[i].proof.observed = 200 + i;
+    }
+    batch[1].sequence = batch[0].sequence;
+    ASSERT_TRUE(bridge->fifo.publish(batch, 3, batch[2].proof));
+    EXPECT_EQ(receiver.drain_locked(), 3U);
+    EXPECT_STREQ(receiver.failure, "ordered_feedback_sequence");
+    EXPECT_TRUE(bridge->original.route.original.local.original.server_trip);
+    SharedProof selected{};
+    EXPECT_FALSE(receiver.selected(selected));
+    EXPECT_FALSE(gate.started());
 }
 }
