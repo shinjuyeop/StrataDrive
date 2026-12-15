@@ -37,15 +37,23 @@ bool PlanSupervisor::admit(std::uint64_t release,std::uint64_t now,
 }
 
 // A history sample can omit inference only while a real Controller request
-// and an independently checked Learned plan both have handover margin.
+// and an independently checked plan both have handover margin.
 // This advances the observation grid only. No new admission or lease.
 bool PlanSupervisor::monitor(std::uint64_t release,const PlanningInput& in,
         const MetricWorldModel& world,std::uint64_t last_offer_expiry,
         std::uint64_t sequence,std::uint64_t model,std::uint64_t request_expiry,bool repeated_sample) noexcept {
-    if(period_!=kInterleavedPeriodNs || authority_!=PlanAuthority::Learned || !learned_ ||
-       !sequence || !model || release<=last_check_ || release-last_check_!=period_ ||
+    if(period_!=kInterleavedPeriodNs || !sequence || release<=last_check_ || release-last_check_!=period_ ||
        in.now_ns<release || in.now_ns-release>kPlanSlotNs)return false;
-    const auto& p=learned_->candidate();
+    // During recovery a duplicate is only a missing observation. The actual
+    // Controller must already be using this exact Classical dispatch.
+    const bool recovering=authority_==PlanAuthority::Classical;
+    if(recovering) {
+        if(!repeated_sample || model || !consecutive_ || !classical_ || last_check_!=release_)return false;
+    } else if(authority_!=PlanAuthority::Learned || !model || !learned_)return false;
+    const auto& plan=recovering?*classical_:*learned_;
+    const auto& p=plan.candidate();
+    if(recovering && (sequence!=p.sequence || !same_stamp(in.pose.stamp,p.anchor) ||
+                      in.pose.state!=p.anchor_state || request_expiry>p.expires_ns))return false;
     const auto until=std::min(request_expiry,p.expires_ns);
     if(sequence>p.sequence || model!=p.model_revision || p.expires_ns!=last_offer_expiry ||
        p.normal_stop || !same_stamp(p.capture,in.scene.capture) ||
@@ -57,7 +65,8 @@ bool PlanSupervisor::monitor(std::uint64_t release,const PlanningInput& in,
         if(!repeated_sample || release-release_!=3*kPlanSlotNs || sequence!=p.sequence ||
            !same_stamp(in.pose.stamp,monitored_pose_) || until-in.now_ns<=3*kPlanSlotNs)return false;
     }
-    if(check(*learned_,in,world)!=PlanReason::None || !learned_->has_pursuit_goal(in.pose))return false;
+    if(check(plan,in,world)!=PlanReason::None || !plan.has_pursuit_goal(in.pose))return false;
+    if(recovering)consecutive_=0;
     last_check_=release;
     monitored_pose_=repeated_sample?LocalizationStamp{}:in.pose.stamp;
     return true;

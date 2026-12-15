@@ -25,6 +25,37 @@ central::AvailableForce force() {
     return {42,2,997*ms,1071*ms,900,5000,-30,210};
 }
 
+TEST(WallActivePlan, M1315hFreshMotionCanUseTheSamePowerDeadlineOnlyForTheNewClassicalPlan) {
+    constexpr std::uint64_t end=950398439486825,source=950398370368386,slot=950398404214991;
+    constexpr std::uint64_t dispatch=950398408066212,scene_end=950398470339919;
+    m12::ActiveReference old{{1,2951,950398380298049,0,0,0},{1,0},end,2631,0,.5,1,scene_end,1};
+    auto next=old;
+    next.pose.sequence=2952;
+    next.pose.source_ns=950398398836133;
+    next.sequence=2632;
+    central::AvailableForce prior{1,source,source,end,1000,5000,0,200,central::ForceProfile::ReceiverPowerLimits};
+    auto power=prior;
+    power.expires_ns=next.expiry=950398440368387;
+    const auto allow=[&](std::uint64_t at=950398408066212) {
+        return m12::classical_power_handoff(old,next,at,end,prior,power);
+    };
+    EXPECT_FALSE(allow());
+    power.expires_ns=next.expiry=std::min(power.expires_ns,prior.expires_ns);
+    EXPECT_TRUE(allow());
+    EXPECT_EQ(m12::active_release(slot,dispatch,end,allow(),false),m12::ActiveRelease::Publish);
+    EXPECT_EQ(m12::active_release(slot,dispatch,end,allow(),true),m12::ActiveRelease::Protect);
+    EXPECT_EQ(m12::active_release(slot,950398408812386,end,allow(),false),m12::ActiveRelease::Hold);
+    EXPECT_FALSE(allow(end-20*ms));
+    const auto good=next;
+    next.sequence=2631; EXPECT_FALSE(allow());next=good;
+    next.pose=old.pose; EXPECT_FALSE(allow());next=good;
+    next.target=.3; EXPECT_FALSE(allow());next=good;
+    ++next.scene_expiry; EXPECT_FALSE(allow());next=good;
+    next.model=4302; EXPECT_FALSE(allow());next=good;
+    --power.braking_n; EXPECT_FALSE(allow());power=prior;
+    ++power.source_ns; EXPECT_FALSE(allow());
+}
+
 TEST(WallActivePlan, UsesOriginalPoseAndStopsAtEarliestAuthorityEnd) {
     m12::ActivePlanState s;
     s.start_epoch(42);

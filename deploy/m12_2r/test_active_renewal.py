@@ -1,10 +1,68 @@
 import unittest
 from unittest.mock import patch
 
-from audit_active_renewal import applied, duplicate_boundaries, expired_repeats, transition
+from audit_active_plan import verify_empty_phase, verify_history
+from audit_active_renewal import applied, duplicate_boundaries, expired_repeats, power_handoffs, transition
 
 
 class ActiveRenewalTest(unittest.TestCase):
+    def test_classical_power_handoff_requires_two_advances_and_the_original_end(self):
+        def event(kind, value, deadline):
+            return dict(event="carla-ai-" + kind, value=value, deadline=deadline, epoch=1, role=7)
+
+        old, new, end = 950398394405418, 950398408100000, 950398439486825
+        roots = {t: dict(request_ns=t, deadline_ns=end, plan=(seq, 0), scene_frame=2940)
+                 for t, seq in ((old, 2631), (new, 2632))}
+        stream = [event("pose", 2951, 950398380298049), event("request", old, end),
+                  event("power-handoff", 950398370368386, end),
+                  event("wheel-advance", 950398380298049, 950398398836133),
+                  event("pose", 2952, 950398398836133), event("request", new, end)]
+        self.assertEqual(power_handoffs(stream, roots, 1)[new]["prior"], (2631, 0))
+        for index, change in ((2, dict(deadline=end+1)), (3, dict(value=950398398836133)),
+                              (4, dict(value=2951)), (5, dict(epoch=2))):
+            bad = list(stream)
+            bad[index] = dict(stream[index], **change)
+            with self.assertRaises(ValueError):
+                power_handoffs(bad, roots, 1)
+        for missing in (2, 3, 5):
+            with self.assertRaises(ValueError):
+                power_handoffs(stream[:missing]+stream[missing+1:], roots, 1)
+        for change in (dict(plan=(2632, 4302)), dict(scene_frame=2947)):
+            with self.assertRaises(ValueError):
+                power_handoffs(stream, {old: roots[old], new: dict(roots[new], **change)}, 1)
+
+    def test_m1315h_only_the_exact_controller_request_can_cover_the_empty_recovery_slot(self):
+        # Replay the duplicate with an explicitly hypothetical 2632 receipt.
+        end = 950398439486825
+        expiry = 950398470339919
+        prior = dict(slot=950398401377233, active_offered=True, supervisor=[1, 0, 1],
+                     learned_status=10, prior_offer_expiry_ns=expiry,
+                     pose=[1, 2, 2952, 950398398836133], original_pose=[1, 3, 2952, 29617661197],
+                     pose_sources_ns=[950398398836133, 950398380298049, 950398398836133],
+                     scene=[1, 2, 2940, 950398270339919], scene_expiry=expiry,
+                     active_reference=[1, 2952, 950398398836133, 950398401377233, expiry,
+                                       950398407599026, 2632, 0, 950398270339919])
+        row = dict(prior, slot=950398411377233, active_offered=False, supervisor=None,
+                   active_reference=None, empty_phase=True, learned_status=1, learned_sequence=2747,
+                   classical_reason=2, classical=dict(normal_stop=False), classical_ready=950398412259082,
+                   native_decision=950398412265450, force=[1, 2, 3, 950398450298050],
+                   controller_request=[2632, 0, end])
+        self.assertTrue(verify_empty_phase(prior, row))
+        self.assertEqual(duplicate_boundaries([prior, row])[0]["outcome"], "empty")
+        for change in (dict(controller_request=[2631, 0, end]), dict(controller_request=[2632, 4302, end]),
+                       dict(scene_expiry=expiry+1), dict(submitted_ns=1), dict(active_offered=True)):
+            with self.assertRaises(ValueError):
+                duplicate_boundaries([prior, dict(row, **change)])
+        with self.assertRaises(ValueError):
+            verify_empty_phase(dict(prior, supervisor=[1, 1, 0]), row)
+        samples = [(row["slot"], row["classical_ready"], row["controller_request"], expiry)]
+        requests = [(950398408100000, (2632, 0), end)]
+        self.assertEqual(verify_history(samples, requests, classical=True)["minimum_margin_ns"], 27_227_743)
+        with self.assertRaises(ValueError):
+            verify_history(samples, requests)
+        with self.assertRaises(ValueError):
+            verify_history(samples, [(requests[0][0], (2631, 0), end)], classical=True)
+
     def test_m1315g_first_refresh_requires_matching_controller_and_three_full_slots(self):
         dispatch = dict(active_offered=True, active_reference=[
             1, 4539, 949954621153918, 949954632757427, 949954712757427,

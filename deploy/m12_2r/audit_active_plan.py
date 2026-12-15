@@ -49,10 +49,21 @@ def verify_empty_phase(previous, row):
     require(previous and not row.get("history_only") and not previous.get("empty_phase"),
             "invalid empty Learned predecessor")
     prior = previous["prior_offer_expiry_ns"]
+    classical = False
     if not previous.get("history_only"):
         ref = previous.get("active_reference")
         require(previous.get("learned_status") == 10 and previous.get("active_offered") and
-                ref and ref[7] and ref[4] > prior, "unconfirmed Learned predecessor")
+                ref, "unconfirmed predecessor")
+        classical = ref[7] == 0
+        if classical:
+            request = row["controller_request"]
+            owner = previous.get("supervisor")
+            require(owner and owner[0] == 1 and owner[2] > 0 and
+                    ref[6] and ref[6:8] == request[:2] and request[2] <= ref[4] and
+                    ref[1:3] == previous["pose"][2:] and ref[8] == previous["scene"][3],
+                    "unconfirmed Classical recovery")
+        else:
+            require(ref[4] > prior, "unconfirmed Learned predecessor")
         prior = ref[4]
     require(row["prior_offer_expiry_ns"] == prior and
             row["slot"] == previous["slot"]+10_000_000 and row["learned_status"] == 1 and
@@ -65,9 +76,10 @@ def verify_empty_phase(previous, row):
             row["native_decision"] < row["force"][3] and row["scene_expiry"] >= row["native_decision"]+10_000_000 and
             not any(row.get(k) for k in ("submitted_ns", "worker_timing", "skipped_submit_ns", "admission_ns")),
             "invalid empty Learned phase")
+    return classical
 
 
-def verify_history(samples, requests):
+def verify_history(samples, requests, *, classical=False):
     """Join each no-inference sample to the last Central request visible at the tap."""
     logged = [at for at, _, _ in requests]
     require(all(a < b for a, b in zip(logged, logged[1:])), "out-of-order Central request")
@@ -76,7 +88,7 @@ def verify_history(samples, requests):
         i = bisect_right(logged, provider) - 1
         require(i >= 0, "history sample before Controller admission")
         _, plan, expiry = requests[i]
-        require(plan[1] and [*plan, expiry] == observation and
+        require((plan[1] == 0) == classical and [*plan, expiry] == observation and
                 min(expiry, prior) - checked > 20_000_000, "unverified history-only Controller margin")
         margins.append(min(expiry, prior) - checked)
     return dict(confirmed=len(margins), minimum_margin_ns=min(margins, default=None))
@@ -263,7 +275,7 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
     planned_scenes = {}
     switches = AuthorityChanges() if mode == "learned" else None
     samples, requests = [], []
-    previous, empty = None, []
+    previous, empty, recovery_empty = None, [], []
     last_fixed = period = None
     for row in rows(run / "nx/live-plan.jsonl"):
         if switches:
@@ -289,9 +301,9 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
                     "unverified scene or expiry at Learned dispatch")
             counts["verified_dispatch_checks"] += 1
         if row.get("empty_phase"):
-            verify_empty_phase(previous, row)
-            empty.append((row["provider"], row["classical_ready"], row["controller_request"],
-                          row["prior_offer_expiry_ns"]))
+            target = recovery_empty if verify_empty_phase(previous, row) else empty
+            target.append((row["provider"], row["classical_ready"], row["controller_request"],
+                           row["prior_offer_expiry_ns"]))
         previous = row
         if row.get("history_only") or row.get("empty_phase"):
             require(row.get("fixed_live_decision") and period == 10_000_000 and
@@ -384,7 +396,7 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
                 if selected not in used:
                     stages["decision_to_first_request"].append(root-original[0])
                     used.add(selected)
-                if samples:
+                if samples or empty or recovery_empty:
                     requests.append((int(row["ns"]), selected, expiry))
                 accepted[root] = (selected, expiry)
                 selected = None
@@ -499,6 +511,8 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
             result["history_only"] = verify_history(samples, requests)
         if empty:
             result["empty_phase"] = verify_history(empty, requests)
+        if recovery_empty:
+            result["classical_empty_phase"] = verify_history(recovery_empty, requests, classical=True)
     if phases:
         result["mission"] = phases.result(plateau_ms)
         if band:

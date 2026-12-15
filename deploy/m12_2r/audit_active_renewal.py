@@ -5,6 +5,7 @@ throughout. A successor request alone proves neither delivery nor application.
 """
 import argparse
 from collections import Counter
+import csv
 import json
 from pathlib import Path
 
@@ -56,9 +57,10 @@ def duplicate_boundaries(plans):
             same_plan = reference[6:8] == [sequence, model]
             refresh = offset >= 30*MS and reference[4] < row["scene_expiry"]
             if empty:
-                verify_empty_phase(previous, row)
+                recovery = verify_empty_phase(previous, row)
                 require(reference[4] == row["prior_offer_expiry_ns"] and
-                        reference[8] == row["scene"][3] and reference[7] and
+                        reference[8] == row["scene"][3] and
+                        (reference[7] or (recovery and same_plan and offset == 10*MS and margin > 20*MS)) and
                         not any(row.get(k) for k in ("supervisor", "active_offered", "dispatch_ns",
                                                      "inference_wall_ns", "learned_candidate")),
                         "unverified empty phase or new decision")
@@ -84,6 +86,48 @@ def transition(previous, successor):
                 controller_remaining_ns=previous["deadline_ns"] - request,
                 command_remaining_ns=previous["command_expiry_ns"] - request,
                 physical_remaining_ns=previous["physical_expiry_ns"] - request)
+
+
+def power_handoffs(events, roots, epoch):
+    """A Classical handoff on unchanged power must advance both motion inputs."""
+    previous = pose = power = wheels = None
+    result = {}
+    for row in events:
+        kind = row["event"]
+        if kind not in ("carla-ai-power-handoff", "carla-ai-wheel-advance",
+                        "carla-ai-pose", "carla-ai-request"):
+            continue
+        require(int(row["epoch"]) == epoch and int(row["role"]) == 7, "wrong handoff owner")
+        value, end = int(row["value"]), int(row["deadline"])
+        if kind == "carla-ai-power-handoff":
+            require(previous and not (pose or power or wheels), "unpaired power handoff")
+            power = value, end
+        elif kind == "carla-ai-wheel-advance":
+            require(power and not (pose or wheels) and 0 < value < end, "invalid wheel advance")
+            wheels = value, end
+        elif kind == "carla-ai-pose":
+            require(not pose, "duplicate request pose")
+            pose = value, end
+        else:
+            require(pose and value in roots and roots[value]["deadline_ns"] == end,
+                    "missing handoff request or pose")
+            current = roots[value]
+            if power:
+                old, prior_pose = previous
+                require(wheels and 0 < power[0] <= old["request_ns"] < value and
+                        wheels[0] <= old["request_ns"] and wheels[1] <= value and
+                        prior_pose[0] < pose[0] and prior_pose[1] < pose[1] <= value and
+                        old["plan"][1] == current["plan"][1] == 0 and
+                        current["plan"][0] > old["plan"][0] and old["scene_frame"] == current["scene_frame"] and
+                        power[1] == end == old["deadline_ns"] and end - value > 20*MS,
+                        "unconfirmed power handoff")
+                result[value] = dict(prior=old["plan"], plan=current["plan"], request_ns=value,
+                                     deadline_ns=end, power_source_ns=power[0], wheel_sources_ns=wheels,
+                                     poses=[prior_pose, pose], applied_frames=[])
+            previous = current, pose
+            pose = power = wheels = None
+    require(not (pose or power or wheels), "incomplete handoff")
+    return result
 
 
 def applied(receipt, roots, epoch):
@@ -117,6 +161,8 @@ def audit(run):
             "original packet comparison and physical journal required")
     binding = json.loads((run / "trial/result.json").read_text())["binding"]
     roots = central_requests(run, binding)
+    with (run / "nx/central-1.events.csv").open() as stream:
+        handoffs = power_handoffs(csv.DictReader(stream), roots, int(binding["application"]))
     previous = None
     changes, protections, partial = [], [], []
     active = 0
@@ -133,6 +179,8 @@ def audit(run):
             active += 1
             if len(set(current["parents"])) > 1:
                 partial.append(current)
+            elif current["request_ns"] in handoffs:
+                handoffs[current["request_ns"]]["applied_frames"].append(current["frame"])
             counts[tuple(current["limiting"])] += 1
             if previous and previous["plan"] != current["plan"]:
                 changes.append(transition(previous, current))
@@ -145,6 +193,7 @@ def audit(run):
                 limiting_by_frame=[dict(limits=k, frames=v) for k, v in counts.most_common()],
                 expired_repeats=expired_repeats(rows(run / "nx/live-plan.jsonl")),
                 duplicate_boundaries=duplicate_boundaries(rows(run / "nx/live-plan.jsonl")),
+                power_handoffs=list(handoffs.values()),
                 different_parent_frames=partial, protection_boundaries=protections)
 
 

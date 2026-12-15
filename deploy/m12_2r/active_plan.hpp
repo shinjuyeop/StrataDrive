@@ -61,6 +61,28 @@ constexpr bool same_scene_refresh(const ActiveReference& current, const ActiveRe
            current.minimum_deceleration == next.minimum_deceleration;
 }
 
+// During fallback the next Classical plan can have new motion inputs but
+// the very same limiting power sample. Its later estimate of that sample's
+// deadline cannot buy time. Only the allocator may reuse the power proof.
+constexpr bool classical_power_handoff(const ActiveReference& current, const ActiveReference& next,
+        std::uint64_t now, std::uint64_t request_end,
+        const central::AvailableForce& prior, const central::AvailableForce& force) {
+    constexpr auto step = central::allocation_period(central::CommandRenewal::Host10ms);
+    return !current.model && !next.model && current.sequence && next.sequence > current.sequence &&
+           current.pose.epoch == next.pose.epoch && next.pose.sequence > current.pose.sequence &&
+           next.pose.source_ns > current.pose.source_ns && current.target == next.target &&
+           next.target > 0 && current.minimum_deceleration == next.minimum_deceleration &&
+           current.scene_expiry == next.scene_expiry && next.scene_expiry > request_end &&
+           prior.epoch == current.pose.epoch && force.epoch == prior.epoch &&
+           prior.source_ns && force.source_ns == prior.source_ns && prior.sequence == force.sequence &&
+           prior.profile == central::ForceProfile::ReceiverPowerLimits && prior.profile == force.profile &&
+           prior.propulsion_n == force.propulsion_n && prior.braking_n == force.braking_n &&
+           prior.road_load_min_n == force.road_load_min_n && prior.road_load_max_n == force.road_load_max_n &&
+           prior.expires_ns == request_end && force.expires_ns == request_end &&
+           current.expiry == request_end && next.expiry == request_end &&
+           request_end > now && request_end - now > 2 * step;
+}
+
 // The controller owns one calculation per grid slot. During that slot it may
 // observe an incoming replacement while the previously published root is live.
 constexpr ActiveRelease active_release(std::uint64_t slot, std::uint64_t now,

@@ -114,7 +114,8 @@ replace('tests/integration/someip/front_adapter.cpp', '    std::unique_ptr<m12::
         '''    std::unique_ptr<m12::PlanningTap> planner_tap;
     std::unique_ptr<m12::ActivePlanInbox> active_plan;
     bool active_learned=false,active_started=false;
-    std::uint64_t active_root_expiry=0, active_input_source=0, active_force_source=0, active_force_expiry=0;
+    std::uint64_t active_root_expiry=0, active_input_source=0;
+    central::AvailableForce published_force{};
     std::uint64_t active_sequence=0, active_model=0, last_stop_frame=0;
     std::optional<m12::ActiveReference> published_reference;''')
 replace('tests/integration/someip/front_adapter.cpp',
@@ -171,7 +172,8 @@ replace('tests/integration/someip/front_adapter.cpp',
         '                    if(held) {',
         '''                    std::optional<m12::ActiveReference> ai;
                     std::optional<central::AvailableForce> ai_force;
-                    bool plan_handoff=false;
+                    bool plan_handoff=false,power_handoff=false;
+                    std::uint64_t prior_wheel=0;
                     const bool active_due=active_plan && speed_slot>=plan.enable_ns+stationary_init_ns;
                     if(active_plan) {
                         const auto& authority=active_plan->poll(epoch,t,active_learned,
@@ -196,12 +198,12 @@ replace('tests/integration/someip/front_adapter.cpp',
                             }
                         }
                         if(controller100) {
-                            if(ai && active_started && ai->expiry>active_root_expiry &&
+                            if(ai && active_started && ai->expiry>=active_root_expiry &&
                                (ai->sequence!=active_sequence || ai->model!=active_model)) {
                                 // Keep the original power dependency's earliest bound
                                 // when the same acquisition supports the next plan.
-                                if(ai_force->source_ns==active_force_source) {
-                                    ai_force->expires_ns=std::min(ai_force->expires_ns,active_force_expiry);
+                                if(ai_force->source_ns==published_force.source_ns) {
+                                    ai_force->expires_ns=std::min(ai_force->expires_ns,published_force.expires_ns);
                                     ai->expiry=std::min(ai->expiry,ai_force->expires_ns);
                                 }
                                 if(ai->expiry<=t || ai->expiry-t<=10*kMs) ai.reset();
@@ -217,7 +219,14 @@ replace('tests/integration/someip/front_adapter.cpp',
                                 advances(ai->pose.sequence,pursuit->last_pose()->sequence));
                             const bool input_ready=ai && wheel &&
                                 advances(std::min(wheel->source_time_ns,ai->pose.source_ns),active_input_source);
-                            const bool force_ready=ai && advances(ai_force->source_ns,active_force_source);
+                            // Motion must advance independently for a power-only handover.
+                            power_handoff=active_learned && ai && previous && published_reference &&
+                                wheel_ready && pose_ready && input_ready && !plan_handoff &&
+                                m12::classical_power_handoff(*published_reference,*ai,t,active_root_expiry,
+                                                            published_force,*ai_force);
+                            if(power_handoff) prior_wheel=previous->input.wheel_speed->source_time_ns;
+                            const bool force_ready=ai && (power_handoff ||
+                                advances(ai_force->source_ns,published_force.source_ns));
                             const bool refresh=active_learned && ai && published_reference &&
                                 m12::same_scene_refresh(*published_reference,*ai);
                             const bool redundant=ai && active_started && m12::await_new_plan(t,
@@ -277,7 +286,7 @@ replace('tests/integration/someip/front_adapter.cpp',
                             result->input.expires_at_ns=std::min(result->input.expires_at_ns,ai->expiry);
                             result->request.expires_at_ns=std::min(result->request.expires_at_ns,ai->expiry);
                             result->input.power=central::PowerInputDependency{ai_force->source_ns,ai_force->expires_ns};
-                            result->input.active_plan_handoff=plan_handoff;
+                            result->input.active_plan_handoff=plan_handoff || power_handoff;
                             // A plan arriving during the slot is an input to a newly
                             // issued request. Keep the slot's deadline and original
                             // dependencies, and record issuance after that decision.
@@ -296,9 +305,13 @@ replace('tests/integration/someip/front_adapter.cpp',
                             active_started=true;
                             port.active_physical_intervals(controller100);
                             if(plan_handoff) event("carla-ai-handoff",7,ai->sequence,result->request.expires_at_ns);
+                            if(power_handoff) {
+                                event("carla-ai-power-handoff",7,ai_force->source_ns,ai_force->expires_ns);
+                                event("carla-ai-wheel-advance",7,prior_wheel,
+                                      feedback.rear.drive_actual->wheel_speed->source_time_ns);
+                            }
                             event("carla-ai-pose",7,ai->pose.sequence,ai->pose.source_ns);
-                            active_force_source=ai_force->source_ns;
-                            active_force_expiry=ai_force->expires_ns;
+                            published_force=*ai_force;
                             active_sequence=ai->sequence;
                             active_model=ai->model;
                             published_reference=*ai;

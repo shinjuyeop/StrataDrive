@@ -216,6 +216,7 @@ int main(int argc,char** argv) {
                 // just its phase empty. This never authorizes a monitor pass
                 // or changes the live validity checks below.
                 const bool expired_repeat=fixed_live && previous_sample && flags==15 && imu &&
+                    replay_supervisor.authority()==PlanAuthority::Learned &&
                     !classic && audit.reason==PlanReason::Input &&
                     previous_sample->expired_repeat(audit.release_ns,*pose,*imu,*scene);
                 previous_sample.reset();
@@ -270,14 +271,14 @@ int main(int argc,char** argv) {
                             learned_on_time && active!="classical"?shadow->approved():std::nullopt);
                         selected=replay_supervisor.select({decision,*pose,*scene,*audit.capture_pose,*force},world);
                         selection=&replay_supervisor;
-                        if(selection->authority()==PlanAuthority::Learned) {
-                            prepared=learned_ready;
-                            // A distinct expiry lets the next monitor prove that
-                            // this reference actually crossed the dispatch socket.
+                            const bool learned_selected=selection->authority()==PlanAuthority::Learned;
+                            if(learned_selected)prepared=learned_ready;
+                            // Classical recovery additionally requires exact sequence and
+                            // model confirmation at the next Controller observation.
                             if(fixed_live && selected && imu && !selected->candidate().normal_stop &&
-                               selected->candidate().expires_ns>prior_expiry)
+                               (learned_selected ? selected->candidate().expires_ns>prior_expiry :
+                                selection->recovery_count()>0))
                                 previous_sample=SampledPose{*pose,*imu,scene->pair,scene->capture,audit.release_ns};
-                        }
                     } else if(live && activated &&
                               (active.empty() || (pose && pose->status!=LocalizationStatus::Valid) ||
                                (scene && scene->status==MetricStatus::Unavailable))) {
