@@ -24,6 +24,63 @@ from runtime_sample import cpu_samples
 
 
 class CameraTimingTest(unittest.TestCase):
+    def test_health_on_rgb_worker_joins_before_model_and_preserves_cuda_owner(self):
+        from m12_1c_perception import ProfileDetector
+
+        detector = object.__new__(ProfileDetector)
+        detector.width = detector.height = 1
+        detector.image_health, detector.mode = True, "binding"
+        image = bytes(4)
+        owner = threading.get_native_id()
+        ready = threading.Barrier(2, timeout=2)
+        checked = threading.Event()
+
+        def check(raw):
+            self.assertIs(raw, image)
+            self.assertNotEqual(threading.get_native_id(), owner)
+            ready.wait()
+            checked.set()
+
+        def prepare(raw):
+            self.assertIs(raw, image)
+            self.assertEqual(threading.get_native_id(), owner)
+            ready.wait()
+            return 5
+
+        def model(feed):
+            self.assertTrue(checked.is_set())
+            self.assertEqual(threading.get_native_id(), owner)
+            return feed + 1
+
+        detector._health, detector._prepare = check, prepare
+        detector.raw, detector._decode = model, lambda result: [result]
+        with ExitStack() as stack:
+            probe = InferenceTiming(CameraScheduler(stack))
+            pool = stack.enter_context(ThreadPoolExecutor(max_workers=2))
+            result, times = detector.infer(image, measure=probe.measure, health_pool=pool)
+            self.assertEqual((result, sum(times[:3])), ([6], times[3]))
+            for name in ("health", "prepare"):
+                self.assertLessEqual(probe.trace[name]["end_ns"], probe.trace["model"]["begin_ns"])
+
+    def test_failed_health_or_resize_never_runs_inference(self):
+        from m12_1c_perception import ProfileDetector
+
+        detector = object.__new__(ProfileDetector)
+        detector.width = detector.height = 16
+        detector.image_health, detector.mode = True, "binding"
+        with ThreadPoolExecutor(max_workers=2) as pool, patch.object(detector, "raw") as model:
+            with patch.object(detector, "_prepare", return_value=None):
+                with self.assertRaisesRegex(ValueError, "image information unavailable"):
+                    detector.infer(bytes(1024), health_pool=pool)
+                with self.assertRaisesRegex(ValueError, "immutable"):
+                    detector.infer(bytearray(1024), health_pool=pool)
+            with patch.object(detector, "_health") as health, \
+                    patch.object(detector, "_prepare", side_effect=ValueError("resize")):
+                with self.assertRaisesRegex(ValueError, "resize"):
+                    detector.infer(bytes(1024), health_pool=pool)
+                health.assert_called_once()
+            model.assert_not_called()
+
     def test_scheduler_samples_follow_the_executing_thread(self):
         with ExitStack() as stack:
             scheduler = CameraScheduler(stack)
@@ -36,7 +93,7 @@ class CameraTimingTest(unittest.TestCase):
                 pool.submit(owner.finish).result()
             timer = InferenceTiming(scheduler)
             for name in ("health", "prepare", "model", "decode"):
-                timer.mark(name)
+                self.assertEqual(timer.measure(name, len, "abc"), 3)
             self.assertEqual(list(timer.trace), ["health", "prepare", "model", "decode"])
             for part in timer.trace.values():
                 self.assertEqual(part["tid"], threading.get_native_id())
@@ -60,6 +117,13 @@ class CameraTimingTest(unittest.TestCase):
         for bad in (dict(tid=2), dict(begin_ns=49), dict(runqueue_ns=None), dict(runqueue_ns=11),
                     dict(involuntary=-1), dict(voluntary=True)):
             with patch.dict(inference["health"], bad), self.assertRaises(ValueError):
+                scheduler_stages(wire)
+        with patch.dict(wire, parallel_health=True):
+            with self.assertRaises(ValueError):
+                scheduler_stages(wire)
+            with patch.dict(inference["health"], tid=2, end_ns=70):
+                self.assertEqual(scheduler_stages(wire)["health"]["elapsed_ns"], 20)
+            with patch.dict(inference["health"], tid=2, end_ns=71), self.assertRaises(ValueError):
                 scheduler_stages(wire)
 
     def test_handover_uses_nx_completion_and_preserves_both_sides_of_the_slot(self):

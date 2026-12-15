@@ -94,8 +94,14 @@ def scheduler_stages(wire):
     inference = wire["inference_timing"]
     names = ("health", "prepare", "model", "decode")
     require(set(inference) == set(names), "incomplete detector timing")
-    prior = wire["nx_begin_ns"] + wire["rx_to_rgb_ready_ns"]
-    for name in names:
+    ready = wire["nx_begin_ns"] + wire["rx_to_rgb_ready_ns"]
+    parallel = wire.get("parallel_health", False)
+    health = inference["health"]
+    require((health["tid"] != trace["verify"]["tid"]) == parallel, "wrong image health owner")
+    interval(health, ready, inference["model"]["begin_ns"])
+    parts["health"] = health
+    prior = ready if parallel else health["end_ns"]
+    for name in names[1:]:
         part = inference[name]
         require(part["tid"] == trace["verify"]["tid"], "detector owner changed")
         interval(part, prior, wire["nx_inference_end_ns"])
@@ -103,7 +109,7 @@ def scheduler_stages(wire):
         parts[name] = part
     prep, model, decode, total = wire["inference_stages_ns"]
     require(min(prep, model, decode) >= 0 and prep+model+decode == total
-            and total <= wire["nx_inference_end_ns"]-inference["health"]["begin_ns"],
+            and total <= wire["nx_inference_end_ns"]-ready,
             "unbound detector duration")
     result = {}
     for name, part in parts.items():
@@ -132,12 +138,13 @@ def summarize_scheduler(samples):
     return result
 
 
-def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, scheduler=False):
+def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, scheduler=False, parallel_health=False):
     require(type(retain) is int and 0 <= retain <= 4, "invalid slow pair limit")
     packets = json.loads((trial / "shadow-transport.json").read_text())
     observed = rows(trial / "shadow-observations.jsonl")
     metrics = defaultdict(list)
     schedule = defaultdict(dict)
+    workers, health_workers = set(), set()
     by_frame = {}
     threads = None
     processes = None
@@ -150,10 +157,17 @@ def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, schedul
         require(wire["start_to_ack_ns"] >= 0 and
                 wire["host_send_start_ns"] + wire["start_to_ack_ns"] == obs["ack_ns"], "unbound Host ACK")
         values = stages(wire, prefix_hash)
+        require(wire.get("parallel_health", False) is parallel_health, "wrong image health mode")
         require(("inference_timing" in wire) == scheduler, "wrong camera scheduler mode")
         if scheduler:
             for name, counters in scheduler_stages(wire).items():
                 schedule[name][n] = counters
+            if parallel_health:
+                workers.update(half["decode"]["tid"] for half in wire["rgb_restore_timing"]["halves"])
+                health, prepare = (wire["inference_timing"][k] for k in ("health", "prepare"))
+                health_workers.add(health["tid"])
+                values["health_overlap"] = max(0, min(health["end_ns"], prepare["end_ns"])
+                                               - max(health["begin_ns"], prepare["begin_ns"]))
         require(("planning_ipc" in wire) == isolated, "wrong planning process mode")
         if isolated:
             pair = planning_ipc(wire, values)
@@ -179,7 +193,10 @@ def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, schedul
                 pixels = (folder / f"{packet['frame']}-{kind}.bgra").read_bytes()
                 require(len(pixels) == 960*576*4 and hashlib.sha256(pixels).hexdigest() == packet[kind+"_sha256"],
                         "changed slow pair")
+    require(health_workers <= workers, "image health outside RGB pool")
     details = dict(scheduler=summarize_scheduler(schedule)) if scheduler else {}
+    if parallel_health:
+        details["parallel_health"] = True
     return dict(frames=len(packets), prefix_hash=prefix_hash, retained=ranked[:retain], **details,
                 cpus=cpus, threads=threads, processes=processes,
                 fully_overlapped=sum(v == 0 for v in metrics.get("prefix_exposed", ())),
@@ -195,6 +212,7 @@ if __name__ == "__main__":
     parser.add_argument("--cpus", nargs=3, type=int, metavar=("RECEIVER", "TOP", "BOTTOM"))
     parser.add_argument("--isolated", action="store_true")
     parser.add_argument("--scheduler", action="store_true")
+    parser.add_argument("--parallel-health", action="store_true")
     args = parser.parse_args()
     print(json.dumps(audit(args.trial, args.prefix_hash, args.retain_slowest_pairs, args.cpus,
-                           args.isolated, args.scheduler), indent=2))
+                           args.isolated, args.scheduler, args.parallel_health), indent=2))

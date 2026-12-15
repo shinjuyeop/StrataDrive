@@ -76,12 +76,12 @@ class InferenceTiming:
     def __init__(self, scheduler):
         self.scheduler = scheduler
         self.trace = {}
-        self.timer = ThreadTiming(scheduler)
 
-    def mark(self, name):
-        self.trace[name] = self.timer.finish()
-        if name != "decode":
-            self.timer = ThreadTiming(self.scheduler)
+    def measure(self, name, function, value):
+        timer = ThreadTiming(self.scheduler)
+        result = function(value)
+        self.trace[name] = timer.finish()
+        return result
 
 
 def timed_compress(codec, mode, data):
@@ -485,6 +485,11 @@ def receive(args):
         prefix_hash = os.environ.get("STRATADRIVE_M13_RGB_PREFIX_HASH") == "1"
         halves = RGBHalves(stack, split, args.width, args.height, prefix_hash=prefix_hash,
                            timing=measure_rgb, scheduler=scheduler) if active and split else None
+        health_pool = None
+        if os.environ.get("STRATADRIVE_M13_PARALLEL_HEALTH") == "1":
+            if not (halves and candidate and measure_rgb):
+                raise ValueError("concurrent health requires timed split Active RGB")
+            health_pool = halves.pool
         if args.live_planner and not remote:
             if not metric:
                 raise ValueError("live planning requires native metric input")
@@ -558,12 +563,13 @@ def receive(args):
                             result["rgb_restore_timing"] = rgb_timing
                     else:
                         raw = bytes(rgb.output)
-                    if scheduler:
-                        probe = InferenceTiming(scheduler)
-                        detections, stages = detector.infer(raw, mark=probe.mark)
+                    probe = InferenceTiming(scheduler) if scheduler else None
+                    detections, stages = detector.infer(raw, measure=probe.measure if probe else None,
+                                                        health_pool=health_pool)
+                    if probe:
                         result["inference_timing"] = probe.trace
-                    else:
-                        detections, stages = detector.infer(raw)
+                    if health_pool:
+                        result["parallel_health"] = True
                     if args.shadow_zoom:
                         zoom_start = now()
                         detections = zoom_detections(detector,raw,args.width,args.height,detections)

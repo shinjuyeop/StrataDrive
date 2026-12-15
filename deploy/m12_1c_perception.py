@@ -106,14 +106,32 @@ class ProfileDetector:
             for key, value in self.bound.items():
                 self.binding.bind_output(key, 'cpu', 0, value.dtype.type, value.shape, value.ctypes.data)
 
-    def feed(self, raw, *, mark=None):
+    def _health(self, raw):
+        pixels = np.frombuffer(raw, np.uint8).reshape(self.height, self.width, 4)
+        health_gray(cv2.cvtColor(pixels, cv2.COLOR_BGRA2GRAY))
+
+    def feed(self, raw, *, measure=None, health_pool=None):
         if len(raw) != self.width * self.height * 4:
             raise ValueError('native BGRA size mismatch')
+        if health_pool is not None:
+            if not self.image_health or self.mode != 'binding' or type(raw) is not bytes:
+                raise ValueError('concurrent health requires immutable BGRA and CUDA binding')
+            # The two RGB restores have already joined and SHA-256 was
+            # verified. CUDA stays on its owner. Join even on resize errors.
+            check = (health_pool.submit(measure, 'health', self._health, raw) if measure
+                     else health_pool.submit(self._health, raw))
+            try:
+                return measure('prepare', self._prepare, raw) if measure else self._prepare(raw)
+            finally:
+                check.result()
         if self.image_health:
-            pixels = np.frombuffer(raw, np.uint8).reshape(self.height, self.width, 4)
-            health_gray(cv2.cvtColor(pixels, cv2.COLOR_BGRA2GRAY))
-        if mark:
-            mark("health")
+            if measure:
+                measure('health', self._health, raw)
+            else:
+                self._health(raw)
+        return measure('prepare', self._prepare, raw) if measure else self._prepare(raw)
+
+    def _prepare(self, raw):
         if self.mode == 'binding':
             pointer = self.resize.device_tensor(raw)
             if self.cuda_graph:
@@ -143,21 +161,18 @@ class ProfileDetector:
             return self.bound
         return dict(zip(OUTPUTS, self.session.run(list(OUTPUTS), feed), strict=True))
 
-    def infer(self, raw, *, mark=None):
-        start = time.monotonic_ns()
-        feed = self.feed(raw, mark=mark) if mark else self.feed(raw)
-        if mark:
-            mark("prepare")
-        prepared = time.monotonic_ns()
-        results = self.raw(feed)
-        if mark:
-            mark("model")
-        inferred = time.monotonic_ns()
+    def _decode(self, results):
         canonical = dict(results, boxes=results['boxes'] / self.scale)
-        detections = [(d.class_id, d.score, (np.asarray(d.box) * self.scale).tolist())
-                      for d in decode(canonical)]
-        if mark:
-            mark("decode")
+        return [(d.class_id, d.score, (np.asarray(d.box) * self.scale).tolist())
+                for d in decode(canonical)]
+
+    def infer(self, raw, *, measure=None, health_pool=None):
+        start = time.monotonic_ns()
+        feed = self.feed(raw, measure=measure, health_pool=health_pool)
+        prepared = time.monotonic_ns()
+        results = measure('model', self.raw, feed) if measure else self.raw(feed)
+        inferred = time.monotonic_ns()
+        detections = measure('decode', self._decode, results) if measure else self._decode(results)
         done = time.monotonic_ns()
         return detections, (prepared - start, inferred - prepared, done - inferred, done - start)
 
