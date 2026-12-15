@@ -190,6 +190,38 @@ def reader_distribution(paths):
                 slowest=max(paths, key=lambda p: p["receive_to_native_ns"]) if readers else None)
 
 
+def release_path(plans):
+    """Separate Central release timing from the two actual NX reader timestamps."""
+    samples = []
+    deferred = []
+    previous = None
+    for row in plans:
+        if "tap_release_ns" not in row:
+            require("pose_deferral" not in row, "pose deferral without release")
+            continue
+        slot, provider = row["slot"], row["provider"]
+        got, taken = row["tap_release_ns"]
+        require(slot <= provider <= got <= taken <= row["received"] <= row["native_submit_ns"],
+                "invalid tap release order")
+        samples.append((provider-slot, got-provider, taken-got, row["received"]-taken,
+                        row["native_submit_ns"]-slot))
+        if "pose_deferral" in row:
+            item = row["pose_deferral"]
+            due, start = item["expected_slot_ns"], item["start_ns"]
+            require(previous is not None and previous + 10_000_000 == due == slot and
+                    due <= start < due + 10_000_000 and start <= taken and item["frame"] > 0 and
+                    (not row.get("pose") or row["pose"][2] == item["frame"]),
+                    "invalid deferred pose window")
+            deferred.append(taken-start)
+        previous = slot
+    if not samples:
+        return {}
+    require(len(samples) == len(plans), "partial tap release timing")
+    names = ("provider", "to_inbox", "to_planner", "before_preparation", "slot_to_native")
+    return dict(tap_release_ms={k: milliseconds(v) for k, v in zip(names, zip(*samples))},
+                deferred_pose_ms=milliseconds(deferred))
+
+
 def submission_path(plans, transitions, camera):
     """Match input preparation against NX Metric intervals on the same monotonic clock."""
     ends = [wire["nx_metric_end_ns"] for wire in camera]
@@ -240,7 +272,7 @@ def submission_path(plans, transitions, camera):
                 event["preceding_interruption"] = offsets[seq]
     # Observation-only and post-stop slots do not submit to the worker.
     submitted = [offsets[r["learned_sequence"]] for r in plans if r.get("submitted_ns") is not None]
-    return dict(metric_overlap=len(overlap), pair_inputs=len(reused), reader=reader_distribution(offsets.values()),
+    return dict(**release_path(plans), metric_overlap=len(overlap), pair_inputs=len(reused), reader=reader_distribution(offsets.values()),
                 submitted_reader=reader_distribution(submitted),
                 receive_to_native_ms=milliseconds([x["receive_to_native_ns"] for x in offsets.values()]),
                 overlap_receive_to_native_ms=milliseconds([x["receive_to_native_ns"] for x in overlap]),

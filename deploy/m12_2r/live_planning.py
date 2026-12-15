@@ -48,6 +48,7 @@ class TapInbox:
         self.tap = tap
         self.reader, self.writer = socket.socketpair(type=socket.SOCK_SEQPACKET)
         self.error = None
+        self.release_times = None
         self.thread = threading.Thread(target=self._receive, name="plant-receipts")
         self.thread.start()
 
@@ -122,6 +123,8 @@ def read_tap(tap, frames, timing, *, batch, through_release=False):
                 frames.popitem(last=False)
         elif kind == 2:
             packet = (LEARNED_RELEASE if len(raw) == LEARNED_RELEASE.size else RELEASE).unpack(raw)
+            if ingress is not None:
+                tap.release_times = (ingress, time.monotonic_ns())
             if through_release:
                 break
         else:
@@ -138,6 +141,20 @@ def joined_at_release(packet, frames, sent):
         if receipt[5] <= packet[2]:
             return receipt[3] == packet[1] and frame == sent
     return False
+
+
+def due_release_window(previous, frames, sent, now):
+    """A later UDP sample cannot join until a new Plant receipt is dequeued.
+
+    Only prioritize the tap during an already due Learned slot. Either a
+    receipt or the actual release wakes the reader. Never synthesize a slot.
+    """
+    if not previous or not sent or not frames or next(reversed(frames)) != sent:
+        return None
+    due = previous[2] + PLAN_SLOT_NS
+    if frames[sent][3] != previous[1] or not due <= now < due + PLAN_SLOT_NS:
+        return None
+    return due, due + PLAN_SLOT_NS - now
 
 
 def joint_release(start, previous, latest_pose, frames, ack, force):
@@ -665,6 +682,7 @@ class LivePlanning:
             inbox = TapInbox(tap)
             stack.callback(inbox.close)
         watches = [inbox, pose_socket]
+        release_first = isinstance(inbox, TapInbox) and os.environ.get("STRATADRIVE_M13_RELEASE_FIRST") == "1"
         wake = self.metric_wake[0] if self.metric_wake else None
         if wake:
             watches.append(wake)
@@ -740,7 +758,7 @@ class LivePlanning:
 
         def finish_slot(slot, packet, data, snap, ack, metric_event, pose_event, retry,
                         shared, request_window, received, prior_expiry, controller_request, native_submit,
-                        pair_frame, preparation):
+                        pair_frame, preparation, release_times, priority):
             nonlocal last_scene, last_expiry, last_classical_dispatch
             if active:
                 learned = json.loads(engines[0].stdout.readline())
@@ -885,6 +903,10 @@ class LivePlanning:
                     record["pair_input_frame"] = pair_frame
                 if preparation is not None:
                     record["preparation_timing"] = preparation
+                if release_times is not None:
+                    record["tap_release_ns"] = release_times
+                if priority is not None:
+                    record["pose_deferral"] = priority
                 for field in ("skipped_submit_ns", "submitted_ns", "worker_timing", "discarded_completion",
                               "empty_phase", "expired_repeat"):
                     if field in learned:
@@ -898,6 +920,13 @@ class LivePlanning:
             timeout = retry_timeout(retry_at, time.monotonic_ns()) if retry_at else .02
             readable, _, _ = select.select(watches, [], [], timeout)
             before = last_offered_pose
+            priority = None
+            if release_first and pose_socket in readable and inbox not in readable:
+                start = time.monotonic_ns()
+                window = due_release_window(last_force_packet, frames, before, start)
+                if window and select.select([inbox], [], [], window[1] / 1e9)[0]:
+                    readable.append(inbox)
+                    priority = dict(expected_slot_ns=window[0], start_ns=start, frame=before)
             pose_changed = receive_pose(readable) if pending is None else False
             packet = None
             if inbox in readable:
@@ -912,6 +941,8 @@ class LivePlanning:
             # A newer UDP sample cannot replace the pose of a slot already
             # closed by the Plant receipt cutoff. Submit before another LOC.
             defer_udp = active == "learned" and joined_at_release(packet, frames, last_offered_pose)
+            if not defer_udp or before != last_offered_pose:
+                priority = None
             if pending is not None and not defer_udp and receive_pose(readable):
                 pose_changed = True
                 # A Plant receipt may have arrived while native Metric owned
@@ -1065,7 +1096,7 @@ class LivePlanning:
             # starts. The worker checks the current ACK again at dispatch.
             args_for_reply = (slot, packet, data, snap, ack, metric_event, pose_event, retry, shared,
                               request_window, received, prior_expiry, controller_request, native_submit, pair_frame,
-                              preparation)
+                              preparation, inbox.release_times if isinstance(inbox, TapInbox) else None, priority)
             if replies:
                 replies.submit(finish_slot, *args_for_reply)
             else:

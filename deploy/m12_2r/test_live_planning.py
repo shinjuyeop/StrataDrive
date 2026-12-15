@@ -12,10 +12,23 @@ from nx_metric_shadow import DEPTH_BYTES, DEPTH_STAMP, NativeMetricShadow
 
 from live_planning import (joint_release, same_join, submit_with_pose, joined_at_release, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
-                           CLASSICAL_INTERVAL_NS, WALL_CLOCK, PlannerReplies, TapInbox, planner_prefix)
+                           CLASSICAL_INTERVAL_NS, WALL_CLOCK, PlannerReplies, TapInbox, planner_prefix,
+                           due_release_window)
 
 
 class PlannerReplyTest(unittest.TestCase):
+    def test_only_due_release_with_no_new_plant_frame_can_precede_udp(self):
+        prior = (2, 3, 50_000_000)
+        frames = {12: (49, "run", 3, 3, 8, 50)}
+        self.assertEqual(due_release_window(prior, frames, 12, 60_000_000), (60_000_000, 10_000_000))
+        self.assertEqual(due_release_window(prior, frames, 12, 69_999_999), (60_000_000, 1))
+        for stamp in (59_999_999, 70_000_000):
+            self.assertIsNone(due_release_window(prior, frames, 12, stamp))
+        for old in (None, (2, 4, 50_000_000)):
+            self.assertIsNone(due_release_window(old, frames, 12, 60_000_000))
+        frames[13] = (51, "run", 3, 3, 8, 52)
+        self.assertIsNone(due_release_window(prior, frames, 12, 60_000_000))
+
     def test_receipt_during_native_lookup_keeps_ingress_but_cannot_cross_release(self):
         tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)
         with tx, rx:
@@ -32,6 +45,8 @@ class PlannerReplyTest(unittest.TestCase):
                     self.assertTrue(select.select([inbox], [], [], 2)[0])
                     _, release = read_tap(inbox, frames, log.append, batch=False, through_release=True)
                 self.assertEqual(list(frames), [90])
+                self.assertLessEqual(slot, inbox.release_times[0])
+                self.assertLessEqual(*inbox.release_times)
                 self.assertLessEqual(frames[90][5], release[2])
                 self.assertEqual(log[1][0:3], ("tap_dequeue", 90, frames[90][5]))
                 self.assertGreaterEqual(log[1][3], slot)

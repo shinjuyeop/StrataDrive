@@ -7,10 +7,28 @@ import time
 import unittest
 from unittest.mock import patch
 
-from audit_learned_worker import preparation_timing, reader_distribution, submission_path, worker_timing
+from audit_learned_worker import preparation_timing, reader_distribution, release_path, submission_path, worker_timing
 from live_planning import PreparationTiming, reader_scheduler, scheduler_wait
 from nx_metric_shadow import NativeMetricShadow
 from replay_learned_handover import MS
+
+
+class ReleasePathTest(unittest.TestCase):
+    def test_separate_release_and_consumer_clocks(self):
+        first = dict(slot=10*MS, provider=11*MS, tap_release_ns=[12*MS, 13*MS],
+                     received=14*MS, native_submit_ns=15*MS)
+        second = dict(slot=20*MS, provider=21*MS, tap_release_ns=[22*MS, 24*MS],
+                      received=25*MS, native_submit_ns=26*MS,
+                      pose=[1, 5, 170, 19*MS],
+                      pose_deferral=dict(expected_slot_ns=20*MS, start_ns=21*MS, frame=170))
+        observed = release_path([first, second])
+        self.assertEqual(observed["tap_release_ms"]["to_planner"]["max"], 2)
+        self.assertEqual(observed["deferred_pose_ms"]["max"], 3)
+        for item in ({}, dict(second, slot=21*MS), dict(second, pose=[1, 5, 169, 18*MS]),
+                     dict(second, tap_release_ns=[19*MS, 24*MS]),
+                     dict(second, pose_deferral=dict(second["pose_deferral"], start_ns=19*MS))):
+            with self.assertRaises(ValueError):
+                release_path([first, item])
 
 
 class WorkerTimingTest(unittest.TestCase):
