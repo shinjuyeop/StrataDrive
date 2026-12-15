@@ -31,17 +31,23 @@ def applied(receipt, roots, epoch):
     proof = receipt["original_actual"]["native"]
     packets = (*proof["actual"], *proof["commands"], *proof["release"], *proof["credit"], proof["permission"])
     identities = parents(packets, epoch)
-    require(len(set(identities)) == 1, "mixed physical parents")
-    root = identities[0][1]
-    if root not in roots:  # startup or NormalStop, independently checked by audit_active_plan
+    requests = [root for _, root in identities]
+    if not any(t in roots for t in requests):  # startup or NormalStop
         return None
+    require(all(t in roots for t in requests) and len({roots[t]["plan"] for t in requests}) == 1,
+            "mixed physical plans")
     commands, limits, _, _ = packet_limits(packets)
     expiry = min(limits.values())
     require(expiry == int(receipt["original_nx_expiry"]), "physical expiry mismatch, check operating profile")
-    require(all(c["root_nx"] == root and c["root_expiry_nx"] == roots[root]["deadline_ns"]
-                and root <= c["command_nx"] < c["expiry_nx"] <= c["root_expiry_nx"] for c in commands),
+    require(len(commands) == len(requests) == 3 and
+            all(c["root_nx"] == t and c["root_expiry_nx"] == roots[t]["deadline_ns"]
+                and t <= c["command_nx"] < c["expiry_nx"] <= c["root_expiry_nx"]
+                for t, c in zip(requests, commands)),
             "command or parent changed")
-    return dict(**roots[root], frame=int(receipt["frame"]), physical_expiry_ns=expiry,
+    # A single plan may have two Controller roots during a CAN handover.
+    # Report both, retaining the latest request and the earliest deadline.
+    return dict(roots[max(requests)], parents=identities, deadline_ns=min(roots[t]["deadline_ns"] for t in requests),
+                frame=int(receipt["frame"]), physical_expiry_ns=expiry,
                 command_expiry_ns=min(c["expiry_nx"] for c in commands),
                 limiting=sorted(k for k, v in limits.items() if v == expiry))
 
@@ -53,7 +59,7 @@ def audit(run):
     binding = json.loads((run / "trial/result.json").read_text())["binding"]
     roots = central_requests(run, binding)
     previous = None
-    changes, protections = [], []
+    changes, protections, partial = [], [], []
     active = 0
     counts = Counter()
     for receipt in receipts(run, binding):
@@ -66,6 +72,8 @@ def audit(run):
         current = applied(receipt, roots, int(binding["application"])) if state["normal"] else None
         if current:
             active += 1
+            if len(set(current["parents"])) > 1:
+                partial.append(current)
             counts[tuple(current["limiting"])] += 1
             if previous and previous["plan"] != current["plan"]:
                 changes.append(transition(previous, current))
@@ -76,7 +84,7 @@ def audit(run):
                 request_before_prior_physical_expiry_ms=dict(milliseconds(values), min=min(values)/1e6),
                 tightest=min(changes, key=lambda v: v["physical_remaining_ns"]),
                 limiting_by_frame=[dict(limits=k, frames=v) for k, v in counts.most_common()],
-                protection_boundaries=protections)
+                different_parent_frames=partial, protection_boundaries=protections)
 
 
 if __name__ == "__main__":
