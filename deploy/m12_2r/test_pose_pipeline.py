@@ -7,6 +7,25 @@ from audit_pose_pipeline import (stages, controller, plant_receipts, joint_looku
 
 
 class PosePipelineTest(unittest.TestCase):
+    def test_ordered_grid_pose_is_bound_to_publication_and_successor_datagram(self):
+        first = dict(slot=20_000_000, pose=[1, 2, 20, 18_000_000], scene=[1, 2, 10, 12],
+                     received=21_000_000)
+        second = dict(first, slot=30_000_000, received=31_000_000, pose=[1, 2, 21, 28_000_000],
+                      pose_sources_ns=[28_000_000, 16_000_000, 28_000_000],
+                      latest_loc_frame=22, grid_successor=22)
+        frames = {n: dict(receipt=dict(source_ns=s, end_ns=s+100), tap_dequeue=dict(end_ns=s+200))
+                  for n, s in [(20, 18_000_000), (21, 28_000_000), (22, 29_000_000)]}
+        frames[21]["sent"] = dict(end_ns=29_000_000, source_ns=28_000_000, imu_ns=28_000_000,
+                                  wheel_ns=28_000_000, gnss_ns=16_000_000)
+        frames[22]["udp"] = dict(begin_ns=30_000_001)
+        self.assertEqual(fixed_slot_receipts([first, second], frames)["ordered_poses"], 1)
+        for invalid in (dict(second, grid_successor=23), dict(second, scene=None), dict(second, pose=None)):
+            with self.assertRaisesRegex(ValueError, "ordered grid"):
+                fixed_slot_receipts([first, invalid], frames)
+        frames[22]["udp"]["begin_ns"] = second["slot"]
+        with self.assertRaisesRegex(ValueError, "unbound"):
+            fixed_slot_receipts([first, second], frames)
+
     def setUp(self):
         self.header = "event,frame,begin_ns,end_ns,source_ns,imu_ns,gnss_ns,wheel_ns\n"
         self.receipt = "receipt,15,90200000,90200000,90000000,0,0,0\n"

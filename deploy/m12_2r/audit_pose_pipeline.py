@@ -232,8 +232,27 @@ def fixed_slot_receipts(plans, frames):
     """Verify the original cutoff separately from when the planner consumed the queue."""
     checked = offered = 0
     across = []
+    ordered = []
+    previous = None
     for plan in plans:
+        prior, previous = previous, plan
         pose = plan.get("pose")
+        successor = plan.get("grid_successor")
+        if successor is not None:
+            require(pose and prior and prior.get("pose") and prior.get("scene") and
+                    prior["scene"] == plan.get("scene") and prior["slot"] + 10_000_000 == plan["slot"] and
+                    prior["pose"][:2] == pose[:2] and prior["pose"][2] + 1 == pose[2] == successor - 1 and
+                    plan.get("latest_loc_frame") == successor and not plan.get("pose_deferral") and
+                    not plan.get("pair_input_frame"), "invalid ordered grid pose")
+            published = frames.get(pose[2], {}).get("sent")
+            later = frames.get(successor, {})
+            require(published and later.get("receipt") and later.get("udp") and
+                    published["end_ns"] <= plan["slot"] < later["udp"]["begin_ns"] <= plan["received"] and
+                    later["receipt"]["end_ns"] <= plan["slot"] and
+                    published["source_ns"] == published["imu_ns"] == published["wheel_ns"] == pose[3] and
+                    plan.get("pose_sources_ns") == [pose[3], published["gnss_ns"], pose[3]],
+                    "unbound ordered grid pose")
+            ordered.append(dict(slot=plan["slot"], frame=pose[2], successor=successor))
         if not pose:
             continue
         n, source = pose[2:]
@@ -251,7 +270,10 @@ def fixed_slot_receipts(plans, frames):
                                received_ns=receipt["end_ns"], taken_ns=taken["end_ns"],
                                offered=plan["active_offered"]))
     require(checked, "no fixed-slot poses")
-    return dict(checked=checked, taken_after_slot=len(across), offered=offered, examples=across[:8])
+    result = dict(checked=checked, taken_after_slot=len(across), offered=offered, examples=across[:8])
+    if ordered:
+        result.update(ordered_poses=len(ordered), ordered_examples=ordered[:8])
+    return result
 
 
 def joint_lookups(plans, frames):

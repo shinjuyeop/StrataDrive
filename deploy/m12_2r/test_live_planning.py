@@ -13,7 +13,7 @@ from nx_metric_shadow import DEPTH_BYTES, DEPTH_STAMP, NativeMetricShadow
 from live_planning import (joint_release, same_join, submit_with_pose, joined_at_release, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
                            CLASSICAL_INTERVAL_NS, WALL_CLOCK, PlannerReplies, TapInbox, planner_prefix,
-                           due_release_window)
+                           due_release_window, ordered_grid_pose)
 
 
 class PlannerReplyTest(unittest.TestCase):
@@ -567,6 +567,44 @@ class WallPlanInputs(unittest.TestCase):
         self.assertIs(fixed_snapshot(current, pending, frames, 2, slot), current)
         invalid = (dict(pose=dict(pose, status=0)), samples, self.owner)
         self.assertIs(fixed_snapshot(invalid, pending, frames, 1, slot), invalid)
+
+    def test_m1322f_grid_keeps_the_intervening_localization_without_changing_scene(self):
+        slot = 965880180296067
+        arrival = (13442, 965880180645259, (13441, 965880173620198))
+        previous = (1, slot - 10_000_000, 13440, 13428)
+        frames, samples = {}, {}
+        pending = PendingPoses()
+        scene = dict(stamp=[1, 95, 13428, 134397855102], status=1)
+        for n, stamp, source, rx in (
+                (13441, 134527855099, 965880169191199, 965880171155755),
+                (13442, 134537855099, 965880179177200, 965880180217435)):
+            samples[n] = (stamp, (0.1, 0.2))
+            frames[n] = (source, "session-run", 1, 1, 92, rx)
+            pose = dict(stamp=[1, 95, n, stamp], status=1, sources=[stamp] * 3)
+            current = (dict(pose=pose, scene=scene, capture_pose=None), samples.copy(), self.owner)
+            pending.remember(current)
+
+        def choose(prior=previous, received=arrival, now=965880181808246, snap=current):
+            return ordered_grid_pose(snap, pending, frames, 1, slot, prior, received, now)
+
+        first = choose()
+        self.assertIs(first[0]["scene"], scene)
+        self.assertIs(first[0]["pose"], pending.items[13441][0]["pose"])
+        self.assertEqual(project_live_pose(first, frames, 1, slot)["stamp"][3], 965880169191199)
+        self.assertEqual(current[0]["pose"]["stamp"][2], 13442)
+        self.assertIs(ordered_grid_pose(current, pending, frames, 1, slot + 10_000_000,
+                      (1, slot, 13441, 13428), arrival, slot + 11_000_000), current)
+        for p in (None, (1, slot, 13440, 13428), (1, slot - 10_000_000, 13441, 13428),
+                  (1, slot - 10_000_000, 13440, 13421), (2, slot - 10_000_000, 13440, 13428)):
+            self.assertIs(choose(prior=p), current)
+        for rec in (None, (13442, slot, arrival[2]), (13442, slot + 1, (13441, slot + 1))):
+            self.assertIs(choose(received=rec), current)
+        self.assertIs(choose(now=965880189191199), current)
+        for edit in (dict(pose=dict(pose, status=0)), dict(scene=dict(scene, status=2))):
+            invalid = (dict(current[0], **edit), *current[1:])
+            self.assertIs(choose(snap=invalid), invalid)
+        frames[13441] = (*frames[13441][:5], slot + 1)
+        self.assertIs(choose(), current)
 
     def test_pose_window_is_bounded_and_does_not_bridge_invalid_localization(self):
         pending = PendingPoses()

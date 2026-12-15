@@ -455,6 +455,39 @@ def fixed_snapshot(current, pending, frames, epoch, slot):
     return dict(audit, pose=cached["pose"]), samples, owner
 
 
+def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, now):
+    """Keep the next distinct pose when a later datagram overtakes a due slot.
+
+    The Controller still gets every new pose immediately. Only the fixed
+    history may use the already published, intervening localization.
+    """
+    if not current or not previous or not arrival:
+        return current
+    audit, samples, owner = current
+    pose, scene = audit["pose"], audit["scene"]
+    if not pose or pose["status"] != 1 or not scene or scene["status"] == 2:
+        return current
+    n = pose["stamp"][2]
+    received_frame, received_at, published = arrival
+    if (previous != (epoch, slot - PLAN_SLOT_NS, n - 2, scene["stamp"][2]) or
+            received_frame != n or not published or published[0] != n - 1 or
+            not published[1] <= slot < received_at <= now or
+            n not in frames or frames[n][5] > slot or n - 1 not in pending.items or
+            n != next(reversed(samples)) or not project_live_pose(current, frames, epoch, slot)):
+        return current
+    cached, original, identity = pending.items[n - 1]
+    if (identity != owner or n - 1 not in samples or original[n - 1] != samples[n - 1] or
+            not samples[n - 1][1] or cached["pose"]["stamp"][3] >= pose["stamp"][3]):
+        return current
+    prior = project_live_pose((cached, samples, owner), frames, epoch, slot)
+    if not prior:
+        return current
+    imu, gnss, wheel = prior["sources"]
+    if not (imu == wheel == prior["stamp"][3] and now < min(imu + 20_000_000, gnss + 150_000_000)):
+        return current
+    return dict(audit, pose=cached["pose"]), samples, owner
+
+
 def reader_scheduler(stack):
     # Reading /proc drops the GIL twice per slot. Keep this intrusive probe
     # independent from the wall and thread CPU counters needed by the audit.
@@ -683,6 +716,10 @@ class LivePlanning:
             stack.callback(inbox.close)
         watches = [inbox, pose_socket]
         release_first = isinstance(inbox, TapInbox) and os.environ.get("STRATADRIVE_M13_RELEASE_FIRST") == "1"
+        grid_pose = active == "learned" and os.environ.get("STRATADRIVE_M13_GRID_POSE") == "1"
+        if grid_pose and (not timing or not isinstance(inbox, TapInbox)):
+            raise ValueError("ordered grid poses require Plant and pose timing")
+        last_publication = arrival = previous_grid = None
         wake = self.metric_wake[0] if self.metric_wake else None
         if wake:
             watches.append(wake)
@@ -696,7 +733,7 @@ class LivePlanning:
                 return publish_pose(pose)
 
         def publish_pose(pose):
-            nonlocal last_offered_pose
+            nonlocal last_offered_pose, last_publication
             if not pose or pose["status"] != 1:
                 return False
             epoch, _, frame, source = pose["stamp"]
@@ -707,7 +744,10 @@ class LivePlanning:
             sent = offer(ACTIVE.pack(1, epoch, frame, source, *([0] * 8),
                                      imu, wheel, gnss, *pose["state"][:3], *([0.] * 4)))
             if timing:
-                timing(("sent" if sent else "blocked", frame, start, time.monotonic_ns(),
+                end = time.monotonic_ns()
+                if grid_pose and sent:
+                    last_publication = (frame, end)
+                timing(("sent" if sent else "blocked", frame, start, end,
                         source, imu, gnss, wheel))
             if not sent:
                 return False
@@ -715,6 +755,7 @@ class LivePlanning:
             return True
 
         def receive_pose(ready):
+            nonlocal arrival
             if pose_socket in ready:
                 raw, peer = pose_socket.recvfrom(16384)
                 arrived = time.monotonic_ns() if timing else 0
@@ -729,6 +770,9 @@ class LivePlanning:
                         ego,
                     ) and session == epoch:
                         pushed = time.monotonic_ns() if timing else 0
+                        if grid_pose and meta["poses"]:
+                            n = meta["poses"][-1][0]
+                            arrival = (n, arrived, last_publication) if n > self.metric.last_pose else None
                         self.metric.push(meta, overlapping=True, request_plan=active == "learned")
                         if timing and meta["poses"]:
                             n, stamp = meta["poses"][-1][:2]
@@ -758,7 +802,7 @@ class LivePlanning:
 
         def finish_slot(slot, packet, data, snap, ack, metric_event, pose_event, retry,
                         shared, request_window, received, prior_expiry, controller_request, native_submit,
-                        pair_frame, preparation, release_times, priority):
+                        pair_frame, preparation, release_times, priority, grid_successor):
             nonlocal last_scene, last_expiry, last_classical_dispatch
             if active:
                 learned = json.loads(engines[0].stdout.readline())
@@ -907,6 +951,8 @@ class LivePlanning:
                     record["tap_release_ns"] = release_times
                 if priority is not None:
                     record["pose_deferral"] = priority
+                if grid_successor is not None:
+                    record["grid_successor"] = grid_successor
                 for field in ("skipped_submit_ns", "submitted_ns", "worker_timing", "discarded_completion",
                               "empty_phase", "expired_repeat"):
                     if field in learned:
@@ -1043,8 +1089,16 @@ class LivePlanning:
                     snap = self.metric.snapshot(reuse=active == "learned", trace=trace)
             if trace:
                 trace.mark("snapshot")
+            grid_successor = None
             if active == "learned":
                 snap = fixed_snapshot(snap, pending, frames, packet[1], slot)
+                if (grid_pose and pair_frame is None and priority is None and snap and ack and ack[2] and
+                        snap[0]["scene"] and snap[0]["scene"]["stamp"][2:] == list(ack[:2])):
+                    chosen = ordered_grid_pose(snap, pending, frames, packet[1], slot, previous_grid,
+                                               arrival, time.monotonic_ns())
+                    if chosen is not snap:
+                        grid_successor = snap[0]["pose"]["stamp"][2]
+                        snap = chosen
             if trace:
                 trace.mark("fixed")
             data, imu = (
@@ -1064,6 +1118,9 @@ class LivePlanning:
             if snap and ack and ack[2] and snap[0]["scene"] and snap[0]["scene"]["stamp"][2:] == list(ack[:2]):
                 previous, previous_ack = snap, ack
             scene = data["scene"]
+            if grid_pose:
+                previous_grid = ((packet[1], slot, data["pose"]["stamp"][2], scene["stamp"][2])
+                                 if data["pose"] and scene and imu else None)
             if active == "classical":
                 if not covers_classical_slot(data):
                     offer_pose(deferred_pose)
@@ -1096,7 +1153,8 @@ class LivePlanning:
             # starts. The worker checks the current ACK again at dispatch.
             args_for_reply = (slot, packet, data, snap, ack, metric_event, pose_event, retry, shared,
                               request_window, received, prior_expiry, controller_request, native_submit, pair_frame,
-                              preparation, inbox.release_times if isinstance(inbox, TapInbox) else None, priority)
+                              preparation, inbox.release_times if isinstance(inbox, TapInbox) else None, priority,
+                              grid_successor)
             if replies:
                 replies.submit(finish_slot, *args_for_reply)
             else:
