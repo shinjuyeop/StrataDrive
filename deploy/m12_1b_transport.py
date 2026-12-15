@@ -84,8 +84,8 @@ class InferenceTiming:
         return result
 
 
-def timed_compress(codec, mode, data):
-    timer = ThreadTiming()
+def timed_compress(codec, mode, data, scheduler=None):
+    timer = ThreadTiming(scheduler)
     packed = codec.compress(mode, data)
     return packed, timer.finish()
 
@@ -286,9 +286,10 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None, prefetch_stop
             codec = RGBHalves(stack, split, args.width, args.height)
             wire_mode = ACTIVE_RGB_HALVES
         timing = getattr(args, "camera_timing", False)
+        scheduler = getattr(args, "host_scheduler", None)
 
         def compress(encoder, mode, data):
-            return timed_compress(encoder, mode, data) if timing else encoder.compress(mode, data)
+            return timed_compress(encoder, mode, data, scheduler) if timing else encoder.compress(mode, data)
 
         # At most one future exposure is prepared while NX owns the current
         # request. Only the sender accesses the socket and the metric barrier.

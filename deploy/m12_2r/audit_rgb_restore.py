@@ -111,6 +111,24 @@ def scheduler_stages(wire):
     require(min(prep, model, decode) >= 0 and prep+model+decode == total
             and total <= wire["nx_inference_end_ns"]-ready,
             "unbound detector duration")
+    return scheduler_counters(parts)
+
+
+def host_scheduler_stages(raw, wire):
+    """Host preparation and compression can overlap the previous inference."""
+    prep = raw["host_preparation"]
+    start = wire["host_send_start_ns"]
+    rgb, tail = wire["compress_ns"]
+    parts = wire["host_compression"]
+    require(set(parts) == {"rgb", "depth"} and prep["tid"] == parts["rgb"]["tid"],
+            "changed Host preparation or compression owner")
+    interval(prep, raw["pair_callback_ns"], start)
+    interval(parts["rgb"], start, start + rgb)
+    interval(parts["depth"], start, start + rgb + tail)
+    return scheduler_counters(dict(preparation=prep, **parts))
+
+
+def scheduler_counters(parts):
     result = {}
     for name, part in parts.items():
         require(all(type(part.get(k)) is int and part[k] >= 0 for k in
@@ -138,12 +156,14 @@ def summarize_scheduler(samples):
     return result
 
 
-def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, scheduler=False, parallel_health=False):
+def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, scheduler=False,
+          parallel_health=False, host_scheduler=False):
     require(type(retain) is int and 0 <= retain <= 4, "invalid slow pair limit")
     packets = json.loads((trial / "shadow-transport.json").read_text())
     observed = rows(trial / "shadow-observations.jsonl")
     metrics = defaultdict(list)
     schedule = defaultdict(dict)
+    host_schedule = defaultdict(dict)
     workers, health_workers = set(), set()
     by_frame = {}
     threads = None
@@ -157,6 +177,9 @@ def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, schedul
         require(wire["start_to_ack_ns"] >= 0 and
                 wire["host_send_start_ns"] + wire["start_to_ack_ns"] == obs["ack_ns"], "unbound Host ACK")
         values = stages(wire, prefix_hash)
+        if host_scheduler:
+            for name, counters in host_scheduler_stages(raw, wire).items():
+                host_schedule[name][n] = counters
         require(wire.get("parallel_health", False) is parallel_health, "wrong image health mode")
         require(("inference_timing" in wire) == scheduler, "wrong camera scheduler mode")
         if scheduler:
@@ -195,6 +218,8 @@ def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, schedul
                         "changed slow pair")
     require(health_workers <= workers, "image health outside RGB pool")
     details = dict(scheduler=summarize_scheduler(schedule)) if scheduler else {}
+    if host_scheduler:
+        details["host_scheduler"] = summarize_scheduler(host_schedule)
     if parallel_health:
         details["parallel_health"] = True
     return dict(frames=len(packets), prefix_hash=prefix_hash, retained=ranked[:retain], **details,
@@ -212,7 +237,8 @@ if __name__ == "__main__":
     parser.add_argument("--cpus", nargs=3, type=int, metavar=("RECEIVER", "TOP", "BOTTOM"))
     parser.add_argument("--isolated", action="store_true")
     parser.add_argument("--scheduler", action="store_true")
+    parser.add_argument("--host-scheduler", action="store_true")
     parser.add_argument("--parallel-health", action="store_true")
     args = parser.parse_args()
     print(json.dumps(audit(args.trial, args.prefix_hash, args.retain_slowest_pairs, args.cpus,
-                           args.isolated, args.scheduler, args.parallel_health), indent=2))
+                           args.isolated, args.scheduler, args.parallel_health, args.host_scheduler), indent=2))

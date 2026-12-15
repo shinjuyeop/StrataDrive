@@ -17,7 +17,8 @@ import zlib
 
 from central.world_model import shadow_camera_input
 from audit_camera_transition import audit, handover_window
-from audit_rgb_restore import audit as audit_rgb, owners, scheduler_stages, stages, summarize_scheduler
+from audit_rgb_restore import (audit as audit_rgb, host_scheduler_stages, owners, scheduler_stages,
+                               stages, summarize_scheduler)
 from m12_1b_transport import (ACTIVE_RGB_HALVES, FIRST_LENGTH, HEADER, CameraScheduler, InferenceTiming,
                               RGBHalves, ThreadTiming, send_pairs)
 from runtime_sample import cpu_samples
@@ -402,10 +403,11 @@ class CameraTimingTest(unittest.TestCase):
             pair = [(s, hashlib.sha256(s).digest()) for s in (b"1234", b"5678")]
             original = None
             for parallel in (False, True):
-                for enabled in (False, True):
+                for enabled, measure in ((False, False), (True, False), (True, True)):
                     args.parallel_compression, args.camera_timing = parallel, enabled
                     wire = bytearray()
-                    with patch("socket.create_connection", return_value=Connection()):
+                    with ExitStack() as stack, patch("socket.create_connection", return_value=Connection()):
+                        args.host_scheduler = CameraScheduler(stack) if measure else None
                         send_pairs(args, [("live", 7, 10, pair, None)])
                     original = original or wire
                     self.assertEqual(wire, original)
@@ -416,6 +418,7 @@ class CameraTimingTest(unittest.TestCase):
                         self.assertEqual(cost["rgb"]["tid"], threading.get_native_id())
                         self.assertEqual(cost["depth"]["tid"] != cost["rgb"]["tid"], parallel)
                         for part in cost.values():
+                            self.assertEqual("runqueue_ns" in part, measure)
                             self.assertLessEqual(row["host_send_start_ns"], part["begin_ns"])
                             self.assertLessEqual(part["end_ns"], row["host_send_start_ns"] + sum(row["compress_ns"]))
                             self.assertGreaterEqual(part["cpu_ns"], 0)
@@ -427,7 +430,8 @@ class CameraTimingTest(unittest.TestCase):
         image = SimpleNamespace(frame=7, timestamp=.07, width=960, height=576, fov=90.,
                                 transform=SimpleNamespace(get_inverse_matrix=lambda: []), raw_data=bytes(960*576*4))
         for flag in ("0", "1"):
-            with TemporaryDirectory() as root, patch.dict(os.environ, STRATADRIVE_M13_CAMERA_TIMING=flag):
+            with TemporaryDirectory() as root, patch.dict(os.environ, STRATADRIVE_M13_CAMERA_TIMING=flag,
+                                                         STRATADRIVE_M13_HOST_CAMERA_SCHEDSTAT=flag):
                 shadow = WallShadow(Path(root), dict(mode="capture", frames=1))
                 shadow.identity = dict(run="test")
                 callback = time.monotonic_ns()
@@ -439,6 +443,18 @@ class CameraTimingTest(unittest.TestCase):
                 self.assertEqual("host_preparation" in row, flag == "1")
                 if flag == "1":
                     self.assertLessEqual(callback, row["host_preparation"]["begin_ns"])
+                    self.assertGreaterEqual(row["host_preparation"]["runqueue_ns"], 0)
+
+    def test_host_scheduler_checks_sender_and_original_interval(self):
+        part = dict(begin_ns=10, end_ns=15, tid=7, cpu_ns=1, runqueue_ns=3, voluntary=1, involuntary=0)
+        raw = dict(host_preparation=part, pair_callback_ns=9)
+        rgb = dict(part, begin_ns=21, end_ns=26)
+        depth = dict(part, begin_ns=22, end_ns=30, tid=8)
+        wire = dict(host_send_start_ns=20, compress_ns=[7, 4], host_compression=dict(rgb=rgb, depth=depth))
+        self.assertEqual(host_scheduler_stages(raw, wire)["rgb"]["residual_ns"], 1)
+        for key, value in (("tid", 8), ("end_ns", 28), ("runqueue_ns", 7)):
+            with self.assertRaises(ValueError):
+                host_scheduler_stages(raw, dict(wire, host_compression=dict(rgb=dict(rgb, **{key:value}), depth=depth)))
 
     def test_missing_cpu_counter_is_not_a_zero(self):
         with TemporaryDirectory() as root:

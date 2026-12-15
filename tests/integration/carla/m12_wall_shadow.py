@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from m12_1b_transport import ThreadTiming, send_pairs
+from m12_1b_transport import CameraScheduler, ThreadTiming, send_pairs
 from m12_metric_capture import simulation_ns
 from shadow_camera_input import metric_scene_available, observe
 
@@ -326,7 +326,7 @@ class WallShadow:
             sent = 0
             for sides in iter(take, None):
                 if timing:
-                    preparation = ThreadTiming()
+                    preparation = ThreadTiming(host_scheduler)
                 rgb, rwall = sides["rgb"]
                 depth, dwall = sides["depth"]
 
@@ -388,6 +388,11 @@ class WallShadow:
                 (self.output / "shadow-pairs.jsonl").open("x") as evidence,
                 (self.output / "shadow-observations.jsonl").open("x") as sink,
             ):
+                host_scheduler = None
+                if os.environ.get("STRATADRIVE_M13_HOST_CAMERA_SCHEDSTAT") == "1":
+                    if not timing:
+                        raise ValueError("Host camera scheduler probe requires camera timing")
+                    host_scheduler = CameraScheduler(stack)
                 hash_pool = None
                 if self.config.get("parallel_hash", False):
                     hash_pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
@@ -406,6 +411,7 @@ class WallShadow:
                         active_metric=os.environ.get("STRATADRIVE_M13_WALL_ACTIVE", "") in ("classical", "learned"),
                         parallel_compression=cfg.get("parallel_compression", False),
                         camera_timing=timing,
+                        host_scheduler=host_scheduler,
                         bind=cfg["bind"],
                         target=cfg["target"],
                         port=cfg["port"],
