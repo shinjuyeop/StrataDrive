@@ -14,6 +14,8 @@ import time
 HELPER = Path("/usr/local/sbin/stratadrive-m10-boost-lease")
 HELPER_SHA256 = "92238599f138698e9346e6638ccac8b495da9fd50074c3bbbb8c52fd633947ae"
 CAP = Path("/sys/devices/system/cpu/intel_pstate/max_perf_pct")
+DEFAULT_SECONDS = 650
+MAX_SECONDS = 1800  # Upper bound enforced independently by the installed helper.
 
 
 def events(path):
@@ -33,7 +35,9 @@ def check_capture(log, first_ns, last_ns):
 
 
 @contextmanager
-def boost_limit(log):
+def boost_limit(log, seconds=DEFAULT_SECONDS):
+    if type(seconds) is not int or not 1 <= seconds <= MAX_SECONDS:
+        raise ValueError("Host lease duration must be 1..1800 seconds")
     if HELPER.is_symlink() or hashlib.sha256(HELPER.read_bytes()).hexdigest() != HELPER_SHA256:
         raise RuntimeError("unexpected Host lease helper")
     with log.open("xb") as output:
@@ -43,7 +47,7 @@ def boost_limit(log):
         helper = None
         try:
             helper = subprocess.Popen(["sudo", "-n", "-k", str(HELPER), "--owner-pid",
-                                       str(anchor.pid), "--seconds", "650"], stdout=output)
+                                       str(anchor.pid), "--seconds", str(seconds)], stdout=output)
             for _ in range(100):
                 if helper.poll() is not None:
                     raise RuntimeError("lease exited before trial")
@@ -60,10 +64,10 @@ def boost_limit(log):
                 raise RuntimeError("Host lease restoration")
 
 
-def run(stage, log, command):
+def run(stage, log, command, *, seconds=DEFAULT_SECONDS):
     if stage.exists() or not command:
         raise ValueError("need a new trial folder and a command")
-    with boost_limit(log):
+    with boost_limit(log, seconds):
         started = time.monotonic_ns()
         process = subprocess.Popen(command)
         while process.poll() is None:
@@ -80,8 +84,10 @@ def run(stage, log, command):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seconds", type=int, default=DEFAULT_SECONDS,
+                        help="Host lease including setup and capture, at most 1800 seconds")
     parser.add_argument("stage", type=Path)
     parser.add_argument("log", type=Path)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
-    raise SystemExit(run(args.stage, args.log, args.command))
+    raise SystemExit(run(args.stage, args.log, args.command, seconds=args.seconds))

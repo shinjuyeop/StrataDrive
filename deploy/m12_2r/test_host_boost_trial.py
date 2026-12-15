@@ -8,6 +8,26 @@ import host_boost_trial as trial
 
 
 class HostBoostTrialTest(unittest.TestCase):
+    def test_duration_must_fit_one_bounded_lease(self):
+        with TemporaryDirectory() as folder, patch.object(trial.subprocess, "Popen") as popen:
+            root = Path(folder)
+            for seconds in (0, -1, 1801, 1.5, True):
+                with self.subTest(seconds=seconds), self.assertRaises(ValueError):
+                    trial.run(root / "new", root / "log", ["trial"], seconds=seconds)
+            popen.assert_not_called()
+            self.assertFalse((root / "log").exists())
+
+    def test_longer_trial_still_checks_restoration(self):
+        with TemporaryDirectory() as folder, patch.object(trial, "boost_limit") as lease, \
+                patch.object(trial, "check_capture") as check, patch.object(trial.subprocess, "Popen") as popen:
+            root = Path(folder)
+            popen.return_value.poll.return_value = 0
+            popen.return_value.wait.return_value = 0
+            trial.run(root / "new", root / "log", ["trial"], seconds=1500)
+            lease.assert_called_once_with(root / "log", 1500)
+            lease.return_value.__exit__.assert_called_once()
+            check.assert_called_once()
+
     def test_bound_to_full_capture_and_owner_exit(self):
         entries = [dict(event="OWNER", wall_ns=1),
                    dict(event="APPLIED", maximum_percent=70, original=dict(max_perf_pct="100"), wall_ns=2),
@@ -44,6 +64,7 @@ class HostBoostTrialTest(unittest.TestCase):
             process.wait.return_value = 7
             popen.side_effect = complete
             self.assertEqual(trial.run(stage, root / "log", ["trial"]), 7)
+            lease.assert_called_once_with(root / "log", 650)
             lease.return_value.__exit__.assert_called_once()
 
     def test_failed_activation_cannot_launch_command(self):
