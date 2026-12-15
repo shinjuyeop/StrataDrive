@@ -191,9 +191,12 @@ bool AsyncCoordinatorPort::allocation_ready(const VehicleManagementOutput& out,s
     // Only an already settled, identical root can give up this repeat.
     // Recheck the actual received grant and wheel on every subsequent poll.
     if(reason==0 && normal && active_intervals_ && remote_wheel_headroom_ && !stop_ &&
-       vehicle_sequence_==command_root_sequence_ &&
-       reserve_active_allocation(now,release,next_controller_release_,command_source_ns_,
-                                 command_expiry_ns_,vehicle_expiry_ns_))reason=9;
+       vehicle_sequence_==command_root_sequence_) {
+        if(reserve_active_allocation(now,release,next_controller_release_,command_source_ns_,
+                                     command_expiry_ns_,vehicle_expiry_ns_))reason=9;
+        else if(defer_active_repeat(now,release,next_controller_release_,command_source_ns_,
+                                    command_expiry_ns_,vehicle_expiry_ns_))reason=10;
+    }
     // Wait for a fresher wheel while the current command still covers the
     // dispatch window. A new request can extend an older root even on the
     // same wheel. The allocator derives its expiry from all original inputs.

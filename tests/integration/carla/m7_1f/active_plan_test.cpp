@@ -6,6 +6,25 @@ namespace {
 using namespace stratadrive;
 constexpr std::uint64_t ms=1000000;
 
+TEST(WallActivePlan, RetainDuplicateSlotForControllerOnlyWhileOriginalAuthorityCoversBothSteps) {
+    // m1319c. The next controller root was issued 2.217 ms after readiness.
+    constexpr auto release=958916559737932ULL, previous=958916554007624ULL;
+    constexpr auto ready=958916561746074ULL, controller=958916563759292ULL;
+    constexpr auto end=958916590950917ULL, root_end=958916596805549ULL;
+    auto defer=[](auto now,auto slot,auto due,auto prior,auto expiry,auto request) {
+        return central::defer_active_repeat(now,slot,due,prior,expiry,request);
+    };
+    EXPECT_TRUE(defer(ready,release,controller,previous,end,root_end));
+    EXPECT_FALSE(defer(controller,release,controller,previous,end,root_end));
+    EXPECT_FALSE(defer(ready,release,controller,previous,release+20*ms,root_end));
+    EXPECT_FALSE(defer(ready,release,controller,previous,end,end-1));
+    EXPECT_FALSE(defer(ready,release,release+5500000,previous,end,root_end));
+    EXPECT_FALSE(defer(ready,release,controller,release,end,root_end));
+    EXPECT_FALSE(defer(ready,release,controller,0,end,root_end));
+    EXPECT_FALSE(defer(ready+10*ms,release+10*ms,controller+10*ms,previous,end,root_end));
+    EXPECT_FALSE(defer(release-1,release,controller,previous,end,root_end));
+}
+
 m12::ActivePlanPacket position(std::uint64_t frame,std::uint64_t at) {
     m12::ActivePlanPacket p{};
     p.kind=m12::ActivePlanPacket::Pose;

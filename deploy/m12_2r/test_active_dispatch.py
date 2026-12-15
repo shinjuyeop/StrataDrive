@@ -54,6 +54,18 @@ class ActiveDispatchTest(unittest.TestCase):
         self.assertEqual(changes[0]["prior_root_ns"], self.auth["original_source"])
         self.assertEqual(changes[0]["held_ns"], self.sent["inner_deadline"])
 
+    def test_defer_only_immediately_previous_batch_with_both_steps_covered(self):
+        self.sent.update(payload_source=380000000, inner_deadline=411000000)
+        ready = dict(self.ready, decision=10, deadline=411000000, payload_source=380000000)
+        wheel = dict(self.wheel, decision=10, deadline=411000000, payload_source=420000000)
+        self.replay(ready, wheel)
+        self.assertEqual(self.counts["repeat_deferral_observations"], 1)
+        self.assertEqual(self.counts["undispatched_reservation"], 1)
+        for prior, expiry in ((375391938, 411000000), (380000000, 405391939), (380000000, 420000001)):
+            self.sent.update(payload_source=prior, inner_deadline=expiry)
+            with self.assertRaisesRegex(ValueError, "invalid deferred duplicate"):
+                self.replay(dict(ready, payload_source=prior, deadline=expiry), dict(wheel, deadline=expiry))
+
     def test_cannot_reserve_a_different_root_with_the_same_expiry(self):
         with self.assertRaises(ValueError):
             self.replay(dict(self.auth, original_source=380000000), self.ready, self.wheel)

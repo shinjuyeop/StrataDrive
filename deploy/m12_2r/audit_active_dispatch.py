@@ -48,6 +48,14 @@ def zone_receipts(nx, epoch):
     return zones
 
 
+def can_defer_repeat(row):
+    """Same slot, original coverage and single prior release as defer_active_repeat."""
+    return (0 < row["previous_ns"] and 0 < row["slot_ns"] - row["previous_ns"] <= 10*MS and
+            row["slot_ns"] <= row["at_ns"] < row["controller_ns"] and
+            row["controller_ns"] + 4_500_000 < row["slot_ns"] + 10*MS and
+            row["slot_ns"] + 20*MS < row["held_ns"] <= row["root_end_ns"])
+
+
 def allocation_path(nx, counters):
     """Pair the existing readiness trace with its wheel and next Front send."""
     stream = rows(nx / "central-1.transport.csv")
@@ -67,20 +75,27 @@ def allocation_path(nx, counters):
                                 held_ns=int(row["deadline"]), previous_ns=int(row["payload_source"]),
                                 controller_ns=int(wheel["inner_deadline"]), wheel_ns=int(wheel["original_source"]),
                                 root_end_ns=int(wheel["payload_source"])))
-            if pending[-1]["reason"] == 9:
+            if pending[-1]["reason"] in (9, 10):
                 r = pending[-1]
                 counters["reservation_observations"] += 1
                 require(previous and authorized == (r["epoch"], previous["root_ns"]) and
                         previous["epoch"] == r["epoch"] and
                         r["previous_ns"] == previous["command_ns"] and
-                        r["root_end_ns"] == r["held_ns"] == previous["expiry_ns"] and
+                        r["held_ns"] == previous["expiry_ns"] and
                         r["slot_ns"] <= r["at_ns"] < r["slot_ns"] + 10*MS and
-                        0 <= r["slot_ns"] - r["previous_ns"] < 20*MS and
-                        r["at_ns"] <= r["controller_ns"] and r["held_ns"] > r["at_ns"] + 10*MS and
                         r["due_ns"] <= r["grant_source_ns"] <= r["at_ns"] and
                         r["grant_end_ns"] > r["slot_ns"] + 18*MS and
-                        r["controller_ns"] + 4_500_000 < r["slot_ns"] + 10*MS and
-                        r["held_ns"] <= r["slot_ns"] + 20*MS, "reservation lost original root or slot")
+                        r["controller_ns"] + 4_500_000 < r["slot_ns"] + 10*MS,
+                        "reservation lost original root or slot")
+                if r["reason"] == 9:
+                    require(r["root_end_ns"] == r["held_ns"] and
+                            0 <= r["slot_ns"] - r["previous_ns"] < 20*MS and
+                            r["at_ns"] <= r["controller_ns"] and
+                            r["at_ns"] + 10*MS < r["held_ns"] <= r["slot_ns"] + 20*MS,
+                            "invalid final-step reservation")
+                else:
+                    require(can_defer_repeat(r), "invalid deferred duplicate")
+                    counters["repeat_deferral_observations"] += 1
                 r["prior_root_ns"] = previous["root_ns"]
         if row["event"] != "central-enqueued" or row["peer"] != "0" or row["decision"] != "1":
             continue
@@ -92,7 +107,7 @@ def allocation_path(nx, counters):
                         expiry_ns=int(row["inner_deadline"]), front_token=int(row["token"]))
         yield previous, pending
         pending = []
-    if any(change["reason"] == 9 for change in pending):
+    if any(change["reason"] in (9, 10) for change in pending):
         counters["undispatched_reservation"] += 1
 
 
@@ -173,13 +188,18 @@ def audit(run, details=None, physical=False):
                 root <= command < batch["expiry_ns"] <= min(roots[root]["deadline_ns"], ready["grant_end_ns"]),
                 "allocation grant or parent order")
         counts["active_batches"] += 1
-        reserved = next((r for r in changes if r["reason"] == 9), None)
+        reserved = next((r for r in changes if r["reason"] in (9, 10)), None)
         if reserved:
             require(reserved["epoch"] == epoch and reserved["prior_root_ns"] in roots and
                     reserved["due_ns"] == ready["due_ns"], "reservation carried into unrelated allocation")
             require(command not in reserved_batches, "repeated reservation delivery")
             reserved_batches[command] = batch
             counts["reserved_jobs"] += 1
+            if reserved["reason"] == 10:
+                require(reserved["root_end_ns"] == roots[reserved["prior_root_ns"]]["deadline_ns"],
+                        "deferred duplicate lost prior authority")
+                counts["deferred_repeat_jobs"] += 1
+                counts["deferred_repeat_replaced"] += root > reserved["at_ns"]
             counts["reserved_new_root"] += root > reserved["at_ns"]
             counts["reserved_new_plan"] += roots[root]["plan"] != roots[reserved["prior_root_ns"]]["plan"]
             counts["reserved_extended"] += batch["expiry_ns"] > reserved["held_ns"]

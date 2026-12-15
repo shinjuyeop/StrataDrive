@@ -38,6 +38,19 @@ constexpr bool controller_start_ready(std::uint64_t due, std::uint64_t now,
 // acquired by that release. Neither the grid nor the root's authority moves.
 constexpr std::uint64_t carla_controller_input_wait_ns = 4000000;
 constexpr std::uint64_t carla_late_input_wait_ns = 4500000;
+// The settled batch covers this slot and the next one. Do not spend
+// this release retransmitting its parent just before the Controller runs.
+// Only the immediately preceding slot may yield. A missing replacement
+// must never chain this preference across multiple allocation releases.
+constexpr bool defer_active_repeat(std::uint64_t now, std::uint64_t release,
+        std::uint64_t controller, std::uint64_t command_source,
+        std::uint64_t command_end, std::uint64_t request_end) {
+    constexpr auto period = allocation_period(CommandRenewal::Host10ms);
+    return command_source && command_source < release && release - command_source <= period &&
+           release <= now && now < controller && controller - release < period - carla_late_input_wait_ns &&
+           command_end <= request_end && command_end > release && command_end - release > 2 * period;
+}
+
 // A duplicate batch cannot outlive its request. If the next grid point
 // cannot cover a complete physical step, leave this due job available to
 // the controller turn inside the slot. No extra release or permission.
