@@ -2,7 +2,7 @@
 import csv
 import math
 
-from audit_active_boundary import central_requests, command_parent
+from audit_active_boundary import central_requests, learned_command
 from audit_active_plan import rows as lines
 from audit_integrated import require
 from audit_pose_pipeline import controller, stages
@@ -77,10 +77,7 @@ def evidence(run, binding, physical, after, ticks):
                 int(failed["wall_release_ns"]) + int(binding["model_step_ns"]), "unrelated server trip")
     motion = receipts[first]
     roots = central_requests(run, binding)
-    parents = [command_parent(raw, i, int(binding["application"]), roots)
-               for i, raw in enumerate(motion["original_actual"]["native"]["commands"])]
-    require(len(parents) == 3 and len({p["request_ns"] for p in parents}) == 1 and
-            parents[0]["plan"][1] == 4302, "missing physical Learned 4302 authority at interruption")
+    command = learned_command(motion, binding, roots)
     nx = run / "nx"
     frames, _, _ = stages(nx / "pose-pipeline.csv")
     _, ages = controller(csv_rows(nx / "central-1.events.csv"), frames, int(binding["application"]))
@@ -89,4 +86,4 @@ def evidence(run, binding, physical, after, ticks):
     return start, end, detected, motion, dict(first_drop=first, last_normal=last, dropped=len(drops),
             first_rejection=stale[0], rejected=len(stale),
             callbacks_before_loss=after, observed_before=before, observed_without_imu=beyond,
-            plan=parents[0]["plan"], request_ns=parents[0]["request_ns"], trigger=boundary["predicate"])
+            **command, trigger=boundary["predicate"])

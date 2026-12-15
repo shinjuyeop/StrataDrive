@@ -76,6 +76,19 @@ def command_parent(packet, role, epoch, roots):
     return dict(**roots[root], command_ns=command["source"], command_seq=command["seq"])
 
 
+def learned_command(motion, binding, roots):
+    """Bind the three applied P05 commands to the very same Learned request."""
+    require(all(str(motion[k]) == str(binding[k]) for k in ("run", "actor", "session", "application")),
+            "wrong physical source at interruption")
+    commands = motion["original_actual"]["native"]["commands"]
+    require(len(commands) == 3, "missing physical command at interruption")
+    parents = [command_parent(raw, i, int(binding["application"]), roots)
+               for i, raw in enumerate(commands)]
+    require(len({p["request_ns"] for p in parents}) == 1 and parents[0]["plan"][1] == 4302,
+            "missing physical Learned 4302 authority at interruption")
+    return dict(plan=parents[0]["plan"], request_ns=parents[0]["request_ns"])
+
+
 def successor_count(parents, previous):
     require(len(parents) == 3, "expected three CAN roles")
     plans = [p["plan"] for p in parents]

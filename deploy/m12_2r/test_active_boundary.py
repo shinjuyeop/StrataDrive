@@ -2,9 +2,9 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from audit_active_boundary import controller_trace, receipts, record_proof
+from audit_active_boundary import controller_trace, learned_command, receipts, record_proof
 
 
 class ActiveBoundaryTest(unittest.TestCase):
@@ -15,6 +15,18 @@ class ActiveBoundaryTest(unittest.TestCase):
     def record(self, plans, arrival=101, matched=(True, True, True)):
         parents = [dict(plan=p, actual_matched=m) for p, m in zip(plans, matched)]
         record_proof(self.result, {(7, 0)}, 12, arrival, 894, parents)
+
+    def test_fault_requires_one_applied_learned_request(self):
+        binding = dict(run="test", session=1, actor=12, application=2)
+        motion = dict(binding, original_actual=dict(native=dict(commands=["a", "b", "c"])))
+        parent = dict(request_ns=10, plan=(5, 4302))
+        with patch("audit_active_boundary.command_parent", return_value=parent):
+            self.assertEqual(learned_command(motion, binding, {}), parent)
+            with self.assertRaisesRegex(ValueError, "physical source"):
+                learned_command(dict(motion, actor=13), binding, {})
+        for parents in ([parent, parent, dict(parent, request_ns=11)], [dict(parent, plan=(5, 0))]*3):
+            with patch("audit_active_boundary.command_parent", side_effect=parents), self.assertRaises(ValueError):
+                learned_command(motion, binding, {})
 
     def test_mixed_after_protection_is_diagnostic_only(self):
         self.record([(8, 0), (8, 0), (7, 0)], arrival=106)

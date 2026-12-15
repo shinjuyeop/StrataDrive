@@ -107,7 +107,29 @@ def component_injection(run, rows):
     return name,earliest,latest,detected,motion,chain
 
 
-def audit(run, *, imu_loss=None):
+def active_link(run, rows, binding, rec, motion):
+    from audit_active_boundary import central_requests, learned_command
+    trial = run / "trial"
+    if ((run / "planner-authority-profile.txt").read_text().strip() != "learned" or
+            rec["fault"] != "link" or (trial / "imu-loss.csv").exists() or (run / "sensor-loss.txt").exists()):
+        raise ValueError("expected a single private Plant interruption during Learned Active SIL")
+    with (trial / "native-detection.csv").open() as stream:
+        detection, = csv.DictReader(stream)
+    with (trial / "native-first-boundary.csv").open() as stream:
+        boundary, = csv.DictReader(stream)
+    first = int(rec["frame"])
+    last = int(boundary["last_frame"])
+    if (detection["detected_host_ns"] != rec["detected_ns"] or
+            boundary["predicate"] not in ("Plant_trip", "NX_authority") or
+            int(motion["physics_acquisition_end_ns"]) > int(rec["injected_ns"]) or
+            not first <= last < int(rows[-1]["frame"]) or
+            not all(int(r["frame"]) == int(binding["frame"]) + i for i, r in enumerate(rows, 1))):
+        raise ValueError("unbound private Plant interruption")
+    return dict(injected_frame=first, last_normal=last, trigger=boundary["predicate"],
+                **learned_command(motion, binding, central_requests(run, binding)))
+
+
+def audit(run, *, imu_loss=None, learned_link=False):
     trial = run / "trial"
     joint=json.loads((run/"integrated-audit.json").read_text())
     report=json.loads((trial/"result.json").read_text())
@@ -117,6 +139,8 @@ def audit(run, *, imu_loss=None):
     chain=None
     expected_ticks=800
     extras={}
+    if learned_link and (imu_loss is not None or not (trial/"native-injection.csv").is_file()):
+        raise ValueError("missing or ambiguous private Plant link injection")
     if imu_loss is not None:
         from audit_imu_loss import evidence
         after,expected_ticks=imu_loss
@@ -130,6 +154,9 @@ def audit(run, *, imu_loss=None):
         injected=latest=int(rec["injected_ns"])
         detected=int(rec["detected_ns"])
         motion=next(r for r in rows if int(r["frame"])==int(rec["frame"]))
+        if learned_link:
+            expected_ticks=2950
+            extras["learned_link"]=active_link(run, rows, report["binding"], rec, motion)
     else:
         name,injected,latest,detected,motion,chain=component_injection(run,rows)
     local=[r for r in rows if "host_protection_selected_ns" in r["original_actual"]]
@@ -205,12 +232,15 @@ def audit(run, *, imu_loss=None):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("run",type=Path)
-    p.add_argument("--imu-loss", type=int, nargs=2, metavar=("AFTER_CALLBACKS", "TICKS"),
-                   help="verify an intentional common IMU loss during Learned Active SIL")
+    fault=p.add_mutually_exclusive_group()
+    fault.add_argument("--imu-loss", type=int, nargs=2, metavar=("AFTER_CALLBACKS", "TICKS"),
+                       help="verify an intentional common IMU loss during Learned Active SIL")
+    fault.add_argument("--learned-link", action="store_true",
+                       help="verify a private Plant disconnect in the 2950-tick Learned Active fixture")
     args=p.parse_args()
     run=args.run
     try:
-        result=audit(run, imu_loss=args.imu_loss)
+        result=audit(run, imu_loss=args.imu_loss, learned_link=args.learned_link)
     except (ValueError, FileNotFoundError, StopIteration) as error:
         requested=run/"sensor-loss.txt"
         if not requested.exists():

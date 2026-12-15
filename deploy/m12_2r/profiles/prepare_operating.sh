@@ -57,6 +57,7 @@ cp "$repo/deploy/m12_2r/"{applied_batch,role_proof}.hpp "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/planning_tap.hpp" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/"{live_planning,nx_metric_shadow,isolated_planning}.py "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/audit_active_plan.py" "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/"{audit_fault,audit_imu_loss,audit_active_boundary,audit_pose_pipeline}.py "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/audit_route.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/audit_camera_shadow.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/controller_releases.py" "$dest/deploy/m12_2r/"
@@ -411,6 +412,13 @@ replace(integrated, 'forward=(ssh "${ssh_opts[@]}" -o ControlPath=none',
         'forward=(ssh "${ssh_opts[@]}" -v -o Ciphers=aes128-gcm@openssh.com -o ControlPath=none')
 replace(integrated, 'link:|:central-stop|:socketcan-bus-loss|:socketcan-crc)',
         'link:|actuation:|:central-stop|:front-stop|:rear-stop|:socketcan-bus-loss|:socketcan-crc)')
+# Active SIL starts with a 2.5s dwell. Keep the legacy 800-tick straight
+# fixture and give the moving link test its own bounded recovery horizon.
+replace(integrated, '[[ ${STRATADRIVE_M12_TIMING_PROFILE:-strict} = bounded-v1 && $route = straight && $ticks = 800 ]]',
+        '''[[ ${STRATADRIVE_M12_TIMING_PROFILE:-strict} = bounded-v1 &&
+           ( ( $route = straight && $ticks = 800 ) ||
+             ( $route = endurance && $ticks = 2950 && $fault = link && -z $component &&
+               ${STRATADRIVE_M13_WALL_ACTIVE:-} = learned && ${STRATADRIVE_M13_IMU_LOSS_AFTER:-0} = 0 ) ) ]]''')
 replace(integrated, 'export STRATADRIVE_CARLA_PLANT=1', '''
 [[ $timing = bounded-v1 && $stream = 1 && $bounded = 1 && $speed = 0.5 && -n $route ]]
 export STRATADRIVE_M13_OPERATING=1 STRATADRIVE_M13_END_AT_HOLD=0
@@ -508,6 +516,13 @@ replace(integrated, '--ticks "$ticks" --plateau-ms "$plateau" --target-mps "$spe
 replace(integrated, '>"$out/stability.json" || normal_ok=0', '>"$out/stability.json" || true')
 replace(integrated, '>"$out/route-audit.json" || normal_ok=0', '>"$out/route-audit.json" || true')
 replace(integrated, '>"$out/runtime-verdict.json"', '>"$out/runtime-verdict.json" || true')
+replace(integrated, 'if [[ -n $fault || -n $component || -n $loss ]]; then',
+        '''if [[ $fault = link && $route = endurance && $active = learned ]]; then
+    # Keep the physical response separate from normal drive and EndAck.
+    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" --learned-link >"$out/fault-audit.json" || evidence_ok=0
+elif [[ $active = learned && ${STRATADRIVE_M13_IMU_LOSS_AFTER:-0} != 0 && -z $fault && -z $component && -z $loss ]]; then
+    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" --imu-loss "$STRATADRIVE_M13_IMU_LOSS_AFTER" "$ticks" >"$out/fault-audit.json" || evidence_ok=0
+elif [[ -n $fault || -n $component || -n $loss ]]; then''')
 replace(integrated, '''    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json"
     (( host_status == 0 && shadow_ok && evidence_ok ))''', '''    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json" || true
     operating_ok=1
