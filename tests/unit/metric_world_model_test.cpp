@@ -148,6 +148,57 @@ TEST_F(MetricSideStrip, SparseDistantReturnsNeedTheSameContinuousRaisedBase) {
     EXPECT_EQ(capture(161).count,0U);
 }
 
+TEST_F(MetricSideStrip, ReacquisitionPreservesBothEnvelopesUntilTheFirstExpires) {
+    divider();
+    const auto first=capture(140,&patch);
+    ASSERT_EQ(capture(147).tracks[0].reason,TrackReason::ContinuousSideSurface);
+    const auto both=capture(154,&patch);
+    ASSERT_EQ(both.count,2U);
+    EXPECT_NE(both.tracks[0].track_id,first.tracks[0].track_id);
+    EXPECT_EQ(both.tracks[0].reason,TrackReason::NeedObservations);
+    EXPECT_EQ(both.tracks[1].track_id,first.tracks[0].track_id);
+    EXPECT_EQ(both.tracks[1].reason,TrackReason::Lost);
+    EXPECT_EQ(both.tracks[1].expires_ns,first.tracks[0].expires_ns);
+    for(unsigned i:{161U,168U}) {
+        const auto next=capture(i);
+        ASSERT_EQ(next.count,1U);
+        EXPECT_LE(first.tracks[0].expires_ns,next.capture.source_ns);
+        EXPECT_EQ(next.tracks[0].track_id,both.tracks[0].track_id);
+        EXPECT_EQ(next.tracks[0].reason,TrackReason::ContinuousSideSurface);
+        EXPECT_EQ(next.tracks[0].status,TrackStatus::Unavailable);
+        EXPECT_EQ(next.tracks[0].observations,1U);
+        EXPECT_EQ(next.tracks[0].expires_ns,both.tracks[0].expires_ns);
+    }
+    EXPECT_EQ(capture(175).count,0U);
+}
+
+TEST_F(MetricSideStrip, ReacquisitionRequiresUnbrokenEvidenceOnEveryExposure) {
+    for(unsigned offset:{7U,14U,21U}) {
+        const auto start=140+offset*5;
+        for(unsigned delta:{0U,7U,14U,21U}) {
+            divider();
+            if(delta==offset)encode(pixel(258,285),0.);
+            const auto frame=capture(start+delta,delta%14==0?&patch:nullptr);
+            if(delta==21) { EXPECT_EQ(frame.tracks[0].reason,TrackReason::Lost); }
+        }
+    }
+}
+
+TEST_F(MetricSideStrip, ReacquiredBoxMustStillMatchTheOriginalWorldStrip) {
+    capture(140,&patch);
+    ASSERT_EQ(capture(147).tracks[0].reason,TrackReason::ContinuousSideSurface);
+    wall(4.90);
+    ASSERT_EQ(capture(154,&patch).count,2U);
+    EXPECT_EQ(capture(161).tracks[0].reason,TrackReason::Lost);
+    capture(175,&patch);
+    ASSERT_EQ(capture(182).tracks[0].reason,TrackReason::ContinuousSideSurface);
+    auto different=patch;
+    different.x1+=32;
+    different.x2+=32;
+    ASSERT_EQ(capture(189,&different).count,2U);
+    EXPECT_EQ(capture(196).tracks[0].reason,TrackReason::Lost);
+}
+
 TEST_F(MetricSideStrip, ForegroundMissingAndSaturatedReturnsCannotProveADivider) {
     unsigned index=140;
     for(const double distance:{0.,7.,18.,1000.}) {

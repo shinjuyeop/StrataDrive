@@ -461,17 +461,39 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
     const auto original=side_;
     side_={};
     if(camera_.revision==camera_contract(MetricCameraProfile::Nano960Shadow).revision &&
-       corridor_profile_==MetricCorridorProfile::Standard && scene_.count==1 &&
+       corridor_profile_==MetricCorridorProfile::Standard && scene_.count>0 &&
        scene_.status==MetricStatus::Observed && scene_.corridor.status==CorridorStatus::ClearObserved) {
         auto& t=scene_.tracks[0];
         const bool detected=t.status==TrackStatus::PositionOnly && t.reason==TrackReason::NeedObservations;
-        const bool lost=scene_.detector_empty && t.reason==TrackReason::Lost &&
-            previous.count==1 && previous.tracks[0].track_id==t.track_id &&
+        // One fresh box can coexist with an unexpired, previously proven
+        // side patch. Keep both envelopes intact. Only seed a new proof
+        // when both boxes still independently match the original strip.
+        const auto& tail=scene_.tracks[1];
+        const auto& a=t.image_box;
+        const auto& b=tail.image_box;
+        const bool overlap=scene_.count==2 && tracks.count==1 && detected &&
+            previous.count==1 && previous.detector_empty &&
+            previous.tracks[0].reason==TrackReason::ContinuousSideSurface &&
+            previous.tracks[0].track_id==tail.track_id && tail.reason==TrackReason::Lost &&
+            pose.stamp.source_ns-tail.source_ns<=maximum_observation_gap &&
+            a.x1<b.x2 && b.x1<a.x2 && a.y1<b.y2 && b.y1<a.y2 &&
+            std::hypot(t.surface_world_m.x-tail.surface_world_m.x,
+                       t.surface_world_m.y-tail.surface_world_m.y)<=.25;
+        const bool lost=scene_.count==1 && scene_.detector_empty && t.reason==TrackReason::Lost &&
+            (previous.count==1 || (previous.count==2 &&
+             previous.tracks[1].expires_ns<=pose.stamp.source_ns)) &&
+            previous.tracks[0].track_id==t.track_id &&
             pose.stamp.source_ns-t.source_ns<=maximum_observation_gap;
         for(const auto profile:{SideProfile::Solid,SideProfile::Stepped}) {
             const auto i=static_cast<unsigned>(profile);
-            if(detected) {
+            if(detected && scene_.count==1) {
                 side_[i]=side_strip(calibration_,depth,pose,t,profile);
+            } else if(overlap && original[i]) {
+                const auto retained=side_strip(calibration_,depth,pose,tail,profile);
+                const auto fresh=side_strip(calibration_,depth,pose,t,profile);
+                if(retained && fresh && same_strip(*original[i],*retained) &&
+                   same_strip(*original[i],*fresh) && same_strip(*retained,*fresh))
+                    side_[i]=fresh;
             } else if(lost && original[i]) {
                 const auto current=side_strip(calibration_,depth,pose,t,profile);
                 if(current && same_strip(*original[i],*current)) {

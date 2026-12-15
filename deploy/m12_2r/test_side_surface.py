@@ -30,6 +30,24 @@ class SideSurfaceAudit(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_strip(dict(self.scene, **bad), self.track, self.prior)
 
+    def test_overlap_requires_previous_proof_and_natural_expiry(self):
+        fresh = dict(self.first, id=5, frame=35, source_ns=140000100, expires_ns=340000100)
+        tail = dict(self.track, reason=4)
+        both = dict(self.scene, frame=35, source_ns=fresh["source_ns"], detector_empty=False,
+                    tracks=[fresh, tail])
+        current = dict(fresh, status=2, reason=6)
+        next_scene = dict(self.scene, frame=42, source_ns=210000100, tracks=[current])
+        check_strip(next_scene, current, both, self.scene)
+        for earlier in (None, dict(self.scene, tracks=[tail])):
+            with self.assertRaises(ValueError):
+                check_strip(next_scene, current, both, earlier)
+        for change in (dict(id=5), dict(expires_ns=235000100), dict(world_m=[14., 4.7]),
+                       dict(box=[4, 2, 5, 4])):
+            earlier = dict(self.scene, tracks=[dict(self.track, **change)])
+            prior = dict(both, tracks=[fresh, dict(tail, **change)])
+            with self.assertRaises(ValueError):
+                check_strip(next_scene, current, prior, earlier)
+
     def test_prefetch_comparison_cannot_fall_back_to_two_direct_queries(self):
         def snapshot(*, reuse=False, trace=None):
             if trace:

@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import hashlib
 import json
+import math
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,9 +16,25 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check_strip(scene, current, prior):
-    require(prior and len(prior.get("tracks", [])) == 1, "missing prior surface observation")
+def check_strip(scene, current, prior, earlier=None):
+    require(prior and len(prior.get("tracks", [])) in (1, 2), "missing prior surface observation")
     old = prior["tracks"][0]
+    if len(prior["tracks"]) == 2:
+        # Both tracks must have survived the overlap as separate envelopes.
+        # Pixel continuity is checked by replaying the original depth pairs.
+        tail = prior["tracks"][1]
+        a, b = old["box"], tail["box"]
+        require(earlier and len(earlier["tracks"]) == 1 and earlier["detector_empty"]
+                and earlier["tracks"][0]["reason"] == 6
+                and dict(earlier["tracks"][0], reason=4) == tail
+                and earlier["frame"] < prior["frame"] and earlier["source_ns"] < prior["source_ns"]
+                and not prior["detector_empty"] and prior["status"] == prior["corridor"]["status"] == 0
+                and old["id"] != tail["id"] and old["reason"] == 1
+                and prior["source_ns"] < tail["expires_ns"] <= scene["source_ns"]
+                and prior["source_ns"] - tail["source_ns"] <= 150_000_000
+                and a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+                and math.dist(old["world_m"], tail["world_m"]) <= .25,
+                "unproven overlap or unexpired prior track")
     require(scene["accepted"] and scene["detector_empty"] and scene["status"] == 0
             and scene["corridor"]["status"] == 0 and scene["corridor"]["first_obstacle_m"] is None
             and len(scene["tracks"]) == 1, "side surface without clear, empty detector scene")
@@ -57,7 +74,7 @@ def audit(trial, reconstruction=None, executable=None, retain_limit=None, *, che
         require(not reconstruction and type(retain_limit) is int and 0 <= retain_limit <= 16,
                 "retention applies only to original evidence, with a limit in 0..16")
     recorded, retained, counts, windows = {}, {}, Counter(), []
-    prior = None
+    earlier = prior = None
     for index, (row, reply) in enumerate(zip(rows, transport, strict=True)):
         n = row["frame"]
         require((reply["frame"], reply["source_ns"]) == (n, row["source_ns"]) and
@@ -72,8 +89,8 @@ def audit(trial, reconstruction=None, executable=None, retain_limit=None, *, che
                 counts[track["reason"]] += 1
                 if track["reason"] == 6:
                     require(not reply["detections"], "detected object in side-only scene")
-                    check_strip(scene, track, prior)
-        prior = scene if scene.get("accepted") else None
+                    check_strip(scene, track, prior, earlier)
+        earlier, prior = prior, scene if scene.get("accepted") else None
         recorded[n] = reply
         if (folder / f"{n}-depth.bgra") not in files:
             continue
@@ -132,7 +149,7 @@ def audit(trial, reconstruction=None, executable=None, retain_limit=None, *, che
 def replay_window(trial, folder, run, recorded, window, executable, *, check_prefetch=False, shared_depth=False):
     native = NativeMetricShadow(executable, prefetch_plan=check_prefetch, shared_depth=shared_depth)
     replayed = {}
-    prior = None
+    earlier = prior = None
     try:
         with (trial / "localization-sensors.jsonl").open() as stream:
             for line in stream:
@@ -151,9 +168,9 @@ def replay_window(trial, folder, run, recorded, window, executable, *, check_pre
                 plan = check_prefetched_plan(native) if check_prefetch else None
                 for track in scene["tracks"]:
                     if track["reason"] == 6:
-                        check_strip(scene, track, prior)
+                        check_strip(scene, track, prior, earlier)
                 replayed[n] = scene, plan
-                prior = scene
+                earlier, prior = prior, scene
     finally:
         native.close()
     return replayed
