@@ -1,11 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+import hashlib
 from multiprocessing import Pipe
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
 from audit_rgb_restore import planning_ipc
+from m12_1b_transport import Codec
 from m12_2r.isolated_planning import (DEPTH_BYTES, SIZE, STAMP, PlanningClient, check_ack,
                                      receive, send, serve)
 
@@ -29,6 +31,8 @@ class IsolatedPlanningTest(unittest.TestCase):
         ready, pid = receive(a)
         self.assertEqual(ready, "ready")
         self.client = PlanningClient(a, self.slot, pid)
+        self.codec = Codec.__new__(Codec)
+        self.codec.size, self.codec.output = DEPTH_BYTES, None
 
     def test_timing_covers_copy_and_ingest_and_uses_original_end(self):
         wire = dict(nx_result_ns=90, nx_metric_ns=20, nx_metric_end_ns=120)
@@ -54,7 +58,14 @@ class IsolatedPlanningTest(unittest.TestCase):
             frame, source = 11+i, 110+10*i
             meta = dict(frame=frame, source_ns=source)
             msg = dict(self.result, **meta, seq=i)
-            res = self.client.ingest(meta, msg, memoryview(bytes([i])*DEPTH_BYTES))
+            pixels = bytes([i])*DEPTH_BYTES
+            with self.client.depth_output(self.codec):
+                self.client.restore_depth((i, frame, source), self.codec, 3, pixels,
+                                          len(pixels), hashlib.sha256(pixels).digest())
+                res = self.client.ingest(meta, msg)
+                with self.assertRaisesRegex(ValueError, "unverified"):
+                    self.client.ingest(meta, msg)
+            self.assertIsNone(self.codec.output)
             self.assertEqual(res["scene"], dict(meta, accepted=True))
             self.live.admit_metric.assert_called_with(frame, source, res["scene"], res["nx_end_ns"])
             self.assertEqual(res["planning_ipc"][4], res["nx_end_ns"])
@@ -63,6 +74,16 @@ class IsolatedPlanningTest(unittest.TestCase):
         self.job.result(2)
         self.assertEqual(self.live.host_ack[:3], (13, 130, False))
         self.assertEqual(self.live.admit_metric.call_count, 2)
+
+    def test_bad_depth_cannot_publish_a_prior_valid_stamp(self):
+        pixels = bytes(DEPTH_BYTES)
+        STAMP.pack_into(self.slot, 0, *self.key)
+        with self.client.depth_output(self.codec):
+            with self.assertRaisesRegex(ValueError, "restoration"):
+                self.client.restore_depth(self.key, self.codec, 3, pixels, len(pixels), bytes(32))
+            with self.assertRaisesRegex(ValueError, "unverified"):
+                self.client.ingest(self.barrier, self.result)
+        self.metric.ingest.assert_not_called()
 
     def test_stale_shared_slot_is_rejected_before_metric(self):
         STAMP.pack_into(self.slot, 0, 1, 11, 110)

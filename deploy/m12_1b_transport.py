@@ -379,7 +379,6 @@ def receive(args):
     with ExitStack() as stack:
         rgb = stack.enter_context(Codec(args.library, size))
         depth = stack.enter_context(Codec(args.library, size))
-        pool = stack.enter_context(ThreadPoolExecutor(max_workers=2))
         if candidate:
             from m12_1c_perception import ProfileDetector, resize_archived
             from m12_image_probe import read_sample
@@ -424,6 +423,7 @@ def receive(args):
             if isolate:
                 from m12_2r.isolated_planning import isolated_planning
                 remote = stack.enter_context(isolated_planning(args))
+                stack.enter_context(remote.depth_output(depth))
             else:
                 from m12_2r.nx_metric_shadow import NativeMetricShadow
                 learned = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "learned"
@@ -442,6 +442,7 @@ def receive(args):
             from m12_2r.live_planning import LivePlanning
             live = LivePlanning(args,metric)
             stack.callback(live.close)
+        pool = stack.enter_context(ThreadPoolExecutor(max_workers=2))
         rgb_wire = bytearray(limit)
         depth_wire = bytearray(limit)
         rgb_ptr = (c.c_ubyte * limit).from_buffer(rgb_wire)
@@ -483,7 +484,11 @@ def receive(args):
                 if stream.readinto(memoryview(depth_wire)[:depth_size]) != depth_size:
                     raise EOFError("partial Depth")
                 depth_received = now()
-                second = pool.submit(restore_frame, depth, depth_mode(mode), depth_ptr, depth_size, depth_sha)
+                if remote:
+                    second = pool.submit(remote.restore_depth, (seq, frame, source_ns), depth,
+                                         depth_mode(mode), depth_ptr, depth_size, depth_sha)
+                else:
+                    second = pool.submit(restore_frame, depth, depth_mode(mode), depth_ptr, depth_size, depth_sha)
                 # RGB inference can overlap Depth restoration and arrival of
                 # the original pose/physics barrier. Metric still requires both.
                 if halves:
@@ -530,7 +535,7 @@ def receive(args):
                 result["nx_result_ns"] = now()
                 conn.sendall((json.dumps(result)+"\n").encode())
                 if remote:
-                    verdict = remote.ingest(barrier, result, memoryview(depth.output).cast("B"))
+                    verdict = remote.ingest(barrier, result)
                     conn.sendall((json.dumps(verdict)+"\n").encode())
                     admission = json.loads(stream.readline(256))
                     remote.acknowledge([seq, frame, source_ns], admission)

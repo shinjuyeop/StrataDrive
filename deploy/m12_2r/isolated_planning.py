@@ -1,6 +1,7 @@
 """Run the existing NX Metric and live planner together, outside the camera interpreter."""
 import argparse
 from contextlib import ExitStack, contextmanager
+import ctypes
 import fcntl
 import json
 import mmap
@@ -67,18 +68,42 @@ def serve(channel, slot, metric, live):
 class PlanningClient:
     def __init__(self, channel, slot, pid):
         self.channel, self.slot, self.pid = channel, slot, pid
+        self.output = None
 
-    def ingest(self, barrier, result, pixels):
+    @contextmanager
+    def depth_output(self, codec):
+        if codec.size != DEPTH_BYTES or self.output is not None:
+            raise ValueError("wrong shared Depth dimensions")
+        # The caller joins all decode jobs before releasing this view.
+        previous = codec.output
+        self.output = codec.output = (ctypes.c_char * DEPTH_BYTES).from_buffer(self.slot, STAMP.size)
+        try:
+            yield
+        finally:
+            codec.output = previous
+            self.output = None
+
+    def restore_depth(self, key, codec, mode, source, size, digest):
+        STAMP.pack_into(self.slot, 0, 0, 0, 0)
+        if self.output is None or codec.output is not self.output:
+            raise ValueError("unbound Depth decoder")
+        duration = codec.decompress(mode, source, size, digest)
+        # Only the verified bytes are published, never a previous frame's tag.
+        STAMP.pack_into(self.slot, 0, *key)
+        return duration, time.monotonic_ns()
+
+    def ingest(self, barrier, result):
         start = time.monotonic_ns()
         key = [result[k] for k in ("seq", "frame", "source_ns")]
-        self.slot[STAMP.size:] = pixels
-        STAMP.pack_into(self.slot, 0, *key)
+        if STAMP.unpack_from(self.slot) != tuple(key):
+            raise ValueError("unverified Depth slot")
         send(self.channel, [barrier, {k: result[k] for k in
                             ("seq", "frame", "source_ns", "detections", "model_sha256")}])
         reply, scene, arrived, end = receive(self.channel)
         returned = time.monotonic_ns()
         if key != reply or not start <= arrived <= end <= returned:
             raise ValueError("wrong planning reply or clock order")
+        STAMP.pack_into(self.slot, 0, 0, 0, 0)
         return dict(seq=key[0], frame=key[1], source_ns=key[2], scene=scene,
                     duration_ns=end-start, nx_end_ns=end,
                     planning_ipc=[os.getpid(), self.pid, start, arrived, end, returned])
