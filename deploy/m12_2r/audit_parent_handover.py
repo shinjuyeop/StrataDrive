@@ -27,12 +27,32 @@ def parents(packets, epoch):
     return result
 
 
-def audit(run):
+def successor_timing(receipt, arrival, observed, packets, entry):
+    """Keep the Host wire arrival distinct from UE reading the same Actuals."""
+    due = int(receipt["wall_release_ns"])
+    timing = dict(frame=int(receipt["frame"]), successor_observed_ns=observed,
+                  wire_after_due_ns=arrival - due)
+    for stage in ("selected_pump", "stage_admission", "staged", "applied"):
+        timing[stage + "_after_due_ns"] = int(receipt["wall_" + stage + "_ns"]) - due
+    # UE journals changed packets only. An absent record proves neither loss nor rejection.
+    if entry is None:
+        return dict(timing, ingress_status="unrecorded")
+    at, original, accepted = entry
+    require(original == packets[:3] + [packets[-1]] and at >= arrival,
+            "UE ingress disagrees with successor wire")
+    return dict(timing, ingress_status="accepted" if accepted else "rejected",
+                ingress_after_due_ns=at - due, wire_to_ingress_ns=at - arrival,
+                ingress_before_selected_pump=at < int(receipt["wall_selected_pump_ns"]),
+                ingress_before_stage_admission=at < int(receipt["wall_stage_admission_ns"]))
+
+
+def audit(run, *, ingress=False):
     trial = run / "trial"
     binding = json.loads((trial / "result.json").read_text())["binding"]
     epoch = int(binding["application"])
     reserve = int(binding["wall_preview_reserve_ns"])
     mixed = {}
+    receipts, timings = {}, []
     prior_cap = normal = 0
     for row in rows(trial / "trace.jsonl"):
         receipt = row["receipt"]
@@ -45,6 +65,8 @@ def audit(run):
             if len(set(ids)) > 1:
                 observed = int(native["observed_ns"])
                 require(observed not in mixed, "reused mixed proof")
+                if ingress:
+                    receipts[observed] = receipt
                 mixed[observed] = (int(receipt["wall_release_ns"]), prior_cap, packets)
         prior_cap = min(int(receipt.get("clock_applied_cap_ns", 0)), int(receipt["wall_applied_ns"]) + 25_000_000)
 
@@ -52,6 +74,9 @@ def audit(run):
     delays, margins = [], []
     unmatched = set(mixed)
     if mixed:
+        if ingress:
+            from release_windows import changed_ingress
+            entries = changed_ingress(run / "engine-spool")
         for (kind, _), arrival, raw in records(trial / "native-wire.bin", binding):
             if kind != 4:
                 continue
@@ -62,9 +87,12 @@ def audit(run):
                 due, cap, originals = mixed[observed]
                 require(packets[:6] == originals, "different physical and wire proof")
                 unmatched.remove(observed)
-                pending.append((due, cap))
+                pending.append((observed, due, cap))
             elif pending and len(set(parents(packets, epoch))) == 1:
-                for due, cap in pending:
+                for prior, due, cap in pending:
+                    if ingress:
+                        timings.append(successor_timing(receipts[prior], arrival, observed,
+                                                       packets, entries.get(observed)))
                     delays.append(arrival - due)
                     margins.append(cap - arrival)
                 pending.clear()
@@ -78,10 +106,14 @@ def audit(run):
                 preview_reserve_ns=reserve,
                 full_window_fits=sum(d + m > 2_500_000 + reserve for d, m in zip(delays, margins)),
                 fits_remaining_window=sum(d < 2_500_000 and m > reserve for d, m in zip(delays, margins)),
-                minimum_prior_margin_ns=min(margins, default=None))
+                minimum_prior_margin_ns=min(margins, default=None),
+                **({"successor_timing": timings} if ingress else {}))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    print(json.dumps(audit(parser.parse_args().run), indent=2))
+    parser.add_argument("--ingress", action="store_true",
+                        help="match successor Actuals and permission to the UE ingress journal")
+    args = parser.parse_args()
+    print(json.dumps(audit(args.run, ingress=args.ingress), indent=2))
