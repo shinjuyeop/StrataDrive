@@ -5,6 +5,8 @@ from collections import deque
 import json
 from pathlib import Path
 
+from clock_profile import exchanges
+
 
 def audit(run, cap):
     trial = run / 'trial'
@@ -23,6 +25,13 @@ def audit(run, cap):
     if (int(end['frame']) != frame or int(end['durable']) != frame or int(end['count']) != count
             or not 0 < int(end['sent_ns']) <= int(end['ack_ns'])):
         raise ValueError('final durable frame or EndAck mismatch')
+    policy = run / 'clock-policy.txt'
+    if policy.exists() and policy.read_text().strip() == 'certified-horizon':
+        host = exchanges(trial / 'native-clock.csv')
+        if not host or host != exchanges(run / 'nx/carla-clock.csv'):
+            raise ValueError('unconfirmed terminal clock exchange')
+        if any(row[3] > int(end['sent_ns']) for row in host):
+            raise ValueError('clock exchange completed after End')
     terminal = deque(maxlen=100)
     total = 0
     with (trial / 'trace.jsonl').open() as stream:

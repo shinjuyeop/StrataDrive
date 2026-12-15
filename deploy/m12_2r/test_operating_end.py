@@ -33,6 +33,23 @@ class OperatingEndTest(unittest.TestCase):
     def test_accepts_complete_physical_hold_with_smaller_sealed_horizon(self):
         self.assertEqual(self.verify(), 100)
 
+    def test_end_seals_only_clock_observations_already_delivered_to_both_peers(self):
+        (self.run / 'clock-policy.txt').write_text('certified-horizon\n')
+        (self.run / 'nx').mkdir()
+        host = self.trial / 'native-clock.csv'
+        peer = self.run / 'nx/carla-clock.csv'
+        header = 'a1,b2,b3,a4\n'
+        host.write_text(header + '1,11,12,3\n')
+        peer.write_text(header)
+        with self.assertRaisesRegex(ValueError, 'unconfirmed terminal clock'):
+            self.verify()
+        peer.write_text(host.read_text())
+        self.assertEqual(self.verify(), 100)
+        host.write_text(header + '1,11,12,5\n')
+        peer.write_text(host.read_text())
+        with self.assertRaisesRegex(ValueError, 'after End'):
+            self.verify()
+
     def test_an_expired_or_moving_frame_interrupts_the_hold(self):
         self.rows[-2]['wall_authority_expired_during_physics'] = True
         with self.assertRaisesRegex(ValueError, 'frame 218'):

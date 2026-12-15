@@ -718,6 +718,16 @@ int main(int argc, char **argv) try {
         demand((close_after_hold ? terminal_ready() && link.end_count <= expected_frames : link.end_count == expected_frames) &&
                journal.durable_frame()==link.last_frame,
                "incomplete physical horizon or final settlement");
+        // End seals the NX input stream. A Pong read after End would leave
+        // its ClockObservation in the Host log alone. Finish the outstanding
+        // exchange in FIFO order within the existing terminal deadline.
+        link.discard_outputs = true; // Preserve wire evidence without publishing post-hold motion.
+        while (bounded && link.ping_pending && now() < until) {
+            link.stream.flush();
+            link.poll(false);
+            if (link.ping_pending) std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }
+        demand(!bounded || (!link.ping_pending && now() < until), "terminal clock exchange timeout");
         demand(link.last_actual_frame == link.last_frame, "missing final physical Actual before End");
         auto end = link.begin(End);
         end.integer(link.last_frame);
