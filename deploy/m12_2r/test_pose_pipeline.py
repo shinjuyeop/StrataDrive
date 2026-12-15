@@ -2,7 +2,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_pose_pipeline import stages, controller, plant_receipts, joint_lookups, active_observations
+from audit_pose_pipeline import (stages, controller, plant_receipts, joint_lookups, active_observations,
+                                 fixed_slot_receipts)
 
 
 class PosePipelineTest(unittest.TestCase):
@@ -83,6 +84,23 @@ class PosePipelineTest(unittest.TestCase):
                      self.receipt + self.sent.replace("90000000", "90000001", 1)):
             with self.assertRaises(ValueError):
                 self.inputs(data)
+
+    def test_tap_read_and_dequeue_must_match_and_precede_publication(self):
+        taken = "tap_dequeue,15,90200000,90290000,90000000,0,0,0\n"
+        self.inputs(self.receipt + taken + self.sent)
+        for invalid in (taken + taken, taken.replace("90290000", "90300001"),
+                        taken.replace("90000000", "90000001"), taken.replace("90200000", "90200001")):
+            with self.assertRaises(ValueError):
+                self.inputs(self.receipt + invalid + self.sent)
+
+    def test_planner_must_consume_pre_slot_receipt_before_using_pose(self):
+        frames = {15: dict(receipt=dict(source_ns=80, end_ns=90), tap_dequeue=dict(end_ns=110))}
+        plan = dict(pose=[1, 2, 15, 80], slot=100, received=115, active_offered=True)
+        result = fixed_slot_receipts([plan], frames)
+        self.assertEqual((result["checked"], result["taken_after_slot"], result["offered"]), (1, 1, 1))
+        for changed in (dict(plan, slot=89), dict(plan, received=109), dict(plan, pose=[1, 2, 15, 79])):
+            with self.assertRaisesRegex(ValueError, "cutoff"):
+                fixed_slot_receipts([changed], frames)
 
     def test_cached_join_depends_on_completed_snapshot_and_receipt(self):
         snap = "snapshot,15,90150000,90190000,600,0,0,0\n"

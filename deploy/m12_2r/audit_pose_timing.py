@@ -17,6 +17,8 @@ from audit_camera_shadow import distribution
 def reader_timing(path, frames, receipts):
     """Reconcile each consumed prefix with a completed positional read."""
     durations = {k: [] for k in ("wait", "index", "read_decode", "thread_cpu")}
+    empty_index = []
+    slowest_empty = None
     last = previous = empty = pending = reads = 0
     first = min(frames)
     with path.open(newline="") as stream:
@@ -35,6 +37,12 @@ def reader_timing(path, frames, receipts):
             previous = end
             if not size:
                 empty += 1
+                # A poll can return no rows while the next frame is acquired.
+                # Keep its elapsed time separate from successful prefix reads.
+                empty_index.append((index - begin) / 1e6)
+                if slowest_empty is None or index - begin > slowest_empty["index_ns"]:
+                    slowest_empty = dict(after=after, begin_ns=begin, index_ns=index - begin,
+                                         end_ns=end, read_cpu_ns=cpu)
                 continue
             reads += 1
             for key, ns in (("wait", begin - wait), ("index", index - begin),
@@ -61,6 +69,7 @@ def reader_timing(path, frames, receipts):
     if (last - first + 1 if last else 0) != len(receipts):
         raise ValueError("unmatched pose read")
     return dict(nonempty_reads=reads, empty_reads=empty, partial_reads=pending,
+                empty_index_ms=distribution(empty_index), slowest_empty=slowest_empty,
                 latency_ms={k: distribution(v) for k, v in durations.items()})
 
 

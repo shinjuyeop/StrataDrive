@@ -28,9 +28,14 @@ def stages(path):
         if event == "planner":
             planners.append((begin, end))
             continue
-        require(event in ("udp", "push", "receipt", "snapshot", "loc_plan", "joined", "unmatched",
+        require(event in ("udp", "push", "receipt", "tap_dequeue", "snapshot", "loc_plan", "joined", "unmatched",
                           "blocked", "cached", "sent"), "unknown pose stage")
         frame = events[n]
+        if event == "tap_dequeue":
+            receipt = frame.get("receipt")
+            require(receipt and event not in frame and "sent" not in frame and
+                    receipt["end_ns"] == begin and receipt["source_ns"] == values["source_ns"],
+                    "unbound planning tap dequeue")
         if event == "loc_plan":
             snap = frame.get("snapshot")
             require(event not in frame and snap and snap["source_ns"] == values["source_ns"]
@@ -40,14 +45,15 @@ def stages(path):
             require(event not in frame and 0 < values["source_ns"] <= begin, "duplicate or future pose")
         if event == "sent":
             receipt = frame.get("receipt")
+            taken = frame.get("tap_dequeue", receipt)
             require(receipt and receipt["source_ns"] == values["source_ns"] and
-                    receipt["end_ns"] <= begin, "pose sent without original receipt")
+                    taken["end_ns"] <= begin, "pose sent without original receipt")
             require(all(0 < values[k] <= values["source_ns"] for k in ("imu_ns", "wheel_ns", "gnss_ns")),
                     "invalid pose sensor sources")
             if "cached" in frame:
                 join, snap = frame["cached"], frame.get("snapshot")
                 require(snap and snap["source_ns"] == join["source_ns"] and
-                        max(snap["end_ns"], receipt["end_ns"]) <= join["begin_ns"] <= join["end_ns"] <= begin,
+                        max(snap["end_ns"], taken["end_ns"]) <= join["begin_ns"] <= join["end_ns"] <= begin,
                         "cached pose used before both inputs")
         if event in ("udp", "push"):
             frame.setdefault(event, values)
@@ -55,6 +61,7 @@ def stages(path):
             frame[event] = values
         if event == "snapshot":
             frame.setdefault("first_snapshot", values)
+    require(counts["tap_dequeue"] in (0, counts["receipt"]), "partial planning tap evidence")
     return events, counts, planners
 
 
@@ -196,7 +203,7 @@ def plant_receipts(sensors, frames):
         n = int(row["frame"])
         require(n not in observed, "duplicate Plant frame")
         observed[n] = int(row["received_ns"])
-    delays, ages, late = [], [], []
+    delays, ages, late, queue, overlaps = [], [], [], [], []
     for n in sorted(frames):
         receipt = frames[n].get("receipt")
         if not receipt:
@@ -205,11 +212,46 @@ def plant_receipts(sensors, frames):
         require(n in observed and 0 < source <= observed[n] <= at, "unbound Plant receipt")
         delays.append(at - observed[n])
         ages.append(at - source)
+        if "tap_dequeue" in frames[n]:
+            taken = frames[n]["tap_dequeue"]["end_ns"]
+            queue.append(taken - at)
+            snap = frames[n].get("first_snapshot")
+            if snap and snap["begin_ns"] <= at < snap["end_ns"]:
+                overlaps.append(n)
         if at - source > 10_000_000:
             late.append(dict(frame=n, source_ns=source, plant_ns=observed[n], receipt_ns=at))
     require(delays, "no Plant receipts")
-    return dict(plant_to_reader_ms=milliseconds(delays), source_to_reader_ms=milliseconds(ages),
-                past_full_slot_start=late)
+    result = dict(plant_to_reader_ms=milliseconds(delays), source_to_reader_ms=milliseconds(ages),
+                  past_full_slot_start=late)
+    if queue:
+        result.update(reader_to_planner_ms=milliseconds(queue), received_during_snapshot=len(overlaps))
+    return result
+
+
+def fixed_slot_receipts(plans, frames):
+    """Verify the original cutoff separately from when the planner consumed the queue."""
+    checked = offered = 0
+    across = []
+    for plan in plans:
+        pose = plan.get("pose")
+        if not pose:
+            continue
+        n, source = pose[2:]
+        frame = frames.get(n, {})
+        receipt = frame.get("receipt")
+        taken = frame.get("tap_dequeue")
+        slot = plan["slot"]
+        require(receipt and taken and source == receipt["source_ns"] and
+                receipt["end_ns"] <= slot <= plan["received"] and taken["end_ns"] <= plan["received"],
+                "pose outside original receipt cutoff")
+        checked += 1
+        if taken["end_ns"] > slot:
+            offered += bool(plan["active_offered"])
+            across.append(dict(frame=n, slot_ns=slot, source_ns=source,
+                               received_ns=receipt["end_ns"], taken_ns=taken["end_ns"],
+                               offered=plan["active_offered"]))
+    require(checked, "no fixed-slot poses")
+    return dict(checked=checked, taken_after_slot=len(across), offered=offered, examples=across[:8])
 
 
 def joint_lookups(plans, frames):
@@ -380,6 +422,8 @@ def audit(run, executable=None):
                   latency_ms={k: milliseconds(v) for k, v in samples.items()},
                   pose_age_checks=len(ages), pose_age_holds=sum(a["held"] for a in ages),
                   same_slot_recoveries=sum(bool(a["same_slot_request"]) for a in ages), age_cases=ages)
+    if events["tap_dequeue"]:
+        result["fixed_slot_receipts"] = fixed_slot_receipts(json_lines(nx / "live-plan.jsonl"), frames)
     shared = joint_lookups(json_lines(nx / "live-plan.jsonl"), frames)
     if shared:
         result["joint_snapshot"] = shared

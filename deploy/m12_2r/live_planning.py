@@ -38,6 +38,59 @@ def planner_prefix(cpu, worker, allowed):
     return ["taskset", "-c", f"{cpu},{worker}"]
 
 
+class TapInbox:
+    """Keep receiving Plant evidence while the planner waits for a native lookup.
+
+    One reader, one ordered and bounded queue. The planning thread alone owns
+    the frame index and still stops at each individual release.
+    """
+    def __init__(self, tap):
+        self.tap = tap
+        self.reader, self.writer = socket.socketpair(type=socket.SOCK_SEQPACKET)
+        self.error = None
+        self.thread = threading.Thread(target=self._receive, name="plant-receipts")
+        self.thread.start()
+
+    def fileno(self):
+        return self.reader.fileno()
+
+    def _receive(self):
+        try:
+            while True:
+                ready, _, _ = select.select((self.tap, self.writer), (), ())
+                if self.writer in ready:
+                    return
+                raw = self.tap.recv(129)
+                received = time.monotonic_ns()
+                if not 8 <= len(raw) <= 128:
+                    raise ValueError("invalid planning tap length")
+                message = struct.pack("=Q", received) + raw
+                if self.writer.send(message, socket.MSG_DONTWAIT) != len(message):
+                    raise RuntimeError("incomplete planning tap write")
+        except Exception as error:
+            self.error = error
+        finally:
+            self.writer.shutdown(socket.SHUT_WR)
+
+    def check(self):
+        if self.error is not None:
+            raise RuntimeError("planning tap reader failed") from self.error
+
+    def receive(self):
+        message = self.reader.recv(136, socket.MSG_DONTWAIT)
+        self.check()
+        if len(message) < 16:
+            raise RuntimeError("closed planning tap")
+        return message[8:], struct.unpack_from("=Q", message)[0]
+
+    def close(self):
+        self.reader.shutdown(socket.SHUT_WR)
+        self.thread.join()
+        self.reader.close()
+        self.writer.close()
+        self.check()
+
+
 def read_tap(tap, frames, timing, *, batch, through_release=False):
     """Drain a bounded Classical burst before blocking on localization.
 
@@ -49,16 +102,22 @@ def read_tap(tap, frames, timing, *, batch, through_release=False):
     epoch = packet = None
     for _ in range(8 if batch or through_release else 1):
         try:
-            raw = tap.recv(128, socket.MSG_DONTWAIT)
+            if isinstance(tap, TapInbox):
+                raw, ingress = tap.receive()
+            else:
+                raw, ingress = tap.recv(128, socket.MSG_DONTWAIT), None
         except BlockingIOError:
             break
         (kind,) = struct.unpack_from("=Q", raw)
         if kind == 1:
             _, session, epoch, ego, frame, wall, uid = FRAME.unpack(raw)
-            at = time.monotonic_ns()
+            taken = time.monotonic_ns()
+            at = taken if ingress is None else ingress
             frames[frame] = (wall, uid.decode(), session, epoch, ego, at)
             if timing:
                 timing(("receipt", frame, at, at, wall, 0, 0, 0))
+                if ingress is not None:
+                    timing(("tap_dequeue", frame, at, taken, wall, 0, 0, 0))
             if len(frames) > 512:
                 frames.popitem(last=False)
         elif kind == 2:
@@ -601,7 +660,11 @@ class LivePlanning:
         last_attempt = last_scene = last_expiry = last_classical_dispatch = 0
         retry_at = 0
         last_force_packet = None
-        watches = [tap, pose_socket]
+        inbox = tap
+        if active == "learned" and os.environ.get("STRATADRIVE_M13_TAP_READER") == "1":
+            inbox = TapInbox(tap)
+            stack.callback(inbox.close)
+        watches = [inbox, pose_socket]
         wake = self.metric_wake[0] if self.metric_wake else None
         if wake:
             watches.append(wake)
@@ -837,8 +900,8 @@ class LivePlanning:
             before = last_offered_pose
             pose_changed = receive_pose(readable) if pending is None else False
             packet = None
-            if tap in readable:
-                epoch, packet = read_tap(tap, frames, timing, batch=active == "classical",
+            if inbox in readable:
+                epoch, packet = read_tap(inbox, frames, timing, batch=active == "classical",
                                          through_release=active == "learned")
                 if packet is not None:
                     last_force_packet = packet
@@ -854,7 +917,7 @@ class LivePlanning:
                 # A Plant receipt may have arrived while native Metric owned
                 # the lock. Join it before paying for another PLAN round trip.
                 if active == "classical" or packet is None:
-                    epoch, latest = read_tap(tap, frames, timing, batch=active == "classical",
+                    epoch, latest = read_tap(inbox, frames, timing, batch=active == "classical",
                                              through_release=active == "learned")
                     if latest is not None:
                         packet = last_force_packet = latest

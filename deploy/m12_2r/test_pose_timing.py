@@ -74,6 +74,9 @@ stop,0,199821444442840,0
 """)
         result = audit(self.trial)["reader"]
         self.assertEqual((result["empty_reads"], result["nonempty_reads"], result["partial_reads"]), (2, 2, 1))
+        self.assertAlmostEqual(result["empty_index_ms"]["max"], .02)
+        self.assertEqual(result["slowest_empty"]["after"], 3634)
+        self.assertEqual(result["slowest_empty"]["read_cpu_ns"], 14000)
         self.assertAlmostEqual(result["latency_ms"]["read_decode"]["max"], .1)
         valid = reader.read_text()
         for old, new in [("3634,0,", "3633,0,"), ("0,2,", "0,17,"),

@@ -4,6 +4,7 @@ import os
 import select
 import socket
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -11,10 +12,47 @@ from nx_metric_shadow import DEPTH_BYTES, DEPTH_STAMP, NativeMetricShadow
 
 from live_planning import (joint_release, same_join, submit_with_pose, joined_at_release, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
-                           CLASSICAL_INTERVAL_NS, WALL_CLOCK, PlannerReplies, planner_prefix)
+                           CLASSICAL_INTERVAL_NS, WALL_CLOCK, PlannerReplies, TapInbox, planner_prefix)
 
 
 class PlannerReplyTest(unittest.TestCase):
+    def test_receipt_during_native_lookup_keeps_ingress_but_cannot_cross_release(self):
+        tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)
+        with tx, rx:
+            inbox = TapInbox(rx)
+            try:
+                frames, log = OrderedDict(), []
+                tx.send(FRAME.pack(1, 7, 7, 41, 90, 120, b"r"*36))
+                self.assertTrue(select.select([inbox], [], [], 2)[0])
+                slot = time.monotonic_ns()
+                tx.send(LEARNED_RELEASE.pack(2, 7, slot, 0, 0, 0, 0, 0, 0., 0., 0., 0., 1, 4302, slot+40))
+                tx.send(FRAME.pack(1, 7, 7, 41, 91, 130, b"r"*36))
+                release = None
+                while not release:
+                    self.assertTrue(select.select([inbox], [], [], 2)[0])
+                    _, release = read_tap(inbox, frames, log.append, batch=False, through_release=True)
+                self.assertEqual(list(frames), [90])
+                self.assertLessEqual(frames[90][5], release[2])
+                self.assertEqual(log[1][0:3], ("tap_dequeue", 90, frames[90][5]))
+                self.assertGreaterEqual(log[1][3], slot)
+                self.assertTrue(select.select([inbox], [], [], 2)[0])
+                read_tap(inbox, frames, log.append, batch=False, through_release=True)
+                self.assertGreater(frames[91][5], slot)
+                self.assertFalse(joined_at_release(release, frames, 91))
+            finally:
+                inbox.close()
+
+    def test_tap_rejects_malformed_packet_and_propagates_worker_failure(self):
+        tx, rx = socket.socketpair(type=socket.SOCK_DGRAM)
+        with tx, rx:
+            inbox = TapInbox(rx)
+            tx.send(b"bad")
+            self.assertTrue(select.select([inbox], [], [], 2)[0])
+            with self.assertRaises(RuntimeError):
+                inbox.receive()
+            with self.assertRaises(RuntimeError):
+                inbox.close()
+
     def test_split_inference_is_opt_in_and_requires_two_available_cpus(self):
         self.assertEqual(planner_prefix(None, None, {2}), [])
         self.assertEqual(planner_prefix("2", None, {2}), ["taskset", "-c", "2"])
