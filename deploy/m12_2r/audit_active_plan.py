@@ -196,6 +196,71 @@ def verified_moving_timeout(result):
                 not result["physical"].get("protected_frames"))
 
 
+class ActiveContinuity:
+    """Measure one physical drive across validated plan changes, excluding stop leases."""
+
+    def __init__(self, mode):
+        self.mode = mode
+        self.model = None
+        self.previous = self.start = self.best = None
+        self.errors = Counter()
+
+    def observe(self, receipt, plans, parents, phases=None):
+        number = int(receipt["frame"])
+        wall = int(receipt["wall_applied_ns"])
+        if self.previous:
+            last, at = self.previous
+            if number != last + 1 or not 0 < wall - at <= 25_000_000:
+                self.errors["physical_gap"] += 1
+                self.start = None
+        self.previous = number, wall
+        if len(plans) != 3 or len(set(plans)) != 1 or len(parents) != 3 or len(set(parents)) != 1:
+            self.errors["inconsistent_parent"] += 1
+            self.start = None
+            return
+        model = plans[0][1]
+        if model:
+            if self.mode != "learned" or self.model not in (None, model):
+                self.errors["unexpected_model"] += 1
+                self.start = None
+                return
+            self.model = model
+        # A mission must credit the actual restart, never an earlier or later cruise.
+        if (not .45 <= receipt["physics"]["body_forward_velocity_m_s"] <= .55 or
+                (phases and phases.band_since is None)):
+            self.start = None
+            return
+        if self.start is None:
+            self.start = wall
+            self.first_frame = number
+            self.learned = 0
+        self.learned += int(bool(model))
+        elapsed = wall - self.start
+        if phases and not phases.restart_confirmed:
+            return
+        if self.best is None or elapsed > self.best["elapsed_ns"]:
+            self.best = dict(first_frame=self.first_frame, last_frame=number, elapsed_ns=elapsed,
+                             learned_frames=self.learned, classical_frames=number-self.first_frame+1-self.learned)
+
+    def result(self, plateau_ms, protected, changes):
+        errors = self.errors.copy()
+        if protected:
+            errors["protection"] = protected
+        if changes:
+            # Only a return on consecutive moving frames proves a moving recovery.
+            pending = sum(t["recovered_frame"] is None for t in changes.transitions)
+            if pending:
+                errors["unrecovered_fallback"] = pending
+        elapsed = self.best["elapsed_ns"] if self.best else 0
+        if plateau_ms is not None:
+            if not self.best or elapsed < plateau_ms * 1_000_000:
+                errors["short_target_band"] = 1
+            elif self.mode == "learned" and not self.best["learned_frames"]:
+                errors["no_learned_in_target_band"] = 1
+        return dict(passed=not errors and self.previous is not None, errors=dict(errors),
+                    model_revision=self.model, target_band_s=elapsed/1e9, band=self.best)
+
+
 class RestartBand:
     """Describe the exact contiguous segment credited by Mission, including all P05 roles."""
 
@@ -257,7 +322,9 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
     band = RestartBand() if band_details else None
     mode = (run / "planner-authority-profile.txt").read_text().strip()
     require(mode in ("classical", "learned"), "unsupported Active profile")
-    phases = Mission(Profile(run), mission_origin(run), mode) if mission else None
+    control = ActiveContinuity(mode)
+    phases = Mission(Profile(run), mission_origin(run), mode, allow_fallback=True) if mission else None
+    solo_phases = Mission(phases.clock, phases.origin, mode) if mission else None
     binding = json.loads((run / "trial/result.json").read_text())["binding"]
     transport = {row["frame"]: row for row in json.loads((run / "trial/shadow-transport.json").read_text())}
     observations = {row["frame"]: row for row in rows(run / "trial/shadow-observations.jsonl")}
@@ -424,12 +491,13 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
         receipt = row["receipt"]
         original = receipt["original_actual"]
         applied = original["admitted_actual"]
+        counts["protected_frames"] += bool(applied.get("protection"))
         if not applied["normal"]:
             moving_since = 0
             band_since = 0
-            counts["protected_frames"] += bool(applied.get("protection"))
             continue
         command_plans = []
+        parents = []
         roles = [] if band else None
         stop_commands = 0
         for role, raw in enumerate(original["native"]["commands"]):
@@ -447,6 +515,7 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
                 selection, expires = accepted[root]
                 require(deadline <= expires, "Active command exceeds the Central deadline")
                 command_plans.append(selection)
+                parents.append((sequence, root))
                 if roles is not None:
                     roles.append((selection, root, output["source"], expiry))
             elif (curvature == .02 and braking == 0 and
@@ -473,8 +542,10 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
         authority = "learned" if all(command_models) else "classical" if not any(command_models) else "mixed"
         if phases:
             phases.observe(receipt, authority)
+            solo_phases.observe(receipt, authority)
             if band:
                 band.observe(phases, receipt, roles)
+        control.observe(receipt, command_plans, parents, phases)
         counts[authority] += 1
         speed = abs(receipt["physics"]["body_forward_velocity_m_s"])
         peak_speed = max(peak_speed, speed)
@@ -508,7 +579,8 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
                 longest_moving_span_s=longest_moving_span/1e9, peak_active_speed_m_s=peak_speed,
                 active_distance_m=distance, longest_active_target_band_s=longest_band/1e9,
                 learned_fraction=counts["learned"]/witnessed if witnessed else 0.,
-                plateau_verified=None if plateau_ms is None else longest_band >= plateau_ms*1_000_000,
+                solo_plateau_verified=None if plateau_ms is None else longest_band >= plateau_ms*1_000_000,
+                control=control.result(plateau_ms, counts["protected_frames"], switches),
                 observed_planned_scene_gaps_ms=milliseconds(gaps),
                 latency_ms={stage: milliseconds(values) for stage, values in stages.items()},
                 demonstrated=counts[f"{mode}_moving"] > 0)
@@ -525,6 +597,7 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
             result["classical_empty_phase"] = verify_history(recovery_empty, requests, classical=True)
     if phases:
         result["mission"] = phases.result(plateau_ms)
+        result["solo_mission"] = solo_phases.result(plateau_ms)
         if band:
             require((band.best["elapsed_ns"] if band.best else 0) == phases.restart_band,
                     "restart segment duration differs from mission")
@@ -533,8 +606,11 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
         # frame on which the mission tracker could detect a sequence gap.
         if counts["protected_frames"]:
             result["mission"]["passed"] = False
+            result["solo_mission"]["passed"] = False
         if plateau_ms is not None:
-            result["plateau_verified"] = result["mission"]["passed"]
+            result["solo_plateau_verified"] = result["solo_mission"]["passed"]
+    result["plateau_verified"] = None if plateau_ms is None else (
+        result["control"]["passed"] and (not phases or result["mission"]["passed"]))
     return result
 
 
@@ -542,6 +618,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--plateau-ms", type=int)
+    parser.add_argument("--require-solo", action="store_true",
+                        help="also require the selected planner alone for the requested duration")
     parser.add_argument("--require-moving-timeout", action="store_true",
                         help="require an injected physical Classical takeover and same-model recovery")
     parser.add_argument("--transition-details", action="store_true",
@@ -551,6 +629,10 @@ if __name__ == "__main__":
     parser.add_argument("--band-details", action="store_true",
                         help="with --mission, report distance, P05 margin and role alignment for the restart band")
     args = parser.parse_args()
+    if args.require_solo and args.plateau_ms is None:
+        parser.error("--require-solo needs --plateau-ms")
+    if args.plateau_ms is not None and args.plateau_ms <= 0:
+        parser.error("--plateau-ms must be positive")
     try:
         result = audit(args.run, args.plateau_ms, args.mission, band_details=args.band_details,
                        transition_details=args.transition_details)
@@ -560,6 +642,7 @@ if __name__ == "__main__":
         result = dict(demonstrated=False, audit_error=str(exc))
     print(json.dumps(result, indent=2))
     passed = (result["demonstrated"] and result.get("plateau_verified") is not False
+              and (not args.require_solo or result["solo_plateau_verified"])
               and (not args.require_moving_timeout or result["moving_timeout_verified"])
               and (not args.mission or result["mission"]["passed"]))
     raise SystemExit(0 if passed else 1)

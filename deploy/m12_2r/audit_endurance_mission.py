@@ -20,8 +20,11 @@ def mission_origin(run):
 class Mission:
     """With Active selected, observe only frames with three verified P05 parents."""
 
-    def __init__(self, clock, origin, mode=None):
+    def __init__(self, clock, origin, mode=None, *, allow_fallback=False):
         self.clock, self.origin, self.mode = clock, origin, mode
+        self.allowed = {mode}
+        if allow_fallback and mode == "learned":
+            self.allowed.add("classical")
         self.previous = None
         self.interruptions = 0
         self.protected = False
@@ -37,7 +40,7 @@ class Mission:
         actual = receipt["original_actual"]["admitted_actual"]
         speed = receipt["physics"]["body_forward_velocity_m_s"]
         normal = (actual["normal"] and not actual["protection"]
-                  and (int(receipt["coil_bits"]) & 7) == 3 and authority == self.mode)
+                  and (int(receipt["coil_bits"]) & 7) == 3 and authority in self.allowed)
         continuous = True
         if self.previous is not None:
             prior_frame, prior_wall = self.previous
