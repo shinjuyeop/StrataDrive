@@ -123,10 +123,12 @@ class Codec:
 
 class RGBHalves:
     """Two independent row-aligned Zstd frames, one original exposure digest."""
-    def __init__(self, stack, library, width, height):
+    def __init__(self, stack, library, width, height, *, prefix_hash=False, timing=False):
         if (width, height) != (960, 576):
             raise ValueError("split RGB requires 960x576")
         self.half = width*height*2
+        self.prefix_hash = prefix_hash
+        self.timing = timing
         self.top, self.bottom = [stack.enter_context(Codec(Path(library), self.half)) for _ in range(2)]
         self.pool = stack.enter_context(ThreadPoolExecutor(max_workers=2))
 
@@ -136,6 +138,21 @@ class RGBHalves:
         future = self.pool.submit(self.bottom.compress, mode, data[self.half:])
         first = self.top.compress(mode, data[:self.half])
         return b"".join((FIRST_LENGTH.pack(len(first)), first, future.result()))
+
+    def _restore(self, codec, ptr, size, received):
+        timer = ThreadTiming() if self.timing else None
+        cost = codec._decode(2, ptr, size)
+        trace = dict(received_ns=received, size=size, decode=timer.finish()) if timer else None
+        prefix = None
+        if self.prefix_hash and codec is self.top:
+            # Freeze the exact bytes that are hashed. Do not export a view
+            # of the codec's reusable workspace to the inference owner.
+            timer = ThreadTiming() if self.timing else None
+            top = bytes(codec.output)
+            prefix = top, hashlib.sha256(top)
+            if timer:
+                trace["prefix"] = timer.finish()
+        return cost, prefix, trace
 
     def read(self, stream, buffer, total):
         # Start the first half as soon as its last byte has arrived.
@@ -153,15 +170,25 @@ class RGBHalves:
             if stream.readinto(memoryview(buffer)[start:start+size]) != size:
                 raise EOFError("partial split RGB payload")
             ptr = (c.c_ubyte * size).from_buffer(buffer, start)
-            jobs.append(self.pool.submit(codec._decode, 2, ptr, size))
+            jobs.append(self.pool.submit(self._restore, codec, ptr, size, now() if self.timing else None))
         return jobs
 
-    def restored(self, jobs, digest):
-        costs = [job.result() for job in jobs]
-        raw = b"".join((self.top.output, self.bottom.output))
-        if hashlib.sha256(raw).digest() != digest:
+    def restored(self, jobs, digest, timing=None):
+        (first, prefix, top_trace), (second, _, bottom_trace) = [job.result() for job in jobs]
+        timer = ThreadTiming() if self.timing else None
+        if prefix is None:
+            raw = b"".join((self.top.output, self.bottom.output))
+            checksum = hashlib.sha256(raw)
+        else:
+            top, state = prefix
+            raw = b"".join((top, self.bottom.output))
+            checksum = state.copy()
+            checksum.update(memoryview(raw)[self.half:])
+        if checksum.digest() != digest:
             raise ValueError("lossless split RGB restoration failed")
-        return raw, costs, now()
+        if timer and timing is not None:
+            timing.update(halves=[top_trace, bottom_trace], verify=timer.finish())
+        return raw, [first, second], now()
 
 
 def archive(trials, count, width=2560, height=1536):
@@ -399,7 +426,10 @@ def receive(args):
         if active and not args.live_planner:
             raise ValueError("Active transport requires live planning")
         split = os.environ.get("STRATADRIVE_M13_RGB_HALF_LIBRARY")
-        halves = RGBHalves(stack, split, args.width, args.height) if active and split else None
+        measure_rgb = os.environ.get("STRATADRIVE_M13_CAMERA_TIMING") == "1"
+        prefix_hash = os.environ.get("STRATADRIVE_M13_RGB_PREFIX_HASH") == "1"
+        halves = RGBHalves(stack, split, args.width, args.height, prefix_hash=prefix_hash,
+                           timing=measure_rgb) if active and split else None
         if args.live_planner:
             if not metric:
                 raise ValueError("live planning requires native metric input")
@@ -451,7 +481,8 @@ def receive(args):
                 # RGB inference can overlap Depth restoration and arrival of
                 # the original pose/physics barrier. Metric still requires both.
                 if halves:
-                    raw, costs, rgb_restored = halves.restored(jobs, rgb_sha)
+                    rgb_timing = {} if measure_rgb else None
+                    raw, costs, rgb_restored = halves.restored(jobs, rgb_sha, rgb_timing)
                     rgb_restore_ns = max(costs)
                 else:
                     rgb_restore_ns, rgb_restored = first.result()
@@ -463,6 +494,8 @@ def receive(args):
                 if candidate:
                     if halves:
                         result["rgb_half_restore_ns"] = costs
+                        if rgb_timing is not None:
+                            result["rgb_restore_timing"] = rgb_timing
                     else:
                         raw = bytes(rgb.output)
                     detections, stages = detector.infer(raw)

@@ -17,11 +17,62 @@ import zlib
 
 from central.world_model import shadow_camera_input
 from audit_camera_transition import audit
+from audit_rgb_restore import audit as audit_rgb, stages
 from m12_1b_transport import ACTIVE_RGB_HALVES, FIRST_LENGTH, HEADER, RGBHalves, send_pairs
 from runtime_sample import cpu_samples
 
 
 class CameraTimingTest(unittest.TestCase):
+    def test_split_worker_ownership_bounds_and_slowest_pair_identity(self):
+        def span(tid, start, end):
+            return dict(tid=tid, begin_ns=start, end_ns=end, cpu_ns=2)
+
+        top = dict(received_ns=12, size=10, decode=span(2, 13, 18), prefix=span(2, 19, 23))
+        bottom = dict(received_ns=15, size=20, decode=span(3, 16, 20))
+        verify = span(1, 24, 28)
+        timing = dict(halves=[top, bottom], verify=verify)
+        wire = dict(nx_begin_ns=10, rx_ns=[6, 2], rx_to_rgb_ready_ns=19, rgb_bytes=34,
+                    rgb_half_restore_ns=[4, 3], restore_ns=[4, 3], rgb_restore_timing=timing,
+                    nx_inference_end_ns=30, nx_result_ns=31, nx_metric_end_ns=35)
+        measured = stages(wire, True)
+        self.assertEqual((measured["top_non_cpu"], measured["bottom_start_delay"], measured["join_delay"]),
+                         (3, 1, 1))
+        self.assertEqual((measured["prefix_overlap"], measured["prefix_exposed"]), (1, 3))
+        with patch.dict(bottom["decode"], end_ns=24):
+            self.assertEqual(stages(wire, True)["prefix_exposed"], 0)
+        with patch.dict(bottom["decode"], end_ns=19):
+            self.assertEqual(stages(wire, True)["prefix_overlap"], 0)
+        with self.assertRaises(ValueError):
+            stages(wire, False)
+        for part, change in ((verify, dict(begin_ns=22)), (top["prefix"], dict(tid=3)),
+                             (bottom, dict(received_ns=17)), (bottom["decode"], dict(tid=1)),
+                             (wire, dict(rgb_bytes=36)), (wire, dict(rgb_half_restore_ns=[6, 3]))):
+            with patch.dict(part, change), self.assertRaises(ValueError):
+                stages(wire, True)
+        with TemporaryDirectory() as base:
+            trial = Path(base)
+            raw = bytes(960*576*4)
+            sha = hashlib.sha256(raw).hexdigest()
+            pairs, obs, replies = [], [], []
+            for i, elapsed in enumerate((50, 70), 1):
+                row = dict(frame=i, source_ns=100*i, run="r")
+                pairs.append(dict(row, width=960, height=576, rgb_sha256=sha, depth_sha256=sha))
+                obs.append(dict(row, physics_acquired_end_ns=100*i, ack_ns=100*i+elapsed))
+                replies.append(dict(wire, **pairs[-1], seq=i, host_send_start_ns=100*i+20, start_to_ack_ns=elapsed-20))
+            for kind, data in (("pairs", pairs), ("observations", obs)):
+                (trial / f"shadow-{kind}.jsonl").write_text("\n".join(map(json.dumps, data)))
+            (trial / "shadow-transport.json").write_text(json.dumps(replies))
+            folder = trial / "slowest-pairs"
+            folder.mkdir()
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                audit_rgb(trial, True, 1)
+            for kind in ("rgb", "depth"):
+                (folder / f"2-{kind}.bgra").write_bytes(raw)
+            self.assertEqual(audit_rgb(trial, True, 1)["retained"], [2])
+            (folder / "2-depth.bgra").write_bytes(b"x"+raw[1:])
+            with self.assertRaisesRegex(ValueError, "changed"):
+                audit_rgb(trial, True, 1)
+
     def test_split_wire_with_or_without_timing_uses_one_full_exposure_digest(self):
         class FakeCodec:
             def __init__(self, path, size):
@@ -76,11 +127,47 @@ class CameraTimingTest(unittest.TestCase):
                 self.assertEqual(decoder.restored(jobs, digest)[0], raw)
                 with self.assertRaisesRegex(ValueError, "restoration"):
                     decoder.restored(jobs, depth)
+                for prefix in (False, True):
+                    timed = RGBHalves(stack, "half.so", 960, 576, prefix_hash=prefix, timing=True)
+                    trace = {}
+                    jobs = timed.read(io.BytesIO(wire[1]), bytearray(size), size)
+                    image, costs, done = timed.restored(jobs, digest, trace)
+                    self.assertIs(type(image), bytes)
+                    self.assertEqual(image, raw)
+                    self.assertEqual(sum(costs) + FIRST_LENGTH.size, size)
+                    top, bottom = trace["halves"]
+                    self.assertEqual("prefix" in top, prefix)
+                    self.assertNotIn("prefix", bottom)
+                    for part in (top, bottom):
+                        self.assertLessEqual(part["received_ns"], part["decode"]["begin_ns"])
+                        self.assertLessEqual(part["decode"]["end_ns"], trace["verify"]["begin_ns"])
+                    self.assertLessEqual(trace["verify"]["end_ns"], done)
+                    for changed in (raw[::-1], raw[:len(raw)//2]*2):
+                        with self.assertRaisesRegex(ValueError, "restoration"):
+                            timed.restored(jobs, hashlib.sha256(changed).digest())
                 for bad in (0, size, size-4):
                     with self.assertRaises(ValueError):
                         decoder.read(io.BytesIO(FIRST_LENGTH.pack(bad)), bytearray(size), size)
                 with self.assertRaises(EOFError):
                     decoder.read(io.BytesIO(wire[1][:-1]), bytearray(size), size)
+
+    def test_slowest_pairs_are_bounded_and_keep_first_on_ties(self):
+        with patch.dict(sys.modules, shadow_camera_input=shadow_camera_input):
+            from m12_wall_shadow import SlowPairEvidence
+        for bad in (-1, True, 5):
+            with self.assertRaises(ValueError):
+                SlowPairEvidence(bad)
+        with TemporaryDirectory() as base:
+            slow = SlowPairEvidence(2)
+            for n, delay in enumerate((30, 20, 40, 30, 10)):
+                pixels = bytes([n])
+                slow.observe(dict(frame=n, physics_acquired_end_ns=100), [(pixels, hashlib.sha256(pixels).digest())]*2,
+                             100+delay)
+            slow.observe(dict(frame=8), [], 999)
+            slow.save(Path(base))
+            folder = Path(base) / "slowest-pairs"
+            self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()},
+                             {f"{n}-{kind}.bgra": bytes([n]) for n in (0, 2) for kind in ("rgb", "depth")})
 
     def test_parallel_hash_uses_the_same_bytes_in_rgb_depth_order(self):
         with patch.dict(sys.modules, shadow_camera_input=shadow_camera_input):

@@ -82,6 +82,30 @@ class ReplacementEvidence:
         save_pairs(output / "replacement-pairs", self.pairs)
 
 
+class SlowPairEvidence:
+    """Keep only the longest capture-to-ACK intervals, including non-detections."""
+
+    def __init__(self, limit):
+        if type(limit) is not int or not 0 <= limit <= 4:
+            raise ValueError("retain_slowest_pairs must be an integer in 0..4")
+        self.limit = limit
+        self.items = []
+
+    def observe(self, row, pair, ack):
+        capture = row.get("physics_acquired_end_ns")
+        if not self.limit or not capture:
+            return
+        elapsed = ack - capture
+        if len(self.items) == self.limit and elapsed <= self.items[-1][0]:
+            return
+        self.items.append((elapsed, row["frame"], pair))
+        self.items.sort(key=lambda item: -item[0])
+        del self.items[self.limit:]
+
+    def save(self, output):
+        save_pairs(output / "slowest-pairs", [(n, pair) for _, n, pair in self.items])
+
+
 class DetectionEvidence:
     """Keep a bounded tail of matched exposures. Write only after camera transport stops."""
 
@@ -129,6 +153,7 @@ class WallShadow:
         self.limit = None if budget == "run" else budget
         self.retain_limit = config.get("retain_limit_pairs", self.limit) if config.get("retain_pairs") else 0
         self.detection_evidence = DetectionEvidence(config.get("retain_detection_pairs", 0))
+        self.slowest = SlowPairEvidence(config.get("retain_slowest_pairs", 0))
         if type(self.retain_limit) is not int or not 0 <= self.retain_limit <= 128:
             raise ValueError("continuous raw retention requires a finite retain_limit_pairs (0..128)")
         self.sensors, self.targets, self.vertices = {}, [], {}
@@ -439,6 +464,7 @@ class WallShadow:
                         )
 
                         self.detection_evidence.observe(reply, pair)
+                        self.slowest.observe(row, pair, ack)
                         if replacement:
                             replacement.observe(row, pair, ack)
                         return bool(row.get("planner_scene_available"))
@@ -457,6 +483,7 @@ class WallShadow:
                                    prefetch_stop=ahead)
                     finally:
                         self.detection_evidence.save(self.output)
+                        self.slowest.save(self.output)
                         if replacement:
                             replacement.save(self.output)
                 else:

@@ -1,0 +1,109 @@
+"""Bind the split RGB workers and final digest to the original NX exposure."""
+import argparse
+from collections import defaultdict
+import hashlib
+import json
+from pathlib import Path
+
+from audit_active_plan import milliseconds, rows
+from audit_camera_shadow import exposures
+from audit_integrated import require
+
+
+def interval(stage, lo, hi):
+    begin, end, cpu = (stage[k] for k in ("begin_ns", "end_ns", "cpu_ns"))
+    require(lo <= begin <= end <= hi and stage["tid"] > 0 and cpu >= 0,
+            "invalid RGB thread interval")
+    # Includes preemption and runtime waits. It is not a scheduler counter.
+    return end - begin, cpu, end - begin - cpu
+
+
+def stages(wire, prefix_hash):
+    start = wire["nx_begin_ns"]
+    rgb, depth = wire["rx_ns"]
+    ready = start + wire["rx_to_rgb_ready_ns"]
+    trace = wire["rgb_restore_timing"]
+    top, bottom = trace["halves"]
+    verify = trace["verify"]
+    require(0 <= start <= top["received_ns"] <= bottom["received_ns"] <= start + rgb
+            <= start + rgb + depth <= verify["begin_ns"] <= ready
+            <= wire["nx_inference_end_ns"] <= wire["nx_result_ns"] <= wire["nx_metric_end_ns"],
+            "RGB receive or verification order")
+    sizes = [part["size"] for part in (top, bottom)]
+    require(min(sizes) > 0 and sum(sizes)+4 == wire["rgb_bytes"], "split RGB length mismatch")
+    require(("prefix" in top) == prefix_hash and "prefix" not in bottom, "unexpected RGB hash mode")
+    values = {"rgb_ready": ready-start, "rgb_receive": rgb, "depth_receive": depth,
+              "through_metric": wire["nx_metric_end_ns"]-start}
+    joined = start + rgb + depth
+    for name, part, cost in zip(("top", "bottom"), (top, bottom), wire["rgb_half_restore_ns"], strict=True):
+        decode = part["decode"]
+        wait = decode["begin_ns"] - part["received_ns"]
+        elapsed, cpu, residual = interval(decode, part["received_ns"], verify["begin_ns"])
+        require(0 <= cost <= elapsed and decode["tid"] != verify["tid"], "unbound RGB decode")
+        values.update({name+"_start_delay": wait, name+"_decode": elapsed,
+                       name+"_cpu": cpu, name+"_non_cpu": residual})
+        end = decode["end_ns"]
+        if "prefix" in part:
+            prefix = part["prefix"]
+            require(prefix["tid"] == decode["tid"], "RGB prefix owner changed")
+            values["prefix"], values["prefix_cpu"], _ = interval(prefix, end, verify["begin_ns"])
+            end = prefix["end_ns"]
+        joined = max(joined, end)
+    if prefix_hash:
+        # Time during which the receiver could not yet have joined without
+        # the prefix. This is overlap, not a counterfactual speedup.
+        other_ready = max(start + rgb + depth, bottom["decode"]["end_ns"])
+        prefix = top["prefix"]
+        values["prefix_overlap"] = max(0, min(prefix["end_ns"], other_ready) - prefix["begin_ns"])
+        values["prefix_exposed"] = values["prefix"] - values["prefix_overlap"]
+    require(wire["restore_ns"][0] == max(wire["rgb_half_restore_ns"]), "wrong RGB restoration cost")
+    values["join_delay"] = verify["begin_ns"] - joined
+    values["verify"], values["verify_cpu"], values["verify_non_cpu"] = interval(verify, joined, ready)
+    return values
+
+
+def audit(trial, prefix_hash=False, retain=0):
+    require(type(retain) is int and 0 <= retain <= 4, "invalid slow pair limit")
+    packets = json.loads((trial / "shadow-transport.json").read_text())
+    observed = rows(trial / "shadow-observations.jsonl")
+    metrics = defaultdict(list)
+    by_frame = {}
+    for index, (raw, wire, obs) in enumerate(zip(exposures(trial), packets, observed, strict=True), 1):
+        n = raw["frame"]
+        require(wire["seq"] == index and (raw["width"], raw["height"]) == (960, 576)
+                and all(raw[k] == wire[k] == obs[k] for k in ("frame", "source_ns"))
+                and raw["run"] == obs["run"] and all(raw[k] == wire[k] for k in ("rgb_sha256", "depth_sha256")),
+                "RGB exposure identity mismatch")
+        require(wire["start_to_ack_ns"] >= 0 and
+                wire["host_send_start_ns"] + wire["start_to_ack_ns"] == obs["ack_ns"], "unbound Host ACK")
+        values = stages(wire, prefix_hash)
+        if obs["physics_acquired_end_ns"]:
+            values["capture_to_ack"] = obs["ack_ns"] - obs["physics_acquired_end_ns"]
+            require(wire["host_send_start_ns"] >= obs["physics_acquired_end_ns"], "send before exposure")
+        for key, value in values.items():
+            metrics[key].append(value)
+        by_frame[n] = values
+    ranked = sorted((n for n, value in by_frame.items() if "capture_to_ack" in value),
+                    key=lambda n: -by_frame[n]["capture_to_ack"])
+    folder = trial / "slowest-pairs"
+    expected = {f"{n}-{kind}.bgra" for n in ranked[:retain] for kind in ("rgb", "depth")}
+    require({p.name for p in folder.glob("*.bgra")} == expected, "incomplete or unexpected slow pairs")
+    for packet in packets:
+        if packet["frame"] in ranked[:retain]:
+            for kind in ("rgb", "depth"):
+                pixels = (folder / f"{packet['frame']}-{kind}.bgra").read_bytes()
+                require(len(pixels) == 960*576*4 and hashlib.sha256(pixels).hexdigest() == packet[kind+"_sha256"],
+                        "changed slow pair")
+    return dict(frames=len(packets), prefix_hash=prefix_hash, retained=ranked[:retain],
+                fully_overlapped=sum(v == 0 for v in metrics.get("prefix_exposed", ())),
+                latency_ms={key: milliseconds(values) for key, values in metrics.items()},
+                slowest_ns={n: by_frame[n] for n in ranked[:4]})
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("trial", type=Path)
+    parser.add_argument("--prefix-hash", action="store_true")
+    parser.add_argument("--retain-slowest-pairs", type=int, default=0)
+    args = parser.parse_args()
+    print(json.dumps(audit(args.trial, args.prefix_hash, args.retain_slowest_pairs), indent=2))
