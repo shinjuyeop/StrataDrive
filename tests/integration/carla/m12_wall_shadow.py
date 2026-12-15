@@ -16,21 +16,23 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from m12_1b_transport import CameraScheduler, ThreadTiming, send_pairs
+from m12_1b_transport import CameraScheduler, PendingCameraPair, ThreadTiming, send_pairs
 from m12_metric_capture import simulation_ns
 from shadow_camera_input import metric_scene_available, observe
 
 
+def camera_pixels(image):
+    raw = bytes(image.raw_data)
+    if len(raw) != 960 * 576 * 4:
+        raise ValueError("shadow camera layout")
+    return raw
+
+
 def camera_pair(rgb, depth, pool=None):
     """Hash the immutable RGB exposure while acquiring and hashing Depth."""
-    size = 960 * 576 * 4
-    color = bytes(rgb.raw_data)
-    if len(color) != size:
-        raise ValueError("shadow camera layout")
+    color = camera_pixels(rgb)
     pending = pool.submit(hashlib.sha256, color) if pool else None
-    distance = bytes(depth.raw_data)
-    if len(distance) != size:
-        raise ValueError("shadow camera layout")
+    distance = camera_pixels(depth)
     depth_sha = hashlib.sha256(distance).digest()
     rgb_sha = (pending.result() if pending else hashlib.sha256(color)).digest()
     return [(color, rgb_sha), (distance, depth_sha)]
@@ -344,7 +346,10 @@ class WallShadow:
                     raise ValueError("unmatched or reordered shadow exposure")
                 previous = rgb.frame
                 source = simulation_ns(rgb.timestamp)
-                data = camera_pair(rgb, depth, hash_pool)
+                if overlap:
+                    pixels = (camera_pixels(rgb), camera_pixels(depth))
+                else:
+                    data = camera_pair(rgb, depth, hash_pool)
                 with self.lock:
                     tick = self.ticks.get(rgb.frame)
                 meta.clear()
@@ -361,22 +366,20 @@ class WallShadow:
                 )
                 if timing:
                     meta["host_preparation"] = preparation.finish()
-                evidence.write(
-                    json.dumps(
-                        dict(
-                            **meta,
-                            rgb_sha256=data[0][1].hex(),
-                            depth_sha256=data[1][1].hex(),
-                            gt=self.truth(
-                                rgb, tick[2] if tick and tick[0] == source else None
-                            ),
-                        )
-                    )
-                    + "\n"
-                )
+
+                def record(pair):
+                    row = dict(**meta, rgb_sha256=pair[0][1].hex(), depth_sha256=pair[1][1].hex(),
+                               gt=self.truth(rgb, tick[2] if tick and tick[0] == source else None))
+                    evidence.write(json.dumps(row) + "\n")
+
+                if overlap:
+                    data = PendingCameraPair(pixels, hash_pool, record, timing=timing, scheduler=host_scheduler)
+                else:
+                    record(data)
                 yield "native-live", rgb.frame, source, data, None
                 if sent < self.retain_limit:
-                    for kind, (raw, _) in zip(("rgb", "depth"), data):
+                    originals = pixels if overlap else (data[0][0], data[1][0])
+                    for kind, raw in zip(("rgb", "depth"), originals):
                         (self.output / f"{rgb.frame}-{kind}.bgra").write_bytes(raw)
                 sent += 1
                 if self.limit is not None and sent >= self.limit:
@@ -394,8 +397,12 @@ class WallShadow:
                         raise ValueError("Host camera scheduler probe requires camera timing")
                     host_scheduler = CameraScheduler(stack)
                 hash_pool = None
+                overlap = os.environ.get("STRATADRIVE_M13_OVERLAP_CAMERA_HASH") == "1"
+                if overlap and not (ahead and self.config["mode"] == "infer" and
+                                    self.config.get("parallel_hash") and self.config.get("parallel_compression")):
+                    raise ValueError("camera hash overlap requires parallel compression and hash read-ahead")
                 if self.config.get("parallel_hash", False):
-                    hash_pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+                    hash_pool = stack.enter_context(ThreadPoolExecutor(max_workers=2 if overlap else 1))
                 pair_iter = pairs()
                 first = next(pair_iter, None)
                 if first is None:

@@ -125,7 +125,32 @@ def host_scheduler_stages(raw, wire):
     interval(prep, raw["pair_callback_ns"], start)
     interval(parts["rgb"], start, start + rgb)
     interval(parts["depth"], start, start + rgb + tail)
-    return scheduler_counters(dict(preparation=prep, **parts))
+    measured = dict(preparation=prep, **parts)
+    if "host_hash" in wire:
+        measured.update({kind + "_hash": part for kind, part in wire["host_hash"].items()})
+    return scheduler_counters(measured)
+
+
+def hash_overlap(raw, wire):
+    """Union of actual hash intervals inside the codec window, never double count."""
+    start = wire["host_send_start_ns"]
+    end = start + sum(wire["compress_ns"])
+    sent = end + wire["host_ready_wait_ns"]
+    parts, prep = wire["host_hash"], raw["host_preparation"]
+    require(set(parts) == {"rgb", "depth"} and start <= end <= sent and
+            raw["pair_callback_ns"] <= prep["begin_ns"] <= prep["end_ns"] <= start,
+            "unbound Host hash interval")
+    busy = 0
+    cursor = start
+    for part in sorted(parts.values(), key=lambda p: p["begin_ns"]):
+        interval(part, prep["end_ns"], sent)
+        require(part["tid"] != prep["tid"], "hash ran on the preparation thread")
+        begin, finish = max(cursor, part["begin_ns"]), min(end, part["end_ns"])
+        busy += max(0, finish - begin)
+        cursor = max(cursor, finish)
+    return dict(hash_overlap=busy, hash_after_compression=max(0, max(
+        p["end_ns"] for p in parts.values()) - end), callback_to_ready=end-raw["pair_callback_ns"],
+        callback_to_send=sent-raw["pair_callback_ns"])
 
 
 def scheduler_counters(parts):
@@ -157,7 +182,7 @@ def summarize_scheduler(samples):
 
 
 def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, scheduler=False,
-          parallel_health=False, host_scheduler=False):
+          parallel_health=False, host_scheduler=False, parallel_hash=False):
     require(type(retain) is int and 0 <= retain <= 4, "invalid slow pair limit")
     packets = json.loads((trial / "shadow-transport.json").read_text())
     observed = rows(trial / "shadow-observations.jsonl")
@@ -177,6 +202,9 @@ def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, schedul
         require(wire["start_to_ack_ns"] >= 0 and
                 wire["host_send_start_ns"] + wire["start_to_ack_ns"] == obs["ack_ns"], "unbound Host ACK")
         values = stages(wire, prefix_hash)
+        require(("host_hash" in wire) == parallel_hash, "wrong Host hash mode")
+        if parallel_hash:
+            values.update(hash_overlap(raw, wire))
         if host_scheduler:
             for name, counters in host_scheduler_stages(raw, wire).items():
                 host_schedule[name][n] = counters
@@ -220,6 +248,9 @@ def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False, schedul
     details = dict(scheduler=summarize_scheduler(schedule)) if scheduler else {}
     if host_scheduler:
         details["host_scheduler"] = summarize_scheduler(host_schedule)
+    if parallel_hash:
+        details["hash_overlapping_frames"] = sum(t > 0 for t in metrics["hash_overlap"])
+        details["hash_finished_by_compression"] = sum(t == 0 for t in metrics["hash_after_compression"])
     if parallel_health:
         details["parallel_health"] = True
     return dict(frames=len(packets), prefix_hash=prefix_hash, retained=ranked[:retain], **details,
@@ -238,7 +269,9 @@ if __name__ == "__main__":
     parser.add_argument("--isolated", action="store_true")
     parser.add_argument("--scheduler", action="store_true")
     parser.add_argument("--host-scheduler", action="store_true")
+    parser.add_argument("--parallel-hash", action="store_true", help="verify concurrent Host hashing and compression")
     parser.add_argument("--parallel-health", action="store_true")
     args = parser.parse_args()
     print(json.dumps(audit(args.trial, args.prefix_hash, args.retain_slowest_pairs, args.cpus,
-                           args.isolated, args.scheduler, args.parallel_health, args.host_scheduler), indent=2))
+                           args.isolated, args.scheduler, args.parallel_health, args.host_scheduler,
+                           args.parallel_hash), indent=2))

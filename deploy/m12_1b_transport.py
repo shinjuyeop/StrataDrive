@@ -90,6 +90,28 @@ def timed_compress(codec, mode, data, scheduler=None):
     return packed, timer.finish()
 
 
+class PendingCameraPair:
+    """Hash immutable originals concurrently with compression of the same bytes."""
+    def __init__(self, pixels, pool, record, *, timing=False, scheduler=None):
+        if len(pixels) != 2 or any(type(raw) is not bytes for raw in pixels):
+            raise ValueError("expected two immutable camera originals")
+        self.pixels = tuple(pixels)
+        self.record = record
+
+        def digest(raw):
+            timer = ThreadTiming(scheduler) if timing else None
+            result = hashlib.sha256(raw).digest()
+            return result, timer.finish() if timer else None
+
+        self.jobs = [pool.submit(digest, raw) for raw in self.pixels]
+
+    def finish(self):
+        hashes = [job.result() for job in self.jobs]
+        pair = [(raw, result[0]) for raw, result in zip(self.pixels, hashes, strict=True)]
+        self.record(pair)
+        return pair, dict(rgb=hashes[0][1], depth=hashes[1][1])
+
+
 def send_metric_barrier(conn, barrier):
     meta = json.dumps(barrier(), allow_nan=False).encode()
     if len(meta) > METRIC_BARRIER_BYTES:
@@ -306,18 +328,29 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None, prefetch_stop
             if item is None:
                 return None
             pair = item[3]
+            overlap = isinstance(pair, PendingCameraPair)
+            if overlap and not (active and ahead and pool):
+                raise ValueError("parallel camera hashing requires Active read-ahead")
+            color, distance = pair.pixels if overlap else (pair[0][0], pair[1][0])
             start = now()
-            pending = pool.submit(compress, second, depth_mode(args.mode), pair[1][0]) if pool else None
-            rgb = compress(codec, args.mode, pair[0][0])
+            pending = pool.submit(compress, second, depth_mode(args.mode), distance) if pool else None
+            rgb = compress(codec, args.mode, color)
             rgb_done = now()
-            depth = pending.result() if pending else compress(codec, depth_mode(args.mode), pair[1][0])
-            return item, start, rgb, rgb_done, depth, now()
+            depth = pending.result() if pending else compress(codec, depth_mode(args.mode), distance)
+            ready = now()
+            hashes = None
+            if overlap:
+                # Neither the header nor the barrier can leave before both
+                # digests and the matching original evidence have succeeded.
+                completed, hashes = pair.finish()
+                item = (*item[:3], completed, item[4])
+            return item, start, rgb, rgb_done, depth, ready, hashes
 
         batch = prepare()
         seq = 0
         while batch is not None:
             seq += 1
-            (trial, frame, source_ns, pair, local_capture), start, rgb, rgb_done, depth, ready = batch
+            (trial, frame, source_ns, pair, local_capture), start, rgb, rgb_done, depth, ready, hashes = batch
             send_begin = now() if ahead else ready
             if timing:
                 rgb, rgb_cost = rgb
@@ -361,6 +394,8 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None, prefetch_stop
             }
             if timing:
                 capture["host_compression"] = dict(rgb=rgb_cost, depth=depth_cost)
+                if hashes:
+                    capture["host_hash"] = hashes
             if ahead:
                 capture["host_ready_wait_ns"] = send_begin - ready
             rows.append(dict(trial=trial, mode=args.mode, rgb_bytes=len(rgb),

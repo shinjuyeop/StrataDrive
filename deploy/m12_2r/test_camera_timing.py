@@ -17,10 +17,10 @@ import zlib
 
 from central.world_model import shadow_camera_input
 from audit_camera_transition import audit, handover_window
-from audit_rgb_restore import (audit as audit_rgb, host_scheduler_stages, owners, scheduler_stages,
+from audit_rgb_restore import (audit as audit_rgb, hash_overlap, host_scheduler_stages, owners, scheduler_stages,
                                stages, summarize_scheduler)
 from m12_1b_transport import (ACTIVE_RGB_HALVES, FIRST_LENGTH, HEADER, CameraScheduler, InferenceTiming,
-                              RGBHalves, ThreadTiming, send_pairs)
+                              PendingCameraPair, RGBHalves, ThreadTiming, send_pairs)
 from runtime_sample import cpu_samples
 
 
@@ -467,6 +467,32 @@ class CameraTimingTest(unittest.TestCase):
             row, = csv.reader(stream.getvalue().splitlines())
             self.assertEqual(row[2:], ["3", "", "0", "", "", ""])
 
+    def test_hash_jobs_require_immutable_pixels_and_complete_before_recording(self):
+        recorded = []
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            with self.assertRaises(ValueError):
+                PendingCameraPair((b"RGB", bytearray(b"Depth")), pool, recorded.append)
+            def failing_hash(data):
+                raise ValueError("hash failed")
+            with patch("m12_1b_transport.hashlib.sha256", failing_hash):
+                job = PendingCameraPair((b"RGB", b"Depth"), pool, recorded.append)
+                with self.assertRaisesRegex(ValueError, "hash failed"):
+                    job.finish()
+            self.assertFalse(recorded)
+
+    def test_hash_overlap_is_bounded_by_compression_and_send(self):
+        prep = dict(tid=1, begin_ns=10, end_ns=15)
+        rgb = dict(tid=2, begin_ns=16, end_ns=27, cpu_ns=9)
+        depth = dict(tid=3, begin_ns=23, end_ns=32, cpu_ns=4)
+        raw = dict(pair_callback_ns=9, host_preparation=prep)
+        wire = dict(host_send_start_ns=20, compress_ns=[8, 2], host_ready_wait_ns=3,
+                    host_hash=dict(rgb=rgb, depth=depth))
+        self.assertEqual(hash_overlap(raw, wire), dict(hash_overlap=10, hash_after_compression=2,
+                                                      callback_to_ready=21, callback_to_send=24))
+        for key, value in (("tid", 1), ("end_ns", 34), ("begin_ns", 14)):
+            with self.assertRaises(ValueError):
+                hash_overlap(raw, dict(wire, host_hash=dict(rgb=rgb, depth=dict(depth, **{key: value}))))
+
     def test_one_pair_ahead_never_sends_before_the_previous_metric_ack(self):
         class FakeCodec:
             def __init__(self, *args):
@@ -507,7 +533,13 @@ class CameraTimingTest(unittest.TestCase):
             for n in (1, 2, 3):
                 raw = bytes([48+n])*4
                 prepared.append(n)
-                yield "live", n, n*10, [(raw, hashlib.sha256(raw).digest())]*2, None
+                depth = b"x" + raw[1:]
+                pixels = (raw, depth)
+                if overlap:
+                    pair = PendingCameraPair(pixels, workers, recorded.append, timing=True)
+                else:
+                    pair = [(p, hashlib.sha256(p).digest()) for p in pixels]
+                yield "live", n, n*10, pair, None
 
         def barrier():
             barriers.append(prepared[-1])
@@ -528,18 +560,21 @@ class CameraTimingTest(unittest.TestCase):
                                    live_planner=True, active_metric=True, parallel_compression=True,
                                    camera_timing=True, library=None, output=Path(root) / "trace")
             expected = None
-            for ahead in (False, True):
+            for ahead, overlap in ((False, False), (True, False), (True, True)):
                 stop, compressed = threading.Event(), threading.Event()
-                prepared, accepted, barriers, wire = [], [], [], []
-                with patch("socket.create_connection", return_value=Connection(response)):
+                prepared, accepted, barriers, wire, recorded = [], [], [], [], []
+                with ThreadPoolExecutor(max_workers=2) as workers, patch(
+                        "socket.create_connection", return_value=Connection(response)):
                     send_pairs(args, pairs(), consume, metric_barrier=barrier,
                                prefetch_stop=stop if ahead else None)
+                self.assertEqual([p[0][0] for p in recorded], [b"1111", b"2222", b"3333"] if overlap else [])
                 self.assertEqual(barriers, [1, 2, 3])
                 self.assertEqual(accepted, [(1, b'1111', 1), (2, b'2222', 2), (3, b'3333', 3)])
                 expected = expected or wire
                 self.assertEqual(expected, wire)
                 self.assertEqual(stop.is_set(), ahead)
                 for row in json.loads(args.output.read_text()):
+                    self.assertEqual("host_hash" in row, overlap)
                     self.assertEqual("host_ready_wait_ns" in row, ahead)
                     self.assertEqual(row["start_to_ack_ns"], sum(row["compress_ns"]) +
                                      row.get("host_ready_wait_ns", 0) + row["send_to_verified_ack_ns"])
