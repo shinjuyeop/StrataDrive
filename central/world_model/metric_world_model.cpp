@@ -109,16 +109,35 @@ void extents(MetricTrack& track) noexcept {
 // A small elevated car box can be a patch of a roadside barrier. Require
 // contiguous depth well beyond BOTH edges, not just a flat box interior.
 // This test is restricted to the registered 960 camera on the flat fixture.
-using SideStrip=std::array<MetricPoint,2>;
+// Keep the solid panel and stepped divider proofs independent. The latter
+// requires a dense, nearer base below every column of the elevated panel.
+enum class SideProfile { Solid, Stepped };
+using SideStrip=std::array<MetricPoint,4>;
 std::optional<SideStrip> side_strip(const MetricCalibration& c,const DepthObservation& depth,
-                                   const LocalizationSnapshot& pose,const MetricTrack& track) {
+                                   const LocalizationSnapshot& pose,const MetricTrack& track,
+                                   SideProfile profile) {
     const auto& box=track.image_box;
     if(track.class_id!=2 || track.observations!=1 || std::abs(pose.state[3])>.6 ||
        box.x2-box.x1<8 || box.x2-box.x1>96 || box.y2-box.y1<4 || box.y2-box.y1>32 ||
        box.x1<1 || box.y1<1 || box.x2>=depth.width-1 || box.y2>=depth.height-1)return {};
     const int mid=static_cast<int>((box.x1+box.x2)/2);
     const double row=std::floor((box.y1+box.y2)/2);
-    const auto center=pixel_hit(c,depth,{double(mid),row});
+    const int top=static_cast<int>(box.y1),bottom=static_cast<int>(box.y2);
+    const bool stepped=profile==SideProfile::Stepped;
+    // A median only proposes the reference line. Every pixel, including
+    // pixels outside the detector box, must pass the checks below.
+    std::array<CameraPoint,257> columns{};
+    const auto column=[&](int u) {
+        if(!stepped)return pixel_hit(c,depth,{double(u),row});
+        std::array<double,33> samples{};
+        const auto end=samples.begin()+(bottom-top+1);
+        for(int v=top;v<=bottom;++v)
+            samples[v-top]=carla_axial_depth_m(depth.bgra+(v*depth.width+u)*4);
+        const auto median=samples.begin()+(end-samples.begin())/2;
+        std::nth_element(samples.begin(),median,end);
+        return deproject_axial(c,{u+.5,row+.5},*median);
+    };
+    const auto center=columns[128]=column(mid);
     const auto sign=center.y>0?1:-1;
     const double clearance=corridor_half_width+track.half_width_m+2*track.sigma_position_m.y;
     if(!(std::abs(center.y)>clearance && center.x>c.mount.x+5 && center.x<c.mount.x+19))return {};
@@ -130,7 +149,7 @@ std::optional<SideStrip> side_strip(const MetricCalibration& c,const DepthObserv
         for(unsigned i=0;i<128;++i) {
             u+=step;
             if(u<0 || u>=int(depth.width))return false;
-            const auto hit=pixel_hit(c,depth,{double(u),row});
+            const auto hit=columns[128+u-mid]=column(u);
             const double dx=(hit.x-last.x)*step*sign;
             if(dx<0 || dx>.30 || sign*hit.y<=clearance || hit.x>c.mount.x+maximum_range)return false;
             if(std::abs(hit.x-center.x)>=length)return true;
@@ -139,20 +158,56 @@ std::optional<SideStrip> side_strip(const MetricCalibration& c,const DepthObserv
         return false;
     };
     if(!extend(near,-sign,2.5) || !extend(far,sign,5.5))return {};
-    const auto a=pixel_hit(c,depth,{double(near),row}),b=pixel_hit(c,depth,{double(far),row});
+    const auto a=columns[128+near-mid],b=columns[128+far-mid];
     const double slope=(b.y-a.y)/(b.x-a.x);
     const int lo=std::min(near,far),hi=std::max(near,far);
     if(std::abs(slope)>.30 || lo>=box.x1 || hi<=box.x2 ||
        b.x-a.x<=2*track.half_length_m)return {};
     const auto error=[&](CameraPoint p){return std::abs(p.y-a.y-slope*(p.x-a.x));};
+    SideStrip endpoints{world_point(a,pose),world_point(b,pose)};
+    unsigned background=0;
+    double previous_inset=0;
     for(int u=lo;u<=hi;++u) {
-        const auto hit=pixel_hit(c,depth,{double(u),row});
-        // Dense upper strip including every box pixel. Reject holes,
-        // closer silhouettes and boxes extending down to road vehicles.
-        for(int v=static_cast<int>(box.y1);v<=static_cast<int>(box.y2);++v) {
+        const auto hit=columns[128+u-mid];
+        unsigned behind=0;
+        for(int v=top;v<=bottom;++v) {
             const auto p=pixel_hit(c,depth,{double(u),double(v)});
+            // Only a measured return beyond the entire working range can
+            // pass through a mesh. Zero, saturation and foreground fail.
+            if(stepped && p.x>c.mount.x+maximum_range) {
+                if(carla_axial_depth_m(depth.bgra+(v*depth.width+u)*4)>=1000.)return {};
+                ++behind;
+                continue;
+            }
             if(error(p)>.08 || std::abs(p.x-hit.x)>.30 || p.z-c.ground_z_m<1.5 ||
                sign*p.y<=clearance)return {};
+        }
+        if(stepped) {
+            if(2*behind>=unsigned(bottom-top+1))return {};
+            background+=behind;
+            const auto upper=project_to_image(c,{hit.x,hit.y,c.ground_z_m+.9});
+            const auto lower=project_to_image(c,{hit.x,hit.y,c.ground_z_m+.5});
+            if(!upper || !lower || !in_image(depth,*upper) || !in_image(depth,*lower) ||
+               int(upper->v)<=bottom || int(lower->v)<=int(upper->v))return {};
+            // A continuous raised footing must stand proud of the panel,
+            // remain outside the corridor and have no foreground or gaps.
+            double first_inset=0;
+            for(int v=int(upper->v);v<=int(lower->v);++v) {
+                const auto base=pixel_hit(c,depth,{double(u),double(v)});
+                const double inset=sign*(a.y+slope*(base.x-a.x)-base.y);
+                if(inset<.05 || inset>.25 || sign*base.y<=clearance ||
+                   base.z-c.ground_z_m<.3 || base.z-c.ground_z_m>1.1)return {};
+                if(v==int(upper->v)) {
+                    if(std::abs(base.z-c.ground_z_m-.9)>.2 ||
+                       (u>lo && std::abs(inset-previous_inset)>.08))return {};
+                    first_inset=previous_inset=inset;
+                    if(u==near)endpoints[2]=world_point(base,pose);
+                    if(u==far)endpoints[3]=world_point(base,pose);
+                }
+                if(std::abs(inset-first_inset)>.08 ||
+                   (v==int(lower->v) && std::abs(base.z-c.ground_z_m-.5)>.2))return {};
+            }
+            continue;
         }
         // Require a base at the same surface. A panel suspended over the
         // roadway or a closer foreground return cannot support the strip.
@@ -163,12 +218,13 @@ std::optional<SideStrip> side_strip(const MetricCalibration& c,const DepthObserv
             if(error(base)>.25 || sign*base.y<=clearance || std::abs(base.z-c.ground_z_m-height)>.2)return {};
         }
     }
-    return SideStrip{world_point(a,pose),world_point(b,pose)};
+    if(100*background>unsigned((hi-lo+1)*(bottom-top+1)))return {};
+    return endpoints;
 }
 
 bool same_strip(const SideStrip& original,const SideStrip& current) {
     const double dx=original[1].x-original[0].x,dy=original[1].y-original[0].y;
-    for(unsigned i=0;i<2;++i) {
+    for(unsigned i=0;i<original.size();++i) {
         const double x=current[i].x-original[i].x,y=current[i].y-original[i].y;
         // Endpoints can slide along the wall as the camera moves. Do not
         // accept the same amount of motion towards the driving corridor.
@@ -289,7 +345,7 @@ bool MetricWorldModel::start_session(Native2kSession session,MetricPairIdentity 
        pair.rgb_sensor==pair.depth_sensor || !perception_.start_session(session))return false;
     pair_=pair;
     scene_={};
-    side_.reset();
+    side_={};
     histories_={};
     return true;
 }
@@ -298,7 +354,7 @@ void MetricWorldModel::reject(Native2kNow now,MetricReason reason) {
     perception_.unavailable(now);
     histories_={};
     scene_={};
-    side_.reset();
+    side_={};
     scene_.reason=reason;
 }
 
@@ -403,20 +459,25 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
     }
     scene_.corridor=observe_corridor(calibration_,depth,scene_,corridor_profile_);
     const auto original=side_;
-    side_.reset();
+    side_={};
     if(camera_.revision==camera_contract(MetricCameraProfile::Nano960Shadow).revision &&
        corridor_profile_==MetricCorridorProfile::Standard && scene_.count==1 &&
        scene_.status==MetricStatus::Observed && scene_.corridor.status==CorridorStatus::ClearObserved) {
         auto& t=scene_.tracks[0];
-        if(t.status==TrackStatus::PositionOnly && t.reason==TrackReason::NeedObservations) {
-            side_=side_strip(calibration_,depth,pose,t);
-        } else if(original && scene_.detector_empty && t.reason==TrackReason::Lost &&
-                  previous.count==1 && previous.tracks[0].track_id==t.track_id &&
-                  pose.stamp.source_ns-t.source_ns<=maximum_observation_gap) {
-            const auto current=side_strip(calibration_,depth,pose,t);
-            if(current && same_strip(*original,*current)) {
-                t.reason=TrackReason::ContinuousSideSurface;
-                side_=original;
+        const bool detected=t.status==TrackStatus::PositionOnly && t.reason==TrackReason::NeedObservations;
+        const bool lost=scene_.detector_empty && t.reason==TrackReason::Lost &&
+            previous.count==1 && previous.tracks[0].track_id==t.track_id &&
+            pose.stamp.source_ns-t.source_ns<=maximum_observation_gap;
+        for(const auto profile:{SideProfile::Solid,SideProfile::Stepped}) {
+            const auto i=static_cast<unsigned>(profile);
+            if(detected) {
+                side_[i]=side_strip(calibration_,depth,pose,t,profile);
+            } else if(lost && original[i]) {
+                const auto current=side_strip(calibration_,depth,pose,t,profile);
+                if(current && same_strip(*original[i],*current)) {
+                    t.reason=TrackReason::ContinuousSideSurface;
+                    side_[i]=original[i];
+                }
             }
         }
     }

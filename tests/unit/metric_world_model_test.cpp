@@ -105,6 +105,20 @@ protected:
         }
     }
     std::uint8_t* pixel(unsigned u,unsigned v) {return pixels.data()+(v*camera.width+u)*4;}
+    void divider(double inset=.15) {
+        wall(4.75);
+        const auto c=metric_calibration(nano);
+        for(unsigned u=0;u<camera.width/2;++u) {
+            const double distance=(4.75-inset)*c.fx/(c.cx-u-.5);
+            for(unsigned v=250;v<camera.height;++v) {
+                const double z=c.mount.z-c.ground_z_m+distance*(
+                    std::sin(c.pitch_rad)+std::cos(c.pitch_rad)*(c.cy-v-.5)/c.fy);
+                if(z>=0 && z<1.15)encode(pixel(u,v),distance);
+            }
+        }
+        // A distant return at the box centre breaks a solid panel proof.
+        encode(pixel(259,241),60.);
+    }
     MetricScene capture(unsigned index,const ImageDetection* box=nullptr) {
         prepare(index);
         rgb.width=depth.width=camera.width;rgb.height=depth.height=camera.height;
@@ -116,6 +130,51 @@ protected:
         return model.snapshot(now.source_ns);
     }
 };
+
+TEST_F(MetricSideStrip, SparseDistantReturnsNeedTheSameContinuousRaisedBase) {
+    divider();
+    const auto first=capture(140,&patch);
+    ASSERT_EQ(first.count,1U);
+    encode(pixel(258,246),80.);
+    const auto next=capture(147);
+    ASSERT_EQ(next.count,1U);
+    EXPECT_EQ(next.tracks[0].reason,TrackReason::ContinuousSideSurface);
+    EXPECT_EQ(next.tracks[0].status,TrackStatus::Unavailable);
+    EXPECT_EQ(next.tracks[0].expires_ns,first.tracks[0].expires_ns);
+    EXPECT_EQ(next.tracks[0].observations,1U);
+    divider();
+    encode(pixel(258,285),0.);
+    EXPECT_EQ(capture(154).tracks[0].reason,TrackReason::Lost);
+    EXPECT_EQ(capture(161).count,0U);
+}
+
+TEST_F(MetricSideStrip, ForegroundMissingAndSaturatedReturnsCannotProveADivider) {
+    unsigned index=140;
+    for(const double distance:{0.,7.,18.,1000.}) {
+        divider();
+        capture(index,&patch);
+        encode(pixel(258,246),distance);
+        EXPECT_EQ(capture(index+7).tracks[0].reason,TrackReason::Lost);
+        divider();
+        EXPECT_EQ(capture(index+14).tracks[0].reason,TrackReason::Lost);
+        index+=28;
+    }
+}
+
+TEST_F(MetricSideStrip, RejectsMovingBaseAndCannotSwitchProofAfterDetection) {
+    divider(.06);
+    capture(140,&patch);
+    divider(.22);
+    EXPECT_EQ(capture(147).tracks[0].reason,TrackReason::Lost);
+    wall(4.75);
+    capture(168,&patch);
+    divider();
+    EXPECT_EQ(capture(175).tracks[0].reason,TrackReason::Lost);
+    divider();
+    capture(196,&patch);
+    for(unsigned v=233;v<=249;++v)encode(pixel(258,v),60.);
+    EXPECT_EQ(capture(203).tracks[0].reason,TrackReason::Lost);
+}
 
 TEST_F(MetricSideStrip, RepeatedDepthDoesNotAcquireOrRenewCarAuthority) {
     const auto first=capture(140,&patch);

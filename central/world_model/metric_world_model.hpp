@@ -127,7 +127,7 @@ private:
     std::array<History,kMaxDetections> histories_{};
     // World endpoints of a depth strip for a single isolated detection.
     // Never substitute a depth match for a detector observation.
-    std::optional<std::array<MetricPoint,2>> side_;
+    std::array<std::optional<std::array<MetricPoint,4>>,2> side_{};
 };
 
 } // namespace stratadrive::central
