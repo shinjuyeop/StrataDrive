@@ -18,14 +18,17 @@ class WorkerTimingTest(unittest.TestCase):
             metric.samples[7] = (10*MS, (0., 0.))
             metric.last_pose = 7
             process.return_value.stdin = io.BytesIO()
-            process.return_value.stdout = io.BytesIO(b'{"pose":null}\n')
-            for source in ("native", "cached", "prefetched", "pair"):
+            process.return_value.stdout = io.BytesIO(b'{"pose":null}\n' * 2)
+            for source in ("native", "cached", "prefetched", "pair", "pose"):
                 start = time.monotonic_ns()
                 trace = PreparationTiming(None)
                 trace.mark("joined")
                 trace.mark("lookup")
                 if source != "pair":
                     metric._prefetched = source == "prefetched"
+                    if source == "pose":
+                        metric._current_snapshot = None
+                        metric._pose_plan_sent = start
                     metric.snapshot(reuse=True, trace=trace)
                 for key in ("snapshot", "fixed", "projected"):
                     trace.mark(key)

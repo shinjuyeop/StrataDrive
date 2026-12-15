@@ -3,13 +3,21 @@
 #include "m7_1f/localization_trace.hpp"
 
 #include "m7_1f/metric_trace.hpp"
+#include <array>
+#include <charconv>
 #include <chrono>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
+#ifdef __linux__
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#endif
 
 using namespace stratadrive::central;
 namespace {
@@ -17,6 +25,60 @@ namespace {
 void check(bool ok,const char* reason) {
     if(!ok)throw std::runtime_error(reason);
 }
+
+// The pipe orders each completed write before PAIR, and the verdict before
+// reuse. Only the fixed-size 960 shadow transport may use a shared slot.
+class DepthBuffer {
+    using Stamp=std::array<std::uint64_t,4>;
+    std::vector<std::uint8_t> pixels_;
+    const std::uint8_t* slot_{};
+    std::size_t size_;
+public:
+    DepthBuffer(std::size_t size,const char* descriptor):size_(size) {
+        if(!descriptor) {
+            pixels_.resize(size);
+            return;
+        }
+#ifdef __linux__
+        int fd=-1;
+        const auto end=descriptor+std::strlen(descriptor);
+        const auto parsed=std::from_chars(descriptor,end,fd);
+        struct stat info{};
+        const auto bytes=size+sizeof(Stamp);
+        check(parsed.ec==std::errc{} && parsed.ptr==end && fd>2 && fstat(fd,&info)==0 &&
+              S_ISREG(info.st_mode) && info.st_size==static_cast<off_t>(bytes),"depth descriptor or size");
+        const int seals=fcntl(fd,F_GET_SEALS);
+        check(seals>=0 && (seals&F_SEAL_SHRINK) && (seals&F_SEAL_GROW),"unsealed depth buffer");
+        auto* address=mmap(nullptr,bytes,PROT_READ,MAP_SHARED,fd,0);
+        check(address!=MAP_FAILED,"depth mapping");
+        slot_=static_cast<const std::uint8_t*>(address);
+#else
+        throw std::runtime_error("shared depth requires Linux");
+#endif
+    }
+    DepthBuffer(const DepthBuffer&)=delete;
+    DepthBuffer& operator=(const DepthBuffer&)=delete;
+    ~DepthBuffer() {
+#ifdef __linux__
+        if(slot_)munmap(const_cast<std::uint8_t*>(slot_),size_+sizeof(Stamp));
+#endif
+    }
+    void read(DepthObservation& depth) {
+        if(slot_) {
+            Stamp stamp{};
+            std::memcpy(stamp.data(),slot_,sizeof(stamp));
+            check(stamp==Stamp{depth.stamp.epoch,depth.stamp.clock,depth.stamp.frame,depth.stamp.source_ns},
+                  "shared depth exposure identity");
+            depth.bgra=slot_+sizeof(Stamp);
+        } else {
+            check(bool(std::cin.read(reinterpret_cast<char*>(pixels_.data()),std::streamsize(size_))) &&
+                  std::cin.get()=='\n',"depth image bytes");
+            depth.bgra=pixels_.data();
+        }
+        depth.bytes=size_;
+    }
+};
+
 void point(MetricPoint p) {std::cout<<'['<<p.x<<','<<p.y<<']';}
 void localization_state(const LocalizationSnapshot* snapshot) {
     if(!snapshot) {std::cout<<"null";return;}
@@ -79,7 +141,8 @@ void emit(const MetricWorldModel& model,const Localization& loc,const Localizati
 int main(int argc,char** argv) {
     try {
         const bool timing=argc==2 && std::string(argv[1])=="--timing";
-        const bool nano=argc==2 && std::string(argv[1])=="--nano960-shadow";
+        const bool mapped=argc==4 && std::string(argv[2])=="--depth-fd";
+        const bool nano=(argc==2 || mapped) && std::string(argv[1])=="--nano960-shadow";
         check(argc==1 || timing || nano,"metric replay options");
         const auto profile=nano?MetricCameraProfile::Nano960Shadow:MetricCameraProfile::Reference2k;
         const auto camera=camera_contract(profile);
@@ -98,7 +161,7 @@ int main(int argc,char** argv) {
         check(loc.start_session(session.epoch,session.source_clock,session.source_enable_ns) &&
             world.start_session(session,pair),"metric session start");
         LocalizationSnapshot current;
-        std::vector<std::uint8_t> pixels(std::size_t(camera.width)*camera.height*4);
+        DepthBuffer pixels(std::size_t(camera.width)*camera.height*4,mapped?argv[3]:nullptr);
         std::cout<<std::setprecision(17);
         while(std::getline(std::cin,line)) {
             if(line.rfind("LOC ",0)==0) {
@@ -134,9 +197,7 @@ int main(int argc,char** argv) {
             pair.rgb.width=pair.depth.width=camera.width;
             pair.rgb.height=pair.depth.height=camera.height;
             pair.rgb.candidate=camera.candidate;
-            check(bool(std::cin.read(reinterpret_cast<char*>(pixels.data()),std::streamsize(pixels.size()))) &&
-                std::cin.get()=='\n',"depth image bytes");
-            pair.depth.bgra=pixels.data();pair.depth.bytes=pixels.size();
+            pixels.read(pair.depth);
             const auto started=std::chrono::steady_clock::now();
             const auto accepted=world.ingest(pair.rgb,pair.rgb_pair,pair.depth,pair.now,loc);
             if(timing)

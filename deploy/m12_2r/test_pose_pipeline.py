@@ -26,6 +26,17 @@ class PosePipelineTest(unittest.TestCase):
             path.write_text(self.header + data)
             return stages(path)[0]
 
+    def test_loc_plan_timing_requires_matching_pose_and_snapshot_completion(self):
+        snapshot = "snapshot,15,90200000,90300000,90000000,0,0,0\n"
+        query = "loc_plan,15,90100000,90300000,90000000,0,0,0\n"
+        self.assertEqual(self.inputs(snapshot + query)[15]["loc_plan"]["begin_ns"], 90100000)
+        for data in (query, snapshot + query * 2, snapshot + query.replace("15,", "16,"),
+                     snapshot + query.replace("90100000", "90200001"),
+                     snapshot + query.replace("90000000", "89999999"),
+                     snapshot + query.replace("90300000", "90300001")):
+            with self.assertRaisesRegex(ValueError, "invalid LOC PLAN"):
+                self.inputs(data)
+
     def replay(self):
         rows = [dict(ns=114000100+i, epoch=1, role=7, event=e, value=v, deadline=d)
                 for i, (e, v, d) in enumerate(self.events)]

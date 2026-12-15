@@ -42,9 +42,11 @@ def check_prefetched_plan(native):
     # No intervening LOC. Include the frozen sample index and owner as well
     # as the complete native result, before projection onto the wall clock.
     require(first == native.snapshot(), "prefetched PLAN differs from direct query")
+    return first
 
 
-def audit(trial, reconstruction=None, executable=None, retain_limit=None, *, check_prefetch=False):
+def audit(trial, reconstruction=None, executable=None, retain_limit=None, *, check_prefetch=False,
+          check_shared_depth=False):
     rows = exposures(trial)
     transport = json.loads((trial / "shadow-transport.json").read_text())
     folder = reconstruction if reconstruction else trial / "detection-pairs"
@@ -102,6 +104,8 @@ def audit(trial, reconstruction=None, executable=None, retain_limit=None, *, che
                   recorded_track_reasons=dict(counts), pairs=retained)
     if check_prefetch:
         require(executable and retained and not reconstruction, "PLAN comparison requires original pairs and native replay")
+    if check_shared_depth:
+        require(check_prefetch, "shared depth comparison requires PLAN comparison")
     if not executable or not retained:
         return result
 
@@ -109,17 +113,24 @@ def audit(trial, reconstruction=None, executable=None, retain_limit=None, *, che
     # exposures with an invented empty image or a previous depth buffer.
     replayed = {}
     for window in windows:
-        replayed.update(replay_window(trial, folder, rows[0]["run"], recorded, window, executable,
-                                      check_prefetch=check_prefetch))
+        inputs = trial, folder, rows[0]["run"], recorded, window, executable
+        expected = replay_window(*inputs, check_prefetch=check_prefetch)
+        if check_shared_depth:
+            mapped = replay_window(*inputs, check_prefetch=True, shared_depth=True)
+            require(expected == mapped, "shared depth changed native verdict or PLAN")
+        replayed.update(expected)
     require(list(replayed) == list(retained), "incomplete replay")
-    result["offline_replay"] = replayed
+    result["offline_replay"] = {n: dict(corridor=scene["corridor"]["status"], tracks=scene["tracks"])
+                                for n, (scene, _) in replayed.items()}
+    if check_shared_depth:
+        result["shared_depth_matched"] = len(replayed)
     if check_prefetch:
         result["prefetched_plans_matched"] = len(replayed)
     return result
 
 
-def replay_window(trial, folder, run, recorded, window, executable, *, check_prefetch=False):
-    native = NativeMetricShadow(executable, prefetch_plan=check_prefetch)
+def replay_window(trial, folder, run, recorded, window, executable, *, check_prefetch=False, shared_depth=False):
+    native = NativeMetricShadow(executable, prefetch_plan=check_prefetch, shared_depth=shared_depth)
     replayed = {}
     prior = None
     try:
@@ -137,12 +148,11 @@ def replay_window(trial, folder, run, recorded, window, executable, *, check_pre
                 depth = (folder / f"{n}-depth.bgra").read_bytes()
                 scene = native.ingest(meta, recorded[n], depth, overlapping=True)
                 require(scene["accepted"] and scene["frame"] == n, "native replay did not accept pair")
-                if check_prefetch:
-                    check_prefetched_plan(native)
+                plan = check_prefetched_plan(native) if check_prefetch else None
                 for track in scene["tracks"]:
                     if track["reason"] == 6:
                         check_strip(scene, track, prior)
-                replayed[n] = dict(corridor=scene["corridor"]["status"], tracks=scene["tracks"])
+                replayed[n] = scene, plan
                 prior = scene
     finally:
         native.close()
@@ -156,7 +166,10 @@ if __name__ == "__main__":
     parser.add_argument("--metric-executable", type=Path)
     parser.add_argument("--check-prefetch", action="store_true",
                         help="compare each prefetched PLAN to a fresh query on the same original inputs")
+    parser.add_argument("--check-shared-depth", action="store_true",
+                        help="also replay through the shared slot and compare full native replies")
     parser.add_argument("--retain-detection-pairs", type=int, help="verify the configured window limit")
     args = parser.parse_args()
     print(json.dumps(audit(args.trial, args.reconstruction, args.metric_executable,
-                           args.retain_detection_pairs, check_prefetch=args.check_prefetch), indent=2, allow_nan=False))
+                           args.retain_detection_pairs, check_prefetch=args.check_prefetch,
+                           check_shared_depth=args.check_shared_depth), indent=2, allow_nan=False))

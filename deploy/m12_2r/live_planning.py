@@ -637,7 +637,7 @@ class LivePlanning:
                         ego,
                     ) and session == epoch:
                         pushed = time.monotonic_ns() if timing else 0
-                        self.metric.push(meta, overlapping=True)
+                        self.metric.push(meta, overlapping=True, request_plan=active == "learned")
                         if timing and meta["poses"]:
                             n, stamp = meta["poses"][-1][:2]
                             timing(("udp", n, arrived, pushed, stamp, 0, 0, 0))
@@ -859,7 +859,8 @@ class LivePlanning:
                 if active == "classical":
                     joint = joint_release(started, last_attempt, self.metric.last_pose, frames,
                                           self.native_ack, last_force_packet)
-                snapshot = self.metric.snapshot()
+                pose_query = [] if timing and active == "learned" else None
+                snapshot = self.metric.snapshot(pose_query=pose_query)
                 ready_at = time.monotonic_ns()
                 if pending is not None:
                     pending.remember(snapshot)
@@ -868,6 +869,8 @@ class LivePlanning:
                 if timing and snapshot and snapshot[0]["pose"]:
                     _, _, n, stamp = snapshot[0]["pose"]["stamp"]
                     timing(("snapshot", n, started, ready_at, stamp, 0, 0, 0))
+                    if pose_query and pose_query[0][:2] == (n, stamp):
+                        timing(("loc_plan", n, pose_query[0][2], ready_at, stamp, 0, 0, 0))
                     timing(("joined" if projected else "unmatched", n, ready_at, time.monotonic_ns(),
                             stamp, 0, 0, 0))
                 # Only defer a newly joined Classical pose. When no decision

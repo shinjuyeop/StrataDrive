@@ -144,6 +144,9 @@ def preparation_timing(row):
         if "plan_sent" in samples:
             stages.extend(("plan_sent", "plan_read"))
             source = "native"
+        elif "pose_read" in samples:
+            stages.append("pose_read")
+            source = "pose"
         elif "prefetched" in samples:
             stages.append("prefetched")
             source = "prefetched"

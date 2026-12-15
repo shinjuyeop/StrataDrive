@@ -7,7 +7,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from nx_metric_shadow import NativeMetricShadow
+from nx_metric_shadow import DEPTH_BYTES, DEPTH_STAMP, NativeMetricShadow
 
 from live_planning import (joint_release, same_join, submit_with_pose, joined_at_release, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
@@ -177,6 +177,115 @@ class WallPlanInputs(unittest.TestCase):
                     metric.push(meta, overlapping=True)
                 self.assertIsNone(metric._current_snapshot)
                 self.assertEqual(metric.snapshot(reuse=True)[0]["id"], 2)
+
+    def pose_meta(self):
+        meta = dict(zip(("run", "session", "episode", "ego", "rgb_sensor", "depth_sensor",
+                         "clock", "yaw", "lever"), self.owner))
+        return dict(meta, poses=[(12, 200, (.1, .2), None, 0.)], callback=203, frame=13,
+                    source_ns=210, host_barrier=400, state_source=211, acquired=201)
+
+    @unittest.skipUnless(hasattr(os, "memfd_create"), "Linux memfd")
+    def test_shared_depth_publishes_one_complete_stamped_image_per_verdict(self):
+        with patch("nx_metric_shadow.subprocess.Popen") as process:
+            metric = NativeMetricShadow("test", shared_depth=True, prefetch_plan=True)
+            proc = process.return_value
+            proc.stdin = BytesIO()
+            proc.wait.return_value = 0
+            meta = self.pose_meta()
+            result = dict(frame=13, source_ns=210, detections=[], model_sha256="x")
+            observed = []
+
+            def reply():
+                observed.append((DEPTH_STAMP.unpack_from(metric._depth), metric._depth[DEPTH_STAMP.size:]))
+                return b'{"accepted":true,"scene":null}\n'
+
+            proc.stdout.readline.side_effect = reply
+            try:
+                with self.assertRaisesRegex(ValueError, "depth size"):
+                    metric.ingest(meta, result, b"x", overlapping=True)
+                self.assertNotIn(b"PAIR ", proc.stdin.getvalue())
+                for n in (13, 14):
+                    meta["frame"] = result["frame"] = n
+                    meta["source_ns"] = result["source_ns"] = 80 + 10*n
+                    pixels = bytes([n]) * DEPTH_BYTES
+                    metric.ingest(meta, result, pixels, overlapping=True)
+                    self.assertEqual(observed, [((int(meta["session"]), meta["clock"], n, meta["source_ns"]),
+                                                 pixels)] * 2)
+                    observed.clear()
+                self.assertEqual(proc.stdin.getvalue().count(b"PAIR "), 2)
+                self.assertLess(len(proc.stdin.getvalue()), 1024)
+            finally:
+                metric.close()
+            self.assertTrue(metric._depth.closed)
+
+    def test_loc_query_uses_one_flush_and_defers_the_read_until_after_receipts(self):
+        for enabled, overlap, request in ((True, True, True), (True, True, False),
+                                          (False, True, True), (True, False, True)):
+            with self.subTest(enabled=enabled, overlap=overlap, request=request), \
+                    patch("nx_metric_shadow.subprocess.Popen") as process:
+                metric = NativeMetricShadow("test", prefetch_plan=enabled)
+                proc = process.return_value
+                proc.stdout = BytesIO(b'{"id":1}\n')
+                metric.push(self.pose_meta(), overlapping=overlap, request_plan=request)
+                queued = enabled and overlap and request
+                self.assertEqual(proc.stdout.tell(), 0)
+                proc.stdin.flush.assert_called_once()
+                writes = [c.args[0] for c in proc.stdin.write.call_args_list]
+                self.assertEqual(writes[-1] == b"PLAN 200\n", queued)
+                self.assertTrue(writes[1].startswith(b"LOC "))
+                query = []
+                snap = metric.snapshot(pose_query=query)
+                self.assertEqual(snap, ({"id": 1}, {12: (200, (.1, .2))}, self.owner))
+                self.assertIs(metric.snapshot(reuse=True), snap)
+                self.assertEqual(len(query), int(queued))
+                if queued:
+                    self.assertEqual(query[0][:2], (12, 200))
+                self.assertEqual(proc.stdin.flush.call_count, 1 if queued else 2)
+
+    def test_intervening_pose_pair_or_miss_cannot_relabel_a_pending_reply(self):
+        for change in ("duplicate", "gap", "advance", "pair", "miss"):
+            with self.subTest(change=change), patch("nx_metric_shadow.subprocess.Popen") as process:
+                metric = NativeMetricShadow("test", prefetch_plan=True)
+                proc = process.return_value
+                proc.stdin = BytesIO()
+                camera = change in ("pair", "miss")
+                verdict = b'{"accepted":true}\n' if camera else b''
+                proc.stdout = BytesIO(b'{"id":1}\n' + verdict + b'{"id":2}\n')
+                meta = self.pose_meta()
+                metric.push(meta, overlapping=True, request_plan=True)
+                if camera:
+                    if change == "miss":
+                        meta["acquired"] = None
+                    result = dict(frame=13, source_ns=210, detections=[], model_sha256="x")
+                    self.assertEqual(metric.ingest(meta, result, b"pixels", overlapping=True),
+                                     {"accepted": True})
+                else:
+                    if change != "duplicate":
+                        meta["poses"] = [(14 if change == "gap" else 13, 210, None, None, 0.)]
+                    metric.push(meta, overlapping=True, request_plan=True)
+                self.assertEqual(proc.stdin.getvalue().count(b"PLAN "), 1 + (change in ("pair", "advance")))
+                snap = metric.snapshot(reuse=True)
+                self.assertEqual(snap[0]["id"], 2)
+                self.assertEqual(max(snap[1]), 13 if change == "advance" else 12)
+                self.assertEqual(proc.stdout.read(), b"")
+
+    def test_missing_or_malformed_loc_reply_fails_before_the_next_write_or_close(self):
+        for reply, error in ((b"", RuntimeError), (b"bad\n", ValueError)):
+            for closing in (True, False):
+                with self.subTest(reply=reply, closing=closing), patch("nx_metric_shadow.subprocess.Popen") as process:
+                    metric = NativeMetricShadow("test", prefetch_plan=True)
+                    proc = process.return_value
+                    proc.stdout = BytesIO(reply)
+                    proc.wait.return_value = 0
+                    metric.push(self.pose_meta(), overlapping=True, request_plan=True)
+                    with self.assertRaises(error):
+                        if closing:
+                            metric.close()
+                        else:
+                            metric.push(self.pose_meta(), overlapping=True)
+                    self.assertEqual(proc.stdout.closed, closing)
+                    proc.stdin.flush.assert_called_once()
+                    self.assertIsNone(metric._current_snapshot)
 
     def test_m136e_joint_lookup_must_include_localization_time_in_the_deadline(self):
         source, ready = 871891012911907, 871891022273317

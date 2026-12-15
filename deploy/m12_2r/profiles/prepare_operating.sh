@@ -45,6 +45,7 @@ cp "$repo/tests/integration/carla/m7_1f/classical_planner_test.cpp" "$dest/tests
 cp "$repo/tests/integration/carla/m12_wall_shadow.py" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/m11_localization.py" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/m11_classical_replay.cpp" "$dest/tests/integration/carla/"
+cp "$repo/tests/integration/carla/m11_metric_replay.cpp" "$dest/tests/integration/carla/"
 cp "$repo/tests/integration/carla/m7_1f/active_plan_test.cpp" "$dest/tests/integration/carla/m7_1f/"
 cp "$repo/central/safety/"{plan_gate,plan_supervisor}.{cpp,hpp} "$dest/central/safety/"
 cp "$repo/central/lateral/pure_pursuit."{cpp,hpp} "$dest/central/lateral/"

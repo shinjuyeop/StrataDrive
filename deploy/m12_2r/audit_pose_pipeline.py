@@ -28,9 +28,14 @@ def stages(path):
         if event == "planner":
             planners.append((begin, end))
             continue
-        require(event in ("udp", "push", "receipt", "snapshot", "joined", "unmatched",
+        require(event in ("udp", "push", "receipt", "snapshot", "loc_plan", "joined", "unmatched",
                           "blocked", "cached", "sent"), "unknown pose stage")
         frame = events[n]
+        if event == "loc_plan":
+            snap = frame.get("snapshot")
+            require(event not in frame and snap and snap["source_ns"] == values["source_ns"]
+                    and begin <= snap["begin_ns"] and end == snap["end_ns"],
+                    "invalid LOC PLAN timing")
         if event in ("sent", "receipt"):
             require(event not in frame and 0 < values["source_ns"] <= begin, "duplicate or future pose")
         if event == "sent":
@@ -362,6 +367,9 @@ def audit(run, executable=None):
             after_snapshot += 1
             samples["receipt_after_snapshot_to_offer_end"].append(sent["end_ns"] - f["receipt"]["end_ns"])
         samples["snapshot"].append(snap["end_ns"] - snap["begin_ns"])
+        if "loc_plan" in f:
+            query = f["loc_plan"]
+            samples["loc_plan"].append(query["end_ns"] - query["begin_ns"])
         samples["recv_to_offer_end"].append(sent["end_ns"] - received)
         samples["both_inputs_to_offer_end"].append(sent["end_ns"] - max(received, f["receipt"]["end_ns"]))
     samples["planner_iteration"] = [end - start for start, end in plans]

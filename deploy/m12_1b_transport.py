@@ -391,6 +391,7 @@ def receive(args):
             metric = NativeMetricShadow(
                 args.metric_executable,
                 prefetch_plan=os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "learned",
+                shared_depth=os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "learned",
             )
             stack.callback(metric.close)
         live = None
