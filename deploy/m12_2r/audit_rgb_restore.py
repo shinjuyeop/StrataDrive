@@ -74,13 +74,24 @@ def owners(trace, cpus):
     return tids
 
 
-def audit(trial, prefix_hash=False, retain=0, cpus=None):
+def planning_ipc(wire, values):
+    camera, planner, sent, arrived, end, returned = wire["planning_ipc"]
+    require(camera > 0 and planner > 0 and camera != planner, "shared camera and planning process")
+    require(wire["nx_result_ns"] <= sent <= arrived <= end == wire["nx_metric_end_ns"] <= returned
+            and end - sent == wire["nx_metric_ns"], "invalid interprocess timing")
+    values.update(depth_handoff=arrived-sent, native_ingest=end-arrived,
+                  admission_and_reply=returned-end)
+    return [camera, planner]
+
+
+def audit(trial, prefix_hash=False, retain=0, cpus=None, isolated=False):
     require(type(retain) is int and 0 <= retain <= 4, "invalid slow pair limit")
     packets = json.loads((trial / "shadow-transport.json").read_text())
     observed = rows(trial / "shadow-observations.jsonl")
     metrics = defaultdict(list)
     by_frame = {}
     threads = None
+    processes = None
     for index, (raw, wire, obs) in enumerate(zip(exposures(trial), packets, observed, strict=True), 1):
         n = raw["frame"]
         require(wire["seq"] == index and (raw["width"], raw["height"]) == (960, 576)
@@ -90,6 +101,11 @@ def audit(trial, prefix_hash=False, retain=0, cpus=None):
         require(wire["start_to_ack_ns"] >= 0 and
                 wire["host_send_start_ns"] + wire["start_to_ack_ns"] == obs["ack_ns"], "unbound Host ACK")
         values = stages(wire, prefix_hash)
+        require(("planning_ipc" in wire) == isolated, "wrong planning process mode")
+        if isolated:
+            pair = planning_ipc(wire, values)
+            require(index == 1 or processes == pair, "camera or planning process changed")
+            processes = pair
         current = owners(wire["rgb_restore_timing"], cpus)
         require(index == 1 or threads == current, "RGB owner changed")
         threads = current
@@ -111,7 +127,7 @@ def audit(trial, prefix_hash=False, retain=0, cpus=None):
                 require(len(pixels) == 960*576*4 and hashlib.sha256(pixels).hexdigest() == packet[kind+"_sha256"],
                         "changed slow pair")
     return dict(frames=len(packets), prefix_hash=prefix_hash, retained=ranked[:retain],
-                cpus=cpus, threads=threads,
+                cpus=cpus, threads=threads, processes=processes,
                 fully_overlapped=sum(v == 0 for v in metrics.get("prefix_exposed", ())),
                 latency_ms={key: milliseconds(values) for key, values in metrics.items()},
                 slowest_ns={n: by_frame[n] for n in ranked[:4]})
@@ -123,5 +139,7 @@ if __name__ == "__main__":
     parser.add_argument("--prefix-hash", action="store_true")
     parser.add_argument("--retain-slowest-pairs", type=int, default=0)
     parser.add_argument("--cpus", nargs=3, type=int, metavar=("RECEIVER", "TOP", "BOTTOM"))
+    parser.add_argument("--isolated", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(audit(args.trial, args.prefix_hash, args.retain_slowest_pairs, args.cpus), indent=2))
+    print(json.dumps(audit(args.trial, args.prefix_hash, args.retain_slowest_pairs, args.cpus,
+                           args.isolated), indent=2))

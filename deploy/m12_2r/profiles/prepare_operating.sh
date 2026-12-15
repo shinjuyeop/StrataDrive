@@ -55,7 +55,7 @@ cp "$repo/tests/integration/carla/scenarios/m13_endurance30_v1.json" "$dest/test
 cp "$repo/deploy/m12_2r/active_plan.hpp" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/"{applied_batch,role_proof}.hpp "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/planning_tap.hpp" "$dest/deploy/m12_2r/"
-cp "$repo/deploy/m12_2r/"{live_planning,nx_metric_shadow}.py "$dest/deploy/m12_2r/"
+cp "$repo/deploy/m12_2r/"{live_planning,nx_metric_shadow,isolated_planning}.py "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/audit_active_plan.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/audit_route.py" "$dest/deploy/m12_2r/"
 cp "$repo/deploy/m12_2r/audit_camera_shadow.py" "$dest/deploy/m12_2r/"

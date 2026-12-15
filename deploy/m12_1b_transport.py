@@ -300,6 +300,8 @@ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None, prefetch_stop
                     raise ValueError("native metric ACK identity")
                 msg.update(nx_metric=metric["scene"], nx_metric_ns=metric["duration_ns"],
                            nx_metric_end_ns=metric["nx_end_ns"])
+                if "planning_ipc" in metric:
+                    msg["planning_ipc"] = metric["planning_ipc"]
                 ack = now()
             if on_reply is not None:
                 admitted = on_reply(msg, pair, ack)
@@ -410,19 +412,23 @@ def receive(args):
                 detector = stack.enter_context(TensorRtDfine(args.engine, sha256_file(args.engine)))
             else:
                 detector = PinnedNativeBackend(args.model, args.manifest, ort_version="1.32.0").detector
-        metric = None
+        active = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE", "") in ("classical", "learned")
+        isolate = os.environ.get("STRATADRIVE_M13_ISOLATE_PLANNING") == "1"
+        if isolate and (os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") != "learned"
+                        or not args.live_planner or not args.metric_executable):
+            raise ValueError("isolated planning requires Learned Active with native Metric")
+        metric = live = remote = None
         if args.metric_executable:
-            from m12_2r.nx_metric_shadow import NativeMetricShadow
             if not (candidate and args.shadow_detections and (args.width,args.height)==(960,576)):
                 raise ValueError("NX metric requires the 960 shadow candidate")
-            metric = NativeMetricShadow(
-                args.metric_executable,
-                prefetch_plan=os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "learned",
-                shared_depth=os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "learned",
-            )
-            stack.callback(metric.close)
-        live = None
-        active = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE", "") in ("classical", "learned")
+            if isolate:
+                from m12_2r.isolated_planning import isolated_planning
+                remote = stack.enter_context(isolated_planning(args))
+            else:
+                from m12_2r.nx_metric_shadow import NativeMetricShadow
+                learned = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "learned"
+                metric = NativeMetricShadow(args.metric_executable, prefetch_plan=learned, shared_depth=learned)
+                stack.callback(metric.close)
         if active and not args.live_planner:
             raise ValueError("Active transport requires live planning")
         split = os.environ.get("STRATADRIVE_M13_RGB_HALF_LIBRARY")
@@ -430,7 +436,7 @@ def receive(args):
         prefix_hash = os.environ.get("STRATADRIVE_M13_RGB_PREFIX_HASH") == "1"
         halves = RGBHalves(stack, split, args.width, args.height, prefix_hash=prefix_hash,
                            timing=measure_rgb) if active and split else None
-        if args.live_planner:
+        if args.live_planner and not remote:
             if not metric:
                 raise ValueError("live planning requires native metric input")
             from m12_2r.live_planning import LivePlanning
@@ -453,12 +459,12 @@ def receive(args):
             expected = 1
             while header := stream.read(HEADER.size):
                 mode, seq, frame, source_ns, rgb_size, depth_size, rgb_sha, depth_sha = HEADER.unpack(header)
-                if ((mode in (5, ACTIVE_METRIC, ACTIVE_RGB_HALVES)) != bool(live)
+                if ((mode in (5, ACTIVE_METRIC, ACTIVE_RGB_HALVES)) != bool(live or remote)
                         or (mode in (ACTIVE_METRIC, ACTIVE_RGB_HALVES)) != active
                         or (mode == ACTIVE_RGB_HALVES) != bool(halves)):
                     raise ValueError("live planning transport profile mismatch")
                 wants_metric = mode in (4, 5, ACTIVE_METRIC, ACTIVE_RGB_HALVES)
-                if wants_metric != bool(metric):
+                if wants_metric != bool(metric or remote):
                     raise ValueError("metric transport profile mismatch")
                 if wants_metric:
                     mode = 2
@@ -523,6 +529,12 @@ def receive(args):
                 result["nx_begin_ns"] = start
                 result["nx_result_ns"] = now()
                 conn.sendall((json.dumps(result)+"\n").encode())
+                if remote:
+                    verdict = remote.ingest(barrier, result, memoryview(depth.output).cast("B"))
+                    conn.sendall((json.dumps(verdict)+"\n").encode())
+                    admission = json.loads(stream.readline(256))
+                    remote.acknowledge([seq, frame, source_ns], admission)
+                    continue
                 if metric:
                     if not active:
                         barrier = read_metric_barrier(stream)
