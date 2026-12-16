@@ -46,6 +46,28 @@ class ExtendedCorridor(unittest.TestCase):
                 verify()
 
 
+    def test_measured_side_exit_checks_the_inward_pad_and_both_edges(self):
+        for left in (True, False):
+            box = [0, 650, 260, 690] if left else [2300, 650, 2560, 690]
+            track = dict(status=2, reason=10, identity=[12, 30, 100_000_000, 300_000_000], counts=1,
+                         box=box, relative=None, geometry=[0]*8+[6.5, 1.4, 8], **{'class': 7})
+            prior = dict(stamp=[42, 1, 30, 100_000_000], tracks=[dict(track, reason=1)])
+            scene = dict(stamp=[42, 1, 40, 200_000_000], corridor=[0])
+            def verify():
+                return verify_side(self.image, scene, track, prior)
+            self.paint(slice(550, 790), slice(None), 10)
+            self.assertGreater(verify(), 32768)
+            for column, depth in [(2140, 0), (2140, 3), (2301, 6.4), (2559, 1000)]:
+                col = 2559-column if left else column
+                self.paint(675, col, depth)
+                with self.assertRaises(ValueError):
+                    verify()
+                self.paint(675, col, 10)
+            track['counts'] = prior['tracks'][0]['counts'] = 0
+            with self.assertRaises(ValueError):
+                verify()
+
+
 class RapidStop(unittest.TestCase):
     def test_distance_cannot_hide_motion_before_first_post_trigger_sample(self):
         from m14_long_range import braking_budget

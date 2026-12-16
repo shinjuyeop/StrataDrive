@@ -160,6 +160,32 @@ bool vehicle_outside_straight(const MetricCalibration& c,const DepthObservation&
     const double margin=corridor.half_width_m+8.*double(age)*1e-9;
     if(!side || (lost.observations && -side*lost.surface_ego_m.y<=
         margin+lost.half_width_m+2*lost.sigma_position_m.y))return false;
+    // A measured vehicle can leave through a lateral image boundary.
+    // Only the outward pad may be clipped. Keep every ray of the old
+    // box, the inward pad and both vertical margins. Require the visible
+    // edge itself to clear a full lifetime plus reaction at 8 m/s.
+    constexpr double near_floor=6.25;
+    const int inward=int(std::ceil(c.fx*8.*double(age)*1e-9/near_floor));
+    const int vertical=int(std::ceil(c.fy*4.*double(age)*1e-9/near_floor));
+    const int x0=int(b.x1),x1=int(std::ceil(b.x2)),y0=int(b.y1),y1=int(std::ceil(b.y2));
+    if(lost.observations && (side>0?x1+inward>int(depth.width):x0-inward<0)) {
+        const int left=side>0?x0-inward:0,right=side>0?int(depth.width):x1+inward;
+        if(y0<vertical || y1+vertical>int(depth.height) ||
+           (side>0?left<=c.cx:right>=c.cx) ||
+           (right-left)*(y1-y0+2*vertical)>262144)return false;
+        for(int row=y0-vertical;row<y1+vertical;++row) {
+            for(int col=left;col<right;++col) {
+                const auto axial=carla_axial_depth_m(depth.bgra+(row*depth.width+col)*4);
+                if(!(axial>0 && axial<999.9))return false;
+                const auto p=deproject_axial(c,{col+.5,row+.5},axial);
+                if(-side*p.y<=margin)return false;
+                if(col>=x0 && col<x1 && row>=y0 && row<y1 &&
+                   (p.x-c.mount.x<near_floor || -side*p.y<=corridor.half_width_m+8.*(.20+.25)))
+                    return false;
+            }
+        }
+        return true;
+    }
     // A smaller pixel pad is valid only when EVERY sampled ray
     // verifies its assumed range floor. Otherwise expand and recheck.
     int budget=32768;

@@ -106,6 +106,32 @@ TEST_F(MetricWorld, LostSideVehicleNeedsEveryPaddedDepthPixelAndKeepsItsExpiry) 
     observe(200,true);
     EXPECT_EQ(observe(210,false).tracks[0].reason,TrackReason::Lost);
 }
+TEST_F(MetricWorld, SideExitRequiresFullInwardCoverageAndDistance) {
+    MetricWorldModel extended({},MetricCorridorProfile::LongStraightFixture);
+    ASSERT_TRUE(extended.start_session({42,7,1,base,base},pair));
+    const auto observe=[&](unsigned tick,bool visible,int col=0,double meters=0.) {
+        prepare(tick);
+        paint(10.,{2,.9,2100,555,2560,800});
+        if(visible) {rgb.count=1;rgb.detections[0]={7,.9,2300,650,2560,690};}
+        if(col)encode(pixels.data()+(675*kNative2kWidth+col)*4,meters);
+        EXPECT_TRUE(extended.ingest(rgb,pair,depth,now,loc));
+        return extended.snapshot(now.source_ns).tracks[0];
+    };
+    const auto original=observe(140,true);
+    ASSERT_EQ(original.observations,1u);
+    const auto exit=observe(150,false);
+    EXPECT_EQ(exit.reason,TrackReason::DepthOutsideCorridor);
+    EXPECT_EQ(exit.status,TrackStatus::Unavailable);
+    EXPECT_EQ(exit.expires_ns,original.expires_ns);
+    observe(170,true);
+    EXPECT_EQ(observe(180,false,2140,0.).reason,TrackReason::Lost);
+    pixels=background;
+    observe(200,true);
+    EXPECT_EQ(observe(210,false,2301,6.4).reason,TrackReason::Lost);
+    pixels=background;
+    observe(230,true);
+    EXPECT_EQ(observe(240,false,2559,1000.).reason,TrackReason::Lost);
+}
 TEST_F(MetricWorld, ExtendedRoadMeasuresPitchAndKeepsForegroundWithoutAnRgbBox) {
     MetricWorldModel extended({},MetricCorridorProfile::LongStraightFixture);
     ASSERT_TRUE(extended.start_session({42,7,1,base,base},pair));

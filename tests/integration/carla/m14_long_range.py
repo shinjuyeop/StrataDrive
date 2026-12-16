@@ -84,6 +84,22 @@ def verify_side(image, scene, track, previous):
         raise ValueError('missing original side observation')
     x1, y1, x2, y2 = box
     sign = 1 if x1 > WIDTH/2 else -1 if x2 < WIDTH/2 else 0
+    h, v = math.ceil(FOCAL*8*age/6.25), math.ceil(FOCAL*4*age/6.25)
+    if (track['counts'] and sign and
+            (math.ceil(x2)+h > WIDTH if sign > 0 else math.floor(x1)-h < 0)):
+        l, r = max(0, math.floor(x1)-h), min(WIDTH, math.ceil(x2)+h)
+        t, b = math.floor(y1)-v, math.ceil(y2)+v
+        if (not 0 <= t < b <= HEIGHT or l <= WIDTH/2 <= r or (r-l)*(b-t) > 262144):
+            raise ValueError('uncovered inward edge')
+        axial = (image[t:b, l:r, :3] @ [65536., 256., 1.])*1000/16777215
+        cols, rows = np.arange(l, r), np.arange(t, b)[:, None]
+        forward = axial*(C-S*(HEIGHT/2-rows-.5)/FOCAL)
+        side = -sign*(CAMERA_Y+axial*(WIDTH/2-cols-.5)/FOCAL)
+        core = np.s_[math.floor(y1)-t:math.ceil(y2)-t, math.floor(x1)-l:math.ceil(x2)-l]
+        if (not np.all((axial > 0) & (axial < 999.9)) or np.min(side) <= 1.65+age*8 or
+                np.min(forward[core]) < 6.25 or np.min(side[core]) <= 1.65+8*(.20+.25)):
+            raise ValueError('unverified side exit')
+        return axial.size
     budget = 32768
     for lower in (50., 25., 12.5):
         h = math.ceil(FOCAL*8*age/lower)
