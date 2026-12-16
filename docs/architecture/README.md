@@ -3,6 +3,32 @@
 현재 구현·수용 판정은 [프로젝트 상태](../project-status.md)를 따른다.
 이 문서는 시스템·소프트웨어·Zone 분할·배포·고장 대응의 공통 구조를 묶는다.
 
+## Orin NX와 Host의 분산 실행
+
+Host가 CARLA 월드와 물리를 진행하고 Jetson Orin NX가 센서를 해석해 주행을 제어한다. 아래는 저속 실시간 시험의 주요 데이터 흐름이다. 양방향 화살표는 명령과 응답을 함께 나타낸다.
+
+```mermaid
+flowchart TB
+  Host["Host PC · CARLA<br/>차량 물리와 센서"]
+  subgraph NX["Jetson Orin NX"]
+    Scene["영상 인지"] --> Plans["규칙 · 학습 기반<br/>계획 검증과 선택"]
+    Pose["위치 추정"] --> Plans
+    Plans --> Central["Central<br/>제어 · 배분 · 응답"]
+    Central <-->|"SOME/IP"| Front["Front Zone"]
+    Central <-->|"SOME/IP"| Rear["Rear Zone"]
+    Front <-->|"CAN / P05"| F["조향 · 제동 ECU"]
+    Rear <-->|"CAN / P05"| R["구동 · BMS · 전원"]
+  end
+  Host -->|"RGB · Depth"| Scene
+  Host -->|"GNSS · IMU · 바퀴 속도"| Pose
+  Central <-->|"명령 · 물리 응답"| Host
+  style Host fill:#16344a,color:#fff,stroke:#267597
+```
+
+- **계획과 제어** — M13의 100Hz 제어기는 유효한 계획을 사용한다. Learned가 늦어지면 같은 시점에 유효한 Classical 계획으로 제어를 이어갈 수 있다. [실제 전환 예시](../media/carla/README.md#실시간-주행-중-계획-전환)
+- **물리 적용** — Host의 단일 실행 경로가 조향·제동·구동 명령의 출처와 만료를 검사한다. 명령은 적용할 물리 구간 전체를 덮어야 한다. 공통 입력이나 제어 권한을 잃으면 독립 보호가 우선한다. [시간 요구사항](../requirements/timing-requirements.md)
+- **검증** — 계산된 목표와 CARLA에 적용된 결과를 프레임 단위로 대조한다. 각 시험의 프로세스 구성과 주기는 [분산 시험 보고서](../../deploy/README.md#m13-실측-보고서)를 따른다.
+
 ## 책임과 소유권
 
 | 경계 | 책임 | 주요 코드 |
@@ -13,21 +39,19 @@
 | Leaf ECU | 명령 수용·gate·제어 목표·로컬 보호 판단과 Actual 보고 | `vecu/steering/`, `brake/`, `drive/`, `bms/`, `power/` |
 | SIL plant | actuator delay/rate/saturation·센서, 차량 운동·전원 회로·Battery/EV | `simulation/` |
 | CARLA adapter | 검증된 Actual을 NoDrive effort로 적용하는 단일 writer, 관측 solver work 전달 | `tools/carla/m7_nodrive/`, `tests/integration/carla/` |
-| 영상 인지 · Host | D-FINE-M960 검출, typed 관측 tracking 및 RGB·Depth metric scene | `physical_ai/perception/`, `central/perception/`, `central/world_model/` |
-| 위치·계획·제어 | EKF pose, Classical 또는 GRU 4202 가중치와 4204 decoder, PlanGate 및 50Hz 제어 | `central/vehicle_state/`, `central/planning/`, `central/safety/` |
-| 상위 주행·AI · M11 설계 | Localization·metric world model → Classical / Learned Planner → Safety Supervisor → Classical Controller | [M11 배치·입출력](m11-planning.md) |
+| 영상 인지 | D-FINE 검출, 관측 추적 및 RGB·Depth 기반 물체 위치 추정 | `physical_ai/perception/`, `central/perception/`, `central/world_model/` |
+| 위치·계획·제어 | EKF 위치 추정, Classical·Learned 후보 생성, PlanGate와 Supervisor 검증 및 제어 | `central/vehicle_state/`, `central/planning/`, `central/safety/` |
 
 Front/Rear는 대등한 gateway다. 정상 경로에 Zone 간 relay를 추가하거나 차량 배분기를 복제하지 않는다.
 BMS limit은 BMS → Rear → Central 판단 → Rear → Drive로 전달한다.
 Drive/BMS의 로컬 보호는 이 왕복이나 Central 승인을 기다리지 않는다.
 Front의 Brake는 전륜 전용이 아닌 차량 전체 aggregate 마찰제동이다. 후륜 단일 모터는 학습용 가정이다.
 
-YOLOX는 이전 RGB-only 실험과 재현에 쓰인다. 현재 M11 경로의 GT는 평가 경계에서 사용한다.
-[M11 실행 계약](m11-planning.md) · [과거 인지 후보](../perception-model-selection.md)
+[M11 Host 기준](m11-planning.md)은 GRU 4202 가중치와 4204 디코더, 50Hz 제어기를 사용했다. [M13 저속 실시간 구성](../../deploy/m13-24-active-endurance.md)에서는 Learned 4302와 100Hz 제어기를 검증했다. YOLOX는 [이전 RGB 실험](../perception-model-selection.md)의 재현용이다.
 
 ## 현재 Host 실행
 
-아래는 SOME/IP Host SIL의 프로세스 배치다. CARLA 기능 시험은 별도 native 실행기 안의
+아래는 Jetson 없이 실행하는 SOME/IP Host SIL의 프로세스 배치다. CARLA 기능 시험은 별도 native 실행기 안의
 ECU owner·로컬 전달 경로를 사용한다. SOME/IP 3-process 시험과 CARLA 기능 시험의 결과는
 각각의 실행 구성에 한정하며 하나의 통합 실행 결과로 합산하지 않는다.
 
@@ -43,7 +67,7 @@ flowchart TB
   R <-->|물리 output / sensor| P
 ```
 
-실제8참여자의 Prepare/INIT/Release ACK·credit·arm과 CAN/P05·owner-wire 경계를 유지한다.
+8개 역할의 Prepare/INIT/Release ACK·credit·arm과 CAN/P05·owner-wire 경계를 유지한다.
 물리 bus는 actuation/sensor 전용이며 명령·세션·권한을 우회하지 않는다.
 M6에서는 physical process만 SimpleVehicle·EV를 적분한다. ECU 재가입은 물리 상태를 reset하지 않는다.
 M7에서는 차량 운동을 CARLA만 적분하고 기존 SimpleVehicle motion을 함께 실행하지 않는다.
@@ -58,7 +82,7 @@ CARLA 실험의 functional/wall clock과 단일 tick 규칙은 [CARLA ICD](../in
 
 영상 인지와 상태 수신·제어는 각자의 owner와 주기로 실행한다. World의 고정 simulation step은
 모든 노드가 매번 인지 완료를 기다린다는 뜻이 아니다. Consumer는 원래 취득 시각·유효기간을
-유지한 최신 유효 결과를 사용하고, 필요한 fusion 시각은 별도로 맞춘다.4K의 opt-in owner와
+유지한 최신 유효 결과를 사용하고, 필요한 fusion 시각은 별도로 맞춘다. 4K의 opt-in owner와
 현재 component 한계는 [비동기 인지 경계](../interfaces/perception-async-native-v1.md)에 있다.
 실제 Actual proof·단일 tick/actuation writer·local protection 경계는 유지한다.
 
@@ -108,11 +132,7 @@ injection/detection/action/actual response 시각을 구분한다. M9에서 DTC 
 
 ## Target과 compute 비교 계획
 
-Host PC는 CARLA·sensor/plant·scenario·fault orchestration·평가를 맡는다.
-Target은 Jetson AGX Thor **또는** Orin NX 한 대에 전체 Central/Front/Rear/Leaf를 배포하는 계획이다.
-두 보드는 별도 실험이며 동일 binary·TensorRT engine·JetPack 호환을 가정하지 않는다.
-Target protocol·격리·clock sync·실제 CAN/NIC·RT 권한은 아직 검증하지 않았다.
-DDS의 과거 제어 gate CLOSED를 Host SOME/IP 성공으로 해제하지 않는다.
+[Orin NX 환경](../../deploy/m12-1-orin-nx.md)에서 ARM64 실행과 AI 추론을 확인했다. [분리 ECU 시험](../../deploy/m12-2r-orin-nx.md)과 [저속 실시간 주행](../../deploy/m13-24-active-endurance.md)의 검증 범위는 각각의 보드·부하·운행 조건에 한정한다. AGX Thor에서의 실행과 보드 간 성능 비교는 남아 있다. DDS 제어 경로는 사용하지 않는다.
 
 보드별 Reference Config를 먼저 고정해 독립 실행하고, 이후 Premium/Mainstream 변경을 비교한다.
 Board/RAM·stack·power/clocks·cooling·warmup·duration/repetitions·부하·clock uncertainty를 기록한다.

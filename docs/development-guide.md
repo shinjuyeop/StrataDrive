@@ -1,7 +1,6 @@
 # 개발·검증·문서 관리 정책
 
-현재 상태는 [프로젝트 상태](project-status.md), 단계·미결정 값은 [로드맵](roadmap.md),
-실행 결과는 각 [evidence](test-plan/README.md)에 둔다. 이 문서에 실행 이력을 누적하지 않는다.
+검증 결과와 계획을 기록할 위치는 [문서 관리](#문서-관리)를 따른다.
 
 ## 작업과 학습 순서
 
@@ -25,7 +24,7 @@ Requirement → component → interface → test → result를 연결한다.
 - 부하·scheduler/priority·CPU 배치의 요청값과 실제값을 확인한다. 설정 실패는 gate를 열지 않는다.
   Missed job을 늦게 재생해서 완료 분모를 채우지 않는다.
 
-기본 검사와 sanitizer 빌드는 저장소 루트에서 실행한다.
+기본 Host 검사는 [시작하기](../README.md#시작하기)를 따른다. Debug와 sanitizer 빌드는 저장소 루트에서 다음과 같이 실행한다.
 
 ```sh
 cmake -S . -B build/m1-angle -DCMAKE_BUILD_TYPE=Debug
@@ -82,11 +81,13 @@ RTE와 BSW, AUTOSAR 생성과 제어 알고리즘 생성을 같은 것으로 취
 | 정보 | 한 곳에서 관리할 위치 |
 | --- | --- |
 | 처음 읽을 안내·core build | 루트 README와 `docs/README.md` |
-| 현재 구현·수용·OPEN·다음 작업 | `project-status.md` |
-| 후속 milestone·TBD | `roadmap.md` |
+| 현재 구현·수용 범위와 남은 문제 | [프로젝트 상태](project-status.md) |
+| 다음 작업과 미결정 항목 | [로드맵](roadmap.md) |
 | 규범 수치·메시지/모델 계약 | `requirements/`, `interfaces/` |
 | 실행·해석하는 방법 | `carla-guide.md`, `learning/` |
-| 실행 원본·당시 분모/실패·무결성 | `test-plan/evidence/` |
+| 주행 영상과 설명용 그림 | [CARLA 주행 화면](media/carla/README.md) |
+| 보드 배포·분산 시험·재현 방법 | [배포 및 실측 보고서](../deploy/README.md) |
+| 실행 원본·당시 분모/실패·무결성 | [검증 안내](test-plan/README.md) · [산출물 보관](test-plan/artifact-storage.md) |
 | 과거 결정·검토·프로토콜 | `archive/` |
 
 중복 요약과 날짜별 경과를 여러 문서에 덧붙이지 않는다. 현재 안내에서 끝난 계획과

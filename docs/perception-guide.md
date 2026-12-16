@@ -1,14 +1,14 @@
 # 영상 인지 실행과 평가
 
-M10 Host 입력은 RGB이고 출력은 원본 영상 pixel 좌표의 객체·관측 이력이다.
-기본 S/640 경계와 opt-in D-FINE/960·2K/4K 실험을 구분한다.
-최신 판정·작업 순서는 [프로젝트 상태](project-status.md), 후보 선정은
-[모델 선정 안내](perception-model-selection.md), 입출력·실패 동작은 [계약](interfaces/perception.md)을 따른다.
+이 문서는 M10 Host의 RGB 영상에서 객체를 검출하고 원본 픽셀 좌표와 관측 이력을 평가하는 방법을 다룬다. 기본 YOLOX-S/640과 선택형 D-FINE/960, 2K·4K 실험은 각각의 설정으로 실행한다.
+
+[모델 선정과 배포](perception-model-selection.md) · [입출력과 고장 계약](interfaces/perception.md) · [현재 검증 범위](project-status.md)
 
 ## 실행 경로 선택
 
 | 목적 | 안내 |
 | --- | --- |
+| Orin NX와 Host 분산 실행 | [보드 환경과 모델](../deploy/m12-1-orin-nx.md) · [실시간 영상과 제어](../deploy/README.md#m13-실측-보고서) |
 | 기본 모델·C++ 수신·평가 | [환경과 모델](#환경과-모델) · [Component](#component와-수신-경계) · [추론·정답 평가](#실제-추론정답-평가부하) |
 | CUDA와 실제 카메라 shadow | [CUDA](#선택형-host-cuda) · [준비·live 수신](#명시적-준비와-live-카메라-shadow) |
 | 상태·인지·조회 비동기 실행 | [가용성 기준](#10hz와-현재-가용성-기준) · [비동기 월드](#서버-비동기-월드-실행) |
@@ -594,7 +594,7 @@ CARLA synchronous world는 client tick으로 진행되고 GPU camera 전달은 w
 
 ## 서버 비동기 월드 실행
 
-최신 [실제 비동기 월드 비교](test-plan/evidence/m10_world_async_v1/README.md)는4K 인식용
+M10 [실제 비동기 월드 비교](test-plan/evidence/m10_world_async_v1/README.md)는4K 인식용
 서버 비동기·물리10ms 경로를 추가했다. 상태는 실제 `on_tick` snapshot으로만 갱신하고,
 누락을 보간하지 않으며 상태100ms 침묵 시 오래된 결과를 무효화한다. 새 상태로 복귀해도
 원래 acquisition/receipt100ms와 active1/pending1/current1을 유지한다.

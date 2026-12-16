@@ -1,8 +1,15 @@
-# M12 Reference 계측
+# Host와 Orin NX 계측
 
-[M12 실행 안내](../deploy/README.md)의 고정 Reference로 Orin NX 결과를 확보한다. Host CARLA의
-시뮬레이션 시간 기능 시험은 기준 판정을 재현하는 데 사용한다. 동일 장면·모델·설정으로 별도의
-wall-clock 측정을 수행하고 Thor를 사용할 수 있을 때 동일 조건을 재사용한다.
+| 비교 목적 | 조건과 결과 |
+| --- | --- |
+| 같은 입력에서 연산·전송 비용 비교 | [M12 기준 자산](../deploy/README.md#reference-자산)과 아래 계측 항목을 사용한다. |
+| 분산 기능과 실시간 주행 비교 | [분산 기능 SIL](../deploy/m13-functional-sil.md)과 [저속 실시간 주행](../deploy/m13-24-active-endurance.md)을 각각 확인한다. |
+| 실시간 부하와 제어 확인 | [자원과 기록](../deploy/m13-24-active-endurance.md#운행-중-자원과-기록)에서 메모리·온도·전력과 기록 용량을, [권한별 주행](../deploy/m13-24-active-endurance.md#실제-권한별-주행)에서 계획 적용률·보호·종료를 확인한다. |
+
+## M12 Reference 계측
+
+아래는 2K·10Hz 기준 입력의 비교 절차다. 다른 보드와 비교할 때는 장면·모델·설정과 측정 구간을 먼저 고정한다.
+
 [M12-0 Ethernet·clock 실측 및 예산](../deploy/m12-0-orin-nx.md#host-nx-network) ·
 [M12-1 동일 입력 Host–NX 단독·동시 성능](../deploy/m12-1-orin-nx.md#15w-성능) ·
 [M12-1B MAXN 인지·무손실 전송](../deploy/m12-1b-orin-nx.md)

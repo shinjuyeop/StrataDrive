@@ -1,17 +1,19 @@
 # 검증 안내
 
-현재 수용 판정·OPEN은 [프로젝트 상태](../project-status.md) 한곳에서 관리한다.
-시험 방법은 [검증 전략](verification-strategy.md), 고정 입력은 [시나리오](scenario-baseline.md),
-요구와 구체 test/evidence 연결은 [추적성](requirements-traceability.md)·[component 추적표](component-traceability.csv)를 따른다.
+현재 검증 범위와 미해결 항목은 [프로젝트 상태](../project-status.md)에서 관리한다.
+[검증 전략](verification-strategy.md)과 [시나리오](scenario-baseline.md)에서 시험 방법과 고정 입력을 확인한다.
+[요구사항 추적표](requirements-traceability.md)와 [구성요소 추적표](component-traceability.csv)는 요구사항을 코드와 시험 결과에 연결한다.
 
 ## 현재 작업의 검증 근거
 
-| 분야 | 최신 연결 |
+| 분야 | 시험과 원본 |
 | --- | --- |
-| 작업 순서·수용 판정 | [프로젝트 상태](../project-status.md#다음-작업) |
+| M13 실시간 제어 | [저속 주행·입력 상실·장시간 시험](../../deploy/m13-24-active-endurance.md) · [수치와 해시](../../deploy/m13-24-active-endurance.json) · [주제별 실측 보고서](../../deploy/README.md#m13-실측-보고서) |
+| M13 시뮬레이션 시간 | [분산 기능 시험](../../deploy/m13-functional-sil.md) · [4302의 장애물·추종 결과](../../deploy/m13-22-pose-delivery.md#m13-누적-확인-범위) |
+| M12 분산 실행 | [Orin NX 배포와 실측](../../deploy/README.md#m12-배포와-실측) · [시간 요구와 저속 실행 판정](../../deploy/m12-runtime-qualification.md) |
 | M11 기능 설계·검증 | [단계별 종료 기준과 필수 시나리오](m11-functional-protocol.md) · [M11-1 GNSS/IMU·EKF 검증](evidence/m11_localization_v1/README.md) · [M11-2 RGB/Depth metric 검증](evidence/m11_metric_world_v1/README.md) |
-| 반복 Host 시험의 sudo 인증 | [최초 한 번 설치·전용 명령·제거](m10-host-lease-automation.md) |
-| 물리·영상 동시 실행과 Host 부하 | [30초2회 통과·5분 GC 뒤 만료](evidence/m10_gc_recovery_v3/README.md) · [owner4/image2 비교 후보](evidence/m10_gc_owner4_v1/README.md) · [사전 프로토콜](perception-gc-owner4-v1-protocol.md) · [이전 시험 목록](../archive/implementation-history.md#m10-host-실행-이력) |
+| M10 반복 시험의 sudo 인증 | [최초 한 번 설치·전용 명령·제거](m10-host-lease-automation.md) |
+| M10 물리·영상 동시 실행과 Host 부하 | [30초2회 통과·5분 GC 뒤 만료](evidence/m10_gc_recovery_v3/README.md) · [owner4/image2 비교 후보](evidence/m10_gc_owner4_v1/README.md) · [사전 프로토콜](perception-gc-owner4-v1-protocol.md) · [이전 시험 목록](../archive/implementation-history.md#m10-host-실행-이력) |
 | 인지 후보·독립 품질 | [모델 선정](../perception-model-selection.md) · [V9 평가](evidence/m10_quality_v9/README.md) · [해상도 후보](evidence/m10_resolution_v2/README.md) |
 | 2K/4K 실제 수신·지연 | [동일 조건 비교](evidence/m10_source_compare_v2/README.md) · [제한된2K 지연 개선·미채택 조건](evidence/m10_latency_2k_v1/README.md) |
 | 비동기 상태·인지·조회 | [실제 월드](evidence/m10_world_async_v1/README.md) · [준비·반복 관측](evidence/m10_native_startup_v1/README.md) |

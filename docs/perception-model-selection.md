@@ -1,19 +1,25 @@
-# 인식 모델 선정과 Jetson 배포의 순서
-
-2026-11-10 사용자 지시를 반영한다. 지금은 사전학습 모델을 비교해 공통 Reference 후보를
-선정한다. Jetson AGX Thor/Orin NX에 각각 독립 배포할 것을 고려하지만 보드 최적화는
-실제 배포·동일 Reference 측정 뒤에 한다. [기존 배포 원칙](archive/design-decisions.md#adr-0003)을 따른다.
+# 영상 인지 모델 선정과 Jetson 배포
 
 ## 현재 판단
 
-기본 실행 모델은 YOLOX-S/640이며 최종 Reference 모델은 미채택이다.
-D-FINE-M/960의 6개 영역을 한 배치로 처리하고 YOLOX-S와 기존 후속 검사를 사용하는 후보가 2K 평가 영상 891장의 장소별 품질 기준을 모두 통과했다. 정밀도는 94.14%, 재현율은 96.06%다. CARLA 동시 실행에서는 장면 취득 후 100ms 미만에 끝난 검출이 144/278장이었고 첫 제어기 조회까지 p95는 119.5ms였다. 실제 Host 제어 수용과 두 Jetson의 개별 배포 성능이 남아 있다. [단일 입력·배치 품질과 동시 실행 비교](test-plan/evidence/m10_quality_pipeline_v4/README.md) · [최초 보류 평가](test-plan/evidence/m10_bus_support_v1/README.md)
+모델의 **독립 검출 품질**, **주어진 장비에서의 처리 시간**, **차량 제어에 사용한 결과**를 구분한다. 모델과 입력 해상도는 시험마다 다르다.
+
+| 용도 | 확인한 범위 |
+| --- | --- |
+| Host 인지 기능 | [M10 실행 안내](perception-guide.md)는 기본 YOLOX-S/640과 선택형 D-FINE/960을 구분한다. |
+| 분산 기능 기준 | [D-FINE-M960의 Orin NX CUDA 실행](../deploy/m12-1-orin-nx.md#d-fine-m960-cuda)과 [M12 기준 자산](../deploy/README.md#reference-자산)을 사용했다. |
+| 실시간 운행 | [Orin NX 후보 비교](../deploy/m12-1c-orin-nx.md)에서는 독립 검출 품질을 충족한 실시간 후보가 없었다. [M13 저속 시험](../deploy/m13-24-active-endurance.md)은 960×576 영상에서 제어 연속성을 확인했다. 실시간 정지 차량·보행자 대응은 남아 있다. |
+
+### Host 품질과 지연 비교
+
+D-FINE-M/960의 6개 영역을 한 배치로 처리하고 YOLOX-S와 후속 검사를 조합한 후보는 2K 평가 영상 891장의 장소별 품질 기준을 통과했다. 정밀도 94.14%, 재현율 96.06%였다. CARLA 동시 실행에서 취득 후 100ms 이내에 끝난 검출은 144/278장이었고 첫 제어기 조회까지 p95는 119.5ms였다. 이 수치는 해당 Host 조합에만 적용한다.
+
+[단일 입력·배치 비교](test-plan/evidence/m10_quality_pipeline_v4/README.md) · [최초 보류 평가](test-plan/evidence/m10_bus_support_v1/README.md) · [기존 배포 원칙](archive/design-decisions.md#adr-0003)
 
 ## 기준 모델과 개발 비교 V1
 
 YOLOX-S는 초기 RGB→추론→C++ 경계 검증을 위한 기준 모델이다. 여러 계열을 비교하여 최적으로
-확정한 모델이 아니다. 추가 학습 L6도 최종 품질 기준을 통과하지 못했다. 이제 추가 학습보다
-공개 사전학습 모델의 비교를 먼저 진행한다.
+확정한 모델이 아니다. 추가 학습 L6도 최종 품질 기준을 통과하지 못했다. 이후 공개 사전학습 모델을 비교했다.
 
 [개발 비교 V1](test-plan/evidence/m10_model_screen_v1/README.md)은 이미 소비한4개 도로의
 개발 영상324장·516개 visible GT를 같은5개 모델에 입력했다. 새 보류를 사용하지 않았다.
@@ -101,7 +107,7 @@ bicycle recall60%도 남았다. Town04는 이미 소비한 개발 regression이�
 protocol에서 S와 이 단일 후보·기존 gate를 고정해 새 준비/개발/보류를 취득했고, 아래 V9 결과를 따른다.
 최종 Reference 채택은 미완료이며 과거 calibration 상대 기준 FAIL과 기본 S를 유지한다.
 
-## 지금 확인하는 배포 고려 사항
+## 배포 시 확인할 항목
 
 - 모델·가중치·출처 revision·license·SHA256을 고정하고 재현 가능한 추론 입력/출력을 둔다.
 - ONNX graph의 opset·custom domain·입출력·별도 가중치·배포 도구 경로를 확인한다.
@@ -115,19 +121,13 @@ opset16 GridSample9개, NanoDet에는 graph input으로 노출된 initializer158
 V2의6개 graph도 custom domain/외부 initializer가 없고 ORT CPU/CUDA를 통과했다.
 D-FINE에는 GridSample12개, RT-DETRv4에는9개가 있다. 모델별 opset·operator·입출력
 목록은 [배포 고려 기록](test-plan/evidence/m10_model_screen_v2/deployment-review.json)에 둔다.
-각 보드의 TensorRT import·정확도·전체 stack 성능은 실제 배포 때 확인한다.
+ONNX Runtime 실행 결과는 TensorRT 변환 후의 정확도와 전체 처리 시간을 보장하지 않는다.
 
 ## 후속 순서
 
-1. 개발 비교 결과를 바탕으로 후속 후보·공통 Reference 조건을 고정한다. 더 넓은 모델 탐색이
-   필요하면 개발 자료에서 수행하고 최종 평가와 구분한다. 추가 학습을 필수로 두지 않는다.
-2. 새 지도 조사·사전 조건으로 독립 평가 자료를 마련해 정확도와 live 경로를 검증한다.
-   이미 소비한 V1–V9 보류 영상/예측을 설계·재선정·새 수용 평가에 쓰지 않는다.
-3. M12에서 동일 Reference를 Thor/Orin NX에 각각 배포하고 실제 전체 시스템 성능을 측정한다.
-4. 그 다음에 보드별 TensorRT engine·FP16/INT8·모델/입력/rate 변경을 검토하고 재검증한다.
-
-현재 보드별 engine 생성·양자화·전력/클록 조정·보드 최적화와 실제 배포는 미실행이다.
-V2에는 confidence calibration을 포함했다. 새 학습·crop/ensemble은 실행하지 않았다.
+1. 모델·입력 크기·전처리·신뢰도 기준을 바꾸면 개발 자료에서 후보를 고정한다. V1–V9에서 이미 판정에 사용한 보류 영상과 예측은 새 평가에 재사용하지 않는다.
+2. 독립된 경로에서 품질을 측정하고, 실제 카메라 입력부터 제어기 조회까지 지연과 누락을 함께 확인한다.
+3. AGX Thor 또는 다른 실행 환경과 비교할 때는 [기준 입력과 계측 조건](../benchmark/README.md)을 고정한다. TensorRT·FP16/INT8 등으로 전환할 경우 같은 조건에서 정확도와 차량 응답을 다시 검증한다.
 
 ## 고정 후보의 새 도로 평가 V9
 
@@ -135,13 +135,7 @@ V2에는 confidence calibration을 포함했다. 새 학습·crop/ensemble은 �
 선정하고 모델 없는 준비198장·새 개발/보류 각81장을 평가했다. 고정 D-FINE-M은 개발
 P95.20%/R92.25%로 절대·상대 PASS다. 봉인 이후 취득한 보류는 P86.09%/R76.74%로,
 상대 PASS지만 전체 recall과 person/motorcycle 각50%가 절대 기준에 미달한다.
-따라서 최종 Reference 미채택·기본 S·M10 OPEN을 유지한다. 설정을 보류에서 다시 고르지 않았다.
-
-모든459개 raw pair·실패/별도 복구·full model raw324개·새 source 재감사를 보존한다.
-미래 RGB 제외는5449개다. 다음은 개발 자료의 작은 VRU/Rider 누락과 입력 해상도/사전학습
-후보 효과를 검증해 새 설정을 고정하는 일이다. 보류는 독립된 새 도로/새 RGB로 다시 취득한다.
-Thor/Orin 각각의 전체 stack 배포를 고려하되 보드별 최적화는 배포·측정 이후에 수행한다.
-
+V9 당시에는 해당 후보를 채택하지 않았고 보류 영상으로 설정을 다시 고르지 않았다. 원본 459쌍과 실패·복구 기록, 전체 모델 입력 324개, 소스 재감사를 보존했다. 이후 평가에서 제외한 RGB는 5,449개다.
 
 ## 입력 해상도와 car-confidence 후속 후보
 
@@ -154,8 +148,7 @@ R90.70%로 개선됐지만, 소비한 V9 개발의 car recall32/33→31/33 때�
 절대 gate와 S-relative·640 무회귀를 통과했다. V9 개발도 변경 설계에 사용했으므로 독립 검증이
 아니다. [파생 후보 프로파일](../profiles/perception-resolution-candidates-v1.json)은 새960 ONNX/
 전처리/BASIC/vector/backend와 근거 SHA를 고정한다. 새 학습이나 보드 최적화는 하지 않았다.
-다음은 이 단일 후보의 모델 없는 준비·새 개발/보류 평가다. 최종 모델 채택·runtime 교체는 미완료다.
-
+이 개발 비교만으로 최종 운용 모델을 확정하지 않았다.
 
 후속 원본 해상도·비동기 처리·2K 지연 비교는 [프로젝트 상태](project-status.md#최신-m10-판단)와
 [실행 안내](perception-guide.md#최근-2k-실험)에서 연결한다. 모델 선정용 개발 결과와

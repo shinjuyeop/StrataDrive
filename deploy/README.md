@@ -1,39 +1,44 @@
-# M12 Orin NX 실행 준비
+# Host와 Jetson Orin NX 배포
 
-최신 저속 Runtime의 시간 요구 분류, 동일 실행물 비교 및 부분 수용 범위는 [M12 저속 통합 Runtime 시간 계약 재검토](m12-runtime-qualification.md)를 따른다.
-
-Orin NX 저속 비영상 wall-clock 개발 계측은 RB1에서 시작했다. 기록 프로파일 선택, 기준 원본 재생, 보드 시험의 조건과 복원 절차는 [Runtime 재기준화](m12-runtime-rebaseline.md)에서 관리한다. M12-4에서는 필수 wire 쓰기 지연과 정차 후 Front 실행 누락을 확인했다. 사전 할당 후보의 첫 독립 인수는 실패했다. [M12-4 시험 조건과 결과](m12-4-runtime.md)
-
-기준은 `962d2c3e`의 2K·10Hz Reference와 M11 simulation-time 기능 판정이다.
-M12-0 환경·배포 설계에 이어 M12-1 ARM64 native, GRU 및 D-FINE CUDA 실행을 검증했다.
-M12-1C에서 실제 CARLA 센서와 1GbE 전송을 비교했다. Nano와 Small의 NX 인지
-p95는 100ms 이내였으며, 960×576 무손실 전송은 시험 장면에서 40ms 이내였다.
-기존 독립 검출 품질 게이트를 적용해 승인된 실시간 프로파일은 없다. M12-2에서는
-원본 2K·10Hz CUDA+ORT를 NX에서 실행하고 Host CARLA의 단일 plant와 연결했다.
-F01·F04 simulation-time 주행과 정산을 통과했다.
-M12-2B에서 Host 원장으로 실제 CARLA 단절 뒤 완료 work 200/200을 정산했다.
-후속 작업에서 물리 하위구간별 Plant RPC를 simulation-time 스트림으로
-교체하고, ARM64 SocketCAN과 M960 active 결과를 실제 CARLA에 연결했다.
-후속 종료 검증에서 1ms Actuation 위상을 복구하고 전체 링크 상실 뒤
-Host 단독 물리 제동과 정산을 확인했다. 별도 ECU 프로세스와 전체
-wall-clock 수용은 OPEN이다.
-[M12-0 실측·설계](m12-0-orin-nx.md) · [M12-1 배포·재현](m12-1-orin-nx.md) · [M12-1B 최적화 실측](m12-1b-orin-nx.md) · [M12-1C 후보 평가](m12-1c-orin-nx.md) · [M12-2 분산 기능 실측](m12-2-orin-nx.md) · [M12-2B 정산·분산 Runtime](m12-2b-orin-nx.md) · [M12-2B 비동기 CARLA 통합](m12-2b-continuation-orin-nx.md) · [M12-2B 종료 검증](m12-2b-closeout-orin-nx.md) · [M12-2R 분리 ECU와 wall-clock 실측](m12-2r-orin-nx.md) · [프로젝트 상태](../docs/project-status.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
-
-[M12-2R 최종 v3 인수 결과](m12-v3-acceptance.md) · [이전 CARLA 수명주기·지속 운용 기록](m12-lifecycle-endurance.md)
+[시스템 구성도](../docs/architecture/README.md#orin-nx와-host의-분산-실행) · [빌드 선택](#빌드-선택) · [M13 실측 보고서](#m13-실측-보고서) · [현재 수용 범위](../docs/project-status.md)
 
 ## Host와 Target의 책임
 
-| 경계 | 현재 검증된 경로 | M12 배포 설계 |
-| --- | --- | --- |
-| 월드·센서·물리 | Host CARLA 0.9.16/UE 4.26에서 월드·센서·NoDrive solver를 소유한다. `m7_1o_run.py`가 서버·전용 실행 경로를 소유하고 `m7_1q_probe.py`가 원본 샘플, 준비·종료, Actual 적용과 영수증을 연결한다. | Host의 단일 Plant Adapter가 물리를 적용하고 센서 송신 및 독립 평가를 Host에 둔다. |
-| 차량 SW | `central/`, `zone/`, `vecu/` 및 `interfaces/`가 상태·계획·권한·ECU 기능을 제공한다. `FunctionalRig`가 Host용 release, ECU 결합, 가상 전기 모델 및 NormalStop을 조정한다. | Orin NX에 인지와 Central/Front/Rear·Leaf를 두고 가상 actuator·EV 정산은 Host 단일 native plant로 분리한다. |
-| 계획 수용 | Host `planner_fixture`는 원래 scene·pose·가용력과 예정 release를 받아 Classical/Learned 후보와 Supervisor를 호출한다. Controller·배분·보호는 기존 owner에 있다. | 같은 입력의 원래 sequence·capture·expiry를 유지하는 Target 연결을 검증한다. |
-| 전송·증거 | `wheel_main.cpp`는 Host subprocess IPC를 처리한다. `planning_trace.hpp`가 계획·선택·Controller 기록을 직렬화하고 독립 감사기가 CAN/P05 lineage, solver와 EV 정산을 검증한다. | 영상·제어/Actual·telemetry를 독립 연결로 운반한다. 1GbE의 첫 후보는 plane별 무손실 압축이며, 측정한 4-timestamp 교환을 바탕으로 clock bridge를 검증한다. |
+| 실행 위치 | 역할 |
+| --- | --- |
+| Host PC | CARLA 월드와 카메라를 실행한다. 단일 Plant가 실제 적용할 명령을 검사하고 차량 운동, 액추에이터와 EV 에너지를 정산한다. 센서·명령·물리 결과를 기록한다. |
+| Jetson Orin NX | 인지·위치 추정·주행 계획과 Central, Front/Rear Zone, 하위 ECU를 실행한다. 원래 관측 시각과 명령 만료를 유지한다. |
+| 연결과 감시 | 센서, 제어 명령, 물리 응답과 감시 기록을 구분한다. 세션, 원천 프레임, 승인된 계획과 물리 적용 시각을 대조한다. |
 
-M12-2의 분산 기능 경로는 원래 INIT와 ZeroOff, 이후 승인 흐름을 사용한다. NX의
-vSomeIP 3.7.6·SocketCAN/vCAN은 기존 프로세스 fixture에서 별도 검증했다.
-CARLA 폐루프는 기존 로컬 8-role/P05 경로를 사용하며 실제 vSomeIP·SocketCAN
-프로세스를 통과하는 종단 간 검증은 OPEN이다. [아키텍처](../docs/architecture/README.md) · [인터페이스](../docs/interfaces/README.md)
+**실행 목적에 맞는 구성을 선택한다.** 기본 회귀에는 [Host 개발 빌드](../README.md#시작하기)를 사용한다. 기능 재현은 [분산 시뮬레이션](m13-functional-sil.md), 저속 실시간 측정은 [M13 실행 조건과 재현 절차](m13-24-active-endurance.md#재현)를 따른다. 원본의 경로, 빌드 옵션과 시험별 설정은 각 보고서에 있다.
+
+## M13 실측 보고서
+
+[저속 주행·입력 상실·장시간 시험](m13-24-active-endurance.md) · [수치와 해시](m13-24-active-endurance.json) · [시간 계약](../docs/requirements/timing-requirements.md)
+
+| 조사할 내용 | 관련 실험 |
+| --- | --- |
+| 실행과 기록 | [저속 운용](m13-operating-runtime.md) · [장시간 저장](m13-endurance-runtime.md) · [Host 종료 감사](m13-host-audit.md) · [분산 기능 SIL](m13-functional-sil.md) |
+| 제어 권한과 연속성 | [AI 통합](m13-active-runtime.md) · [저속 계획](m13-active-continuity.md) · [명령 배분과 물리 인계](m13-20-controller-handover.md) · [연속 제어와 단독 적용의 구분](m13-23-active-continuity.md) |
+| Classical 주행 | [인계](m13-1-active-handoff.md) · [30초 반복](m13-1-classical-repeat.md) · [감속·재출발](m13-2-active-mission.md) · [보호 전환](m13-3-active-dispatch.md) · [병렬 계획](m13-7-concurrent-planning.md) |
+| Learned 선택과 복귀 | [명령 전환](m13-8-active-handover.md) · [입력 이력](m13-9-learned-handover.md) · [만료 경계](m13-10-learned-dispatch.md) · [명령 갱신](m13-15-learned-renewal.md) · [Classical 복귀](m13-16-classical-recovery.md) |
+| 추론과 입력 준비 | [대기 한도](m13-11-learned-timing.md) · [CPU 시간](m13-12-learned-worker.md) · [중복 자세](m13-13-learned-continuity.md) · [30초 주행](m13-14-learned-preparation.md) |
+| 영상과 측면 구조물 | [단발 검출](m13-4-side-surface.md) · [RGB 복원](m13-17-rgb-restore.md) · [연속 검출](m13-18-divider-planning.md) · [영상 처리 지연](m13-19-camera-scheduling.md) |
+| 자세와 물리 응답 | [장면 교체](m13-5-pose-pipeline.md) · [적용 확인](m13-6-physical-handoff.md) · [입력 전달과 시계](m13-21-input-pipeline.md) · [NX 계획 요청](m13-22-pose-delivery.md) |
+
+## M12 배포와 실측
+
+[배포 환경](m12-0-orin-nx.md) · [ARM64 의존성](m12-1-orin-nx.md) · [런타임 인수](m12-runtime-qualification.md) · [독립 검토](m12-review.md)
+
+<details>
+<summary>이전 배포 구성과 비교 실험</summary>
+
+- **연산과 영상** — [최적화 실측](m12-1b-orin-nx.md) · [전송·모델 후보](m12-1c-orin-nx.md) · [M11 기능 기준](../docs/test-plan/m11-functional-protocol.md)
+- **분산 기능** — [기본 실행](m12-2-orin-nx.md) · [정산](m12-2b-orin-nx.md) · [비동기 통합](m12-2b-continuation-orin-nx.md) · [종료](m12-2b-closeout-orin-nx.md)
+- **실시간 실행** — [분리 ECU](m12-2r-orin-nx.md) · [v3 인수](m12-v3-acceptance.md) · [지속 운용](m12-lifecycle-endurance.md) · [기준 재설정](m12-runtime-rebaseline.md) · [이전 렌더링 조건](m12-render-fence.md)
+- **동시 부하** — [M12-4 실행 조건](m12-4-runtime.md) · [정차와 카메라](m12-4-stationary-shadow.md) · [연속 AI 실행](m12-4-continuous-ai.md)
+
+</details>
 
 ## 빌드 선택
 
@@ -53,6 +58,8 @@ SOME/IP 활성 시 동일 대상의 vSomeIP·Boost 의존성을 준비한다. �
 [ARM64·AI 의존성과 검증](m12-1-orin-nx.md#배포-및-설치)
 
 ## Reference 자산
+
+아래 자산과 Host 실행 절차는 M11의 2K·10Hz 카메라, 4204 디코더, 50Hz 제어기 기준을 재현한다. M13 저속 실시간 시험의 960×576 영상, 4302 모델, 100Hz 제어기 설정은 [운영 프로필](m13-24-active-endurance.md#회귀와-운영-프로필)에서 확인한다.
 
 [자산 고정 목록](reference-assets.json)에 모델·metadata·calibration·경로·차량 설정의 SHA-256을
 기록했다. 각 디렉터리는 옵션 또는 환경 변수로 지정한다.
@@ -99,5 +106,5 @@ Python 패키지 버전·CUDA provider 등록을 추가 확인한다.
    CPU/GPU·메모리·온도·클록·전력, P05/Actual·브레이크·정차·복구를 기록한다.
    [측정 범위](../benchmark/README.md)
 
-보드의 현재 15W 전원 모드를 초기 계측 기준으로 사용한다. Target provider·모델 실행,
+M12 초기 계측은 보드의 15W 전원 모드를 기준으로 했다. Target provider·모델 실행,
 네트워크 transport 및 서비스 종료는 [M12 단계별 종료 기준](m12-0-orin-nx.md#m12-단계별-구현과-종료-기준)에 따라 검증한다.

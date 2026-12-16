@@ -4,6 +4,8 @@
 현재 검증된 기능과 wall 실행의 한계는 [프로젝트 상태](project-status.md),
 단일 writer·clock·work 계약은 [CARLA ICD](interfaces/carla-plant-adapter.md)를 따른다.
 
+**처음이라면** [정상 정차 영상과 계획 전환 장면](media/carla/README.md)에서 화면과 실측값을 먼저 확인한다. 아래 명령은 Host에서 실행하는 기능·영상 시험과 초기 wall5ms 실험용이다. Jetson Orin NX를 연결하는 실시간 시험은 [분산 실행 안내](../deploy/README.md)와 [저속 주행 재현 절차](../deploy/m13-24-active-endurance.md#재현)를 따른다.
+
 ## 준비된 Host 경로
 
 | 항목 | 경로 |
@@ -91,15 +93,17 @@ python3 tests/integration/carla/audit_m7_wall_carla.py \
 
 ## 주행 영상 보기
 
+[정상 정차 미리보기 · 15초](media/carla/stop30-preview.webp) · [전체 MP4 다운로드 · 60초](media/carla/stop30.mp4?raw=1)
+
 실행 중 차량을 보려면 준비된 Linux Host의 데스크톱 터미널에서 다음 명령을 실행한다.
 
 ```sh
 bash tools/carla/view_stop30.sh
 ```
 
-맵 로딩이 끝나면 `StrataDrive CARLA LIVE — STOP30` 창에960×540 차량 뒤쪽 카메라와
+맵 로딩이 끝나면 `StrataDrive CARLA LIVE — STOP30` 창에 960×540 차량 뒤쪽 카메라와
 현재 속도가 표시된다. 가속→30km/h 유지→제동→정지/HV-off까지 실행 후 창이 닫힌다.
-시뮬레이션60초의 계산은 실제로 더 오래 걸릴 수 있다. 창의 닫기 버튼은 표시만 끄고,
+시뮬레이션 60초의 계산은 실제로 더 오래 걸릴 수 있다. 창의 닫기 버튼은 표시만 끄고,
 터미널의 `Ctrl+C`는 실행을 중단한다. 창을 열려면 SDK Python의 tkinter와 사용 가능한
 `DISPLAY`가 필요하다. 도구 설치 위치가 다르면 `STRATADRIVE_TOOLS`로 지정한다.
 
@@ -108,12 +112,12 @@ CARLA tick이나 제어 명령을 보내지 않는다. 결과는 매번 `build/c
 아래 runner를 직접 쓸 때는 `--cameras --live-view`를 추가하면 된다.
 `bash tools/carla/view_stop30.sh --record-video`로 표시와 원본 녹화를 함께 사용할 수도 있다.
 
-시험 runner는 `-RenderOffScreen`으로 실행한다. `--cameras`만 사용하면 기존320×240
+시험 runner는 `-RenderOffScreen`으로 실행한다. `--cameras`만 사용하면 기존 320×240
 전방 RGB/GT 첫 프레임과 전체 metadata/hash를 저장한다. **`--cameras --record-video`**는
-고정 STOP30 profile의 RGB를960×540·20Hz 차량 뒤쪽 시점으로 녹화한다. 제어기·단일 tick/writer 경로는 유지한다.
+고정 STOP30 profile의 RGB를 960×540·20Hz 차량 뒤쪽 시점으로 녹화한다. 제어기·단일 tick/writer 경로는 유지한다.
 화면용 녹화이며 M8의 기존 수용 증거를 덮어쓰지 않는다. 녹화 옵션만으로는 화면 창이 뜨지 않는다.
 
-30km/h 가속→정지/HV-off를60초 MP4로 만드는 명령이다. 준비된 Host 경로와 FFmpeg가 필요하다.
+다음 명령으로 가속, 30km/h 유지, 정지와 고전압 차단을 담은 60초 MP4를 만든다. 준비된 Host 경로와 FFmpeg가 필요하다.
 실제 실행에는 로딩·rendering·원본 기록 시간이 들며 영상 재생보다 오래 걸릴 수 있다.
 
 ```sh
@@ -134,10 +138,9 @@ python3 tools/carla/encode_video.py "$run_dir/run" --output "$run_dir/drive-stop
 `drive-stop.mp4`를 영상 플레이어로 연다. 카메라의 원본 frame/hash/time을 검사한 뒤
 20fps로 인코딩하며, 속도·가속/제동/정지/HV-off 표시는 같은 frame의 물리/native 로그에서
 가져온다. `camera-original.mp4`에는 자막 없는 카메라 영상, `video.json`에는 프레임 수와
-길이·인코딩 검사가 남는다. 60초의 raw BGRA 저장에 약2.5GB가 필요하다.
+길이·인코딩 검사가 남는다. 60초의 raw BGRA 저장에 약 2.5GB가 필요하다.
 
-기존 결과의 첫 정지 화면은 [전방 카메라 PNG](test-plan/evidence/m7_carla_1j_render_followup/native02-camera/first-rgb.png)에서
-볼 수 있다. 녹화 옵션 도입 이전의 M8 실행에는 전체 카메라 동영상이 없다.
+[초기 M7 전방 카메라 화면](test-plan/evidence/m7_carla_1j_render_followup/native02-camera/first-rgb.png)은 렌더링 확인용으로 보관했다. 위 영상은 녹화 옵션을 켜고 STOP30을 별도로 실행해 만들었다.
 
 ## 결과를 읽는 순서
 
@@ -161,6 +164,6 @@ Trace는 실행에 따라 원본 JSONL 또는 무손실 gzip이다. 정상·기�
 프레임 충돌이 발생했다. 캐시 재생성은 별도 준비로 기록하고, 원래 실행 설정으로 다시 확인한
 뒤 주행·영상 성능을 측정한다. 캐시 준비 시간은 실제 물리 주행 지연 수치에 합치지 않는다.
 
-[검증 안내](test-plan/README.md)에 M6·M7 대표 실행을 모았다.
+[검증 안내](test-plan/README.md)에서 단계별 시험과 원본을 찾을 수 있다.
 CARLA 최초 package·source build·geometry·V1·solver 조사 등 단계별 원본은
 `test-plan/evidence/m7_carla_1*/`에 남아 있다. 과거 계획을 현재 실행 순서로 따라가지 않는다.
