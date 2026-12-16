@@ -35,5 +35,11 @@ function(stratadrive_discover_tests target)
         set(exclude "${wall}")
     endif()
     gtest_discover_tests(${target} TEST_FILTER "*-${exclude}" DISCOVERY_MODE PRE_TEST PROPERTIES LABELS "integration.logical")
-    gtest_discover_tests(${target} TEST_FILTER "${wall}" DISCOVERY_MODE PRE_TEST PROPERTIES LABELS "runtime.wall")
+    # M4 deliberately blocks owners on a 2 ms release grid. CPU-heavy tests
+    # can cause an unrelated miss before the fault is even injected.
+    set(wall_properties LABELS "runtime.wall")
+    if(target MATCHES "^m4_(fault|async_runtime)_test$")
+        list(APPEND wall_properties RUN_SERIAL TRUE)
+    endif()
+    gtest_discover_tests(${target} TEST_FILTER "${wall}" DISCOVERY_MODE PRE_TEST PROPERTIES ${wall_properties})
 endfunction()
