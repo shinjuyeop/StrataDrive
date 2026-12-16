@@ -32,12 +32,15 @@ def summary(rows, truth):
 def evaluate(path, binary):
     cfg = read_json(path/'localization-config.json')
     profile = read_json(path/'metric-config.json')['classical']
-    if profile['speed_cap_mps'] != 40/3.6 or profile['ticks'] != 8000 or cfg['mode'] != 'control':
-        raise ValueError('expected M14 40 km/h mission')
+    flat60 = profile['name'] in ('flat-60', 'flat-60-dropout')
+    if profile['speed_cap_mps'] != (60 if flat60 else 40)/3.6 or profile['ticks'] != 8000 or cfg['mode'] != 'control':
+        raise ValueError('expected a long M14 mission')
     fixes = list(json_rows(path/'localization-sensors.jsonl'))
     payload = ''.join(native_input(s, 42, DOMAIN, replay=True)+'\n' for s in fixes)
     estimates = {}
-    for name, mode in [('baseline', '--localization-replay'), ('dry', '--m14-dry-localization-replay')]:
+    modes = (('--m14-flat60-localization-replay', '--m14-flat60-dry-localization-replay') if flat60 else
+             ('--localization-replay', '--m14-dry-localization-replay'))
+    for name, mode in zip(('baseline', 'dry'), modes, strict=True):
         process = subprocess.run([binary, mode, str(cfg['initial_yaw_rad']),
                                   str(cfg['profile']['gnss']['rear_lever_x_m'])],
                                  input=payload, text=True, capture_output=True, check=True)

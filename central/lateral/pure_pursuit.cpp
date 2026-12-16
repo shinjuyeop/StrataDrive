@@ -12,7 +12,8 @@ constexpr double pi=3.14159265358979323846;
 double wrap(double angle) {return std::atan2(std::sin(angle),std::cos(angle));}
 }
 PurePursuit::PurePursuit(std::vector<RoutePoint> route,double wheelbase,Profile profile)
-    :route_(std::move(route)),wheelbase_(wheelbase),period_ns_(profile==Profile::CarlaWall100Hz ? 10000000 : 20000000) {
+    :route_(std::move(route)),wheelbase_(wheelbase),period_ns_(profile==Profile::CarlaWall100Hz ? 10000000 : 20000000),
+     max_speed_mps_((profile==Profile::CarlaFlat60?60.:40.)/3.6) {
     if(route_.size()<2 || route_.size()>2001 || !std::isfinite(wheelbase) || wheelbase<1 || wheelbase>5)
         throw std::invalid_argument("route geometry");
     distance_.reserve(route_.size());distance_.push_back(0);
@@ -48,7 +49,7 @@ std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose
        p.source_ns<enable_ || p.source_ns>observed || observed-p.source_ns>30000000 ||
        (last_pose_ && !same_pose && (p.sequence<=last_pose_->sequence || p.source_ns<=last_pose_->source_ns)) ||
        !std::isfinite(p.x_m) || !std::isfinite(p.y_m) || !std::isfinite(p.yaw_rad) || std::abs(p.yaw_rad)>pi ||
-       !std::isfinite(speed) || speed<0 || speed>40/3.6)return fail();
+       !std::isfinite(speed) || speed<0 || speed>max_speed_mps_)return fail();
     double best=std::numeric_limits<double>::infinity(),s=0,cross=0,heading=0;
     for(std::size_t i=0;i+1<route_.size();++i) {
         if(distance_[i+1]<progress_-2 || distance_[i]>progress_+20)continue;

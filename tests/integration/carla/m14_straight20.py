@@ -15,8 +15,11 @@ STOP_CONFIG = dict(id='normal-stop20-a1-t10-v1', deceleration_mps2=1, braking_ti
 STOP_CONFIG_40 = dict(STOP_CONFIG, id='normal-stop40-a2-t10-v1', deceleration_mps2=2)
 
 
+STOP_CONFIG_60 = dict(STOP_CONFIG_40, id='normal-stop60-a2-t10-v1')
+
+
 def mission_kmh(elapsed_ns, cap=20.):
-    return min(cap, max(0., (1.2 if cap == 40 else 1.5) * elapsed_ns / 1e9))
+    return min(cap, max(0., (1.2 if cap in (40, 60) else 1.5) * elapsed_ns / 1e9))
 
 
 def gnss_evidence(settings, sensor_rows, ages, outliers, *, ticks=4500, route='straight'):
@@ -73,14 +76,16 @@ def ground_support(trial, pairs, history):
                 minimum_clear_to_m=min(r[2] for r in scenes.values()))
 
 
-def tracking(series, controls, *, stop_plan_ns=None, following=False, braking=False, curve=False, extended=False, bend=False):
+def tracking(series, controls, *, stop_plan_ns=None, following=False, braking=False, curve=False, extended=False, bend=False, flat60=False):
     if not controls:
         raise ValueError('missing M14 speed controls')
     origin = controls[0]['origin_ns']
     start = origin + PREP_NS
-    cap = 40. if extended else 10.8 if curve else 20.
-    steady_start = start + (38_340_000_000 if extended else 12_200_000_000 if curve else STEADY_NS)
-    end_of_plateau = start + (43_340_000_000 if bend else 48_340_000_000 if extended else 22_200_000_000 if curve else STOP_NS)
+    if flat60 and (not extended or curve or following or braking or bend):
+        raise ValueError('flat road profile')
+    cap = 60. if flat60 else 40. if extended else 10.8 if curve else 20.
+    steady_start = start + (55_000_000_000 if flat60 else 38_340_000_000 if extended else 12_200_000_000 if curve else STEADY_NS)
+    end_of_plateau = start + (65_000_000_000 if flat60 else 43_340_000_000 if bend else 48_340_000_000 if extended else 22_200_000_000 if curve else STOP_NS)
     stop = start + 70_000_000_000 if bend else start + FOLLOW_STOP_NS if following else end_of_plateau
     if following and not braking and stop_plan_ns is not None:
         raise ValueError('unexpected stop plan during M14 following')
@@ -122,7 +127,7 @@ def tracking(series, controls, *, stop_plan_ns=None, following=False, braking=Fa
                  aligned(r) for r in series if start <= r['ns'] < stop) and
              all(r['stop_trigger_ns'] == (stop if r['ns'] >= stop else 0) for r in series) and
              reached is not None and reached['ns'] <= steady_start and
-             (not extended or all(abs(r['speed'])*3.6 <= 40 for r in series)) and
+             (not extended or all(abs(r['speed'])*3.6 <= cap for r in series)) and
              max(errors) <= 1 and p95(cross) <= .30 and p95(heading) <= 3 and max(overshoot) <= 10 and
              max(limited, default=math.inf) <= 10)
     return dict(passed=valid, motion_origin_ns=start, requested_stop_ns=stop, control_count=len(controls),
@@ -136,7 +141,7 @@ def tracking(series, controls, *, stop_plan_ns=None, following=False, braking=Fa
 
 
 def normal_stop(series, trigger, roots, brake, span, complete, power_off, fault, *, approach_mps=20/3.6, braking=False):
-    stop_config = STOP_CONFIG_40 if approach_mps == 40/3.6 else STOP_CONFIG
+    stop_config = STOP_CONFIG_60 if approach_mps == 60/3.6 else STOP_CONFIG_40 if approach_mps == 40/3.6 else STOP_CONFIG
     at_trigger = next(r for r in series if r['ns'] >= trigger)
     physical = next((r for r in series if r['ns'] >= trigger and r['stationary']), None)
     confirm = series[-1]['confirmation_ns']

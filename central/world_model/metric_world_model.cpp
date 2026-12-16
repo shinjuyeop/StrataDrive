@@ -10,7 +10,11 @@ namespace stratadrive::central {
 namespace {
 constexpr double minimum_range=2, maximum_range=25, corridor_half_width=1.25;
 constexpr unsigned lateral_cells=5;
-constexpr unsigned long_range=80;
+constexpr unsigned long_range=80, probe_range=120;
+constexpr unsigned depth_range(MetricCorridorProfile profile) noexcept {
+    return profile==MetricCorridorProfile::Flat120Probe?probe_range:
+        profile==MetricCorridorProfile::LongStraightFixture?long_range:25U;
+}
 constexpr std::uint64_t maximum_observation_gap=150000000;
 
 bool same_pair(const MetricPairIdentity& a,const MetricPairIdentity& b) noexcept {
@@ -500,8 +504,9 @@ bool confirm_divider(const MetricCalibration& calibration,const DepthObservation
 MetricCorridor observe_corridor(const MetricCalibration& calibration,const DepthObservation& depth,
                                const MetricScene& scene,MetricCorridorProfile profile) {
     MetricCorridor result;
-    const bool distant=profile==MetricCorridorProfile::LongStraightFixture;
-    const unsigned longitudinal_cells=distant?long_range-2:23;
+    const auto range=depth_range(profile);
+    const bool distant=range>25;
+    const unsigned longitudinal_cells=range-2;
     const bool wider=distant || profile==MetricCorridorProfile::WideFlatFixture || profile==MetricCorridorProfile::WideStraightFixture;
     result.near_blind_m=calibration.mount.x+minimum_range;
     result.clear_to_m=result.near_blind_m;
@@ -510,7 +515,7 @@ MetricCorridor observe_corridor(const MetricCalibration& calibration,const Depth
     const unsigned columns=lateral_cells+(distant?4:wider?2:0);
     result.total_ground_cells=longitudinal_cells*columns;
     // Pre-declared road samples support only the flat, ego-aligned corridor.
-    std::array<unsigned,long_range-2> supported{},edge_support{},obstacle{},linked{};
+    std::array<unsigned,probe_range-2> supported{},edge_support{},obstacle{},linked{};
     RoadPlane plane;
     if(distant) {
         const auto fitted=flat_road_plane(calibration,[&](CameraPixel pixel) {
@@ -561,8 +566,11 @@ MetricCorridor observe_corridor(const MetricCalibration& calibration,const Depth
         // From 25 to 80 m, 2 pixels span at most 0.125 m. The full
         // 1.65 m half-width fits within 96 pixels at 25 m. Include all
         // heights in the registered near scan to avoid pitch clipping.
-        for(unsigned v=256;v<depth.height;v+=2)
-            for(unsigned u=depth.width/2-96;u<=depth.width/2+96;u+=2)sample(u,v,true);
+        // For the 120 m probe cover every column and row. A single
+        // pixel spans up to 9.4 cm at 120 m. Keep the 80 m grid unchanged.
+        const unsigned step=range==probe_range?1:2;
+        for(unsigned v=256;v<depth.height;v+=step)
+            for(unsigned u=depth.width/2-96;u<=depth.width/2+96;u+=step)sample(u,v,true);
     }
     result.supported_ground_cells=std::accumulate(supported.begin(),supported.end(),0U)+
         std::accumulate(edge_support.begin(),edge_support.end(),0U);
@@ -618,7 +626,7 @@ MetricWorldModel::MetricWorldModel(MetricCalibration calibration,MetricCorridorP
     const auto values=[](const MetricCalibration& c) {
         return std::array<double,9>{c.fx,c.fy,c.cx,c.cy,c.mount.x,c.mount.y,c.mount.z,c.pitch_rad,c.ground_z_m};
     };
-    if(corridor==MetricCorridorProfile::LongStraightFixture && calibration.revision!=1)
+    if(depth_range(corridor)>25 && calibration.revision!=1)
         throw std::invalid_argument("long-range fixture requires full-resolution depth");
     if(calibration_.revision!=registered.revision || values(calibration_)!=values(registered))
         throw std::invalid_argument("unregistered metric calibration");
@@ -681,7 +689,7 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
         // On the long route, a lost label can expire between the new
         // exposure and admission. It cannot constrain any new published
         // snapshot or establish a second surface at admission.
-        corridor_profile_==MetricCorridorProfile::LongStraightFixture?snapshot(admission_ns):scene_;
+        depth_range(corridor_profile_)>25?snapshot(admission_ns):scene_;
     const auto old_histories=histories_;
     histories_={};
     scene_={};
@@ -708,7 +716,7 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
         extents(track);
         bool outside=false;
         const auto surface=measure(calibration_,depth,track.image_box,outside,false,
-            corridor_profile_==MetricCorridorProfile::LongStraightFixture?long_range:maximum_range);
+            depth_range(corridor_profile_));
         if(!surface) {
             track.reason=outside?TrackReason::OutsideRange:TrackReason::DepthUnsupported;
             if(!outside) {

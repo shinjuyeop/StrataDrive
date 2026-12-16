@@ -10,6 +10,13 @@ REAR = [-1.3886322021484376, 7.6293945e-8, .3595409393310547]
 def load_route(path, *, collection=False, endurance=False):
     raw = Path(path).read_bytes()
     r = json.loads(raw)
+    if r['schema'] == 'm14-flat60-v1':
+        if hashlib.sha256(raw).hexdigest() != '4964bc4072ecb8866c5e35b544f142a28d4b420bf3c2b1c74ba1a77eb5552ddd':
+            raise ValueError('flat road identity')
+        # Half-metre stations on the fixed OpenDRIVE road 1, driving lane -1.
+        r['points'] = [dict(x=25+.5*n, y=1.8, z=0., yaw=0., pitch=0., road=1, lane=-1,
+                            width=3.6, junction=False, lane_type='Driving') for n in range(2001)]
+        return r
     if r['schema'] == 'm14-bend40-v1':
         if hashlib.sha256(raw).hexdigest() != '0454108334031ac15a5f1696fe0cf26a3e49d13fc94652cf6d48cfbae7612503':
             raise ValueError('S01 bend identity')

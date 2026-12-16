@@ -126,6 +126,31 @@ class M14Profile(unittest.TestCase):
             self.assertTrue(cmd[cmd.index('--classical')+1].endswith(' 1'))
             self.assertEqual(cmd[cmd.index('--sim-horizon-ms')+1], '80000')
 
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_flat_road_requires_dedicated_geometry_and_classical_scope(self):
+        from m14_straight20 import mission_kmh
+        self.options.metric_camera[1] = 'flat-60'
+        self.options.classical = PROFILES/'m14-flat60-v1.json'
+        self.options.ticks = 8000
+        road = load_route(HERE/'scenarios/m14_flat60_v1.json')
+        with self.assertRaises(ValueError):
+            configure(self.options, road)
+        self.options.localization_gnss_hz = 20
+        _, route = configure(self.options, road)
+        self.assertEqual(len(route['points']), 2001)
+        self.assertEqual(route['points'][-1]['x'], 1025)
+        self.assertEqual(mission_kmh(25_000_000_000, 60), 30)
+        self.assertEqual(mission_kmh(55_000_000_000, 60), 60)
+        with self.assertRaises(ValueError):
+            configure(self.options, load_route(HERE/'scenarios/m14_straight40_v1.json'))
+        road['points'][999]['x'] += .001
+        with self.assertRaises(ValueError):
+            configure(self.options, road)
+        with patch.dict(self.options.__dict__, learned_control=True), self.assertRaises(ValueError):
+            classical_case(self.options)
+        with patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='remote'), self.assertRaises(ValueError):
+            classical_case(self.options)
+
     def test_distributed_long_straight_requires_matching_body_and_camera_sessions(self):
         from tempfile import TemporaryDirectory
         self.options.ticks = 8000

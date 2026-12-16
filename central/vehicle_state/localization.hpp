@@ -41,8 +41,9 @@ struct LocalizationSnapshot {
 
 struct LocalizationConfig {
     double initial_yaw_rad, antenna_x_m, antenna_y_m;
-    // Calibration for dry CARLA NoDrive, rear wheels and the M14 40 km/h profile only.
+    // Calibration for dry CARLA NoDrive, rear wheels and the long M14 profiles only.
     bool compensate_braking_slip=false;
+    bool carla_flat60=false;
 };
 
 class Localization {

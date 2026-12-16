@@ -213,7 +213,7 @@ const LocalizationSnapshot& Localization::step(const LocalizationFrame& frame) n
     if(stamp.source_ns-enable_<250*ms)return latest_;
     if((frame.imu && (!std::isfinite(frame.imu->ax_mps2) || std::abs(frame.imu->ax_mps2)>20 ||
                       !std::isfinite(frame.imu->yaw_rate_rad_s) || std::abs(frame.imu->yaw_rate_rad_s)>1)) ||
-       (frame.wheel && (!std::isfinite(frame.wheel->speed_mps) || std::abs(frame.wheel->speed_mps)>40/3.6)) ||
+       (frame.wheel && (!std::isfinite(frame.wheel->speed_mps) || std::abs(frame.wheel->speed_mps)>(config_.carla_flat60?60.:40.)/3.6)) ||
        (frame.gnss && (!std::isfinite(frame.gnss->x_m) || !std::isfinite(frame.gnss->y_m) ||
                        std::hypot(frame.gnss->x_m,frame.gnss->y_m)>1e6)))
         return fail(LocalizationReason::Range);

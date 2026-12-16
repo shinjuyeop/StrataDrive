@@ -116,7 +116,9 @@ def plane_audit(trial, pairs, gt):
                 radial_error_p95_m=radial,point_error_p95_m=point_error,samples=results)
 
 
-def native_replay(trial, pairs, config, executable, result_path, variant=None, *, straight20=False):
+def native_replay(trial, pairs, config, executable, result_path, variant=None, *, straight20=False, probe120=False):
+    if straight20 and probe120:
+        raise ValueError("conflicting depth profiles")
     loc_cfg=read_json(trial/'localization-config.json')
     sensor_rows=json_rows(trial/'localization-sensors.jsonl')
     first=next(sensor_rows)
@@ -126,7 +128,7 @@ def native_replay(trial, pairs, config, executable, result_path, variant=None, *
     pending={row['barrier_frame']:row for row in pairs}
     timing_path=result_path.with_suffix('.timing')
     with timing_path.open('w') as timing, subprocess.Popen(
-            [str(executable),'--s01' if straight20 else '--timing'],
+            [str(executable),'--flat120' if probe120 else '--s01' if straight20 else '--timing'],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=timing) as process:
         with result_path.open('w') as out:
             process.stdin.write(' '.join(map(str,init)).encode()+b'\n')

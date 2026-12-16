@@ -37,10 +37,14 @@ def configure(options, route):
     curve = m14 and classical['name'] == 's02-curve'
     straight40 = m14 and classical['name'] in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking')
     bend40 = m14 and classical['name'] == 's01-40-bend'
-    straight20 = m14 and not curve and not straight40 and not bend40
+    flat60 = m14 and classical['name'] in ('flat-60', 'flat-60-dropout')
+    straight20 = m14 and not flat60 and not curve and not straight40 and not bend40
     if m14 and (not route or mode != 'control' or name != classical['route'] or options.localization_fault or
                 (straight20 and route.get('scenario') != 'S01')):
         raise ValueError('M14 requires its frozen route and closed-loop localization')
+    if flat60 and hashlib.sha256(json.dumps(route, sort_keys=True).encode()).hexdigest() != (
+            '116d4047d540665377afb75a8ecac69337de31b42401c51f4d98290a8329c9ce'):
+        raise ValueError('flat road geometry')
     if bend40 and hashlib.sha256(json.dumps(route, sort_keys=True).encode()).hexdigest() != (
             'f5573781bab4a3c2fa11d11c91b76569074d14562c2dfe6a5bcc688a959d88e3'):
         raise ValueError('S01 bend geometry')
@@ -50,7 +54,7 @@ def configure(options, route):
     if curve and hashlib.sha256(json.dumps(route, sort_keys=True).encode()).hexdigest() != (
             '2aaf918d48e7c5f1c4e1d80e2344d8c7b55d6366a5b67079a2ff0e07ed0190f5'):
         raise ValueError('S02 route identity')
-    route_schema = ('m14-bend40-v1' if bend40 else 'm14-straight40-v1' if straight40 else 'm8-reference-v1' if straight20 else 'm13-endurance-v1' if endurance else
+    route_schema = ('m14-flat60-v1' if flat60 else 'm14-bend40-v1' if bend40 else 'm14-straight40-v1' if straight40 else 'm8-reference-v1' if straight20 else 'm13-endurance-v1' if endurance else
                     'm11-collection-route-v1' if options.classical_collection else 'm8-curve30-v1')
     if (not route or route['schema'] != route_schema or not options.solver_work
             or not options.simulation_continuous or (options.cameras and not options.metric_camera) or options.speed_loop

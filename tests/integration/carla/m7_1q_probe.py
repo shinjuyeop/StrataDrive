@@ -255,7 +255,7 @@ def main():
         world.tick()  # sole unbound initialization tick, before ego creation
         blueprint = world.get_blueprint_library().find('vehicle.lincoln.mkz_2020')
         blueprint.set_attribute('role_name', 'm7_native_actual_functional')
-        spawn = world.get_map().get_spawn_points()[0]
+        spawn = None if route else world.get_map().get_spawn_points()[0]
         if route:
             case('route_map',world.get_map().name.split('/')[-1]==route['map'] and hashlib.sha256(world.get_map().to_opendrive().encode()).hexdigest()==route['xodr_sha256'])
             first=route['points'][0]
@@ -748,7 +748,7 @@ def main():
                     case('diagnostic_protection_selected',terminal['detection_ns']>=terminal['trigger_ns']>0 and native['admission']['protection'])
                     report['diagnostic_fault']=a.diagnostic_fault
                     report['physical_stopped_at_end']=all(w['solver_omega_rad_s']==0 for w in ph['wheels']) and abs(ph['body_forward_velocity_m_s'])<=.001
-                elif m14 and report['classical_case'] in ('s01-20-dropout', 's01-20-command-loss', 's01-40-dropout'):
+                elif m14 and report['classical_case'] in ('s01-20-dropout', 's01-20-command-loss', 's01-40-dropout', 'flat-60-dropout'):
                     case('input_loss_protection', terminal['detection_ns'] > 0 and not terminal['trigger_ns']
                          and native['admission']['protection'] and abs(ph['body_forward_velocity_m_s']) <= .001
                          and all(w['solver_omega_rad_s'] == 0 for w in ph['wheels']))

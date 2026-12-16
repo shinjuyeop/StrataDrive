@@ -34,7 +34,7 @@ std::optional<FeasibleReference> AvailableForceReference::step(std::uint64_t now
         if(!std::isfinite(x)) return fail(ReferenceFault::Input);
     if(force.profile!=ForceProfile::Snapshot30ms && force.profile!=ForceProfile::ReceiverPowerLimits)return fail(ReferenceFault::Input);
     const std::uint64_t force_age=force.profile==ForceProfile::ReceiverPowerLimits?70000000:30000000;
-    if(desired<0 || desired>SpeedPI::kMaxTargetMps || speed.speed_mps<0 || speed.speed_mps>SpeedPI::kMaxTargetMps ||
+    if(desired<0 || desired>config_.max_target_mps() || speed.speed_mps<0 || speed.speed_mps>config_.max_target_mps() ||
        force.propulsion_n<0 || force.braking_n<0 || force.road_load_min_n>force.road_load_max_n ||
        speed.source_ns<enable_ns_ || speed.source_ns>now || now-speed.source_ns>30000000 ||
        force.source_ns<enable_ns_ || force.source_ns>now || now-force.source_ns>force_age || force.expires_ns<=now ||
@@ -55,7 +55,7 @@ std::optional<FeasibleReference> AvailableForceReference::step(std::uint64_t now
     const double requested=(desired-previous)/dt;
     double acceleration=std::clamp(requested,lower,upper);
     const double reachable_low=std::max({0.0,previous+lower*dt,speed.speed_mps-config_.max_tracking_lead_mps});
-    const double reachable_high=std::min({SpeedPI::kMaxTargetMps,previous+upper*dt,speed.speed_mps+config_.max_tracking_lead_mps});
+    const double reachable_high=std::min({config_.max_target_mps(),previous+upper*dt,speed.speed_mps+config_.max_tracking_lead_mps});
     if(reachable_low>reachable_high) return fail(ReferenceFault::Tracking);
     const double unbounded=previous+acceleration*dt;
     const double target=std::clamp(unbounded,reachable_low,reachable_high);

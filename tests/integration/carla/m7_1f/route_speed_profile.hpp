@@ -4,17 +4,20 @@
 #include <optional>
 
 namespace stratadrive::m7_functional {
-enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical, Classical20, Classical20Obstacle, Classical20Follow, Classical20Braking, ClassicalCurve, Classical40, Classical40Obstacle, ClassicalBend40 };
+enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical, Classical20, Classical20Obstacle, Classical20Follow, Classical20Braking, ClassicalCurve, Classical40, Classical40Obstacle, ClassicalBend40, Classical60 };
 constexpr bool extended40_profile(RouteProfile profile) noexcept {
     return profile==RouteProfile::Classical40 || profile==RouteProfile::Classical40Obstacle ||
         profile==RouteProfile::ClassicalBend40;
+}
+constexpr bool long_profile(RouteProfile profile) noexcept {
+    return extended40_profile(profile) || profile==RouteProfile::Classical60;
 }
 constexpr bool straight20_profile(RouteProfile profile) noexcept {
     return profile==RouteProfile::Classical20 || profile==RouteProfile::Classical20Obstacle ||
         profile==RouteProfile::Classical20Follow || profile==RouteProfile::Classical20Braking;
 }
 constexpr bool m14_profile(RouteProfile profile) noexcept {
-    return straight20_profile(profile) || extended40_profile(profile) || profile==RouteProfile::ClassicalCurve;
+    return straight20_profile(profile) || long_profile(profile) || profile==RouteProfile::ClassicalCurve;
 }
 constexpr bool planned_route(RouteProfile profile) noexcept {
     return profile==RouteProfile::Classical || m14_profile(profile);
@@ -25,6 +28,7 @@ class RouteSpeedProfile {
 public:
     static constexpr std::uint64_t kLocalizationReadyNs=1'400'000'000ULL;
     // First 20 ms release after each ramp, then 5 s settling + 10 s scoring.
+    static constexpr auto kFlat60StopNs=kLocalizationReadyNs+65'000'000'000ULL;
     static constexpr auto kStraight40StopNs=kLocalizationReadyNs+48'340'000'000ULL;
     static constexpr auto kBendStopNs=kLocalizationReadyNs+70'000'000'000ULL;
     static constexpr auto kStraight20StopNs=kLocalizationReadyNs+28'340'000'000ULL;
@@ -32,7 +36,8 @@ public:
     static constexpr auto kFollowStopNs=kLocalizationReadyNs+48'340'000'000ULL;
     explicit RouteSpeedProfile(RouteProfile profile):profile_(profile) {}
     bool timed_stop_due(std::uint64_t elapsed_ns) const noexcept {
-        return (profile_==RouteProfile::Classical40 && elapsed_ns>=kStraight40StopNs) ||
+        return (profile_==RouteProfile::Classical60 && elapsed_ns>=kFlat60StopNs) ||
+               (profile_==RouteProfile::Classical40 && elapsed_ns>=kStraight40StopNs) ||
                (profile_==RouteProfile::ClassicalBend40 && elapsed_ns>=kBendStopNs) ||
                (profile_==RouteProfile::ClassicalCurve && elapsed_ns>=kCurveStopNs) ||
                (profile_==RouteProfile::Classical20 && elapsed_ns>=kStraight20StopNs) ||
@@ -42,8 +47,8 @@ public:
         const double t=double(elapsed_ns)*1e-9;
         if(m14_profile(profile_)) {
             if(elapsed_ns<=kLocalizationReadyNs || timed_stop_due(elapsed_ns))return 0;
-            if(extended40_profile(profile_))
-                return std::min(40.,1.2*double(elapsed_ns-kLocalizationReadyNs)*1e-9)/3.6;
+            if(long_profile(profile_))
+                return std::min(profile_==RouteProfile::Classical60?60.:40.,1.2*double(elapsed_ns-kLocalizationReadyNs)*1e-9)/3.6;
             return std::min(profile_==RouteProfile::ClassicalCurve?10.8:20.,1.5*double(elapsed_ns-kLocalizationReadyNs)*1e-9)/3.6;
         }
         if(profile_==RouteProfile::Localization)

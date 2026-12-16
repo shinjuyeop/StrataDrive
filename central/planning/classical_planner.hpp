@@ -25,13 +25,18 @@ struct PlannerRouteConfig {
     static constexpr std::uint32_t kStraight40Revision=1403;
     static constexpr double kStraight40Mps=40./3.6;
     static constexpr std::uint32_t kBend40Revision=1404;
+    static constexpr std::uint32_t kFlat60Revision=1405;
+    static constexpr double kFlat60Mps=60./3.6;
+    bool flat60() const noexcept {return revision==kFlat60Revision;}
+    bool long_corridor() const noexcept {return extended40() || flat60();}
+    unsigned sight_m() const noexcept {return flat60()?120U:extended40()?80U:25U;}
     bool bend40() const noexcept {return revision==kBend40Revision;}
     bool extended40() const noexcept {return revision==kStraight40Revision || bend40();}
     bool curve_fixture() const noexcept {return revision==kCurveRevision;}
-    bool m14_fixture() const noexcept {return straight20() || extended40() || curve_fixture();}
+    bool m14_fixture() const noexcept {return straight20() || long_corridor() || curve_fixture();}
     bool straight20() const noexcept {return revision==kStraight20Revision;}
-    double target_limit_mps() const noexcept {return extended40()?kStraight40Mps:straight20()?kStraight20Mps:curve_fixture()?kCurveMps:2.;}
-    double pose_limit_mps() const noexcept {return extended40()?44./3.6:straight20()?22./3.6:curve_fixture()?1.1*kCurveMps:2.2;}
+    double target_limit_mps() const noexcept {return flat60()?kFlat60Mps:extended40()?kStraight40Mps:straight20()?kStraight20Mps:curve_fixture()?kCurveMps:2.;}
+    double pose_limit_mps() const noexcept {return flat60()?66./3.6:extended40()?44./3.6:straight20()?22./3.6:curve_fixture()?1.1*kCurveMps:2.2;}
 };
 
 struct PlanCandidate {

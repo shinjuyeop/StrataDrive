@@ -20,6 +20,29 @@ PlannerProposal proposal(std::uint64_t t=now) {
 can::DriveMessage actual(std::uint64_t t=now) {
     can::DriveMessage a;a.kind=can::DriveFrameKind::Actual;a.epoch=1;a.wheel_speed=can::DriveWheelSpeed{2/.3,t};return a;
 }
+TEST(SpeedSupervisor, FlatRoadOnlyExtendsTheClassicalSpeedEnvelope) {
+    for(bool flat:{false,true}) {
+        SpeedSupervisor supervisor(.2,flat);
+        ASSERT_TRUE(supervisor.start_session(1,7,start));
+        auto f=fallback();
+        f.speed_mps=60./3.6;
+        EXPECT_EQ(supervisor.select(now,std::nullopt,f,true).source,
+                  flat?ProposalSource::Classical:ProposalSource::Protection);
+        EXPECT_EQ(supervisor.select(now,proposal(),f,true).source,
+                  flat?ProposalSource::Classical:ProposalSource::Learned);
+        f.speed_mps+=.001;
+        EXPECT_EQ(supervisor.select(now,std::nullopt,f,true).source,ProposalSource::Protection);
+        ReferenceConfig cfg;
+        cfg.carla_flat60=flat;
+        AvailableForceReference governor(cfg);
+        ASSERT_TRUE(governor.start_session(1,start));
+        EXPECT_EQ(bool(governor.step(now,60./3.6,speed(),force())),flat);
+        SpeedPI pi(cfg.speed_profile());
+        ASSERT_TRUE(pi.initialize(1));
+        EXPECT_EQ(bool(pi.step(now,60./3.6,speed(),true).acceleration_mps2),flat);
+    }
+}
+
 TEST(AvailableForceReference, RobustIntersectionContainsEveryPossibleRoadLoad) {
     for(int sign:{-1,1}) {
         AvailableForceReference c;ASSERT_TRUE(c.start_session(1,start));

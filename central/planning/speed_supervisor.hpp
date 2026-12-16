@@ -30,12 +30,13 @@ struct SupervisedSpeedSuccess {
 // Single owner. Supervisor approval does not grant vehicle permission.
 class SpeedSupervisor {
 public:
-    explicit SpeedSupervisor(double maximum_risk=0.2);
+    explicit SpeedSupervisor(double maximum_risk=0.2,bool carla_flat60=false);
     bool start_session(std::uint32_t epoch,std::uint64_t clock_instance,std::uint64_t enable_ns) noexcept;
     SupervisedSpeed select(std::uint64_t now_ns,const std::optional<PlannerProposal>&,
         const ClassicalSpeedProposal&,bool normal_permission) noexcept;
 private:
     const double maximum_risk_;
+    const bool flat60_;
     std::uint32_t epoch_{0};
     std::uint64_t clock_{0}, enable_{0}, last_now_{0};
     std::optional<PlannerProposal> previous_;

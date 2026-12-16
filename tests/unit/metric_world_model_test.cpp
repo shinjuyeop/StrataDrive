@@ -227,6 +227,56 @@ TEST_F(MetricWorld, ExtendedRangeIsExclusiveToFullDepthAndStillMeasuresTheVehicl
     EXPECT_NE(scene.corridor.status,CorridorStatus::ClearObserved);
 }
 
+TEST_F(MetricWorld, Flat120RequiresNativeDepthAndKeepsUnlabelledHazards) {
+    constexpr auto profile=MetricCorridorProfile::Flat120Probe;
+    constexpr auto nano=MetricCameraProfile::Nano960Shadow;
+    EXPECT_THROW(MetricWorldModel(metric_calibration(nano),profile,nano),std::invalid_argument);
+    MetricWorldModel model({},profile);
+    ASSERT_TRUE(model.start_session({42,7,1,base,base},pair));
+    const auto ingest_at=[&](unsigned tick) {
+        prepare(tick);
+        EXPECT_TRUE(model.ingest(rgb,pair,depth,now,loc));
+        return model.snapshot(now.source_ns).corridor;
+    };
+    const auto clear=ingest_at(140);
+    EXPECT_EQ(clear.total_ground_cells,118U*9);
+    EXPECT_EQ(clear.status,CorridorStatus::ClearObserved);
+    EXPECT_DOUBLE_EQ(clear.far_limit_m,clear.near_blind_m+118.);
+    EXPECT_DOUBLE_EQ(clear.clear_to_m,clear.far_limit_m);
+    // A narrow return on an odd column is invisible on the 80 m lattice.
+    for(unsigned v=650;v<659;++v)
+        encode(pixels.data()+4*(v*kNative2kWidth+1281),111.);
+    const auto blocked=ingest_at(150);
+    EXPECT_EQ(blocked.status,CorridorStatus::UnassociatedObject);
+    ASSERT_TRUE(blocked.first_obstacle_m);
+    EXPECT_NEAR(*blocked.first_obstacle_m,111.+MetricCalibration{}.mount.x,1.);
+    EXPECT_LE(blocked.clear_to_m,*blocked.first_obstacle_m);
+    // Removing a foreground pixel cannot fill an unobserved road.
+    std::fill(pixels.begin(),pixels.end(),255);
+    EXPECT_NE(ingest_at(160).status,CorridorStatus::ClearObserved);
+}
+
+TEST_F(MetricWorld, Flat120MeasuresDistantBoxesWithoutChangingLongStraight) {
+    MetricWorldModel model({},MetricCorridorProfile::Flat120Probe);
+    MetricWorldModel prior({},MetricCorridorProfile::LongStraightFixture);
+    for(auto* m:{&model,&prior})ASSERT_TRUE(m->start_session({42,7,1,base,base},pair));
+    prepare(140);
+    const ImageDetection box{2,.90,1269,658,1291,677};
+    paint(110.,box);
+    rgb.count=1;
+    rgb.detections[0]=box;
+    for(auto* m:{&model,&prior})ASSERT_TRUE(m->ingest(rgb,pair,depth,now,loc));
+    const auto scene=model.snapshot(now.source_ns);
+    ASSERT_EQ(scene.count,1U);
+    EXPECT_NE(scene.tracks[0].status,TrackStatus::Unavailable);
+    EXPECT_NEAR(scene.tracks[0].range_m,110.,.5);
+    EXPECT_NE(scene.corridor.status,CorridorStatus::ClearObserved);
+    const auto old=prior.snapshot(now.source_ns);
+    ASSERT_EQ(old.count,1U);
+    EXPECT_EQ(old.tracks[0].reason,TrackReason::OutsideRange);
+    EXPECT_EQ(old.corridor.total_ground_cells,78U*9);
+}
+
 class MetricSideStrip : public MetricWorld {
 protected:
     static constexpr auto nano=MetricCameraProfile::Nano960Shadow;

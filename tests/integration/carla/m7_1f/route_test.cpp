@@ -26,6 +26,17 @@ TEST(M14CarlaRoute, RequireCompletedDispatchForTheWholeNextInterval) {
     sent.root.reset();
     EXPECT_FALSE(dispatch_covers(sent,42,1,600,1000));
 }
+TEST(M14CarlaRoute, FlatRoadUsesASeparateSixtyKilometrePerHourClock) {
+    RouteSpeedProfile profile(RouteProfile::Classical60);
+    constexpr Time ms=1000000;
+    EXPECT_DOUBLE_EQ(profile.step(1400*ms,0),0);
+    EXPECT_NEAR(profile.step(31400*ms,0),10.,1e-12);
+    EXPECT_NEAR(profile.step(51400*ms,400),60./3.6,1e-12);
+    EXPECT_FALSE(profile.timed_stop_due(66380*ms));
+    EXPECT_TRUE(profile.timed_stop_due(66400*ms));
+    EXPECT_DOUBLE_EQ(profile.step(66400*ms,680),0);
+}
+
 TEST(M14CarlaRoute, ExtendedStraightHasIndependentRampAndStop) {
     RouteSpeedProfile profile(RouteProfile::Classical40);
     constexpr Time ms=1000000;

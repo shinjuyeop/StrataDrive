@@ -32,7 +32,7 @@ SpeedPIReason SpeedPI::validate(std::uint64_t now_ns, double target_mps,
         return SpeedPIReason::SampleTime;
     }
     if (!permission) return SpeedPIReason::Permission;
-    if (!std::isfinite(target_mps) || target_mps < 0 || target_mps > kMaxTargetMps) return SpeedPIReason::Target;
+    if (!std::isfinite(target_mps) || target_mps < 0 || target_mps > max_target_mps(profile_)) return SpeedPIReason::Target;
     if (!sample || !std::isfinite(sample->speed_mps) || sample->speed_mps < 0) return SpeedPIReason::InvalidSpeed;
     if (sample->epoch != state_.epoch) return SpeedPIReason::Epoch;
     if (observed_ns < now_ns || sample->source_ns > observed_ns ||
@@ -66,8 +66,8 @@ SpeedPIOutput SpeedPI::step(std::uint64_t now_ns, double target_mps,
     const double error = reference - sample->speed_mps;
     // The wall Plant converts acceleration demand to wheel torque. Its measured
     // acceleration response leaves accumulated integral at the target crossing.
-    const double kp = profile_ != Profile::Reference ? 1.4 : kKp;
-    const double ki = profile_ != Profile::Reference ? 0.08 : kKi;
+    const double kp = (profile_ == Profile::CarlaWall || profile_ == Profile::CarlaWall100Hz) ? 1.4 : kKp;
+    const double ki = (profile_ == Profile::CarlaWall || profile_ == Profile::CarlaWall100Hz) ? 0.08 : kKi;
     const double raw = rate + kp * error + state_.integral;
     const double upper = propulsion_allowed ? kHighMps2 : 0.0;
     const double bounded = std::clamp(raw, kLowMps2, upper);

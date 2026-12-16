@@ -8,6 +8,7 @@ struct ClassicalExecution {
     ClassicalExecution(const std::vector<central::RoutePoint>& points,central::PlannerRouteConfig config,bool wider,
             bool supervised):
         world({},!wider?central::MetricCorridorProfile::Standard:
+            config.flat60()?central::MetricCorridorProfile::Flat120Probe:
             config.extended40()?central::MetricCorridorProfile::LongStraightFixture:
             config.straight20()?central::MetricCorridorProfile::WideStraightFixture:
                                 central::MetricCorridorProfile::WideFlatFixture),

@@ -177,6 +177,61 @@ TEST(ClassicalPlanner, CurvePreviewSlowsBeforeEntryAndPreservesTheIndependentSto
     points[850].x_m+=.06;
     EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
 }
+TEST(ClassicalPlanner, FlatRoadProbeNeedsAnEntireStopAtSixtyAndRejectsOtherGeometry) {
+    std::vector<RoutePoint> points;
+    for(unsigned i=0;i<=2000;++i)points.push_back({25.+i*.5,-1.8});
+    PlannerRouteConfig config;
+    const double v=60./3.6;
+    config.mass_kg=1696;
+    config.speed_cap_mps=v;
+    config.closed_fixture_near_field=true;
+    config.revision=PlannerRouteConfig::kStraight40Revision;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+    config.revision=PlannerRouteConfig::kFlat60Revision;
+    points[1999].y_m+=.01;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+    points[1999].y_m-=.01;
+    const PlanningRoute route(points,config);
+    const ClassicalPlanner planner(route);
+    Fixture f;
+    f.current.state={600.,-1.8,0.,v,0.};
+    f.capture.state=f.current.state;
+    f.capture.state[0]-=v*.04;
+    const double near=4.9886322021484375;
+    auto& c=f.scene.corridor;
+    c={CorridorStatus::ClearObserved,near,near+78,near+78,1.65,{},702,702};
+    EXPECT_FALSE(planner.plan(f.input,f.world,1,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Coverage);
+    c={CorridorStatus::ClearObserved,near,near+118,near+118,1.65,{},1062,1062};
+    const auto full=planner.plan(f.input,f.world,2,f.limits);
+    ASSERT_TRUE(full);
+    EXPECT_NEAR(f.limits.speed_cap_mps,v-.10,1e-9);
+    EXPECT_NEAR(f.limits.stop_distance_m,v*.45+v*v/3.,1e-8);
+    PlanReason why{};
+    ASSERT_TRUE(PlanGate(route).evaluate(*full,f.input,f.world,why)) << int(why);
+    auto learned=*full;
+    learned.kind=PlannerKind::Learned;
+    EXPECT_FALSE(PlanGate(route).evaluate(learned,f.input,f.world,why));
+    f.current.covariance[2][2]=.0001;
+    EXPECT_FALSE(PlanGate(route).evaluate(*full,f.input,f.world,why));
+    EXPECT_EQ(why,PlanReason::Coverage);
+    f.current.covariance[2][2]=0.;
+    c.clear_to_m=near+98;
+    c.status=CorridorStatus::InsufficientSupport;
+    EXPECT_FALSE(planner.plan(f.input,f.world,3,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Clearance);
+    c.clear_to_m=c.far_limit_m;
+    c.status=CorridorStatus::ClearObserved;
+    f.force.braking_n=3700;
+    EXPECT_FALSE(planner.plan(f.input,f.world,4,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Force);
+    f.force.braking_n=6000;
+    f.current.state[0]=950.;
+    f.capture.state[0]=950.-v*.04;
+    EXPECT_FALSE(planner.plan(f.input,f.world,5,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Clearance);
+}
+
 TEST(ClassicalPlanner, ExtendedStraightNeedsObservedStoppingDistanceAndOriginalRoute) {
     std::vector<RoutePoint> points;
     for(unsigned i=0;i<=920;++i) {

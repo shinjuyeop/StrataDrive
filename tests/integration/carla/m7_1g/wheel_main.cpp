@@ -100,9 +100,13 @@ int main(int argc,char** argv) {
     std::unique_ptr<WallExecutionWatch> wall_watch;
     std::string wall_path,response_path;
     try {
-        const bool dry_braking=argc==4 && std::string(argv[1])=="--m14-dry-localization-replay";
-        if(argc==4 && (dry_braking || std::string(argv[1])=="--localization-replay")) {
-            stratadrive::central::Localization filter({std::stod(argv[2]),std::stod(argv[3]),0,dry_braking});
+        const auto replay=argc==4?std::string(argv[1]):std::string{};
+        const bool flat_replay=replay=="--m14-flat60-localization-replay" ||
+                               replay=="--m14-flat60-dry-localization-replay";
+        const bool dry_braking=replay=="--m14-dry-localization-replay" ||
+                               replay=="--m14-flat60-dry-localization-replay";
+        if(flat_replay || dry_braking || replay=="--localization-replay") {
+            stratadrive::central::Localization filter({std::stod(argv[2]),std::stod(argv[3]),0,dry_braking,flat_replay});
             std::string line;
             bool initialized=false;
             std::cout<<std::setprecision(17);
@@ -140,7 +144,7 @@ int main(int argc,char** argv) {
         const bool solver_work=std::string(argv[1])=="--native-solver-work";
         const bool exporting=std::string(argv[1])=="--native-actual-export" || solver_work;
         const bool external=std::string(argv[1])=="--external-wheel-plant" || exporting;
-        Time horizon=10000;bool horizon_set=false,m14=false,straight40=false;
+        Time horizon=10000;bool horizon_set=false,m14=false,straight40=false,flat60=false;
         for(int arg=6;arg<argc;arg+=2)if(std::string(argv[arg])=="--sim-horizon-ms") {
             if(horizon_set || !solver_work)throw std::runtime_error("duplicate/non-solver simulation horizon");
             std::string value=argv[arg+1];std::size_t used=0;horizon=std::stoull(value,&used);
@@ -199,6 +203,7 @@ int main(int argc,char** argv) {
                             profile=RouteProfile::Classical20Obstacle;
                         else if(row=="PROFILE M14-2-S01-CAR" || row=="PROFILE M14-2-S01-BRAKING")profile=RouteProfile::Classical40Obstacle;
                         else if(row=="PROFILE M14-2-S01-BEND")profile=RouteProfile::ClassicalBend40;
+                        else if(row=="PROFILE M14-3-FLAT")profile=RouteProfile::Classical60;
                         else if(row=="PROFILE M14-2-S01")profile=RouteProfile::Classical40;
                         else if(row=="PROFILE M14-1-S02")profile=RouteProfile::ClassicalCurve;
                         else if(row=="PROFILE M14-1-S01-BRAKING")profile=RouteProfile::Classical20Braking;
@@ -217,7 +222,7 @@ int main(int argc,char** argv) {
                     if(!(input>>p.x_m>>p.y_m) || (input>>extra) || points.size()>=2001)throw std::runtime_error("route row");
                     points.push_back(p);
                 }
-                m14=m14_profile(profile);straight40=extended40_profile(profile);
+                m14=m14_profile(profile);straight40=extended40_profile(profile);flat60=profile==RouteProfile::Classical60;
                 rig.route_profile(std::move(points),profile,antiwindup);continue;
             }
             if(std::string(argv[arg])=="--classical") {
@@ -535,7 +540,7 @@ int main(int argc,char** argv) {
             planning_trace.write(std::cout,r,!metric_depth_path.empty());
             if(r.terminal_mode==SpeedTerminal::NormalStop30 || m14) {
                 const auto& c=r.stop_configuration;
-                std::cout<<",\"stop_configuration\":{\"id\":\""<<(straight40?"normal-stop40-a2-t10-v1":m14?"normal-stop20-a1-t10-v1":"normal-stop30-a1-t10-v1")<<"\",\"deceleration_mps2\":"<<c.deceleration_mps2<<",\"braking_timeout_ns\":"<<c.braking_timeout_ns<<",\"confirmation_ns\":"<<c.confirmation_ns<<",\"shutdown_timeout_ns\":"<<c.shutdown_timeout_ns<<'}';
+                std::cout<<",\"stop_configuration\":{\"id\":\""<<(flat60?"normal-stop60-a2-t10-v1":straight40?"normal-stop40-a2-t10-v1":m14?"normal-stop20-a1-t10-v1":"normal-stop30-a1-t10-v1")<<"\",\"deceleration_mps2\":"<<c.deceleration_mps2<<",\"braking_timeout_ns\":"<<c.braking_timeout_ns<<",\"confirmation_ns\":"<<c.confirmation_ns<<",\"shutdown_timeout_ns\":"<<c.shutdown_timeout_ns<<'}';
             }
             if(r.terminal_mode!=SpeedTerminal::None) {
                 std::cout<<",\"speed_terminal\":{\"mode\":"<<static_cast<int>(r.terminal_mode)<<",\"trigger_ns\":"<<r.trigger_ns<<",\"detection_ns\":"<<r.detection_ns

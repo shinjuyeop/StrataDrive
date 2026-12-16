@@ -17,6 +17,11 @@ struct ReferenceConfig {
     double mass_kg{1000}, capacity_fraction{0.9};
     double max_acceleration_mps2{2}, max_deceleration_mps2{5};
     double max_tracking_lead_mps{0.5};
+    bool carla_flat60{false};
+    SpeedPI::Profile speed_profile() const noexcept {
+        return carla_flat60 ? SpeedPI::Profile::CarlaFlat60 : SpeedPI::Profile::Reference;
+    }
+    double max_target_mps() const noexcept { return SpeedPI::max_target_mps(speed_profile()); }
 };
 enum class ReferenceFault { None, Session, Clock, Input, Capacity, Tracking };
 struct FeasibleReference {

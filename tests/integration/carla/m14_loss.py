@@ -1,4 +1,4 @@
-"""M14-1 functional protection. The physics clock cannot establish a wall deadline."""
+"""M14 functional protection. The physics clock cannot establish a wall deadline."""
 import math
 
 from m14_straight20 import STOP_CONFIG
@@ -21,12 +21,13 @@ def confirmed_standstill(samples):
 
 
 def loss_metrics(case, series, controls, pairs, history, omitted):
-    extended = case == 's01-40-dropout'
-    ticks, target, begin = (8000, 40, 4400) if extended else (4500, 20, 2400)
+    extended = case in ('s01-40-dropout', 'flat-60-dropout')
+    ticks, target, begin = ((8000, 60, 6000) if case == 'flat-60-dropout' else
+                            (8000, 40, 4400) if extended else (4500, 20, 2400))
     if (len(series) != ticks+1 or not controls or not history or len(pairs) != ticks//10 or
             any(b['frame'] != a['frame'] + 1 or abs(b['ns']-a['ns']-10_000_000) > 2
                 for a, b in zip(series, series[1:]))):
-        raise ValueError('incomplete S01 loss evidence')
+        raise ValueError('incomplete M14 loss evidence')
     origin = controls[0]['origin_ns']
     first = next((r for r in series if r['protection']), None)
     if not first:
@@ -43,13 +44,13 @@ def loss_metrics(case, series, controls, pairs, history, omitted):
                         and first['omissions'] > 0 and not first['rejection'])
         source = dict(omitted_commands=last['omissions'])
     else:
-        if case not in ('s01-20-dropout', 's01-40-dropout'):
+        if case not in ('s01-20-dropout', 's01-40-dropout', 'flat-60-dropout'):
             raise ValueError('unknown loss scenario')
         barriers = sorted(r['barrier_frame'] for r in pairs.values())
         base = series[0]['frame']
         expected = [f for f in barriers if begin <= f-base < begin+30]
         if len(expected) != 3 or expected != omitted:
-            raise ValueError('S01 lost camera barriers')
+            raise ValueError('M14 lost camera barriers')
         onset = series[omitted[0]-base]['ns']
         expiry = max(r['scene']['times'][1] for r in history if not r['reason'])
         resumed = [f for f in barriers if f > omitted[-1]]

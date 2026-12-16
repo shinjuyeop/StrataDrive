@@ -10,6 +10,14 @@ constexpr std::uint64_t dt=20000000;
 std::vector<RoutePoint> straight() {
     std::vector<RoutePoint> r;for(int i=0;i<=400;++i)r.push_back({i*.5,0});return r;
 }
+TEST(PurePursuit, OnlyFlatRoadOptInCanUseTheHigherSpeedRange) {
+    for(auto mode:{PurePursuit::Profile::Reference,PurePursuit::Profile::CarlaFlat60}) {
+        PurePursuit p(straight(),2.86,mode);
+        ASSERT_TRUE(p.start_session(1,0));
+        EXPECT_EQ(bool(p.step(dt,{1,1,dt,.1,0,0},60./3.6)),mode==PurePursuit::Profile::CarlaFlat60);
+        EXPECT_FALSE(p.step(2*dt,{1,2,2*dt,.4,0,0},60.01/3.6));
+    }
+}
 TEST(PurePursuit, LatePoseLeavesTheScheduledControlGridIntact) {
     constexpr std::uint64_t ms=1000000;
     PurePursuit p(straight(),2.86,PurePursuit::Profile::CarlaWall100Hz);

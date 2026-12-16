@@ -49,7 +49,10 @@ public:
     static constexpr double kMaxTargetMps = 40.0 / 3.6;
     static constexpr double kBrakingPreviewS = 0.12;
 
-    enum class Profile { Reference, CarlaWall, CarlaWall100Hz };
+    enum class Profile { Reference, CarlaWall, CarlaWall100Hz, CarlaFlat60 };
+    static constexpr double max_target_mps(Profile profile) noexcept {
+        return profile==Profile::CarlaFlat60 ? 60./3.6 : kMaxTargetMps;
+    }
     SpeedPI() = default;
     explicit SpeedPI(Profile profile) noexcept : profile_(profile) {}
 

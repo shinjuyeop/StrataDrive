@@ -31,7 +31,7 @@ std::optional<PlannerProposal> bind_speed_proposal(const PlannerInput& input,con
     p.source_ns=source;p.expires_ns=source+30000001;p.history_ns=input.source_ns;p.speed_mps=output.speed_mps;p.speed_limit_mps=input.history.back().route_speed_mps;p.risk=output.risk;p.valid=true;
     return p;
 }
-SpeedSupervisor::SpeedSupervisor(double risk):maximum_risk_(risk) {
+SpeedSupervisor::SpeedSupervisor(double risk,bool flat60):maximum_risk_(risk),flat60_(flat60) {
     if(!std::isfinite(risk) || risk<0 || risk>1) throw std::invalid_argument("supervisor risk threshold");
 }
 bool SpeedSupervisor::start_session(std::uint32_t epoch,std::uint64_t clock,std::uint64_t enable) noexcept {
@@ -43,7 +43,7 @@ SupervisedSpeed SpeedSupervisor::select(std::uint64_t now,const std::optional<Pl
     if(!epoch_ || now<enable_ || now<last_now_ || !permission) return {ProposalSource::Protection,ProposalReason::Authority,std::nullopt,0,0};
     last_now_=now;
     ProposalReason reason=ProposalReason::Missing;
-    if(proposal) {
+    if(proposal && !flat60_) {
         const auto& p=*proposal;
         reason=ProposalReason::Invalid;
         bool shape=p.valid && p.schema==PlannerProposal::kSchema && p.model_revision && p.sequence &&
@@ -73,14 +73,16 @@ SupervisedSpeed SpeedSupervisor::select(std::uint64_t now,const std::optional<Pl
             }
         }
     }
-    if(fallback.valid && fallback.epoch==epoch_ && fallback.clock_instance==clock_ && speed_valid(fallback.speed_mps) &&
+    if(fallback.valid && fallback.epoch==epoch_ && fallback.clock_instance==clock_ && std::isfinite(fallback.speed_mps) &&
+       fallback.speed_mps>=0 && fallback.speed_mps<=SpeedPI::max_target_mps(
+           flat60_?SpeedPI::Profile::CarlaFlat60:SpeedPI::Profile::Reference) &&
        fallback.source_ns>=enable_ && fallback.source_ns<=now && now-fallback.source_ns<=30000000 &&
        fallback.expires_ns>now && fallback.expires_ns-fallback.source_ns<=30000001)
         return {ProposalSource::Classical,reason,fallback.speed_mps,fallback.source_ns,fallback.expires_ns};
     return {ProposalSource::Protection,ProposalReason::NoFallback,std::nullopt,0,0};
 }
 SupervisedSpeedRequest::SupervisedSpeedRequest(ReferenceConfig c,double radius)
-    :config_(c),radius_(radius),governor_(c),controller_(radius,true) {}
+    :config_(c),radius_(radius),supervisor_(.2,c.carla_flat60),governor_(c),controller_(radius,true,c.speed_profile()) {}
 bool SupervisedSpeedRequest::start_session(std::uint32_t epoch,std::uint64_t clock,std::uint64_t enable) noexcept {
     // Validate on copies so a rejected INIT cannot partially reset ownership.
     auto s=supervisor_;auto g=governor_;auto c=controller_;
@@ -105,7 +107,8 @@ std::optional<DerivedVehicleRequest> SupervisedSpeedRequest::step(std::uint64_t 
     const auto& wheel=*current->wheel_speed;
     reference_=governor_.step(now,*decision_.target_mps,{current->epoch,wheel.source_time_ns,wheel.source_time_ns,wheel.value_rad_s*radius_},*force);
     if(!reference_) return fail(ProposalReason::Reference);
-    if(mission_ceiling_mps && !speed_valid(*mission_ceiling_mps))return fail(ProposalReason::Reference);
+    if(mission_ceiling_mps && !(std::isfinite(*mission_ceiling_mps) && *mission_ceiling_mps>=0 &&
+                              *mission_ceiling_mps<=config_.max_target_mps()))return fail(ProposalReason::Reference);
     const bool propulsion_allowed = !mission_ceiling_mps || wheel.value_rad_s*radius_ <= *mission_ceiling_mps;
     auto request=controller_.step_derived(now,reference_->target_mps,current,permission,selection,std::nullopt,propulsion_allowed);
     if(!request) return fail(ProposalReason::Controller);

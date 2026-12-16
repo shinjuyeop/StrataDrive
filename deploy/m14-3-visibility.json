@@ -1,0 +1,1081 @@
+{
+  "scope": "CARLA recorded diagnostic inputs only",
+  "control_enabled": false,
+  "real_time_accepted": false,
+  "geometry": {
+    "xodr_sha256": "ef0f2ace0859700d4acde061284a3c7e7c31ded7f1b5d84a12b70979d5a703b7",
+    "samples": 2001,
+    "length_m": 1000.0,
+    "ramp_mps2": 0.33052086101514755,
+    "road_load_max_n": 200,
+    "deceleration_mps2": 1.5,
+    "camera_from_rear_m": 2.98863220214844,
+    "front_from_rear_m": 3.86,
+    "topology_edges": 0,
+    "driving_test": false,
+    "candidates": [
+      {
+        "horizon_m": 80,
+        "speed_kmh": 40,
+        "stop_m": 46.15226337448559,
+        "minimum_camera_range_m": 48.023631172337154,
+        "range_margin_m": 31.976368827662846,
+        "minimum_deceleration_at_current_range_mps2": 0.8441070645365479,
+        "route_required_m": 404.4398953615815,
+        "route_margin_m": 595.5601046384186
+      },
+      {
+        "horizon_m": 80,
+        "speed_kmh": 60,
+        "stop_m": 100.09259259259261,
+        "minimum_camera_range_m": 101.96396039044417,
+        "range_margin_m": -21.96396039044417,
+        "minimum_deceleration_at_current_range_mps2": 1.9664672039997977,
+        "route_required_m": 775.1647645635586,
+        "route_margin_m": 224.8352354364414
+      },
+      {
+        "horizon_m": 120,
+        "speed_kmh": 60,
+        "stop_m": 100.09259259259261,
+        "minimum_camera_range_m": 101.96396039044417,
+        "range_margin_m": 18.03603960955583,
+        "minimum_deceleration_at_current_range_mps2": 1.2554515600907128,
+        "route_required_m": 775.1647645635586,
+        "route_margin_m": 224.8352354364414
+      }
+    ]
+  },
+  "road_module_sha256": "cc7c49e14c58fd43d4cd742a81e1d3743a6d4c5e8dcab6c84eeaf0ee3b80465f",
+  "observations": {
+    "low-a": {
+      "extended": false,
+      "sha256": {
+        "command.json": "b0b3391fb0498407bbf8f29cce7afef8ba95a275cf9b9f68b6d38b1cb17f2aef",
+        "stopped-car.jsonl": "7848238690dcce91df423a4a6b32f51ac31edf9a7498dfefe40715ed11278b9b",
+        "pedestrian.jsonl": "c4a40dc7cf463eeb32805acb26ebdb26a919d1402b3598fd0653c4570998d640"
+      }
+    },
+    "extended-a": {
+      "extended": true,
+      "sha256": {
+        "command.json": "8892b42a6014e22594c7841618e75fecfc32d2ffd17d98c426c5f55d97681f62",
+        "stopped-car.jsonl": "a0edd6d401d014ae0cbce3f6d3bc0b7b644850dcc04f9e9e69254bb04ba8a9e7",
+        "pedestrian.jsonl": "ec431772487e7201f53b600f8aeac1bac01272a3e3cfc4fa6bb23f280caaa88a"
+      }
+    },
+    "sweep-b": {
+      "extended": true,
+      "sha256": {
+        "command.json": "fe5fa8207733052364a45fd1b46abdaea902e4aafd835700d9aa6cc25bc3f592",
+        "stopped-car.jsonl": "7b3c13840226c01ef67f31fc513219d3f3ba93079f4ee4e9ea230d1c0b58ccab",
+        "pedestrian.jsonl": "859c9fe7a258249e09559b085fe9408704014600cc66f8686ee5d7a49ae83b35"
+      }
+    },
+    "opposite-b": {
+      "extended": true,
+      "sha256": {
+        "command.json": "3fe6d3b5d9314f67f1c2b21ccee931aae0d731dfc6795d2ea8314afe304bdbbd",
+        "stopped-car.jsonl": "2d270201761afe5978e92235ab3ea9e79a3b6fc47408399dc5512d100970fbd9",
+        "pedestrian.jsonl": "1c843f8964198ef856486902d5c77c1db99e2dfffa205c6281fe9de4c7eb3244"
+      }
+    },
+    "flat-g": {
+      "extended": true,
+      "sha256": {
+        "command.json": "56b30f5fbeb1db95257b759bfd1e767ee49c2cd601d83985e2c24a9d121c7a46",
+        "stopped-car.jsonl": "51ab06c209c1c487a3de3b16d37a8e5ab055fb3741caa6f3afc837bbe9aeef07",
+        "pedestrian.jsonl": "00db9c9e1b6b4297ce119d390e8c9411064f313b2b82667c3585760a198fd75c"
+      },
+      "ray_sha256": "80a87a6d3558f869b6d97ceded5943c6186c2cc60d06eafff5c285dfcb2e536c",
+      "rays": 603,
+      "depth": {
+        "samples": 20,
+        "depth_sequence_sha256": "6d15f09b02c17d203b14eb701b6bf66367900bf5ec452fd247a3c7780f648b6d",
+        "targets": {
+          "stopped-car": {
+            "samples": 10,
+            "visible": 10,
+            "unsupported": 0,
+            "other_surfaces": 0,
+            "other_central_frames": 0,
+            "measured": 10,
+            "p95_abs_error_m": 0.09018350063347214,
+            "max_abs_error_m": 0.09018350063347214,
+            "within_half_m": 10,
+            "max_consecutive_misses_or_over_half_m": 0,
+            "first_four_at_m": 113.48065877009967,
+            "overlaps": 10
+          },
+          "pedestrian": {
+            "samples": 10,
+            "visible": 10,
+            "unsupported": 0,
+            "other_surfaces": 0,
+            "other_central_frames": 0,
+            "measured": 10,
+            "p95_abs_error_m": 0.09155517490009402,
+            "max_abs_error_m": 0.09155517490009402,
+            "within_half_m": 10,
+            "max_consecutive_misses_or_over_half_m": 0,
+            "first_four_at_m": 113.53276914516725,
+            "overlaps": 10
+          }
+        },
+        "host_ms_p50_p95_max": [
+          1.3175735,
+          1.4112962,
+          1.444227
+        ],
+        "driving": false
+      },
+      "lane": {
+        "targets": {
+          "stopped-car": {
+            "samples": 34,
+            "supported": 34,
+            "occupied": 27,
+            "first_index": 7,
+            "first_cell_m": 118,
+            "first_depth_supported_m": 120,
+            "missing_after_first": 0,
+            "insufficient_ground": 0
+          },
+          "pedestrian": {
+            "samples": 34,
+            "supported": 34,
+            "occupied": 0,
+            "first_index": null,
+            "first_cell_m": null,
+            "first_depth_supported_m": null,
+            "missing_after_first": null,
+            "insufficient_ground": 0
+          }
+        },
+        "depth_sequence_sha256": "0b49ae02c02c49197462b34e5c41d14699d9cba4757281e1870b71787c84dfaa",
+        "driving": false
+      }
+    },
+    "flat-opposite-g": {
+      "extended": true,
+      "sha256": {
+        "command.json": "b571b08f9b89f0e6837a524debed6b724daef637b2c9fef1a6a7649e36758a48",
+        "stopped-car.jsonl": "fa8ab8bf8be8a8c756c4ce92ab731006663863b3493308411e446ae373be557c",
+        "pedestrian.jsonl": "2b9fa23276891c867315301be177c1b1684e8c58401db6399e1643b381fa89f1"
+      },
+      "ray_sha256": "80a87a6d3558f869b6d97ceded5943c6186c2cc60d06eafff5c285dfcb2e536c",
+      "rays": 603,
+      "depth": {
+        "samples": 20,
+        "depth_sequence_sha256": "245abfe4714d429ce505b78e836ccd2c83390d96ed90a10a35bca96fd96135c4",
+        "targets": {
+          "stopped-car": {
+            "samples": 10,
+            "visible": 10,
+            "unsupported": 0,
+            "other_surfaces": 0,
+            "other_central_frames": 0,
+            "measured": 10,
+            "p95_abs_error_m": 0.09476183216288803,
+            "max_abs_error_m": 0.09476183216288803,
+            "within_half_m": 10,
+            "max_consecutive_misses_or_over_half_m": 0,
+            "first_four_at_m": 113.48172661875147,
+            "overlaps": 10
+          },
+          "pedestrian": {
+            "samples": 10,
+            "visible": 10,
+            "unsupported": 0,
+            "other_surfaces": 0,
+            "other_central_frames": 0,
+            "measured": 10,
+            "p95_abs_error_m": 0.09167002765923371,
+            "max_abs_error_m": 0.09167002765923371,
+            "within_half_m": 10,
+            "max_consecutive_misses_or_over_half_m": 0,
+            "first_four_at_m": 113.53276914150437,
+            "overlaps": 10
+          }
+        },
+        "host_ms_p50_p95_max": [
+          1.3393424999999999,
+          1.54699025,
+          1.5900489999999998
+        ],
+        "driving": false
+      },
+      "lane": {
+        "targets": {
+          "stopped-car": {
+            "samples": 34,
+            "supported": 34,
+            "occupied": 27,
+            "first_index": 7,
+            "first_cell_m": 118,
+            "first_depth_supported_m": 120,
+            "missing_after_first": 0,
+            "insufficient_ground": 0
+          },
+          "pedestrian": {
+            "samples": 34,
+            "supported": 34,
+            "occupied": 0,
+            "first_index": null,
+            "first_cell_m": null,
+            "first_depth_supported_m": null,
+            "missing_after_first": null,
+            "insufficient_ground": 0
+          }
+        },
+        "depth_sequence_sha256": "7ed29b44bf824209b6a7d6e46100c50068b97f7c17efae184c058bb955ad9873",
+        "driving": false
+      }
+    }
+  },
+  "rgb": {
+    "static": {
+      "benchmark_sha256": "f8f148c9d9e6c704c35913a60be9a646efc795ea97924793097c9dd71ac75590",
+      "backend": "1.32.0",
+      "trials": [
+        {
+          "target": "stopped-car",
+          "samples": 21,
+          "in_band": 10,
+          "visible": 0,
+          "extended": false,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "horizon_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "dual_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            }
+          }
+        },
+        {
+          "target": "pedestrian",
+          "samples": 21,
+          "in_band": 11,
+          "visible": 0,
+          "extended": false,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "horizon_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "dual_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            }
+          }
+        },
+        {
+          "target": "stopped-car",
+          "samples": 21,
+          "in_band": 10,
+          "visible": 10,
+          "extended": true,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 10,
+              "within_half_m": 10,
+              "max_abs_error_m": 0.06900633069638218
+            },
+            "horizon_wide": {
+              "rgb_matches": 4,
+              "within_half_m": 4,
+              "max_abs_error_m": 0.07543469264648195
+            },
+            "dual_wide": {
+              "rgb_matches": 10,
+              "within_half_m": 10,
+              "max_abs_error_m": 0.0754624277122673
+            }
+          }
+        },
+        {
+          "target": "pedestrian",
+          "samples": 21,
+          "in_band": 11,
+          "visible": 11,
+          "extended": true,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 4,
+              "within_half_m": 4,
+              "max_abs_error_m": 0.10780515797453916
+            },
+            "horizon_wide": {
+              "rgb_matches": 10,
+              "within_half_m": 10,
+              "max_abs_error_m": 0.10747703163187339
+            },
+            "dual_wide": {
+              "rgb_matches": 9,
+              "within_half_m": 9,
+              "max_abs_error_m": 0.12049086947449439
+            }
+          }
+        }
+      ]
+    },
+    "archived": {
+      "benchmark_sha256": "45cb4df790aeb4d8d419902f813337ffc6fcd1d5c3e15d78ddd6e47c551d6cff",
+      "backend": "1.32.0",
+      "trials": [
+        {
+          "target": "stopped-car",
+          "samples": 81,
+          "in_band": 81,
+          "visible": 33,
+          "seed": 11,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 33,
+              "within_half_m": 33,
+              "max_abs_error_m": 0.07353491018091063
+            },
+            "horizon_wide": {
+              "rgb_matches": 30,
+              "within_half_m": 30,
+              "max_abs_error_m": 0.08789352741855794
+            },
+            "dual_wide": {
+              "rgb_matches": 33,
+              "within_half_m": 33,
+              "max_abs_error_m": 0.0863591363668803
+            }
+          }
+        },
+        {
+          "target": "stopped-car",
+          "samples": 81,
+          "in_band": 81,
+          "visible": 33,
+          "seed": 29,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 33,
+              "within_half_m": 33,
+              "max_abs_error_m": 0.07364892975962789
+            },
+            "horizon_wide": {
+              "rgb_matches": 30,
+              "within_half_m": 30,
+              "max_abs_error_m": 0.0856721587973226
+            },
+            "dual_wide": {
+              "rgb_matches": 33,
+              "within_half_m": 33,
+              "max_abs_error_m": 0.0856721587973226
+            }
+          }
+        },
+        {
+          "target": "pedestrian",
+          "samples": 81,
+          "in_band": 81,
+          "visible": 36,
+          "seed": 29,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 32,
+              "within_half_m": 32,
+              "max_abs_error_m": 0.12122095145129208
+            },
+            "horizon_wide": {
+              "rgb_matches": 28,
+              "within_half_m": 28,
+              "max_abs_error_m": 0.11643540792798035
+            },
+            "dual_wide": {
+              "rgb_matches": 36,
+              "within_half_m": 36,
+              "max_abs_error_m": 0.10940552606921017
+            }
+          }
+        },
+        {
+          "target": "pedestrian",
+          "samples": 81,
+          "in_band": 81,
+          "visible": 36,
+          "seed": 11,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 31,
+              "within_half_m": 31,
+              "max_abs_error_m": 0.12536766442229919
+            },
+            "horizon_wide": {
+              "rgb_matches": 25,
+              "within_half_m": 25,
+              "max_abs_error_m": 0.11180292861354246
+            },
+            "dual_wide": {
+              "rgb_matches": 36,
+              "within_half_m": 36,
+              "max_abs_error_m": 0.11453847744650147
+            }
+          }
+        }
+      ]
+    },
+    "sweep": {
+      "benchmark_sha256": "14deb3052eca97dfc7a862f74cf0a1cfd2955d0e83f69f69f44ed2f2fdf85fc7",
+      "backend": "1.32.0",
+      "trials": [
+        {
+          "target": "stopped-car",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": 0.0,
+          "extended": true,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 10,
+              "within_half_m": 10,
+              "max_abs_error_m": 0.06645860898839828
+            },
+            "horizon_wide": {
+              "rgb_matches": 4,
+              "within_half_m": 4,
+              "max_abs_error_m": 0.09112934379483306
+            },
+            "dual_wide": {
+              "rgb_matches": 9,
+              "within_half_m": 9,
+              "max_abs_error_m": 0.08447740584493602
+            }
+          }
+        },
+        {
+          "target": "pedestrian",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": -3.5,
+          "extended": true,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 2,
+              "within_half_m": 2,
+              "max_abs_error_m": 0.11489626821565935
+            },
+            "horizon_wide": {
+              "rgb_matches": 9,
+              "within_half_m": 9,
+              "max_abs_error_m": 0.11222686557356099
+            },
+            "dual_wide": {
+              "rgb_matches": 9,
+              "within_half_m": 9,
+              "max_abs_error_m": 0.11024860603031073
+            }
+          }
+        },
+        {
+          "target": "stopped-car",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": 0.5,
+          "extended": true,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 9,
+              "within_half_m": 9,
+              "max_abs_error_m": 0.0636237328187832
+            },
+            "horizon_wide": {
+              "rgb_matches": 7,
+              "within_half_m": 7,
+              "max_abs_error_m": 0.07540965973655034
+            },
+            "dual_wide": {
+              "rgb_matches": 8,
+              "within_half_m": 8,
+              "max_abs_error_m": 0.0730774642144354
+            }
+          }
+        },
+        {
+          "target": "pedestrian",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": 3.5,
+          "extended": true,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "horizon_wide": {
+              "rgb_matches": 6,
+              "within_half_m": 6,
+              "max_abs_error_m": 0.11616172132551128
+            },
+            "dual_wide": {
+              "rgb_matches": 5,
+              "within_half_m": 5,
+              "max_abs_error_m": 0.11616172132551128
+            }
+          }
+        }
+      ]
+    },
+    "flat": {
+      "benchmark_sha256": "017a66728b92cacfca68940804f933b949a68c52f6d793822ccec8cd87ba255f",
+      "backend": "1.32.0",
+      "trials": [
+        {
+          "target": "stopped-car",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": 0.0,
+          "extended": true,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "horizon_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "dual_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            }
+          }
+        },
+        {
+          "target": "pedestrian",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": -3.5,
+          "extended": true,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "horizon_wide": {
+              "rgb_matches": 8,
+              "within_half_m": 8,
+              "max_abs_error_m": 0.10599999926712655
+            },
+            "dual_wide": {
+              "rgb_matches": 5,
+              "within_half_m": 5,
+              "max_abs_error_m": 0.11831416470846534
+            }
+          }
+        },
+        {
+          "target": "stopped-car",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": 0.5,
+          "extended": true,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "horizon_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "dual_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            }
+          }
+        },
+        {
+          "target": "pedestrian",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": 3.5,
+          "extended": true,
+          "views": {
+            "center_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "horizon_wide": {
+              "rgb_matches": 10,
+              "within_half_m": 10,
+              "max_abs_error_m": 0.09527897214556447
+            },
+            "dual_wide": {
+              "rgb_matches": 10,
+              "within_half_m": 10,
+              "max_abs_error_m": 0.097191300014984
+            }
+          }
+        }
+      ]
+    },
+    "flat_zoom": {
+      "benchmark_sha256": "7da7a7963fe08940f44698e3c26220529dceec48d623085a709c085b6ce8f3b9",
+      "backend": "1.32.0",
+      "trials": [
+        {
+          "target": "stopped-car",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": 0.0,
+          "extended": true,
+          "views": {
+            "zoom4_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "zoom6_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            }
+          }
+        },
+        {
+          "target": "pedestrian",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": -3.5,
+          "extended": true,
+          "views": {
+            "zoom4_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "zoom6_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            }
+          }
+        },
+        {
+          "target": "stopped-car",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": 0.5,
+          "extended": true,
+          "views": {
+            "zoom4_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "zoom6_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            }
+          }
+        },
+        {
+          "target": "pedestrian",
+          "samples": 34,
+          "in_band": 10,
+          "visible": 10,
+          "lateral_m": 3.5,
+          "extended": true,
+          "views": {
+            "zoom4_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            },
+            "zoom6_wide": {
+              "rgb_matches": 0,
+              "within_half_m": 0,
+              "max_abs_error_m": null
+            }
+          }
+        }
+      ]
+    }
+  },
+  "latency_10hz": {
+    "version": "1.32.0",
+    "period_ms": 100,
+    "full_bytes": 2211840,
+    "band_bytes": 1105920,
+    "playback_sha256": [
+      [
+        "9cd94af09b4d8cbc0dead9f939418eb22a323453f872cf9bc8255f98dcc645eb",
+        "4c51b285a9f9dc08265db12bdb6d99c7142b7a0f30c3651af4b0ac630919f201",
+        "b1f125632d4d92993588d30c7c7b9e0d1980c676d1b030205d6df42a6e499765",
+        "52045af7ea0ff835dc00475e89e43bc8a7ed1c77b650fb5a7e746a5a6b401bd9"
+      ],
+      [
+        "d12266148f08c4ed0a52535d6d6f61706e228f21b8923271c6f39d0150946315",
+        "57e1af5e1c0fe5b25504947671b1f99de7cdf1c3b9ab8d8118d22ceae50add34",
+        "1d3a9258955cad59108f12df8b4647cef5927c1ef21cba993edb928be9ebc3cb",
+        "5bb55418a58b6df74ea73ef253cfc44dd76f2fa88c0dfd2c255cf2197ddfb896"
+      ]
+    ],
+    "percentiles": [
+      50,
+      95,
+      100
+    ],
+    "order": [
+      "full",
+      "band",
+      "band",
+      "full"
+    ],
+    "runs": [
+      {
+        "count": 162,
+        "over_100_ms": 3,
+        "ms": {
+          "start": [
+            0.0864585,
+            0.11835364999999998,
+            26.910458
+          ],
+          "pack": [
+            1.7566704999999998,
+            2.1784837999999995,
+            2.910561
+          ],
+          "write": [
+            11.058145999999999,
+            11.345927549999999,
+            11.942477
+          ],
+          "exchange": [
+            77.3447635,
+            79.7481969,
+            124.545987
+          ],
+          "detector": [
+            42.823549,
+            43.94529695000001,
+            44.278773
+          ],
+          "fusion": [
+            0.5416354999999999,
+            0.8700994,
+            1.160987
+          ],
+          "total": [
+            79.78286800000001,
+            82.53809509999999,
+            126.90435799999999
+          ]
+        }
+      },
+      {
+        "count": 162,
+        "over_100_ms": 0,
+        "ms": {
+          "start": [
+            0.08670349999999999,
+            0.11906474999999998,
+            0.133432
+          ],
+          "pack": [
+            0.91381,
+            1.2368121499999998,
+            1.484721
+          ],
+          "write": [
+            1.382917,
+            2.2406910499999997,
+            3.111968
+          ],
+          "exchange": [
+            60.7893495,
+            63.140303749999994,
+            79.258978
+          ],
+          "detector": [
+            43.0946615,
+            44.037530600000004,
+            44.897706
+          ],
+          "fusion": [
+            0.539419,
+            1.0835208499999995,
+            1.5803859999999998
+          ],
+          "total": [
+            62.367369499999995,
+            64.97838714999999,
+            80.67084799999999
+          ]
+        }
+      },
+      {
+        "count": 162,
+        "over_100_ms": 0,
+        "ms": {
+          "start": [
+            0.08724199999999999,
+            0.11411724999999999,
+            0.141006
+          ],
+          "pack": [
+            0.8536275,
+            1.2298703499999997,
+            4.093093
+          ],
+          "write": [
+            1.2503605,
+            1.9073686999999984,
+            7.364489
+          ],
+          "exchange": [
+            61.5280345,
+            63.64190135,
+            82.333499
+          ],
+          "detector": [
+            43.1214585,
+            44.06720535,
+            44.437205
+          ],
+          "fusion": [
+            0.5960844999999999,
+            1.0293918499999992,
+            1.707442
+          ],
+          "total": [
+            63.1819665,
+            65.3150318,
+            83.841516
+          ]
+        }
+      },
+      {
+        "count": 162,
+        "over_100_ms": 4,
+        "ms": {
+          "start": [
+            0.0846625,
+            0.11586975,
+            42.624745
+          ],
+          "pack": [
+            1.781852,
+            2.32300835,
+            3.142986
+          ],
+          "write": [
+            11.092623499999998,
+            11.3781623,
+            11.810236999999999
+          ],
+          "exchange": [
+            77.45673649999999,
+            79.22158089999999,
+            139.85878599999998
+          ],
+          "detector": [
+            42.95254,
+            44.08359965,
+            44.672509
+          ],
+          "fusion": [
+            0.5841434999999999,
+            0.9484368499999999,
+            1.194288
+          ],
+          "total": [
+            79.94906399999999,
+            82.0335207,
+            142.615864
+          ]
+        }
+      }
+    ],
+    "full": {
+      "count": 324,
+      "over_100_ms": 7,
+      "ms": {
+        "start": [
+          0.085159,
+          0.11737699999999997,
+          42.624745
+        ],
+        "pack": [
+          1.772198,
+          2.272694599999999,
+          3.142986
+        ],
+        "write": [
+          11.080607,
+          11.37033165,
+          11.942477
+        ],
+        "exchange": [
+          77.4143385,
+          79.65826809999999,
+          139.85878599999998
+        ],
+        "detector": [
+          42.8915325,
+          44.0538402,
+          44.672509
+        ],
+        "fusion": [
+          0.5540404999999999,
+          0.9108885999999995,
+          1.194288
+        ],
+        "total": [
+          79.92362549999999,
+          82.52056529999999,
+          142.615864
+        ]
+      }
+    },
+    "band": {
+      "count": 324,
+      "over_100_ms": 0,
+      "ms": {
+        "start": [
+          0.0869695,
+          0.11749274999999997,
+          0.141006
+        ],
+        "pack": [
+          0.8876115,
+          1.2362964499999998,
+          4.093093
+        ],
+        "write": [
+          1.3022225,
+          2.1990344,
+          7.364489
+        ],
+        "exchange": [
+          61.1373495,
+          63.52395754999999,
+          82.333499
+        ],
+        "detector": [
+          43.1193145,
+          44.06528205,
+          44.897706
+        ],
+        "fusion": [
+          0.5649725,
+          1.0617804499999997,
+          1.707442
+        ],
+        "total": [
+          62.733307499999995,
+          65.222732,
+          83.841516
+        ]
+      }
+    },
+    "equal_detections_and_ranges": true,
+    "driving": false
+  },
+  "road_replay": {
+    "forty-i": {
+      "case": "s01-40",
+      "pairs": 800,
+      "missing": [
+        49,
+        59,
+        69,
+        79,
+        89,
+        99,
+        109,
+        119,
+        129,
+        139,
+        149
+      ],
+      "unsupported": [],
+      "obstacle_exposures": 0,
+      "full_range": 511,
+      "processing_ms_p50_p95_max": [
+        1.7253495,
+        2.3977006999999997,
+        3.892778
+      ],
+      "native_sha256": "cc2abde53a786934915daa870d3ec4049857f8786e43c3a1c17d000fa1cb6eb4",
+      "scene_sha256": "7c8101e66fac5503bfbd1cff048ae7e15d32feea289b7d4e0cdd21283202be8b",
+      "source_sha256": "9f2ba1477e4a04d7cbd46956e81db02ce7342ce1dccef0b6538f239a11969186"
+    },
+    "car40-c": {
+      "case": "s01-40-car",
+      "pairs": 800,
+      "missing": [
+        50,
+        60,
+        70,
+        80,
+        90,
+        100,
+        110,
+        120,
+        130,
+        140,
+        150
+      ],
+      "unsupported": [],
+      "obstacle_exposures": 297,
+      "full_range": 487,
+      "processing_ms_p50_p95_max": [
+        1.7996925,
+        2.539915249999999,
+        4.343023
+      ],
+      "native_sha256": "cc2abde53a786934915daa870d3ec4049857f8786e43c3a1c17d000fa1cb6eb4",
+      "scene_sha256": "b233d913846e64dac04e6276478dd38a4166defedd8c0bf2a4558d963382be33",
+      "source_sha256": "15b9dbf20fa5c3ff04e496912457542fc17623f94225b58e29b657c5aa6ee8f9"
+    }
+  },
+  "model": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863",
+  "library": "c794c51f3a997605081c8faef38220ed5bbc124fc45c41a703fe29f534dd1a81"
+}

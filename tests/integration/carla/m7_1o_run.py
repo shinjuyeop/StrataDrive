@@ -77,6 +77,12 @@ def freeze_route_dependencies(route, snapshot, report):
 
 
 def main(arguments=None, collection_server=None):
+    from contextlib import ExitStack
+    with ExitStack() as assets:
+        return run(arguments, collection_server, assets)
+
+
+def run(arguments, collection_server, assets):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--engine", type=Path, required=True)
     p.add_argument("--source", type=Path, required=True)
@@ -269,6 +275,9 @@ def main(arguments=None, collection_server=None):
             f"-carla-rpc-port={a.rpc_port}", "-quality-level=Low", "-carla-settings="+str(settings),
             *(("-ini:Engine:[SystemSettings]:r.EarlyZPass=2",) if a.wall_nullrhi else ()),
             "-StrataM7NativeProbe" if a.native_actual else ("-StrataM7ZeroProbe" if a.zero else "-StrataM7V1Probe")]
+    if map_name == "OpenDriveMap":
+        argv.extend(["-StrataM14RoadDepth",
+                     "-ini:Game:[/Script/Carla.CarlaSettings]:LowStaticMeshMaxDrawDistance=18000.0"])
     if a.classical_collection or a.learned_shadow or a.learned_control:
         argv.append("-abslog="+str(a.runtime/"unreal.log"))
     if a.vehicle_substeps and not a.zero:
@@ -450,6 +459,16 @@ def main(arguments=None, collection_server=None):
             raise OSError(ctypes.get_errno(),"PR_SET_PTRACER supervisor")
     started = time.monotonic()
     loading_slot = None
+    if map_name == "OpenDriveMap":
+        from m14_visibility_probe import map_asset
+        if not (metric and metric[1] in ('flat-60', 'flat-60-dropout') and not collection_server and
+                route_definition['schema'] == 'm14-flat60-v1'):
+            raise ValueError('isolated functional flat road only')
+        directory = a.source.resolve()/'Unreal/CarlaUE4/Content/Carla/Maps/OpenDrive'
+        assets.enter_context(map_asset(directory, True))
+        import hashlib as digest
+        if digest.sha256((directory/'OpenDriveMap.xodr').read_bytes()).hexdigest() != route_definition['xodr_sha256']:
+            raise ValueError('changed flat road asset')
     try:
         if collection_server:
             loading_slot = collection_server.startup_lock.open('a')
