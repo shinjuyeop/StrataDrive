@@ -228,6 +228,29 @@ def plant_receipts(sensors, frames):
     return result
 
 
+def check_late_grid_pose(prior, plan, frames):
+    """A missing release stays empty. Bind the next input to the original publication."""
+    pose, scene = plan["pose"], plan["scene"]
+    original, raw = plan.get("original_pose"), plan.get("raw_scene")
+    evidence = frames.get(pose[2], {})
+    receipt, sent, udp = (evidence.get(k) for k in ("receipt", "sent", "udp"))
+    ack, times = plan.get("native_metric_ack"), plan.get("raw_scene_times")
+    require(prior.get("active_offered") is False and not prior.get("grid_successor") and
+            all(k in prior and prior[k] is None for k in ("pose", "scene", "active_reference", "supervisor")) and
+            prior.get("latest_loc_frame") == pose[2] and
+            receipt and sent and udp and pose[3] <= prior["slot"] < receipt["end_ns"] <=
+            sent["end_ns"] <= prior["received"] and
+            original and raw and original[:2] == raw[:2] and original[0] == pose[0] and
+            original[2:] == [pose[2], udp["source_ns"]] and pose[:2] == scene[:2] and
+            scene[2] == raw[2] <= pose[2] and scene == plan.get("capture_pose") and
+            ack and ack[2] and ack[:2] == raw[2:] and ack[3] <= prior["slot"] and
+            times and raw[3] <= times[0] <= original[3] < times[1] and
+            plan["slot"] < plan["scene_expiry"] == scene[3] + times[1] - raw[3] and
+            plan.get("raw_pose_sources") and all(prior.get(k) == plan[k] for k in
+                ("original_pose", "raw_pose_sources", "raw_scene", "raw_scene_times", "native_metric_ack")),
+            "unbound ordered pose after late receipt")
+
+
 def fixed_slot_receipts(plans, frames):
     """Verify the original cutoff separately from when the planner consumed the queue."""
     checked = offered = 0
@@ -239,14 +262,18 @@ def fixed_slot_receipts(plans, frames):
         pose = plan.get("pose")
         successor = plan.get("grid_successor")
         if successor is not None:
-            require(pose and prior and prior.get("pose") and prior.get("scene") and
-                    plan.get("scene") and prior["slot"] + 10_000_000 == plan["slot"] and
-                    prior["pose"][:2] == pose[:2] and prior["pose"][2] + 1 == pose[2] == successor - 1 and
+            require(pose and prior and plan.get("scene") and prior["slot"] + 10_000_000 == plan["slot"] and
+                    pose[2] == successor - 1 and
                     plan.get("latest_loc_frame") == successor and not plan.get("pose_deferral") and
                     plan.get("pair_input_frame", successor) == successor, "invalid ordered grid pose")
             raw = plan.get("raw_scene")
             scene = plan["scene"]
-            if prior["scene"] != scene:
+            if prior.get("pose") is None:
+                check_late_grid_pose(prior, plan, frames)
+            else:
+                require(prior.get("scene") and prior["pose"][:2] == pose[:2] and
+                        prior["pose"][2] + 1 == pose[2], "invalid ordered grid predecessor")
+            if prior.get("scene") and prior["scene"] != scene:
                 ack = plan.get("native_metric_ack")
                 times = plan.get("raw_scene_times")
                 original = plan.get("original_pose")

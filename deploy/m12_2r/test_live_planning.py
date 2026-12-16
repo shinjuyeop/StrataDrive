@@ -15,7 +15,7 @@ from nx_metric_shadow import DEPTH_BYTES, DEPTH_STAMP, NativeMetricShadow
 from live_planning import (joint_release, same_join, submit_with_pose, joined_at_release, read_tap, FRAME, RELEASE, LEARNED_RELEASE, LivePlanning, PendingPoses, admitted_snapshot, covers_classical_slot, force_input, pose_covers_decision,
                            fixed_snapshot, project, project_live_pose, retry_timeout, validate_dispatch, verify_dispatch,
                            CLASSICAL_INTERVAL_NS, WALL_CLOCK, PlannerReplies, TapInbox, planner_prefix,
-                           due_release_window, ordered_grid_pose)
+                           due_release_window, late_grid_pose, ordered_grid_pose)
 
 
 class PlannerReplyTest(unittest.TestCase):
@@ -651,6 +651,51 @@ class WallPlanInputs(unittest.TestCase):
         self.assertIs(fixed_snapshot(current, pending, frames, 2, slot), current)
         invalid = (dict(pose=dict(pose, status=0)), samples, self.owner)
         self.assertIs(fixed_snapshot(invalid, pending, frames, 1, slot), invalid)
+
+    def test_late_plant_receipt_can_only_order_the_next_release(self):
+        slot = 1036146256145036
+        missed = slot - 10_000_000
+        ack = (34089, 340949746174, True, 1036146222963482)
+        scene = dict(stamp=[1, 95, *ack[:2]], status=1, times=[340969746174, 341149746174])
+        pending, frames, samples = PendingPoses(), {}, {}
+        for n, source, rx in ((34099, 1036146244462346, missed + 168221),
+                              (34100, 1036146254374424, slot - 221989)):
+            stamp = 341049746172 + (n - 34099) * 10_000_000
+            samples[n] = (stamp, (0.1, 0.2))
+            frames[n] = (source, "session-run", 1, 1, 92, rx)
+            pose = dict(stamp=[1, 95, n, stamp], status=1, sources=[stamp] * 3)
+            current = dict(pose=pose, scene=scene, capture_pose=dict(stamp=scene["stamp"])), samples.copy(), self.owner
+            pending.remember(current)
+            if n == 34099:
+                old = current
+        sent = (34099, 1036146249994184)
+        received = 1036146250004520
+        self.assertIsNone(project_live_pose(old, frames, 1, missed))
+
+        def remember(snap=old, evidence=frames, admission=ack, pub=sent, at=received):
+            return late_grid_pose(snap, evidence, 1, missed, admission, pub, at)
+
+        marker = remember()
+        self.assertIsNotNone(marker)
+        for bad in (remember(at=sent[1]-1), remember(pub=(34099, missed)), remember(snap=current),
+                    remember(admission=(*ack[:3], missed+1)), remember(admission=(*ack[:2], False, missed)),
+                    remember(evidence={34099: (*frames[34099][:5], missed)}),
+                    remember(evidence={34099: (missed+1, *frames[34099][1:])})):
+            self.assertIsNone(bad)
+
+        def choose(prior=marker, release=slot, admission=ack, end=slot+1532039, now=slot+1653964):
+            return ordered_grid_pose(current, pending, frames, 1, release, prior,
+                                     (34100, slot-108384, sent), (34100, end), now, ack=admission)
+
+        selected = choose()
+        self.assertEqual(project_live_pose(selected, frames, 1, slot)["stamp"], [1, WALL_CLOCK, 34099, frames[34099][0]])
+        self.assertIsNone(project_live_pose(selected, frames, 1, missed))
+        for rejected in (choose(release=slot+10_000_000), choose(end=slot), choose(prior=None),
+                         choose(prior=marker._replace(stamp=tuple(current[0]["pose"]["stamp"]))),
+                         choose(prior=marker._replace(publication=(34099, sent[1]+1))),
+                         choose(prior=marker._replace(scene_times=(340969746174, 341149746175))),
+                         choose(admission=(*ack[:3], missed)), choose(now=frames[34099][0]+20_000_000)):
+            self.assertIs(rejected, current)
 
     def test_m1322f_grid_keeps_the_intervening_localization_without_changing_scene(self):
         slot = 965880180296067

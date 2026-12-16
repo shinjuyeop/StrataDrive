@@ -7,6 +7,33 @@ from audit_pose_pipeline import (stages, controller, plant_receipts, joint_looku
 
 
 class PosePipelineTest(unittest.TestCase):
+    def test_empty_slot_requires_proof_of_late_receipt_before_ordering(self):
+        common = dict(raw_scene=[1, 3, 10, 60], raw_scene_times=[75, 40_000_060],
+                      native_metric_ack=[10, 60, True, 17_000_000],
+                      original_pose=[1, 3, 21, 202], raw_pose_sources=[202]*3)
+        empty = dict(**common, slot=20_000_000, received=23_000_000, pose=None, scene=None,
+                     latest_loc_frame=21, active_offered=False, active_reference=None, supervisor=None)
+        ordered = dict(**common, slot=30_000_000, received=32_000_000, pose=[1, 2, 21, 18_000_000],
+                       pose_sources_ns=[18_000_000]*3, latest_loc_frame=22, grid_successor=22,
+                       scene=[1, 2, 10, 10_000_000], capture_pose=[1, 2, 10, 10_000_000], scene_expiry=50_000_000)
+        records = {21: dict(receipt=dict(source_ns=18_000_000, end_ns=20_168_221),
+                            tap_dequeue=dict(end_ns=20_400_000), udp=dict(source_ns=202),
+                            sent=dict(source_ns=18_000_000, end_ns=22_000_000, imu_ns=18_000_000,
+                                      gnss_ns=18_000_000, wheel_ns=18_000_000)),
+                   22: dict(receipt=dict(source_ns=28_000_000, end_ns=29_700_000),
+                            udp=dict(begin_ns=29_900_000), sent=dict(source_ns=28_000_000,
+                            begin_ns=31_000_000, end_ns=31_500_000))}
+        audit = fixed_slot_receipts([empty, ordered], records)
+        self.assertEqual((audit["checked"], audit["ordered_poses"]), (1, 1))
+        for edits in (dict(active_offered=True), dict(supervisor=[3, 1, 0]), dict(raw_scene=None),
+                      dict(received=21_999_999), dict(latest_loc_frame=20), dict(original_pose=[1, 3, 21, 203]),
+                      dict(raw_pose_sources=[202, 201, 202]), dict(native_metric_ack=[10, 60, True, 20_000_001])):
+            with self.assertRaisesRegex(ValueError, "late receipt"):
+                fixed_slot_receipts([dict(empty, **edits), ordered], records)
+        records[21]["receipt"]["end_ns"] = empty["slot"]
+        with self.assertRaisesRegex(ValueError, "late receipt"):
+            fixed_slot_receipts([empty, ordered], records)
+
     def test_two_publications_before_release_require_the_previous_deferral(self):
         frames = {}
         for n, source, sent in ((19, 8, 9), (20, 18, 19), (21, 19, 21), (22, 28, 29)):

@@ -13,7 +13,8 @@ from audit_active_plan import rows
 from audit_integrated import require
 from audit_pose_pipeline import fixed_slot_receipts, stages
 from audit_m11_classical import replay_input
-from live_planning import PLAN_SLOT_NS, PendingPoses, admitted_snapshot, ordered_grid_pose, project_live_pose
+from live_planning import (PLAN_SLOT_NS, PendingPoses, admitted_snapshot, late_grid_pose,
+                           ordered_grid_pose, project_live_pose)
 from nx_metric_shadow import NativeMetricShadow
 
 
@@ -42,15 +43,23 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
     slot, n = current["slot"], current["pose"][2]
     require(all(r["run"] == owner and r["epoch"] == epoch and r["slot"] == slot + i * PLAN_SLOT_NS
                 for i, r in enumerate(original, -1)), "grid owner or period mismatch")
-    advanced = before["scene"] != current["scene"]
-    unchanged = not advanced and current["scene"] == after["scene"]
+    gap = before["pose"] is None
+    advanced = not gap and before["scene"] != current["scene"]
+    unchanged = not gap and not advanced and current["scene"] == after["scene"]
+    if gap:
+        require(before["scene"] is None and current["scene"] == after["scene"] and
+                before["original_pose"][2] == n - 1 and
+                all(r[key] == current[key] for r in (before, after)
+                    for key in ("raw_scene", "raw_scene_times", "native_metric_ack")),
+                "changed scene or wrong missing input")
     if unchanged:
         require(before.get("grid_successor") == n - 1 and
                 all(r["capture_pose"] == r["scene"] and
                     all(r[key] == current[key] for key in
                         ("raw_scene", "raw_scene_times", "native_metric_ack", "scene_expiry"))
                     for r in original), "unbound deferred pose or changed scene evidence")
-    require([r["pose"][2] for r in original] == [n - 2, n, n] and
+    first = None if gap else n - 2
+    require([r["pose"] and r["pose"][2] for r in original] == [first, n, n] and
             current["latest_loc_frame"] == n and (not advanced or current["scene"] == after["scene"]) and
             current["classical_reason"] == 0 and
             current.get("pair_input_frame", n) == n and not current.get("pose_deferral"),
@@ -92,7 +101,7 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
     wanted = {n - 1, n}
     if classical:
         wanted.add(n - 2)
-        wanted.update(r["scene"][2] for r in original)
+        wanted.update(r["scene"][2] for r in original if r["scene"])
     metric = NativeMetricShadow(executable)
     try:
         for meta in rows(trial / "localization-sensors.jsonl"):
@@ -134,17 +143,24 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
     sent = events[n - 1]["sent"]["end_ns"]
     udp = events[n]["udp"]["begin_ns"]
     published = events[n]["sent"]["end_ns"]
-    previous = (epoch, before["slot"], n - 2, before["scene"][2], before.get("grid_successor"))
+    if gap:
+        cached, samples, identity = pending.items[n - 1]
+        missed = dict(cached, scene=scene), samples, identity
+        previous = late_grid_pose(missed, frames, epoch, before["slot"], ack, (n - 1, sent), before["received"])
+        require(previous and project_live_pose(missed, frames, epoch, before["slot"]) is None,
+                "receipt does not explain empty slot")
+    else:
+        previous = (epoch, before["slot"], n - 2, before["scene"][2], before.get("grid_successor"))
     chosen = ordered_grid_pose(context, pending, frames, epoch, slot, previous,
                                (n, udp, (n - 1, sent)), (n, published), current["received"],
                                pair_frame=current.get("pair_input_frame"), ack=ack)
     pose = project_live_pose(chosen, frames, epoch, slot)
     require(pose and pose["stamp"][2] == n - 1, "no intervening pose eligible")
     changed = dict(current, pose=pose["stamp"], original_pose=chosen[0]["pose"]["stamp"],
-                   pose_sources_ns=pose["sources"], grid_successor=n)
+                   raw_pose_sources=chosen[0]["pose"]["sources"], pose_sources_ns=pose["sources"], grid_successor=n)
     audit = fixed_slot_receipts([*window[:-2], changed, after], events)
-    result = dict(run=owner, sequence=sequence, original=[n - 2, n, n], replay=[n - 2, n - 1, n],
-                scene_frames=[r["scene"][2] for r in original], sources_ns=pose["sources"],
+    result = dict(run=owner, sequence=sequence, original=[first, n, n], replay=[first, n - 1, n],
+                scene_frames=[r["scene"] and r["scene"][2] for r in original], sources_ns=pose["sources"],
                 offered_before_slot_ns=slot - sent, successor_udp_after_slot_ns=udp - slot,
                 successor_publication_after_slot_ns=published - slot,
                 imu_margin_at_recorded_decision_ns=pose["sources"][0] + 20_000_000 - current["native_decision"],
@@ -155,9 +171,13 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
         result["metric_advance"] = dict(raw_frame=newer[0], admitted_frame=ack[0], after_slot_ns=newer[3]-slot)
     if advanced:
         result["scene_advance"] = dict(admitted_frame=ack[0], before_slot_ns=slot-ack[3])
+    if gap:
+        result["late_receipt_ns"] = frames[n - 1][5] - before["slot"]
     if classical:
         require(poses[n - 1] == pose, "selected pose differs from native localization")
-        result["classical"] = replay_gate(trial, original, poses, snap, frames, classical, route)
+        # The missed slot had no candidate. Never create one for the replay.
+        decisions = original[1:] if gap else original
+        result["classical"] = replay_gate(trial, decisions, poses, snap, frames, classical, route)
         result["scope"] = "input_selection_and_offline_classical_gate"
     return result
 
@@ -207,7 +227,7 @@ def replay_gate(trial, original, poses, snapshot, frames, executable, route):
                               env={"STRATADRIVE_M13_WALL_ACTIVE": "learned"}, text=True,
                               capture_output=True, check=True)
         records = list(map(json.loads, proc.stdout.splitlines()))
-        require(len(records) == 3 and all(r["candidate"] for r in records), "missing Classical plan")
+        require(len(records) == len(original) and all(r["candidate"] for r in records), "missing Classical plan")
         return records
 
     baseline = run(inputs)
@@ -217,7 +237,7 @@ def replay_gate(trial, original, poses, snapshot, frames, executable, route):
                 and len(candidate["trajectory"]) == len(actual["trajectory"]) and
                 all(math.dist(a, b) < 1e-7 for a, b in zip(candidate["trajectory"], actual["trajectory"])),
                 "original Classical trajectory or gate did not reproduce")
-    inputs[1]["pose"] = poses[original[1]["pose"][2] - 1]
+    inputs[-2]["pose"] = poses[original[-2]["pose"][2] - 1]
     corrected = run(inputs)
     return dict(original_reasons=[r["reason"] for r in baseline],
                 replay_reasons=[r["reason"] for r in corrected],

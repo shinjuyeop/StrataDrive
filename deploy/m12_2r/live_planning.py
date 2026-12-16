@@ -13,6 +13,7 @@ import struct
 import subprocess
 import threading
 import time
+from typing import NamedTuple
 
 from audit_m11_classical import replay_input
 
@@ -455,6 +456,34 @@ def fixed_snapshot(current, pending, frames, epoch, slot):
     return dict(audit, pose=cached["pose"]), samples, owner
 
 
+class LateGridPose(NamedTuple):
+    """Identity only. A late receipt cannot give the missed slot an input."""
+    epoch: int
+    slot: int
+    publication: tuple
+    stamp: tuple
+    ack: tuple
+    scene_times: tuple
+
+
+def late_grid_pose(snapshot, frames, epoch, slot, ack, publication, received):
+    if not snapshot or not publication or not ack or not ack[2] or ack[3] > slot:
+        return None
+    audit, samples, owner = snapshot
+    pose, scene = audit["pose"], audit["scene"]
+    if not pose or pose["status"] != 1 or not scene or scene["status"] == 2:
+        return None
+    n, sent = publication
+    receipt = frames.get(n)
+    if (not receipt or receipt[1:5] != (owner[0], owner[1], epoch, owner[3]) or
+            not receipt[0] <= slot < receipt[5] <= sent <= received or
+            n != next(reversed(samples)) or epoch != owner[1] or
+            pose["stamp"] != [epoch, owner[6], n, samples[n][0]] or
+            scene["stamp"] != [epoch, owner[6], *ack[:2]] or not scene.get("times")):
+        return None
+    return LateGridPose(epoch, slot, publication, tuple(pose["stamp"]), tuple(ack), tuple(scene["times"]))
+
+
 def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, publication, now, *,
                       pair_frame=None, ack=None):
     """Preserve a single intervening pose across adjacent plan slots.
@@ -470,31 +499,38 @@ def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, 
         return current
     n = pose["stamp"][2]
     received_frame, received_at, published = arrival
-    if (previous[:3] != (epoch, slot - PLAN_SLOT_NS, n - 2) or
+    late = isinstance(previous, LateGridPose)
+    if (previous[:2] != (epoch, slot - PLAN_SLOT_NS) or (not late and previous[2] != n - 2) or
             pair_frame not in (None, n) or received_frame != n or not published or published[0] != n - 1 or
             not publication or publication[0] != n or published[1] > slot or publication[1] > now or
             not published[1] <= received_at <= publication[1] or
             n not in frames or frames[n][5] > slot or n - 1 not in pending.items or
             n != next(reversed(samples)) or not project_live_pose(current, frames, epoch, slot)):
         return current
-    if publication[1] <= slot:
+    cached, original, identity = pending.items[n - 1]
+    stamp = scene["stamp"]
+    if late:
+        if (publication[1] <= slot or published != previous.publication or
+                tuple(cached["pose"]["stamp"]) != previous.stamp or
+                not ack or tuple(ack) != previous.ack or stamp != [epoch, owner[6], *ack[:2]] or
+                not scene.get("times") or tuple(scene["times"]) != previous.scene_times):
+            return current
+    elif publication[1] <= slot:
         # Do not switch an ordinary slot to an older pose. Only finish the
         # preceding slot's explicit deferral when both arrived in this interval.
         if previous[4:] != (n - 1,) or published[1] <= previous[1]:
             return current
-    cached, original, identity = pending.items[n - 1]
     if (identity != owner or n - 1 not in samples or original[n - 1] != samples[n - 1] or
             not samples[n - 1][1] or cached["pose"]["stamp"][3] >= pose["stamp"][3]):
         return current
     # The camera and localization advance independently. A newly admitted
     # scene can accompany this pose only if its capture and admission already
     # precede the pose in simulation time. Keep its own tracks and expiry.
-    stamp = scene["stamp"]
-    if previous[3] != stamp[2]:
+    if late or previous[3] != stamp[2]:
         capture = audit.get("capture_pose")
         if (not ack or not ack[2] or list(ack[:2]) != stamp[2:] or ack[3] > slot or
                 not capture or capture["stamp"] != stamp or not scene.get("times") or
-                not previous[3] < stamp[2] <= n - 1 or
+                stamp[2] > n - 1 or (not late and previous[3] >= stamp[2]) or
                 not stamp[3] <= scene["times"][0] <= original[n - 1][0] < scene["times"][1]):
             return current
     prior = project_live_pose((cached, samples, owner), frames, epoch, slot)
@@ -1115,6 +1151,7 @@ class LivePlanning:
             # Metric may already have advanced while a release was in flight.
             admitted = admitted_snapshot(snap, previous, ack)
             if (grid_pose and priority is None and admitted and ack and ack[2] and
+                    (admitted is snap or not isinstance(previous_grid, LateGridPose)) and
                     admitted[0]["scene"] and admitted[0]["scene"]["stamp"][2:] == list(ack[:2]) and
                     last_publication and last_publication[1] <= received):
                 chosen = ordered_grid_pose(admitted, pending, frames, packet[1], slot, previous_grid,
@@ -1147,6 +1184,8 @@ class LivePlanning:
             if grid_pose:
                 previous_grid = ((packet[1], slot, data["pose"]["stamp"][2], scene["stamp"][2], grid_successor)
                                  if data["pose"] and scene and imu else None)
+                if not data["pose"] and not scene and snap is admitted:
+                    previous_grid = late_grid_pose(snap, frames, packet[1], slot, ack, last_publication, received)
             if active == "classical":
                 if not covers_classical_slot(data):
                     offer_pose(deferred_pose)
