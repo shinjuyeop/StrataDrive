@@ -15,6 +15,17 @@ TEST(M14CarlaRoute, Straight20UsesFixedSimulationReleases) {
     EXPECT_DOUBLE_EQ(profile.step(29720*ms,100)*3.6,20);
     EXPECT_DOUBLE_EQ(profile.step(29740*ms,100),0);
 }
+TEST(M14CarlaRoute, StoppedCarCannotInheritMissionBrakingOrAZeroSetpoint) {
+    RouteSpeedProfile obstacle(RouteProfile::Classical20Car),timed(RouteProfile::Classical20);
+    constexpr auto boundary=RouteSpeedProfile::kStraight20StopNs;
+    for(Time t=0;t<45000000000ULL;t+=20000000ULL) {
+        ASSERT_FALSE(obstacle.timed_stop_due(t));
+        ASSERT_EQ(timed.timed_stop_due(t),t>=boundary);
+        const auto target=obstacle.step(t,0);
+        if(t<boundary)ASSERT_DOUBLE_EQ(target,timed.step(t,0));
+        else ASSERT_DOUBLE_EQ(target,20/3.6);
+    }
+}
 TEST(M8CarlaRoute, CombinedMarkersLatchOnceAndUseContinuousFixedRamps) {
     RouteSpeedProfile profile(RouteProfile::Combined);
     constexpr Time sec=1000000000;

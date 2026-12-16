@@ -16,13 +16,14 @@ from m7_1p_bridge import DOMAIN
 MS = 1000000
 
 
-def normal_response(row, roots, times):
+def normal_response(row, roots, times, *, roles=(1, 2)):
     """Tie original CAN commands and Actuals to the active perception root."""
     receipt = row["receipt"]
     native = receipt["original_actual"]["native"]
     now = row["native"]["now_ns"]
     end = int(receipt["logical_end_ns"])
-    for role, zone in ((1, 0), (2, 1)):
+    for role in roles:
+        zone = int(role == 2)
         command = wire(native["commands"][role], zone, role + 2, 5)
         command.get("IQQQI")
         c = frame(command, role, False)

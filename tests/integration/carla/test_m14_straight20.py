@@ -8,7 +8,8 @@ from unittest.mock import patch
 from m11_localization import configure
 from m11_metric_camera import classical_case
 from m14_straight20 import gnss_evidence, ground_support, normal_stop, tracking
-from m8_route_contract import load_route
+from m14_stopped_car import check_target, confirmed_plan, verify_far_rechecks
+from m8_route_contract import REAR, load_route
 
 
 HERE = Path(__file__).resolve().parent
@@ -42,6 +43,19 @@ class S01Profile(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 classical_case(SimpleNamespace(**{**vars(self.options), key: value}))
 
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_stopped_car_requires_its_own_route_header_and_target(self):
+        self.options.metric_camera[1] = 's01-20-car'
+        with self.assertRaises(ValueError):
+            classical_case(self.options)
+        self.options.classical = PROFILES/'m14-stopped-car20-v1.json'
+        self.options.localization_gnss_hz = 20
+        self.assertEqual(classical_case(self.options)['target']['x_m'], 145)
+        self.assertEqual(configure(self.options, self.route)[0]['mode'], 'control')
+        self.options.metric_camera[1] = 's01-20'
+        with self.assertRaises(ValueError):
+            classical_case(self.options)
+
     @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='remote')
     def test_distributed_requires_separate_qualification(self):
         with self.assertRaises(ValueError):
@@ -69,6 +83,52 @@ class S01Sensors(unittest.TestCase):
         with patch('audit_m11_metric_world.read_pixels', return_value=bytes(2560*1536*4)):
             with self.assertRaisesRegex(ValueError, 'unsupported S01 edge'):
                 ground_support(None, {16: {'depth': {}}}, history)
+
+
+class S01Car(unittest.TestCase):
+    def test_requires_observed_car_and_matching_stop_request(self):
+        scene = dict(stamp=[42, 7, 140, 900], times=[940, 1100], corridor=[1])
+        candidate = dict(sequence=23, normal_stop=True, expiry_ns=1040)
+        plan = dict(scene=scene, candidate=candidate, limits=[0]*9+[1, 1], reason=0, release_ns=960)
+        track = dict(identity=[5, 140, 900, 1100], status=1, counts=4, relative=[20, 0], **{'class': 2})
+        root = dict(frame=140, source_ns=900, request_ns=970, expiry_ns=1030)
+        self.assertTrue(confirmed_plan(plan, track, root, 970, 23))
+        self.assertFalse(confirmed_plan(plan, track, root, 970, 22))
+        for entry, key, value in ((plan, 'reason', 6), (candidate, 'normal_stop', False),
+                                  (track, 'counts', 3), (track, 'class', 7), (track, 'status', 0),
+                                  (track, 'identity', [5, 139, 800, 1000]), (scene, 'corridor', [2]),
+                                  (root, 'frame', 141), (root, 'source_ns', 901),
+                                  (root, 'expiry_ns', 1041), (root, 'request_ns', 990)):
+            with self.subTest(key=key), patch.dict(entry, {key: value}):
+                self.assertFalse(confirmed_plan(plan, track, root, 970, 23))
+
+    def test_unexpired_far_label_needs_fresh_far_depth(self):
+        old = {'identity': [3, 100, 0, 200], 'counts': 0, 'reason': 3, 'class': 7,
+               'status': 2, 'box': [1250, 658, 1310, 710]}
+        current = dict(old, identity=[1, 110, 100, 300])
+        history = [dict(scene=dict(stamp=[42, 7, 100, 0], tracks=[old]), release_ns=42),
+                   dict(scene=dict(stamp=[42, 7, 110, 100], tracks=[current]), release_ns=142)]
+        pairs = {110: dict(depth={})}
+        with patch('m14_stopped_car.read_pixels', return_value=bytes([10, 0, 0, 255]) * (2560*1536)):
+            checks = verify_far_rechecks(None, pairs, history)
+            self.assertEqual([(c['track_id'], c['rays']) for c in checks], [(3, 81)])
+        with patch('m14_stopped_car.read_pixels', return_value=bytes(2560*1536*4)), self.assertRaises(ValueError):
+            verify_far_rechecks(None, pairs, history)
+        history[-1]['release_ns'] = 200
+        self.assertEqual(verify_far_rechecks(None, pairs, history), [])
+
+    def test_target_must_be_stationary_at_the_expected_station(self):
+        target = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=145, y_m=0)
+        metadata = dict(classical=dict(target=target), targets={'stopped-car': dict(type_id=target['blueprint'])})
+        gt = {1: {'stopped-car': dict(pose=dict(location=[145, 0, 0]))}}
+        rows = [dict(ego_gt=[REAR[0], 0, 0]), dict(frame=1, gap=10, target_speed=0)]
+        self.assertEqual(check_target(metadata, gt, rows)['minimum_gap_m'], 10)
+        for changes in (dict(gap=None), dict(target_speed=.1)):
+            with patch.dict(rows[1], changes), self.assertRaises(ValueError):
+                check_target(metadata, gt, rows)
+        gt[1]['stopped-car']['pose']['location'][0] += 1
+        with self.assertRaises(ValueError):
+            check_target(metadata, gt, rows)
 
 
 class S01Score(unittest.TestCase):
@@ -101,6 +161,26 @@ class S01Score(unittest.TestCase):
         self.assertFalse(tracking(self.rows, self.controls)['passed'])
         self.rows[2060]['speed'] = 20/3.6
         self.rows[240]['speed'] = .5/3.6  # Launch spike, before settling.
+        self.assertFalse(tracking(self.rows, self.controls)['passed'])
+
+    def test_sensor_stop_does_not_retime_the_plateau(self):
+        # The planner selects a stop between controller releases after the plateau.
+        decision = self.trigger + 110_000_000
+        trigger = self.trigger + 120_000_000
+        for _ in range(6):
+            prev = self.controls[-1]
+            self.controls.append(dict(prev, sequence=len(self.controls),
+                                      release_ns=prev['release_ns']+20_000_000,
+                                      expiry_ns=prev['expiry_ns']+20_000_000))
+        for row in self.rows:
+            if row['ns'] >= self.trigger:
+                row['stop_trigger_ns'] = trigger if row['ns'] >= trigger else 0
+                if row['ns'] < trigger:
+                    row['selected_speed'] = 20/3.6
+        measured = tracking(self.rows, self.controls, stop_plan_ns=decision)
+        self.assertTrue(measured['passed'])
+        self.assertEqual(measured['plateau_samples'], 200)
+        self.assertEqual(measured['requested_stop_ns'], trigger)
         self.assertFalse(tracking(self.rows, self.controls)['passed'])
 
     def test_early_stop_and_expired_authority(self):

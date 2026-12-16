@@ -191,8 +191,18 @@ int main(int argc,char** argv) {
                 while(std::getline(file,row)) {
                     if(row.rfind("PROFILE ",0)==0) {
                         if(row.size()>3 && row.substr(row.size()-3)=="_AW") {antiwindup=true;row.resize(row.size()-3);}
-                        if(header || !points.empty() || (row!="PROFILE S01" && row!="PROFILE S03" && row!="PROFILE S03v2" && row!="PROFILE STOP30" && row!="PROFILE M11" && row!="PROFILE M11-3" && row!="PROFILE M14-1-S01"))throw std::runtime_error("route profile header");
-                        header=true;profile=row=="PROFILE M14-1-S01"?RouteProfile::Classical20:row=="PROFILE M11-3"?RouteProfile::Classical:row=="PROFILE M11"?RouteProfile::Localization:row=="PROFILE STOP30"?RouteProfile::Straight30Stop:row=="PROFILE S01"?RouteProfile::Straight30:row=="PROFILE S03v2"?RouteProfile::CombinedV2:RouteProfile::Combined;continue;
+                        if(header || !points.empty())throw std::runtime_error("route profile header");
+                        header=true;
+                        if(row=="PROFILE M14-1-S01-CAR")profile=RouteProfile::Classical20Car;
+                        else if(row=="PROFILE M14-1-S01")profile=RouteProfile::Classical20;
+                        else if(row=="PROFILE M11-3")profile=RouteProfile::Classical;
+                        else if(row=="PROFILE M11")profile=RouteProfile::Localization;
+                        else if(row=="PROFILE STOP30")profile=RouteProfile::Straight30Stop;
+                        else if(row=="PROFILE S01")profile=RouteProfile::Straight30;
+                        else if(row=="PROFILE S03v2")profile=RouteProfile::CombinedV2;
+                        else if(row=="PROFILE S03")profile=RouteProfile::Combined;
+                        else throw std::runtime_error("route profile header");
+                        continue;
                     }
                     stratadrive::central::RoutePoint p{};std::string extra;std::istringstream input(row);
                     if(!(input>>p.x_m>>p.y_m) || (input>>extra) || points.size()>=2001)throw std::runtime_error("route row");

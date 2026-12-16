@@ -148,7 +148,7 @@ def native_replay(trial, pairs, config, executable, result_path, variant=None):
             raise RuntimeError(f'metric replay exit. See {timing_path}')
 
 
-def bbox_geometry(target, actor, camera):
+def bbox_geometry(target, actor, camera, *, require_metric_range=True):
     extent=np.array(target['extent'])
     actor_axes=rotation(*actor['pose']['rotation'])
     axes=actor_axes@rotation(*target['rotation'])
@@ -166,7 +166,7 @@ def bbox_geometry(target, actor, camera):
     box=np.concatenate((projected.min(axis=0),projected.max(axis=0)))
     area=(box[2]-box[0])*(box[3]-box[1])
     distance=np.linalg.norm((surface-camera[0])[:2])
-    if box[0]<0 or box[1]<0 or box[2]>WIDTH or box[3]>HEIGHT or area<64 or not 2<=distance<=25:
+    if box[0]<0 or box[1]<0 or box[2]>WIDTH or box[3]>HEIGHT or area<64 or (require_metric_range and not 2<=distance<=25):
         return None
     return dict(box=list(box),range_m=distance,world_m=[surface[0],-surface[1]],world_velocity=list(
         np.array(actor['velocity_ue'][:2])*[1,-1]))

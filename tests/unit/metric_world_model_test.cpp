@@ -502,6 +502,66 @@ TEST_F(MetricWorld, DepthGapsAndDuplicatePixelsDoNotCreateSupport) {
     EXPECT_EQ(scene.tracks[0].reason,TrackReason::DepthUnsupported);
 }
 
+TEST_F(MetricWorld, WideFixtureRequiresFreshFarDepthForOverlappingVehicleLabels) {
+    MetricWorldModel wide({},MetricCorridorProfile::WideFlatFixture);
+    ASSERT_TRUE(wide.start_session({42,7,1,base,base},pair));
+    const ImageDetection distant{2,.80,1252,658,1310,710};
+    const ImageDetection truck{7,.65,1253,659,1310,710};
+    const auto observe=[&](unsigned i,unsigned count,double distance) {
+        prepare(i);
+        paint(distance,distant);
+        rgb.count=count;
+        rgb.detections[0]=distant;
+        rgb.detections[1]=truck;
+        EXPECT_TRUE(wide.ingest(rgb,pair,depth,now,loc));
+        return wide.snapshot(now.source_ns);
+    };
+    const auto both=observe(140,2,38);
+    ASSERT_EQ(both.count,2U);
+    EXPECT_EQ(both.tracks[1].reason,TrackReason::OutsideRange);
+    const auto one=observe(150,1,37);
+    ASSERT_EQ(one.count,1U);
+    EXPECT_EQ(one.tracks[0].track_id,both.tracks[0].track_id);
+    EXPECT_EQ(one.tracks[0].reason,TrackReason::OutsideRange);
+    EXPECT_EQ(one.tracks[0].observations,0U);
+    EXPECT_EQ(observe(160,0,36).tracks[0].reason,TrackReason::Lost);
+
+    observe(190,2,30);
+    const auto hole=observe(200,1,0);
+    EXPECT_EQ(hole.tracks[0].reason,TrackReason::DepthUnsupported);
+    EXPECT_EQ(hole.tracks[1].reason,TrackReason::Lost);
+    observe(230,2,18);
+    const auto near=observe(240,1,17);
+    EXPECT_EQ(near.tracks[1].reason,TrackReason::Lost);
+    EXPECT_EQ(near.tracks[1].observations,1U);
+}
+
+TEST_F(MetricWorld, FarBoxAboveMeasuredVehicleNeedsAllFreshRays) {
+    MetricWorldModel wide({},MetricCorridorProfile::WideFlatFixture);
+    ASSERT_TRUE(wide.start_session({42,7,1,base,base},pair));
+    const ImageDetection near{2,.94,1169,665,1392,870};
+    const ImageDetection far{2,.61,1344,654,1370,668};
+    const auto observe=[&](unsigned i,bool both,double sample) {
+        prepare(i);
+        paint(10,near);
+        paint(132,far);
+        encode(pixels.data()+(660*kNative2kWidth+1354)*4,sample);
+        rgb.count=both?2:1;
+        rgb.detections[0]=near;
+        rgb.detections[1]=far;
+        EXPECT_TRUE(wide.ingest(rgb,pair,depth,now,loc));
+        return wide.snapshot(now.source_ns);
+    };
+    ASSERT_EQ(observe(140,true,132).tracks[1].reason,TrackReason::OutsideRange);
+    const auto confirmed=observe(150,false,132);
+    EXPECT_EQ(confirmed.count,1U);
+    EXPECT_EQ(confirmed.tracks[0].observations,2U);
+    observe(160,true,132);
+    EXPECT_EQ(observe(170,false,0).tracks[1].reason,TrackReason::Lost);
+    observe(200,true,132);
+    EXPECT_EQ(observe(210,false,24).tracks[1].reason,TrackReason::Lost);
+}
+
 TEST_F(MetricWorld, WideFixtureRequiresBothAdditionalDepthColumns) {
     MetricWorldModel wide({},MetricCorridorProfile::WideFlatFixture);
     ASSERT_TRUE(wide.start_session({42,7,1,base,base},pair));

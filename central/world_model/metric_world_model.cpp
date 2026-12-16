@@ -47,7 +47,7 @@ struct Surface {
 };
 
 std::optional<Surface> measure(const MetricCalibration& calibration,const DepthObservation& depth,
-                               const ImageDetection& box,bool& outside) {
+                               const ImageDetection& box,bool& outside,bool require_all_far=false) {
     struct Candidate { double axial; CameraPixel pixel; };
     std::array<Candidate,81> samples{};
     std::size_t count=0,far=0,total=0;
@@ -93,7 +93,7 @@ std::optional<Surface> measure(const MetricCalibration& calibration,const DepthO
         }
         begin=end;
     }
-    outside=total>=20 && 4*far>=3*total;
+    outside=total>=20 && (require_all_far?far==total:4*far>=3*total);
     return std::nullopt;
 }
 
@@ -473,6 +473,25 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
         if(lost.expires_ns<=pose.stamp.source_ns)continue;
         const auto end=scene_.tracks.begin()+static_cast<std::ptrdiff_t>(tracks.count);
         if(std::any_of(scene_.tracks.begin(),end,[&](const auto& t){return t.track_id==lost.track_id;}))continue;
+        // A far vehicle label can disappear while another vehicle box
+        // still covers the same bearing (duplicate labels or background
+        // just above a roof). Check the old rays in CURRENT depth. Every
+        // sampled pixel must be valid and beyond the measurement horizon.
+        // A measured surface, an empty detector or a depth hole stays lost.
+        const auto vehicle=[](const MetricTrack& t){return t.class_id==2 || t.class_id==7;};
+        const auto& box=lost.image_box;
+        const double bearing=(box.x1+box.x2)*.5;
+        if(corridor_profile_==MetricCorridorProfile::WideFlatFixture &&
+           lost.reason==TrackReason::OutsideRange && vehicle(lost) &&
+           pose.stamp.source_ns-lost.source_ns<=maximum_observation_gap &&
+           std::any_of(scene_.tracks.begin(),end,[&](const MetricTrack& t){
+               const auto& b=t.image_box;
+               return vehicle(t) && (t.status!=TrackStatus::Unavailable || t.reason==TrackReason::OutsideRange) &&
+                      b.x1<=bearing && bearing<b.x2 && b.y1<box.y2 && box.y1<b.y2;
+           })) {
+            bool still_far=false;
+            if(!measure(calibration_,depth,box,still_far,true) && still_far)continue;
+        }
         lost.status=TrackStatus::Unavailable;
         lost.reason=TrackReason::Lost;
         scene_.tracks[scene_.count++]=lost;

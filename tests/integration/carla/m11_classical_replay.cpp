@@ -109,7 +109,7 @@ int main(int argc,char** argv) {
         std::ifstream file(argv[1]);
         std::string line;
         if(!std::getline(file,line))throw std::runtime_error("classical route");
-        const bool straight20=line=="PROFILE M14-1-S01" && argc==3;
+        const bool straight20=(line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR") && argc==3;
         if(!straight20 && line!="PROFILE M11-3")throw std::runtime_error("classical route");
         std::vector<RoutePoint> points;
         RoutePoint point;

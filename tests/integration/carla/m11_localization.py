@@ -32,7 +32,7 @@ def configure(options, route):
     classical = classical_case(options)
     profile = json.loads(Path(path).read_text())
     endurance = bool(classical and classical['name'].startswith('endurance-'))
-    straight20 = bool(classical and classical['id'] == 'm14-straight20-v1')
+    straight20 = bool(classical and classical['id'] in ('m14-straight20-v1', 'm14-stopped-car20-v1'))
     if straight20 and (not route or route.get('scenario') != 'S01' or mode != 'control' or
                        name != 'straight' or options.localization_fault):
         raise ValueError('M14-1 requires the frozen S01 route and closed-loop localization')

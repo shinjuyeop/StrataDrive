@@ -69,12 +69,17 @@ def ground_support(trial, pairs, history):
                 minimum_clear_to_m=min(r[2] for r in scenes.values()))
 
 
-def tracking(series, controls):
+def tracking(series, controls, *, stop_plan_ns=None):
     if not controls:
         raise ValueError('missing S01 speed controls')
     origin = controls[0]['origin_ns']
     start = origin + PREP_NS
-    stop = start + STOP_NS
+    end_of_plateau = start + STOP_NS
+    stop = end_of_plateau
+    if stop_plan_ns is not None:
+        # The first approved stop plan becomes effective at the next 20 ms release.
+        # Reconstruct this independently from the 50 ms planner clock.
+        stop = origin + ((stop_plan_ns - origin + PERIOD_NS - 1) // PERIOD_NS) * PERIOD_NS
     if len(series) != 4501 or any(b['frame'] != a['frame'] + 1 or
             abs(b['ns'] - a['ns'] - 10_000_000) > 2 for a, b in zip(series, series[1:])):
         raise ValueError('incomplete S01 physical timeline')
@@ -83,10 +88,10 @@ def tracking(series, controls):
                 not 0 <= c['target_mps'] * 3.6 <= mission_kmh(c['release_ns'] - start) + 1e-8):
             raise ValueError('S01 control clock or mission ceiling')
     # CARLA samples and controller releases have different phases. Keep the original
-    # 20 Hz state grid, including launch. A timed NormalStop has no positive v_ref.
+    # 20 Hz state grid, including launch. NormalStop has no positive v_ref.
     route = [r for r in series[::5] if start <= r['ns']]
     drive = [r for r in route if r['ns'] < stop]
-    steady = [r for r in drive if r['ns'] >= start + STEADY_NS]
+    steady = [r for r in route if start + STEADY_NS <= r['ns'] < end_of_plateau]
     if len(steady) != 200 or not all(math.isfinite(r[k]) for r in route for k in ('speed','cross','heading_deg')):
         raise ValueError('incomplete S01 measurements')
     cross = [abs(r['cross']) for r in route]
@@ -104,7 +109,7 @@ def tracking(series, controls):
         return (0 <= i < len(controls) and row['selected_speed'] == controls[i]['target_mps']
                 and controls[i]['expiry_ns'] > row['ns'] + 10_000_000)
 
-    valid = (len(controls) * PERIOD_NS == PREP_NS + STOP_NS and
+    valid = (stop >= end_of_plateau and len(controls) * PERIOD_NS == stop - origin and
              all(r['normal'] and not r['normal_stop'] and not r['rejection'] and
                  aligned(r) for r in series if start <= r['ns'] < stop) and
              all(r['stop_trigger_ns'] == (stop if r['ns'] >= stop else 0) for r in series) and

@@ -75,8 +75,9 @@ def audit(directory, model, corrupt=None, work_mode=False, corrupt_index=150):
     classical=json.loads(metric_config.read_text()).get('classical') if metric_config.exists() else None
     classical_stop=bool(classical and (
         (classical.get('id')=='m11-classical-v1' and classical.get('name') in ('f03-car','f03-pedestrian')) or
-        (classical.get('id')==report.get('execution_profile')=='m14-straight20-v1' and
-         classical.get('name')==report.get('classical_case')=='s01-20' and work_mode)))
+        (work_mode and (classical.get('id'), classical.get('name')) ==
+         (report.get('execution_profile'), report.get('classical_case')) in
+         (('m14-straight20-v1','s01-20'), ('m14-stopped-car20-v1','s01-20-car')))))
     application=42;session_initial=initial;requested=initial+8000000;previous=None;transitions=0
     if sampled:check(work_mode and report.get('speed_terminal')=='normal-stop30','sampled diagnostic work scope')
     path=directory/'trace.jsonl'
