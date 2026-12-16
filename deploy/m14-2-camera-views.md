@@ -1,6 +1,6 @@
 # Orin NX에서 원본을 축소한 영상과 중앙 영역 비교
 
-[측정값과 해시](m14-2-camera-views.json) · [비교 도구](m14_camera_views.py) · [20km/h 분산 주행](m14-1-distributed.md)
+[측정값과 해시](m14-2-camera-views.json) · [수평선 주변의 해상도와 분산 전송](m14-foveated.md) · [비교 도구](m14_camera_views.py) · [20km/h 분산 주행](m14-1-distributed.md)
 
 **중앙의 먼 물체가 작게 보일 때 전체 화면 축소로 잃는 정보가 크다.** Orin NX에서 D-FINE Nano 640에 넣는 960×576 영상을 두 가지 방식으로 만들었다. 2560×1536 전체를 축소하는 방법과 가운데 960×576을 원본 해상도로 잘라 쓰는 방법이다. 원본 좌표로 다시 투영해 비교했다.
 

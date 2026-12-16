@@ -2,7 +2,7 @@
 
 **평탄한 독립 차선에서 깊이 영상의 장애물 경계는 확인했다. RGB 단독 검출에서 승용차를 올바르게 분류해 거리를 확인한 경우는 없었다.** 아래 자료는 센서와 저장된 입력을 평가한 결과다. 60km/h 제동과 실시간 주행의 수용에는 별도 시험이 필요하다.
 
-[판정에 사용한 값과 입력 해시](m14-3-visibility.json) · [장거리 시험 프로토콜](../docs/test-plan/m14-speed-protocol.md#60kmh-격리-직선) · [80m 통로](m14-2-coverage.md)
+[판정에 사용한 값과 입력 해시](m14-3-visibility.json) · [60km/h 보호 시작 직후의 RGB 검출](m14-foveated.md) · [장거리 시험 프로토콜](../docs/test-plan/m14-speed-protocol.md#60kmh-격리-직선) · [80m 통로](m14-2-coverage.md)
 
 ## 120m가 필요한 이유
 
