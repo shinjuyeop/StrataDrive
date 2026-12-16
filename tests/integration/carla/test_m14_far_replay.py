@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import numpy as np
 
 from deploy.m14_camera_views import predict
-from m14_far_replay import measure, offsets
+from m14_far_replay import measure, offsets, vehicle_label
 from m14_long_range import projection
 from m14_range_replay import surface
 
@@ -232,3 +232,21 @@ class FarOptics(unittest.TestCase):
             path.write_text(json.dumps(data))
             with self.assertRaises(ValueError):
                 contrast(paths)
+
+
+class VehicleLabels(unittest.TestCase):
+    def test_top_score_before_geometry_never_changes_class_metric(self):
+        from unittest.mock import patch
+        truth = dict(box=[10., 10., 30., 30.], range_m=112.)
+        good = dict(box=truth['box'], class_id=7, score=.70)
+        off = dict(box=[40., 40., 60., 60.], class_id=2, score=.75)
+        with patch('m14_far_replay.surface', return_value=111.50) as distance:
+            self.assertEqual(vehicle_label(truth, [dict(good, class_id=0)], None), 'missing')
+            self.assertEqual(vehicle_label(truth, [good, off], None), 'wrong_box')
+            self.assertFalse(measure(2, truth, [good], None, True)['rgb'])
+            distance.assert_not_called()
+            for label, expected in ((7, 'truck'), (2, 'car'), (5, 'bus')):
+                self.assertEqual(vehicle_label(truth, [dict(good, class_id=label)], None), expected)
+            for value in (None, 111.49, 112.51):
+                distance.return_value = value
+                self.assertEqual(vehicle_label(truth, [good], None), 'wrong_range')

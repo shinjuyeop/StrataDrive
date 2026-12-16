@@ -1,5 +1,6 @@
 """Offline 80–120 m tests. Transfer pixels alone. Score against local geometry after inference."""
 import argparse
+from collections import Counter
 import gzip
 import hashlib
 import json
@@ -20,7 +21,6 @@ VIEWS = ('center', 'horizon', 'dual')
 
 def ground(root):
     """Screen raw road pixels on moving frames, including braking. Does not check for actors."""
-    from collections import Counter
     from m14_long_range import projection
     trial = root/'trial'
     rows = {r['frame']: r for r in json_rows(root/'audit/evaluation-only.jsonl')}
@@ -139,10 +139,27 @@ def sample(trials, dest, *, probe=False):
 
 def measure(label, truth, detections, image, wide):
     best = max((d for d in detections if d['class_id'] == label), key=lambda d: d['score'], default=None)
+    return measure_box(best, truth, image, wide)
+
+
+def measure_box(best, truth, image, wide):
     match = bool(best and iou(best['box'], truth['box']) >= .30)
     estimate = surface(image, best['box'], math.radians(-5), limit=120, wide_support=wide) if match else None
     error = None if estimate is None else abs(float(truth['range_m'])-estimate)
     return dict(range_m=truth['range_m'], rgb=match, error_m=error)
+
+
+def vehicle_label(truth, detections, image):
+    """Single-target diagnostic. Select by score alone, then check against geometry."""
+    best = max((d for d in detections if d['class_id'] in (2, 5, 7)), key=lambda d: d['score'], default=None)
+    result = measure_box(best, truth, image, True)
+    if not best:
+        return 'missing'
+    if not result['rgb']:
+        return 'wrong_box'
+    if result['error_m'] is None or result['error_m'] > .50:
+        return 'wrong_range'
+    return {2: 'car', 5: 'bus', 7: 'truck'}[best['class_id']]
 
 
 def offsets(detection, truth, image):
@@ -180,6 +197,8 @@ def score(trials, results, *, probe=False):
                 methods['reference'] = pair['detections']
             for view, detections in methods.items():
                 label = LABELS[name]
+                if name == 'stopped-car' and view in views_used:
+                    key[view+'_vehicle'] = vehicle_label(gt, detections, image)
                 key[view] = measure(label, gt, detections, image, False)
                 if view != 'reference':
                     key[view+'_wide'] = measure(label, gt, detections, image, True)
@@ -214,6 +233,12 @@ def score(trials, results, *, probe=False):
                           farthest_visible_m=max((r['range_m'] for r in samples if r['visible']), default=None),
                           shifted_probes=len(background), shifted_returns=sum(v is not None for v in background),
                           views=views)
+            if name == 'stopped-car':
+                # Keep these apart from exact-class hits and exclude invisible boxes.
+                report['visible_vehicle_labels'] = {
+                    view: dict(Counter(r[view+'_vehicle'] for r in seen))
+                    for view in views_used
+                }
             if not probe:
                 report['seed'] = read_json(trial/'localization-config.json')['seed']
             else:
