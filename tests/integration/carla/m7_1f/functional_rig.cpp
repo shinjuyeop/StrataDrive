@@ -1,4 +1,5 @@
 #include "functional_rig.hpp"
+#include "functional_dispatch.hpp"
 #include "../../../../interfaces/common/async_evidence.hpp"
 #include "planner_fixture.hpp"
 #include "reference_feasibility.hpp"
@@ -250,6 +251,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::deque<WheelSample> wheel_history;
     std::array<m7_external::ElectricalAudit,12> electrical_steps{};
     unsigned electrical_count=0;
+    Time functional_interval_end=0,dispatch_check_at=0;
     Time next_management=0,next_controller=0,last_lease=0,controller_phase=14*ms;
     std::uint32_t lifecycle_seq=0,vehicle_seq=0;
     unsigned release_mask=0;std::size_t controller_releases=0;
@@ -607,6 +609,20 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
             else if(!wall_mode)require(p->allowed(),"native credit/gate closed");
         }
         if(protection_since)return;
+        // Allow one fixture service slot after allocation. If renewal failed,
+        // the prior command may expire inside the upcoming physical interval
+        // before the gateway timeout can be observed on the next frame.
+        if(dispatch_check_at && now>=dispatch_check_at) {
+            dispatch_check_at=0;
+            if(!trigger_ns && core.decision().normal_armed &&
+               (!dispatch_covers(zone[0]->command_gateway().success_observation(),
+                                 scope.application,2,now,functional_interval_end) ||
+                !dispatch_covers(zone[1]->command_gateway().success_observation(),
+                                 scope.application,1,now,functional_interval_end))) {
+                select_diagnostic_protection(now);
+                return;
+            }
+        }
         const bool controller_due=now>=next_controller;
         if(perception)release_simulation_perception(now,controller_due);
         if(classical && !release_classical(now,controller_due))return;
@@ -765,6 +781,9 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         const bool due=now>=next_management;
         if(due)next_management=wall_mode?next_management+((now-next_management)/(10*ms)+1)*(10*ms):next_management+10*ms;
         core.tick(port.feedback(),now,due);
+        if(due && !wall_mode && classical && classical->route.config().m14_fixture() &&
+           speed_origin && !trigger_ns && core.decision().normal_armed)
+            dispatch_check_at=now+ms;
         if((terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30 || perception || classical) && !handoff_ns && core.decision().stop.state==central::NormalStopState::PowerDown)handoff_ns=now;
         if(wall_mode && core.decision().fault!=central::CoordinatorFault::None)select_wall_protection(now,"native control protection");
         else if(diagnostic_session && (trigger_ns || classical) && core.decision().fault!=central::CoordinatorFault::None)select_diagnostic_protection(now);
@@ -907,6 +926,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         release_mask=0;release_acks={};last_lease=0;
         diagnostic_session=false;diagnostic_selected={};
         speed_origin=0;speed_audit.reset();available_force.reset();speed_selection.reset();
+        dispatch_check_at=0;
         lifecycle_seq=0;vehicle_seq=0;stop_seq=0;trigger_ns=0;detection_ns=0;handoff_ns=0;
         terminal_mode=SpeedTerminal::None;omit_force=false;
     }
@@ -926,6 +946,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         // Jobs are scheduled on the existing 0.2ms ingress/1ms fixture grids.
         // No observation is used before its timestamp. The optional real wheel
         // feeds ECU sensors only; actuator/electrical models remain a fixture.
+        functional_interval_end=observed+tick_ns;
         while(next_io<=observed){cycle(next_io);next_io+=200000;}
         clock.logical=observed;
         return report(observed);

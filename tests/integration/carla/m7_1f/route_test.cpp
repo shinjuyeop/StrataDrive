@@ -1,9 +1,31 @@
 #include "functional_rig.hpp"
+#include "functional_dispatch.hpp"
 #include "native_admission.hpp"
 #include <gtest/gtest.h>
 
 namespace stratadrive::m7_functional {
 namespace {
+TEST(M14CarlaRoute, RequireCompletedDispatchForTheWholeNextInterval) {
+    NativeObservation sent;
+    sent.epoch=42;sent.qualified=true;sent.observed_ns=500;sent.writes=2;
+    sent.root=NativeRoot{42,1,400,1001,350};
+    sent.valid_until_ns=1001;
+    EXPECT_TRUE(dispatch_covers(sent,42,2,600,1000));
+    EXPECT_FALSE(dispatch_covers({},42,2,600,1000));
+    EXPECT_FALSE(dispatch_covers(sent,43,2,600,1000));
+    EXPECT_FALSE(dispatch_covers(sent,42,2,499,1000));
+    EXPECT_FALSE(dispatch_covers(sent,42,2,600,1001));
+    sent.writes=1;
+    EXPECT_FALSE(dispatch_covers(sent,42,2,600,1000));
+    EXPECT_TRUE(dispatch_covers(sent,42,1,600,1000));
+    sent.qualified=false;
+    EXPECT_FALSE(dispatch_covers(sent,42,1,600,1000));
+    sent.qualified=true;
+    sent.valid_until_ns=1002;
+    EXPECT_FALSE(dispatch_covers(sent,42,1,600,1001));
+    sent.root.reset();
+    EXPECT_FALSE(dispatch_covers(sent,42,1,600,1000));
+}
 TEST(M14CarlaRoute, Straight20UsesFixedSimulationReleases) {
     RouteSpeedProfile profile(RouteProfile::Classical20);
     constexpr Time ms=1000000;
