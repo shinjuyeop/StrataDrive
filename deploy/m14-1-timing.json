@@ -1,0 +1,797 @@
+{
+  "schema": "m14-1-functional-timing-v1",
+  "runs": [
+    {
+      "run": "m141c",
+      "seed": 11,
+      "source": "m14-1-straight20.json",
+      "source_sha256": "05c3606bab9eff87b18e2ab7ab8ba3bd8f123f29066df02e54023a143ec37384",
+      "case": "s01-20",
+      "functional_accepted": true,
+      "realtime_evaluated": false,
+      "unique_controls": 1417,
+      "unique_exposures": 284,
+      "simulation_ms": {
+        "capture_to_delivery": {
+          "n": 2834,
+          "minimum": 39.999999,
+          "p50": 39.999999,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "delivery_to_plan": {
+          "n": 2834,
+          "minimum": 2.000051,
+          "p50": 52.000154,
+          "p95": 52.00063,
+          "maximum": 52.000681
+        },
+        "plan_to_control": {
+          "n": 2834,
+          "minimum": 0.0,
+          "p50": 20.0,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "control_to_physics": {
+          "n": 2834,
+          "minimum": 7.999317,
+          "p50": 7.99995,
+          "p95": 17.999887,
+          "maximum": 17.99995
+        },
+        "capture_to_physics": {
+          "n": 2834,
+          "minimum": 59.999998,
+          "p50": 109.999997,
+          "p95": 149.999997,
+          "maximum": 149.999997
+        },
+        "capture_to_interval_end": {
+          "n": 2834,
+          "minimum": 69.999998,
+          "p50": 119.999997,
+          "p95": 159.999997,
+          "maximum": 159.999997
+        },
+        "parent_expiry_margin": {
+          "n": 2834,
+          "minimum": 2.000051,
+          "p50": 2.000684,
+          "p95": 12.000621,
+          "maximum": 12.000684
+        }
+      },
+      "host_elapsed_ms": {
+        "barrier_to_result": {
+          "n": 450,
+          "minimum": 359.464056,
+          "p50": 388.785042,
+          "p95": 425.989069,
+          "maximum": 815.97206
+        },
+        "inputs_ready_to_result": {
+          "n": 450,
+          "minimum": 359.464056,
+          "p50": 388.785042,
+          "p95": 425.989069,
+          "maximum": 815.97206
+        },
+        "native_step": {
+          "n": 2834,
+          "minimum": 0.5549,
+          "p50": 0.693385,
+          "p95": 476.406151,
+          "maximum": 748.7766
+        },
+        "advance_to_receipt": {
+          "n": 2834,
+          "minimum": 2.420259,
+          "p50": 23.209658,
+          "p95": 28.621399,
+          "maximum": 63.805653
+        },
+        "result_to_receipt": {
+          "n": 2834,
+          "minimum": 118.867083,
+          "p50": 347.60904,
+          "p95": 996.217878,
+          "maximum": 1528.59803
+        }
+      }
+    },
+    {
+      "run": "m141d",
+      "seed": 29,
+      "source": "m14-1-straight20.json",
+      "source_sha256": "05c3606bab9eff87b18e2ab7ab8ba3bd8f123f29066df02e54023a143ec37384",
+      "case": "s01-20",
+      "functional_accepted": true,
+      "realtime_evaluated": false,
+      "unique_controls": 1417,
+      "unique_exposures": 284,
+      "simulation_ms": {
+        "capture_to_delivery": {
+          "n": 2834,
+          "minimum": 39.999999,
+          "p50": 39.999999,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "delivery_to_plan": {
+          "n": 2834,
+          "minimum": 2.00005,
+          "p50": 52.000153,
+          "p95": 52.000629,
+          "maximum": 52.00068
+        },
+        "plan_to_control": {
+          "n": 2834,
+          "minimum": 0.0,
+          "p50": 20.0,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "control_to_physics": {
+          "n": 2834,
+          "minimum": 7.999318,
+          "p50": 7.999951,
+          "p95": 17.999888,
+          "maximum": 17.999951
+        },
+        "capture_to_physics": {
+          "n": 2834,
+          "minimum": 59.999998,
+          "p50": 109.999997,
+          "p95": 149.999997,
+          "maximum": 149.999997
+        },
+        "capture_to_interval_end": {
+          "n": 2834,
+          "minimum": 69.999998,
+          "p50": 119.999997,
+          "p95": 159.999997,
+          "maximum": 159.999997
+        },
+        "parent_expiry_margin": {
+          "n": 2834,
+          "minimum": 2.00005,
+          "p50": 2.000683,
+          "p95": 12.00062,
+          "maximum": 12.000683
+        }
+      },
+      "host_elapsed_ms": {
+        "barrier_to_result": {
+          "n": 450,
+          "minimum": 353.567392,
+          "p50": 387.332166,
+          "p95": 427.281633,
+          "maximum": 715.579872
+        },
+        "inputs_ready_to_result": {
+          "n": 450,
+          "minimum": 353.567392,
+          "p50": 387.332166,
+          "p95": 427.281633,
+          "maximum": 715.579872
+        },
+        "native_step": {
+          "n": 2834,
+          "minimum": 0.553238,
+          "p50": 0.696279,
+          "p95": 473.684056,
+          "maximum": 948.565867
+        },
+        "advance_to_receipt": {
+          "n": 2834,
+          "minimum": 2.375749,
+          "p50": 23.667829,
+          "p95": 29.032204,
+          "maximum": 66.629962
+        },
+        "result_to_receipt": {
+          "n": 2834,
+          "minimum": 112.450941,
+          "p50": 354.168812,
+          "p95": 1025.661697,
+          "maximum": 1457.821025
+        }
+      }
+    },
+    {
+      "run": "m141car-c",
+      "seed": 11,
+      "source": "m14-1-stopped-car.json",
+      "source_sha256": "d62c0c65276d1a019b2283b3d8663c7f2d6e7655f45111441b388440871f984f",
+      "case": "s01-20-car",
+      "functional_accepted": true,
+      "realtime_evaluated": false,
+      "unique_controls": 1493,
+      "unique_exposures": 299,
+      "simulation_ms": {
+        "capture_to_delivery": {
+          "n": 2986,
+          "minimum": 39.999999,
+          "p50": 39.999999,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "delivery_to_plan": {
+          "n": 2986,
+          "minimum": 2.00005,
+          "p50": 52.00016,
+          "p95": 52.00066,
+          "maximum": 52.000714
+        },
+        "plan_to_control": {
+          "n": 2986,
+          "minimum": 0.0,
+          "p50": 20.0,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "control_to_physics": {
+          "n": 2986,
+          "minimum": 7.999284,
+          "p50": 7.999951,
+          "p95": 17.999884,
+          "maximum": 17.99995
+        },
+        "capture_to_physics": {
+          "n": 2986,
+          "minimum": 59.999998,
+          "p50": 109.999997,
+          "p95": 149.999997,
+          "maximum": 149.999997
+        },
+        "capture_to_interval_end": {
+          "n": 2986,
+          "minimum": 69.999998,
+          "p50": 119.999997,
+          "p95": 159.999997,
+          "maximum": 159.999997
+        },
+        "parent_expiry_margin": {
+          "n": 2986,
+          "minimum": 2.000051,
+          "p50": 2.000718,
+          "p95": 12.000651,
+          "maximum": 12.000717
+        }
+      },
+      "host_elapsed_ms": {
+        "barrier_to_result": {
+          "n": 450,
+          "minimum": 348.632982,
+          "p50": 413.433211,
+          "p95": 470.892977,
+          "maximum": 757.45413
+        },
+        "inputs_ready_to_result": {
+          "n": 450,
+          "minimum": 348.632982,
+          "p50": 413.433211,
+          "p95": 470.892977,
+          "maximum": 757.45413
+        },
+        "native_step": {
+          "n": 2986,
+          "minimum": 0.521331,
+          "p50": 0.737305,
+          "p95": 513.303905,
+          "maximum": 881.723751
+        },
+        "advance_to_receipt": {
+          "n": 2986,
+          "minimum": 2.160757,
+          "p50": 25.084877,
+          "p95": 32.827885,
+          "maximum": 81.726955
+        },
+        "result_to_receipt": {
+          "n": 2986,
+          "minimum": 113.93959,
+          "p50": 382.916579,
+          "p95": 1118.937973,
+          "maximum": 1451.293844
+        }
+      }
+    },
+    {
+      "run": "m141car-d",
+      "seed": 29,
+      "source": "m14-1-stopped-car.json",
+      "source_sha256": "d62c0c65276d1a019b2283b3d8663c7f2d6e7655f45111441b388440871f984f",
+      "case": "s01-20-car",
+      "functional_accepted": true,
+      "realtime_evaluated": false,
+      "unique_controls": 1493,
+      "unique_exposures": 299,
+      "simulation_ms": {
+        "capture_to_delivery": {
+          "n": 2986,
+          "minimum": 39.999999,
+          "p50": 39.999999,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "delivery_to_plan": {
+          "n": 2986,
+          "minimum": 2.00005,
+          "p50": 52.000159,
+          "p95": 52.00066,
+          "maximum": 52.000714
+        },
+        "plan_to_control": {
+          "n": 2986,
+          "minimum": 0.0,
+          "p50": 20.0,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "control_to_physics": {
+          "n": 2986,
+          "minimum": 7.999284,
+          "p50": 7.999951,
+          "p95": 17.999884,
+          "maximum": 17.999951
+        },
+        "capture_to_physics": {
+          "n": 2986,
+          "minimum": 59.999998,
+          "p50": 109.999997,
+          "p95": 149.999997,
+          "maximum": 149.999997
+        },
+        "capture_to_interval_end": {
+          "n": 2986,
+          "minimum": 69.999998,
+          "p50": 119.999997,
+          "p95": 159.999997,
+          "maximum": 159.999997
+        },
+        "parent_expiry_margin": {
+          "n": 2986,
+          "minimum": 2.00005,
+          "p50": 2.000717,
+          "p95": 12.00065,
+          "maximum": 12.000717
+        }
+      },
+      "host_elapsed_ms": {
+        "barrier_to_result": {
+          "n": 450,
+          "minimum": 359.512082,
+          "p50": 404.486038,
+          "p95": 463.927675,
+          "maximum": 782.749391
+        },
+        "inputs_ready_to_result": {
+          "n": 450,
+          "minimum": 359.512082,
+          "p50": 404.486038,
+          "p95": 463.927675,
+          "maximum": 782.749391
+        },
+        "native_step": {
+          "n": 2986,
+          "minimum": 0.556276,
+          "p50": 0.738145,
+          "p95": 529.476242,
+          "maximum": 1074.764666
+        },
+        "advance_to_receipt": {
+          "n": 2986,
+          "minimum": 2.659771,
+          "p50": 24.813002,
+          "p95": 31.550981,
+          "maximum": 82.358911
+        },
+        "result_to_receipt": {
+          "n": 2986,
+          "minimum": 97.526295,
+          "p50": 411.893473,
+          "p95": 1213.04497,
+          "maximum": 1731.376966
+        }
+      }
+    },
+    {
+      "run": "m141ped-f",
+      "seed": 11,
+      "source": "m14-1-crossing.json",
+      "source_sha256": "55e88fcc8ef47a2aab83032f5b75d977da5796a12afd4a0c1ac647881805708e",
+      "case": "s01-20-crossing",
+      "functional_accepted": true,
+      "realtime_evaluated": false,
+      "unique_controls": 1483,
+      "unique_exposures": 297,
+      "simulation_ms": {
+        "capture_to_delivery": {
+          "n": 2966,
+          "minimum": 39.999999,
+          "p50": 39.999999,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "delivery_to_plan": {
+          "n": 2966,
+          "minimum": 2.00005,
+          "p50": 52.000157,
+          "p95": 52.000656,
+          "maximum": 52.000709
+        },
+        "plan_to_control": {
+          "n": 2966,
+          "minimum": 0.0,
+          "p50": 20.0,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "control_to_physics": {
+          "n": 2966,
+          "minimum": 7.999288,
+          "p50": 7.999951,
+          "p95": 17.999885,
+          "maximum": 17.999951
+        },
+        "capture_to_physics": {
+          "n": 2966,
+          "minimum": 59.999998,
+          "p50": 109.999997,
+          "p95": 149.999997,
+          "maximum": 149.999997
+        },
+        "capture_to_interval_end": {
+          "n": 2966,
+          "minimum": 69.999998,
+          "p50": 119.999997,
+          "p95": 159.999997,
+          "maximum": 159.999997
+        },
+        "parent_expiry_margin": {
+          "n": 2966,
+          "minimum": 2.00005,
+          "p50": 2.000713,
+          "p95": 12.000646,
+          "maximum": 12.000713
+        }
+      },
+      "host_elapsed_ms": {
+        "barrier_to_result": {
+          "n": 450,
+          "minimum": 358.331131,
+          "p50": 392.217023,
+          "p95": 443.409891,
+          "maximum": 868.631165
+        },
+        "inputs_ready_to_result": {
+          "n": 450,
+          "minimum": 358.331131,
+          "p50": 392.217023,
+          "p95": 443.409891,
+          "maximum": 868.631165
+        },
+        "native_step": {
+          "n": 2966,
+          "minimum": 0.566558,
+          "p50": 0.714071,
+          "p95": 489.021386,
+          "maximum": 910.988504
+        },
+        "advance_to_receipt": {
+          "n": 2966,
+          "minimum": 2.593717,
+          "p50": 24.811402,
+          "p95": 30.173737,
+          "maximum": 66.145577
+        },
+        "result_to_receipt": {
+          "n": 2966,
+          "minimum": 121.417394,
+          "p50": 372.436408,
+          "p95": 1077.427338,
+          "maximum": 1590.948383
+        }
+      }
+    },
+    {
+      "run": "m141ped-e",
+      "seed": 29,
+      "source": "m14-1-crossing.json",
+      "source_sha256": "55e88fcc8ef47a2aab83032f5b75d977da5796a12afd4a0c1ac647881805708e",
+      "case": "s01-20-crossing",
+      "functional_accepted": true,
+      "realtime_evaluated": false,
+      "unique_controls": 1483,
+      "unique_exposures": 297,
+      "simulation_ms": {
+        "capture_to_delivery": {
+          "n": 2966,
+          "minimum": 39.999999,
+          "p50": 39.999999,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "delivery_to_plan": {
+          "n": 2966,
+          "minimum": 2.00005,
+          "p50": 52.000157,
+          "p95": 52.000656,
+          "maximum": 52.000709
+        },
+        "plan_to_control": {
+          "n": 2966,
+          "minimum": 0.0,
+          "p50": 20.0,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "control_to_physics": {
+          "n": 2966,
+          "minimum": 7.999288,
+          "p50": 7.999951,
+          "p95": 17.999885,
+          "maximum": 17.999951
+        },
+        "capture_to_physics": {
+          "n": 2966,
+          "minimum": 59.999998,
+          "p50": 109.999997,
+          "p95": 149.999997,
+          "maximum": 149.999997
+        },
+        "capture_to_interval_end": {
+          "n": 2966,
+          "minimum": 69.999998,
+          "p50": 119.999997,
+          "p95": 159.999997,
+          "maximum": 159.999997
+        },
+        "parent_expiry_margin": {
+          "n": 2966,
+          "minimum": 2.00005,
+          "p50": 2.000713,
+          "p95": 12.000646,
+          "maximum": 12.000713
+        }
+      },
+      "host_elapsed_ms": {
+        "barrier_to_result": {
+          "n": 450,
+          "minimum": 360.578062,
+          "p50": 410.366253,
+          "p95": 455.55256,
+          "maximum": 885.05487
+        },
+        "inputs_ready_to_result": {
+          "n": 450,
+          "minimum": 360.578062,
+          "p50": 410.366253,
+          "p95": 455.55256,
+          "maximum": 885.05487
+        },
+        "native_step": {
+          "n": 2966,
+          "minimum": 0.570538,
+          "p50": 0.742934,
+          "p95": 509.473059,
+          "maximum": 901.376915
+        },
+        "advance_to_receipt": {
+          "n": 2966,
+          "minimum": 2.566802,
+          "p50": 26.005995,
+          "p95": 31.718449,
+          "maximum": 68.053248
+        },
+        "result_to_receipt": {
+          "n": 2966,
+          "minimum": 167.871461,
+          "p50": 387.414139,
+          "p95": 1118.297108,
+          "maximum": 1720.833296
+        }
+      }
+    },
+    {
+      "run": "m141lead-r",
+      "seed": 11,
+      "source": "m14-1-follow.json",
+      "source_sha256": "6bd2bcf58a074dfb1cf3e3e0f71b74ae64f5f64abe5706b4e56aa5b415d95642",
+      "case": "s01-20-follow",
+      "functional_accepted": true,
+      "realtime_evaluated": false,
+      "unique_controls": 2417,
+      "unique_exposures": 484,
+      "simulation_ms": {
+        "capture_to_delivery": {
+          "n": 4834,
+          "minimum": 39.999999,
+          "p50": 39.999999,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "delivery_to_plan": {
+          "n": 4834,
+          "minimum": 2.00005,
+          "p50": 52.000227,
+          "p95": 52.001038,
+          "maximum": 52.001127
+        },
+        "plan_to_control": {
+          "n": 4834,
+          "minimum": 0.0,
+          "p50": 20.0,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "control_to_physics": {
+          "n": 4834,
+          "minimum": 7.998871,
+          "p50": 7.999951,
+          "p95": 17.999843,
+          "maximum": 17.999951
+        },
+        "capture_to_physics": {
+          "n": 4834,
+          "minimum": 59.999998,
+          "p50": 109.999997,
+          "p95": 149.999997,
+          "maximum": 149.999997
+        },
+        "capture_to_interval_end": {
+          "n": 4834,
+          "minimum": 69.999998,
+          "p50": 119.999997,
+          "p95": 159.999997,
+          "maximum": 159.999997
+        },
+        "parent_expiry_margin": {
+          "n": 4834,
+          "minimum": 2.00005,
+          "p50": 2.001131,
+          "p95": 12.001023,
+          "maximum": 12.00113
+        }
+      },
+      "host_elapsed_ms": {
+        "barrier_to_result": {
+          "n": 600,
+          "minimum": 321.455328,
+          "p50": 386.359113,
+          "p95": 422.985745,
+          "maximum": 642.420199
+        },
+        "inputs_ready_to_result": {
+          "n": 600,
+          "minimum": 321.455328,
+          "p50": 386.359113,
+          "p95": 422.985745,
+          "maximum": 642.420199
+        },
+        "native_step": {
+          "n": 4834,
+          "minimum": 0.532432,
+          "p50": 0.705239,
+          "p95": 486.12821,
+          "maximum": 879.322426
+        },
+        "advance_to_receipt": {
+          "n": 4834,
+          "minimum": 2.272985,
+          "p50": 24.087179,
+          "p95": 29.13416,
+          "maximum": 136.133298
+        },
+        "result_to_receipt": {
+          "n": 4834,
+          "minimum": 116.330965,
+          "p50": 370.369367,
+          "p95": 1071.259125,
+          "maximum": 1420.581085
+        }
+      }
+    },
+    {
+      "run": "m141lead-q",
+      "seed": 29,
+      "source": "m14-1-follow.json",
+      "source_sha256": "6bd2bcf58a074dfb1cf3e3e0f71b74ae64f5f64abe5706b4e56aa5b415d95642",
+      "case": "s01-20-follow",
+      "functional_accepted": true,
+      "realtime_evaluated": false,
+      "unique_controls": 2417,
+      "unique_exposures": 484,
+      "simulation_ms": {
+        "capture_to_delivery": {
+          "n": 4834,
+          "minimum": 39.999999,
+          "p50": 39.999999,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "delivery_to_plan": {
+          "n": 4834,
+          "minimum": 2.00005,
+          "p50": 52.000227,
+          "p95": 52.001038,
+          "maximum": 52.001127
+        },
+        "plan_to_control": {
+          "n": 4834,
+          "minimum": 0.0,
+          "p50": 20.0,
+          "p95": 40.0,
+          "maximum": 40.0
+        },
+        "control_to_physics": {
+          "n": 4834,
+          "minimum": 7.998871,
+          "p50": 7.999951,
+          "p95": 17.999843,
+          "maximum": 17.999951
+        },
+        "capture_to_physics": {
+          "n": 4834,
+          "minimum": 59.999998,
+          "p50": 109.999997,
+          "p95": 149.999997,
+          "maximum": 149.999997
+        },
+        "capture_to_interval_end": {
+          "n": 4834,
+          "minimum": 69.999998,
+          "p50": 119.999997,
+          "p95": 159.999997,
+          "maximum": 159.999997
+        },
+        "parent_expiry_margin": {
+          "n": 4834,
+          "minimum": 2.00005,
+          "p50": 2.00113,
+          "p95": 12.001022,
+          "maximum": 12.00113
+        }
+      },
+      "host_elapsed_ms": {
+        "barrier_to_result": {
+          "n": 600,
+          "minimum": 365.628564,
+          "p50": 401.313892,
+          "p95": 446.336609,
+          "maximum": 755.912635
+        },
+        "inputs_ready_to_result": {
+          "n": 600,
+          "minimum": 365.628564,
+          "p50": 401.313892,
+          "p95": 446.336609,
+          "maximum": 755.912635
+        },
+        "native_step": {
+          "n": 4834,
+          "minimum": 0.571036,
+          "p50": 0.723351,
+          "p95": 507.896024,
+          "maximum": 962.462782
+        },
+        "advance_to_receipt": {
+          "n": 4834,
+          "minimum": 3.218771,
+          "p50": 24.387966,
+          "p95": 29.8312,
+          "maximum": 69.373119
+        },
+        "result_to_receipt": {
+          "n": 4834,
+          "minimum": 164.285405,
+          "p50": 380.452157,
+          "p95": 1091.90489,
+          "maximum": 1695.336849
+        }
+      }
+    }
+  ]
+}
