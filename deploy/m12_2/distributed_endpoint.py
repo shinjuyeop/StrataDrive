@@ -47,10 +47,8 @@ def main():
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(dir="/dev/shm", prefix="stratadrive-m12-")))
         shadow = os.environ.get("STRATADRIVE_M12_ASYNC_CAMERA") == "1"
-        slot = None if shadow else VisionSlot()
         vision = stack.enter_context(listener(args.vision_port))
         owner = stack.enter_context(listener(args.control_port))
-        pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
         warmed = Event()
         camera_connection = Future()
         # One exposure per ten logical barriers, plus one in-flight frame.
@@ -65,6 +63,11 @@ def main():
             if ticks or not synchronous:
                 raise ValueError("S01 camera requires its own synchronous scope")
             ticks = S01[mission].ticks
+        # The producer and native child share one plane only on a serialized
+        # M14 mission. Join the worker before the parent closes the descriptors.
+        mapped = stack.enter_context(control.depth_channel(None, mapped=True)) if mission else None
+        slot = None if shadow else VisionSlot(mapped)
+        pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
         camera_count = ticks // 10 + 10 if ticks else 310
 
         def camera():

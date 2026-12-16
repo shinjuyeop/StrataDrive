@@ -127,7 +127,7 @@ def read_metric_barrier(stream):
 
 
 class Codec:
-    def __init__(self, library, size=BYTES):
+    def __init__(self, library, size=BYTES, *, output=None):
         self.lib = c.CDLL(str(library.resolve()))
         if size != BYTES or hasattr(self.lib, "strata_zstd_frame_bytes"):
             self.lib.strata_zstd_frame_bytes.restype = c.c_size_t
@@ -144,10 +144,16 @@ class Codec:
         self.lib.strata_zstd_decompress.argtypes = [
             c.c_void_p, c.c_int, c.c_void_p, c.c_size_t, c.c_void_p, c.c_size_t,
         ]
+        self.external_output = output is not None
+        if self.external_output:
+            if memoryview(output).nbytes != size:
+                raise ValueError("codec output size mismatch")
+            self.output = (c.c_char * size).from_buffer(output)
+        else:
+            self.output = c.create_string_buffer(size)
         self.context = self.lib.strata_zstd_create()
         if not self.context:
             raise RuntimeError("codec context allocation")
-        self.output = c.create_string_buffer(size)
         self.packed = c.create_string_buffer(self.lib.strata_zstd_bound())
 
     def __enter__(self):
@@ -155,6 +161,8 @@ class Codec:
 
     def __exit__(self, *_):
         self.lib.strata_zstd_destroy(self.context)
+        if self.external_output:
+            self.output = None  # Drop the exported view before its mapping closes.
 
     def compress(self, mode, data):
         if mode == 3:

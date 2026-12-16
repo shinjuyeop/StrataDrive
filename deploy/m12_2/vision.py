@@ -1,7 +1,9 @@
 """Run the sealed M960 pipeline on the target and round-trip native paired pixels."""
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
 import hashlib
 import json
+import mmap
 
 from m12_1b_transport import BYTES, Codec
 from wire import Capture, ClockBounds, fixed_json, monotonic, parse_json
@@ -40,6 +42,21 @@ def send_capture(channel, codec, stamp, rgb, depth):
                 host_request_ack_ns=end-ready, host_total_ns=end-start)
 
 
+@contextmanager
+def depth_decoder(library, slot):
+    """Only a serialized session may decode directly into the reader's plane."""
+    mapped = slot.mapped if slot is not None else None
+    plane = mmap.mmap(mapped[0].fileno(), BYTES, access=mmap.ACCESS_WRITE) if mapped else nullcontext()
+    with plane as pixels, Codec(library, output=pixels) as codec:
+        yield codec
+
+
+def restore_depth(slot, stamp, codec, raw, digest):
+    if slot is not None and slot.mapped is not None:
+        slot.reserve(stamp)
+    return codec.decompress(1, raw, len(raw), digest)
+
+
 class VisionWorker:
     def __init__(self, model, manifest, resize, profile=None):
         from physical_ai.perception.async_native_2k_v1 import PinnedNativeBackend
@@ -72,7 +89,8 @@ class VisionWorker:
         from physical_ai.perception.contract import FrameIdentity
 
         previous = None
-        with Codec(library) as rgb, Codec(library) as depth:
+        mapped = slot.mapped if slot is not None else None
+        with Codec(library) as rgb, depth_decoder(library, slot) as depth:
             for _ in range(count):
                 begin = monotonic()
                 header, raw = channel.receive({"capture", "camera-gap", "end"}, idle_timeout_s=idle_timeout_s)
@@ -104,7 +122,7 @@ class VisionWorker:
                     raise ValueError("camera payload size or codec")
                 restore = (
                     rgb.decompress(2, bytes(raw[:rgb_bytes]), rgb_bytes, bytes.fromhex(header["rgb_sha256"])),
-                    depth.decompress(1, bytes(raw[rgb_bytes:]), depth_bytes, bytes.fromhex(header["depth_sha256"])),
+                    restore_depth(slot, stamp, depth, bytes(raw[rgb_bytes:]), bytes.fromhex(header["depth_sha256"])),
                 )
                 verified = monotonic()
                 identity = FrameIdentity(42, stamp.clock, stamp.frame, stamp.source_ns, 1, stamp.revision)
@@ -121,7 +139,7 @@ class VisionWorker:
                     self.profile = None
                 if slot is not None:
                     slot.publish(stamp, detections, response["rgb_sha256"],
-                                 response["depth_sha256"], bytes(depth.output))
+                                 response["depth_sha256"], None if mapped else bytes(depth.output))
                 channel.send("detection", response, fixed_json(detections))
                 evidence.write(json.dumps(response, separators=(",", ":")) + "\n")
                 evidence.flush()

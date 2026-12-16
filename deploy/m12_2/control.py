@@ -1,5 +1,5 @@
 """Bind a CARLA fixture session to the existing ARM64 vehicle runtime."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -187,7 +187,11 @@ def serve(args, channel, slot, root, evidence):
         raise ValueError("invalid native owner identities")
     route, depth = root / "route.txt", root / "depth.bgra"
     active_camera = os.environ.get("STRATADRIVE_M12_ACTIVE_CAMERA") == "1"
-    with depth_channel(depth, mapped=mission is not None) as link, socket.create_connection(
+    mapped = slot.mapped if slot is not None else None
+    if (mapped is not None) != (mission is not None) or (mapped is not None and active_camera):
+        raise ValueError("incompatible depth handoff")
+    handoff = nullcontext(mapped) if mapped is not None else depth_channel(depth, mapped=False)
+    with handoff as link, socket.create_connection(
             ("127.0.0.1", args.plant_port), timeout=5) as plant, (
             args.output / "native.stderr").open("x") as stderr, (args.output / "telemetry.jsonl").open("x") as telemetry:
         frames, source_path, inherited = link
@@ -247,7 +251,8 @@ def serve(args, channel, slot, root, evidence):
                         eligible = stamp.barrier_frame <= frame if active_camera else stamp.barrier_frame == frame
                         if binding(stamp)[:4] != owner or not eligible:
                             raise ValueError("camera owner/barrier mismatch")
-                        write_depth(frames, record[4])
+                        if mapped is None:
+                            write_depth(frames, record[4])
                         lines = lines[:-1] + [pair_line(record, source, pair["host_observed_ns"],
                                                         pair["host_state_ns"], active=active_camera), lines[-1]]
                 pipe_write(process.stdin, ("\n".join(lines) + "\n").encode())
@@ -256,6 +261,8 @@ def serve(args, channel, slot, root, evidence):
                     raise RuntimeError("functional evidence transfer stopped")
                 completed = monotonic()
                 result = parse_json(reply)
+                if mapped is not None and pair:
+                    slot.consumed(record[0])
                 authority = "native-proof-only" if result.get("next_frame") == frame+1 else "none"
                 fields = dict(frame=frame, source_ns=source, clock=DOMAIN, application=42,
                               authority=authority, target_native_ns=completed-started)

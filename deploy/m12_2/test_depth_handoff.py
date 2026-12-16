@@ -5,6 +5,8 @@ import unittest
 from unittest.mock import Mock
 
 from control import depth_channel, write_depth
+from slot import VisionSlot
+from types import SimpleNamespace
 
 
 class DepthHandoff(unittest.TestCase):
@@ -44,3 +46,45 @@ class DepthHandoff(unittest.TestCase):
             for value in (255, 0):
                 write_depth(writer, bytes([value])*size)
                 self.assertEqual(os.pread(fd, 1, size-1), bytes([value]))
+
+    def test_mapped_plane_owned_until_native_reply(self):
+        slot = VisionSlot(mapped=object())
+        stamp = SimpleNamespace(frame=47)
+        next_frame = SimpleNamespace(frame=57)
+        with self.assertRaises(ValueError):
+            slot.publish(stamp, [], 'rgb', 'depth', None)
+        slot.reserve(stamp)
+        for rejected in (lambda: slot.reserve(next_frame),
+                         lambda: slot.publish(next_frame, [], 'rgb', 'depth', None),
+                         lambda: slot.publish(stamp, [], 'rgb', 'depth', b'copy'),
+                         lambda: slot.consumed(stamp)):
+            with self.assertRaises(ValueError):
+                rejected()
+        slot.publish(stamp, [], 'rgb', 'depth', None)
+        for rejected in (lambda: slot.reserve(next_frame),
+                         lambda: slot.take(47, 'rgb', 'depth', latest=True),
+                         lambda: slot.take(47, 'rgb', 'wrong'),
+                         lambda: slot.consumed(stamp)):
+            with self.assertRaises(ValueError):
+                rejected()
+        self.assertEqual(slot.take(47, 'rgb', 'depth'), (stamp, [], 'rgb', 'depth', None))
+        with self.assertRaises(ValueError):
+            slot.take(47, 'rgb', 'depth')
+        with self.assertRaises(ValueError):
+            slot.consumed(SimpleNamespace(frame=47))
+        with self.assertRaises(ValueError):
+            slot.reserve(next_frame)
+        slot.consumed(stamp)
+        with self.assertRaises(ValueError):
+            slot.consumed(stamp)
+        slot.reserve(next_frame)
+
+    def test_async_slot_keeps_its_own_copy(self):
+        slot = VisionSlot()
+        old, new = (SimpleNamespace(frame=i) for i in (10, 20))
+        with self.assertRaises(ValueError):
+            slot.reserve(old)
+        slot.publish(old, [], 'a', 'b', b'old')
+        slot.publish(new, [], 'c', 'd', b'new')
+        self.assertIsNone(slot.take(10, 'a', 'b', latest=True))
+        self.assertEqual(slot.take(20, 'c', 'd', latest=True)[4], b'new')
