@@ -15,6 +15,7 @@ class CARLA_API UM7NoDriveMovement : public UWheeledVehicleMovementComponent4W
 {
   GENERATED_BODY()
 public:
+  bool ConfigureLeadSolver(double SpeedCmPerSecond, TSharedPtr<FJsonObject>& Result);
   bool EnableZeroProbe(unsigned VehicleSubsteps = 0);
   bool IsZeroProbe() const { return bZeroProbe; }
   bool HasNoDrive() const;

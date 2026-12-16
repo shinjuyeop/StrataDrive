@@ -18,6 +18,27 @@ bool UM7NoDriveMovement::HasNoDrive() const
     PVehicle->mWheelsSimData.getNbWheels() == 4;
 }
 
+// Called only at synchronous fixture binding, before advancing physics.
+// The lead keeps its ordinary drivetrain. Above the PhysX step threshold
+// a forced cruise speed can excite an alternating tire response.
+bool UM7NoDriveMovement::ConfigureLeadSolver(double SpeedCmPerSecond, TSharedPtr<FJsonObject>& Result)
+{
+  if (!IsInGameThread() || bZeroProbe || !PVehicleDrive || !PVehicle || !Result.IsValid()) return false;
+  auto& Wheels = PVehicle->mWheelsSimData;
+  const float Threshold = Wheels.getThresholdLongSpeed();
+  const unsigned Low = Wheels.getLowForwardSpeedSubStepCount();
+  const unsigned High = Wheels.getHighForwardSpeedSubStepCount();
+  if (!(Threshold > 0.f) || !Low || !High) return false;
+  const unsigned Steps = SpeedCmPerSecond >= Threshold ? FMath::Max(Low, High) : High;
+  if (Steps != High) Wheels.setSubStepCount(Threshold, Low, Steps);
+  Result->SetNumberField(TEXT("threshold_cm_per_s"), Threshold);
+  Result->SetNumberField(TEXT("low"), Low);
+  Result->SetNumberField(TEXT("high_before"), High);
+  Result->SetNumberField(TEXT("high"), Wheels.getHighForwardSpeedSubStepCount());
+  return Wheels.getThresholdLongSpeed() == Threshold && Wheels.getLowForwardSpeedSubStepCount() == Low &&
+    Wheels.getHighForwardSpeedSubStepCount() == Steps;
+}
+
 bool UM7NoDriveMovement::EnableZeroProbe(unsigned VehicleSubsteps)
 {
   if (bZeroProbe || !PVehicle || WheelSetups.Num() != 4 ||

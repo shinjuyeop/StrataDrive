@@ -713,26 +713,33 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       if (!WalkerController) return Encode(Response(false, TEXT("walker_fixture_actor")));
     }
     const bool LowSpeedLead = FParse::Param(FCommandLine::Get(), TEXT("StrataM13LeadFixture"));
-    const bool Straight20Lead = FParse::Param(FCommandLine::Get(), TEXT("StrataM14LeadFixture"));
+    const bool M14Lead = FParse::Param(FCommandLine::Get(), TEXT("StrataM14LeadFixture"));
     LeadFixture Lead;
+    TSharedPtr<FJsonObject> LeadSolver;
     uint64 LeadId = 0;
-    if (LowSpeedLead || Straight20Lead || J->HasField(TEXT("fixture_lead"))) {
+    if (LowSpeedLead || M14Lead || J->HasField(TEXT("fixture_lead"))) {
       const TSharedPtr<FJsonObject>* Spec = nullptr;
-      if (LowSpeedLead == Straight20Lead || WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
+      if (LowSpeedLead == M14Lead || WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
           FParse::Param(FCommandLine::Get(), TEXT("StrataM7WallNative")) ||
           !J->TryGetObjectField(TEXT("fixture_lead"), Spec) || !Spec || !Spec->IsValid() ||
           !Number(*Spec, TEXT("actor"), LeadId) || !LeadId || LeadId > MAX_uint32 || LeadId == Id ||
           !Number(*Spec, TEXT("first_tick"), Lead.First) || Lead.First < 100 ||
           !Number(*Spec, TEXT("last_tick"), Lead.Last) || Lead.Last <= Lead.First ||
-          Lead.Last > (Straight20Lead ? 6000U : 3000U) ||
+          Lead.Last > (M14Lead ? 6000U : 3000U) ||
           !Number(*Spec, TEXT("initial_mm_per_s"), Lead.InitialMillimetresPerSecond) ||
-          Lead.InitialMillimetresPerSecond > (Straight20Lead ? 5555U : 2000U) ||
+          Lead.InitialMillimetresPerSecond > (M14Lead ? 5555U : 2000U) ||
           !Number(*Spec, TEXT("final_mm_per_s"), Lead.FinalMillimetresPerSecond) ||
           Lead.FinalMillimetresPerSecond >= Lead.InitialMillimetresPerSecond)
         return Encode(Response(false, TEXT("lead_fixture_binding")));
       auto* Fixture = Episode.FindCarlaActor(static_cast<uint32>(LeadId));
       Lead.Actor = Fixture ? Cast<ACarlaWheeledVehicle>(Fixture->GetActor()) : nullptr;
       if (!Lead.Actor.IsValid()) return Encode(Response(false, TEXT("lead_fixture_actor")));
+      if (M14Lead) {
+        auto* Drive = Cast<UM7NoDriveMovement>(Lead.Actor->GetVehicleMovementComponent());
+        LeadSolver = MakeShared<FJsonObject>();
+        if (!Drive || !Drive->ConfigureLeadSolver(double(Lead.InitialMillimetresPerSecond) / 10., LeadSolver))
+          return Encode(Response(false, TEXT("lead_fixture_solver")));
+      }
     }
     S.FixtureWalker = WalkerController;
     S.FixtureWalkerStart = WalkerStart;
@@ -849,6 +856,7 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       R->SetStringField(TEXT("fixture_walker_mm_per_s"), Dec(WalkerSpeed));
       R->SetStringField(TEXT("fixture_walker_actor"), Dec(WalkerId));
     }
+    if (LeadSolver.IsValid()) R->SetObjectField(TEXT("fixture_lead_solver"), LeadSolver);
     if (LeadId) R->SetStringField(TEXT("fixture_lead_actor"), Dec(LeadId));
     R->SetBoolField(TEXT("protected_hold_history_valid"), S.LastProtection);
     R->SetBoolField(TEXT("compact_solver_work"), bool(S.Journal) || bool(S.Spool));
