@@ -33,6 +33,11 @@ add_executable(m11_classical_replay ../m11_classical_replay.cpp)
 target_link_libraries(m11_classical_replay PRIVATE m7_functional_fixture)
 stratadrive_quality(m11_classical_replay)
 
+# Offline geometry study only. Keep it out of deployment and normal builds.
+add_executable(m14_route_probe EXCLUDE_FROM_ALL ../m14_route_probe.cpp)
+target_link_libraries(m14_route_probe PRIVATE classical_planner)
+stratadrive_quality(m14_route_probe)
+
 if(STRATADRIVE_SOMEIP_PILOT)
     find_package(vsomeip3 3.7.6 EXACT REQUIRED)
     target_sources(m7_functional_fixture PRIVATE sim_someip.cpp)

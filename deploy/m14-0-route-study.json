@@ -1,0 +1,215 @@
+{
+  "scope": "M14-0 offline geometry only",
+  "driving_approval": false,
+  "map_lanes_checked": true,
+  "assumptions": {
+    "reference_ramp_mps2": 0.4166666666666667,
+    "inertial_max_mps2": 0.4982726547967048,
+    "settling_s": 5,
+    "scoring_s": 10,
+    "response_s": 0.45,
+    "decel_mps2": 1.0,
+    "reserve_m": 1.0,
+    "lateral_mps2": 0.75,
+    "curvature_preview_m": 8.0
+  },
+  "camera_from_rear_m": 2.98863220214844,
+  "front_from_rear_m": 3.86,
+  "ideal_forward_range_m": 24.12863220214844,
+  "m1324i_capture_to_first_apply_ms": {
+    "samples": 11565,
+    "p50": 129.002613,
+    "p95": 159.069005,
+    "max": 179.019276
+  },
+  "candidates_kmh": {
+    "20": {
+      "speed_mps": 5.555555555555555,
+      "inertial_min_ramp_m": 30.971193415637856,
+      "ramp_s": 13.333333333333332,
+      "plateau_start_m": 37.03703703703703,
+      "plateau_end_m": 120.37037037037035,
+      "two_second_travel_m": 11.11111111111111,
+      "stop_m": 17.932098765432098,
+      "front_margin_before_uncertainty_m": 5.196533436716344,
+      "zero_age_stop_m": 16.820987654320987,
+      "route_to_front_with_reserve_m": 139.30246913580245
+    },
+    "40": {
+      "speed_mps": 11.11111111111111,
+      "inertial_min_ramp_m": 123.88477366255142,
+      "ramp_s": 26.666666666666664,
+      "plateau_start_m": 148.14814814814812,
+      "plateau_end_m": 314.8148148148148,
+      "two_second_travel_m": 22.22222222222222,
+      "stop_m": 66.72839506172839,
+      "front_margin_before_uncertainty_m": -43.599762859579954,
+      "zero_age_stop_m": 64.50617283950616,
+      "route_to_front_with_reserve_m": 382.5432098765432
+    },
+    "60": {
+      "speed_mps": 16.666666666666668,
+      "inertial_min_ramp_m": 278.74074074074076,
+      "ramp_s": 40.0,
+      "plateau_start_m": 333.33333333333337,
+      "plateau_end_m": 583.3333333333334,
+      "two_second_travel_m": 33.333333333333336,
+      "stop_m": 146.3888888888889,
+      "front_margin_before_uncertainty_m": -123.26025668674048,
+      "zero_age_stop_m": 143.05555555555557,
+      "route_to_front_with_reserve_m": 730.7222222222223
+    }
+  },
+  "routes": {
+    "S01": {
+      "map": "Town06_Opt",
+      "sha256": "d4a00933dacfabc7574a1737b2e602b57fed19eb16f5ec8b0a900af61c84e533",
+      "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e",
+      "start_index": 0,
+      "points": 721,
+      "junction_points": 0,
+      "length_m": 360.00000571087065,
+      "min_lane_width_m": 3.5,
+      "peak_curvature_inv_m": 6.105842905897133e-05,
+      "candidates_kmh": {
+        "20": {
+          "route_margin_m": 216.83753657506819,
+          "at_peak_kmh": 20.0,
+          "approach_distance_m": 0.0,
+          "route_cap_accepted": false,
+          "plateau_midpoints": 167,
+          "outside_route": 0,
+          "standard_supported": 167,
+          "wide_supported": 167,
+          "front_lateral_extent_m": [
+            0.940091113600578,
+            0.940562468591888
+          ]
+        },
+        "40": {
+          "route_margin_m": -26.40320416567255,
+          "at_peak_kmh": 40.0,
+          "approach_distance_m": 0.0,
+          "route_cap_accepted": false,
+          "plateau_midpoints": 334,
+          "outside_route": 39,
+          "standard_supported": 0,
+          "wide_supported": 0,
+          "front_lateral_extent_m": [
+            0.940349535914131,
+            0.941758315621707
+          ]
+        },
+        "60": {
+          "route_margin_m": -374.58221651135165,
+          "at_peak_kmh": 60.0,
+          "approach_distance_m": 0.0,
+          "route_cap_accepted": false,
+          "plateau_midpoints": 53,
+          "outside_route": 53,
+          "standard_supported": 0,
+          "wide_supported": 0,
+          "front_lateral_extent_m": null
+        }
+      },
+      "same_window_2mps": {
+        "route_cap_accepted": true,
+        "sampled": 167,
+        "standard_supported": 167,
+        "wide_supported": 167,
+        "front_lateral_extent_m": [
+          0.940015113101538,
+          0.940217059210901
+        ]
+      }
+    },
+    "S02": {
+      "map": "Town04_Opt",
+      "sha256": "d21f0bf96b7572373995e95bb8ad6bd2f2902c2d63a75ee6ce1a073f93e1ee1c",
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85",
+      "start_index": 160,
+      "points": 561,
+      "junction_points": 0,
+      "length_m": 287.7660690149039,
+      "min_lane_width_m": 3.5,
+      "peak_curvature_inv_m": 0.005912256071300753,
+      "candidates_kmh": {
+        "20": {
+          "route_margin_m": 144.60359987910144,
+          "at_peak_kmh": 20.0,
+          "approach_distance_m": 0.0,
+          "route_cap_accepted": false,
+          "plateau_midpoints": 162,
+          "outside_route": 0,
+          "standard_supported": 0,
+          "wide_supported": 0,
+          "front_lateral_extent_m": [
+            2.14334280579581,
+            2.14858257237205
+          ]
+        },
+        "40": {
+          "route_margin_m": -98.6371408616393,
+          "at_peak_kmh": 40.0,
+          "approach_distance_m": 0.0,
+          "route_cap_accepted": false,
+          "plateau_midpoints": 272,
+          "outside_route": 126,
+          "standard_supported": 0,
+          "wide_supported": 0,
+          "front_lateral_extent_m": [
+            12.8460903916215,
+            13.6796622400207
+          ]
+        },
+        "60": {
+          "route_margin_m": -446.8161532073184,
+          "at_peak_kmh": 40.5467934288214,
+          "approach_distance_m": 82.96132494754963,
+          "route_cap_accepted": false,
+          "plateau_midpoints": 0,
+          "outside_route": 0,
+          "standard_supported": 0,
+          "wide_supported": 0,
+          "front_lateral_extent_m": null
+        }
+      },
+      "same_window_2mps": {
+        "route_cap_accepted": true,
+        "sampled": 162,
+        "standard_supported": 162,
+        "wide_supported": 162,
+        "front_lateral_extent_m": [
+          1.02340595512791,
+          1.02531760220953
+        ]
+      }
+    },
+    "endurance": {
+      "map": "Town04_Opt",
+      "sha256": "a4e2f8e005754925606fcf650a8701172184de8b38f047b68e20ed1156e2cc2d",
+      "xodr_sha256": "4dddd1560ab7812b0e89cd4a523d8b6f2b93947eafb496d9eeb83cc772116c85",
+      "start_index": 0,
+      "points": 1150,
+      "junction_points": 227,
+      "length_m": 1164.6274923450728,
+      "min_lane_width_m": 3.5,
+      "peak_curvature_inv_m": 0.006468836100547049,
+      "candidates_kmh": {},
+      "excluded": "junctions"
+    }
+  },
+  "simulation_time_stop30": {
+    "trace_sha256": "e5680a0ba62ed9d81fbec0093130e5397ffe74293aa67835c3150e4fe4a01d49",
+    "trigger_speed_kmh": 29.95268994140625,
+    "trigger_ns": 36357771617,
+    "stop_delay_s": 8.477998988000001,
+    "frames": {
+      "before": 3627,
+      "after": 3628,
+      "stopped": 4475
+    },
+    "stop_minus_before_m": 35.35785372208403,
+    "stop_minus_after_m": 35.27463227585946
+  }
+}

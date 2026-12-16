@@ -43,9 +43,10 @@ CARLA에서 재현 가능한 직선/완만한 곡선, 속도 **0–40 km/h**다.
 복잡한 교차로와 복잡한 traffic interaction을 제외한다. 정상 S01–S03에는 다른 차량과
 보행자의 상호작용을 넣지 않는다. 정지/startup은 범위에 포함하지만 parking, 후진,
 급곡선, 야간/악천후, lane change, obstacle avoidance 성능은 이번 기준의 대상이 아니다.
-곡률/route 좌표와 map은 M7에 고정한다(TBD-07). M8에서 30 km/h 주행 가능성과 재현성을
-확인하며 부적합한 route로 acceptance를 완화하지 않는다. Fault injection과 M10/M11 AI
-확장은 같은 interface를 사용하되 ODD 확장 시 requirement revision을 남긴다.
+M8의 [고정 노선 시험](../archive/milestone-reviews.md#m8)은 지정한 30km/h 조건에서 수행했다.
+[M14 속도별 검증 계획](../test-plan/m14-speed-protocol.md)은 이 기준을 참조한다. 선행차·보행자
+상호작용 등 확장 조건과 40km/h 초과 주행은 해당 범위의 요구사항 개정과 별도 검증이 필요하다.
+M14-0 노선 검토로 기존 SYS-ODD-001이나 속도 상한은 변경하지 않는다.
 
 ## Normative requirements
 
