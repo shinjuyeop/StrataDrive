@@ -50,6 +50,8 @@ def native_command(a, actor_id, route, native_route, localization, classical, wa
         depth = json.dumps(str(a.output/'live-depth.bgra'))
         wider = int(classical.get('corridor_half_width_m')==1.45)
         command.extend(['--classical', f"{classical['speed_cap_mps']} 1 {depth} {wider}"])
+        if classical['name'] == 's01-20-command-loss':
+            command.extend(['--diagnostic-fault', 'front-command-loss'])
     if a.learned_shadow:
         command.extend(['--learned-shadow', str(a.learned_shadow)])
     if a.learned_control:
@@ -94,7 +96,7 @@ def main():
     p.add_argument('--supervised-speed',help='opt-in state supervisor/governor, fixed road load minimum:maximum in N')
     p.add_argument('--supervised-recovery',action='store_true')
     from m11_localization import LocalizationSensors, profile_args, configure, native_input
-    from m11_metric_camera import MetricCamera, S01_PROFILES, metric_args, metric_config
+    from m11_metric_camera import MetricCamera, M14_PROFILES, metric_args, metric_config
     profile_args(p)
     metric_args(p)
     a = p.parse_args()
@@ -330,7 +332,7 @@ def main():
                 report['execution_profile'] = metric_camera.classical['id'] if a.classical else localization['profile']['id']
                 if a.classical:
                     report['classical_case'] = metric_camera.classical['name']
-            profile = S01_PROFILES.get(report['execution_profile'])
+            profile = M14_PROFILES.get(report['execution_profile'])
             planned_header = (profile[1] if profile else 'PROFILE M11-3') + '\n'
             native_route.write_text((planned_header if a.classical else 'PROFILE M11\n' if localization else ('PROFILE '+route['scenario']+('v2' if route['schema']=='m8-reference-v2' else '')+('_AW' if a.propulsion_aware else '')+'\n') if stop30 or route['schema'].startswith('m8-reference-') else '')+''.join(f"{p['x']:.17g} {-p['y']:.17g}\n" for p in route['points']))
         case('compact_work_binding',binding.get('compact_solver_work',False)==a.compact_work)
@@ -462,7 +464,8 @@ def main():
                 if metric_camera:
                     metric_input = metric_camera.observe(snapshot, state_received_wall)
                     if metric_input:
-                        if a.classical_dropout and 500 <= i < 530:
+                        omission = metric_camera.classical.get('dropout_ticks') if a.classical else None
+                        if omission and omission[0] <= i < omission[1]:
                             record['metric_pair_omitted'] = True
                         else:
                             process.stdin.write(metric_input)
@@ -472,6 +475,8 @@ def main():
                         if camera is not None:
                             record['camera_input'] = camera
                             process.stdin.write(camera['native_input']+'\n')
+                if report.get('execution_profile') in M14_PROFILES:
+                    record['wall_control_begin_ns'] = time.monotonic_ns()
                 process.stdin.write(line+'\n');process.stdin.flush()
                 readable = bool(select.select([process.stdout],[],[],10)[0])
                 if protection_dir and not readable:
@@ -479,6 +484,8 @@ def main():
                     process.stdin.close()
                 require(readable, 'native reply timeout')
                 reply_line = process.stdout.readline()
+                if 'wall_control_begin_ns' in record:
+                    record['wall_control_end_ns'] = time.monotonic_ns()
                 if protection_dir and not reply_line:
                     control_lost_ns = time.monotonic_ns()
                 require(bool(reply_line), 'native barrier connection closed before proof')
@@ -734,14 +741,18 @@ def main():
             rejected = rpc('stage', frame=str(frame+1))
             case('native_profile_rejects_synthetic_stage', not rejected['ok'] and rejected['latched'] and
                  rejected['reason']=='native_actual_only' and rejected['frame']==str(frame))
-            straight20 = report['execution_profile'] in S01_PROFILES
-            if a.speed_terminal!='none' or straight20:
+            m14 = report['execution_profile'] in M14_PROFILES
+            if a.speed_terminal!='none' or m14:
                 terminal=native['speed_terminal']
                 if a.diagnostic_fault not in (None,'none'):
                     case('diagnostic_protection_selected',terminal['detection_ns']>=terminal['trigger_ns']>0 and native['admission']['protection'])
                     report['diagnostic_fault']=a.diagnostic_fault
                     report['physical_stopped_at_end']=all(w['solver_omega_rad_s']==0 for w in ph['wheels']) and abs(ph['body_forward_velocity_m_s'])<=.001
-                elif straight20 or a.speed_terminal in ('normal-stop','normal-stop30','pedestrian-simulation'):
+                elif m14 and report['classical_case'] in ('s01-20-dropout', 's01-20-command-loss'):
+                    case('input_loss_protection', terminal['detection_ns'] > 0 and not terminal['trigger_ns']
+                         and native['admission']['protection'] and abs(ph['body_forward_velocity_m_s']) <= .001
+                         and all(w['solver_omega_rad_s'] == 0 for w in ph['wheels']))
+                elif m14 or a.speed_terminal in ('normal-stop','normal-stop30','pedestrian-simulation'):
                     case('normal_stop_complete_hv_off',terminal['stop_state']==5 and terminal['stop_fault']==0 and terminal['power_off'] and native['admission']['normal_stop'])
                 elif a.speed_terminal=='stop-protection':
                     case('stop_hold_protection',native['stop_handoff_ns']>terminal['trigger_ns']>0 and terminal['detection_ns']==native['stop_handoff_ns']+100000000 and native['admission']['protection'] and not terminal['power_off'])

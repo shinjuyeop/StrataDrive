@@ -1,0 +1,83 @@
+"""Independent negative checks for complete functional loss records."""
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+import json
+import os
+import unittest
+
+from m11_metric_camera import classical_case
+from m14_loss import loss_metrics
+
+
+class LossEvidence(unittest.TestCase):
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_injection_is_part_of_the_frozen_profile(self):
+        for name, profile, key, change in [('s01-20-dropout', 'm14-dropout20-v1', 'dropout_ticks', [500,530]),
+                                          ('s01-20-command-loss', 'm14-command-loss20-v1', 'front_command_loss_ms', 300)]:
+            config = Path(__file__).resolve().parents[3]/'profiles'/(profile+'.json')
+            options = SimpleNamespace(classical=config, metric_camera=['', name, '', ''], ticks=4500,
+                                      classical_collection=False, classical_dropout=False, learned_control=None,
+                                      learned_shadow=None)
+            raw = json.loads(config.read_text())
+            self.assertEqual(classical_case(options)[key], raw['cases'][name][key])
+            raw['cases'][name][key] = change
+            with patch.object(Path, 'read_text', return_value=json.dumps(raw)), self.assertRaises(ValueError):
+                classical_case(options)
+
+    def setUp(self):
+        self.pairs = {i: dict(barrier_frame=i+4) for i in range(0, 4500, 10)}
+        self.history = [dict(reason=0, scene=dict(times=[23_940_000_000, 24_100_000_000]))]
+        self.rows = [dict(ns=i*10_000_000, frame=i, pressure_pa=1e6 if i >= 2420 else 0, progress=i/20,
+                          drive_torque_nm=0, speed=20/3.6 if i < 2650 else 0, stationary=i >= 2650,
+                          stop_trigger_ns=0, protection_detection_ns=24_100_000_000 if i >= 2410 else 0,
+                          normal=i < 2410, normal_stop=False, protection=i>=2410, rejection=3)
+                     for i in range(4501)]
+
+    def evaluate(self, omitted=(2404,2414,2424)):
+        case = 's01-20-dropout' if omitted else 's01-20-command-loss'
+        return loss_metrics(case, self.rows, [dict(origin_ns=0)], self.pairs, self.history, list(omitted))
+
+    def test_dropout_requires_resumption_latching_and_physical_stop(self):
+        self.assertTrue(self.evaluate()['passed'])
+        with self.assertRaises(ValueError):
+            self.evaluate((2404,2424,2434))
+        for index, change in [(2300, dict(speed=4)), (2850, dict(normal=True)),
+                              (2780, dict(protection=False)), (2410, dict(rejection=0)),
+                              (4499, dict(stationary=False)), (3421, dict(stop_trigger_ns=5))]:
+            with patch.dict(self.rows[index], change):
+                self.assertFalse(self.evaluate()['passed'])
+        for r in self.rows[2420:2434]:
+            r['drive_torque_nm'] = 5
+        self.assertFalse(self.evaluate()['passed'])
+
+    def test_a_brief_zero_crossing_is_not_confirmed_standstill(self):
+        for r in self.rows[2653:2679]:
+            r.update(stationary=False, speed=-.0015)
+        result = self.evaluate()
+        self.assertTrue(result['passed'])
+        self.assertAlmostEqual(result['first_stationary_sample_s'], 2.40)
+        self.assertAlmostEqual(result['standstill_s'], 2.69)
+        with patch.dict(self.rows[2654], speed=.06):
+            self.assertFalse(self.evaluate()['passed'])
+        with patch.dict(self.rows[2686], stationary=False, speed=.0011):
+            self.assertFalse(self.evaluate()['passed'])
+
+    def test_short_final_hold_or_late_resumption_is_not_a_stop(self):
+        for r in self.rows[2650:4401]:
+            r.update(stationary=False, speed=.002)
+        self.assertFalse(self.evaluate()['passed'])
+
+    def test_command_loss_requires_omissions_on_the_declared_link(self):
+        for row in self.rows:
+            row.update(rejection=0, front_loss_ns=24_000_000_000 if row['frame'] >= 2400 else 0,
+                       omissions=int(row['frame'] >= 2400))
+        self.assertTrue(self.evaluate(())['passed'])
+        for index, change in [(2300, dict(omissions=1)), (2410, dict(omissions=0)),
+                              (2410, dict(rejection=3)), (2400, dict(front_loss_ns=0))]:
+            with patch.dict(self.rows[index], change):
+                self.assertFalse(self.evaluate(())['passed'])
+
+
+if __name__ == '__main__':
+    unittest.main()

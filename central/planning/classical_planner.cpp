@@ -32,7 +32,7 @@ PlanningRoute::PlanningRoute(std::vector<RoutePoint> points,PlannerRouteConfig c
     points_(std::move(points)),config_(config) {
     const PurePursuit verified(points_,config_.wheelbase_m);
     if(!(config_.speed_cap_mps>0 && config_.speed_cap_mps<=config_.target_limit_mps() &&
-        (!config_.straight20() || (config_.speed_cap_mps==PlannerRouteConfig::kStraight20Mps &&
+        (!config_.m14_fixture() || (config_.speed_cap_mps==config_.target_limit_mps() &&
          config_.closed_fixture_near_field && config_.mass_kg==1696)) && config_.mass_kg>=500 &&
         config_.front_m>0 && config_.rear_m>0 && config_.half_width_m>0 && config_.revision))
         throw std::invalid_argument("planner route configuration");
@@ -47,11 +47,21 @@ PlanningRoute::PlanningRoute(std::vector<RoutePoint> points,PlannerRouteConfig c
                 throw std::invalid_argument("S01 station mismatch");
         }
     }
+    // S02 file identity is verified on the host. Bound native geometry
+    // independently after transport, including every change of direction.
+    if(config_.curve_fixture() && points_.size()!=561)
+        throw std::invalid_argument("S02 station count");
     arc_.push_back(0);
     for(std::size_t i=1;i<points_.size();++i) {
         const auto dx=points_[i].x_m-points_[i-1].x_m,dy=points_[i].y_m-points_[i-1].y_m;
         arc_.push_back(arc_.back()+std::hypot(dx,dy));
         heading_.push_back(std::atan2(dy,dx));
+        if(config_.curve_fixture()) {
+            const double spacing=arc_.back()-arc_[i-1];
+            if(!(spacing>.48 && spacing<.53) ||
+               (i>1 && std::abs(wrap(heading_.back()-heading_[i-2]))>.006*spacing))
+                throw std::invalid_argument("S02 spacing or bend");
+        }
     }
 }
 TrajectoryPoint PlanningRoute::point(const LocalizationSnapshot& pose,double progress,double advance) const noexcept {
@@ -144,7 +154,7 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
     if(!std::isfinite(result.acceleration_mps2) || !std::isfinite(result.deceleration_mps2) ||
        result.deceleration_mps2<.2) {result.reason=PlanReason::Force;return result;}
     const auto& corridor=scene.corridor;
-    if((config_.straight20() && (corridor.half_width_m!=1.45 || corridor.total_ground_cells!=23*7)) ||
+    if((config_.m14_fixture() && (corridor.half_width_m!=1.45 || corridor.total_ground_cells!=23*7)) ||
        scene.status==MetricStatus::Unavailable || scene.count>scene.tracks.size() ||
        corridor.status==CorridorStatus::Invalid || !std::isfinite(corridor.clear_to_m) ||
        !std::isfinite(corridor.far_limit_m) || !std::isfinite(corridor.half_width_m) ||

@@ -44,7 +44,7 @@ central::AllocationConfig allocation(bool speed) {
 }
 central::NormalStopConfig stop_configuration(RouteProfile profile) {
     central::NormalStopConfig c;
-    if(profile==RouteProfile::Straight30Stop || straight20_profile(profile))c.braking_timeout_ns=10000000000ULL;
+    if(profile==RouteProfile::Straight30Stop || m14_profile(profile))c.braking_timeout_ns=10000000000ULL;
     return c;
 }
 double speed_target(Time elapsed) {
@@ -94,12 +94,13 @@ private:
 template<class T> class OmitDelivery final:public session::MailboxDelivery<T> {
 public:
     const Time& trigger;const DiagnosticFault& fault;std::uint64_t count=0;
+    Time injection_ns=0;
     OmitDelivery(const Time& t,const DiagnosticFault& f):trigger(t),fault(f) {}
     session::Delivery send(const T& value) noexcept override {
         bool drop=false;
         if constexpr(std::is_same_v<T,transport::ZoneRequest>)drop=fault==DiagnosticFault::FrontCommandLoss;
         else drop=fault==DiagnosticFault::StopAckLoss && value.operation==transport::Operation::Stop;
-        if(trigger && drop){++count;return {true,0};}return {};
+        if((trigger || injection_ns) && drop){++count;return {true,0};}return {};
     }
     bool blocked() noexcept override {return false;}
     std::uint64_t now_ns() const noexcept override {return 0;}
@@ -602,7 +603,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         }
         for(auto& p:participants) {
             if(wall_mode && !p->allowed())select_wall_protection(now,"native credit/gate closed");
-            else if(!wall_mode && diagnostic_session && trigger_ns && !p->allowed())select_diagnostic_protection(now);
+            else if(!wall_mode && diagnostic_session && (trigger_ns || command_omission.injection_ns) && !p->allowed())select_diagnostic_protection(now);
             else if(!wall_mode)require(p->allowed(),"native credit/gate closed");
         }
         if(protection_since)return;
@@ -639,6 +640,11 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 }
             }
         }
+        // Interrupt only the delivery to the front zone. An ordinary stop
+        // request would mask the missing command and bypass its own watchdog.
+        if(controller_due && classical && diagnostic_fault==DiagnosticFault::FrontCommandLoss &&
+           speed_origin && now-speed_origin>=24000*ms && !command_omission.injection_ns)
+            command_omission.injection_ns=now;
         if(controller_due && speed_origin && now-speed_origin>=(terminal_mode==SpeedTerminal::NormalStop30?35000:15000)*ms && terminal_mode!=SpeedTerminal::None && terminal_mode!=SpeedTerminal::PedestrianSimulation && terminal_mode!=SpeedTerminal::Classical) {
             if(!trigger_ns){trigger_ns=now;if(diagnostic_fault==DiagnosticFault::FrontLinkFailure)zones[0].work.close();}
             if((terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && diagnostic_fault!=DiagnosticFault::SpeedInputLoss && diagnostic_fault!=DiagnosticFault::FrontCommandLoss && diagnostic_fault!=DiagnosticFault::FrontLinkFailure)
@@ -700,14 +706,14 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 const auto plan_target=classical?(estimate_required?classical->plan->speed_at(now):0):
                     pursuit || localization_curvature?
                     route_speed.step(now-speed_origin,tracking?lateral_audit->progress_m:0):speed_target(now-speed_origin);
-                const bool straight20=classical && classical->route.config().straight20();
-                const auto mission_goal = straight20?
+                const bool m14=classical && classical->route.config().m14_fixture();
+                const auto mission_goal = m14?
                     std::optional{route_speed.step(now-speed_origin,0)}:
                     endurance_horizon(horizon_ms)?
                     std::optional{endurance_mission_cap(now-start)}:std::nullopt;
                 double target=mission_goal?std::min(plan_target,*mission_goal):plan_target;
                 if(mission_goal && tracking && classical && available_force && classical->current &&
-                   classical->current->pose && (straight20 || cruise_reference)) {
+                   classical->current->pose && (m14 || cruise_reference)) {
                     const central::PlanningInput live{now,*localization_current,classical->current->scene,
                         *classical->current->pose,*available_force};
                     target=classical->plan->tracking_speed_at(now,*mission_goal,
@@ -926,6 +932,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     }
     Report report(Time observed) {
         Report r;r.terminal_mode=terminal_mode;r.trigger_ns=trigger_ns;r.detection_ns=detection_ns;r.handoff_ns=handoff_ns;r.stop_configuration=stop_settings;
+        r.command_loss_ns=command_omission.injection_ns;
         r.diagnostic_fault=diagnostic_fault;r.fault_omissions=command_omission.count+ack_omission.count+(diagnostic_fault==DiagnosticFault::FrontLinkFailure && trigger_ns?1:0);
         if(control_diagnostics) {
             require(control_diagnostics->healthy() && startup_diagnostics->healthy(),"diagnostic capture incomplete");
@@ -1096,8 +1103,9 @@ Report FunctionalRig::observe(const Observation& o,const WheelSample& wheel,cons
 }
 Report FunctionalRig::observe_impl(const Observation& o,const std::optional<WheelSample>& wheel) {
     try {
-        require(!straight20_profile(route_profile_) || (classical_config_ &&
-            classical_config_->straight20() && metric_session_ && plant_fd_<0),"S01 requires local Classical sensors");
+        require(!m14_profile(route_profile_) || (classical_config_ &&
+            classical_config_->m14_fixture() && metric_session_ &&
+            (plant_fd_<0 || route_profile_==RouteProfile::Classical20)),"M14 Classical sensor scope");
         require(horizon_ms_!=80000 || (!route_.empty() && (route_profile_==RouteProfile::Combined || route_profile_==RouteProfile::CombinedV2)),"extended route scope");
         require(!endurance_horizon(horizon_ms_) || (!route_.empty() && route_profile_==RouteProfile::Classical &&
             classical_config_ && classical_config_->speed_cap_mps==.5 && classical_config_->closed_fixture_near_field),
@@ -1286,13 +1294,18 @@ void FunctionalRig::localization_profile(double curvature_inv_m,std::optional<ce
 }
 void FunctionalRig::classical_profile(double speed_cap_mps,bool near_field,bool wider_corridor) {
     const bool straight20=straight20_profile(route_profile_);
+    const bool curve=route_profile_==RouteProfile::ClassicalCurve;
     require(!native_ && !classical_config_ && localization_ && localization_closed_loop_ &&
         (straight20 ? speed_cap_mps==central::PlannerRouteConfig::kStraight20Mps && near_field &&
-            wider_corridor && localization_curvature_==0. && plant_fd_<0 :
+            wider_corridor && localization_curvature_==0. &&
+            (plant_fd_<0 || route_profile_==RouteProfile::Classical20) :
+         curve ? speed_cap_mps==central::PlannerRouteConfig::kCurveMps && near_field &&
+            wider_corridor && plant_fd_<0 :
          route_profile_==RouteProfile::Classical && (endurance_horizon(horizon_ms_) ?
             speed_cap_mps==.5 && near_field : speed_cap_mps==2 || speed_cap_mps==1.5)),
         "classical planner fixture scope");
     central::PlannerRouteConfig config;
+    if(curve)config.revision=central::PlannerRouteConfig::kCurveRevision;
     if(straight20)config.revision=central::PlannerRouteConfig::kStraight20Revision;
     config.speed_cap_mps=speed_cap_mps;config.closed_fixture_near_field=near_field;config.mass_kg=allocation(true).mass_kg;
     classical_config_=config;classical_wider_corridor_=wider_corridor;
@@ -1300,7 +1313,7 @@ void FunctionalRig::classical_profile(double speed_cap_mps,bool near_field,bool 
 }
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
 void FunctionalRig::learned_shadow(const std::filesystem::path& manifest) {
-    require(!native_ && classical_config_ && !classical_config_->straight20() && !learned_manifest_, "learned shadow requires classical fixture");
+    require(!native_ && classical_config_ && !classical_config_->m14_fixture() && !learned_manifest_, "learned shadow requires classical fixture");
     learned_manifest_=manifest;
 }
 void FunctionalRig::learned_control(const std::filesystem::path& manifest,PlannerFault fault) {
@@ -1371,8 +1384,11 @@ void FunctionalRig::route_profile(std::vector<central::RoutePoint> points,RouteP
         if(combined)require(central::inertial_ramp_feasible(20/3.6,0,8,c.mass_kg,c.wheel_radius_m,c.max_propulsion_nm,c.max_service_braking_nm),"infeasible stop reference");
     }
     require(!native_ && profile_.empty() && !speed_profile_ && export_actual_ &&
-        plant_mode_==PlantMode::ExternalSolverWork && (straight20_profile(profile)?
-        (horizon_ms_==(profile==RouteProfile::Classical20Follow?60000U:45000U) && !antiwindup && !cruise_reference_enabled()):
+        plant_mode_==PlantMode::ExternalSolverWork && (profile==RouteProfile::ClassicalCurve?
+        (horizon_ms_==35000 && !antiwindup && !cruise_reference_enabled()):
+        straight20_profile(profile)?
+        (horizon_ms_==((profile==RouteProfile::Classical20Follow ||
+                        profile==RouteProfile::Classical20Braking)?60000U:45000U) && !antiwindup && !cruise_reference_enabled()):
         profile==RouteProfile::Classical?((horizon_ms_>=10000 && horizon_ms_<=30000) || endurance_horizon(horizon_ms_)):
         horizon_ms_==((profile==RouteProfile::Combined || profile==RouteProfile::CombinedV2)?80000U:profile==RouteProfile::Localization?11000U:60000U)),"route profile scope");
     speed_profile_=true;route_profile_=profile;route_=std::move(points);antiwindup_=antiwindup;
@@ -1386,7 +1402,10 @@ void FunctionalRig::omit_role(int role) {omitted_=role;}
 void FunctionalRig::stop_credit(bool value) {stop_credit_=value;}
 void FunctionalRig::drop_actual(bool value) {drop_actual_=value;}
 void FunctionalRig::diagnostic_profile(DiagnosticFault fault) {
-    require(!native_ && !watch_ && fault>=DiagnosticFault::None && fault<=DiagnosticFault::FrontLinkFailure && route_profile_==RouteProfile::Straight30Stop && !route_.empty(),"diagnostic profile requires frozen STOP30 before INIT");
+    require(!native_ && !watch_ && fault>=DiagnosticFault::None && fault<=DiagnosticFault::FrontLinkFailure &&
+        (route_profile_==RouteProfile::Straight30Stop ||
+         (route_profile_==RouteProfile::Classical20 && fault==DiagnosticFault::FrontCommandLoss && classical_config_)) &&
+        !route_.empty(),"diagnostic fault outside its frozen route before INIT");
     diagnostic_fault_=fault;
 }
 void FunctionalRig::request_protection() {protect_=true;}

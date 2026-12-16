@@ -53,9 +53,9 @@ def stages(pair, plan_ns, control_ns, begin_ns, end_ns, expiry_ns):
                 parent_expiry_margin=expiry_ns-end_ns)
 
 
-def evaluate(run):
+def evaluate(run, audit_directory=None):
     trial = run/'trial'
-    audit = read_json(run/'audit/results.json')
+    audit = read_json((audit_directory or run/'audit')/'results.json')
     solver = read_json(run/'solver-audit.json')
     metadata = read_json(trial/'metric-config.json')
     config = metadata['classical']
@@ -134,4 +134,6 @@ def evaluate(run):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
-    print(json.dumps(evaluate(parser.parse_args().run), indent=2, allow_nan=False))
+    parser.add_argument('--audit', type=Path, help='independent evaluation directory for the same run')
+    args = parser.parse_args()
+    print(json.dumps(evaluate(args.run, args.audit), indent=2, allow_nan=False))

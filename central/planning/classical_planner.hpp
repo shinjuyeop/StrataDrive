@@ -20,9 +20,13 @@ struct PlannerRouteConfig {
     // Explicit, Classical-only functional profile. A larger speed alone never opts in.
     static constexpr std::uint32_t kStraight20Revision=1401;
     static constexpr double kStraight20Mps=20./3.6;
+    static constexpr std::uint32_t kCurveRevision=1402;
+    static constexpr double kCurveMps=3.;
+    bool curve_fixture() const noexcept {return revision==kCurveRevision;}
+    bool m14_fixture() const noexcept {return straight20() || curve_fixture();}
     bool straight20() const noexcept {return revision==kStraight20Revision;}
-    double target_limit_mps() const noexcept {return straight20()?kStraight20Mps:2.;}
-    double pose_limit_mps() const noexcept {return straight20()?22./3.6:2.2;}
+    double target_limit_mps() const noexcept {return straight20()?kStraight20Mps:curve_fixture()?kCurveMps:2.;}
+    double pose_limit_mps() const noexcept {return straight20()?22./3.6:curve_fixture()?1.1*kCurveMps:2.2;}
 };
 
 struct PlanCandidate {

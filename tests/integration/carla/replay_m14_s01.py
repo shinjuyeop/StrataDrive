@@ -10,7 +10,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from audit_m11_classical import S01_CASES, replay_input
+from audit_m11_classical import M14_CASES, replay_input
 from audit_m11_metric_world import native_replay
 from evidence_io import json_rows, read_json
 
@@ -64,7 +64,7 @@ def main():
     config = read_json(trial/'metric-config.json')
     case = config['classical']
     route = trial/'route.txt'
-    if S01_CASES.get(case['name']) != (case['id'], route.read_text().splitlines()[0]):
+    if not case['name'].startswith('s01-') or M14_CASES.get(case['name']) != (case['id'], route.read_text().splitlines()[0]):
         raise ValueError('expected an S01 recording')
     plans = [r['native']['classical'] for r in json_rows(trial/'trace.jsonl') if r['native'].get('classical')]
     if not plans or not all(p['scene'] and p['capture_pose'] for p in plans):

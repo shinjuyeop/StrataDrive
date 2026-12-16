@@ -85,9 +85,13 @@ def replay_input(row):
 
 
 # Independent of the producer's fixture selection.
-S01_CASES = {
+M14_CASES = {
+    's02-curve': ('m14-curve-v1', 'PROFILE M14-1-S02'),
+    's01-20-dropout': ('m14-dropout20-v1', 'PROFILE M14-1-S01'),
+    's01-20-command-loss': ('m14-command-loss20-v1', 'PROFILE M14-1-S01'),
     's01-20': ('m14-straight20-v1', 'PROFILE M14-1-S01'),
     's01-20-car': ('m14-stopped-car20-v1', 'PROFILE M14-1-S01-CAR'),
+    's01-20-braking': ('m14-braking20-v1', 'PROFILE M14-1-S01-BRAKING'),
     's01-20-follow': ('m14-follow20-v1', 'PROFILE M14-1-S01-FOLLOW'),
     's01-20-crossing': ('m14-crossing20-v1', 'PROFILE M14-1-S01-CROSSING'),
 }
@@ -104,7 +108,7 @@ def replay(rows, executable, route, config, output):
     if actual != rows:
         mismatch = next((i for i, (a,b) in enumerate(zip(actual,rows)) if a!=b), 'count')
         raise ValueError(f'native replay differs from online at release {mismatch}')
-    name = 'classical-replay-input.txt' if config.get('name') in S01_CASES else 'teacher-replay-input.txt'
+    name = 'classical-replay-input.txt' if config.get('name') in M14_CASES else 'teacher-replay-input.txt'
     (output/name).write_text(inputs)
     return len(actual)
 
@@ -191,30 +195,42 @@ def box_distance(a,b):
 def evaluate(trial, output, executable):
     metadata = read_json(trial/'metric-config.json')
     config = metadata['classical']
-    straight20 = config['name'] in S01_CASES
-    following = config['name'] == 's01-20-follow'
-    obstacle = config['name'] in ('s01-20-car', 's01-20-crossing')
+    m14 = config['name'] in M14_CASES
+    curve = config['name'] == 's02-curve'
+    braking_lead = config['name'] == 's01-20-braking'
+    following = braking_lead or config['name'] == 's01-20-follow'
+    obstacle = braking_lead or config['name'] in ('s01-20-car', 's01-20-crossing')
     controls = []
     gnss_ages = []
     outliers = 0
-    if straight20:
+    if m14:
         import m14_straight20 as s01
         from m8_route_contract import load_route
         frozen = load_route(trial/'frozen-route.json')
-        profile, header = S01_CASES[config['name']]
-        if (config['id'] != profile or config['speed_cap_mps'] != 20/3.6 or
-                config['plateau_s'] != [18.34, 28.34] or config['ticks'] != (6000 if following else 4500) or
+        profile, header = M14_CASES[config['name']]
+        if curve:
+            import hashlib
+            if (hashlib.sha256((trial/'frozen-route.json').read_bytes()).hexdigest() !=
+                    'd21f0bf96b7572373995e95bb8ad6bd2f2902c2d63a75ee6ce1a073f93e1ee1c' or
+                    config['first'] != 160 or config['last'] != 720 or config['route'] != 'curve'):
+                raise ValueError('S02 route identity')
+        if (config['id'] != profile or config['speed_cap_mps'] != (3 if curve else 20/3.6) or
+                config['plateau_s'] != ([12.2, 22.2] if curve else [18.34, 28.34]) or
+                config['ticks'] != (6000 if following else 3500 if curve else 4500) or
                 config['corridor_half_width_m'] != 1.45 or not config['near_field'] or
-                frozen['scenario'] != 'S01' or bool(metadata['targets']) != (obstacle or following)):
-            raise ValueError('S01 fixture scope')
+                config.get('dropout_ticks') != ([2400, 2430] if config['name'] == 's01-20-dropout' else None) or
+                config.get('front_command_loss_ms') != (24000 if config['name'] == 's01-20-command-loss' else None) or
+                (not curve and (frozen['scenario'] != 'S01' or config['first'] != 0 or config['last'] != 720 or
+                                config['route'] != 'straight')) or bool(metadata['targets']) != (obstacle or following)):
+            raise ValueError('M14 fixture scope')
     server_receipt=trial.parent/'server-trial.json'
     learned=read_json(server_receipt).get('learned_manifest',{}) if server_receipt.exists() else {}
     route_path = trial/'route.txt'
     route = Route(route_path)
     definition = read_json(trial/'frozen-route.json')
-    if straight20 and (not route_path.read_text().startswith(header+'\n') or
-            route.points != [(p['x'], -p['y']) for p in definition['points']]):
-        raise ValueError('S01 route transport')
+    if m14 and (not route_path.read_text().startswith(header+'\n') or
+            route.points != [(p['x'], -p['y']) for p in definition['points'][160 if curve else 0:]]):
+        raise ValueError('M14 route transport')
     target_gt = {r['frame']:r['targets'] for r in json_rows(trial/'classical-target-gt.jsonl')}
     sensor_rows = {r['source_ns']:r for r in json_rows(trial/'localization-sensors.jsonl')}
     pairs = {r['frame']:r for r in json_rows(trial/'metric-pairs.jsonl')}
@@ -241,23 +257,23 @@ def evaluate(trial, output, executable):
         native = row['native']
         now = native['now_ns']
         frame = row['frame']
-        if straight20:
+        if m14:
             if (row['index'] != len(series) or not row['vehicle_state']['valid'] or
                     row['vehicle_state']['source_identity'] != 'CARLA.ActorSnapshot' or
                     row['vehicle_state']['frame'] != frame or row['vehicle_state']['timestamp'] != row['simulation_seconds'] or
                     abs(row['simulation_seconds'] * 1e9 - now) > 1):
-                raise ValueError('S01 original physical state')
+                raise ValueError('M14 original physical state')
             loc = native['localization']
             if loc['status'] == 1:
                 gnss_ages.append(now - loc['gnss_ns'])
             outliers += int(loc['reason'] == 6)
             if native.get('stop_configuration') != s01.STOP_CONFIG:
-                raise ValueError('S01 stop configuration')
+                raise ValueError('M14 stop configuration')
             if control := native.get('speed_control'):
                 if not controls or controls[-1]['sequence'] != control['sequence']:
                     controls.append(control)
                 if control != controls[-1] or not control['release_ns'] <= now:
-                    raise ValueError('S01 control lineage')
+                    raise ValueError('M14 control lineage')
         if row.get('metric_pair_omitted'):
             omitted.append(frame)
         if 'pose_input' in row:
@@ -367,9 +383,14 @@ def evaluate(trial, output, executable):
                                if not terminal['trigger_ns'] and not call.get('protection') else None,
                            rejection=plan_origin[2],confirmation_ns=native.get('stop_confirmation_ns',0),
                            handoff_ns=native.get('stop_handoff_ns',0),ego_gt=[*rear,yaw]))
-        if straight20:
+        if m14:
             series[-1]['stationary'] = abs(speed) <= .001 and all(
                 w['solver_omega_rad_s'] == 0 for w in physical['wheels'])
+        if config['name'] == 's01-20-command-loss':
+            if native['diagnostics']['fault'] != 4:
+                raise ValueError('wrong fault at front command link')
+            series[-1].update(front_loss_ns=native.get('front_command_loss_ns', 0),
+                              omissions=native['diagnostics']['omissions'])
         if obstacle or following:
             series[-1]['plan_sequence'] = plan_origin[0]
         if supervisor:
@@ -410,10 +431,28 @@ def evaluate(trial, output, executable):
             if not supervisor:
                 raise
             result['replay_error']=str(error)
-        if not straight20:
+        if not m14:
             result['teacher'] = feature_history(history,route,sensor_rows,metadata['episode'],output)
     else:
         result['replay_matching_rows'] = 0
+    if m14:
+        status = read_json(trial/'result.json')
+        server = read_json(server_receipt)
+        result['localization'] = s01.gnss_evidence(read_json(trial/'localization-config.json'),
+                                                    sensor_rows, gnss_ages, outliers, ticks=config['ticks'],
+                                                    route=config['route'])
+        completed = (not supervisor and status['classical_case'] == case and
+                     status['execution_profile'] == config['id'] and status['native_exit'] == 0 and
+                     status['status'] == 'PASS_FUNCTIONAL_NATIVE_SOLVER_WORK' and not status['wall_runtime_accepted']
+                     and status['settlements'] == status['receipts'] == config['ticks']
+                     and server['status'] == 'COMPLETE_ISOLATED_RUN' and server['probe_exit'] == 0
+                     and server['server_exit'] == 130 and not server.get('forced_stop'))
+    if case in ('s01-20-dropout', 's01-20-command-loss'):
+        from m14_loss import loss_metrics
+        result['loss'] = loss_metrics(case, series, controls, pairs, history, omitted)
+        result['passed'] = completed and result['loss']['passed'] and camera['coverage'] == 1
+        (output/'results.json').write_text(json.dumps(result, indent=2)+'\n')
+        return result
     if config.get('dropout_ticks'):
         first = result['first_protection']
         resumed = [r for r in pairs.values() if omitted and r['barrier_frame']>omitted[-1]
@@ -438,32 +477,31 @@ def evaluate(trial, output, executable):
         result['passed'] = result['dropout']['passed'] and camera['coverage']>=.95
         (output/'results.json').write_text(json.dumps(result,indent=2)+'\n')
         return result
-    if straight20:
-        status = read_json(trial/'result.json')
-        result['localization'] = s01.gnss_evidence(read_json(trial/'localization-config.json'),
-                                                    sensor_rows, gnss_ages, outliers, ticks=config['ticks'])
-        m = result['tracking'] = s01.tracking(series, controls, following=following,
+    if m14:
+        m = result['tracking'] = s01.tracking(series, controls, following=following, braking=braking_lead, curve=curve,
                                               stop_plan_ns=stop_intent_ns if obstacle else None)
         stop = result['normal_stop'] = s01.normal_stop(series, m['requested_stop_ns'], stop_roots,
             first_causal_brake, stop_confirmation_span, first_complete_ns, confirmed_power_off, terminal['stop_fault'],
-            approach_mps=3.6 if following else 20/3.6)
+            approach_mps=3.6 if following else 3. if curve else 20/3.6, braking=braking_lead)
         result['observed_ground'] = s01.ground_support(trial, pairs, history)
         if following:
             from m14_follow import evaluate_follow
             result['following'] = evaluate_follow(trial, metadata, pairs, target_gt, series, history, m)
             cause_verified = stop_intent_ns is None and result['following']['passed']
-        elif obstacle:
+        if obstacle:
             from m14_obstacle import evaluate_stop
             result['obstacle'] = evaluate_stop(trial, metadata, pairs, target_gt, series, history, m,
-                                               stop_roots, first_causal_brake, stop_actuals, status)
+                                               stop_roots, first_causal_brake, stop_actuals, status,
+                                               following=result.get('following'))
             cause_verified = result['obstacle']['passed']
-        else:
+            if braking_lead:
+                from m14_follow import braking_response
+                response = result['braking_lead'] = braking_response(
+                    series, m, result['obstacle'], status, metadata['targets']['lead']['id'])
+                cause_verified = cause_verified and result['following']['passed'] and response['passed']
+        elif not following:
             cause_verified = stop_intent_ns is None and not any(target_gt.values())
-        passed = (m['passed'] and stop['passed'] and not result['rejections'] and cause_verified
-                  and not supervisor and not omitted and status['classical_case'] == case and
-                  status['status'] == 'PASS_FUNCTIONAL_NATIVE_SOLVER_WORK' and status['settlements'] == config['ticks']
-                  and status['execution_profile'] == config['id'] and status['native_exit'] == 0 and
-                  not status['wall_runtime_accepted'] and read_json(server_receipt)['server_exit'] == 130)
+        passed = completed and m['passed'] and stop['passed'] and not result['rejections'] and cause_verified and not omitted
     elif case=='f01':
         mae = mean(abs(r['speed']-2) for r in steady) if steady else None
         result.update(plateau_mae_mps=mae, plateau_frames=len(steady))

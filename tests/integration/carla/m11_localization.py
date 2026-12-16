@@ -1,4 +1,5 @@
 """M11 localization fixture configuration and independent CARLA sensor ingress."""
+import hashlib
 import json
 import math
 import os
@@ -28,14 +29,19 @@ def configure(options, route):
             raise ValueError('localization options require localization')
         return None, route
     path, mode, name, seed = options.localization
-    from m11_metric_camera import S01_PROFILES, classical_case
+    from m11_metric_camera import M14_PROFILES, classical_case
     classical = classical_case(options)
     profile = json.loads(Path(path).read_text())
     endurance = bool(classical and classical['name'].startswith('endurance-'))
-    straight20 = bool(classical and classical['id'] in S01_PROFILES)
-    if straight20 and (not route or route.get('scenario') != 'S01' or mode != 'control' or
-                       name != 'straight' or options.localization_fault):
-        raise ValueError('M14-1 requires the frozen S01 route and closed-loop localization')
+    m14 = bool(classical and classical['id'] in M14_PROFILES)
+    curve = m14 and classical['name'] == 's02-curve'
+    straight20 = m14 and not curve
+    if m14 and (not route or mode != 'control' or name != classical['route'] or options.localization_fault or
+                (straight20 and route.get('scenario') != 'S01')):
+        raise ValueError('M14-1 requires its frozen route and closed-loop localization')
+    if curve and hashlib.sha256(json.dumps(route, sort_keys=True).encode()).hexdigest() != (
+            '2aaf918d48e7c5f1c4e1d80e2344d8c7b55d6366a5b67079a2ff0e07ed0190f5'):
+        raise ValueError('S02 route identity')
     route_schema = ('m8-reference-v1' if straight20 else 'm13-endurance-v1' if endurance else
                     'm11-collection-route-v1' if options.classical_collection else 'm8-curve30-v1')
     if (not route or route['schema'] != route_schema or not options.solver_work
@@ -50,15 +56,15 @@ def configure(options, route):
     if endurance and (mode!='control' or options.classical_collection or
                       not os.environ.get('STRATADRIVE_M12_BRIDGE')):
         raise ValueError('endurance requires the distributed functional control fixture')
-    if options.localization_gnss_hz == 20 and not straight20:
+    if options.localization_gnss_hz == 20 and not m14:
         if mode != 'control' or not os.environ.get('STRATADRIVE_M12_BRIDGE'):
-            raise ValueError('20 Hz GNSS requires S01-20 or distributed functional control')
+            raise ValueError('20 Hz GNSS requires M14 or distributed functional control')
     configure_gnss_rate(profile, options.localization_gnss_hz)
     case = profile['routes'][name]
     if classical:
         case = dict(case, first=classical['first'], last=classical['last'])
     points = route['points'][case['first']:case['last']+1]
-    if straight20:
+    if m14:
         case['completion_m'] = route['completion_m']
     if options.classical_collection:
         if len(points)!=len(route['points']) or int(seed)!=route['seed'] or options.ticks!=route['ticks']:

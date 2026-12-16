@@ -18,7 +18,54 @@ HERE = Path(__file__).resolve().parent
 PROFILES = HERE.parents[2] / 'profiles'
 
 
-class S01Profile(unittest.TestCase):
+class M14Profile(unittest.TestCase):
+    def test_runner_and_independent_auditor_agree_on_m14_profiles(self):
+        from audit_m11_classical import M14_CASES
+        from m11_metric_camera import M14_PROFILES
+
+        self.assertEqual(len(M14_CASES), len(M14_PROFILES))
+        for name, (profile, header) in M14_CASES.items():
+            with self.subTest(case=name):
+                self.assertEqual(M14_PROFILES[profile], (name, header))
+                source = json.loads((PROFILES/(profile+'.json')).read_text())
+                self.assertEqual(source['id'], profile)
+                self.assertEqual(set(source['cases']), {name})
+
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_s02_binds_full_route_before_selecting_the_curve(self):
+        self.options.metric_camera[1] = 's02-curve'
+        self.options.classical = PROFILES/'m14-curve-v1.json'
+        self.options.localization[2] = 'curve'
+        self.options.ticks = 3500
+        self.options.localization_gnss_hz = 20
+        route = load_route(HERE/'scenarios/m8_curve30_v1.json')
+        config, selected = configure(self.options, route)
+        self.assertEqual(config['route'], 'curve')
+        self.assertEqual(selected['points'], route['points'][160:721])
+        self.assertEqual(selected['ticks'], 3500)
+        with self.assertRaises(ValueError):
+            configure(self.options, self.route)
+        route['points'][310]['x'] += .01
+        with self.assertRaises(ValueError):
+            configure(self.options, route)
+        self.options.localization[2] = 'straight'
+        with self.assertRaises(ValueError):
+            configure(self.options, load_route(HERE/"scenarios/m8_curve30_v1.json"))
+
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_lead_braking_requires_an_exact_bounded_script(self):
+        self.options.metric_camera[1] = 's01-20-braking'
+        self.options.classical = PROFILES/'m14-braking20-v1.json'
+        self.options.ticks = 6000
+        self.options.localization_gnss_hz = 20
+        self.assertEqual(configure(self.options, self.route)[1]['ticks'], 6000)
+        raw = json.loads(self.options.classical.read_text())
+        script = raw['cases']['s01-20-braking']['target']['deceleration']
+        for change in (dict(first_tick=4900), dict(last_tick=5500), dict(speed_mps=.1)):
+            with patch.dict(script, change), patch.object(Path, 'read_text', return_value=json.dumps(raw)), \
+                    self.assertRaises(ValueError):
+                classical_case(self.options)
+
     def setUp(self):
         self.options = SimpleNamespace(
             classical=PROFILES/'m14-straight20-v1.json', metric_camera=['', 's01-20', '', ''],
@@ -118,7 +165,7 @@ class S01Sensors(unittest.TestCase):
         corridor = [0, 4.9886322021484375, 5.9886322021484375, 27.988632202148438, 1.45, 161, 161]
         history = [dict(scene=dict(stamp=[42, 7, 16], corridor=corridor))]
         with patch('audit_m11_metric_world.read_pixels', return_value=bytes(2560*1536*4)):
-            with self.assertRaisesRegex(ValueError, 'unsupported S01 edge'):
+            with self.assertRaisesRegex(ValueError, 'unsupported M14 edge'):
                 ground_support(None, {16: {'depth': {}}}, history)
 
 
@@ -287,6 +334,28 @@ class S01Score(unittest.TestCase):
                                   stop_trigger_ns=self.trigger if now >= self.trigger else 0,
                                   confirmation_ns=self.trigger+6_060_000_000, handoff_ns=self.trigger+6_070_000_000,
                                   stop_state=5 if stopped else 1, stop_ack=stopped, progress=0))
+
+    def test_curve_has_its_own_fixed_window_and_post_stop_errors(self):
+        controls = self.controls[:1180]
+        stop = controls[0]['origin_ns'] + 23_600_000_000
+        for control in controls:
+            control['target_mps'] = min(control['target_mps'], 3.)
+        rows = self.rows[:3501]
+        for r in rows:
+            if r['ns'] < stop:
+                if r['selected_speed'] is not None:
+                    r['selected_speed'] = r['speed'] = min(r['selected_speed'], 3.)
+            else:
+                r.update(stop_trigger_ns=stop, speed=0, selected_speed=None)
+        result = tracking(rows, controls, curve=True)
+        self.assertTrue(result['passed'])
+        self.assertEqual(result['plateau_samples'], 200)
+        self.assertEqual(result['requested_stop_ns'], stop)
+        with patch.dict(rows[1445], speed=9.7/3.6):
+            self.assertFalse(tracking(rows, controls, curve=True)['passed'])
+        for r in rows[3000:]:
+            r['cross'] = .31
+        self.assertFalse(tracking(rows, controls, curve=True)['passed'])
 
     def test_full_window_and_transient(self):
         m = tracking(self.rows, self.controls)

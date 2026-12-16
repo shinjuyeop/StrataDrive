@@ -712,19 +712,21 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       WalkerController = Walker ? Cast<AWalkerController>(Walker->GetController()) : nullptr;
       if (!WalkerController) return Encode(Response(false, TEXT("walker_fixture_actor")));
     }
-    const bool LeadEnabled = FParse::Param(FCommandLine::Get(), TEXT("StrataM13LeadFixture"));
+    const bool LowSpeedLead = FParse::Param(FCommandLine::Get(), TEXT("StrataM13LeadFixture"));
+    const bool Straight20Lead = FParse::Param(FCommandLine::Get(), TEXT("StrataM14LeadFixture"));
     LeadFixture Lead;
     uint64 LeadId = 0;
-    if (LeadEnabled || J->HasField(TEXT("fixture_lead"))) {
+    if (LowSpeedLead || Straight20Lead || J->HasField(TEXT("fixture_lead"))) {
       const TSharedPtr<FJsonObject>* Spec = nullptr;
-      if (!LeadEnabled || WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
+      if (LowSpeedLead == Straight20Lead || WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
           FParse::Param(FCommandLine::Get(), TEXT("StrataM7WallNative")) ||
           !J->TryGetObjectField(TEXT("fixture_lead"), Spec) || !Spec || !Spec->IsValid() ||
           !Number(*Spec, TEXT("actor"), LeadId) || !LeadId || LeadId > MAX_uint32 || LeadId == Id ||
           !Number(*Spec, TEXT("first_tick"), Lead.First) || Lead.First < 100 ||
-          !Number(*Spec, TEXT("last_tick"), Lead.Last) || Lead.Last <= Lead.First || Lead.Last > 3000 ||
+          !Number(*Spec, TEXT("last_tick"), Lead.Last) || Lead.Last <= Lead.First ||
+          Lead.Last > (Straight20Lead ? 6000U : 3000U) ||
           !Number(*Spec, TEXT("initial_mm_per_s"), Lead.InitialMillimetresPerSecond) ||
-          Lead.InitialMillimetresPerSecond > 2000 ||
+          Lead.InitialMillimetresPerSecond > (Straight20Lead ? 5555U : 2000U) ||
           !Number(*Spec, TEXT("final_mm_per_s"), Lead.FinalMillimetresPerSecond) ||
           Lead.FinalMillimetresPerSecond >= Lead.InitialMillimetresPerSecond)
         return Encode(Response(false, TEXT("lead_fixture_binding")));

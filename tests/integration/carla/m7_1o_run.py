@@ -210,7 +210,9 @@ def main(arguments=None, collection_server=None):
     else:map_name = route_definition["map"] if route_definition else "Town03_Opt"
     walker = {"f03-pedestrian": "-StrataM11WalkerFixture",
               "s01-20-crossing": "-StrataM14CrossingFixture"}.get(a.metric_camera[1]) if a.classical else None
-    lead = bool(metric and metric[4] and metric[4].get("target", {}).get("deceleration"))
+    lead = None
+    if metric and metric[4] and metric[4].get("target", {}).get("deceleration"):
+        lead = "-StrataM14LeadFixture" if metric[1] == "s01-20-braking" else "-StrataM13LeadFixture"
     recipe = (a.engine,a.source,a.rpc_port,map_name,walker,lead,a.vehicle_substeps)
     previous_episode = None
     if collection_server:
@@ -290,7 +292,7 @@ def main(arguments=None, collection_server=None):
     if walker:
         argv.append(walker)
     if lead:
-        argv.append("-StrataM13LeadFixture")
+        argv.append(lead)
     if a.compact_work:
         argv.append("-StrataM7CompactWork")
     if a.m12_absolute_grid:

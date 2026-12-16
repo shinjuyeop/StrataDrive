@@ -57,9 +57,13 @@ def metric_config(options):
     return profile, case, Path(model), Path(manifest), classical
 
 
-S01_PROFILES = {
+M14_PROFILES = {
+    'm14-curve-v1': ('s02-curve', 'PROFILE M14-1-S02'),
+    'm14-dropout20-v1': ('s01-20-dropout', 'PROFILE M14-1-S01'),
+    'm14-command-loss20-v1': ('s01-20-command-loss', 'PROFILE M14-1-S01'),
     'm14-straight20-v1': ('s01-20', 'PROFILE M14-1-S01'),
     'm14-stopped-car20-v1': ('s01-20-car', 'PROFILE M14-1-S01-CAR'),
+    'm14-braking20-v1': ('s01-20-braking', 'PROFILE M14-1-S01-BRAKING'),
     'm14-follow20-v1': ('s01-20-follow', 'PROFILE M14-1-S01-FOLLOW'),
     'm14-crossing20-v1': ('s01-20-crossing', 'PROFILE M14-1-S01-CROSSING'),
 }
@@ -71,23 +75,39 @@ def classical_case(options):
     profile = json.loads(options.classical.read_text())
     name = options.metric_camera[1]
     case = profile['cases'].get(name)
-    if profile['id'] in S01_PROFILES:
-        expected_name, _ = S01_PROFILES[profile['id']]
+    if profile['id'] in M14_PROFILES:
+        expected_name, _ = M14_PROFILES[profile['id']]
         expected = dict(ticks=4500, route='straight', first=0, last=720, speed_cap_mps=20/3.6,
                         corridor_half_width_m=1.45, plateau_s=[18.34, 28.34])
-        if expected_name == 's01-20-car':
+        if expected_name == 's02-curve':
+            expected.update(ticks=3500, route='curve', first=160, speed_cap_mps=3., plateau_s=[12.2, 22.2])
+        elif expected_name == 's01-20-dropout':
+            expected['dropout_ticks'] = [2400, 2430]
+        elif expected_name == 's01-20-command-loss':
+            expected['front_command_loss_ms'] = 24000
+        elif expected_name == 's01-20-car':
             expected['target'] = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=145, y_m=0)
-        elif expected_name == 's01-20-follow':
+        elif expected_name in ('s01-20-follow', 's01-20-braking'):
             expected.update(ticks=6000, follow_s=[38.34, 48.34],
                             target=dict(name='lead', blueprint='vehicle.audi.a2', x_m=31.5, y_m=0, speed_mps=3.6))
+            if expected_name == 's01-20-braking':
+                expected['target']['deceleration'] = dict(first_tick=5080, last_tick=5440, speed_mps=0)
         elif expected_name == 's01-20-crossing':
             expected['target'] = dict(name='pedestrian', blueprint='walker.pedestrian.0001', x_m=143.5,
                                       y_m=-3.5, cross_speed_mps=1.2, start_tick=2980, stop_after_ticks=3500)
+        if bridge := os.environ.get('STRATADRIVE_M12_BRIDGE'):
+            if name != 's01-20' or not Path(bridge).is_file():
+                raise ValueError('unregistered distributed M14 fixture')
+            scope = json.loads(Path(bridge).read_text())
+            if (scope.get('case') != name or scope.get('planner') != 'classical' or
+                    scope.get('expected_physical_intervals') != 4500 or scope.get('cruise_reference') is not False or
+                    scope.get('gnss_hz') != 20 or options.localization_gnss_hz != 20):
+                raise ValueError('distributed S01 scope')
         if (name != expected_name or case != expected or
                 options.classical_collection or options.classical_dropout or options.learned_control or
-                options.learned_shadow or os.environ.get('STRATADRIVE_M12_BRIDGE')):
-            raise ValueError('M14-1 requires the frozen, local Classical S01 fixture')
-    elif profile['id'] != 'm11-classical-v1' or name in {c for c, _ in S01_PROFILES.values()}:
+                options.learned_shadow):
+            raise ValueError('M14-1 requires the frozen Classical fixture')
+    elif profile['id'] != 'm11-classical-v1' or name in {c for c, _ in M14_PROFILES.values()}:
         raise ValueError('classical fixture identity')
     if (profile['localization_profile'] != 'm11-localization-v1' or
             profile['metric_profile'] != 'm11-metric-world-v1' or case is None
@@ -96,7 +116,8 @@ def classical_case(options):
     if options.classical_collection and (options.classical_dropout or not 1000<=case['ticks']<=3000):
         raise ValueError('collection scope')
     return dict(case, name=name, id=profile['id'], near_field=True, near_field_basis=profile['near_field_basis'],
-                dropout_ticks=[500, 530] if options.classical_dropout else None)
+                dropout_ticks=[500, 530] if options.classical_dropout else
+                case['dropout_ticks'] if name == 's01-20-dropout' else None)
 
 
 def source_ns(timestamp):
@@ -110,6 +131,38 @@ def vector(location):
 def pose(transform):
     return dict(location=vector(transform.location),
                 rotation=[transform.rotation.roll, transform.rotation.pitch, transform.rotation.yaw])
+
+
+def save_pixels(path, raw):
+    with gzip.open(path, 'xb', compresslevel=1) as archive:
+        archive.write(raw)
+
+
+class PairArchive:
+    """Overlap a single immutable pair with inference, then drain before the next pair."""
+
+    def __init__(self):
+        from concurrent.futures import ThreadPoolExecutor
+        self.workers = ThreadPoolExecutor(max_workers=2, thread_name_prefix='m14-pixels')
+        self.pending = []
+
+    def drain(self):
+        for write in self.pending:
+            write.result()
+        self.pending.clear()
+
+    def submit(self, files):
+        self.drain()
+        if len(files) != 2 or any(not isinstance(raw, bytes) for _, raw in files):
+            raise ValueError('require one immutable image pair')
+        for path, raw in files:
+            self.pending.append(self.workers.submit(save_pixels, path, raw))
+
+    def close(self):
+        try:
+            self.drain()
+        finally:
+            self.workers.shutdown(wait=True)
 
 
 class MetricCamera:
@@ -143,6 +196,7 @@ class MetricCamera:
         self.first = None
         self.errors = []
         self.pairs = 0
+        self.archive = PairArchive() if self.classical and self.classical['id'] in M14_PROFILES else None
         for kind in self.images:
             (output/kind).mkdir()
         self.log = (output/'metric-pairs.jsonl').open('x')
@@ -299,23 +353,31 @@ class MetricCamera:
         row['revision'] = self.profile['calibration_revision']
         row['detections'] = []
         stored = not self.shadow_camera and (self.case != 'plane' or self.pairs in (19, 29, 39))
+        pixels = {}
         if stored:
+            files = []
             for kind, (image, _) in pair.items():
                 raw = bytes(image.raw_data)
                 original = self.output/kind/f'{exposure}.bgra.gz'
-                with gzip.open(original, 'xb', compresslevel=1) as archive:
-                    archive.write(raw)
+                if self.archive:
+                    pixels[kind] = raw
+                    files.append((original, raw))
+                else:
+                    save_pixels(original, raw)
                 row[kind] = dict(path=str(original.relative_to(self.output)),
                                  sha256=hashlib.sha256(raw).hexdigest(), frame=image.frame,
                                  source_ns=source_ns(image.timestamp))
+            if self.archive:
+                self.archive.submit(files)
+                row['inference_begin_wall_ns'] = time.monotonic_ns()
         if self.backend:
             identity = FrameIdentity(42, DOMAIN, exposure, row['source_ns'], 1, row['revision'])
-            result = self.backend.infer(BgraPacket(identity, bytes(rgb.raw_data), rgb_wall))
+            result = self.backend.infer(BgraPacket(identity, pixels.get('rgb') or bytes(rgb.raw_data), rgb_wall))
             row['detections'] = [asdict(d) for d in result.detections]
         reference = None
         if self.remote:
             row['detections'], row['distributed_camera'], reference = self.remote.infer(
-                row, self.meta, bytes(rgb.raw_data), bytes(depth.raw_data))
+                row, self.meta, pixels.get('rgb') or bytes(rgb.raw_data), pixels.get('depth') or bytes(depth.raw_data))
         row['completed_wall_ns'] = time.monotonic_ns()
         self.log.write(json.dumps(row, separators=(',', ':'))+'\n')
         self.gt.write(json.dumps(dict(frame=exposure, rgb_pose=pose(rgb.transform), depth_pose=pose(depth.transform),
@@ -343,6 +405,9 @@ class MetricCamera:
         if self.gt_physics:
             self.gt_physics.close()
             (self.output/'live-depth.bgra').unlink(missing_ok=True)
+        if self.archive:
+            self.archive.close()
+            self.meta['archive'] = 'gzip-pair-drained-v1'
         (self.output/'metric-config.json').write_text(json.dumps(
             dict(self.meta, pairs=self.pairs, errors=self.errors,
                  final_inflight={kind:sorted(stream) for kind,stream in self.images.items()}), indent=2)+'\n')

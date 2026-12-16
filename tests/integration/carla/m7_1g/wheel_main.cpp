@@ -139,7 +139,7 @@ int main(int argc,char** argv) {
         const bool solver_work=std::string(argv[1])=="--native-solver-work";
         const bool exporting=std::string(argv[1])=="--native-actual-export" || solver_work;
         const bool external=std::string(argv[1])=="--external-wheel-plant" || exporting;
-        Time horizon=10000;bool horizon_set=false,straight20=false;
+        Time horizon=10000;bool horizon_set=false,m14=false;
         for(int arg=6;arg<argc;arg+=2)if(std::string(argv[arg])=="--sim-horizon-ms") {
             if(horizon_set || !solver_work)throw std::runtime_error("duplicate/non-solver simulation horizon");
             std::string value=argv[arg+1];std::size_t used=0;horizon=std::stoull(value,&used);
@@ -195,6 +195,8 @@ int main(int argc,char** argv) {
                         header=true;
                         if(row=="PROFILE M14-1-S01-CAR" || row=="PROFILE M14-1-S01-CROSSING")
                             profile=RouteProfile::Classical20Obstacle;
+                        else if(row=="PROFILE M14-1-S02")profile=RouteProfile::ClassicalCurve;
+                        else if(row=="PROFILE M14-1-S01-BRAKING")profile=RouteProfile::Classical20Braking;
                         else if(row=="PROFILE M14-1-S01-FOLLOW")profile=RouteProfile::Classical20Follow;
                         else if(row=="PROFILE M14-1-S01")profile=RouteProfile::Classical20;
                         else if(row=="PROFILE M11-3")profile=RouteProfile::Classical;
@@ -210,7 +212,7 @@ int main(int argc,char** argv) {
                     if(!(input>>p.x_m>>p.y_m) || (input>>extra) || points.size()>=2001)throw std::runtime_error("route row");
                     points.push_back(p);
                 }
-                straight20=straight20_profile(profile);
+                m14=m14_profile(profile);
                 rig.route_profile(std::move(points),profile,antiwindup);continue;
             }
             if(std::string(argv[arg])=="--classical") {
@@ -516,14 +518,15 @@ int main(int argc,char** argv) {
                 }
             }
             planning_trace.write(std::cout,r,!metric_depth_path.empty());
-            if(r.terminal_mode==SpeedTerminal::NormalStop30 || straight20) {
+            if(r.terminal_mode==SpeedTerminal::NormalStop30 || m14) {
                 const auto& c=r.stop_configuration;
-                std::cout<<",\"stop_configuration\":{\"id\":\""<<(straight20?"normal-stop20-a1-t10-v1":"normal-stop30-a1-t10-v1")<<"\",\"deceleration_mps2\":"<<c.deceleration_mps2<<",\"braking_timeout_ns\":"<<c.braking_timeout_ns<<",\"confirmation_ns\":"<<c.confirmation_ns<<",\"shutdown_timeout_ns\":"<<c.shutdown_timeout_ns<<'}';
+                std::cout<<",\"stop_configuration\":{\"id\":\""<<(m14?"normal-stop20-a1-t10-v1":"normal-stop30-a1-t10-v1")<<"\",\"deceleration_mps2\":"<<c.deceleration_mps2<<",\"braking_timeout_ns\":"<<c.braking_timeout_ns<<",\"confirmation_ns\":"<<c.confirmation_ns<<",\"shutdown_timeout_ns\":"<<c.shutdown_timeout_ns<<'}';
             }
             if(r.terminal_mode!=SpeedTerminal::None) {
                 std::cout<<",\"speed_terminal\":{\"mode\":"<<static_cast<int>(r.terminal_mode)<<",\"trigger_ns\":"<<r.trigger_ns<<",\"detection_ns\":"<<r.detection_ns
                     <<",\"speed_fault\":"<<r.speed_fault<<",\"stop_state\":"<<static_cast<int>(r.stop_state)<<",\"stop_fault\":"<<r.stop_fault<<",\"power_off\":"<<(r.power_off?"true":"false")<<",\"power_status\":";packet(r.power_status);std::cout<<'}';
             }
+            if(r.command_loss_ns)std::cout<<",\"front_command_loss_ns\":"<<r.command_loss_ns;
             if(r.diagnostic_fault!=DiagnosticFault::Disabled) {
                 std::cout<<",\"diagnostics\":{\"fault\":"<<static_cast<unsigned>(r.diagnostic_fault)<<",\"omissions\":"<<r.fault_omissions<<",\"events\":[";
                 bool comma=false;if(r.diagnostic_events) { for(const auto& e:*r.diagnostic_events){if(comma)std::cout<<',';comma=true;std::cout<<'"';

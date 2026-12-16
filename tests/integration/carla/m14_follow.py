@@ -1,4 +1,4 @@
-"""S01 constant-velocity lead. Actor truth and projections are evaluation-only."""
+"""S01 cruising and braking lead. Actor truth and projections are evaluation-only."""
 import math
 from statistics import mean
 
@@ -15,13 +15,16 @@ from m8_route_contract import REAR
 def check_lead(metadata, target_gt, series):
     expected = dict(name='lead', blueprint='vehicle.audi.a2', x_m=31.5, y_m=0, speed_mps=3.6)
     config = metadata['classical']
+    braking = config.get('name') == 's01-20-braking'
+    if braking:
+        expected['deceleration'] = dict(first_tick=5080, last_tick=5440, speed_mps=0)
     if (config['target'] != expected or config['follow_s'] != [38.34, 48.34] or
             set(metadata['targets']) != {'lead'} or metadata['targets']['lead']['type_id'] != expected['blueprint']
             or len(series) != 6001 or set(target_gt) != {r['frame'] for r in series}):
         raise ValueError('S01 lead fixture')
     x, y, yaw = series[0]['ego_gt']
     c, s = math.cos(yaw), math.sin(yaw)
-    previous = 31.5
+    previous = prescribed = 31.5
     offsets, lateral, speeds, margins = [], [], [], []
     for tick, row in enumerate(series[1:], 1):
         actors = target_gt[row['frame']]
@@ -32,14 +35,16 @@ def check_lead(metadata, target_gt, series):
         vx, vy = actor['velocity_ue'][:2]
         station = (px-x)*c - (py+y)*s + REAR[0]
         forward = vx*c - vy*s
+        commanded = 3.6 - min(360, max(0, tick-5080))*.01 if braking else 3.6
+        prescribed += commanded*.01
         # Allow initial suspension settling. Test positions as well as velocity
         # to reject a frozen or teleported actor with plausible velocity fields.
         if not (abs(station-previous-forward*.01) <= .001 and abs(vx*s+vy*c) <= .05 and
-                abs(forward-3.6) <= (.10 if tick <= 300 else .05) and
+                abs(forward-commanded) <= (.10 if tick <= 300 else .05) and
                 row['target_speed'] == math.hypot(vx, vy)):
             raise ValueError(f'S01 lead motion at tick {tick}')
         previous = station
-        offsets.append(abs(station-31.5-.036*tick))
+        offsets.append(abs(station-prescribed) if braking else abs(station-31.5-.036*tick))
         lateral.append(abs((px-x)*s + (py+y)*c))
         speeds.append(forward)
         v = max(0., row['speed'])
@@ -232,7 +237,8 @@ def evaluate_follow(trial, metadata, pairs, target_gt, series, history, tracking
     result['far_rechecks'] = verify_far_rechecks(trial, pairs, history, label_changes=changes)
     result['coincident_labels'] = verify_vehicle_labels(history, pairs)
     origin = tracking['motion_origin_ns']
-    start, end = tracking['requested_stop_ns'] - 10_000_000_000, tracking['requested_stop_ns']
+    end = origin + FOLLOW_STOP_NS
+    start = end - 10_000_000_000
     score = result['window'] = score_window(series, origin)
     # Match raw RGB detections against independently projected actor geometry
     # at capture. The controller never sees these labels.
@@ -288,3 +294,31 @@ def evaluate_follow(trial, metadata, pairs, target_gt, series, history, tracking
                             and len(matched) == score['samples'] and score['passed']
                             and result['minimum_stopping_margin_m'] >= 0)
     return result
+
+
+def braking_response(series, tracking, obstacle, status, actor_id):
+    """Bind braking to the observed lead, after the entire fixed cruise window."""
+    first, last = series[5080], series[5440]
+    decision = obstacle['events'].get('decision')
+    origin = first['ns']
+    trigger = tracking['requested_stop_ns']
+    window = [r for r in series[5081:] if r['ns'] < trigger]
+    # A 0.25 m/s change exceeds both the cruise MAE limit and fixture jitter.
+    slower = next((r for r in window if r['speed'] <= first['speed']-.25), None)
+    lead_slower = next((r for r in window if r['target_speed'] <= first['target_speed']-.25), None)
+    pressure = next((r for r in window if r['pressure_pa'] >= 45_000), None)
+    bound = status['binding']
+    valid = bool(origin >= tracking['motion_origin_ns'] + FOLLOW_STOP_NS and
+                 int(bound['frame']) == series[0]['frame'] and bound.get('fixture_lead_actor') == str(actor_id) and
+                 decision and decision['source_ns'] > origin and decision['release_ns'] <= trigger and
+                 lead_slower and slower and lead_slower['ns'] <= slower['ns'] and
+                 all(r['target_speed'] <= .05 for r in series[5440:]) and
+                 all(r['speed'] <= 3.6 + 1/3.6 for r in window) and
+                 all(r['stationary'] for r in series[-100:]))
+    def delay(row):
+        return (row['ns']-origin)/1e6 if row else None
+    return dict(passed=valid, onset_ns=origin, lead_stopped_ns=last['ns'], gap_at_onset_m=first['gap'],
+                initial_ego_mps=first['speed'], initial_lead_mps=first['target_speed'],
+                lead_reduction_ms=delay(lead_slower), ego_reduction_ms=delay(slower),
+                first_pressure_ms=delay(pressure), stop_request_ms=(trigger-origin)/1e6,
+                final_gap_m=series[-1]['gap'])

@@ -169,16 +169,23 @@ def verify_far_rechecks(trial, pairs, history, *, label_changes=()):
     return verified
 
 
-def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, roots, brake, stop_actuals, status):
+def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, roots, brake, stop_actuals, status,
+                  *, following=None):
     pedestrian = metadata['classical']['name'] == 's01-20-crossing'
-    if pedestrian:
+    if metadata['classical']['name'] == 's01-20-braking':
+        if not following:
+            raise ValueError('missing lead trajectory')
+        name, category = 'lead', 2
+        result = {k: following[k] for k in ('minimum_gap_m', 'final_gap_m', 'far_rechecks')}
+    elif pedestrian:
         from m14_crossing import check_crossing
         name, category = 'pedestrian', 0
         result = check_crossing(metadata, target_gt, series, status['binding'], tracking['requested_stop_ns'])
     else:
         name, category = 'stopped-car', 2
         result = check_target(metadata, target_gt, series)
-    result['far_rechecks'] = verify_far_rechecks(trial, pairs, history)
+    if 'far_rechecks' not in result:
+        result['far_rechecks'] = verify_far_rechecks(trial, pairs, history)
     origin = tracking['motion_origin_ns']
     trigger = tracking['requested_stop_ns']
     plans = {p['scene']['stamp'][2]: p for p in history if p['scene'] and p['release_ns'] <= trigger}

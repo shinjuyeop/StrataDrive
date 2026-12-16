@@ -23,7 +23,7 @@ std::optional<ValidatedPlan> PlanGate::evaluate(const PlanCandidate& p,const Pla
             ((p.capture.frame==scene_.frame)!=(p.capture.source_ns==scene_.source_ns)))) ||
        !same_stamp(p.anchor,in.pose.stamp) || p.anchor_state!=in.pose.state ||
        !same_stamp(p.capture,in.scene.capture) || !same_pair(p.pair,in.scene.pair) ||
-       (route_.config().straight20() && p.kind!=PlannerKind::Classical) ||
+       (route_.config().m14_fixture() && p.kind!=PlannerKind::Classical) ||
        p.route_revision!=route_.config().revision || p.calibration_revision!=in.scene.revision ||
        p.feature_revision!=1 ||
        (p.kind==PlannerKind::Classical?p.model_revision!=0:p.kind!=PlannerKind::Learned || !p.model_revision) ||
@@ -76,14 +76,15 @@ std::optional<ValidatedPlan> PlanGate::evaluate(const PlanCandidate& p,const Pla
     const auto stop=route_.point(in.pose,limits.progress_m,limits.stop_distance_m);
     reason=PlanReason::Coverage;
     if(!route_.footprint_supported(in,stop,1))return std::nullopt;
-    // The S01 timed stop can also start between two planning releases.
-    if(p.normal_stop || route_.config().straight20()) {
+    // A timed fixture stop can also start between two planning releases.
+    if(p.normal_stop || route_.config().m14_fixture()) {
         // The existing straight NormalStop owns actuation. Verify its actual
         // swept direction independently of the candidate's path geometry.
         for(double fraction:{.25,.5,.75,1.}) {
             const auto distance=fraction*limits.stop_distance_m;
             const auto route_point=route_.point(in.pose,limits.progress_m,distance);
             if(std::abs(route_point.y_m)>.30 ||
+               (route_.config().curve_fixture() && !route_.footprint_supported(in,route_point,1)) ||
                !route_.footprint_supported(in,{distance,0,0,0},1))return std::nullopt;
         }
     }

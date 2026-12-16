@@ -98,7 +98,7 @@ struct Report {
     std::optional<Time> localization_control_source;
     Time localization_protection_ns=0;
     DiagnosticFault diagnostic_fault=DiagnosticFault::Disabled;
-    std::uint64_t fault_omissions=0;
+    std::uint64_t fault_omissions=0,command_loss_ns=0;
     // Absent in wall mode; immutable batch keeps Report noexcept-copyable.
     std::shared_ptr<const std::vector<diagnostics::Event>> diagnostic_events;
     SpeedTerminal terminal_mode=SpeedTerminal::None;

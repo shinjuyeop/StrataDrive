@@ -10,6 +10,39 @@ from replay_m14_s01 import compare, replace_observation
 
 
 class FollowEvidence(unittest.TestCase):
+    def test_braking_lead_progress_and_response_are_observed(self):
+        from m14_follow import braking_response
+        spec = dict(first_tick=5080, last_tick=5440, speed_mps=0)
+        lead = dict(name='lead', blueprint='vehicle.audi.a2', x_m=31.5, y_m=0, speed_mps=3.6,
+                    deceleration=spec)
+        metadata = dict(classical=dict(name='s01-20-braking', target=lead, follow_s=[38.34, 48.34]),
+                        targets=dict(lead=dict(type_id=lead['blueprint'])))
+        series = [dict(frame=0, ego_gt=[REAR[0], 0., 0.])]
+        truth = {0: {}}
+        station = 31.5
+        for i in range(1, 6001):
+            speed = min(3.6, max(0., (5440-i)*.01))
+            ego = min(3.6, max(0., (5550-i)*.01))
+            station += .01*speed
+            series.append(dict(frame=i, ns=i*10_000_000, speed=ego, gap=14., target_speed=speed,
+                               pressure_pa=50000 if i >= 5180 else 0, stationary=ego == 0))
+            truth[i] = dict(lead=dict(pose=dict(location=[station, 0., 0.]), velocity_ue=[speed, 0., 0.]))
+        tracking = dict(motion_origin_ns=2_210_000_000, requested_stop_ns=54_500_000_000)
+        decision = dict(source_ns=54_400_000_000, release_ns=54_500_000_000)
+        binding = dict(frame='0', fixture_lead_actor='101')
+        def evaluate():
+            return braking_response(series, tracking, dict(events=dict(decision=decision)), dict(binding=binding), 101)
+        self.assertGreater(check_lead(metadata, truth, series)['minimum_stopping_margin_m'], 0)
+        self.assertTrue(evaluate()['passed'])
+        self.assertEqual(evaluate()['first_pressure_ms'], 1000)
+        for row, change in [(decision, dict(source_ns=50_700_000_000)), (binding, dict(fixture_lead_actor='102')),
+                            (series[5600], dict(target_speed=.5)), (series[-1], dict(stationary=False)),
+                            (series[5200], dict(speed=4.)), (tracking, dict(motion_origin_ns=3_000_000_000))]:
+            with patch.dict(row, change):
+                self.assertFalse(evaluate()['passed'])
+        with patch.dict(truth[5310]['lead'], velocity_ue=[3.6, 0., 0.]), self.assertRaises(ValueError):
+            check_lead(metadata, truth, series)
+
     def test_lead_motion_requires_consistent_positions_and_velocity(self):
         lead = dict(name='lead', blueprint='vehicle.audi.a2', x_m=31.5, y_m=0, speed_mps=3.6)
         metadata = dict(classical=dict(target=lead, follow_s=[38.34, 48.34]),

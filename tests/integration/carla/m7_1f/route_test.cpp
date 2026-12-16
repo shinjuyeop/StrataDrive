@@ -15,6 +15,16 @@ TEST(M14CarlaRoute, Straight20UsesFixedSimulationReleases) {
     EXPECT_DOUBLE_EQ(profile.step(29720*ms,100)*3.6,20);
     EXPECT_DOUBLE_EQ(profile.step(29740*ms,100),0);
 }
+TEST(M14CarlaRoute, CurveUsesThreeMetresPerSecondAndAnIndependentClock) {
+    RouteSpeedProfile curve(RouteProfile::ClassicalCurve);
+    constexpr auto ms=1000000ULL;
+    EXPECT_DOUBLE_EQ(curve.step(1400*ms,0),0);
+    EXPECT_NEAR(curve.step(5000*ms,0),1.5,1e-9);
+    EXPECT_DOUBLE_EQ(curve.step(8600*ms,0),3.);
+    EXPECT_DOUBLE_EQ(curve.step(23580*ms,0),3.);
+    EXPECT_TRUE(curve.timed_stop_due(23600*ms));
+    EXPECT_DOUBLE_EQ(curve.step(23600*ms,0),0);
+}
 TEST(M14CarlaRoute, FollowKeepsTheMissionCeilingUntilItsOwnStop) {
     RouteSpeedProfile following(RouteProfile::Classical20Follow);
     constexpr Time ms=1000000;
@@ -25,6 +35,14 @@ TEST(M14CarlaRoute, FollowKeepsTheMissionCeilingUntilItsOwnStop) {
     EXPECT_DOUBLE_EQ(following.step(49720*ms,220),20/3.6);
     EXPECT_TRUE(following.timed_stop_due(49740*ms));
     EXPECT_DOUBLE_EQ(following.step(49740*ms,220),0);
+}
+TEST(M14CarlaRoute, BrakingLeadHasNoTimedOrPositionBasedStop) {
+    RouteSpeedProfile lead(RouteProfile::Classical20Braking);
+    ASSERT_TRUE(straight20_profile(RouteProfile::Classical20Braking));
+    for(Time t=RouteSpeedProfile::kStraight20StopNs;t<60000000000ULL;t+=20000000ULL) {
+        ASSERT_FALSE(lead.timed_stop_due(t));
+        ASSERT_DOUBLE_EQ(lead.step(t,300),20/3.6);
+    }
 }
 TEST(M14CarlaRoute, ObstacleCannotInheritMissionBrakingOrAZeroSetpoint) {
     RouteSpeedProfile obstacle(RouteProfile::Classical20Obstacle),timed(RouteProfile::Classical20);

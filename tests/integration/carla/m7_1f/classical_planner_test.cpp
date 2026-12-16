@@ -2,6 +2,7 @@
 #include "wall_sample.hpp"
 
 #include <gtest/gtest.h>
+#include <cmath>
 #include <limits>
 
 using namespace stratadrive::central;
@@ -32,6 +33,43 @@ struct Fixture {
         scene.corridor={CorridorStatus::ClearObserved,4.99,24.99,25,1.25,{},100,100};
     }
 };
+TEST(ClassicalPlanner, CurvedLaneBoundsSpeedAndRequiresObservedStoppingFootprint) {
+    std::vector<RoutePoint> points;
+    for(unsigned i=0;i<=560;++i) {
+        const double angle=.5*i/180.;
+        points.push_back({180.*std::sin(angle),180.*(1-std::cos(angle))});
+    }
+    PlannerRouteConfig config;
+    config.mass_kg=1696;
+    config.speed_cap_mps=3.;
+    config.closed_fixture_near_field=true;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+    config.revision=PlannerRouteConfig::kCurveRevision;
+    const PlanningRoute route(points,config);
+    const ClassicalPlanner planner(route);
+    Fixture f;
+    f.current.state[3]=f.capture.state[3]=3.;
+    f.capture.state[0]=-.12;
+    EXPECT_FALSE(planner.plan(f.input,f.world,1,f.limits));
+    f.scene.corridor.half_width_m=1.45;
+    f.scene.corridor.total_ground_cells=f.scene.corridor.supported_ground_cells=23*7;
+    auto plan=planner.plan(f.input,f.world,1,f.limits);
+    ASSERT_TRUE(plan);
+    EXPECT_DOUBLE_EQ(plan->target_speed_mps,3.);
+    PlanReason reason{};
+    PlanGate gate(route);
+    ASSERT_TRUE(gate.evaluate(*plan,f.input,f.world,reason)) << unsigned(reason);
+    PlanGate second(route);
+    f.capture.state[1]=-.25;
+    EXPECT_FALSE(second.evaluate(*plan,f.input,f.world,reason));
+    EXPECT_EQ(reason,PlanReason::Coverage);
+    config.speed_cap_mps=20./3.6;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+    config.speed_cap_mps=3.;
+    points[400].y_m+=.05;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+}
+
 std::vector<RoutePoint> straight20_points() {
     std::vector<RoutePoint> points;
     for(unsigned i=0;i<=720;++i)

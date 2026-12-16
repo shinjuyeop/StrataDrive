@@ -4,13 +4,16 @@
 #include <optional>
 
 namespace stratadrive::m7_functional {
-enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical, Classical20, Classical20Obstacle, Classical20Follow };
+enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical, Classical20, Classical20Obstacle, Classical20Follow, Classical20Braking, ClassicalCurve };
 constexpr bool straight20_profile(RouteProfile profile) noexcept {
     return profile==RouteProfile::Classical20 || profile==RouteProfile::Classical20Obstacle ||
-        profile==RouteProfile::Classical20Follow;
+        profile==RouteProfile::Classical20Follow || profile==RouteProfile::Classical20Braking;
+}
+constexpr bool m14_profile(RouteProfile profile) noexcept {
+    return straight20_profile(profile) || profile==RouteProfile::ClassicalCurve;
 }
 constexpr bool planned_route(RouteProfile profile) noexcept {
-    return profile==RouteProfile::Classical || straight20_profile(profile);
+    return profile==RouteProfile::Classical || m14_profile(profile);
 }
 // Fixed scenario fixture, not a production Planner. Marker events latch once
 // from the current validated rear-axle projection on the 20ms controller grid.
@@ -19,17 +22,19 @@ public:
     static constexpr std::uint64_t kLocalizationReadyNs=1'400'000'000ULL;
     // First 20 ms release after the 13 1/3 s ramp, then 5 s settling + 10 s scoring.
     static constexpr auto kStraight20StopNs=kLocalizationReadyNs+28'340'000'000ULL;
+    static constexpr auto kCurveStopNs=kLocalizationReadyNs+22'200'000'000ULL;
     static constexpr auto kFollowStopNs=kLocalizationReadyNs+48'340'000'000ULL;
     explicit RouteSpeedProfile(RouteProfile profile):profile_(profile) {}
     bool timed_stop_due(std::uint64_t elapsed_ns) const noexcept {
-        return (profile_==RouteProfile::Classical20 && elapsed_ns>=kStraight20StopNs) ||
+        return (profile_==RouteProfile::ClassicalCurve && elapsed_ns>=kCurveStopNs) ||
+               (profile_==RouteProfile::Classical20 && elapsed_ns>=kStraight20StopNs) ||
                (profile_==RouteProfile::Classical20Follow && elapsed_ns>=kFollowStopNs);
     }
     double step(std::uint64_t elapsed_ns,double progress_m) {
         const double t=double(elapsed_ns)*1e-9;
-        if(straight20_profile(profile_)) {
+        if(m14_profile(profile_)) {
             if(elapsed_ns<=kLocalizationReadyNs || timed_stop_due(elapsed_ns))return 0;
-            return std::min(20.,1.5*double(elapsed_ns-kLocalizationReadyNs)*1e-9)/3.6;
+            return std::min(profile_==RouteProfile::ClassicalCurve?10.8:20.,1.5*double(elapsed_ns-kLocalizationReadyNs)*1e-9)/3.6;
         }
         if(profile_==RouteProfile::Localization)
             return 2*std::clamp((t-1.4)/3,0.,1.);
