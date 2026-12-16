@@ -6,7 +6,7 @@ from m14_follow import (check_lead, score_window, selected_track, verify_depth_l
                         verify_label_changes, verify_vehicle_labels)
 from m14_obstacle import verify_far_rechecks
 from m8_route_contract import REAR
-from replay_m14_s01 import compare, replace_observation
+from replay_m14_s01 import compare, replace_observation, replay_profile
 
 
 class FollowEvidence(unittest.TestCase):
@@ -88,6 +88,25 @@ class FollowEvidence(unittest.TestCase):
                 self.assertIsNone(selected())
         scene['corridor'] = [2]
         self.assertIsNone(selected())
+
+    def test_replay_requires_matching_corridor_and_estimator(self):
+        from audit_m11_classical import M14_CASES
+
+        for name, (identity, header) in M14_CASES.items():
+            kmh, flag = ((20, 'straight20') if name.startswith('s01-20') else
+                         (40, 'long80') if name.startswith('s01-40') else (60, 'probe120'))
+            case = dict(name=name, id=identity, speed_cap_mps=kmh/3.6)
+            with self.subTest(name=name):
+                if name == 's02-curve':
+                    with self.assertRaises(ValueError):
+                        replay_profile(dict(case, speed_cap_mps=3.), header)
+                    continue
+                self.assertEqual(replay_profile(case, header), {flag: True})
+                for bad in [dict(speed_cap_mps=3.), dict(id='m11-classical-v1'), dict(name='unknown')]:
+                    with self.assertRaises(ValueError):
+                        replay_profile(case | bad, header)
+                with self.assertRaises(ValueError):
+                    replay_profile(case, header+'-unknown')
 
     def test_sensor_replay_preserves_clocks_and_requires_the_capture_pose(self):
         plan = dict(scene=dict(stamp=[42, 7, 12, 100], times=[140, 300, 1, 2], tracks=[]),

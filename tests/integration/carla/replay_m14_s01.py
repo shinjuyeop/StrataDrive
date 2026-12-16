@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Diagnose S01 rejections from recorded detections, depth and localization.
+"""Diagnose M14 straight and bend rejections from recorded detections, depth and localization.
 
 Only the world model and planner are run again. The recorded vehicle motion
 does not change if the planner produces a different command.
@@ -54,6 +54,18 @@ def compare(plans, observations, planner, route, cap):
                 plan_input_sha256=hashlib.sha256(inputs).hexdigest())
 
 
+def replay_profile(case, route_header):
+    name = case['name']
+    if M14_CASES.get(name) != (case['id'], route_header):
+        raise ValueError('unexpected M14 route or fixture identity')
+    # Match the native planner fixture. Long routes also change localization.
+    for prefix, option, kmh in [('s01-20', 'straight20', 20), ('s01-40', 'long80', 40),
+                                ('flat-60', 'probe120', 60)]:
+        if name.startswith(prefix) and case['speed_cap_mps'] == kmh/3.6:
+            return {option: True}
+    raise ValueError('unsupported route or speed for M14 replay')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trial', type=Path)
@@ -64,8 +76,7 @@ def main():
     config = read_json(trial/'metric-config.json')
     case = config['classical']
     route = trial/'route.txt'
-    if not case['name'].startswith('s01-') or M14_CASES.get(case['name']) != (case['id'], route.read_text().splitlines()[0]):
-        raise ValueError('expected an S01 recording')
+    profile = replay_profile(case, route.read_text().splitlines()[0])
     plans = [r['native']['classical'] for r in json_rows(trial/'trace.jsonl') if r['native'].get('classical')]
     if not plans or not all(p['scene'] and p['capture_pose'] for p in plans):
         raise ValueError('need recorded plans with localization and camera observations')
@@ -73,8 +84,9 @@ def main():
     pairs = [row for row in json_rows(trial/'metric-pairs.jsonl') if row['frame'] <= end]
     args.output.mkdir(parents=True, exist_ok=False)
     path = args.output/'scenes.jsonl'
-    native_replay(trial, pairs, config, args.bin/'m11_metric_replay', path, straight20=True)
+    native_replay(trial, pairs, config, args.bin/'m11_metric_replay', path, **profile)
     result = compare(plans, json_rows(path), args.bin/'m11_classical_replay', route, case['speed_cap_mps'])
+    result.update(case=case['name'], metric_profile=next(iter(profile)), exposures=len(pairs))
     summary = json.dumps(result, indent=2)
     (args.output/'diagnostic.json').write_text(summary+'\n')
     print(summary)
