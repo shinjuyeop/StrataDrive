@@ -41,6 +41,8 @@ struct LocalizationSnapshot {
 
 struct LocalizationConfig {
     double initial_yaw_rad, antenna_x_m, antenna_y_m;
+    // Calibration for dry CARLA NoDrive, rear wheels and the M14 40 km/h profile only.
+    bool compensate_braking_slip=false;
 };
 
 class Localization {
@@ -64,7 +66,7 @@ private:
     std::array<LocalizationSnapshot,kHistory> history_{};
     std::optional<LocalizationImu> imu_;
     std::array<double,2> fix_sum_{};
-    double bias_sum_=0;
+    double bias_sum_=0, filtered_acceleration_=0;
     unsigned fixes_=0, gyro_count_=0;
     bool initialized_=false;
     std::optional<LocalizationReason> failure_;

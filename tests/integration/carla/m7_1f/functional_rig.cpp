@@ -1312,7 +1312,10 @@ void FunctionalRig::localization_profile(double curvature_inv_m,std::optional<ce
         plant_mode_==PlantMode::ExternalSolverWork &&
         std::isfinite(curvature_inv_m) && std::abs(curvature_inv_m)<=.005,
         "localization sensor profile scope");
-    if(config)localization_.emplace(*config);
+    if(config) {
+        config->compensate_braking_slip=straight40_profile(route_profile_);
+        localization_.emplace(*config);
+    }
     localization_closed_loop_=closed_loop;
     speed_profile_=true;
     if(!planned_route(route_profile_))route_profile_=RouteProfile::Localization;

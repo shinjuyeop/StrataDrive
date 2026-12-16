@@ -181,4 +181,48 @@ TEST(Localization, RejectsClockEpochReplayReversedTimeAndNonFiniteInput) {
         EXPECT_FALSE(output.valid_at(origin+1310*ms));
     }
 }
+TEST(Localization, DryBrakingCalibrationCorrectsRearSlipWithoutChangingDeadlines) {
+    Localization baseline({0,.4,0}), calibrated({0,.4,0,true});
+    initialize(baseline);
+    initialize(calibrated);
+    double x=0.,speed=0.;
+    LocalizationSnapshot before,after;
+    for(unsigned i=131;i<=1330;++i) {
+        const double a=i<=1130?1.:-2.;
+        x+=speed*.01+.5*a*.0001;
+        speed+=a*.01;
+        auto frame=sample(i,x,0,0,speed*(a<0?.97:1.),a);
+        before=baseline.step(frame);
+        after=calibrated.step(frame);
+        if(a>=0){EXPECT_EQ(before.state,after.state);}
+        ASSERT_EQ(after.status,LocalizationStatus::Valid);
+    }
+    EXPECT_LT(before.state[3],speed-.15);
+    EXPECT_NEAR(after.state[3],speed,.02);
+    EXPECT_NEAR(after.state[0],x,.04);
+    for(unsigned i=1331;i<=1345;++i) {
+        auto frame=sample(i,x+100,0,0,speed*.97,-2.);
+        const auto estimate=calibrated.step(frame);
+        if(i==1340){EXPECT_EQ(estimate.reason,LocalizationReason::GnssOutlier);}
+        if(i==1345) {
+            EXPECT_EQ(estimate.reason,LocalizationReason::GnssAge);
+            EXPECT_FALSE(estimate.valid_at(frame.stamp.source_ns));
+        }
+    }
+}
+TEST(Localization, BrakingCalibrationDoesNotRepairInvalidOrMissingWheelSamples) {
+    for(bool omit:{false,true}) {
+        Localization loc({0,.4,0,true});
+        initialize(loc);
+        for(unsigned i=131;i<=134;++i) {
+            auto frame=sample(i,0,0,0,12.,-2.);
+            if(omit)frame.wheel.reset();
+            const auto result=loc.step(frame);
+            if(!omit || i==134) {
+                EXPECT_EQ(result.status,LocalizationStatus::Unavailable);
+                EXPECT_EQ(result.reason,omit?LocalizationReason::WheelAge:LocalizationReason::Range);
+            }
+        }
+    }
+}
 } // namespace

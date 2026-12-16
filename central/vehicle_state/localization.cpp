@@ -93,7 +93,7 @@ bool Localization::start_session(std::uint32_t epoch,Time clock,Time enable_ns) 
     history_={};
     imu_.reset();
     fix_sum_={};
-    bias_sum_=0;
+    bias_sum_=filtered_acceleration_=0;
     fixes_=gyro_count_=0;
     initialized_=false;
     failure_.reset();
@@ -227,8 +227,21 @@ const LocalizationSnapshot& Localization::step(const LocalizationFrame& frame) n
     } else {
         if(!fresh(latest_.imu_ns,stamp.source_ns,imu_age))return fail(LocalizationReason::ImuAge);
         if(!fresh(latest_.wheel_ns,stamp.source_ns,wheel_age))return fail(LocalizationReason::WheelAge);
-        predict(double(stamp.source_ns-prior.source_ns)*1e-9);
-        if(frame.wheel)update_wheel(frame.wheel->speed_mps);
+        const double dt=double(stamp.source_ns-prior.source_ns)*1e-9;
+        predict(dt);
+        if(config_.compensate_braking_slip && frame.imu) {
+            // A rear wheel rolls more slowly than the body under braking.
+            // Filter the longitudinal IMU over the wheel transient. Never
+            // substitute a missing source or modify a sensor clock.
+            filtered_acceleration_+=dt/(.08+dt)*(frame.imu->ax_mps2-filtered_acceleration_);
+        }
+        if(frame.wheel) {
+            const double measured=frame.wheel->speed_mps;
+            double slip=0;
+            if(config_.compensate_braking_slip && frame.imu && measured>0 && filtered_acceleration_<-.5)
+                slip=std::min(.04,-.015*filtered_acceleration_);
+            update_wheel(measured/(1.-slip));
+        }
         if(frame.gnss && !update_fix(*frame.gnss))return fail(LocalizationReason::Numeric);
     }
     latest_.yaw_rate_rad_s=imu_->yaw_rate_rad_s-latest_.state[4];
