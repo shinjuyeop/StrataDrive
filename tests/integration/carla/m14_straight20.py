@@ -73,15 +73,15 @@ def ground_support(trial, pairs, history):
                 minimum_clear_to_m=min(r[2] for r in scenes.values()))
 
 
-def tracking(series, controls, *, stop_plan_ns=None, following=False, braking=False, curve=False, extended=False):
+def tracking(series, controls, *, stop_plan_ns=None, following=False, braking=False, curve=False, extended=False, bend=False):
     if not controls:
         raise ValueError('missing M14 speed controls')
     origin = controls[0]['origin_ns']
     start = origin + PREP_NS
     cap = 40. if extended else 10.8 if curve else 20.
     steady_start = start + (38_340_000_000 if extended else 12_200_000_000 if curve else STEADY_NS)
-    end_of_plateau = start + (48_340_000_000 if extended else 22_200_000_000 if curve else STOP_NS)
-    stop = start + FOLLOW_STOP_NS if following else end_of_plateau
+    end_of_plateau = start + (43_340_000_000 if bend else 48_340_000_000 if extended else 22_200_000_000 if curve else STOP_NS)
+    stop = start + 70_000_000_000 if bend else start + FOLLOW_STOP_NS if following else end_of_plateau
     if following and not braking and stop_plan_ns is not None:
         raise ValueError('unexpected stop plan during M14 following')
     if stop_plan_ns is not None:
@@ -100,7 +100,7 @@ def tracking(series, controls, *, stop_plan_ns=None, following=False, braking=Fa
     route = [r for r in series[::5] if start <= r['ns']]
     drive = [r for r in route if r['ns'] < stop]
     steady = [r for r in route if steady_start <= r['ns'] < end_of_plateau]
-    if len(steady) != 200 or not all(math.isfinite(r[k]) for r in route for k in ('speed','cross','heading_deg')):
+    if len(steady) != (100 if bend else 200) or not all(math.isfinite(r[k]) for r in route for k in ('speed','cross','heading_deg')):
         raise ValueError('incomplete M14 measurements')
     cross = [abs(r['cross']) for r in route]
     heading = [abs(r['heading_deg']) for r in route]

@@ -77,7 +77,7 @@ def audit(directory, model, corrupt=None, work_mode=False, corrupt_index=150):
         (classical.get('id')=='m11-classical-v1' and classical.get('name') in ('f03-car','f03-pedestrian')) or
         (work_mode and (classical.get('id'), classical.get('name')) ==
          (report.get('execution_profile'), report.get('classical_case')) in
-         (('m14-braking40-v1','s01-40-braking'), ('m14-straight40-v1','s01-40'), ('m14-stopped-car40-v1','s01-40-car'),
+         (('m14-bend40-v1','s01-40-bend'), ('m14-braking40-v1','s01-40-braking'), ('m14-straight40-v1','s01-40'), ('m14-stopped-car40-v1','s01-40-car'),
           ('m14-straight20-v1','s01-20'), ('m14-stopped-car20-v1','s01-20-car'),
           ('m14-crossing20-v1','s01-20-crossing'), ('m14-follow20-v1','s01-20-follow'),
           ('m14-braking20-v1','s01-20-braking'), ('m14-curve-v1','s02-curve')))))

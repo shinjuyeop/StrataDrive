@@ -64,6 +64,18 @@ class CollectionServer:
         return process.returncode
 
 
+def freeze_route_dependencies(route, snapshot, report):
+    """The bend is a suffix. Freeze the approach where the child loader expects it."""
+    if route['schema'] != 'm14-bend40-v1':
+        return
+    source = Path(__file__).with_name('scenarios')/'m8_straight30_v1.json'
+    dest = snapshot/'scenarios'/source.name
+    dest.parent.mkdir()
+    shutil.copy2(source, dest)
+    report['executed_artifact_sha256'][str(dest)] = hashlib.sha256(dest.read_bytes()).hexdigest()
+    report['native_source_snapshots'][str(source)] = str(dest)
+
+
 def main(arguments=None, collection_server=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--engine", type=Path, required=True)
@@ -411,6 +423,7 @@ def main(arguments=None, collection_server=None):
             report["executed_artifact_sha256"][str(dest)]=sha(dest)
             a.wall_route_profile=dest
         if a.route_profile:
+            freeze_route_dependencies(route_definition, snapshot, report)
             dest=snapshot/a.route_profile.name
             shutil.copy2(a.route_profile,dest)
             report["executed_artifact_sha256"][str(dest)]=sha(dest)

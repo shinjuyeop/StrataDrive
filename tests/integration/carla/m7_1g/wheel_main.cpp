@@ -197,6 +197,7 @@ int main(int argc,char** argv) {
                         if(row=="PROFILE M14-1-S01-CAR" || row=="PROFILE M14-1-S01-CROSSING")
                             profile=RouteProfile::Classical20Obstacle;
                         else if(row=="PROFILE M14-2-S01-CAR" || row=="PROFILE M14-2-S01-BRAKING")profile=RouteProfile::Classical40Obstacle;
+                        else if(row=="PROFILE M14-2-S01-BEND")profile=RouteProfile::ClassicalBend40;
                         else if(row=="PROFILE M14-2-S01")profile=RouteProfile::Classical40;
                         else if(row=="PROFILE M14-1-S02")profile=RouteProfile::ClassicalCurve;
                         else if(row=="PROFILE M14-1-S01-BRAKING")profile=RouteProfile::Classical20Braking;
@@ -215,7 +216,7 @@ int main(int argc,char** argv) {
                     if(!(input>>p.x_m>>p.y_m) || (input>>extra) || points.size()>=2001)throw std::runtime_error("route row");
                     points.push_back(p);
                 }
-                m14=m14_profile(profile);straight40=straight40_profile(profile);
+                m14=m14_profile(profile);straight40=extended40_profile(profile);
                 rig.route_profile(std::move(points),profile,antiwindup);continue;
             }
             if(std::string(argv[arg])=="--classical") {

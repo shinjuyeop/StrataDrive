@@ -24,12 +24,14 @@ struct PlannerRouteConfig {
     static constexpr double kCurveMps=3.;
     static constexpr std::uint32_t kStraight40Revision=1403;
     static constexpr double kStraight40Mps=40./3.6;
-    bool straight40() const noexcept {return revision==kStraight40Revision;}
+    static constexpr std::uint32_t kBend40Revision=1404;
+    bool bend40() const noexcept {return revision==kBend40Revision;}
+    bool extended40() const noexcept {return revision==kStraight40Revision || bend40();}
     bool curve_fixture() const noexcept {return revision==kCurveRevision;}
-    bool m14_fixture() const noexcept {return straight20() || straight40() || curve_fixture();}
+    bool m14_fixture() const noexcept {return straight20() || extended40() || curve_fixture();}
     bool straight20() const noexcept {return revision==kStraight20Revision;}
-    double target_limit_mps() const noexcept {return straight40()?kStraight40Mps:straight20()?kStraight20Mps:curve_fixture()?kCurveMps:2.;}
-    double pose_limit_mps() const noexcept {return straight40()?44./3.6:straight20()?22./3.6:curve_fixture()?1.1*kCurveMps:2.2;}
+    double target_limit_mps() const noexcept {return extended40()?kStraight40Mps:straight20()?kStraight20Mps:curve_fixture()?kCurveMps:2.;}
+    double pose_limit_mps() const noexcept {return extended40()?44./3.6:straight20()?22./3.6:curve_fixture()?1.1*kCurveMps:2.2;}
 };
 
 struct PlanCandidate {
@@ -71,6 +73,7 @@ public:
     bool footprint_supported(const PlanningInput&,const TrajectoryPoint&,double clearance_m) const noexcept;
     const PlannerRouteConfig& config() const noexcept {return config_;}
 private:
+    double approach_speed(double progress_m,double ceiling) const noexcept;
     std::vector<RoutePoint> points_;
     std::vector<double> arc_,heading_;
     PlannerRouteConfig config_;

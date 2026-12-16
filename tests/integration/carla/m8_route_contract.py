@@ -10,6 +10,15 @@ REAR = [-1.3886322021484376, 7.6293945e-8, .3595409393310547]
 def load_route(path, *, collection=False, endurance=False):
     raw = Path(path).read_bytes()
     r = json.loads(raw)
+    if r['schema'] == 'm14-bend40-v1':
+        if hashlib.sha256(raw).hexdigest() != '0454108334031ac15a5f1696fe0cf26a3e49d13fc94652cf6d48cfbae7612503':
+            raise ValueError('S01 bend identity')
+        # Reuse the frozen, hash-checked 360 m approach for both live and replay.
+        approach = load_route(Path(__file__).with_name('scenarios')/'m8_straight30_v1.json')
+        if r.pop('prefix') != 'm8-straight30-v1' or r['xodr_sha256'] != approach['xodr_sha256']:
+            raise ValueError('S01 bend approach')
+        r['points'] = approach['points'] + r['points']
+        return r
     if r['schema'] == 'm14-straight40-v1':
         if hashlib.sha256(raw).hexdigest() != 'ff06a324be10301872bde4a53d8d2bdc3cb1433987aba11e897bd2310d8ce58d':
             raise ValueError('extended S01 route identity')

@@ -120,7 +120,7 @@ private:
         unsigned size=0;
     };
     void reject(Native2kNow,MetricReason);
-    void fuse(const DepthObservation&,const LocalizationSnapshot&);
+    void fuse(const DepthObservation&,const LocalizationSnapshot&,std::uint64_t admission_ns);
     void update_motion(MetricTrack&,const LocalizationSnapshot&,History&);
 
     MetricCalibration calibration_;

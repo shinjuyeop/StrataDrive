@@ -190,6 +190,9 @@ def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, 
     else:
         name, category = 'stopped-car', 2
         result = check_target(metadata, target_gt, series)
+    if extended:
+        from m14_follow import verify_vehicle_labels
+        result['coincident_labels'] = verify_vehicle_labels(history, pairs, long_straight=True)
     if 'far_rechecks' not in result:
         result['far_rechecks'] = verify_far_rechecks(trial, pairs, history)
     origin = tracking['motion_origin_ns']

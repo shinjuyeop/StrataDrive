@@ -84,7 +84,7 @@ std::optional<ValidatedPlan> PlanGate::evaluate(const PlanCandidate& p,const Pla
             const auto distance=fraction*limits.stop_distance_m;
             const auto route_point=route_.point(in.pose,limits.progress_m,distance);
             if(std::abs(route_point.y_m)>.30 ||
-               (route_.config().curve_fixture() && !route_.footprint_supported(in,route_point,1)) ||
+               ((route_.config().curve_fixture() || route_.config().bend40()) && !route_.footprint_supported(in,route_point,1)) ||
                !route_.footprint_supported(in,{distance,0,0,0},1))return std::nullopt;
         }
     }
@@ -120,6 +120,16 @@ double ValidatedPlan::tracking_speed_at(std::uint64_t now,double requested_speed
     if(!std::isfinite(requested_speed) || requested_speed<0 || now<plan_.release_ns ||
        now>=plan_.expires_ns || plan_.normal_stop)return 0;
     const auto scheduled=std::min(requested_speed,speed_at(now));
+    // The 0.2 s point limits the speed error to 0.30 m/s even when the
+    // turn is approaching too fast. Use a half-second approved braking
+    // preview, only to reduce a Classical request on this approach.
+    if(plan_.route_revision==PlannerRouteConfig::kBend40Revision && plan_.kind==PlannerKind::Classical &&
+       live.reason==PlanReason::None && !live.stop && limits_.speed_cap_mps<plan_.trajectory[0].v_mps) {
+        constexpr std::size_t braking_knot=5;
+        const auto& point=plan_.trajectory[braking_knot];
+        if(magnitude(point)+1<=std::min(live.clear_m,live.obstacle_gap_m))
+            return std::min(scheduled,point.v_mps);
+    }
     if(plan_.kind!=PlannerKind::Classical || limits_.obstacle || live.reason!=PlanReason::None ||
        live.obstacle || live.stop)return scheduled;
     constexpr std::size_t cruise_knot=10; // one second of the already approved trajectory

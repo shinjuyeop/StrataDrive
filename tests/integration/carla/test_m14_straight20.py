@@ -32,6 +32,23 @@ class M14Profile(unittest.TestCase):
                 self.assertEqual(set(source['cases']), {name})
 
     @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_bend_reuses_the_checked_straight_and_binds_both_roads(self):
+        self.options.metric_camera[1] = 's01-40-bend'
+        self.options.classical = PROFILES/'m14-bend40-v1.json'
+        self.options.ticks = 8000
+        self.options.localization_gnss_hz = 20
+        route = load_route(HERE/'scenarios/m14_bend40_v1.json')
+        self.assertEqual(route['points'][:721], self.route['points'])
+        self.assertEqual(len(route['points']), 911)
+        self.assertEqual(route['points'][-1]['road'], 71)
+        self.assertEqual(configure(self.options, route)[1]['points'], route['points'])
+        with self.assertRaises(ValueError):
+            configure(self.options, self.route)
+        route['points'][-1]['y'] += .01
+        with self.assertRaises(ValueError):
+            configure(self.options, route)
+
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
     def test_extended_straight_requires_its_original_460m_route(self):
         self.options.metric_camera[1] = 's01-40'
         self.options.classical = PROFILES/'m14-straight40-v1.json'

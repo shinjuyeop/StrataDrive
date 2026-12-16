@@ -76,6 +76,87 @@ std::vector<RoutePoint> straight20_points() {
         points.push_back({178.5158233642578+.5*i,-251.58651733398438-.122802734375*(i/720.)});
     return points;
 }
+TEST(ClassicalPlanner, CurvePreviewSlowsBeforeEntryAndPreservesTheIndependentStopCheck) {
+    std::vector<RoutePoint> points;
+    for(unsigned i=0;i<=841;++i) {
+        const double t=double(i)/720.;
+        points.push_back({178.5158233642578+359.99998474121094*t,-251.58651733398438-.122802734375*t});
+    }
+    const auto turn=points.back();
+    for(unsigned i=1;i<=69;++i) {
+        const double theta=.55*i/104.;
+        points.push_back({turn.x_m+104.*std::sin(theta),turn.y_m+104.*(1-std::cos(theta))});
+    }
+    PlannerRouteConfig config;
+    config.mass_kg=1696;
+    config.speed_cap_mps=40./3.6;
+    config.closed_fixture_near_field=true;
+    config.revision=PlannerRouteConfig::kBend40Revision;
+    const PlanningRoute route(points,config);
+    const ClassicalPlanner planner(route);
+    Fixture f;
+    f.scene.corridor={CorridorStatus::ClearObserved,4.9886322021484375,82.9886322021484375,
+                      82.9886322021484375,1.65,{},702,702};
+    const auto set=[&](unsigned index,double speed) {
+        const double yaw=index<841?-.000341:.55*(index-841)/104.;
+        f.current.state={points[index].x_m,points[index].y_m,yaw,speed,0};
+        f.capture.state=f.current.state;
+        f.capture.state[0]-=speed*.04*std::cos(yaw);
+        f.capture.state[1]-=speed*.04*std::sin(yaw);
+    };
+    set(540,11.);
+    EXPECT_NEAR(route.limits(f.input,f.world).speed_cap_mps,40./3.6-.10,1e-6);
+    set(700,11.);
+    const auto approach=planner.plan(f.input,f.world,1,f.limits);
+    ASSERT_TRUE(approach);
+    EXPECT_LT(f.limits.speed_cap_mps,9.);
+    EXPECT_GT(f.limits.speed_cap_mps,8.);
+    EXPECT_LT(approach->target_speed_mps,11.);
+    {
+        PlanReason why{};
+        const auto gate=PlanGate(route).evaluate(*approach,f.input,f.world,why);
+        ASSERT_TRUE(gate);
+        EXPECT_LT(gate->tracking_speed_at(f.input.now_ns,11.,f.limits),gate->speed_at(f.input.now_ns));
+        EXPECT_DOUBLE_EQ(gate->tracking_speed_at(f.input.now_ns,7.,f.limits),7.);
+        set(782,7.8);
+        f.scene.status=MetricStatus::Incomplete;
+        f.scene.reason=MetricReason::UnassociatedObstacle;
+        auto& c=f.scene.corridor;
+        c.status=CorridorStatus::UnassociatedObject;
+        c.first_obstacle_m=81.9;
+        c.clear_to_m=46.9;
+        const auto distant=planner.plan(f.input,f.world,4,f.limits);
+        ASSERT_TRUE(distant);
+        EXPECT_TRUE(PlanGate(route).evaluate(*distant,f.input,f.world,why));
+        EXPECT_LT(f.limits.clear_m,33.);
+        c.first_obstacle_m=65.;
+        EXPECT_EQ(route.limits(f.input,f.world).reason,PlanReason::Clearance);
+        c.first_obstacle_m=c.clear_to_m;
+        EXPECT_EQ(route.limits(f.input,f.world).reason,PlanReason::Coverage);
+        c.first_obstacle_m=81.9;
+        c.clear_to_m=24.;
+        EXPECT_EQ(route.limits(f.input,f.world).reason,PlanReason::Clearance);
+        c.status=CorridorStatus::ClearObserved;
+        c.clear_to_m=c.far_limit_m;
+        c.first_obstacle_m.reset();
+        f.scene.status=MetricStatus::Observed;
+        f.scene.reason=MetricReason::None;
+    }
+    set(853,2.7);
+    const auto turn_plan=planner.plan(f.input,f.world,2,f.limits);
+    ASSERT_TRUE(turn_plan);
+    EXPECT_LT(f.limits.speed_cap_mps,3.);
+    EXPECT_GT(f.limits.speed_cap_mps,2.5);
+    PlanReason reason{};
+    EXPECT_TRUE(PlanGate(route).evaluate(*turn_plan,f.input,f.world,reason));
+    set(853,7.);
+    const auto late=planner.plan(f.input,f.world,3,f.limits);
+    ASSERT_TRUE(late);
+    EXPECT_FALSE(PlanGate(route).evaluate(*late,f.input,f.world,reason));
+    EXPECT_EQ(reason,PlanReason::Coverage);
+    points[850].x_m+=.06;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+}
 TEST(ClassicalPlanner, ExtendedStraightNeedsObservedStoppingDistanceAndOriginalRoute) {
     std::vector<RoutePoint> points;
     for(unsigned i=0;i<=920;++i) {

@@ -8,7 +8,7 @@ struct ClassicalExecution {
     ClassicalExecution(const std::vector<central::RoutePoint>& points,central::PlannerRouteConfig config,bool wider,
             bool supervised):
         world({},!wider?central::MetricCorridorProfile::Standard:
-            config.straight40()?central::MetricCorridorProfile::LongStraightFixture:
+            config.extended40()?central::MetricCorridorProfile::LongStraightFixture:
             config.straight20()?central::MetricCorridorProfile::WideStraightFixture:
                                 central::MetricCorridorProfile::WideFlatFixture),
         route(points,config),planner(route),gate(route,supervised) {}

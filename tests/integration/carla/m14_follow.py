@@ -143,7 +143,7 @@ def verify_label_changes(history, pairs):
     return changes
 
 
-def verify_vehicle_labels(history, pairs):
+def verify_vehicle_labels(history, pairs, *, long_straight=False):
     """Recheck coincident car/truck labels from the recorded detections and surfaces."""
     scenes = {p['scene']['stamp'][2]: p['scene'] for p in history if p['scene']}
     checked = []
@@ -164,9 +164,11 @@ def verify_vehicle_labels(history, pairs):
         x, y, vx, vy = car['geometry'][:4]
         error = math.dist((x-vx*age/1e9, y-vy*age/1e9), truck['geometry'][:2])
         overlap = iou(car['box'], truck['box'])
-        same_pair = (car['identity'][0], truck_id, old_frame, old_source, expiry)
+        same_pair = (car['identity'][0], truck_id, old_frame, old_source, expiry, truck['counts'])
+        speed_ok = (-.4 <= vx <= 8. and abs(vy)*.15 <= .15) if long_straight else vx >= .4
         if (truck['class'] != 7 or not truck['counts'] or car['class'] != 2 or car['status'] != 1 or
-                car['counts'] < 4 or car['identity'][1:3] != [frame, source] or not vx >= .4 or
+                car['counts'] < 4 or car['identity'][1:3] != [frame, source] or
+                not speed_ok or (long_straight and truck['counts'] >= 3) or
                 not 0 <= age <= 150_000_000 or not overlap >= .90 or not error <= .15 or
                 (age and (truck['status'] != 2 or previous != same_pair)) or
                 (not age and (old_frame != frame or truck['status'] == 2))):
@@ -327,7 +329,7 @@ def braking_response(series, tracking, obstacle, status, actor_id):
     return dict(passed=valid, onset_ns=origin, lead_stopped_ns=last['ns'], gap_at_onset_m=first['gap'],
                 initial_ego_mps=first['speed'], initial_lead_mps=first['target_speed'],
                 lead_reduction_ms=delay(lead_slower), ego_reduction_ms=delay(slower),
-                first_pressure_ms=delay(pressure), stop_request_ms=(trigger-origin)/1e6,
+                first_pressure_ms=delay(pressure), stop_request_ms=(trigger-origin)/1e6 if decision else None,
                 final_gap_m=series[-1]['gap'])
 
 
@@ -355,5 +357,5 @@ def rapid_response(series, tracking, obstacle, status, actor_id):
     return dict(passed=passed, onset_ns=origin, lead_stopped_ns=end['ns'], gap_at_onset_m=begin['gap'],
                 initial_ego_mps=begin['speed'], initial_lead_mps=begin['target_speed'],
                 lead_reduction_ms=delay(lead_slower), ego_reduction_ms=delay(slower),
-                first_pressure_ms=delay(pressure), stop_request_ms=(root-origin)/1e6,
+                first_pressure_ms=delay(pressure), stop_request_ms=(root-origin)/1e6 if decision else None,
                 final_gap_m=series[-1]['gap'])

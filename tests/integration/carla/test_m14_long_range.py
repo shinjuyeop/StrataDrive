@@ -106,6 +106,10 @@ class RapidStop(unittest.TestCase):
             return rapid_response(series, tracking, result, dict(binding=binding), 101)
         self.assertTrue(evaluate()['passed'])
         self.assertEqual(evaluate()['first_pressure_ms'], 1700)
+        self.assertEqual(evaluate()['stop_request_ms'], 1700)
+        with patch.dict(result, events={}), patch.dict(tracking, requested_stop_ns=51_200_000_000):
+            self.assertFalse(evaluate()['passed'])
+            self.assertIsNone(evaluate()['stop_request_ms'])
         for row, change in [(decision, dict(source_ns=53_500_000_000)), (binding, dict(fixture_lead_actor='102')),
                             (series[5350], dict(speed=7)), (series[5460], dict(target_speed=.5)),
                             (result, dict(minimum_stopping_margin_m=-.01)), (series[-1], dict(stationary=False))]:

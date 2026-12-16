@@ -165,6 +165,22 @@ class FollowEvidence(unittest.TestCase):
         pairs = {11: dict(source_ns=0, detections=[dict(class_id=c, box=box) for c in (2, 7)]),
                  21: dict(source_ns=100_000_000, detections=[dict(class_id=2, box=box)])}
         self.assertEqual(len(verify_vehicle_labels(history, pairs)), 2)
+        for count in (1, 2, 3):
+            with patch.dict(truck, counts=count), patch.dict(lost, counts=count):
+                if count == 3:
+                    with self.assertRaises(ValueError):
+                        verify_vehicle_labels(history, pairs, long_straight=True)
+                else:
+                    self.assertEqual(len(verify_vehicle_labels(history, pairs, long_straight=True)), 2)
+        still = [18., 0., .05, .58]
+        with patch.dict(car, geometry=still), patch.dict(current, geometry=still):
+            self.assertEqual(len(verify_vehicle_labels(history, pairs, long_straight=True)), 2)
+            for t, change in ((current, dict(geometry=[18., 0., .1, 1.01])),
+                              (current, dict(geometry=[18., 0., -.41, 0.])),
+                              (car, dict(geometry=[18., 0., 8.01, 0.])), (lost, dict(counts=2)),
+                              (lost, dict(identity=[2, 11, 0, 201_000_000]))):
+                with patch.dict(t, change), self.assertRaises(ValueError):
+                    verify_vehicle_labels(history, pairs, long_straight=True)
         far = dict(car, identity=[3, 11, 0, 200_000_000], counts=0, status=2, reason=3)
         with patch.dict(history[0]['scene'], tracks=[car, far, truck]):
             self.assertEqual(len(verify_vehicle_labels(history, pairs)), 2)

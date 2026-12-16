@@ -112,7 +112,8 @@ int main(int argc,char** argv) {
         const bool straight20=argc==3 && (line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR" ||
                                         line=="PROFILE M14-1-S01-CROSSING" || line=="PROFILE M14-1-S01-FOLLOW" ||
                                         line=="PROFILE M14-1-S01-BRAKING");
-        const bool straight40=argc==3 && (line=="PROFILE M14-2-S01" || line=="PROFILE M14-2-S01-CAR" ||
+        const bool bend40=argc==3 && line=="PROFILE M14-2-S01-BEND";
+        const bool straight40=argc==3 && (bend40 || line=="PROFILE M14-2-S01" || line=="PROFILE M14-2-S01-CAR" ||
             line=="PROFILE M14-2-S01-BRAKING");
         const bool curve=argc==3 && line=="PROFILE M14-1-S02";
         if(!straight20 && !straight40 && !curve && line!="PROFILE M11-3")throw std::runtime_error("classical route");
@@ -120,7 +121,7 @@ int main(int argc,char** argv) {
         RoutePoint point;
         while(file>>point.x_m>>point.y_m)points.push_back(point);
         PlannerRouteConfig config;
-        if(straight40)config.revision=PlannerRouteConfig::kStraight40Revision;
+        if(straight40)config.revision=bend40?PlannerRouteConfig::kBend40Revision:PlannerRouteConfig::kStraight40Revision;
         if(curve)config.revision=PlannerRouteConfig::kCurveRevision;
         if(straight20)config.revision=PlannerRouteConfig::kStraight20Revision;
         config.speed_cap_mps=std::stod(argv[2]);config.mass_kg=1696;config.closed_fixture_near_field=true;

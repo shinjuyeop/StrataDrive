@@ -61,6 +61,7 @@ M14_PROFILES = {
     'm14-braking40-v1': ('s01-40-braking', 'PROFILE M14-2-S01-BRAKING'),
     'm14-stopped-car40-v1': ('s01-40-car', 'PROFILE M14-2-S01-CAR'),
     'm14-dropout40-v1': ('s01-40-dropout', 'PROFILE M14-2-S01'),
+    'm14-bend40-v1': ('s01-40-bend', 'PROFILE M14-2-S01-BEND'),
     'm14-straight40-v1': ('s01-40', 'PROFILE M14-2-S01'),
     'm14-curve-v1': ('s02-curve', 'PROFILE M14-1-S02'),
     'm14-dropout20-v1': ('s01-20-dropout', 'PROFILE M14-1-S01'),
@@ -83,8 +84,10 @@ def classical_case(options):
         expected_name, _ = M14_PROFILES[profile['id']]
         expected = dict(ticks=4500, route='straight', first=0, last=720, speed_cap_mps=20/3.6,
                         corridor_half_width_m=1.45, plateau_s=[18.34, 28.34])
-        if expected_name in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking'):
+        if expected_name in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking', 's01-40-bend'):
             expected.update(ticks=8000, last=920, speed_cap_mps=40/3.6, corridor_half_width_m=1.65, plateau_s=[38.34, 48.34])
+            if expected_name == 's01-40-bend':
+                expected.update(last=910, plateau_s=[38.34, 43.34])
             if expected_name == 's01-40-dropout':
                 expected['dropout_ticks'] = [4400, 4430]
             if expected_name == 's01-40-braking':

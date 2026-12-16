@@ -1039,6 +1039,81 @@ TEST_F(MetricWorld, TruckLabelMustShareTheMeasuredMovingCarBeforeAndAfterLoss) {
     EXPECT_EQ(observe(240,18.15,0,false).tracks[1].reason,TrackReason::Lost);
 }
 
+TEST_F(MetricWorld, LongStraightUsesOnlyLabelsStillAliveWhenDepthIsAdmitted) {
+    MetricWorldModel model({},MetricCorridorProfile::LongStraightFixture);
+    ASSERT_TRUE(model.start_session({42,7,1,base,base},pair));
+    const ImageDetection vehicle{2,.86,1200,660,1360,787};
+    const auto observe=[&](unsigned index,bool truck,std::uint64_t early_ns=0) {
+        prepare(index,early_ns);
+        pixels=background;
+        paint(14.,vehicle);
+        rgb.count=truck?2:1;
+        rgb.detections[0]=vehicle;
+        rgb.detections[1]={7,.65,1199,660,1361,787};
+        EXPECT_TRUE(model.ingest(rgb,pair,depth,now,loc));
+        return model.snapshot(now.source_ns);
+    };
+    observe(140,false);observe(150,false);observe(160,false);
+    const auto first=observe(170,true);
+    ASSERT_EQ(first.count,2U);
+    ASSERT_EQ(observe(180,false).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    // One ns left at exposure, expired by the time the pair is available.
+    const auto renewed=observe(190,true,1);
+    ASSERT_EQ(renewed.count,2U);
+    EXPECT_EQ(renewed.capture.source_ns+1,first.tracks[1].expires_ns);
+    EXPECT_LT(first.tracks[1].expires_ns,renewed.admitted_ns);
+    EXPECT_NE(renewed.tracks[1].track_id,first.tracks[1].track_id);
+    EXPECT_EQ(renewed.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    const auto lost=observe(200,false,1);
+    ASSERT_EQ(lost.count,2U);
+    EXPECT_EQ(lost.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(lost.tracks[1].expires_ns,renewed.tracks[1].expires_ns);
+}
+
+TEST_F(MetricWorld, LongStraightRequiresContinuingRangedCarAndNoIndependentTruckVelocity) {
+    MetricWorldModel straight({},MetricCorridorProfile::LongStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const ImageDetection vehicle{2,.86,1200,660,1360,787};
+    const auto observe=[&](unsigned index,double range,double shift,bool truck) {
+        prepare(index);
+        pixels=background;
+        paint(range,vehicle);
+        rgb.count=truck?2:1;
+        rgb.detections[0]=vehicle;
+        rgb.detections[1]={7,.65,1199+shift,660,1361+shift,787};
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    observe(140,14.,0,false);
+    observe(150,14.,0,false);
+    observe(160,14.,0,false);
+    const auto both=observe(170,14.,0,true);
+    ASSERT_EQ(both.count,2U);
+    ASSERT_EQ(both.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    const auto single=observe(180,14.,0,false);
+    ASSERT_EQ(single.count,2U);
+    EXPECT_EQ(single.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(single.tracks[1].expires_ns,both.tracks[1].expires_ns);
+    EXPECT_EQ(single.tracks[1].status,TrackStatus::Unavailable);
+    EXPECT_EQ(observe(190,14.,0,false).count,1U);
+    EXPECT_NE(observe(200,14.,32,true).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(observe(210,14.,0,false).tracks[1].reason,TrackReason::Lost);
+    observe(220,14.,0,false);
+    ASSERT_EQ(observe(230,14.,0,true).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(observe(240,14.7,0,false).tracks[1].reason,TrackReason::Lost);
+    observe(300,14.,0,false);
+    observe(310,14.3,0,false);
+    observe(320,14.6,0,false);
+    observe(330,14.9,0,true);
+    ASSERT_EQ(observe(340,15.2,0,true).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(observe(350,15.5,0,false).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    observe(360,15.8,0,false);
+    observe(370,16.1,0,true);
+    observe(380,16.4,0,true);
+    EXPECT_NE(observe(390,16.7,0,true).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(observe(400,17.,0,false).tracks[1].reason,TrackReason::Lost);
+}
+
 TEST_F(MetricWorld, LoneRoadVehicleRequiresFullWidthAndVerticalMarginOnTheFlatStraight) {
     MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
     ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));

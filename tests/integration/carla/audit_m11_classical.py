@@ -89,6 +89,7 @@ M14_CASES = {
     's01-40-braking': ('m14-braking40-v1', 'PROFILE M14-2-S01-BRAKING'),
     's01-40-car': ('m14-stopped-car40-v1', 'PROFILE M14-2-S01-CAR'),
     's01-40-dropout': ('m14-dropout40-v1', 'PROFILE M14-2-S01'),
+    's01-40-bend': ('m14-bend40-v1', 'PROFILE M14-2-S01-BEND'),
     's01-40': ('m14-straight40-v1', 'PROFILE M14-2-S01'),
     's02-curve': ('m14-curve-v1', 'PROFILE M14-1-S02'),
     's01-20-dropout': ('m14-dropout20-v1', 'PROFILE M14-1-S01'),
@@ -200,7 +201,8 @@ def evaluate(trial, output, executable):
     metadata = read_json(trial/'metric-config.json')
     config = metadata['classical']
     m14 = config['name'] in M14_CASES
-    extended = config['name'] in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking')
+    bend = config['name'] == 's01-40-bend'
+    extended = bend or config['name'] in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking')
     curve = config['name'] == 's02-curve'
     rapid_stop = config['name'] == 's01-40-braking'
     braking_lead = config['name'] == 's01-20-braking'
@@ -221,21 +223,21 @@ def evaluate(trial, output, executable):
                     config['first'] != 160 or config['last'] != 720 or config['route'] != 'curve'):
                 raise ValueError('S02 route identity')
         if (config['id'] != profile or config['speed_cap_mps'] != (40/3.6 if extended else 3 if curve else 20/3.6) or
-                config['plateau_s'] != ([38.34, 48.34] if extended else [12.2, 22.2] if curve else [18.34, 28.34]) or
+                config['plateau_s'] != ([38.34, 43.34] if bend else [38.34, 48.34] if extended else [12.2, 22.2] if curve else [18.34, 28.34]) or
                 config['ticks'] != (8000 if extended else 6000 if following else 3500 if curve else 4500) or
                 config['corridor_half_width_m'] != (1.65 if extended else 1.45) or not config['near_field'] or
                 config.get('dropout_ticks') != ([4400, 4430] if config['name'] == 's01-40-dropout' else
                                                [2400, 2430] if config['name'] == 's01-20-dropout' else None) or
                 config.get('front_command_loss_ms') != (24000 if config['name'] == 's01-20-command-loss' else None) or
-                (not curve and (frozen['scenario'] != ('S01-40' if extended else 'S01') or
-                                config['first'] != 0 or config['last'] != (920 if extended else 720) or
+                (not curve and (frozen['scenario'] != ('S01-Bend' if bend else 'S01-40' if extended else 'S01') or
+                                config['first'] != 0 or config['last'] != (910 if bend else 920 if extended else 720) or
                                 config['route'] != 'straight')) or bool(metadata['targets']) != (obstacle or following)):
             raise ValueError('M14 fixture scope')
     server_receipt=trial.parent/'server-trial.json'
     learned=read_json(server_receipt).get('learned_manifest',{}) if server_receipt.exists() else {}
     route_path = trial/'route.txt'
     route = Route(route_path)
-    definition = read_json(trial/'frozen-route.json')
+    definition = frozen if m14 else read_json(trial/'frozen-route.json')
     if m14 and (not route_path.read_text().startswith(header+'\n') or
             route.points != [(p['x'], -p['y']) for p in definition['points'][160 if curve else 0:]]):
         raise ValueError('M14 route transport')
@@ -494,11 +496,11 @@ def evaluate(trial, output, executable):
         (output/'results.json').write_text(json.dumps(result,indent=2)+'\n')
         return result
     if m14:
-        m = result['tracking'] = s01.tracking(series, controls, following=following, braking=braking_lead, curve=curve, extended=extended,
+        m = result['tracking'] = s01.tracking(series, controls, following=following, braking=braking_lead, curve=curve, extended=extended, bend=bend,
                                               stop_plan_ns=stop_intent_ns if obstacle else None)
         stop = result['normal_stop'] = s01.normal_stop(series, m['requested_stop_ns'], stop_roots,
             first_causal_brake, stop_confirmation_span, first_complete_ns, confirmed_power_off, terminal['stop_fault'],
-            approach_mps=40/3.6 if extended else 3.6 if following else 3. if curve else 20/3.6, braking=braking_lead or rapid_stop)
+            approach_mps=40/3.6 if extended else 3.6 if following else 3. if curve else 20/3.6, braking=braking_lead or rapid_stop or bend)
         if not extended:
             result['observed_ground'] = s01.ground_support(trial, pairs, history)
         if following:
@@ -523,6 +525,16 @@ def evaluate(trial, output, executable):
                 cause_verified = cause_verified and result['following']['passed'] and response['passed']
         elif not following:
             cause_verified = stop_intent_ns is None and not any(target_gt.values())
+        if bend:
+            from m14_bend import assess_bend
+            result['bend'] = assess_bend(frozen, series, m)
+            cause_verified = cause_verified and result['bend']['passed']
+        if obstacle and stop_intent_ns is None:
+            # The end of the scoring window is not a normal-stop request.
+            # In particular a protection stop cannot supply its timestamp.
+            m.update(passed=False, requested_stop_ns=None)
+            stop.update(passed=False, brake_response_ms=None, trigger_speed_kmh=None,
+                        trigger_sample_offset_ms=None, distance_to_standstill_m=None, first_standstill_s=None)
         if extended and stop['passed']:
             result['braking_budget'] = braking_budget(series, m['requested_stop_ns'])
             cause_verified = cause_verified and result['braking_budget']['passed']
