@@ -41,11 +41,11 @@ def extend(start, count, driving_type):
     return result
 
 
-def screen(kmh, length, front, camera, slope, inertia, horizon=25.):
+def screen(kmh, length, front, camera, slope, inertia, horizon=25., *, decel=DECEL):
     if not (math.isfinite(length) and length > 0 and 0 < camera < front and math.isfinite(front)):
         raise ValueError('invalid geometry')
     available = horizon + camera-front
-    b = budget(kmh, slope, inertia, available)
+    b = budget(kmh, slope, inertia, available, decel=decel)
     speed = b['speed_mps']
     after_reaction = available-RESERVE_M-speed*(REACTION_S+SCENE_S)
     return dict(speed_kmh=kmh, stop_m=b['stop_m'],

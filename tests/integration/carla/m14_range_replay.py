@@ -12,14 +12,18 @@ from audit_m11_metric_world import FOCAL, HEIGHT, WIDTH, array, bbox_geometry, i
 from evidence_io import json_rows, read_json
 
 
-def surface(image, box, pitch, limit=80.):
+def surface(image, box, pitch, limit=80., *, wide_support=False):
     """Apply the production 9x9 pixel sampling and first-depth-cluster rule offline."""
     left, top, right, bottom = box
     if not (0 <= left < right <= WIDTH and 0 <= top < bottom <= HEIGHT):
         raise ValueError('invalid box')
     fractions = (np.arange(9)+.5)/9
-    cols = np.unique((left+(right-left)*(.35+.30*fractions)).astype(int))
-    rows = np.unique((top+(bottom-top)*(.40+.35*fractions)).astype(int))
+    # Preserve the 20 distinct pixel minimum. Small boxes can have fewer
+    # than 20 candidates even with perfect depth on the production grid.
+    horizontal = .20+.60*fractions if wide_support else .35+.30*fractions
+    vertical = .20+.60*fractions if wide_support else .40+.35*fractions
+    cols = np.unique((left+(right-left)*horizontal).astype(int))
+    rows = np.unique((top+(bottom-top)*vertical).astype(int))
     u, v = (a.ravel() for a in np.meshgrid(cols, rows))
     b, g, r = image[v, u, :3].astype(float).T
     depth = (r+256*g+65536*b)*1000/16777215
@@ -60,7 +64,9 @@ def summarize(rows):
                 max_consecutive_misses_or_over_half_m=longest, first_four_at_m=confirmation)
 
 
-def evaluate(trial):
+def evaluate(trial, *, extended=False):
+    near, far = (80, 120) if extended else (25, 80)
+    bands = [(102, 120), (80, 102)] if extended else [(60, 80), (40, 60), (25, 40)]
     config = read_json(trial/'metric-config.json')
     name, = config['targets']
     category = {'stopped-car': 2, 'pedestrian': 0}[name]
@@ -80,7 +86,7 @@ def evaluate(trial):
         pose = image['rgb_pose']
         camera = np.array(pose['location']), rotation(*pose['rotation'])
         truth = bbox_geometry(config['targets'][name], image['targets'][name], camera, require_metric_range=False)
-        if not truth or not 25 < truth['range_m'] <= 80:
+        if not truth or not near < truth['range_m'] <= far:
             continue
         if errors and frame != errors[-1]['frame']+10:
             raise ValueError('discontinuous approach')
@@ -91,14 +97,14 @@ def evaluate(trial):
         estimate = None
         if match:
             estimate = surface(array(read_pixels(trial, pair['depth'])), detection['box'],
-                               math.radians(profile['camera_pitch_deg']))
+                               math.radians(profile['camera_pitch_deg']), limit=far)
         errors.append(dict(frame=frame, range_m=float(truth['range_m']), rgb=match,
                            error_m=None if estimate is None else abs(float(truth['range_m'])-estimate)))
-    if count != 450 or not errors or errors[0]['range_m'] < 79 or errors[-1]['range_m'] > 26:
+    if count != 450 or not errors or errors[0]['range_m'] < far-1 or errors[-1]['range_m'] > near+1:
         raise ValueError('incomplete approach')
     return dict(target=name, full_approach=summarize(errors),
                 bands=[dict(near_m=a, far_m=b, **summarize([r for r in errors if a < r['range_m'] <= b]))
-                       for a, b in [(60, 80), (40, 60), (25, 40)]],
+                       for a, b in bands],
                 sha256={p.name:hashlib.sha256(p.read_bytes()).hexdigest()
                         for p in [trial/'metric-config.json', trial/'metric-pairs.jsonl', trial/'metric-gt.jsonl']})
 
@@ -106,5 +112,6 @@ def evaluate(trial):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trials', type=Path, nargs='+')
+    parser.add_argument('--extended', action='store_true', help='diagnostic 80 to 120 m range')
     args = parser.parse_args()
-    print(json.dumps([evaluate(p) for p in args.trials], indent=2, allow_nan=False))
+    print(json.dumps([evaluate(p, extended=args.extended) for p in args.trials], indent=2, allow_nan=False))

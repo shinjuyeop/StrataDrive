@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import shutil
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -59,12 +60,59 @@ def sample(trials, dest):
     (dest/'manifest.json').write_text(json.dumps(rows, indent=1, allow_nan=False)+'\n')
 
 
+def dual_image(raw):
+    if len(raw) == 960*576*4:
+        upper = np.frombuffer(raw, np.uint8).reshape(576, 960, 4)[64:352]
+    else:
+        upper = np.frombuffer(raw, np.uint8).reshape(288, 960, 4)
+    lower = np.repeat(np.repeat(upper[56:200, 240:720], 2, axis=0), 2, axis=1)
+    return np.concatenate((upper, lower)).tobytes()
+
+
+def remap(detections):
+    result = []
+    for k, s, b in detections:
+        x1, y1, x2, y2 = b
+        if not (0 <= x1 < x2 <= 960 and 0 <= y1 < y2 <= 576):
+            continue
+        if y2 <= 288:
+            box = np.array(b)+[800, 544, 800, 544]
+            view = 'center'
+        elif y1 >= 288:
+            box = np.array(b)*.5+[1040, 456, 1040, 456]
+            view = 'horizon'
+        else:
+            continue
+        result.append(dict(class_id=int(k), score=float(s), box=box.tolist(), view=view))
+    return result
+
+
 def predict(worker, raw, view):
-    from m12_1c_perception import resize_archived
+    if view == 'dual':
+        start = time.monotonic_ns()
+        boxes, timing = worker.infer(dual_image(raw))
+        results = remap(boxes)
+        return dict(times_ms=[v*1e-6 for v in timing], total_ms=(time.monotonic_ns()-start)/1e6,
+                    detections=results)
 
     if view == 'wide':
+        from m12_1c_perception import resize_archived
         image = resize_archived(raw, (960, 576))
         scale, shift = 2560/960, np.zeros(4)
+    elif view in ('zoom4', 'zoom6'):
+        factor = int(view[-1])
+        x, y = 480-480//factor, 176-288//factor
+        region = np.frombuffer(raw, np.uint8).reshape(576, 960, 4)[y:y+576//factor, x:x+960//factor]
+        image = np.repeat(np.repeat(region, factor, axis=0), factor, axis=1).tobytes()
+        scale, shift = 1/factor, np.array([800+x, 480+y]*2)
+    elif view == 'horizon':
+        # Far benchmarks send only the losslessly cropped 960 x 576 centre.
+        region = np.frombuffer(raw, np.uint8).reshape(576, 960, 4)[32:320, 240:720]
+        image = np.repeat(np.repeat(region, 2, axis=0), 2, axis=1).tobytes()
+        scale, shift = .5, np.array([1040, 512, 1040, 512])
+    elif view == 'center' and len(raw) == 960*576*4:
+        image = raw
+        scale, shift = 1, np.array([800, 480, 800, 480])
     elif view == 'center':
         image = np.frombuffer(raw, np.uint8).reshape(1536, 2560, 4)[480:1056, 800:1760].copy().tobytes()
         scale, shift = 1, np.array([800, 480, 800, 480])
@@ -76,14 +124,24 @@ def predict(worker, raw, view):
                             for k, s, b in boxes])
 
 
-def benchmark(frames, runtime):
-    from m12_1c_perception import ProfileDetector
-
-    cfg = SimpleNamespace(model=runtime/'models/dfine-n-640.onnx', sha256=MODEL,
+def detector_config(runtime):
+    return SimpleNamespace(model=runtime/'models/dfine-n-640.onnx', sha256=MODEL,
                           library=runtime/'deps/resize-960-640.so', library_sha256=RESIZE,
                           mode='binding', image_health=True, preload=False, profile=False,
                           width=960, height=576, size=640, engine=None)
+
+
+def benchmark(frames, runtime, *, far_crops=False, zoom=False):
+    from m12_1c_perception import ProfileDetector
+
+    cfg = detector_config(runtime)
+    if zoom and not far_crops:
+        raise ValueError('zoom requires far crops')
+    size = 960*576*4 if far_crops else 2560*1536*4
+    views = ('center', 'horizon', 'dual') if far_crops else VIEWS
     rows = json.loads((frames/'manifest.json').read_text())
+    if zoom:
+        views = ('zoom4', 'zoom6')
     with ExitStack() as stack:
         worker = ProfileDetector(cfg, stack)
         for i, row in enumerate(rows):
@@ -91,13 +149,13 @@ def benchmark(frames, runtime):
             if Path(filename).name != filename:
                 raise ValueError('unexpected frame path')
             with gzip.open(frames/filename, 'rb') as stream:
-                raw = stream.read(2560*1536*4+1)
-            if len(raw) != 2560*1536*4 or hashlib.sha256(raw).hexdigest() != row['sha256']:
+                raw = stream.read(size+1)
+            if len(raw) != size or hashlib.sha256(raw).hexdigest() != row['sha256']:
                 raise ValueError('changed RGB input')
             if i == 0:
                 for _ in range(10):
-                    predict(worker, raw, 'wide')
-            for view in (VIEWS if i % 2 else reversed(VIEWS)):
+                    predict(worker, raw, 'horizon' if far_crops else 'wide')
+            for view in (views if i % 2 else reversed(views)):
                 row[view] = predict(worker, raw, view)
     return dict(backend=worker.version, model=MODEL, library=RESIZE, rows=rows)
 
@@ -151,12 +209,14 @@ if __name__ == '__main__':
     bench = subs.add_parser('benchmark')
     bench.add_argument('frames', type=Path)
     bench.add_argument('runtime', type=Path)
+    bench.add_argument('--zoom', action='store_true')
+    bench.add_argument('--far-crops', action='store_true')
     subs.add_parser('report').add_argument('results', type=Path)
     args = parser.parse_args()
     if args.action == 'sample':
         sample(args.trials, args.output)
     elif args.action == 'benchmark':
-        print(json.dumps(benchmark(args.frames, args.runtime), allow_nan=False))
+        print(json.dumps(benchmark(args.frames, args.runtime, far_crops=args.far_crops, zoom=args.zoom), allow_nan=False))
     else:
         raw = args.results.read_bytes()
         result = report(json.loads(raw))

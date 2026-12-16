@@ -46,6 +46,41 @@ def stage_interframe_engine(plugin, out):
     return source
 
 
+def stage_road_depth(source, out):
+    """Render the same generated triangles with a non-colliding static mesh."""
+    text = source.read_text()
+    anchor = '    ActorMeshList.Add(TempActor);'
+    if text.count(anchor) != 1 or text.count('#include "OpenDriveGenerator.h"') != 1:
+        raise ValueError('unexpected CARLA road generator')
+    text = text.replace('#include "OpenDriveGenerator.h"', '#include "Carla/OpenDrive/OpenDriveGenerator.h"')
+    text = '#include "ProceduralMeshConversion.h"\n#include "Engine/StaticMesh.h"\n#include "Components/StaticMeshComponent.h"\n' + text
+    text = text.replace(anchor, """    if (FParse::Param(FCommandLine::Get(), TEXT("StrataM14RoadDepth")))
+    {
+      const FMeshDescription Description = BuildMeshDescription(TempPMC);
+      UStaticMesh* Surface = NewObject<UStaticMesh>(TempActor);
+      Surface->StaticMaterials.Add(FStaticMaterial(UMaterial::GetDefaultMaterial(MD_Surface)));
+      UStaticMesh::FBuildMeshDescriptionsParams Options;
+      Options.bMarkPackageDirty = false;
+      Options.bCommitMeshDescription = false;
+      if (!Surface->BuildFromMeshDescriptions({&Description}, Options))
+      {
+        UE_LOG(LogCarla, Fatal, TEXT("Cannot build the road surface"));
+      }
+      UStaticMeshComponent* VisibleRoad = NewObject<UStaticMeshComponent>(TempActor);
+      VisibleRoad->SetStaticMesh(Surface);
+      VisibleRoad->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      VisibleRoad->SetCanEverAffectNavigation(false);
+      VisibleRoad->SetupAttachment(TempPMC);
+      VisibleRoad->RegisterComponent();
+      TempPMC->SetVisibility(false, false);
+      UE_LOG(LogCarla, Warning, TEXT("M14road triangles=%d rendered=%d center=%s collision=%d"),
+        MeshData.Triangles.Num()/3, Description.Triangles().Num(), *VisibleRoad->Bounds.Origin.ToString(),
+        int(VisibleRoad->GetCollisionEnabled()));
+    }
+""" + anchor)
+    (out/source.name).write_text(text)
+
+
 def main(a):
     root=Path(__file__).resolve().parents[3];own=Path(__file__).resolve().parent
     engine=a.engine.resolve()/'Engine';plugin=a.source.resolve()/'Unreal/CarlaUE4/Plugins/Carla'
@@ -120,6 +155,12 @@ def main(a):
     if a.wall_camera:
         assert text.count(str(depth))==1
         text=text.replace(str(depth),str(out/depth.name))
+    if a.m14_road_depth:
+        generator=plugin/'Source/Carla/OpenDrive/OpenDriveGenerator.cpp'
+        if text.count(str(generator))!=1:
+            raise ValueError('road generator missing from module')
+        stage_road_depth(generator,out)
+        text=text.replace(str(generator),str(out/generator.name))
     local=out/unity.name;local.write_text(text)
     rsp=Path(str(unity)+'.o.rsp');args=shlex.split(rsp.read_text());obj=out/(unity.name+'.o')
     args[args.index('-o')+1]=str(obj);args[args.index(str(unity))]=str(local)
@@ -205,6 +246,7 @@ def main(a):
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     for name in ('engine','source','output'):p.add_argument('--'+name,type=Path,required=True)
+    p.add_argument('--m14-road-depth',action='store_true',help='stage optional -StrataM14RoadDepth for OpenDriveMap')
     p.add_argument('--wall-camera',action='store_true',help='include the optional RGB/depth wall readback comparison')
     p.add_argument('--wall-engine-timing',action='store_true',help='include optional interframe CARLA timing points')
     p.add_argument('--wall-render-lead',action='store_true',help='enable the isolated bounded frame-fence lead candidate')

@@ -22,7 +22,9 @@ def returns(image, rows, cols):
     return C*depth-S*up, CAMERA_HEIGHT+S*depth+C*up
 
 
-def projection(image):
+def projection(image, *, horizon=80):
+    if not isinstance(horizon, int) or not 80 <= horizon <= 120:
+        raise ValueError('unsupported diagnostic range')
     # Original uncorrected grid. Exclude the nearest cell and skip
     # the 7.5 m centre row when pairing the two sets of four rows.
     stations, rows, cols = samples(12)
@@ -51,7 +53,7 @@ def projection(image):
         if not (np.all(px[0] < x[i]) and np.all(x[i] < px[1]) and
                 np.all(np.abs(px-near) < .5) and np.all(np.abs(pz-slope*px-offset) <= .01)):
             return None
-    stations = np.arange(2.5, 80)[:, None]
+    stations = np.arange(2.5, horizon)[:, None]
     dz = offset+slope*stations-CAMERA_HEIGHT
     axis = C*stations+S*dz
     rows = np.floor(HEIGHT/2-FOCAL*(C*dz-S*stations)/axis).astype(int)
@@ -64,18 +66,21 @@ def projection(image):
                 contiguous=int(np.cumprod(continuous).sum()))
 
 
-def first_raised_cell(image, fit):
+def first_raised_cell(image, fit, *, horizon=80):
     """Rebuild the nearest depth barrier independently of boxes and planner claims."""
-    bins = np.zeros(78, dtype=int)
+    if horizon not in (80, 120):
+        raise ValueError("unregistered foreground scan")
+    step = 1 if horizon == 120 else 2
+    bins = np.zeros(horizon-2, dtype=int)
     for far, rows, cols in (
             (False, np.arange(256, HEIGHT-8, 16), np.arange(8, WIDTH-8, 16)),
-            (True, np.arange(256, HEIGHT, 2), np.arange(WIDTH//2-96, WIDTH//2+97, 2))):
+            (True, np.arange(256, HEIGHT, step), np.arange(WIDTH//2-96, WIDTH//2+97, step))):
         y = rows[:, None]
         x, z = returns(image, y, cols)
         axial = C*x + S*(z-CAMERA_HEIGHT)
         lateral = CAMERA_Y + axial*(WIDTH/2-cols-.5)/FOCAL
         elevation = z-fit['offset_m']-fit['slope']*x
-        valid = ((x >= 2) & (x < 80) & ((x >= 25) == far) & (np.abs(lateral) <= 1.65) &
+        valid = ((x >= 2) & (x < horizon) & ((x >= 25) == far) & (np.abs(lateral) <= 1.65) &
                  (elevation >= .20) & (elevation <= 2.75))
         bins += np.bincount(np.floor(x[valid]-2).astype(int), minlength=len(bins))
     occupied = np.flatnonzero(bins >= 3)
@@ -137,7 +142,9 @@ def verify_side(image, scene, track, previous):
     raise ValueError(f'insufficient depth for side label at frame {frame}')
 
 
-def ground_audit(trial, pairs, history):
+def ground_audit(trial, pairs, history, *, horizon=80):
+    if horizon not in (80, 120):
+        raise ValueError('unknown ground profile')
     seen, scenes = {}, {}
     for p in history:
         scene = p['scene']
@@ -153,7 +160,7 @@ def ground_audit(trial, pairs, history):
     for frame, grid in seen.items():
         _, near, clear, far, width, cells, total, obstacle = grid
         pair = pairs[frame]
-        if (near != CAMERA_X+2 or far != near+78 or width != 1.65 or total != 702 or
+        if (near != CAMERA_X+2 or far != CAMERA_X+horizon or width != 1.65 or total != (horizon-2)*9 or
                 not near <= clear <= far or pair['depth']['frame'] != frame):
             raise ValueError('extended corridor geometry')
         image = array(read_pixels(trial, pair['depth']))
@@ -165,10 +172,10 @@ def ground_audit(trial, pairs, history):
             side_rays += verify_side(image, scene, track, previous)
             side_tracks += 1
         previous = scene
-        measured = projection(image)
+        measured = projection(image, horizon=horizon)
         if not measured:
             raise ValueError('insufficient road anchors')
-        raised = first_raised_cell(image, measured)
+        raised = first_raised_cell(image, measured, horizon=horizon)
         if obstacle != (None if raised is None else near+raised):
             raise ValueError(f'foreground mismatch at frame {frame}')
         obstructed += int(raised is not None)
