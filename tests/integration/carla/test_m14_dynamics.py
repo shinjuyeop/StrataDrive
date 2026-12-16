@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from audit_m14_dynamics import rates, stats
+from audit_m14_dynamics import hold_endpoint, hold_screen, rates, stats
 
 
 class ResponseTest(unittest.TestCase):
@@ -29,3 +29,22 @@ class ResponseTest(unittest.TestCase):
             rates(self.ns, self.speed, self.heading, self.mask)
         with self.assertRaises(ValueError):
             stats(np.array([1., np.nan]))
+
+
+    def test_steering_hold_uses_signed_arc_and_contiguous_protection(self):
+        self.assertAlmostEqual(hold_endpoint(.01, 30, 0., 2.), 1.01)
+        angle = np.arctan(2.860470886230469/10.)
+        for sign in (-1., 1.):
+            self.assertAlmostEqual(hold_endpoint(0., 0., sign*angle, 5*np.pi), sign*10.)
+        rows = [dict(frame=i, ns=10*i, cross=0., heading_deg=0., progress=i, steer=.0002,
+                     speed=16.5, normal=i<2, protection=i>=2) for i in range(5)]
+        rows[-1]['steer'] = None
+        report = hold_screen(rows, 15)
+        self.assertEqual(report['terminal_cross_m']['n'], 2)
+        self.assertEqual(report['beyond_30cm'], 2)
+        self.assertEqual(report['measured_hold']['route_m'], 2.)
+        for change in (dict(protection=False), dict(steer=-.0002)):
+            with self.assertRaises(ValueError):
+                hold_screen(rows[:3] + [dict(rows[3], **change)] + rows[4:], 15)
+        with self.assertRaises(ValueError):
+            hold_screen(rows, 25)

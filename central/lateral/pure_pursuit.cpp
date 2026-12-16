@@ -13,7 +13,7 @@ double wrap(double angle) {return std::atan2(std::sin(angle),std::cos(angle));}
 }
 PurePursuit::PurePursuit(std::vector<RoutePoint> route,double wheelbase,Profile profile)
     :route_(std::move(route)),wheelbase_(wheelbase),period_ns_(profile==Profile::CarlaWall100Hz ? 10000000 : 20000000),
-     max_speed_mps_((profile==Profile::CarlaFlat60?60.:40.)/3.6) {
+     max_speed_mps_((profile==Profile::CarlaFlat60?60.:40.)/3.6),flat_stop_preview_(profile==Profile::CarlaFlat60) {
     if(route_.size()<2 || route_.size()>2001 || !std::isfinite(wheelbase) || wheelbase<1 || wheelbase>5)
         throw std::invalid_argument("route geometry");
     distance_.reserve(route_.size());distance_.push_back(0);
@@ -74,7 +74,16 @@ std::optional<PursuitOutput> PurePursuit::step(std::uint64_t now,const RoutePose
     const double local_y=-std::sin(p.yaw_rad)*dx+std::cos(p.yaw_rad)*dy;
     if(local_x<=kMinimumGoalM || dx*dx+dy*dy<kMinimumGoalM*kMinimumGoalM)return fail();
     const double wanted=std::atan(wheelbase_*2*local_y/(dx*dx+dy*dy));
-    const double bounded=std::clamp(wanted,-.3,.3);
+    double limit=.3;
+    if(flat_stop_preview_) {
+        // A local fault holds the physical angle. On the isolated straight,
+        // reserve 0.10 m of the 0.30 m budget for entry pose and dynamics.
+        // The displacement from the tangent is at most |curvature| * d^2 / 2.
+        constexpr double reaction_s=.25,deceleration_mps2=1.5,turn_budget_m=.20;
+        const double d=reaction_s*speed+speed*speed/(2*deceleration_mps2);
+        limit=std::min(limit,std::atan2(2*wheelbase_*turn_budget_m,d*d));
+    }
+    const double bounded=std::clamp(wanted,-limit,limit);
     const double max_step=static_cast<double>(period_ns_)*1e-9; // 1 rad/s
     const double selected=std::clamp(bounded,angle_-max_step,angle_+max_step);
     angle_=selected;progress_=std::max(progress_,s);last_pose_=p;last_ns_=now;

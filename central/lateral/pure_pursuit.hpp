@@ -41,6 +41,7 @@ private:
     std::optional<std::uint64_t> last_ns_;
     std::optional<RoutePose> last_pose_;
     double progress_=0,angle_=0;
+    const bool flat_stop_preview_;
     bool fault_=false;
 };
 } // namespace stratadrive::central

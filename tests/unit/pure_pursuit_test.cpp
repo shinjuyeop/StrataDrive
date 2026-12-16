@@ -18,6 +18,45 @@ TEST(PurePursuit, OnlyFlatRoadOptInCanUseTheHigherSpeedRange) {
         EXPECT_FALSE(p.step(2*dt,{1,2,2*dt,.4,0,0},60.01/3.6));
     }
 }
+TEST(PurePursuit, FlatStopPreviewBoundsBothDirectionsWithoutAddingPhaseDelay) {
+    constexpr double wheelbase=2.860470886230469;
+    for(double speed:{0.,2.,10.,14.,60./3.6})for(double sign:{-1.,1.}) {
+        PurePursuit p(straight(),wheelbase,PurePursuit::Profile::CarlaFlat60);
+        ASSERT_TRUE(p.start_session(1,0));
+        const auto out=p.step(dt,{1,1,dt,0,0,0},speed,20.,RoutePoint{20.,sign*.25});
+        ASSERT_TRUE(out);
+        const double wanted=.5/(400.+.25*.25);
+        const double distance=speed*.25+speed*speed/3.;
+        EXPECT_GT(sign*out->curvature_inv_m,0.);
+        EXPECT_LE(std::abs(out->curvature_inv_m)*distance*distance/2,.20+1.e-12);
+        EXPECT_EQ(out->limited,wanted*distance*distance/2>.20);
+        if(!out->limited) { EXPECT_NEAR(sign*out->curvature_inv_m,wanted,1.e-15); }
+        const auto centered=p.step(2*dt,{1,2,2*dt,.1,0,0},speed);
+        ASSERT_TRUE(centered);
+        EXPECT_DOUBLE_EQ(centered->curvature_inv_m,0.);
+        EXPECT_FALSE(centered->limited);
+    }
+}
+TEST(PurePursuit, StopPreviewIsExclusiveToTheFlatFixtureAndPreservesSlew) {
+    for(auto mode:{PurePursuit::Profile::Reference,PurePursuit::Profile::CarlaWall100Hz}) {
+        const auto period=mode==PurePursuit::Profile::Reference?dt:dt/2;
+        PurePursuit p(straight(),2.86,mode);
+        ASSERT_TRUE(p.start_session(1,0));
+        const auto out=p.step(period,{1,1,period,0,0,0},10.,20.,RoutePoint{20.,.25});
+        ASSERT_TRUE(out);
+        EXPECT_FALSE(out->limited);
+        EXPECT_NEAR(out->curvature_inv_m,.5/(400.+.25*.25),1.e-15);
+    }
+    PurePursuit p(straight(),2.86,PurePursuit::Profile::CarlaFlat60);
+    ASSERT_TRUE(p.start_session(1,0));
+    const auto left=p.step(dt,{1,1,dt,0,0,0},0.,2.,RoutePoint{2.,1.});
+    ASSERT_TRUE(left);
+    EXPECT_NEAR(std::atan(2.86*left->curvature_inv_m),.02,1.e-12);
+    const auto right=p.step(2*dt,{1,2,2*dt,.1,0,0},60./3.6,2.,RoutePoint{2.,-1.});
+    ASSERT_TRUE(right);
+    EXPECT_TRUE(right->limited);
+    EXPECT_NEAR(right->curvature_inv_m,0.,1.e-15);
+}
 TEST(PurePursuit, LatePoseLeavesTheScheduledControlGridIntact) {
     constexpr std::uint64_t ms=1000000;
     PurePursuit p(straight(),2.86,PurePursuit::Profile::CarlaWall100Hz);
