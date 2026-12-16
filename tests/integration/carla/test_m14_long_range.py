@@ -17,6 +17,29 @@ class ExtendedCorridor(unittest.TestCase):
         x = round(depth*16777215/1000)
         self.image[rows, cols, :3] = [x >> 16, (x >> 8) & 255, x & 255]
 
+    def test_transverse_ridge_is_bounded_and_bracketed_in_the_current_image(self):
+        from m14_long_range import CAMERA_HEIGHT, C, S, FOCAL, HEIGHT, projection, samples
+
+        def plane(row, height=0., end=None):
+            slope = S+C*(HEIGHT/2-row-.5)/FOCAL
+            self.paint(row, slice(None, end), (height-CAMERA_HEIGHT)/slope)
+
+        for row in range(HEIGHT//2, HEIGHT):
+            plane(row)
+        v = samples(12)[1][-1, 0]
+        near = int(HEIGHT/2+FOCAL*(S*11.2+C*CAMERA_HEIGHT)/(C*11.2-S*CAMERA_HEIGHT))
+        self.assertIsNotNone(projection(self.image))
+        plane(v, .022, 1280)
+        self.assertIsNone(projection(self.image))
+        plane(v, .022)
+        self.assertIsNotNone(projection(self.image))
+        plane(near, .022)
+        self.assertIsNone(projection(self.image))
+        plane(near)
+        for height in (.032, -.022):
+            plane(v, height)
+            self.assertIsNone(projection(self.image))
+
     def test_three_raised_rays_are_enough_to_limit_ground(self):
         plane = dict(offset_m=0, slope=0)
         self.paint(660, slice(1280, 1284), 60)

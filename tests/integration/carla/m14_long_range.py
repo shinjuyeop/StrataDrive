@@ -33,9 +33,24 @@ def projection(image):
         return None
     slope = float(np.median((z[4:]-z[:4])/(x[4:]-x[:4])))
     offset = float(np.median(z-slope*x))
-    if (abs(slope) > .01 or abs(offset) > .02 or
-            not np.all(np.abs(z-slope*x-offset) <= .01)):
+    if abs(slope) > .01 or abs(offset) > .02:
         return None
+    errors = z-slope*x-offset
+    rows_out = np.flatnonzero((np.abs(errors) > .01).any(axis=1))
+    if rows_out.size:
+        # A single low, full-width ridge must have independently observed
+        # ground on both sides. Reproject all fourteen witnesses.
+        i = rows_out[0]
+        if rows_out.size != 1 or not np.all((errors[i] > .01) & (errors[i] <= .03)):
+            return None
+        near = stations[keep[i]]+np.array([[-.30], [.30]])
+        axial = C*near-S*CAMERA_HEIGHT
+        v = np.floor(HEIGHT/2+FOCAL*(S*near+C*CAMERA_HEIGHT)/axial).astype(int)
+        u = np.floor(WIDTH/2-FOCAL*(LATERAL[:7]-CAMERA_Y)/axial).astype(int)
+        px, pz = returns(image, v, u)
+        if not (np.all(px[0] < x[i]) and np.all(x[i] < px[1]) and
+                np.all(np.abs(px-near) < .5) and np.all(np.abs(pz-slope*px-offset) <= .01)):
+            return None
     stations = np.arange(2.5, 80)[:, None]
     dz = offset+slope*stations-CAMERA_HEIGHT
     axis = C*stations+S*dz

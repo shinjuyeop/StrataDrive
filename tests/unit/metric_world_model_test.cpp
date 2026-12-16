@@ -171,6 +171,43 @@ TEST_F(MetricWorld, ExtendedRoadMeasuresPitchAndKeepsForegroundWithoutAnRgbBox) 
     EXPECT_DOUBLE_EQ(invalid.clear_to_m,invalid.near_blind_m);
 }
 
+TEST_F(MetricWorld, OneLowTransverseRidgeNeedsFlatGroundOnBothSides) {
+    MetricWorldModel extended({},MetricCorridorProfile::LongStraightFixture);
+    ASSERT_TRUE(extended.start_session({42,7,1,base,base},pair));
+    const MetricCalibration c;
+    const auto ridge=[&](double x,double height,bool partial=false) {
+        const auto anchor=project_to_image(c,{c.mount.x+x,0,c.ground_z_m});
+        ASSERT_TRUE(anchor);
+        const auto v=static_cast<unsigned>(anchor->v);
+        const double slope=std::sin(c.pitch_rad)+std::cos(c.pitch_rad)*(c.cy-v-.5)/c.fy;
+        for(unsigned u=0;u<(partial?1280U:kNative2kWidth);++u)
+            encode(pixels.data()+(v*kNative2kWidth+u)*4,(c.ground_z_m+height-c.mount.z)/slope);
+    };
+    const auto status=[&](unsigned tick) {
+        prepare(tick);
+        EXPECT_TRUE(extended.ingest(rgb,pair,depth,now,loc));
+        return extended.snapshot(now.source_ns).corridor.status;
+    };
+    ridge(11.5,.022);
+    EXPECT_EQ(status(140),CorridorStatus::ClearObserved);
+    ridge(11.2,.022);
+    EXPECT_EQ(status(150),CorridorStatus::Invalid);
+    pixels=background;
+    ridge(11.5,.022,true);
+    EXPECT_EQ(status(160),CorridorStatus::Invalid);
+    ridge(11.5,.032);
+    EXPECT_EQ(status(170),CorridorStatus::Invalid);
+    ridge(11.5,-.022);
+    EXPECT_EQ(status(180),CorridorStatus::Invalid);
+    ridge(11.5,.022);
+    ridge(8.5,.022);
+    EXPECT_EQ(status(190),CorridorStatus::Invalid);
+    pixels=background;
+    ridge(11.5,.022);
+    paint(70,{0,.9,1277,657,1283,680});
+    EXPECT_EQ(status(200),CorridorStatus::UnassociatedObject);
+}
+
 TEST_F(MetricWorld, ExtendedRangeIsExclusiveToFullDepthAndStillMeasuresTheVehicleSurface) {
     constexpr auto profile=MetricCorridorProfile::LongStraightFixture;
     constexpr auto nano=MetricCameraProfile::Nano960Shadow;

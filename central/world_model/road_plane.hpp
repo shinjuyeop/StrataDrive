@@ -16,8 +16,8 @@ struct RoadPlane {
 
 template<class Read>
 std::optional<RoadPlane> flat_road_plane(const MetricCalibration& c,Read read) noexcept {
-    // Pair nearby longitudinal samples 5 m apart. A broad patch, floor
-    // discontinuity or foreground return at any anchor vetoes extrapolation.
+    // Pair nearby longitudinal samples 5 m apart. Reject broad changes
+    // and independently verify any low transverse ridge in this exposure.
     std::array<CameraPoint,56> hits{};
     std::array<double,28> slopes{};
     std::array<double,56> offsets{};
@@ -47,8 +47,30 @@ std::optional<RoadPlane> flat_road_plane(const MetricCalibration& c,Read read) n
     for(unsigned i=0;i<hits.size();++i)offsets[i]=hits[i].z-slope*hits[i].x;
     const RoadPlane plane{median(offsets),slope};
     if(std::abs(plane.slope)>.01 || std::abs(plane.offset_m)>.02)return {};
-    for(const auto& hit:hits)
-        if(std::abs(hit.z-plane.height(hit.x))>.01)return {};
+    // A narrow seam may raise one row of all seven rays. Never drop
+    // isolated returns or accept a step, a hole or two disturbed rows.
+    const auto residual=[&](const auto& p){return p.z-plane.height(p.x);};
+    const auto bad=std::find_if(hits.begin(),hits.end(),[&](const auto& p){return std::abs(residual(p))>.01;});
+    if(bad==hits.end())return plane;
+    const auto row=static_cast<std::size_t>(bad-hits.begin())/lateral.size();
+    const double station=3.5+row+(row>=4?1.:0.);
+    for(std::size_t i=0;i<hits.size();++i) {
+        const auto& hit=hits[i];
+        const auto error=residual(hit);
+        if(i/lateral.size()!=row) {
+            if(std::abs(error)>.01)return {};
+            continue;
+        }
+        if(!(error>.01 && error<=.03))return {};
+        for(double delta:{-.30,.30}) {
+            const auto x=station+delta;
+            const auto pixel=project_to_image(c,{x+c.mount.x,lateral[i%lateral.size()],c.ground_z_m});
+            if(!pixel)return {};
+            auto p=read(*pixel);
+            p.x-=c.mount.x;p.z-=c.ground_z_m;
+            if(!(std::abs(p.x-x)<.5 && (p.x-hit.x)*delta>0 && std::abs(residual(p))<=.01))return {};
+        }
+    }
     return plane;
 }
 } // namespace stratadrive::central
