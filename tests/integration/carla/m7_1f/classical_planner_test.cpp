@@ -272,6 +272,28 @@ TEST(ClassicalPlanner, ExtendedStraightNeedsObservedStoppingDistanceAndOriginalR
     lost.surface_world_m.x+=6.;
     lost.velocity_world_mps.x+=1.01;
     EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
+    // A closing car need not be classified as stationary before we
+    // reserve room for one observation lifetime and the brake response.
+    lost=measured;
+    f.scene.count=1;
+    lost.surface_world_m.x=f.current.state[0]+63.;
+    const auto distant=planner.plan(f.input,f.world,3,f.limits);
+    ASSERT_TRUE(distant);
+    ASSERT_TRUE(f.limits.moving_lead);
+    EXPECT_FALSE(distant->normal_stop);
+    lost.surface_world_m.x-=10.;
+    const auto closing=planner.plan(f.input,f.world,4,f.limits);
+    ASSERT_TRUE(closing);
+    ASSERT_TRUE(f.limits.moving_lead);
+    EXPECT_TRUE(closing->normal_stop);
+    ASSERT_TRUE(PlanGate(route).evaluate(*closing,f.input,f.world,reason)) << int(reason);
+    auto late=*closing;
+    late.normal_stop=false;
+    EXPECT_FALSE(PlanGate(route).evaluate(late,f.input,f.world,reason));
+    EXPECT_EQ(reason,PlanReason::Shape);
+    lost.surface_world_m.x-=5.;
+    EXPECT_FALSE(planner.plan(f.input,f.world,5,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Clearance);
 }
 TEST(ClassicalPlanner, Straight20RequiresFrozenGeometryAndClassicalAuthority) {
     auto points=straight20_points();

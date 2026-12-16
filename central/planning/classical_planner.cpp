@@ -432,8 +432,15 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         result.reason=gap<kNormalReserve+result.stop_distance_m?PlanReason::Clearance:PlanReason::Coverage;
         return result;
     }
-    result.stop=result.obstacle && fixed_target && v>.15 &&
-        gap<=kNormalReserve+v+result.stop_distance_m+.72;
+    // On the 40 km/h straight a decelerating lead can exhaust the
+    // remaining margin before its velocity estimate settles. Reserve
+    // another observation lifetime and brake reaction for the handoff.
+    // Do not credit any forward travel of the obstacle.
+    const auto braking_margin=gap-kNormalReserve-result.stop_distance_m;
+    const bool handoff_due=config_.extended40() && !config_.bend40() &&
+        braking_margin<=v*(.20+kReaction);
+    result.stop=result.obstacle && v>.15 &&
+        ((fixed_target && braking_margin<=v+.72) || handoff_due);
     if(result.stop && result.deceleration_mps2<braking_limit-1e-6) {
         result.reason=PlanReason::Force;return result;
     }
