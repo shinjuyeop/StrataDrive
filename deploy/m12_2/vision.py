@@ -67,7 +67,7 @@ class VisionWorker:
         self.prepare.close()
 
     def serve(self, channel, library, evidence, count, slot=None, *, live_shadow=False, idle_timeout_s=None):
-        from m12_1b_perception import infer
+        from m12_1b_perception import infer_detections
         from physical_ai.perception.async_native_2k_v1 import BgraPacket
         from physical_ai.perception.contract import FrameIdentity
 
@@ -109,7 +109,7 @@ class VisionWorker:
                 verified = monotonic()
                 identity = FrameIdentity(42, stamp.clock, stamp.frame, stamp.source_ns, 1, stamp.revision)
                 packet = BgraPacket(identity, bytes(rgb.output), received)
-                stages, output = infer(self.prepare, self.backend, packet, capture_outputs=True)
+                stages, detections = infer_detections(self.prepare, self.backend, packet)
                 response = {name: header[name] for name in ("capture", "rgb_sha256", "depth_sha256")}
                 response["target"] = dict(receive_wait_ns=received-begin, restore_ns=restore,
                                           infer_stages_ns=stages, receive_ns=received,
@@ -120,9 +120,9 @@ class VisionWorker:
                     response["target"]["first_frame_node_providers"] = cuda_profile(self.backend)
                     self.profile = None
                 if slot is not None:
-                    slot.publish(stamp, output["detections"], response["rgb_sha256"],
+                    slot.publish(stamp, detections, response["rgb_sha256"],
                                  response["depth_sha256"], bytes(depth.output))
-                channel.send("detection", response, fixed_json(output["detections"]))
+                channel.send("detection", response, fixed_json(detections))
                 evidence.write(json.dumps(response, separators=(",", ":")) + "\n")
                 evidence.flush()
 

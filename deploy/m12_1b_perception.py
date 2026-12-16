@@ -21,7 +21,7 @@ from physical_ai.perception.nx_dfine import ResizeFeed, TensorRtDfine, pillow_fe
 PERIOD_NS = 100_000_000
 
 
-def infer(prepare, detector, packet, capture_outputs=False):
+def _detect(prepare, detector, packet):
     start = time.monotonic_ns()
     feed = prepare(packet)
     prepared = time.monotonic_ns()
@@ -34,6 +34,21 @@ def infer(prepare, detector, packet, capture_outputs=False):
     result.validate()
     timing = [result.preprocess_ns, result.inference_ns, result.postprocess_ns,
               time.monotonic_ns() - start]
+    return timing, detections, feed, raw
+
+
+def _boxes(detections):
+    return [(d.class_id, d.score, list(d.box)) for d in detections]
+
+
+def infer_detections(prepare, detector, packet):
+    """The live channel sends only validated boxes and stage durations."""
+    timing, detections, _, _ = _detect(prepare, detector, packet)
+    return timing, _boxes(detections)
+
+
+def infer(prepare, detector, packet, capture_outputs=False):
+    timing, detections, feed, raw = _detect(prepare, detector, packet)
     if not capture_outputs:
         return timing
     rgb = np.frombuffer(packet.bgra, np.uint8).reshape(1536, 2560, 4)[:, :, 2::-1]
@@ -41,7 +56,7 @@ def infer(prepare, detector, packet, capture_outputs=False):
         rgb=digest(rgb.tobytes()), tensor=digest(feed["images"].tobytes()),
         target_sizes=feed["orig_target_sizes"].tolist(),
         raw={key: value.tolist() for key, value in raw.items()},
-        detections=[(d.class_id, d.score, list(d.box)) for d in detections],
+        detections=_boxes(detections),
     )
 
 
