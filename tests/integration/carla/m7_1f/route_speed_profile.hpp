@@ -4,9 +4,10 @@
 #include <optional>
 
 namespace stratadrive::m7_functional {
-enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical, Classical20, Classical20Obstacle };
+enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical, Classical20, Classical20Obstacle, Classical20Follow };
 constexpr bool straight20_profile(RouteProfile profile) noexcept {
-    return profile==RouteProfile::Classical20 || profile==RouteProfile::Classical20Obstacle;
+    return profile==RouteProfile::Classical20 || profile==RouteProfile::Classical20Obstacle ||
+        profile==RouteProfile::Classical20Follow;
 }
 constexpr bool planned_route(RouteProfile profile) noexcept {
     return profile==RouteProfile::Classical || straight20_profile(profile);
@@ -18,9 +19,11 @@ public:
     static constexpr std::uint64_t kLocalizationReadyNs=1'400'000'000ULL;
     // First 20 ms release after the 13 1/3 s ramp, then 5 s settling + 10 s scoring.
     static constexpr auto kStraight20StopNs=kLocalizationReadyNs+28'340'000'000ULL;
+    static constexpr auto kFollowStopNs=kLocalizationReadyNs+48'340'000'000ULL;
     explicit RouteSpeedProfile(RouteProfile profile):profile_(profile) {}
     bool timed_stop_due(std::uint64_t elapsed_ns) const noexcept {
-        return profile_==RouteProfile::Classical20 && elapsed_ns>=kStraight20StopNs;
+        return (profile_==RouteProfile::Classical20 && elapsed_ns>=kStraight20StopNs) ||
+               (profile_==RouteProfile::Classical20Follow && elapsed_ns>=kFollowStopNs);
     }
     double step(std::uint64_t elapsed_ns,double progress_m) {
         const double t=double(elapsed_ns)*1e-9;

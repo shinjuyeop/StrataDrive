@@ -32,10 +32,14 @@ struct Fixture {
         scene.corridor={CorridorStatus::ClearObserved,4.99,24.99,25,1.25,{},100,100};
     }
 };
-TEST(ClassicalPlanner, Straight20RequiresFrozenGeometryAndClassicalAuthority) {
+std::vector<RoutePoint> straight20_points() {
     std::vector<RoutePoint> points;
     for(unsigned i=0;i<=720;++i)
         points.push_back({178.5158233642578+.5*i,-251.58651733398438-.122802734375*(i/720.)});
+    return points;
+}
+TEST(ClassicalPlanner, Straight20RequiresFrozenGeometryAndClassicalAuthority) {
+    auto points=straight20_points();
     PlannerRouteConfig config;
     config.speed_cap_mps=20./3.6;
     config.mass_kg=1696;
@@ -825,6 +829,84 @@ TEST(ClassicalPlanner, SceneClipsAuthorityAndLiveCapacityCanRevokeIt) {
     EXPECT_TRUE(valid->usable(now,f.current,f.force));
     --f.current.imu_ns;
     EXPECT_FALSE(valid->usable(now,f.current,f.force));
+}
+
+TEST(ClassicalPlanner, Straight20PacesOnlyConfirmedLeadsAndKeepsBrakingClearance) {
+    const auto points=straight20_points();
+    PlannerRouteConfig config;
+    config.speed_cap_mps=20./3.6;
+    config.mass_kg=1696;
+    config.revision=PlannerRouteConfig::kStraight20Revision;
+    config.closed_fixture_near_field=true;
+    PlanningRoute route(points,config);
+    ClassicalPlanner planner(route);
+    Fixture f;
+    f.current.state={points[0].x_m,points[0].y_m,-.000341,3.6,0};
+    f.capture.state=f.current.state;
+    f.capture.state[0]-=.144;
+    f.scene.corridor={CorridorStatus::DetectedObject,4.99,16.99,25,1.45,16.99,161,161};
+    f.scene.count=1;
+    auto& track=f.scene.tracks[0];
+    track.track_id=1;track.class_id=2;track.observations=4;track.status=TrackStatus::PositionVelocity;
+    track.source_ns=f.scene.capture.source_ns;track.frame=f.scene.capture.frame;track.expires_ns=f.scene.expires_ns;
+    track.surface_world_m={points[0].x_m+17.5,points[0].y_m};track.velocity_world_mps={3.6,0};
+    track.sigma_position_m={.1,.1};track.sigma_velocity_mps={.1,.1};
+    track.half_length_m=2;track.half_width_m=1;track.unknown_speed_bound_mps=8;
+    track.image_box={2,.9,1100,600,1450,850};
+    auto plan=planner.plan(f.input,f.world,1,f.limits);
+    ASSERT_TRUE(plan);
+    ASSERT_TRUE(f.limits.moving_lead);
+    EXPECT_LT(plan->target_speed_mps,3.6);
+    EXPECT_FALSE(plan->normal_stop);
+    track.observations=3;
+    plan=planner.plan(f.input,f.world,2,f.limits);
+    ASSERT_TRUE(plan);
+    EXPECT_FALSE(f.limits.moving_lead);
+    EXPECT_GT(plan->target_speed_mps,3.6);
+    track.observations=4;
+    f.current.state[3]=5.5;
+    EXPECT_FALSE(planner.plan(f.input,f.world,3,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Clearance);
+}
+
+TEST(ClassicalPlanner, DepthOnlyLossBrakesWithoutCreditingPastLeadVelocity) {
+    const auto points=straight20_points();
+    PlannerRouteConfig config;
+    config.speed_cap_mps=20./3.6;
+    config.mass_kg=1696;
+    config.revision=PlannerRouteConfig::kStraight20Revision;
+    config.closed_fixture_near_field=true;
+    PlanningRoute route(points,config);
+    ClassicalPlanner planner(route);
+    Fixture f;
+    f.current.state={points[0].x_m,points[0].y_m,-.000341,5.5,0};
+    f.capture.state=f.current.state;
+    f.capture.state[0]-=.22;
+    f.scene.corridor={CorridorStatus::UnassociatedObject,4.99,25.99,27.99,1.45,25.99,161,161};
+    f.scene.status=MetricStatus::Incomplete;
+    f.scene.count=1;
+    auto& t=f.scene.tracks[0];
+    t.track_id=1;t.class_id=2;t.observations=5;t.status=TrackStatus::Unavailable;
+    t.reason=TrackReason::DepthConfirmedLoss;
+    t.frame=106;t.source_ns=now-140000000;t.expires_ns=t.source_ns+200000000;
+    t.velocity_world_mps={3.6,0};t.unknown_speed_bound_mps=8;
+    t.surface_world_m={points[0].x_m+26.,points[0].y_m};
+    auto plan=planner.plan(f.input,f.world,1,f.limits);
+    ASSERT_TRUE(plan);
+    EXPECT_FALSE(f.limits.moving_lead);
+    EXPECT_EQ(f.limits.lead_speed_mps,0.);
+    EXPECT_NEAR(f.limits.clear_m-f.limits.obstacle_gap_m,.62,1e-8);
+    EXPECT_LT(plan->target_speed_mps,5.5);
+    f.scene.corridor.clear_to_m=23.99;
+    f.scene.corridor.first_obstacle_m=23.99;
+    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Clearance);
+    t.reason=TrackReason::Lost;
+    EXPECT_FALSE(planner.plan(f.input,f.world,3,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Coverage);
+    f.scene.count=0;
+    EXPECT_FALSE(planner.plan(f.input,f.world,4,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Coverage);
 }
 
 TEST(ClassicalPlanner, MovingLeadKeepsPaceAndLostTrackClosesPlan) {

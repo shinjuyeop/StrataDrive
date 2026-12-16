@@ -44,6 +44,7 @@ bool in_box(const ImageDetection& box,CameraPixel pixel) noexcept {
 struct Surface {
     CameraPoint ego;
     double range=0,spread=0;
+    bool dense=false;
 };
 
 std::optional<Surface> measure(const MetricCalibration& calibration,const DepthObservation& depth,
@@ -89,7 +90,8 @@ std::optional<Surface> measure(const MetricCalibration& calibration,const DepthO
             std::nth_element(v.begin()+begin,v.begin()+middle,v.begin()+end);
             std::nth_element(deviation.begin()+begin,deviation.begin()+middle,deviation.begin()+end);
             const auto point=deproject_axial(calibration,{u[middle],v[middle]},axial);
-            return Surface{point,std::hypot(point.x-calibration.mount.x,point.y-calibration.mount.y),1.4826*deviation[middle]};
+            return Surface{point,std::hypot(point.x-calibration.mount.x,point.y-calibration.mount.y),1.4826*deviation[middle],
+                           end-begin==samples.size() && samples[end-1].axial-samples[begin].axial<=.30};
         }
         begin=end;
     }
@@ -99,27 +101,115 @@ std::optional<Surface> measure(const MetricCalibration& calibration,const DepthO
 
 // A distant label can drop below the RGB threshold before entering the
 // metric horizon. In the straight fixture only, require the entire previous
-// box plus a motion margin to be visible and beyond range in CURRENT depth.
+// box to be beyond range in CURRENT depth. A measured lead may occupy
+// part of the motion margin, but cannot explain a near hit in the old box.
 // No track prediction, no obstacle removal from the depth corridor.
-bool still_distant(const MetricCalibration& c,const DepthObservation& depth,const MetricTrack& track) {
+bool still_distant(const MetricCalibration& c,const DepthObservation& depth,const MetricTrack& track,
+                   bool lone_vehicle,const MetricTrack* lead) {
     const auto age=depth.stamp.source_ns-track.source_ns;
     if(!age || age>maximum_observation_gap || track.observations || track.reason!=TrackReason::OutsideRange ||
        (track.class_id!=0 && track.class_id!=2 && track.class_id!=7))return false;
     const auto& b=track.image_box;
     const int pad=static_cast<int>(std::ceil(c.fx*track.unknown_speed_bound_mps*double(age)*1e-9/maximum_range));
-    const int left=int(b.x1)-pad,top=int(b.y1)-pad;
-    const int right=int(std::ceil(b.x2))+pad,bottom=int(std::ceil(b.y2))+pad;
+    // The isolated flat straight has no vertical ingress. For a single
+    // disappearing road vehicle allow 0.4 m of apparent vertical motion
+    // per 100 ms (including suspension and perspective). Keep the full
+    // lateral bound and inspect every pixel including the original box.
+    const int vertical=lone_vehicle?int(std::ceil(c.fy*4.*double(age)*1e-9/maximum_range)):pad;
+    const int left=int(b.x1)-pad,top=int(b.y1)-vertical;
+    const int right=int(std::ceil(b.x2))+pad,bottom=int(std::ceil(b.y2))+vertical;
+    // At most one such scan per S01 exposure. Cap work, never subsample
+    // a large box or crop its motion margin to fit the budget.
     if(left<0 || top<0 || right>int(depth.width) || bottom>int(depth.height) ||
-       (right-left)*(bottom-top)>16384)return false;
+       (right-left)*(bottom-top)>32768)return false;
     for(int v=top;v<bottom;++v) {
         for(int u=left;u<right;++u) {
             const auto axial=carla_axial_depth_m(depth.bgra+(v*depth.width+u)*4);
             if(!(axial>0 && axial<999.9))return false;
             const auto p=deproject_axial(c,{u+.5,v+.5},axial);
-            if(std::hypot(p.x-c.mount.x,p.y-c.mount.y)<=maximum_range)return false;
+            const double range=std::hypot(p.x-c.mount.x,p.y-c.mount.y);
+            if(range>maximum_range)continue;
+            // The expanded region can intersect a second, still tracked car.
+            // Require both pixel ownership and the measured depth envelope.
+            if(!lead || (u>=int(b.x1) && u<int(std::ceil(b.x2)) &&
+                         v>=int(b.y1) && v<int(std::ceil(b.y2))) ||
+               !in_box(lead->image_box,{u+.5,v+.5}) ||
+               !(range>=lead->range_m-.30 && range<=lead->range_m+lead->half_length_m))return false;
         }
     }
     return true;
+}
+
+const MetricTrack* measured_lead(const MetricScene& scene) noexcept {
+    const MetricTrack* lead=nullptr;
+    for(std::size_t i=0;i<scene.count;++i) {
+        const auto& t=scene.tracks[i];
+        if(t.class_id!=2 || !t.observations)continue;
+        if(lead || t.status!=TrackStatus::PositionVelocity || t.observations<4 ||
+           t.frame!=scene.capture.frame || t.source_ns!=scene.capture.source_ns ||
+           !(t.velocity_world_mps.x>=.40))return nullptr;
+        lead=&t;
+    }
+    return lead;
+}
+
+bool same_vehicle_surface(const MetricTrack& reference,const MetricTrack& other,double dt) noexcept {
+    const auto& a=reference.image_box;
+    const auto& b=other.image_box;
+    const auto overlap=std::max(0.,std::min(a.x2,b.x2)-std::max(a.x1,b.x1))*
+                       std::max(0.,std::min(a.y2,b.y2)-std::max(a.y1,b.y1));
+    const auto area=(a.x2-a.x1)*(a.y2-a.y1)+(b.x2-b.x1)*(b.y2-b.y1)-overlap;
+    const auto dx=reference.surface_world_m.x+reference.velocity_world_mps.x*dt-other.surface_world_m.x;
+    const auto dy=reference.surface_world_m.y+reference.velocity_world_mps.y*dt-other.surface_world_m.y;
+    return area>0 && overlap>=.90*area && std::hypot(dx,dy)<=.15;
+}
+
+const MetricTrack* single_ranged_vehicle(const MetricScene& scene) noexcept {
+    if(scene.status!=MetricStatus::Observed || scene.corridor.status!=CorridorStatus::DetectedObject)
+        return nullptr;
+    const MetricTrack* vehicle=nullptr;
+    for(std::size_t i=0;i<scene.count;++i) {
+        const auto& t=scene.tracks[i];
+        if(!t.observations)continue;
+        if(vehicle || (t.class_id!=2 && t.class_id!=7) || t.status==TrackStatus::Unavailable ||
+           t.frame!=scene.capture.frame || t.source_ns!=scene.capture.source_ns)return nullptr;
+        vehicle=&t;
+    }
+    return vehicle;
+}
+
+// D-FINE can place both a car and a truck label on one visible surface.
+// Keep both observations. A disappeared truck label is redundant only if
+// the same measured car also explained it at the preceding exposure.
+void mark_coincident_vehicle(MetricScene& scene,const MetricScene& previous) noexcept {
+    if(scene.status!=MetricStatus::Observed || scene.corridor.status!=CorridorStatus::DetectedObject)return;
+    const auto* lead=measured_lead(scene);
+    if(!lead)return;
+    // Count ranged surfaces here. An unrelated distant label is still
+    // handled separately by the loss check and the planner.
+    MetricTrack* other=nullptr;
+    for(std::size_t i=0;i<scene.count;++i) {
+        auto& t=scene.tracks[i];
+        if(!t.observations || &t==lead)continue;
+        if(other || t.class_id!=7)return;
+        other=&t;
+    }
+    if(!other || other->source_ns>lead->source_ns)return;
+    const auto& car=*lead;
+    auto& truck=*other;
+    const auto age=car.source_ns-truck.source_ns;
+    if(age>maximum_observation_gap)return;
+    if(age) {
+        const auto end=previous.tracks.begin()+static_cast<std::ptrdiff_t>(previous.count);
+        if(truck.reason!=TrackReason::Lost || truck.frame!=previous.capture.frame ||
+           !std::any_of(previous.tracks.begin(),end,[&](const MetricTrack& t){
+               return t.track_id==car.track_id && t.frame==truck.frame;
+           }) || !std::any_of(previous.tracks.begin(),end,[&](const MetricTrack& t){
+               return t.track_id==truck.track_id && t.reason==TrackReason::CoincidentVehicleLabel;
+           }))return;
+    } else if(truck.status==TrackStatus::Unavailable)return;
+    if(same_vehicle_surface(car,truck,-double(age)*1e-9))
+        truck.reason=TrackReason::CoincidentVehicleLabel;
 }
 
 void extents(MetricTrack& track) noexcept {
@@ -432,7 +522,12 @@ bool MetricWorldModel::ingest(const Native2kFrame& rgb,MetricPairIdentity rgb_pa
 }
 
 void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnapshot& pose) {
-    const auto previous=scene_;
+    // Count only tracks still alive at this exposure. At 10 Hz the
+    // second interval can be a few ns short of the 200 ms lifetime.
+    // A retained label can thus expire between exposures even when it
+    // was already absent from the published planner view.
+    const auto previous=corridor_profile_==MetricCorridorProfile::WideStraightFixture?
+        snapshot(pose.stamp.source_ns):scene_;
     const auto old_histories=histories_;
     histories_={};
     scene_={};
@@ -493,19 +588,65 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
         }
         update_motion(track,pose,history);
     }
+    // Lost records are never depth support. Establish the actual visible
+    // surface before reconciling identities.
+    scene_.corridor=observe_corridor(calibration_,depth,scene_,corridor_profile_);
+    const MetricTrack* reclassified=nullptr;
+    if(corridor_profile_==MetricCorridorProfile::WideStraightFixture) {
+        const auto* prior=single_ranged_vehicle(previous);
+        const auto* next=single_ranged_vehicle(scene_);
+        if(prior && next && prior->class_id!=next->class_id && prior->track_id!=next->track_id &&
+           prior->status==TrackStatus::PositionVelocity && prior->observations>=3 &&
+           prior->velocity_world_mps.x>=.40 && next->observations==1 &&
+           next->source_ns>prior->source_ns && next->source_ns<prior->expires_ns &&
+           next->source_ns-prior->source_ns<=maximum_observation_gap &&
+           same_vehicle_surface(*prior,*next,double(next->source_ns-prior->source_ns)*1e-9)) {
+            // Keep the new detection, class, ID and clock. Only measured
+            // positions from the same moving surface enter the motion fit.
+            const auto old=std::find_if(old_histories.begin(),old_histories.end(),
+                [&](const History& h){return h.id==prior->track_id && h.size==prior->observations;});
+            if(old!=old_histories.end()) {
+                const auto i=static_cast<std::size_t>(next-scene_.tracks.data());
+                auto merged=*old;
+                auto vehicle=*next;
+                update_motion(vehicle,pose,merged);
+                if(vehicle.status==TrackStatus::PositionVelocity) {
+                    histories_[i]=merged;
+                    scene_.tracks[i]=vehicle;
+                    reclassified=prior;
+                }
+            }
+        }
+    }
     // Compare actual detections. A Lost record carried from an older frame
     // is not a second new disappearance. It keeps its own expiry below.
     const auto current_end=scene_.tracks.begin()+static_cast<std::ptrdiff_t>(tracks.count);
-    const auto previous_end=previous.tracks.begin()+static_cast<std::ptrdiff_t>(previous.count);
-    const auto was_detected=[&](const auto& t){return t.frame==previous.capture.frame;};
-    const bool single_loss=corridor_profile_==MetricCorridorProfile::WideStraightFixture &&
-        std::count_if(previous.tracks.begin(),previous_end,was_detected)==static_cast<std::ptrdiff_t>(tracks.count)+1 &&
-        std::all_of(scene_.tracks.begin(),current_end,[&](const auto& t){
-            return std::any_of(previous.tracks.begin(),previous_end,[&](const auto& old){
-                return was_detected(old) && old.track_id==t.track_id;
-            });
-        });
+    // During following a detector may assign a fresh ID to a smaller far
+    // label. New detections are evaluated independently. Only disappeared
+    // tracks compete for the one expanded depth check. Peripheral far
+    // losses keep their original expiry and cannot consume this check.
+    const MetricTrack* recheck=nullptr;
+    if(corridor_profile_==MetricCorridorProfile::WideStraightFixture) {
+        const bool following=measured_lead(scene_)!=nullptr;
+        std::size_t retained=0;
+        for(std::size_t i=0;i<previous.count;++i) {
+            const auto& old=previous.tracks[i];
+            if(old.frame!=previous.capture.frame)continue;
+            if(&old==reclassified) {++retained;continue;}
+            if(std::any_of(scene_.tracks.begin(),current_end,
+                    [&](const auto& current){return current.track_id==old.track_id;})) {
+                ++retained;
+                continue;
+            }
+            if(following && old.reason==TrackReason::OutsideRange &&
+               !overlaps_corridor_bearing(old.image_box))continue;
+            if(recheck) {recheck=nullptr;break;}
+            recheck=&old;
+        }
+        if(!following && retained!=tracks.count)recheck=nullptr;
+    }
     for(std::size_t i=0;i<previous.count && scene_.count<scene_.tracks.size();++i) {
+        if(&previous.tracks[i]==reclassified)continue;
         auto lost=previous.tracks[i];
         if(lost.expires_ns<=pose.stamp.source_ns)continue;
         if(std::any_of(scene_.tracks.begin(),current_end,[&](const auto& t){return t.track_id==lost.track_id;}))continue;
@@ -529,12 +670,36 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
             bool still_far=false;
             if(!measure(calibration_,depth,box,still_far,true) && still_far)continue;
         }
-        if(single_loss && was_detected(lost) && still_distant(calibration_,depth,lost))continue;
+        bool depth_only=false;
+        if(recheck==&previous.tracks[i]) {
+            const bool lone_vehicle=previous.count==1 && scene_.detector_empty && vehicle(lost);
+            const auto* lead=vehicle(lost)?measured_lead(scene_):nullptr;
+            if(still_distant(calibration_,depth,lost,lone_vehicle,lead))continue;
+            // An empty detector output cannot supply a new car or renew an ID.
+            // For one exposure, corroborate the *blocking* depth cell against
+            // all 81 central rays and the last single measured moving car.
+            const auto& corridor=scene_.corridor;
+            if(lone_vehicle && measured_lead(previous)==&previous.tracks[i] &&
+               previous.corridor.status==CorridorStatus::DetectedObject &&
+               corridor.status==CorridorStatus::UnassociatedObject && corridor.first_obstacle_m &&
+               corridor.clear_to_m==*corridor.first_obstacle_m &&
+               pose.stamp.source_ns>lost.source_ns && pose.stamp.source_ns-lost.source_ns<=maximum_observation_gap) {
+                bool outside=false;
+                const auto hit=measure(calibration_,depth,box,outside);
+                if(hit && hit->dense && hit->ego.x>=corridor.clear_to_m && hit->ego.x<corridor.clear_to_m+1.) {
+                    const auto point=world_point(hit->ego,pose);
+                    const double dt=double(pose.stamp.source_ns-lost.source_ns)*1e-9;
+                    depth_only=std::hypot(point.x-lost.surface_world_m.x-dt*lost.velocity_world_mps.x,
+                                         point.y-lost.surface_world_m.y-dt*lost.velocity_world_mps.y)<=.15;
+                }
+            }
+        }
         lost.status=TrackStatus::Unavailable;
-        lost.reason=TrackReason::Lost;
+        lost.reason=depth_only?TrackReason::DepthConfirmedLoss:TrackReason::Lost;
         scene_.tracks[scene_.count++]=lost;
     }
-    scene_.corridor=observe_corridor(calibration_,depth,scene_,corridor_profile_);
+    if(corridor_profile_==MetricCorridorProfile::WideStraightFixture)
+        mark_coincident_vehicle(scene_,previous);
     const auto original=side_;
     side_={};
     if(camera_.revision==camera_contract(MetricCameraProfile::Nano960Shadow).revision &&

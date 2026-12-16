@@ -75,6 +75,24 @@ class S01Profile(unittest.TestCase):
         with self.assertRaises(ValueError):
             classical_case(self.options)
 
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_follow_requires_its_own_horizon_and_frozen_lead(self):
+        self.options.metric_camera[1] = 's01-20-follow'
+        self.options.classical = PROFILES/'m14-follow20-v1.json'
+        with self.assertRaises(ValueError):
+            classical_case(self.options)
+        self.options.ticks = 6000
+        self.options.localization_gnss_hz = 20
+        self.assertEqual(classical_case(self.options)['target']['speed_mps'], 3.6)
+        self.assertEqual(configure(self.options, self.route)[1]['ticks'], 6000)
+        raw = json.loads(self.options.classical.read_text())
+        case = raw['cases']['s01-20-follow']
+        for values, key, value in ((case, 'follow_s', [40, 48.34]), (case['target'], 'speed_mps', 3.2),
+                                   (case['target'], 'x_m', 32), (case['target'], 'decel_tick', 4900)):
+            with patch.dict(values, {key: value}), patch.object(Path, 'read_text', return_value=json.dumps(raw)), \
+                    self.assertRaises(ValueError):
+                classical_case(self.options)
+
     @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='remote')
     def test_distributed_requires_separate_qualification(self):
         with self.assertRaises(ValueError):

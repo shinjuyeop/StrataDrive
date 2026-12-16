@@ -139,7 +139,7 @@ int main(int argc,char** argv) {
         const bool solver_work=std::string(argv[1])=="--native-solver-work";
         const bool exporting=std::string(argv[1])=="--native-actual-export" || solver_work;
         const bool external=std::string(argv[1])=="--external-wheel-plant" || exporting;
-        Time horizon=10000;bool horizon_set=false;
+        Time horizon=10000;bool horizon_set=false,straight20=false;
         for(int arg=6;arg<argc;arg+=2)if(std::string(argv[arg])=="--sim-horizon-ms") {
             if(horizon_set || !solver_work)throw std::runtime_error("duplicate/non-solver simulation horizon");
             std::string value=argv[arg+1];std::size_t used=0;horizon=std::stoull(value,&used);
@@ -195,6 +195,7 @@ int main(int argc,char** argv) {
                         header=true;
                         if(row=="PROFILE M14-1-S01-CAR" || row=="PROFILE M14-1-S01-CROSSING")
                             profile=RouteProfile::Classical20Obstacle;
+                        else if(row=="PROFILE M14-1-S01-FOLLOW")profile=RouteProfile::Classical20Follow;
                         else if(row=="PROFILE M14-1-S01")profile=RouteProfile::Classical20;
                         else if(row=="PROFILE M11-3")profile=RouteProfile::Classical;
                         else if(row=="PROFILE M11")profile=RouteProfile::Localization;
@@ -209,6 +210,7 @@ int main(int argc,char** argv) {
                     if(!(input>>p.x_m>>p.y_m) || (input>>extra) || points.size()>=2001)throw std::runtime_error("route row");
                     points.push_back(p);
                 }
+                straight20=straight20_profile(profile);
                 rig.route_profile(std::move(points),profile,antiwindup);continue;
             }
             if(std::string(argv[arg])=="--classical") {
@@ -514,7 +516,6 @@ int main(int argc,char** argv) {
                 }
             }
             planning_trace.write(std::cout,r,!metric_depth_path.empty());
-            const bool straight20=r.terminal_mode==SpeedTerminal::Classical && horizon==45000;
             if(r.terminal_mode==SpeedTerminal::NormalStop30 || straight20) {
                 const auto& c=r.stop_configuration;
                 std::cout<<",\"stop_configuration\":{\"id\":\""<<(straight20?"normal-stop20-a1-t10-v1":"normal-stop30-a1-t10-v1")<<"\",\"deceleration_mps2\":"<<c.deceleration_mps2<<",\"braking_timeout_ns\":"<<c.braking_timeout_ns<<",\"confirmation_ns\":"<<c.confirmation_ns<<",\"shutdown_timeout_ns\":"<<c.shutdown_timeout_ns<<'}';

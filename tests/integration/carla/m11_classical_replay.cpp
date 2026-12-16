@@ -110,7 +110,7 @@ int main(int argc,char** argv) {
         std::string line;
         if(!std::getline(file,line))throw std::runtime_error("classical route");
         const bool straight20=argc==3 && (line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR" ||
-                                        line=="PROFILE M14-1-S01-CROSSING");
+                                        line=="PROFILE M14-1-S01-CROSSING" || line=="PROFILE M14-1-S01-FOLLOW");
         if(!straight20 && line!="PROFILE M11-3")throw std::runtime_error("classical route");
         std::vector<RoutePoint> points;
         RoutePoint point;

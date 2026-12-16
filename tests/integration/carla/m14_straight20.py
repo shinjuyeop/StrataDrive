@@ -6,6 +6,7 @@ from audit_m11_localization import p95
 PREP_NS = 1_400_000_000
 STEADY_NS = 18_340_000_000
 STOP_NS = 28_340_000_000
+FOLLOW_STOP_NS = 48_340_000_000
 PERIOD_NS = 20_000_000
 STOP_CONFIG = dict(id='normal-stop20-a1-t10-v1', deceleration_mps2=1, braking_timeout_ns=10_000_000_000,
                    confirmation_ns=60_000_000, shutdown_timeout_ns=2_000_000_000)
@@ -15,7 +16,7 @@ def mission_kmh(elapsed_ns):
     return min(20., max(0., 1.5 * elapsed_ns / 1e9))
 
 
-def gnss_evidence(settings, sensor_rows, ages, outliers):
+def gnss_evidence(settings, sensor_rows, ages, outliers, *, ticks=4500):
     tick = float(settings['sensors']['gnss']['attributes']['sensor_tick'])
     period = round(tick * 100)
     if (period not in (5, 10) or tick != settings['profile']['gnss']['sensor_tick'] or
@@ -28,7 +29,7 @@ def gnss_evidence(settings, sensor_rows, ages, outliers):
                     (frames and fix['frame'] - frames[-1] != period)):
                 raise ValueError('S01 GNSS source clock')
             frames.append(fix['frame'])
-    if len(frames) != 4500 // period or min(ages) < 0 or max(ages) >= 150_000_000:
+    if len(frames) != ticks // period or min(ages) < 0 or max(ages) >= 150_000_000:
         raise ValueError('S01 GNSS acquisition or valid-pose age')
     return dict(seed=settings['seed'], gnss_hz=100 // period, fixes=len(frames),
                 rejected_outliers=outliers, valid_pose_max_fix_age_ms=max(ages) / 1e6)
@@ -69,18 +70,20 @@ def ground_support(trial, pairs, history):
                 minimum_clear_to_m=min(r[2] for r in scenes.values()))
 
 
-def tracking(series, controls, *, stop_plan_ns=None):
+def tracking(series, controls, *, stop_plan_ns=None, following=False):
     if not controls:
         raise ValueError('missing S01 speed controls')
     origin = controls[0]['origin_ns']
     start = origin + PREP_NS
     end_of_plateau = start + STOP_NS
-    stop = end_of_plateau
+    stop = start + FOLLOW_STOP_NS if following else end_of_plateau
+    if following and stop_plan_ns is not None:
+        raise ValueError('unexpected stop plan during S01 following')
     if stop_plan_ns is not None:
         # The first approved stop plan becomes effective at the next 20 ms release.
         # Reconstruct this independently from the 50 ms planner clock.
         stop = origin + ((stop_plan_ns - origin + PERIOD_NS - 1) // PERIOD_NS) * PERIOD_NS
-    if len(series) != 4501 or any(b['frame'] != a['frame'] + 1 or
+    if len(series) != (6001 if following else 4501) or any(b['frame'] != a['frame'] + 1 or
             abs(b['ns'] - a['ns'] - 10_000_000) > 2 for a, b in zip(series, series[1:])):
         raise ValueError('incomplete S01 physical timeline')
     for i, c in enumerate(controls):
@@ -126,7 +129,7 @@ def tracking(series, controls, *, stop_plan_ns=None):
                 heading_max_deg=max(heading))
 
 
-def normal_stop(series, trigger, roots, brake, span, complete, power_off, fault):
+def normal_stop(series, trigger, roots, brake, span, complete, power_off, fault, *, approach_mps=20/3.6):
     at_trigger = next(r for r in series if r['ns'] >= trigger)
     physical = next((r for r in series if r['ns'] >= trigger and r['stationary']), None)
     confirm = series[-1]['confirmation_ns']
@@ -138,7 +141,7 @@ def normal_stop(series, trigger, roots, brake, span, complete, power_off, fault)
                 and series[-1]['stationary'])
     passed = bool(roots and all(r['request_ns'] == trigger + i * PERIOD_NS and r['sequence'] == i
                                 for i, r in enumerate(roots.values())) and
-                  abs(at_trigger['speed'] * 3.6 - 20) <= 1 and
+                  abs(at_trigger['speed'] - approach_mps) * 3.6 <= 1 and
                   delay is not None and 0 <= delay <= 230 and physical and span and span >= 60_000_000 and
                   physical['ns'] <= confirm <= trigger + 10_000_000_000 and
                   complete and confirm <= handoff <= complete <= handoff + 2_000_000_000 and ack and

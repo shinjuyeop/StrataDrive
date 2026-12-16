@@ -1372,7 +1372,7 @@ void FunctionalRig::route_profile(std::vector<central::RoutePoint> points,RouteP
     }
     require(!native_ && profile_.empty() && !speed_profile_ && export_actual_ &&
         plant_mode_==PlantMode::ExternalSolverWork && (straight20_profile(profile)?
-        (horizon_ms_==45000 && !antiwindup && !cruise_reference_enabled()):
+        (horizon_ms_==(profile==RouteProfile::Classical20Follow?60000U:45000U) && !antiwindup && !cruise_reference_enabled()):
         profile==RouteProfile::Classical?((horizon_ms_>=10000 && horizon_ms_<=30000) || endurance_horizon(horizon_ms_)):
         horizon_ms_==((profile==RouteProfile::Combined || profile==RouteProfile::CombinedV2)?80000U:profile==RouteProfile::Localization?11000U:60000U)),"route profile scope");
     speed_profile_=true;route_profile_=profile;route_=std::move(points);antiwindup_=antiwindup;

@@ -140,7 +140,8 @@ void emit(const MetricWorldModel& model,const Localization& loc,const Localizati
 
 int main(int argc,char** argv) {
     try {
-        const bool timing=argc==2 && std::string(argv[1])=="--timing";
+        const bool straight20=argc==2 && std::string(argv[1])=="--s01";
+        const bool timing=straight20 || (argc==2 && std::string(argv[1])=="--timing");
         const bool mapped=argc==4 && std::string(argv[2])=="--depth-fd";
         const bool nano=(argc==2 || mapped) && std::string(argv[1])=="--nano960-shadow";
         check(argc==1 || timing || nano,"metric replay options");
@@ -157,7 +158,8 @@ int main(int argc,char** argv) {
             config.initial_yaw_rad>>config.antenna_x_m) && op=="INIT" && !(init>>extra),"metric replay INIT fields");
 
         Localization loc(config);
-        MetricWorldModel world(metric_calibration(profile),MetricCorridorProfile::Standard,profile);
+        const auto corridor=straight20?MetricCorridorProfile::WideStraightFixture:MetricCorridorProfile::Standard;
+        MetricWorldModel world(metric_calibration(profile),corridor,profile);
         check(loc.start_session(session.epoch,session.source_clock,session.source_enable_ns) &&
             world.start_session(session,pair),"metric session start");
         LocalizationSnapshot current;

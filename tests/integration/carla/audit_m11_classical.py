@@ -88,6 +88,7 @@ def replay_input(row):
 S01_CASES = {
     's01-20': ('m14-straight20-v1', 'PROFILE M14-1-S01'),
     's01-20-car': ('m14-stopped-car20-v1', 'PROFILE M14-1-S01-CAR'),
+    's01-20-follow': ('m14-follow20-v1', 'PROFILE M14-1-S01-FOLLOW'),
     's01-20-crossing': ('m14-crossing20-v1', 'PROFILE M14-1-S01-CROSSING'),
 }
 
@@ -191,7 +192,8 @@ def evaluate(trial, output, executable):
     metadata = read_json(trial/'metric-config.json')
     config = metadata['classical']
     straight20 = config['name'] in S01_CASES
-    obstacle = straight20 and config['name'] != 's01-20'
+    following = config['name'] == 's01-20-follow'
+    obstacle = config['name'] in ('s01-20-car', 's01-20-crossing')
     controls = []
     gnss_ages = []
     outliers = 0
@@ -201,9 +203,9 @@ def evaluate(trial, output, executable):
         frozen = load_route(trial/'frozen-route.json')
         profile, header = S01_CASES[config['name']]
         if (config['id'] != profile or config['speed_cap_mps'] != 20/3.6 or
-                config['plateau_s'] != [18.34, 28.34] or config['ticks'] != 4500 or
+                config['plateau_s'] != [18.34, 28.34] or config['ticks'] != (6000 if following else 4500) or
                 config['corridor_half_width_m'] != 1.45 or not config['near_field'] or
-                frozen['scenario'] != 'S01' or bool(metadata['targets']) != obstacle):
+                frozen['scenario'] != 'S01' or bool(metadata['targets']) != (obstacle or following)):
             raise ValueError('S01 fixture scope')
     server_receipt=trial.parent/'server-trial.json'
     learned=read_json(server_receipt).get('learned_manifest',{}) if server_receipt.exists() else {}
@@ -368,7 +370,7 @@ def evaluate(trial, output, executable):
         if straight20:
             series[-1]['stationary'] = abs(speed) <= .001 and all(
                 w['solver_omega_rad_s'] == 0 for w in physical['wheels'])
-        if obstacle:
+        if obstacle or following:
             series[-1]['plan_sequence'] = plan_origin[0]
         if supervisor:
             series[-1]['authority']=native.get('plan_supervisor',{}).get('authority',0)
@@ -439,12 +441,18 @@ def evaluate(trial, output, executable):
     if straight20:
         status = read_json(trial/'result.json')
         result['localization'] = s01.gnss_evidence(read_json(trial/'localization-config.json'),
-                                                    sensor_rows, gnss_ages, outliers)
-        m = result['tracking'] = s01.tracking(series, controls, stop_plan_ns=stop_intent_ns if obstacle else None)
+                                                    sensor_rows, gnss_ages, outliers, ticks=config['ticks'])
+        m = result['tracking'] = s01.tracking(series, controls, following=following,
+                                              stop_plan_ns=stop_intent_ns if obstacle else None)
         stop = result['normal_stop'] = s01.normal_stop(series, m['requested_stop_ns'], stop_roots,
-            first_causal_brake, stop_confirmation_span, first_complete_ns, confirmed_power_off, terminal['stop_fault'])
+            first_causal_brake, stop_confirmation_span, first_complete_ns, confirmed_power_off, terminal['stop_fault'],
+            approach_mps=3.6 if following else 20/3.6)
         result['observed_ground'] = s01.ground_support(trial, pairs, history)
-        if obstacle:
+        if following:
+            from m14_follow import evaluate_follow
+            result['following'] = evaluate_follow(trial, metadata, pairs, target_gt, series, history, m)
+            cause_verified = stop_intent_ns is None and result['following']['passed']
+        elif obstacle:
             from m14_obstacle import evaluate_stop
             result['obstacle'] = evaluate_stop(trial, metadata, pairs, target_gt, series, history, m,
                                                stop_roots, first_causal_brake, stop_actuals, status)
@@ -453,7 +461,7 @@ def evaluate(trial, output, executable):
             cause_verified = stop_intent_ns is None and not any(target_gt.values())
         passed = (m['passed'] and stop['passed'] and not result['rejections'] and cause_verified
                   and not supervisor and not omitted and status['classical_case'] == case and
-                  status['status'] == 'PASS_FUNCTIONAL_NATIVE_SOLVER_WORK' and status['settlements'] == 4500
+                  status['status'] == 'PASS_FUNCTIONAL_NATIVE_SOLVER_WORK' and status['settlements'] == config['ticks']
                   and status['execution_profile'] == config['id'] and status['native_exit'] == 0 and
                   not status['wall_runtime_accepted'] and read_json(server_receipt)['server_exit'] == 130)
     elif case=='f01':

@@ -60,6 +60,7 @@ def metric_config(options):
 S01_PROFILES = {
     'm14-straight20-v1': ('s01-20', 'PROFILE M14-1-S01'),
     'm14-stopped-car20-v1': ('s01-20-car', 'PROFILE M14-1-S01-CAR'),
+    'm14-follow20-v1': ('s01-20-follow', 'PROFILE M14-1-S01-FOLLOW'),
     'm14-crossing20-v1': ('s01-20-crossing', 'PROFILE M14-1-S01-CROSSING'),
 }
 
@@ -76,6 +77,9 @@ def classical_case(options):
                         corridor_half_width_m=1.45, plateau_s=[18.34, 28.34])
         if expected_name == 's01-20-car':
             expected['target'] = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=145, y_m=0)
+        elif expected_name == 's01-20-follow':
+            expected.update(ticks=6000, follow_s=[38.34, 48.34],
+                            target=dict(name='lead', blueprint='vehicle.audi.a2', x_m=31.5, y_m=0, speed_mps=3.6))
         elif expected_name == 's01-20-crossing':
             expected['target'] = dict(name='pedestrian', blueprint='walker.pedestrian.0001', x_m=143.5,
                                       y_m=-3.5, cross_speed_mps=1.2, start_tick=2980, stop_after_ticks=3500)

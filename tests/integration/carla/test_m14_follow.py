@@ -1,0 +1,214 @@
+"""Counterexamples for S01 following, independent of a running simulator."""
+import unittest
+from unittest.mock import patch
+
+from m14_follow import (check_lead, score_window, selected_track, verify_depth_losses,
+                        verify_label_changes, verify_vehicle_labels)
+from m14_obstacle import verify_far_rechecks
+from m8_route_contract import REAR
+from replay_m14_s01 import compare, replace_observation
+
+
+class FollowEvidence(unittest.TestCase):
+    def test_lead_motion_requires_consistent_positions_and_velocity(self):
+        lead = dict(name='lead', blueprint='vehicle.audi.a2', x_m=31.5, y_m=0, speed_mps=3.6)
+        metadata = dict(classical=dict(target=lead, follow_s=[38.34, 48.34]),
+                        targets=dict(lead=dict(type_id=lead['blueprint'])))
+        series = [dict(frame=i, speed=3.6, gap=14., target_speed=3.6) for i in range(6001)]
+        series[0]['ego_gt'] = [REAR[0], 0., 0.]
+        truth = {i: dict(lead=dict(pose=dict(location=[31.5+i*.036, 0., 0.]),
+                                   velocity_ue=[3.6, 0., 0.])) for i in range(1, 6001)}
+        truth[0] = {}
+        self.assertGreater(check_lead(metadata, truth, series)['minimum_stopping_margin_m'], 0)
+        t = truth[1200]['lead']
+        for bad in (dict(velocity_ue=[-3.6, 0., 0.]), dict(pose=truth[1199]['lead']['pose']),
+                    dict(pose=dict(location=[31.5+1200*.036, 2., 0.]))):
+            with patch.dict(t, bad), self.assertRaises(ValueError):
+                check_lead(metadata, truth, series)
+        with patch.dict(series[1300], gap=8.):
+            self.assertLess(check_lead(metadata, truth, series)['minimum_stopping_margin_m'], 0)
+
+    def test_speed_match_is_insufficient_without_spacing_and_the_full_window(self):
+        rows = [dict(ns=i*10_000_000, gap=14., target_speed=3.6, speed=3.6) for i in range(3834, 4834)]
+        self.assertTrue(score_window(rows, 0)['passed'])
+        for change in (dict(speed=3.3), dict(gap=17.), dict(gap=10.)):
+            self.assertFalse(score_window([dict(r, **change) for r in rows], 0)['passed'])
+        with patch.dict(rows[-1], gap=17.):
+            self.assertFalse(score_window(rows, 0)['passed'])
+        with self.assertRaises(ValueError):
+            score_window(rows[1:], 0)
+
+    def test_selected_speed_requires_measured_unexpired_same_frame_car(self):
+        box = [1100, 600, 1300, 700]
+        track = {'class': 2, 'status': 1, 'counts': 4, 'relative': [1], 'box': box,
+                 'identity': [5, 101, 100, 300], 'geometry': [16., 0., 3.6, 0.]}
+        scene = dict(stamp=[42, 7, 101, 100], times=[140, 300], corridor=[1], tracks=[track])
+        plan = dict(scene=scene, reason=0, release_ns=150, candidate=dict(normal_stop=False, expiry_ns=230),
+                    limits=[0]*8+[3.6, 1, 0])
+        def selected(now=210):
+            return selected_track(plan, now, [dict(box=box)], 0.)
+        self.assertIs(selected(), track)
+        self.assertIsNone(selected(230))
+        for key, value in (('class', 0), ('status', 0), ('counts', 3), ('identity', [5, 91, 0, 200]),
+                           ('relative', None), ('geometry', [16., 0., 2., 0.]), ('box', [20, 30, 60, 80])):
+            with self.subTest(key=key), patch.dict(track, {key: value}):
+                self.assertIsNone(selected())
+        scene['corridor'] = [2]
+        self.assertIsNone(selected())
+
+    def test_sensor_replay_preserves_clocks_and_requires_the_capture_pose(self):
+        plan = dict(scene=dict(stamp=[42, 7, 12, 100], times=[140, 300, 1, 2], tracks=[]),
+                    capture_pose=dict(state=[1., 2., 0., 3., 0.]))
+        corridor = dict(status=1, blind_to_m=5., clear_to_m=20., far_limit_m=28., half_width_m=1.45,
+                        ground_cells=100, total_cells=161, first_obstacle_m=20.)
+        obs = dict(accepted=True, frame=12, source_ns=100, admitted_ns=140, expires_ns=300,
+                   capture_state=[1., 2., 0., 3., 0.], status=0, reason=0, corridor=corridor, tracks=[])
+        updated = replace_observation(plan, obs)
+        self.assertEqual(updated['scene']['times'], plan['scene']['times'])
+        self.assertEqual(updated['scene']['corridor'][-1], 20.)
+        self.assertNotIn('corridor', plan['scene'])
+        for change in (dict(accepted=False), dict(frame=13), dict(source_ns=110), dict(admitted_ns=160),
+                       dict(expires_ns=301), dict(capture_state=[1., 2., 0., 4., 0.])):
+            with self.assertRaises(ValueError):
+                replace_observation(plan, dict(obs, **change))
+        with self.assertRaises(ValueError):
+            compare([plan], [], None, None, 20/3.6)
+
+    def test_depth_loss_keeps_original_expiry_and_permits_only_deceleration(self):
+        box = [1200, 660, 1360, 787]
+        old = {'identity': [1, 11, 0, 200_000_000], 'reason': 0, 'status': 1, 'class': 2,
+               'counts': 5, 'geometry': [15.70, 0., 3.6, 0.], 'box': box}
+        lost = dict(old, reason=9, status=2, relative=None)
+        before = dict(scene=dict(stamp=[42, 7, 11, 0], corridor=[1], tracks=[old]))
+        now = dict(scene=dict(stamp=[42, 7, 21, 100_000_000], corridor=[2, 5, 16, 28, 1.45, 161, 161, 16],
+                              tracks=[lost]), capture_pose=dict(state=[0, 0, 0]), release_ns=142_000_000,
+                   pose=dict(state=[0, 0, 0, 3.6]), reason=0, candidate=dict(target_mps=3.4),
+                   limits=[0]*4+[12., 11., 0., 7., 0., 1, 0])
+        pairs = {11: dict(source_ns=0, detections=[dict(class_id=2, box=box)]),
+                 21: dict(depth={}, detections=[])}
+        image = bytearray(round(13.1*16777215/1000).to_bytes(3, 'big')+b'\xff') * (2560*1536)
+        with patch('m14_follow.read_pixels', return_value=image):
+            def check():
+                return verify_depth_losses(None, pairs, [before, now])
+            self.assertEqual(len(check()), 1)
+            for obj, change in ((lost, dict(identity=[1, 11, 0, 300_000_000])),
+                                (now['candidate'], dict(target_mps=3.6)), (now, dict(limits=[0]*11)),
+                                (pairs[21], dict(detections=[dict(class_id=2)]))):
+                with patch.dict(obj, change), self.assertRaises(ValueError):
+                    check()
+            image[(733*2560+1280)*4] = 0
+            with self.assertRaises(ValueError):
+                check()
+
+    def test_new_id_can_only_inherit_a_matching_motion_fit(self):
+        box = [1200, 660, 1320, 780]
+        old = {'identity': [1, 11, 0, 200_000_000], 'reason': 0, 'status': 1, 'class': 2,
+               'counts': 3, 'geometry': [18., 0., 3.6, 0.], 'box': box}
+        new = dict(old, identity=[2, 21, 100_000_000, 300_000_000], counts=4, geometry=[18.36, 0., 3.6, 0.])
+        new['class'] = 7
+        history = [dict(scene=dict(stamp=[42, 7, 11, 0], corridor=[1], tracks=[old]), release_ns=42_000_000),
+                   dict(scene=dict(stamp=[42, 7, 21, 100_000_000], corridor=[1], tracks=[new]), release_ns=142_000_000)]
+        pairs = {11: dict(source_ns=0, detections=[dict(class_id=2, box=box)]),
+                 21: dict(source_ns=100_000_000, detections=[dict(class_id=7, box=box)])}
+        with self.assertRaises(ValueError):
+            verify_far_rechecks(None, pairs, history)
+        changes = verify_label_changes(history, pairs)
+        self.assertEqual(changes[0]['new_id'], 2)
+        self.assertEqual(verify_far_rechecks(None, pairs, history, label_changes=changes), [])
+        for change in (dict(geometry=[17., 0., 0., 0.]), dict(counts=5), {'class': 0}, dict(status=0)):
+            with patch.dict(new, change), self.assertRaises(ValueError):
+                verify_label_changes(history, pairs)
+
+    def test_lost_truck_label_requires_previous_match_and_unchanged_expiry(self):
+        box = [1200, 660, 1320, 780]
+        car = {'identity': [1, 11, 0, 200_000_000], 'reason': 0, 'status': 1, 'class': 2,
+               'counts': 4, 'geometry': [18., 0., 3.6, 0.], 'box': box}
+        truck = dict(car, identity=[2, 11, 0, 200_000_000], reason=8, status=0, counts=1)
+        truck['class'] = 7
+        current = dict(car, identity=[1, 21, 100_000_000, 300_000_000], geometry=[18.36, 0., 3.6, 0.])
+        lost = dict(truck, status=2)
+        history = [dict(scene=dict(stamp=[42, 7, 11, 0], corridor=[1], tracks=[car, truck])),
+                   dict(scene=dict(stamp=[42, 7, 21, 100_000_000], corridor=[1], tracks=[current, lost]))]
+        pairs = {11: dict(source_ns=0, detections=[dict(class_id=c, box=box) for c in (2, 7)]),
+                 21: dict(source_ns=100_000_000, detections=[dict(class_id=2, box=box)])}
+        self.assertEqual(len(verify_vehicle_labels(history, pairs)), 2)
+        far = dict(car, identity=[3, 11, 0, 200_000_000], counts=0, status=2, reason=3)
+        with patch.dict(history[0]['scene'], tracks=[car, far, truck]):
+            self.assertEqual(len(verify_vehicle_labels(history, pairs)), 2)
+            with patch.dict(far, counts=1, status=0, reason=1), self.assertRaises(ValueError):
+                verify_vehicle_labels(history, pairs)
+        for obj, change in ((current, dict(geometry=[19., 0., 3.6, 0.])), (truck, dict(reason=1)),
+                            (lost, dict(identity=[2, 11, 0, 300_000_000])), (pairs[11], dict(detections=[]))):
+            with patch.dict(obj, change), self.assertRaises(ValueError):
+                verify_vehicle_labels(history, pairs)
+
+    def test_only_a_measured_lead_can_explain_near_depth_in_the_padding(self):
+        old = {'identity': [9, 100, 0, 200_000_000], 'counts': 0, 'reason': 3, 'class': 2,
+               'box': [1336, 656, 1355, 671]}
+        lead = dict(old, identity=[1, 100, 0, 200_000_000], counts=4, reason=0, status=1,
+                    geometry=[24., 0., 3.6, 0.], box=[1225, 660, 1324, 750])
+        current = dict(lead, identity=[1, 110, 100_000_000, 300_000_000],
+                       geometry=[1.6-REAR[0]+22.5, 0., 3.6, 0., 0., 0., 0., 0., 2.7])
+        history = [dict(scene=dict(stamp=[42, 7, 100, 0], tracks=[lead, old]), release_ns=42_000_000),
+                   dict(scene=dict(stamp=[42, 7, 110, 100_000_000], tracks=[current]), release_ns=142_000_000,
+                        capture_pose=dict(state=[0, 0, 0]))]
+        pairs = {110: dict(depth={}, detections=[dict(class_id=2)])}
+        image = bytearray([10, 0, 0, 255]) * (2560*1536)
+        offset = (665*2560+1300)*4
+        image[offset] = 6
+        with patch('m14_obstacle.read_pixels', return_value=image):
+            self.assertEqual(verify_far_rechecks(None, pairs, history)[0]['lead_rays'], 1)
+            edge = dict(old, identity=[2, 100, 0, 200_000_000], box=[2414, 650, 2548, 685])
+            retained = dict(edge, reason=4)
+            with patch.dict(history[0]['scene'], tracks=[lead, edge, old]):
+                with self.assertRaises(ValueError):
+                    verify_far_rechecks(None, pairs, history)
+                with patch.dict(history[1]['scene'], tracks=[current, retained]):
+                    self.assertEqual(verify_far_rechecks(None, pairs, history)[0]['track_id'], 9)
+                    with patch.dict(edge, box=[1130, 655, 1150, 670]), self.assertRaises(ValueError):
+                        verify_far_rechecks(None, pairs, history)
+            fresh = dict(old, identity=[4, 110, 100_000_000, 300_000_000], box=[1336, 655, 1340, 670], status=2)
+            with patch.dict(history[1]['scene'], tracks=[current, fresh]), \
+                    patch.dict(pairs[110], detections=[dict(class_id=2)]*2):
+                self.assertEqual(verify_far_rechecks(None, pairs, history)[0]['track_id'], 9)
+                with patch.dict(current, counts=3), self.assertRaises(ValueError):
+                    verify_far_rechecks(None, pairs, history)
+            with patch.dict(current, counts=3), self.assertRaises(ValueError):
+                verify_far_rechecks(None, pairs, history)
+            for u, blue in ((1338, 6), (1330, 6), (1301, 4), (1301, 0)):
+                image[offset+(u-1300)*4] = blue
+                with self.assertRaises(ValueError):
+                    verify_far_rechecks(None, pairs, history)
+                image[offset+(u-1300)*4] = 10
+
+    def test_recheck_area_is_bounded_without_cropping(self):
+        car = {'identity': [1, 100, 0, 200_000_000], 'counts': 5, 'reason': 0,
+               'class': 2, 'status': 1, 'box': [1228., 660., 1347., 768.], 'geometry': [24., 0., 3.6, 0.]}
+        old = dict(car, identity=[5, 100, 0, 200_000_000], counts=0, status=2,
+                   reason=3, box=[1417., 649., 1493., 684.])
+        current = dict(car, identity=[1, 110, 100_000_000, 300_000_000])
+        history = [dict(scene=dict(stamp=[42, 7, 100, 0], tracks=[car, old]), release_ns=42_000_000),
+                   dict(scene=dict(stamp=[42, 7, 110, 100_000_000], tracks=[current]), release_ns=142_000_000)]
+        pairs = {110: dict(depth={}, detections=[dict(class_id=2)])}
+        with patch('m14_obstacle.read_pixels', return_value=bytes([10, 0, 0, 255]) * (2560*1536)):
+            self.assertEqual(verify_far_rechecks(None, pairs, history)[0]['rays'], 18486)
+            with patch.dict(old, box=[1417., 649., 1617., 684.]), self.assertRaises(ValueError):
+                verify_far_rechecks(None, pairs, history)
+
+    def test_lone_car_rechecks_every_ray_including_the_motion_margin(self):
+        old = {'identity': [12, 616, 0, 200_000_000], 'counts': 0, 'reason': 3, 'class': 2,
+               'box': [1249.91, 659.02, 1298.85, 702.2]}
+        history = [dict(scene=dict(stamp=[42, 7, 616, 0], tracks=[old]), release_ns=42_000_000),
+                   dict(scene=dict(stamp=[42, 7, 626, 100_000_000], tracks=[]), release_ns=142_000_000)]
+        pairs = {626: dict(depth={}, detections=[])}
+        image = bytearray([10, 0, 0, 255]) * (2560*1536)
+        with patch('m14_obstacle.read_pixels', return_value=image):
+            self.assertEqual(verify_far_rechecks(None, pairs, history)[0]['rays'], 132*86)
+            for blue in (0, 5):
+                image[(638*2560+1208)*4] = blue
+                with self.assertRaises(ValueError):
+                    verify_far_rechecks(None, pairs, history)
+
+
+if __name__ == '__main__':
+    unittest.main()

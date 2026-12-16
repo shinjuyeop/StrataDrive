@@ -177,13 +177,36 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         v*v/(2*result.deceleration_mps2);
     double closing_bound=0;
     bool fixed_target=false;
+    if(config_.straight20() && !scene.count && corridor.status==CorridorStatus::UnassociatedObject) {
+        result.reason=PlanReason::Coverage;return result;
+    }
     for(std::size_t i=0;i<scene.count;++i) {
         const auto& track=scene.tracks[i];
+        if(config_.straight20() && track.reason==TrackReason::CoincidentVehicleLabel &&
+           track.class_id==7 && corridor.status==CorridorStatus::DetectedObject) {
+            const auto end=scene.tracks.begin()+static_cast<std::ptrdiff_t>(scene.count);
+            if(std::any_of(scene.tracks.begin(),end,[&](const MetricTrack& car) {
+                return car.class_id==2 && car.status==TrackStatus::PositionVelocity && car.observations>=4 &&
+                    car.frame==scene.capture.frame && world.relative(scene,car,pose,in.now_ns,true).has_value();
+            }))continue;
+        }
+        if(config_.straight20() && scene.count==1 && track.reason==TrackReason::DepthConfirmedLoss &&
+           track.status==TrackStatus::Unavailable && track.class_id==2 && track.observations>=4 &&
+           track.source_ns<scene.capture.source_ns && in.now_ns<track.expires_ns &&
+           track.unknown_speed_bound_mps==8. && corridor.status==CorridorStatus::UnassociatedObject &&
+           corridor.first_obstacle_m && *corridor.first_obstacle_m==corridor.clear_to_m) {
+            // No velocity credit. Charge possible closing during both
+            // depth age and reaction against the current cell's near edge.
+            closing_bound=track.unknown_speed_bound_mps;
+            result.obstacle_gap_m=result.clear_m-.30-closing_bound*seconds(in.now_ns-scene.capture.source_ns);
+            continue;
+        }
         const auto relative=world.relative(scene,track,pose,in.now_ns,true);
         if(!relative) {
             const bool divider=track.reason==TrackReason::ContinuousSideDivider;
             const bool side=track.reason==TrackReason::ContinuousSideSurface || divider;
-            const bool stale=track.reason==TrackReason::Lost || side ||
+            const bool stale=track.reason==TrackReason::Lost || track.reason==TrackReason::DepthConfirmedLoss || side ||
+                track.reason==TrackReason::CoincidentVehicleLabel ||
                 (track.status!=TrackStatus::Unavailable && in.now_ns>=track.expires_ns);
             bool could_block=false;
             if(stale && track.observations>0 && track.source_ns<=in.now_ns) {
@@ -227,7 +250,7 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
             } else if(stale || track.reason==TrackReason::DepthUnsupported ||
                       track.reason==TrackReason::GeometryDiscontinuity) {
                 // Without range, use the image bearing around the corridor axis.
-                could_block=track.image_box.x1<.56*kNative2kWidth && track.image_box.x2>.44*kNative2kWidth;
+                could_block=overlaps_corridor_bearing(track.image_box);
             }
             if(could_block) {result.reason=PlanReason::Coverage;return result;}
             continue;
@@ -296,8 +319,19 @@ std::optional<PlanCandidate> ClassicalPlanner::plan(const PlanningInput& in,cons
     const double gap=std::min(limits.clear_m,limits.obstacle_gap_m);
     const double plain_budget=std::max(0.,gap-kNormalReserve-.03);
     const double v=std::clamp(in.pose.state[3],0.,route_.config().target_limit_mps());
-    const double desired=limits.obstacle?std::clamp(limits.lead_speed_mps+.65*
-        (limits.obstacle_gap_m-kNormalReserve-v-.30),0.,limits.speed_cap_mps):limits.speed_cap_mps;
+    double desired=limits.speed_cap_mps;
+    if(limits.obstacle) {
+        // At 20 km/h the stopping envelope exceeds the old one-second gap.
+        // Pace a confirmed moving lead using only its observed speed and the
+        // uncertainty-reduced surface gap. Never extend the observed frontier.
+        const bool following=route_.config().straight20() && limits.moving_lead;
+        const double correction=following?
+            .20*(limits.obstacle_gap_m-(kNormalReserve+3.6*limits.lead_speed_mps)):
+            .65*(limits.obstacle_gap_m-kNormalReserve-v-.30);
+        desired=std::clamp(limits.lead_speed_mps+correction,0.,limits.speed_cap_mps);
+        if(route_.config().straight20() && in.scene.corridor.status==CorridorStatus::UnassociatedObject)
+            desired=0;
+    }
     out.risk=std::clamp((kNormalReserve+limits.stop_distance_m)/gap,0.,1.);
     // Spatial braking pass. The headway policy sets a separate pace target
     // for moving leads. Stationary or occlusion clearance never extrapolates.

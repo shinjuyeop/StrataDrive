@@ -36,9 +36,9 @@ protected:
         ASSERT_TRUE(loc.start_session(42,7,base));
         ASSERT_TRUE(world.start_session({42,7,1,base,base},pair));
     }
-    void prepare(unsigned source_index) {
+    void prepare(unsigned source_index,std::uint64_t early_ns=0) {
         while(next<=source_index+4) {
-            const LocalizationStamp stamp{42,7,next+1,base+next*10*ms};
+            const LocalizationStamp stamp{42,7,next+1,base+next*10*ms-(next>=source_index?early_ns:0)};
             LocalizationFrame sample{};
             sample.stamp=stamp;
             sample.imu=LocalizationImu{stamp,0,0};
@@ -47,7 +47,7 @@ protected:
             current=loc.step(sample);
             ++next;
         }
-        const auto source=base+source_index*10*ms;
+        const auto source=base+source_index*10*ms-early_ns;
         now={source+40*ms,source+41*ms,source+40*ms};
         rgb={};
         rgb.model_hash=kNative2kModelHash;
@@ -628,6 +628,320 @@ TEST_F(MetricWorld, StraightRechecksOneFarVehicleWithoutDroppingTheRangedPedestr
     ASSERT_EQ(both_lost.count,2U);
     EXPECT_EQ(both_lost.tracks[0].reason,TrackReason::Lost);
     EXPECT_EQ(both_lost.tracks[1].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricWorld, ExpandedVehicleCheckIsBoundedAndNeverCropsTheLastPixel) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const ImageDetection moving{2,.86,1200,660,1360,787};
+    const auto observe=[&](unsigned index,unsigned width,double edge) {
+        prepare(index);
+        pixels=background;
+        paint(70.,ImageDetection{2,.7,1376,608,1944,725});
+        paint(14.+(index-140)*.036,moving);
+        encode(pixels.data()+(724*kNative2kWidth+1533)*4,edge);
+        rgb.count=width?2:1;
+        rgb.detections[0]=moving;
+        rgb.detections[1]={2,.7,1417,649,1417.+width,684};
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    observe(140,0,70);
+    observe(150,0,70);
+    observe(160,0,70);
+    ASSERT_EQ(observe(170,76,70).tracks[1].reason,TrackReason::OutsideRange);
+    EXPECT_EQ(observe(180,0,70).count,1U); // 158 x 117 = 18,486 rays.
+    observe(190,76,70);
+    EXPECT_EQ(observe(200,0,24).tracks[1].reason,TrackReason::Lost);
+    ASSERT_EQ(observe(220,200,70).tracks[1].reason,TrackReason::OutsideRange);
+    EXPECT_EQ(observe(230,0,70).tracks[1].reason,TrackReason::Lost); // 32,994 rays.
+}
+
+TEST_F(MetricWorld, OnlyTheMotionMarginCanIntersectAnIndependentlyTrackedLead) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const ImageDetection vehicle{2,.86,1200,660,1360,787};
+    const auto observe=[&](unsigned index,bool far,unsigned u=0,double range=0.) {
+        prepare(index);
+        pixels=background;
+        paint(70.,ImageDetection{2,.7,1331,615,1432,712});
+        paint(14.+(index-140)*.036,vehicle);
+        if(u)encode(pixels.data()+(665*kNative2kWidth+u)*4,range);
+        rgb.count=far?2:1;
+        rgb.detections[0]=vehicle;
+        rgb.detections[1]={2,.7,1372,656,1391,671};
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    observe(140,false);
+    observe(150,false);
+    observe(160,false);
+    ASSERT_EQ(observe(170,true).tracks[1].reason,TrackReason::OutsideRange);
+    const auto kept=observe(180,false);
+    ASSERT_EQ(kept.count,1U);
+    EXPECT_EQ(kept.tracks[0].observations,5U);
+    EXPECT_EQ(kept.corridor.status,CorridorStatus::DetectedObject);
+    observe(190,true);
+    EXPECT_EQ(observe(200,false,1335,10.).tracks[1].reason,TrackReason::Lost);
+    observe(220,true);
+    EXPECT_EQ(observe(230,false,1375,17.3).tracks[1].reason,TrackReason::Lost);
+    observe(250,true);
+    EXPECT_EQ(observe(260,false,1365,18.4).tracks[1].reason,TrackReason::Lost);
+    observe(280,true);
+    EXPECT_EQ(observe(290,false,1340,0).tracks[1].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricWorld, EmptyDetectionCanOnlyCorroborateOneBlockingCellWithoutRenewingTheCar) {
+    const ImageDetection vehicle{2,.86,1200,660,1360,787};
+    const auto observe=[&](MetricWorldModel& straight,unsigned index,double range,bool detected,bool missing_ray=false) {
+        prepare(index);
+        pixels=background;
+        paint(range,vehicle);
+        if(missing_ray)encode(pixels.data()+(733*kNative2kWidth+1280)*4,0.);
+        rgb.count=detected?1:0;
+        rgb.detections[0]=vehicle;
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    for(unsigned round=0;round<3;++round) {
+        MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+        ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+        const unsigned start=140+round*70;
+        for(unsigned i=0;i<3;++i)observe(straight,start+10*i,14.+.36*i,true);
+        const auto prior=observe(straight,start+30,15.08,true);
+        ASSERT_EQ(prior.corridor.status,CorridorStatus::DetectedObject);
+        const auto lost=observe(straight,start+40,round==1?14.:15.44,false,round==2);
+        ASSERT_EQ(lost.count,1U);
+        EXPECT_EQ(lost.corridor.status,CorridorStatus::UnassociatedObject);
+        EXPECT_EQ(lost.tracks[0].status,TrackStatus::Unavailable);
+        EXPECT_EQ(lost.tracks[0].reason,round==0?TrackReason::DepthConfirmedLoss:TrackReason::Lost);
+        EXPECT_EQ(lost.tracks[0].source_ns,prior.tracks[0].source_ns);
+        EXPECT_EQ(lost.tracks[0].expires_ns,prior.tracks[0].expires_ns);
+        EXPECT_EQ(observe(straight,start+50,15.80,false).count,0U);
+    }
+}
+
+TEST_F(MetricWorld, ExpiredDuplicateDoesNotCountAsASecondCarDuringDetectorLoss) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const ImageDetection vehicle{2,.86,1200,660,1360,787};
+    for(unsigned i=0;i<=6;++i) {
+        // The duplicate from exposure 3 lives for one ns into exposure 5.
+        // It has expired by the admission of that pair and by exposure 6.
+        prepare(140+i*10,i>=5?1:0);
+        pixels=background;
+        paint(14.+i*.36,vehicle);
+        rgb.count=i==6?0:(i==3?2:1);
+        rgb.detections[0]=vehicle;
+        rgb.detections[1]={7,.65,1199,660,1361,787};
+        ASSERT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        const auto view=straight.snapshot(now.source_ns);
+        if(i==3 || i==4) {
+            ASSERT_EQ(view.count,2U);
+            EXPECT_EQ(view.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+        }
+        if(i==5) { EXPECT_EQ(view.count,1U); }
+        if(i==6) {
+            ASSERT_EQ(view.count,1U);
+            EXPECT_EQ(view.tracks[0].reason,TrackReason::DepthConfirmedLoss);
+            EXPECT_EQ(view.tracks[0].source_ns,base+1900*ms-1);
+            EXPECT_EQ(view.tracks[0].expires_ns,base+2100*ms-1);
+        }
+    }
+}
+
+TEST_F(MetricWorld, MotionCanFollowAVehicleClassChangeOnlyOnTheSameMeasuredSurface) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const auto observe=[&](unsigned index,unsigned category,double range) {
+        prepare(index);
+        pixels=background;
+        rgb.count=1;
+        rgb.detections[0]={category,.83,1200,660,1360,787};
+        paint(range,rgb.detections[0]);
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    observe(140,2,14.);
+    observe(150,2,14.36);
+    const auto car_scene=observe(160,2,14.72);
+    ASSERT_EQ(car_scene.tracks[0].status,TrackStatus::PositionVelocity);
+    const auto truck=observe(170,7,15.08);
+    ASSERT_EQ(truck.count,1U);
+    EXPECT_NE(truck.tracks[0].track_id,car_scene.tracks[0].track_id);
+    EXPECT_EQ(truck.tracks[0].class_id,7U);
+    EXPECT_EQ(truck.tracks[0].observations,4U);
+    EXPECT_EQ(truck.tracks[0].source_ns,truck.capture.source_ns);
+    EXPECT_NEAR(truck.tracks[0].velocity_world_mps.x,3.6,.05);
+    const auto restored=observe(180,2,15.44);
+    ASSERT_EQ(restored.count,1U);
+    EXPECT_EQ(restored.tracks[0].observations,5U);
+    EXPECT_EQ(restored.tracks[0].class_id,2U);
+    const auto wrong_depth=observe(190,7,14.);
+    ASSERT_EQ(wrong_depth.count,2U);
+    EXPECT_EQ(wrong_depth.tracks[0].status,TrackStatus::PositionOnly);
+    EXPECT_EQ(wrong_depth.tracks[1].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricWorld, ANewDistantIdDoesNotReplaceProofAboutALostIdWhileFollowing) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const ImageDetection vehicle{2,.86,1200,660,1347,787};
+    const auto observe=[&](unsigned index,bool narrow,double edge) {
+        prepare(index);
+        pixels=background;
+        paint(70.,ImageDetection{2,.7,1353,614,1493,723});
+        paint(14.+(index-140)*.036,vehicle);
+        encode(pixels.data()+(722*kNative2kWidth+1492)*4,edge);
+        rgb.count=2;
+        rgb.detections[0]=vehicle;
+        rgb.detections[1]=narrow?ImageDetection{2,.7,1394,662,1416,681}:
+                                 ImageDetection{2,.7,1394,655,1452,682};
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    observe(140,false,70);
+    observe(150,false,70);
+    observe(160,false,70);
+    const auto initial=observe(170,false,70);
+    const auto changed=observe(180,true,70);
+    ASSERT_NE(initial.tracks[1].track_id,changed.tracks[1].track_id);
+    ASSERT_EQ(changed.count,2U);
+    EXPECT_EQ(changed.tracks[1].reason,TrackReason::OutsideRange);
+    observe(190,false,70);
+    const auto blocked=observe(200,true,12);
+    ASSERT_EQ(blocked.count,3U);
+    EXPECT_EQ(blocked.tracks[2].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricWorld, RechecksOnlyOneCentralFarLossAndPreservesPeripheralExpiry) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const ImageDetection vehicle{2,.86,1200,660,1360,787};
+    const auto observe=[&](unsigned index,double other) {
+        prepare(index);
+        pixels=background;
+        paint(70.,ImageDetection{2,.7,1331,615,1432,712});
+        paint(14.+(index-140)*.036,vehicle);
+        rgb.count=other?3:1;
+        rgb.detections[0]=vehicle;
+        if(other) {
+            rgb.detections[1]={2,.7,other,650,other+40,674};
+            paint(80.,rgb.detections[1]);
+            rgb.detections[2]={2,.8,1372,656,1391,671};
+        }
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    observe(140,0);
+    observe(150,0);
+    observe(160,0);
+    const auto first=observe(170,2414);
+    ASSERT_EQ(first.tracks[1].reason,TrackReason::OutsideRange);
+    ASSERT_EQ(first.tracks[2].reason,TrackReason::OutsideRange);
+    const auto next=observe(180,0);
+    ASSERT_EQ(next.count,2U);
+    EXPECT_EQ(next.tracks[1].reason,TrackReason::Lost);
+    EXPECT_EQ(next.tracks[1].track_id,first.tracks[1].track_id);
+    EXPECT_EQ(next.tracks[1].expires_ns,first.tracks[1].expires_ns);
+    observe(190,0);
+    observe(200,1130);
+    const auto both=observe(210,0);
+    ASSERT_EQ(both.count,3U);
+    EXPECT_EQ(both.tracks[1].reason,TrackReason::Lost);
+    EXPECT_EQ(both.tracks[2].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricWorld, FarLabelDoesNotSplitAMeasuredCarAndTruckSurface) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const ImageDetection vehicle{2,.86,1200,660,1360,787};
+    const ImageDetection far{2,.72,1372,656,1391,671};
+    const auto observe=[&](unsigned index,bool distant,bool truck) {
+        prepare(index);
+        pixels=background;
+        paint(70.,ImageDetection{2,.7,1331,615,1432,712});
+        paint(14.+(index-140)*.036,vehicle);
+        rgb.count=1;
+        rgb.detections[0]=vehicle;
+        if(distant)rgb.detections[rgb.count++]=far;
+        if(truck)rgb.detections[rgb.count++]={7,.65,1199,660,1361,787};
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    observe(140,true,false);
+    observe(150,true,false);
+    observe(160,true,false);
+    const auto all=observe(170,true,true);
+    ASSERT_EQ(all.count,3U);
+    ASSERT_EQ(all.tracks[1].reason,TrackReason::OutsideRange);
+    ASSERT_EQ(all.tracks[2].reason,TrackReason::CoincidentVehicleLabel);
+    const auto pair_only=observe(180,false,true);
+    ASSERT_EQ(pair_only.count,2U);
+    EXPECT_EQ(pair_only.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    observe(190,true,true);
+    const auto without_truck=observe(200,true,false);
+    ASSERT_EQ(without_truck.count,3U);
+    EXPECT_EQ(without_truck.tracks[1].reason,TrackReason::OutsideRange);
+    EXPECT_EQ(without_truck.tracks[2].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(without_truck.tracks[2].status,TrackStatus::Unavailable);
+}
+
+TEST_F(MetricWorld, TruckLabelMustShareTheMeasuredMovingCarBeforeAndAfterLoss) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const ImageDetection vehicle{2,.86,1200,660,1360,787};
+    const auto observe=[&](unsigned index,double range,double shift,bool truck) {
+        prepare(index);
+        pixels=background;
+        paint(range,vehicle);
+        rgb.count=truck?2:1;
+        rgb.detections[0]=vehicle;
+        rgb.detections[1]={7,.65,1199+shift,660,1361+shift,787};
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    observe(140,14.,0,false);
+    observe(150,14.36,0,false);
+    observe(160,14.72,0,false);
+    const auto both=observe(170,15.08,0,true);
+    ASSERT_EQ(both.corridor.status,CorridorStatus::DetectedObject);
+    ASSERT_EQ(both.count,2U);
+    ASSERT_EQ(both.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    const auto single=observe(180,15.44,0,false);
+    ASSERT_EQ(single.count,2U);
+    EXPECT_EQ(single.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(single.tracks[1].expires_ns,both.tracks[1].expires_ns);
+    EXPECT_EQ(single.tracks[1].status,TrackStatus::Unavailable);
+    EXPECT_EQ(observe(190,15.80,0,false).count,1U);
+    EXPECT_NE(observe(200,16.16,32,true).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(observe(210,16.52,0,false).tracks[1].reason,TrackReason::Lost);
+    observe(220,16.88,0,false);
+    ASSERT_EQ(observe(230,17.24,0,true).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(observe(240,18.15,0,false).tracks[1].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricWorld, LoneRoadVehicleRequiresFullWidthAndVerticalMarginOnTheFlatStraight) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const auto observe=[&](unsigned i,unsigned count,double edge) {
+        prepare(i);
+        // 100 ms at 25 m projects to 41 pixels laterally and 21 vertically.
+        paint(70.,ImageDetection{2,.7,1208,638,1340,724});
+        encode(pixels.data()+(638*kNative2kWidth+1208)*4,edge);
+        rgb.count=count;
+        rgb.detections[0]={2,.7,1249.91,659.02,1298.85,702.2};
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    ASSERT_EQ(observe(140,1,70).tracks[0].reason,TrackReason::OutsideRange);
+    EXPECT_EQ(observe(150,0,70).count,0U);
+    observe(160,1,70);
+    EXPECT_EQ(observe(170,0,24).tracks[0].reason,TrackReason::Lost);
+    observe(200,1,70);
+    EXPECT_EQ(observe(210,0,0).tracks[0].reason,TrackReason::Lost);
+    observe(240,1,70);
+    EXPECT_EQ(observe(250,0,1000).tracks[0].reason,TrackReason::Lost);
 }
 
 TEST_F(MetricWorld, CarriedLossDoesNotCountAsANewDisappearance) {

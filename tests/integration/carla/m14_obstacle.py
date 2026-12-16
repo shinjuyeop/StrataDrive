@@ -70,7 +70,7 @@ def visible_surface(trial, pair, box, camera, actor, target):
     return np.all(np.abs(local) <= np.array(target['extent']))
 
 
-def verify_far_rechecks(trial, pairs, history):
+def verify_far_rechecks(trial, pairs, history, *, label_changes=()):
     """Reproject the original depth wherever an unexpired image ID disappeared."""
     scenes = {}
     for plan in history:
@@ -85,9 +85,22 @@ def verify_far_rechecks(trial, pairs, history):
         current = [t for t in scene['tracks'] if t['identity'][1:3] == [frame, source]]
         ids = {t['identity'][0] for t in scene['tracks']}
         detected = {t['identity'][0] for t in current}
+        change = next((item for item in label_changes if item['frame'] == frame), None)
+        replaced = change['old_id'] if change else None
+        missing = previous_ids - detected - {replaced}
+        cars = [t for t in current if t['class'] == 2 and t['counts']]
+        following = (len(cars) == 1 and cars[0]['status'] == 1 and cars[0]['counts'] >= 4
+                     and cars[0]['geometry'][2] >= .40)
+        # A peripheral loss is retained on its original expiry. During
+        # following, a new detection cannot replace or veto proof about
+        # a disappeared ID. Account for every missing ID separately.
+        def peripheral(t):
+            left, _, right, _ = t['box']
+            return t['reason'] == 3 and (left >= .56*WIDTH or right <= .44*WIDTH)
+        eligible = missing - {t['identity'][0] for t in previous if following and peripheral(t)}
         for old in previous:
             track_id, _, acquired, expiry = old['identity']
-            if track_id in ids or expiry <= plan['release_ns']:
+            if track_id in ids or expiry <= plan['release_ns'] or track_id == replaced:
                 continue
             x1, y1, x2, y2 = old['box']
             def covers(t):
@@ -95,6 +108,7 @@ def verify_far_rechecks(trial, pairs, history):
                 return (t['class'] in (2, 7) and t['identity'][1:3] == [frame, source]
                         and (t['status'] != 2 or t['reason'] == 3)
                         and left <= (x1+x2)/2 < right and top < y2 and y1 < bottom)
+            expanded = False
             age = source - acquired
             if old['reason'] != 3 or old['counts'] or not 0 < age <= 150_000_000:
                 raise ValueError('unexplained track loss')
@@ -103,14 +117,18 @@ def verify_far_rechecks(trial, pairs, history):
                 u = np.unique((x1 + (x2-x1)*(.35 + .30*steps)).astype(int))
                 v = np.unique((y1 + (y2-y1)*(.40 + .35*steps)).astype(int))[:, None]
             elif (old['class'] in (0, 2, 7) and track_id in previous_ids
-                  and detected == previous_ids - {track_id}
+                  and (following or detected <= previous_ids | ({change['new_id']} if change else set()))
+                  and eligible == {track_id}
                   and len(current) == len(pairs[frame]['detections'])):
+                expanded = True
                 bound = 3 if old['class'] == 0 else 8
                 pad = math.ceil(FOCAL * bound * age / 1e9 / 25)
-                left, top = math.floor(x1)-pad, math.floor(y1)-pad
-                right, bottom = math.ceil(x2)+pad, math.ceil(y2)+pad
+                lone_car = old['class'] in (2, 7) and len(previous) == 1 and not detected
+                vertical = math.ceil(FOCAL * 4 * age / 1e9 / 25) if lone_car else pad
+                left, top = math.floor(x1)-pad, math.floor(y1)-vertical
+                right, bottom = math.ceil(x2)+pad, math.ceil(y2)+vertical
                 if not (0 <= left < right <= WIDTH and 0 <= top < bottom <= HEIGHT
-                        and (right-left)*(bottom-top) <= 16384):
+                        and (right-left)*(bottom-top) <= 32768):
                     raise ValueError('incomplete distance recheck region')
                 u, v = np.arange(left, right), np.arange(top, bottom)[:, None]
             else:
@@ -119,10 +137,29 @@ def verify_far_rechecks(trial, pairs, history):
             axial = (image[v, u, :3] @ [65536., 256., 1.]) * 1000 / 16777215
             forward = axial * (math.cos(pitch) - math.sin(pitch)*(HEIGHT/2 - v - .5)/FOCAL)
             ranges = np.hypot(forward, axial * (WIDTH/2 - u - .5)/FOCAL)
-            if axial.size < 20 or np.any(axial >= 999.9) or np.min(ranges) <= 25:
-                raise ValueError('missing or near depth at lost box')
-            verified.append(dict(frame=frame, track_id=track_id, rays=axial.size,
-                                 nearest_m=float(np.min(ranges))))
+            if axial.size < 20 or np.any(axial >= 999.9) or np.any(axial <= 0):
+                raise ValueError('missing depth at lost box')
+            item = dict(frame=frame, track_id=track_id, rays=axial.size, nearest_m=float(np.min(ranges)))
+            near = ranges <= 25
+            if np.any(near):
+                # The original box must be entirely distant. Only its padding
+                # can intersect the still-visible, independently ranged lead.
+                if not (expanded and old['class'] in (2, 7) and following):
+                    raise ValueError('near depth at lost box')
+                lead = cars[0]
+                if lead['geometry'][8] != 2.7:
+                    raise ValueError('no measured car at lost box')
+                px, py, yaw = plan['capture_pose']['state'][:3]
+                optical = (px+(1.6-REAR[0])*math.cos(yaw), py+(1.6-REAR[0])*math.sin(yaw))
+                distance = math.dist(lead['geometry'][:2], optical)
+                inside = (u >= math.floor(x1)) & (u < math.ceil(x2)) & (v >= math.floor(y1)) & (v < math.ceil(y2))
+                left, top, right, bottom = lead['box']
+                owned = (left <= u+.5) & (u+.5 < right) & (top <= v+.5) & (v+.5 < bottom)
+                supported = owned & ~inside & (ranges >= distance-.30) & (ranges <= distance+2.7)
+                if np.any(near & ~supported):
+                    raise ValueError('unexplained near return at lost box')
+                item.update(lead_rays=int(np.sum(near)), nearest_unoccupied_m=float(np.min(ranges[~near])))
+            verified.append(item)
         previous, previous_ids = scene['tracks'], detected
     return verified
 

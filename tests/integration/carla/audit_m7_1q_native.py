@@ -78,7 +78,7 @@ def audit(directory, model, corrupt=None, work_mode=False, corrupt_index=150):
         (work_mode and (classical.get('id'), classical.get('name')) ==
          (report.get('execution_profile'), report.get('classical_case')) in
          (('m14-straight20-v1','s01-20'), ('m14-stopped-car20-v1','s01-20-car'),
-          ('m14-crossing20-v1','s01-20-crossing')))))
+          ('m14-crossing20-v1','s01-20-crossing'), ('m14-follow20-v1','s01-20-follow')))))
     application=42;session_initial=initial;requested=initial+8000000;previous=None;transitions=0
     if sampled:check(work_mode and report.get('speed_terminal')=='normal-stop30','sampled diagnostic work scope')
     path=directory/'trace.jsonl'
