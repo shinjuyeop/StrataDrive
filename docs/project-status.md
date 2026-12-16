@@ -6,7 +6,7 @@
 
 **M14-1의 20km/h 직선 기능 SIL과 10.8km/h 곡선 시험을 통과했다.** Host에서 정지 차량과 횡단 보행자 앞에 멈췄고, 두 시드에서 선행차를 따라가다 앞차가 감속하자 5.51~5.52m 뒤에 정차했다. 카메라와 전방 명령을 각각 누락시켰을 때는 보호 제동으로 정지했다.
 
-Host와 Orin NX의 직선 분산 기능 시험은 [20km/h](../deploy/m14-1-distributed.md)와 [40km/h](../deploy/m14-2-distributed.md)에서 통과했다. 시뮬레이션 시간은 실제 경과 시간의 각각 0.063배와 0.069배였다. 두 속도 모두 실시간 주행은 미수용이다.
+Host와 Orin NX의 직선 분산 기능 SIL은 [20km/h](../deploy/m14-1-distributed.md), [40km/h](../deploy/m14-2-distributed.md), [60km/h](../deploy/m14-3-distributed.md)에서 통과했다. 시뮬레이션 시간은 실제 경과 시간의 각각 0.063배, 0.069배, 0.068배였다. 세 속도 모두 실시간 주행은 미수용이다.
 
 [보호 제동](../deploy/m14-1-protection.md) · [곡선과 회귀](../deploy/m14-1-curve.md) · [선행차 감속](../deploy/m14-1-braking.md) · [정속 선행차](../deploy/m14-1-follow.md) · [횡단 보행자](../deploy/m14-1-crossing.md) · [정지 차량](../deploy/m14-1-stopped-car.md) · [직선 주행](../deploy/m14-1-straight20.md) · [시험 계획](test-plan/m14-speed-protocol.md) · [노선과 거리 계산](../deploy/m14-0-route-study.md) · [다음 작업](#다음-작업)
 
@@ -37,7 +37,7 @@ Town04_Opt 곡선, 960×576 RGB·Depth, 10ms 물리 주기, 100Hz 제어기 조�
 
 ## 다음 작업
 
-[속도 확대](roadmap.md#후속-단계)에서 원거리 장애물과 분산 실행을 따로 검증한다. 분산 기능 SIL과 별도로 영상 및 명령의 원래 유효기간 안에 실시간 주행을 유지해야 한다.
+[속도 확대](roadmap.md#후속-단계)의 다음 과제는 영상 처리와 물리 응답 대기를 줄이는 것이다. 원래 영상과 명령의 만료 시각을 유지한 채 20km/h부터 분산 실시간 주행을 검증한다. 60km/h에서 움직이는 대상과 센서가 공통으로 끊기는 상황은 별도로 확인한다.
 
 ## 단계별 현재 판정
 

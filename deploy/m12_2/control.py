@@ -40,7 +40,9 @@ def native_args(args, config, route, depth):
             or type(config["wider"]) is not bool):
         raise ValueError("unregistered M12 simulation configuration")
     points = config["route"].splitlines()
-    if not 3 <= len(points) <= 1000 or points[0] != (straight.header if straight else "PROFILE M11-3"):
+    # Full digest above pins all points, including the separate 1 km road.
+    max_lines = 2002 if config.get("case") == "flat-60" else 1000
+    if not 3 <= len(points) <= max_lines or points[0] != (straight.header if straight else "PROFILE M11-3"):
         raise ValueError("invalid route shape")
     route.write_text(config["route"])
     command = [str(args.native), "--native-solver-work", "1", "42", "7", str(actor),
@@ -209,7 +211,10 @@ def serve(args, channel, slot, root, evidence):
         if config.get("cruise_reference"):
             env["STRATADRIVE_M13_CRUISE_REFERENCE"] = "1"
         if os.environ.get("STRATADRIVE_M12_TRACE_PLANT") == "1":
-            env["STRATADRIVE_M12_PLANT_NX_TRACE"] = str(args.output / "plant-rpc-nx.csv")
+            if env.get("STRATADRIVE_M12_STREAM_PLANT") == "1":
+                env["STRATADRIVE_M12_STREAM_NX_TRACE"] = str(args.output / "plant-wait-nx.csv")
+            else:
+                env["STRATADRIVE_M12_PLANT_NX_TRACE"] = str(args.output / "plant-rpc-nx.csv")
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
                                    pass_fds=(plant.fileno(), *inherited), env=env, bufsize=0)
         # The child alone owns its authenticated plant stream.

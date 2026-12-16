@@ -125,7 +125,7 @@ def classical_case(options):
             expected['target'] = dict(name='pedestrian', blueprint='walker.pedestrian.0001', x_m=143.5,
                                       y_m=-3.5, cross_speed_mps=1.2, start_tick=2980, stop_after_ticks=3500)
         if bridge := os.environ.get('STRATADRIVE_M12_BRIDGE'):
-            if name not in ('s01-20', 's01-40') or not Path(bridge).is_file():
+            if name not in ('s01-20', 's01-40', 'flat-60') or not Path(bridge).is_file():
                 raise ValueError('unregistered distributed M14 fixture')
             scope = json.loads(Path(bridge).read_text())
             if (scope.get('case') != name or scope.get('planner') != 'classical' or

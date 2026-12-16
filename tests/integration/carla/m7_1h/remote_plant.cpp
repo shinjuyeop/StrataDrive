@@ -449,6 +449,54 @@ PlantBatch decode_batch(const std::vector<std::uint8_t>& bytes) {
     return batch;
 }
 
+// Measure the consumer's uncovered wait only. A publication may overlap
+// simulator work, so timing the I/O thread would charge that work twice.
+class StreamWaitTrace {
+public:
+    StreamWaitTrace() {
+        if(path_)rows_.reserve(65536);
+    }
+    ~StreamWaitTrace() {
+        if(!path_)return;
+        try {
+            std::ofstream out(path_);
+            out.exceptions(std::ios::failbit|std::ios::badbit);
+            out<<"frame,batch_ns,revisions,revise_ns,seal_ns\n";
+            for(const auto& r:rows_)
+                out<<r.frame<<','<<r.batch<<','<<r.revisions<<','<<r.revise<<','<<r.seal<<'\n';
+            out.close();
+            if(dropped_)std::cerr<<"plant stream wait trace truncated\n";
+        } catch(const std::exception& e) {
+            std::cerr<<"plant stream wait trace: "<<e.what()<<'\n';
+        }
+    }
+    Clock::time_point stamp() const {return path_?Clock::now():Clock::time_point{};}
+    void batch(Clock::time_point begin) {
+        if(path_)row_={0,elapsed(begin),0,0,0};
+    }
+    void revise(Clock::time_point begin) {
+        if(!path_)return;
+        row_.revise+=elapsed(begin);
+        ++row_.revisions;
+    }
+    void seal(Clock::time_point begin,std::uint64_t frame) {
+        if(!path_)return;
+        row_.seal=elapsed(begin);
+        row_.frame=frame;
+        if(rows_.size()==rows_.capacity())dropped_=true;
+        else rows_.push_back(row_);
+    }
+private:
+    struct Row {std::uint64_t frame;std::int64_t batch,revisions,revise,seal;};
+    static std::int64_t elapsed(Clock::time_point begin) {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-begin).count();
+    }
+    const char* path_=std::getenv("STRATADRIVE_M12_STREAM_NX_TRACE");
+    std::vector<Row> rows_;
+    Row row_{};
+    bool dropped_=false;
+};
+
 // The simulator offers one completed interval at a time. This rendezvous is
 // outside the ECU scheduler. Each Step only consumes a pre-existing sample.
 class StreamPlant final: public RemoteStatePort {
@@ -472,7 +520,10 @@ public:
     }
     bool begin_work_frame(const SolverWork& work) override {
         if(current_ || work.begin!=state_.electrical)return reject("plant begin out of order");
-        auto batch=decode_batch(take());
+        const auto begin=wait_.stamp();
+        auto bytes=take();
+        wait_.batch(begin);
+        auto batch=decode_batch(bytes);
         if(encode(batch.work)!=encode(work))return reject("Host plant batch differs from verified physics receipt");
         current_=std::move(batch);
         expected_.wheel=work.wheel;
@@ -485,7 +536,10 @@ public:
         const StepInput original{wheel,outputs,release,protect};
         if(encode(original)!=encode(expected_)) {
             publish(encode(Progress{ProgressKind::Revise,current_->work.frame,now,original}));
-            auto revised=decode_batch(take());
+            const auto begin=wait_.stamp();
+            auto bytes=take();
+            wait_.revise(begin);
+            auto revised=decode_batch(bytes);
             if(encode(revised.work)!=encode(current_->work) || revised.samples.size()!=current_->samples.size())
                 return reject("Host revision work identity changed");
             for(std::size_t sample=0;sample<cursor_;++sample)
@@ -502,7 +556,10 @@ public:
         if(!current_ || cursor_!=current_->samples.size() || current_->work.end!=end)
             return reject("Host work coverage at committed boundary");
         publish(encode(Progress{ProgressKind::Seal,current_->work.frame,end,{}}));
-        const auto committed=decode<State>(take());
+        const auto begin=wait_.stamp();
+        auto bytes=take();
+        wait_.seal(begin,current_->work.frame);
+        const auto committed=decode<State>(bytes);
         if(encode(committed)!=encode(current_->settled))return reject("Host committed state differs from consumed inputs");
         state_=committed;
         current_.reset();
@@ -561,6 +618,7 @@ private:
     bool stopping_=false;
     std::string failure_;
     std::optional<std::vector<std::uint8_t>> outgoing_,incoming_;
+    StreamWaitTrace wait_;
     std::optional<PlantBatch> current_;
     StepInput expected_{};
     std::size_t cursor_=0;

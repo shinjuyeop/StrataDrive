@@ -24,9 +24,12 @@ class StraightMission:
     speed_kmh: int
     header: str
     digest: str
+    initial_yaw: str = "-0.00034114037011968905"
 
 
 S01 = {
+    "flat-60": StraightMission(8000, 60, "PROFILE M14-3-FLAT",
+                               "7be0c02f83c62df049086b6cf9cb9ca0c87999878344d86eeb4fb2c5af6aa327", "-0"),
     "s01-20": StraightMission(4500, 20, "PROFILE M14-1-S01",
                               "3b24a33e212fc35ef3800edfeaf1fa110a389aba5c51ed6e78e6f67931f46dd4"),
     "s01-40": StraightMission(8000, 40, "PROFILE M14-2-S01",
@@ -51,7 +54,7 @@ def check_s01(config):
             config.get("fault") != "none" or config.get("ticks") != mission.ticks or
             config.get("gnss_hz") != 20 or config.get("wider") is not True or
             config.get("cruise_reference") is not False or config.get("speed_cap_mps") != mission.speed_kmh / 3.6 or
-            config.get("loc_profile") != "m11:control 0 -0.00034114037011968905 0.40000000000000002" or
+            config.get("loc_profile") != f"m11:control 0 {mission.initial_yaw} 0.40000000000000002" or
             not isinstance(config.get("route"), str) or hashlib.sha256(config["route"].encode()).hexdigest() != mission.digest):
         raise ValueError("expected the frozen Classical S01 functional mission")
 

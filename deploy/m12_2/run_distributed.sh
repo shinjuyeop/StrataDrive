@@ -17,6 +17,12 @@ route_profile=tests/integration/carla/scenarios/m8_curve30_v1.json
 endurance=0
 nx_timeout=32m telemetry_timeout=31m
 case "$case_name" in
+    flat-60)
+        ticks=8000
+        route_profile=tests/integration/carla/scenarios/m14_flat60_v1.json
+        classical_profile=profiles/m14-flat60-v1.json
+        m14=$case_name
+        ;;
     s01-20)
         ticks=4500
         route_profile=tests/integration/carla/scenarios/m8_straight30_v1.json

@@ -1,5 +1,6 @@
 """Decompose distributed functional SIL exchanges on original, matched control frames."""
 import argparse
+import csv
 from collections import defaultdict
 import hashlib
 import json
@@ -40,18 +41,46 @@ def joined(rows, controls, ticks):
           'incomplete control ledger')
 
 
+def with_waits(pairs, waits, plant):
+    """The initial frame publishes a boundary but consumes no completed interval."""
+    waits, plant = iter(waits), iter(plant)
+    for row, values in pairs:
+        if row['index']:
+            observed, owner = next(waits, None), next(plant, None)
+            check(observed and owner and set(observed) == {
+                'frame', 'batch_ns', 'revisions', 'revise_ns', 'seal_ns'}, 'plant wait coverage')
+            check(all(v and v.isascii() and v.isdigit() for v in observed.values()), 'plant wait field')
+            check(int(observed['frame']) == row['frame'] == int(owner['frame']) and
+                  int(observed['revisions']) == int(owner['revisions']), 'plant wait identity')
+            batch, revise, seal = (int(observed[k+'_ns']) for k in ('batch', 'revise', 'seal'))
+            total = batch + revise + seal
+            check(batch and seal and bool(revise) == bool(int(owner['revisions'])) and
+                  total <= values['orin'], 'plant wait duration')
+            values = dict(values, batch=batch, revise=revise, seal=seal,
+                          plant_wait=total, other_orin=values['orin']-total)
+        yield row, values
+    check(next(waits, None) is None and next(plant, None) is None, 'extra plant intervals')
+
+
 def evaluate(root):
     trial = root/'trial'
     cfg, audit = read_json(root/'bridge.json'), read_json(root/'audit/results.json')
     case, ticks = cfg['case'], cfg['expected_physical_intervals']
-    check((case, ticks) in (('s01-20', 4500), ('s01-40', 8000)) and cfg['planner'] == 'classical'
+    check((case, ticks) in (('s01-20', 4500), ('s01-40', 8000), ('flat-60', 8000)) and cfg['planner'] == 'classical'
           and audit['case'] == case and audit['passed'], 'expected accepted functional run')
     barriers = {p['barrier_frame'] for p in json_rows(trial/'metric-pairs.jsonl')}
     check(len(barriers) == ticks//10, 'camera ledger')
     ledger = root/'nx/control.jsonl'
     groups = defaultdict(lambda: defaultdict(list))
     last_release = None
-    for row, values in joined(json_rows(trial/'trace.jsonl'), json_rows(ledger), ticks):
+    pairs = joined(json_rows(trial/'trace.jsonl'), json_rows(ledger), ticks)
+    hashes = {}
+    waits, plant = root/'nx/plant-wait-nx.csv', root/'plant-stream.csv'
+    if waits.exists():
+        hashes = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in (waits, plant)}
+        pairs = with_waits(pairs, csv.DictReader(waits.read_text().splitlines()),
+                           csv.DictReader(plant.read_text().splitlines()))
+    for row, values in pairs:
         native = row['native']
         release = (native.get('speed_control') or {}).get('release_ns')
         fresh = release is not None and release != last_release
@@ -67,6 +96,7 @@ def evaluate(root):
             groups[group][key].append(value)
     check(len(groups['all']['exchange']) == audit['authority_audited_intervals'], 'different authority cohort')
     return dict(case=case, control_sha256=hashlib.sha256(ledger.read_bytes()).hexdigest(),
+                **(dict(wait_sha256=hashes) if hashes else {}),
                 realtime_evaluated=False, groups_ms={name: {
                     key: dict(summary(v), over_10ms=sum(t > 10*MS for t in v))
                     for key, v in columns.items()} for name, columns in groups.items()})

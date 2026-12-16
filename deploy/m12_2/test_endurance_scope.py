@@ -50,6 +50,21 @@ class EnduranceScopeTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 native_args(self.args, fixture | change, self.route, self.depth)
 
+    def test_flat_road_has_a_separate_signed_heading_and_full_route(self):
+        body = 'PROFILE M14-3-FLAT\n' + ''.join(f"{25+.5*n:.17g} -1.8\n" for n in range(2001))
+        fixture = self.config | dict(case='flat-60', route=body, ticks=8000, planner='classical',
+                                     speed_cap_mps=60/3.6, wider=True, cruise_reference=False, gnss_hz=20,
+                                     loc_profile='m11:control 0 -0 0.40000000000000002')
+        cmd = native_args(self.args, fixture, self.route, self.depth)
+        self.assertEqual(cmd[cmd.index('--sim-horizon-ms')+1], '80000')
+        self.assertEqual(self.route.read_text(), body)
+        for change in [dict(case='s01-40'), dict(case='flat-60-car'), dict(gnss_hz=10), dict(fault='timeout'),
+                       dict(speed_cap_mps=40/3.6), dict(ticks=4500), dict(route=body.replace('500 -1.8', '500 -1.7')),
+                       dict(wider=False), dict(planner='learned'), dict(cruise_reference=True),
+                       dict(loc_profile='m11:control 0 -0.00034114037011968905 0.40000000000000002')]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                native_args(self.args, fixture | change, self.route, self.depth)
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)

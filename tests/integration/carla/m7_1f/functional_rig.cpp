@@ -1146,7 +1146,7 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
         require(!m14_profile(route_profile_) || (classical_config_ &&
             classical_config_->m14_fixture() && metric_session_ &&
             (plant_fd_<0 || route_profile_==RouteProfile::Classical20 ||
-             route_profile_==RouteProfile::Classical40)),"M14 Classical sensor scope");
+             route_profile_==RouteProfile::Classical40 || route_profile_==RouteProfile::Classical60)),"M14 Classical sensor scope");
         require(horizon_ms_!=80000 || (!route_.empty() && (route_profile_==RouteProfile::Combined || route_profile_==RouteProfile::CombinedV2 ||
             long_profile(route_profile_))),"extended route scope");
         require(!endurance_horizon(horizon_ms_) || (!route_.empty() && route_profile_==RouteProfile::Classical &&
@@ -1344,11 +1344,15 @@ void FunctionalRig::localization_profile(double curvature_inv_m,std::optional<ce
 void FunctionalRig::classical_profile(double speed_cap_mps,bool near_field,bool wider_corridor) {
     const bool straight20=straight20_profile(route_profile_);
     const bool flat60=route_profile_==RouteProfile::Classical60;
+    const auto* mission=std::getenv("STRATADRIVE_M14_S01_SIL");
+    const auto* stream=std::getenv("STRATADRIVE_M12_STREAM_PLANT");
+    const bool flat_stream=mission && std::string_view(mission)=="flat-60" &&
+        stream && std::string_view(stream)=="1" && horizon_ms_==80000;
     const bool straight40=extended40_profile(route_profile_);
     const bool curve=route_profile_==RouteProfile::ClassicalCurve;
     require(!native_ && !classical_config_ && localization_ && localization_closed_loop_ &&
         (flat60 ? speed_cap_mps==central::PlannerRouteConfig::kFlat60Mps && near_field &&
-            wider_corridor && localization_curvature_==0. && plant_fd_<0 :
+            wider_corridor && localization_curvature_==0. && (plant_fd_<0 || flat_stream) :
          straight40 ? speed_cap_mps==central::PlannerRouteConfig::kStraight40Mps && near_field &&
             wider_corridor && localization_curvature_==0. &&
             (plant_fd_<0 || route_profile_==RouteProfile::Classical40) :

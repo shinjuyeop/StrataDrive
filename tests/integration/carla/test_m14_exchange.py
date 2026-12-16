@@ -1,7 +1,7 @@
 """A duration from another barrier must never be used for the residual."""
 import unittest
 
-from audit_m14_exchange import DOMAIN, joined
+from audit_m14_exchange import DOMAIN, joined, with_waits
 
 
 class ExchangeTest(unittest.TestCase):
@@ -28,3 +28,22 @@ class ExchangeTest(unittest.TestCase):
                        self.controls[:2]+[dict(native_exit=1)]]:
             with self.assertRaises(ValueError):
                 list(joined(self.rows, values, 1))
+
+    def test_stream_waits_match_host_revisions_and_fit_the_consuming_frame(self):
+        plant = [dict(frame="11", revisions="1")]
+        record = dict(frame="11", revisions="1", batch_ns="2", revise_ns="1", seal_ns="3")
+
+        def measured(waits, host=plant):
+            return list(with_waits(joined(self.rows, self.controls, 1), waits, host))
+
+        frames = measured([record])
+        self.assertNotIn("plant_wait", frames[0][1])
+        self.assertEqual(frames[1][1]["plant_wait"], 6)
+        self.assertEqual(frames[1][1]["other_orin"], 1)
+        for change in [dict(frame="10"), dict(revisions="0"), dict(revise_ns="0"),
+                       dict(batch_ns="-1"), dict(seal_ns="5"), dict(extra="1")]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                measured([record | change])
+        for waits, host in [([], plant), ([record], []), ([record]*2, plant), ([record], plant*2)]:
+            with self.assertRaises(ValueError):
+                measured(waits, host)
