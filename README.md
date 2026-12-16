@@ -21,7 +21,7 @@ Jetson Orin NX는 주행 계획과 가상 전자제어장치(ECU)를 실행하�
 3. **명령 배분** — [Central](central/)이 [두 Zone](zone/)에 명령을 보냅니다. Front는 조향·마찰제동을, Rear는 구동·배터리·전원을 맡아 각 [ECU](vecu/)에 전달합니다.
 4. **물리 응답** — ECU의 응답을 확인한 뒤 [물리 모델](simulation/)과 [CARLA](tools/carla/m7_nodrive/)에 적용합니다. 바퀴의 움직임과 소비·회생 에너지를 기록합니다.
 
-[시스템 구성도](docs/architecture/README.md#orin-nx와-host의-분산-실행) · [SOME/IP와 CAN 통신 계약](docs/interfaces/README.md)
+[시스템 구성도](docs/architecture/README.md#orin-nx와-host의-분산-실행) · [SOME/IP와 CAN 통신 계약](docs/interfaces/README.md) · [직선 주행의 목표와 실제 속도](deploy/m14-1-straight20.md)
 
 ## 실시간 주행 중 계획이 늦어지면
 
