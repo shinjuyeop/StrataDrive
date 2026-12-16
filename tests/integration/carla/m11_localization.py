@@ -28,11 +28,11 @@ def configure(options, route):
             raise ValueError('localization options require localization')
         return None, route
     path, mode, name, seed = options.localization
-    from m11_metric_camera import classical_case
+    from m11_metric_camera import S01_PROFILES, classical_case
     classical = classical_case(options)
     profile = json.loads(Path(path).read_text())
     endurance = bool(classical and classical['name'].startswith('endurance-'))
-    straight20 = bool(classical and classical['id'] in ('m14-straight20-v1', 'm14-stopped-car20-v1'))
+    straight20 = bool(classical and classical['id'] in S01_PROFILES)
     if straight20 and (not route or route.get('scenario') != 'S01' or mode != 'control' or
                        name != 'straight' or options.localization_fault):
         raise ValueError('M14-1 requires the frozen S01 route and closed-loop localization')

@@ -109,7 +109,8 @@ int main(int argc,char** argv) {
         std::ifstream file(argv[1]);
         std::string line;
         if(!std::getline(file,line))throw std::runtime_error("classical route");
-        const bool straight20=(line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR") && argc==3;
+        const bool straight20=argc==3 && (line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR" ||
+                                        line=="PROFILE M14-1-S01-CROSSING");
         if(!straight20 && line!="PROFILE M11-3")throw std::runtime_error("classical route");
         std::vector<RoutePoint> points;
         RoutePoint point;
@@ -119,7 +120,7 @@ int main(int argc,char** argv) {
         config.speed_cap_mps=std::stod(argv[2]);config.mass_kg=1696;config.closed_fixture_near_field=true;
         const PlanningRoute route(points,config);
         const ClassicalPlanner planner(route);
-        const MetricWorldModel world({},straight20?MetricCorridorProfile::WideFlatFixture:MetricCorridorProfile::Standard);
+        const MetricWorldModel world({},straight20?MetricCorridorProfile::WideStraightFixture:MetricCorridorProfile::Standard);
         const auto* active_setting=std::getenv("STRATADRIVE_M13_WALL_ACTIVE");
         const auto active=active_setting?std::string(active_setting):"";
         const bool reactive=active=="classical";

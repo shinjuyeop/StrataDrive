@@ -4,9 +4,9 @@
 #include <optional>
 
 namespace stratadrive::m7_functional {
-enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical, Classical20, Classical20Car };
+enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical, Classical20, Classical20Obstacle };
 constexpr bool straight20_profile(RouteProfile profile) noexcept {
-    return profile==RouteProfile::Classical20 || profile==RouteProfile::Classical20Car;
+    return profile==RouteProfile::Classical20 || profile==RouteProfile::Classical20Obstacle;
 }
 constexpr bool planned_route(RouteProfile profile) noexcept {
     return profile==RouteProfile::Classical || straight20_profile(profile);

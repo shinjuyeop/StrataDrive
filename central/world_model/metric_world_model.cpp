@@ -97,6 +97,31 @@ std::optional<Surface> measure(const MetricCalibration& calibration,const DepthO
     return std::nullopt;
 }
 
+// A distant label can drop below the RGB threshold before entering the
+// metric horizon. In the straight fixture only, require the entire previous
+// box plus a motion margin to be visible and beyond range in CURRENT depth.
+// No track prediction, no obstacle removal from the depth corridor.
+bool still_distant(const MetricCalibration& c,const DepthObservation& depth,const MetricTrack& track) {
+    const auto age=depth.stamp.source_ns-track.source_ns;
+    if(!age || age>maximum_observation_gap || track.observations || track.reason!=TrackReason::OutsideRange ||
+       (track.class_id!=0 && track.class_id!=2 && track.class_id!=7))return false;
+    const auto& b=track.image_box;
+    const int pad=static_cast<int>(std::ceil(c.fx*track.unknown_speed_bound_mps*double(age)*1e-9/maximum_range));
+    const int left=int(b.x1)-pad,top=int(b.y1)-pad;
+    const int right=int(std::ceil(b.x2))+pad,bottom=int(std::ceil(b.y2))+pad;
+    if(left<0 || top<0 || right>int(depth.width) || bottom>int(depth.height) ||
+       (right-left)*(bottom-top)>16384)return false;
+    for(int v=top;v<bottom;++v) {
+        for(int u=left;u<right;++u) {
+            const auto axial=carla_axial_depth_m(depth.bgra+(v*depth.width+u)*4);
+            if(!(axial>0 && axial<999.9))return false;
+            const auto p=deproject_axial(c,{u+.5,v+.5},axial);
+            if(std::hypot(p.x-c.mount.x,p.y-c.mount.y)<=maximum_range)return false;
+        }
+    }
+    return true;
+}
+
 void extents(MetricTrack& track) noexcept {
     switch(track.class_id) {
     case 0:track.half_length_m=.45;track.half_width_m=.45;track.unknown_speed_bound_mps=3;break;
@@ -256,7 +281,7 @@ bool confirm_divider(const MetricCalibration& calibration,const DepthObservation
 MetricCorridor observe_corridor(const MetricCalibration& calibration,const DepthObservation& depth,
                                const MetricScene& scene,MetricCorridorProfile profile) {
     MetricCorridor result;
-    const bool wider=profile==MetricCorridorProfile::WideFlatFixture;
+    const bool wider=profile==MetricCorridorProfile::WideFlatFixture || profile==MetricCorridorProfile::WideStraightFixture;
     result.near_blind_m=calibration.mount.x+minimum_range;
     result.clear_to_m=result.near_blind_m;
     result.far_limit_m=calibration.mount.x+maximum_range;
@@ -468,23 +493,35 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
         }
         update_motion(track,pose,history);
     }
+    // Compare actual detections. A Lost record carried from an older frame
+    // is not a second new disappearance. It keeps its own expiry below.
+    const auto current_end=scene_.tracks.begin()+static_cast<std::ptrdiff_t>(tracks.count);
+    const auto previous_end=previous.tracks.begin()+static_cast<std::ptrdiff_t>(previous.count);
+    const auto was_detected=[&](const auto& t){return t.frame==previous.capture.frame;};
+    const bool single_loss=corridor_profile_==MetricCorridorProfile::WideStraightFixture &&
+        std::count_if(previous.tracks.begin(),previous_end,was_detected)==static_cast<std::ptrdiff_t>(tracks.count)+1 &&
+        std::all_of(scene_.tracks.begin(),current_end,[&](const auto& t){
+            return std::any_of(previous.tracks.begin(),previous_end,[&](const auto& old){
+                return was_detected(old) && old.track_id==t.track_id;
+            });
+        });
     for(std::size_t i=0;i<previous.count && scene_.count<scene_.tracks.size();++i) {
         auto lost=previous.tracks[i];
         if(lost.expires_ns<=pose.stamp.source_ns)continue;
-        const auto end=scene_.tracks.begin()+static_cast<std::ptrdiff_t>(tracks.count);
-        if(std::any_of(scene_.tracks.begin(),end,[&](const auto& t){return t.track_id==lost.track_id;}))continue;
+        if(std::any_of(scene_.tracks.begin(),current_end,[&](const auto& t){return t.track_id==lost.track_id;}))continue;
         // A far vehicle label can disappear while another vehicle box
         // still covers the same bearing (duplicate labels or background
         // just above a roof). Check the old rays in CURRENT depth. Every
         // sampled pixel must be valid and beyond the measurement horizon.
-        // A measured surface, an empty detector or a depth hole stays lost.
+        // A measured surface or a depth hole stays lost.
         const auto vehicle=[](const MetricTrack& t){return t.class_id==2 || t.class_id==7;};
         const auto& box=lost.image_box;
         const double bearing=(box.x1+box.x2)*.5;
-        if(corridor_profile_==MetricCorridorProfile::WideFlatFixture &&
+        if((corridor_profile_==MetricCorridorProfile::WideFlatFixture ||
+            corridor_profile_==MetricCorridorProfile::WideStraightFixture) &&
            lost.reason==TrackReason::OutsideRange && vehicle(lost) &&
            pose.stamp.source_ns-lost.source_ns<=maximum_observation_gap &&
-           std::any_of(scene_.tracks.begin(),end,[&](const MetricTrack& t){
+           std::any_of(scene_.tracks.begin(),current_end,[&](const MetricTrack& t){
                const auto& b=t.image_box;
                return vehicle(t) && (t.status!=TrackStatus::Unavailable || t.reason==TrackReason::OutsideRange) &&
                       b.x1<=bearing && bearing<b.x2 && b.y1<box.y2 && box.y1<b.y2;
@@ -492,6 +529,7 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
             bool still_far=false;
             if(!measure(calibration_,depth,box,still_far,true) && still_far)continue;
         }
+        if(single_loss && was_detected(lost) && still_distant(calibration_,depth,lost))continue;
         lost.status=TrackStatus::Unavailable;
         lost.reason=TrackReason::Lost;
         scene_.tracks[scene_.count++]=lost;

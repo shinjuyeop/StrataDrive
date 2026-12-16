@@ -193,7 +193,8 @@ int main(int argc,char** argv) {
                         if(row.size()>3 && row.substr(row.size()-3)=="_AW") {antiwindup=true;row.resize(row.size()-3);}
                         if(header || !points.empty())throw std::runtime_error("route profile header");
                         header=true;
-                        if(row=="PROFILE M14-1-S01-CAR")profile=RouteProfile::Classical20Car;
+                        if(row=="PROFILE M14-1-S01-CAR" || row=="PROFILE M14-1-S01-CROSSING")
+                            profile=RouteProfile::Classical20Obstacle;
                         else if(row=="PROFILE M14-1-S01")profile=RouteProfile::Classical20;
                         else if(row=="PROFILE M11-3")profile=RouteProfile::Classical;
                         else if(row=="PROFILE M11")profile=RouteProfile::Localization;

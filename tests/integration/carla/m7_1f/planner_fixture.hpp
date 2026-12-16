@@ -7,7 +7,9 @@ namespace stratadrive::m7_functional {
 struct ClassicalExecution {
     ClassicalExecution(const std::vector<central::RoutePoint>& points,central::PlannerRouteConfig config,bool wider,
             bool supervised):
-        world({},wider?central::MetricCorridorProfile::WideFlatFixture:central::MetricCorridorProfile::Standard),
+        world({},!wider?central::MetricCorridorProfile::Standard:
+            config.straight20()?central::MetricCorridorProfile::WideStraightFixture:
+                                central::MetricCorridorProfile::WideFlatFixture),
         route(points,config),planner(route),gate(route,supervised) {}
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
     void record_request(Time now,Time expiry,std::uint32_t sequence,bool stop,double target);

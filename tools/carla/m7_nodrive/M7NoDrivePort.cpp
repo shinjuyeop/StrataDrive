@@ -101,7 +101,8 @@ struct State {
   TWeakObjectPtr<ACarlaWheeledVehicle> Actor;
   TWeakObjectPtr<UM7NoDriveMovement> Movement;
   TWeakObjectPtr<AWalkerController> FixtureWalker;
-  uint64 FixtureWalkerStopAfter = 0;
+  uint64 FixtureWalkerStart = 0, FixtureWalkerStopAfter = 0;
+  FWalkerControl CrossingControl;
   LeadFixture FixtureLead;
   uint32 Session = 0;
   uint32 ActorId = 0;
@@ -688,15 +689,23 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     auto* Actor = CarlaActor ? Cast<ACarlaWheeledVehicle>(CarlaActor->GetActor()) : nullptr;
     auto* Movement = Actor ? Cast<UM7NoDriveMovement>(Actor->GetVehicleMovementComponent()) : nullptr;
     if (!Movement) return Encode(Response(false, TEXT("unsupported_actor")));
-    const bool WalkerFixture = FParse::Param(FCommandLine::Get(), TEXT("StrataM11WalkerFixture"));
-    const bool WalkerFields = J->HasField(TEXT("fixture_walker_actor")) || J->HasField(TEXT("fixture_walker_stop_after"));
-    uint64 WalkerId = 0, WalkerStop = 0;
+    const bool ImmediateWalker = FParse::Param(FCommandLine::Get(), TEXT("StrataM11WalkerFixture"));
+    const bool Crossing = FParse::Param(FCommandLine::Get(), TEXT("StrataM14CrossingFixture"));
+    const bool WalkerFixture = ImmediateWalker || Crossing;
+    const bool TimingFields = J->HasField(TEXT("fixture_walker_start")) || J->HasField(TEXT("fixture_walker_mm_per_s"));
+    const bool WalkerFields = TimingFields || J->HasField(TEXT("fixture_walker_actor")) ||
+        J->HasField(TEXT("fixture_walker_stop_after"));
+    uint64 WalkerId = 0, WalkerStart = 0, WalkerStop = 0, WalkerSpeed = 0;
     AWalkerController* WalkerController = nullptr;
     if (WalkerFixture || WalkerFields) {
-      if (!WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
+      if (!WalkerFixture || (Crossing && ImmediateWalker) || !NativeFlag || StepNs() != 10000000 ||
           FParse::Param(FCommandLine::Get(), TEXT("StrataM7WallNative")) ||
           !Number(J, TEXT("fixture_walker_actor"), WalkerId) || WalkerId > MAX_uint32 || WalkerId == Id ||
-          !Number(J, TEXT("fixture_walker_stop_after"), WalkerStop) || WalkerStop < 100 || WalkerStop > 1600)
+          !Number(J, TEXT("fixture_walker_stop_after"), WalkerStop) ||
+          (ImmediateWalker && (TimingFields || WalkerStop < 100 || WalkerStop > 1600)) ||
+          (Crossing && (!Number(J, TEXT("fixture_walker_start"), WalkerStart) ||
+              !Number(J, TEXT("fixture_walker_mm_per_s"), WalkerSpeed) ||
+              WalkerStart != 2980 || WalkerStop != 3500 || WalkerSpeed != 1200)))
         return Encode(Response(false, TEXT("walker_fixture_binding")));
       auto* Fixture = Episode.FindCarlaActor(static_cast<uint32>(WalkerId));
       auto* Walker = Fixture ? Cast<APawn>(Fixture->GetActor()) : nullptr;
@@ -724,7 +733,13 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
       if (!Lead.Actor.IsValid()) return Encode(Response(false, TEXT("lead_fixture_actor")));
     }
     S.FixtureWalker = WalkerController;
+    S.FixtureWalkerStart = WalkerStart;
     S.FixtureWalkerStopAfter = WalkerStop;
+    if (Crossing) {
+      // Freeze the crossing direction at bind. No feedback from the driving ego.
+      S.CrossingControl.Direction = Actor->GetActorRightVector();
+      S.CrossingControl.Speed = float(WalkerSpeed) / 10.f; // UE cm/s
+    }
     S.FixtureLead = Lead;
     S.Actor = Actor;
     S.ActorId = static_cast<uint32>(Id);
@@ -827,6 +842,11 @@ static std::string RequestImpl(UCarlaEpisode& Episode, const std::string* Input,
     auto R = Response(true, S.V1 ? TEXT("bound_virtual_v1_diagnostic") : TEXT("bound_zero_only"));
     R->SetObjectField(TEXT("physics"), Physics());
     if (WalkerStop) R->SetStringField(TEXT("fixture_walker_stop_after"), Dec(WalkerStop));
+    if (Crossing) {
+      R->SetStringField(TEXT("fixture_walker_start"), Dec(WalkerStart));
+      R->SetStringField(TEXT("fixture_walker_mm_per_s"), Dec(WalkerSpeed));
+      R->SetStringField(TEXT("fixture_walker_actor"), Dec(WalkerId));
+    }
     if (LeadId) R->SetStringField(TEXT("fixture_lead_actor"), Dec(LeadId));
     R->SetBoolField(TEXT("protected_hold_history_valid"), S.LastProtection);
     R->SetBoolField(TEXT("compact_solver_work"), bool(S.Journal) || bool(S.Spool));
@@ -1611,6 +1631,8 @@ bool BeforeTick(UCarlaEpisode& Episode, uint64 Frame, float DeltaSeconds)
   }
   if (S.FixtureWalkerStopAfter) {
     if (!S.FixtureWalker.IsValid()) { Latch(TEXT("walker_fixture_lost")); return false; }
+    if (S.FixtureWalkerStart && Frame - S.BaseFrame == S.FixtureWalkerStart)
+      S.FixtureWalker->ApplyWalkerControl(S.CrossingControl);
     if (Frame - S.BaseFrame == S.FixtureWalkerStopAfter)
       S.FixtureWalker->ApplyWalkerControl(FWalkerControl{});
   }

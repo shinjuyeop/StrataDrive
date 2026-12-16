@@ -562,6 +562,104 @@ TEST_F(MetricWorld, FarBoxAboveMeasuredVehicleNeedsAllFreshRays) {
     EXPECT_EQ(observe(210,false,24).tracks[1].reason,TrackReason::Lost);
 }
 
+TEST_F(MetricWorld, OnlyFreshFarDepthAcrossTheWholeExpandedPedestrianBoxCanResolveALoss) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const ImageDetection person{0,.72,1208,659,1220,688};
+    const auto observe=[&](unsigned i,bool detected,double depth_m,double edge) {
+        prepare(i);
+        // Provide finite background above the road horizon as well.
+        paint(100.,ImageDetection{0,.72,1192,643,1236,704});
+        paint(depth_m,person);
+        // At 100 ms the lateral bound adds ceil(1280*3*.1/25) = 16 pixels.
+        encode(pixels.data()+(643*kNative2kWidth+1192)*4,edge);
+        rgb.count=detected?1:0;
+        rgb.detections[0]=person;
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        EXPECT_TRUE(world.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    const auto first=observe(140,true,67,67);
+    ASSERT_EQ(first.tracks[0].reason,TrackReason::OutsideRange);
+    const auto fresh=observe(150,false,66,66);
+    EXPECT_TRUE(fresh.detector_empty);
+    EXPECT_EQ(fresh.count,0U);
+    EXPECT_EQ(world.snapshot(now.source_ns).tracks[0].reason,TrackReason::Lost);
+    const auto again=observe(160,true,65,65);
+    EXPECT_NE(again.tracks[0].track_id,first.tracks[0].track_id);
+    EXPECT_EQ(observe(170,false,64,0).tracks[0].reason,TrackReason::Lost);
+    observe(200,true,62,62);
+    EXPECT_EQ(observe(210,false,61,24).tracks[0].reason,TrackReason::Lost);
+    observe(240,true,60,60);
+    EXPECT_EQ(observe(250,false,59,1000).tracks[0].reason,TrackReason::Lost);
+    ASSERT_EQ(observe(280,true,20,60).tracks[0].status,TrackStatus::PositionOnly);
+    EXPECT_EQ(observe(290,false,55,55).tracks[0].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricWorld, StraightRechecksOneFarVehicleWithoutDroppingTheRangedPedestrian) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const ImageDetection person{0,.91,1530,650,1580,820};
+    const ImageDetection far{2,.64,1345.78,654.39,1370.8,667.63};
+    const auto observe=[&](unsigned i,unsigned count,double edge) {
+        prepare(i);
+        paint(10,person);
+        // 8 m/s at 25 m gives a 41 pixel margin on each side at 100 ms.
+        paint(100.,ImageDetection{2,.64,1304,613,1412,709});
+        encode(pixels.data()+(613*kNative2kWidth+1304)*4,edge);
+        rgb.count=count;
+        rgb.detections[0]=person;
+        rgb.detections[1]=far;
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    const auto first=observe(140,2,80);
+    ASSERT_EQ(first.tracks[1].reason,TrackReason::OutsideRange);
+    const auto next=observe(150,1,75);
+    ASSERT_EQ(next.count,1U);
+    EXPECT_EQ(next.tracks[0].track_id,first.tracks[0].track_id);
+    EXPECT_EQ(next.tracks[0].observations,2U);
+    observe(160,2,70);
+    EXPECT_EQ(observe(170,1,24).tracks[1].reason,TrackReason::Lost);
+    observe(200,2,65);
+    EXPECT_EQ(observe(210,1,0).tracks[1].reason,TrackReason::Lost);
+    observe(240,2,60);
+    const auto both_lost=observe(250,0,60);
+    ASSERT_EQ(both_lost.count,2U);
+    EXPECT_EQ(both_lost.tracks[0].reason,TrackReason::Lost);
+    EXPECT_EQ(both_lost.tracks[1].reason,TrackReason::Lost);
+}
+
+TEST_F(MetricWorld, CarriedLossDoesNotCountAsANewDisappearance) {
+    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
+    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
+    const auto observe=[&](unsigned i,unsigned count,double edge) {
+        prepare(i);
+        paint(80.,ImageDetection{0,.72,1168,647,1216,716});
+        encode(pixels.data()+(647*kNative2kWidth+1168)*4,edge);
+        paint(80.,ImageDetection{2,.65,1717,633,1777,665});
+        rgb.count=count;
+        rgb.detections[0]={0,.72,1184,663,1200,700};
+        rgb.detections[1]={2,.65,1717,633,1777,665};
+        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
+        return straight.snapshot(now.source_ns);
+    };
+    observe(140,2,80);
+    const auto first_loss=observe(150,1,80);
+    ASSERT_EQ(first_loss.count,2U);
+    EXPECT_EQ(first_loss.tracks[1].reason,TrackReason::Lost);
+    // The car's own expiry is unchanged. Only the person disappeared now.
+    const auto next=observe(160,0,75);
+    EXPECT_TRUE(next.detector_empty);
+    EXPECT_EQ(next.count,0U);
+    observe(190,2,80);
+    observe(200,1,80);
+    const auto near=observe(210,0,10);
+    ASSERT_EQ(near.count,1U);
+    EXPECT_EQ(near.tracks[0].reason,TrackReason::Lost);
+    EXPECT_EQ(near.tracks[0].class_id,0U);
+}
+
 TEST_F(MetricWorld, WideFixtureRequiresBothAdditionalDepthColumns) {
     MetricWorldModel wide({},MetricCorridorProfile::WideFlatFixture);
     ASSERT_TRUE(wide.start_session({42,7,1,base,base},pair));

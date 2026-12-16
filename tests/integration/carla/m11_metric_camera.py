@@ -57,23 +57,33 @@ def metric_config(options):
     return profile, case, Path(model), Path(manifest), classical
 
 
+S01_PROFILES = {
+    'm14-straight20-v1': ('s01-20', 'PROFILE M14-1-S01'),
+    'm14-stopped-car20-v1': ('s01-20-car', 'PROFILE M14-1-S01-CAR'),
+    'm14-crossing20-v1': ('s01-20-crossing', 'PROFILE M14-1-S01-CROSSING'),
+}
+
+
 def classical_case(options):
     if not options.classical:
         return None
     profile = json.loads(options.classical.read_text())
     name = options.metric_camera[1]
     case = profile['cases'].get(name)
-    stopped_car = profile['id'] == 'm14-stopped-car20-v1'
-    if profile['id'] == 'm14-straight20-v1' or stopped_car:
+    if profile['id'] in S01_PROFILES:
+        expected_name, _ = S01_PROFILES[profile['id']]
         expected = dict(ticks=4500, route='straight', first=0, last=720, speed_cap_mps=20/3.6,
                         corridor_half_width_m=1.45, plateau_s=[18.34, 28.34])
-        if stopped_car:
+        if expected_name == 's01-20-car':
             expected['target'] = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=145, y_m=0)
-        if (name != ('s01-20-car' if stopped_car else 's01-20') or case != expected or
+        elif expected_name == 's01-20-crossing':
+            expected['target'] = dict(name='pedestrian', blueprint='walker.pedestrian.0001', x_m=143.5,
+                                      y_m=-3.5, cross_speed_mps=1.2, start_tick=2980, stop_after_ticks=3500)
+        if (name != expected_name or case != expected or
                 options.classical_collection or options.classical_dropout or options.learned_control or
                 options.learned_shadow or os.environ.get('STRATADRIVE_M12_BRIDGE')):
             raise ValueError('M14-1 requires the frozen, local Classical S01 fixture')
-    elif profile['id'] != 'm11-classical-v1' or name in ('s01-20', 's01-20-car'):
+    elif profile['id'] != 'm11-classical-v1' or name in {c for c, _ in S01_PROFILES.values()}:
         raise ValueError('classical fixture identity')
     if (profile['localization_profile'] != 'm11-localization-v1' or
             profile['metric_profile'] != 'm11-metric-world-v1' or case is None
@@ -170,7 +180,9 @@ class MetricCamera:
                     if item.get('direction') == 'oncoming':
                         forward = spawn.get_forward_vector()
                         direction = carla.Vector3D(x=-forward.x,y=-forward.y)
-                    target.apply_control(carla.WalkerControl(direction=direction, speed=item['cross_speed_mps']))
+                    # Delayed crossing belongs to the server's physics clock after bind.
+                    speed = 0. if self.case == 's01-20-crossing' else item['cross_speed_mps']
+                    target.apply_control(carla.WalkerControl(direction=direction, speed=speed))
                 elif self.case == 'moving' or 'speed_mps' in item:
                     target.enable_constant_velocity(carla.Vector3D(x=item.get('speed_mps', cfg['moving_speed_mps'])))
                 else:

@@ -84,6 +84,14 @@ def replay_input(row):
     return ' '.join(map(str, [row['release_ns'], flags, *values]))
 
 
+# Independent of the producer's fixture selection.
+S01_CASES = {
+    's01-20': ('m14-straight20-v1', 'PROFILE M14-1-S01'),
+    's01-20-car': ('m14-stopped-car20-v1', 'PROFILE M14-1-S01-CAR'),
+    's01-20-crossing': ('m14-crossing20-v1', 'PROFILE M14-1-S01-CROSSING'),
+}
+
+
 def replay(rows, executable, route, config, output):
     inputs = '\n'.join(replay_input(row) for row in rows)+'\n'
     args = [str(executable), str(route), str(config['speed_cap_mps'])]
@@ -95,7 +103,7 @@ def replay(rows, executable, route, config, output):
     if actual != rows:
         mismatch = next((i for i, (a,b) in enumerate(zip(actual,rows)) if a!=b), 'count')
         raise ValueError(f'native replay differs from online at release {mismatch}')
-    name = 'classical-replay-input.txt' if config.get('name') in ('s01-20','s01-20-car') else 'teacher-replay-input.txt'
+    name = 'classical-replay-input.txt' if config.get('name') in S01_CASES else 'teacher-replay-input.txt'
     (output/name).write_text(inputs)
     return len(actual)
 
@@ -182,8 +190,8 @@ def box_distance(a,b):
 def evaluate(trial, output, executable):
     metadata = read_json(trial/'metric-config.json')
     config = metadata['classical']
-    stopped_car = config['name'] == 's01-20-car'
-    straight20 = config['name'] == 's01-20' or stopped_car
+    straight20 = config['name'] in S01_CASES
+    obstacle = straight20 and config['name'] != 's01-20'
     controls = []
     gnss_ages = []
     outliers = 0
@@ -191,12 +199,11 @@ def evaluate(trial, output, executable):
         import m14_straight20 as s01
         from m8_route_contract import load_route
         frozen = load_route(trial/'frozen-route.json')
-        profile = 'm14-stopped-car20-v1' if stopped_car else 'm14-straight20-v1'
-        header = 'PROFILE M14-1-S01-CAR' if stopped_car else 'PROFILE M14-1-S01'
+        profile, header = S01_CASES[config['name']]
         if (config['id'] != profile or config['speed_cap_mps'] != 20/3.6 or
                 config['plateau_s'] != [18.34, 28.34] or config['ticks'] != 4500 or
                 config['corridor_half_width_m'] != 1.45 or not config['near_field'] or
-                frozen['scenario'] != 'S01' or bool(metadata['targets']) != stopped_car):
+                frozen['scenario'] != 'S01' or bool(metadata['targets']) != obstacle):
             raise ValueError('S01 fixture scope')
     server_receipt=trial.parent/'server-trial.json'
     learned=read_json(server_receipt).get('learned_manifest',{}) if server_receipt.exists() else {}
@@ -313,9 +320,9 @@ def evaluate(trial, output, executable):
                         assert root['expiry_ns']<=(selected['plan_expiry_ns'] if selected else plans[plan_origin[0]]['expiry_ns'])
                     stop_roots[root['sequence']] = root
             if (first_causal_brake is None and stop_roots and call.get('normal') and
-                    (stopped_car or call.get('pressure_pa', 0) >= 45000)):
+                    (obstacle or call.get('pressure_pa', 0) >= 45000)):
                 roots = list(stop_roots.values())
-                roles = (0, 1, 2) if stopped_car else (1,)
+                roles = (0, 1, 2) if obstacle else (1,)
                 for response in normal_response(row, roots, [r['request_ns'] for r in roots], roles=roles):
                     stop_actuals.setdefault(response['role'], response)
                     if response['role'] == 1 and response['value'] >= 45000 and call['pressure_pa'] >= 45000:
@@ -361,7 +368,7 @@ def evaluate(trial, output, executable):
         if straight20:
             series[-1]['stationary'] = abs(speed) <= .001 and all(
                 w['solver_omega_rad_s'] == 0 for w in physical['wheels'])
-        if stopped_car:
+        if obstacle:
             series[-1]['plan_sequence'] = plan_origin[0]
         if supervisor:
             series[-1]['authority']=native.get('plan_supervisor',{}).get('authority',0)
@@ -433,14 +440,14 @@ def evaluate(trial, output, executable):
         status = read_json(trial/'result.json')
         result['localization'] = s01.gnss_evidence(read_json(trial/'localization-config.json'),
                                                     sensor_rows, gnss_ages, outliers)
-        m = result['tracking'] = s01.tracking(series, controls, stop_plan_ns=stop_intent_ns if stopped_car else None)
+        m = result['tracking'] = s01.tracking(series, controls, stop_plan_ns=stop_intent_ns if obstacle else None)
         stop = result['normal_stop'] = s01.normal_stop(series, m['requested_stop_ns'], stop_roots,
             first_causal_brake, stop_confirmation_span, first_complete_ns, confirmed_power_off, terminal['stop_fault'])
         result['observed_ground'] = s01.ground_support(trial, pairs, history)
-        if stopped_car:
-            from m14_stopped_car import evaluate_stop
+        if obstacle:
+            from m14_obstacle import evaluate_stop
             result['obstacle'] = evaluate_stop(trial, metadata, pairs, target_gt, series, history, m,
-                                               stop_roots, first_causal_brake, stop_actuals)
+                                               stop_roots, first_causal_brake, stop_actuals, status)
             cause_verified = result['obstacle']['passed']
         else:
             cause_verified = stop_intent_ns is None and not any(target_gt.values())

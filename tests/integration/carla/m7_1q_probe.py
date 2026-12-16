@@ -94,7 +94,7 @@ def main():
     p.add_argument('--supervised-speed',help='opt-in state supervisor/governor, fixed road load minimum:maximum in N')
     p.add_argument('--supervised-recovery',action='store_true')
     from m11_localization import LocalizationSensors, profile_args, configure, native_input
-    from m11_metric_camera import MetricCamera, metric_args, metric_config
+    from m11_metric_camera import MetricCamera, S01_PROFILES, metric_args, metric_config
     profile_args(p)
     metric_args(p)
     a = p.parse_args()
@@ -290,10 +290,13 @@ def main():
             model=json.loads(a.model.read_text())
             case('speed_calibration',model['mass_kg']==1696 and all(w['radius_m']==.355 for w in model['wheels']))
         walker_binding = {}
-        if a.classical and metric_camera.case == 'f03-pedestrian':
+        if a.classical and metric_camera.case in ('f03-pedestrian', 's01-20-crossing'):
             target = metric_camera.classical['target']
             walker_binding = dict(fixture_walker_actor=str(metric_camera.targets[target['name']].id),
                                   fixture_walker_stop_after=str(target['stop_after_ticks']))
+            if metric_camera.case == 's01-20-crossing':
+                walker_binding.update(fixture_walker_start=str(target['start_tick']),
+                                      fixture_walker_mm_per_s=str(round(target['cross_speed_mps'] * 1000)))
         lead_binding = {}
         target = metric_camera.classical.get("target", {}) if a.classical else {}
         if deceleration := target.get("deceleration"):
@@ -311,6 +314,8 @@ def main():
         if walker_binding:
             case('finite_pedestrian_script', binding.get('fixture_walker_stop_after') ==
                  walker_binding['fixture_walker_stop_after'])
+            if 'fixture_walker_start' in walker_binding:
+                case('timed_pedestrian_crossing', all(binding.get(k) == v for k, v in walker_binding.items()))
         if lead_binding:
             case('finite_lead_script', binding.get('fixture_lead_actor') == lead_binding['fixture_lead']['actor'])
         report['admission_profile']='sampled-actual-v1' if a.sampled_actual else 'whole-interval-v1'
@@ -325,9 +330,8 @@ def main():
                 report['execution_profile'] = metric_camera.classical['id'] if a.classical else localization['profile']['id']
                 if a.classical:
                     report['classical_case'] = metric_camera.classical['name']
-            planned_header = {'m14-straight20-v1': 'PROFILE M14-1-S01\n',
-                              'm14-stopped-car20-v1': 'PROFILE M14-1-S01-CAR\n'}.get(
-                                  report['execution_profile'], 'PROFILE M11-3\n')
+            profile = S01_PROFILES.get(report['execution_profile'])
+            planned_header = (profile[1] if profile else 'PROFILE M11-3') + '\n'
             native_route.write_text((planned_header if a.classical else 'PROFILE M11\n' if localization else ('PROFILE '+route['scenario']+('v2' if route['schema']=='m8-reference-v2' else '')+('_AW' if a.propulsion_aware else '')+'\n') if stop30 or route['schema'].startswith('m8-reference-') else '')+''.join(f"{p['x']:.17g} {-p['y']:.17g}\n" for p in route['points']))
         case('compact_work_binding',binding.get('compact_solver_work',False)==a.compact_work)
         case('native_binding', binding['ok'] and binding['effort_profile'] == 'virtual-ev-v1-native-functional' and
@@ -730,7 +734,7 @@ def main():
             rejected = rpc('stage', frame=str(frame+1))
             case('native_profile_rejects_synthetic_stage', not rejected['ok'] and rejected['latched'] and
                  rejected['reason']=='native_actual_only' and rejected['frame']==str(frame))
-            straight20 = report['execution_profile'] in ('m14-straight20-v1', 'm14-stopped-car20-v1')
+            straight20 = report['execution_profile'] in S01_PROFILES
             if a.speed_terminal!='none' or straight20:
                 terminal=native['speed_terminal']
                 if a.diagnostic_fault not in (None,'none'):

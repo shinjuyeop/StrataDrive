@@ -15,8 +15,8 @@ TEST(M14CarlaRoute, Straight20UsesFixedSimulationReleases) {
     EXPECT_DOUBLE_EQ(profile.step(29720*ms,100)*3.6,20);
     EXPECT_DOUBLE_EQ(profile.step(29740*ms,100),0);
 }
-TEST(M14CarlaRoute, StoppedCarCannotInheritMissionBrakingOrAZeroSetpoint) {
-    RouteSpeedProfile obstacle(RouteProfile::Classical20Car),timed(RouteProfile::Classical20);
+TEST(M14CarlaRoute, ObstacleCannotInheritMissionBrakingOrAZeroSetpoint) {
+    RouteSpeedProfile obstacle(RouteProfile::Classical20Obstacle),timed(RouteProfile::Classical20);
     constexpr auto boundary=RouteSpeedProfile::kStraight20StopNs;
     for(Time t=0;t<45000000000ULL;t+=20000000ULL) {
         ASSERT_FALSE(obstacle.timed_stop_due(t));

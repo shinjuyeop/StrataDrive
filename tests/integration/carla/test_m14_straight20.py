@@ -1,4 +1,5 @@
 """M14-1 host fixture and independent score regression tests."""
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,7 +9,8 @@ from unittest.mock import patch
 from m11_localization import configure
 from m11_metric_camera import classical_case
 from m14_straight20 import gnss_evidence, ground_support, normal_stop, tracking
-from m14_stopped_car import check_target, confirmed_plan, verify_far_rechecks
+from m14_crossing import check_crossing
+from m14_obstacle import check_target, confirmed_plan, verify_far_rechecks
 from m8_route_contract import REAR, load_route
 
 
@@ -53,6 +55,23 @@ class S01Profile(unittest.TestCase):
         self.assertEqual(classical_case(self.options)['target']['x_m'], 145)
         self.assertEqual(configure(self.options, self.route)[0]['mode'], 'control')
         self.options.metric_camera[1] = 's01-20'
+        with self.assertRaises(ValueError):
+            classical_case(self.options)
+
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_crossing_requires_its_own_clock_and_frozen_target(self):
+        self.options.metric_camera[1] = 's01-20-crossing'
+        self.options.classical = PROFILES/'m14-crossing20-v1.json'
+        self.options.localization_gnss_hz = 20
+        config = classical_case(self.options)
+        self.assertEqual(config['target']['start_tick'], 2980)
+        self.assertEqual(configure(self.options, self.route)[1]['ticks'], 4500)
+        raw = json.loads(self.options.classical.read_text())
+        for key, value in (('x_m', 150), ('cross_speed_mps', 0), ('start_tick', 2000), ('stop_after_ticks', 1)):
+            with patch.dict(raw['cases']['s01-20-crossing']['target'], {key: value}), \
+                    patch.object(Path, 'read_text', return_value=json.dumps(raw)), self.assertRaises(ValueError):
+                classical_case(self.options)
+        self.options.classical = PROFILES/'m14-stopped-car20-v1.json'
         with self.assertRaises(ValueError):
             classical_case(self.options)
 
@@ -109,10 +128,10 @@ class S01Car(unittest.TestCase):
         history = [dict(scene=dict(stamp=[42, 7, 100, 0], tracks=[old]), release_ns=42),
                    dict(scene=dict(stamp=[42, 7, 110, 100], tracks=[current]), release_ns=142)]
         pairs = {110: dict(depth={})}
-        with patch('m14_stopped_car.read_pixels', return_value=bytes([10, 0, 0, 255]) * (2560*1536)):
+        with patch('m14_obstacle.read_pixels', return_value=bytes([10, 0, 0, 255]) * (2560*1536)):
             checks = verify_far_rechecks(None, pairs, history)
             self.assertEqual([(c['track_id'], c['rays']) for c in checks], [(3, 81)])
-        with patch('m14_stopped_car.read_pixels', return_value=bytes(2560*1536*4)), self.assertRaises(ValueError):
+        with patch('m14_obstacle.read_pixels', return_value=bytes(2560*1536*4)), self.assertRaises(ValueError):
             verify_far_rechecks(None, pairs, history)
         history[-1]['release_ns'] = 200
         self.assertEqual(verify_far_rechecks(None, pairs, history), [])
@@ -129,6 +148,104 @@ class S01Car(unittest.TestCase):
         gt[1]['stopped-car']['pose']['location'][0] += 1
         with self.assertRaises(ValueError):
             check_target(metadata, gt, rows)
+
+
+class S01Crossing(unittest.TestCase):
+    def setUp(self):
+        self.binding = dict(fixture_walker_actor='123', fixture_walker_start='2980',
+                            fixture_walker_stop_after='3500', fixture_walker_mm_per_s='1200')
+        profile = json.loads((PROFILES/'m14-crossing20-v1.json').read_text())
+        body = dict(id=123, type_id='walker.pedestrian.0001', extent=[.25, .25, .9], center=[0]*3)
+        self.meta = dict(classical=profile['cases']['s01-20-crossing'], targets={'pedestrian': body})
+        self.gt = {}
+        self.rows = [dict(frame=0, ego_gt=[REAR[0], 0, 0])]
+        for i in range(1, 4501):
+            y = -3.5 + .012*max(0, min(i, 3499)-2979)
+            speed = 1.2 if 2980 <= i < 3500 else 0
+            self.gt[i] = dict(pedestrian=dict(pose=dict(location=[143.5, y, 1], rotation=[0]*3),
+                                              velocity_ue=[0, speed, 0]))
+            self.rows.append(dict(ns=i*10_000_000, frame=i, gap=10, ego_gt=[125, 0, 0]))
+
+    def measure(self, tick=3177):
+        return check_crossing(self.meta, self.gt, self.rows, self.binding, tick*10_000_000)
+
+    def test_minimum_is_not_final_gap_or_lane_minimum(self):
+        self.rows[3250]['gap'] = 7
+        self.rows[3630]['gap'] = 6
+        result = self.measure()
+        self.assertTrue(result['crossing']['passed'])
+        self.assertEqual(result['crossing']['lane_minimum_gap_m'], 7)
+        self.assertEqual(result['minimum_gap_m'], 6)
+        self.assertEqual(result['final_gap_m'], 10)
+        self.assertFalse(self.measure(3000)['crossing']['passed'])
+        self.assertFalse(self.measure(3700)['crossing']['passed'])
+
+    def test_script_claim_cannot_replace_motion_or_clearance(self):
+        for obj, key, value in ((self.binding, 'fixture_walker_actor', '17'),
+                                (self.gt[3120]['pedestrian'], 'velocity_ue', [0, 0, 0]),
+                                (self.gt[3250]['pedestrian']['pose'], 'location', [143.5, 1, 1]),
+                                (self.rows[3200], 'gap', None)):
+            with self.subTest(key=key), patch.dict(obj, {key: value}), self.assertRaises(ValueError):
+                self.measure()
+        self.rows[3300]['ego_gt'][0] = 139
+        self.assertFalse(self.measure()['crossing']['passed'])
+
+    def test_walk_must_decelerate_on_command_and_come_to_rest(self):
+        for tick in range(3500, 4501):
+            actor = self.gt[tick]['pedestrian']
+            speed = max(0, 1.2-.1*(tick-3499))
+            previous = self.gt[tick-1]['pedestrian']['pose']['location'][1]
+            actor['pose']['location'][1] = previous + .01*speed
+            actor['velocity_ue'][1] = speed
+        self.assertTrue(self.measure()['crossing']['passed'])
+        for tick, velocity in ((3500, 1.2), (3507, .65), (3525, .06)):
+            with self.subTest(tick=tick), patch.dict(self.gt[tick]['pedestrian'],
+                    velocity_ue=[0, velocity, 0]), self.assertRaises(ValueError):
+                self.measure()
+
+    def test_single_loss_requires_every_pixel_and_unchanged_remaining_ids(self):
+        old = {'identity': [9, 100, 0, 200_000_000], 'counts': 0, 'reason': 3, 'class': 2,
+               'box': [1345.78, 654.39, 1370.8, 667.63]}
+        walker = dict(old, identity=[5, 100, 0, 200_000_000], counts=4, reason=0)
+        walker['class'] = 0
+        current = dict(walker, identity=[5, 110, 100_000_000, 300_000_000])
+        history = [dict(scene=dict(stamp=[42, 7, 100, 0], tracks=[walker, old]), release_ns=42_000_000),
+                   dict(scene=dict(stamp=[42, 7, 110, 100_000_000], tracks=[current]), release_ns=142_000_000)]
+        pairs = {110: dict(depth={}, detections=[dict(class_id=0)])}
+        image = bytearray([10, 0, 0, 255]) * (2560*1536)
+        with patch('m14_obstacle.read_pixels', return_value=image):
+            self.assertEqual(verify_far_rechecks(None, pairs, history)[0]['rays'], 10368)
+            with patch.dict(current, identity=[6, 110, 100_000_000, 300_000_000]), self.assertRaises(ValueError):
+                verify_far_rechecks(None, pairs, history)
+            for blue in (0, 5):
+                image[(613*2560+1304)*4] = blue
+                with self.subTest(blue=blue), self.assertRaises(ValueError):
+                    verify_far_rechecks(None, pairs, history)
+
+    def test_older_loss_is_not_a_new_detection_and_keeps_its_expiry(self):
+        walker = {'identity': [8, 100, 100_000_000, 300_000_000], 'counts': 0, 'reason': 3,
+                  'class': 0, 'box': [1184, 663, 1200, 700]}
+        older = dict(walker, identity=[7, 90, 0, 200_000_000], reason=4)
+        history = [dict(scene=dict(stamp=[42, 7, 100, 100_000_000], tracks=[walker, older]),
+                        release_ns=142_000_000),
+                   dict(scene=dict(stamp=[42, 7, 110, 200_000_000], tracks=[]), release_ns=242_000_000)]
+        pairs = {110: dict(depth={}, detections=[])}
+        with patch('m14_obstacle.read_pixels', return_value=bytes([10, 0, 0, 255]) * (2560*1536)):
+            checks = verify_far_rechecks(None, pairs, history)
+            self.assertEqual([item['track_id'] for item in checks], [8])
+            with patch.dict(older, identity=[7, 90, 0, 250_000_000]), self.assertRaises(ValueError):
+                verify_far_rechecks(None, pairs, history)
+
+    def test_first_ranged_person_can_trigger_but_unassociated_pixels_cannot(self):
+        scene = dict(stamp=[42, 7, 140, 900], times=[940, 1100], corridor=[1])
+        plan = dict(scene=scene, candidate=dict(sequence=23, normal_stop=True, expiry_ns=1040),
+                    limits=[0]*9+[1, 1], reason=0, release_ns=960)
+        track = {'identity': [5, 140, 900, 1100], 'status': 0, 'counts': 1, 'relative': [20, 0], 'class': 0}
+        root = dict(frame=140, source_ns=900, request_ns=970, expiry_ns=1030)
+        self.assertTrue(confirmed_plan(plan, track, root, 970, 23, pedestrian=True))
+        self.assertFalse(confirmed_plan(plan, track, root, 970, 23))
+        scene['corridor'] = [2]
+        self.assertFalse(confirmed_plan(plan, track, root, 970, 23, pedestrian=True))
 
 
 class S01Score(unittest.TestCase):

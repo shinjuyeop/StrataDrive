@@ -208,9 +208,10 @@ def main(arguments=None, collection_server=None):
             p.error("wall route requires the distributed CARLA wall profile")
         map_name=wall_route(a.wall_route_profile)["map"]
     else:map_name = route_definition["map"] if route_definition else "Town03_Opt"
-    walker = a.classical and a.metric_camera[1] == "f03-pedestrian"
+    walker = {"f03-pedestrian": "-StrataM11WalkerFixture",
+              "s01-20-crossing": "-StrataM14CrossingFixture"}.get(a.metric_camera[1]) if a.classical else None
     lead = bool(metric and metric[4] and metric[4].get("target", {}).get("deceleration"))
-    recipe = (a.engine,a.source,a.rpc_port,map_name,bool(walker),lead,a.vehicle_substeps)
+    recipe = (a.engine,a.source,a.rpc_port,map_name,walker,lead,a.vehicle_substeps)
     previous_episode = None
     if collection_server:
         if not a.classical_collection or a.wall_native or a.learned_shadow or a.learned_control:
@@ -287,7 +288,7 @@ def main(arguments=None, collection_server=None):
     if a.solver_work:
         argv.append("-StrataM7SolverWork")
     if walker:
-        argv.append("-StrataM11WalkerFixture")
+        argv.append(walker)
     if lead:
         argv.append("-StrataM13LeadFixture")
     if a.compact_work:

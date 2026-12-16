@@ -50,7 +50,7 @@ enum class MetricReason { None, Session, PairIdentity, DepthLayout, BadTime, Per
 enum class TrackStatus { PositionOnly, PositionVelocity, Unavailable };
 enum class TrackReason { None, NeedObservations, DepthUnsupported, OutsideRange, Lost, GeometryDiscontinuity,
                          ContinuousSideSurface, ContinuousSideDivider };
-enum class MetricCorridorProfile { Standard, WideFlatFixture };
+enum class MetricCorridorProfile { Standard, WideFlatFixture, WideStraightFixture };
 enum class CorridorStatus { ClearObserved, DetectedObject, UnassociatedObject, InsufficientSupport, Invalid };
 
 struct MetricTrack {

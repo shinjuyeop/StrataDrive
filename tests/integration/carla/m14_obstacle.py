@@ -1,4 +1,4 @@
-"""S01 stopped-car oracle. Actor geometry is read only after the trial has closed."""
+"""S01 obstacle oracle. Actor geometry is read only after the trial has closed."""
 import math
 
 import numpy as np
@@ -33,13 +33,20 @@ def check_target(metadata, target_gt, series):
                 minimum_gap_m=min(r['gap'] for r in series[1:]), final_gap_m=series[-1]['gap'])
 
 
-def confirmed_plan(plan, track, root, trigger, sequence):
-    """Only a selected, current stopped-object candidate may start braking."""
+def confirmed_plan(plan, track, root, trigger, sequence, *, pedestrian=False):
+    """Only a selected, current obstacle candidate may start braking."""
     scene, candidate = plan['scene'], plan['candidate']
     frame, source = scene['stamp'][2:]
-    return bool(root and candidate and not plan['reason'] and candidate['normal_stop']
-                and plan['limits'][9:11] == [1, 1] and scene['corridor'][0] == 1
-                and track['class'] == 2 and track['status'] == 1 and track['counts'] >= 4
+    # The planner stops for the first ranged person. A stationary car
+    # requires a velocity estimate and at least four observations.
+    if pedestrian:
+        observed = (track['class'] == 0 and track['status'] in (0, 1) and track['counts'] > 0
+                    and scene['corridor'][0] in (0, 1))
+    else:
+        observed = (track['class'] == 2 and track['status'] == 1 and track['counts'] >= 4
+                    and scene['corridor'][0] == 1)
+    return bool(observed and root and candidate and not plan['reason'] and candidate['normal_stop']
+                and plan['limits'][9:11] == [1, 1]
                 and track['identity'][1:3] == [frame, source] and track['relative']
                 and candidate['sequence'] == sequence and source <= scene['times'][0] <= plan['release_ns']
                 and plan['release_ns'] <= trigger < candidate['expiry_ns'] <= track['identity'][3]
@@ -49,7 +56,7 @@ def confirmed_plan(plan, track, root, trigger, sequence):
 
 def visible_surface(trial, pair, box, camera, actor, target):
     # Projection alone cannot distinguish a visible surface from an occluder.
-    # Test depth through the projected centre against the car's bounding volume.
+    # Test depth through the projected centre against the actor's bounding volume.
     image = array(read_pixels(trial, pair['depth']))
     x1, y1, x2, y2 = box
     u, v = int((x1+x2)/2), int((y1+y2)/2)
@@ -71,12 +78,13 @@ def verify_far_rechecks(trial, pairs, history):
             scenes.setdefault(plan['scene']['stamp'][2], plan)
     verified = []
     pitch = math.radians(-5)
-    previous = []
+    previous, previous_ids = [], set()
     for frame, plan in scenes.items():
         scene = plan['scene']
         source = scene['stamp'][3]
-        current = scene['tracks']
-        ids = {t['identity'][0] for t in current}
+        current = [t for t in scene['tracks'] if t['identity'][1:3] == [frame, source]]
+        ids = {t['identity'][0] for t in scene['tracks']}
+        detected = {t['identity'][0] for t in current}
         for old in previous:
             track_id, _, acquired, expiry = old['identity']
             if track_id in ids or expiry <= plan['release_ns']:
@@ -87,13 +95,26 @@ def verify_far_rechecks(trial, pairs, history):
                 return (t['class'] in (2, 7) and t['identity'][1:3] == [frame, source]
                         and (t['status'] != 2 or t['reason'] == 3)
                         and left <= (x1+x2)/2 < right and top < y2 and y1 < bottom)
-            if (old['reason'] != 3 or old['counts'] or old['class'] not in (2, 7) or
-                    not 0 < source - acquired <= 150_000_000 or not any(map(covers, current))):
+            age = source - acquired
+            if old['reason'] != 3 or old['counts'] or not 0 < age <= 150_000_000:
                 raise ValueError('unexplained track loss')
-            # Use distinct pixel centres, including every ray of a small box.
-            steps = (np.arange(9) + .5) / 9
-            u = np.unique((x1 + (x2-x1)*(.35 + .30*steps)).astype(int))
-            v = np.unique((y1 + (y2-y1)*(.40 + .35*steps)).astype(int))[:, None]
+            if old['class'] in (2, 7) and any(map(covers, current)):
+                steps = (np.arange(9) + .5) / 9
+                u = np.unique((x1 + (x2-x1)*(.35 + .30*steps)).astype(int))
+                v = np.unique((y1 + (y2-y1)*(.40 + .35*steps)).astype(int))[:, None]
+            elif (old['class'] in (0, 2, 7) and track_id in previous_ids
+                  and detected == previous_ids - {track_id}
+                  and len(current) == len(pairs[frame]['detections'])):
+                bound = 3 if old['class'] == 0 else 8
+                pad = math.ceil(FOCAL * bound * age / 1e9 / 25)
+                left, top = math.floor(x1)-pad, math.floor(y1)-pad
+                right, bottom = math.ceil(x2)+pad, math.ceil(y2)+pad
+                if not (0 <= left < right <= WIDTH and 0 <= top < bottom <= HEIGHT
+                        and (right-left)*(bottom-top) <= 16384):
+                    raise ValueError('incomplete distance recheck region')
+                u, v = np.arange(left, right), np.arange(top, bottom)[:, None]
+            else:
+                raise ValueError('unexplained track loss')
             image = array(read_pixels(trial, pairs[frame]['depth']))
             axial = (image[v, u, :3] @ [65536., 256., 1.]) * 1000 / 16777215
             forward = axial * (math.cos(pitch) - math.sin(pitch)*(HEIGHT/2 - v - .5)/FOCAL)
@@ -102,12 +123,19 @@ def verify_far_rechecks(trial, pairs, history):
                 raise ValueError('missing or near depth at lost box')
             verified.append(dict(frame=frame, track_id=track_id, rays=axial.size,
                                  nearest_m=float(np.min(ranges))))
-        previous = current
+        previous, previous_ids = scene['tracks'], detected
     return verified
 
 
-def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, roots, brake, stop_actuals):
-    result = check_target(metadata, target_gt, series)
+def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, roots, brake, stop_actuals, status):
+    pedestrian = metadata['classical']['name'] == 's01-20-crossing'
+    if pedestrian:
+        from m14_crossing import check_crossing
+        name, category = 'pedestrian', 0
+        result = check_crossing(metadata, target_gt, series, status['binding'], tracking['requested_stop_ns'])
+    else:
+        name, category = 'stopped-car', 2
+        result = check_target(metadata, target_gt, series)
     result['far_rechecks'] = verify_far_rechecks(trial, pairs, history)
     origin = tracking['motion_origin_ns']
     trigger = tracking['requested_stop_ns']
@@ -129,16 +157,16 @@ def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, 
             raise ValueError('S01 exposure geometry mismatch')
         pose = image['rgb_pose']
         camera = np.array(pose['location']), rotation(*pose['rotation'])
-        truth = bbox_geometry(metadata['targets']['stopped-car'], image['targets']['stopped-car'],
+        truth = bbox_geometry(metadata['targets'][name], image['targets'][name],
                               camera, require_metric_range=False)
         if not truth:
             continue
         distance = float(truth['range_m'])
         event = dict(frame=frame, source_ns=source, from_launch_s=(source-origin)/1e9, range_m=distance, gap_m=timeline[frame]['gap'])
         if 'visible' not in events and visible_surface(trial, pair, truth['box'], camera,
-                image['targets']['stopped-car'], metadata['targets']['stopped-car']):
+                image['targets'][name], metadata['targets'][name]):
             events['visible'] = event
-        detections = [d for d in pair['detections'] if d['class_id']==2 and iou(d['box'], truth['box']) >= .30]
+        detections = [d for d in pair['detections'] if d['class_id'] == category and iou(d['box'], truth['box']) >= .30]
         if detections:
             events.setdefault('rgb', event)
         if not 2 <= distance <= 25 or pair['barrier_source_ns'] > trigger:
@@ -146,7 +174,7 @@ def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, 
         events.setdefault('in_range', event)
         eligible += 1
         plan = plans.get(frame)
-        track = next((t for t in plan['scene']['tracks'] if t['class']==2 and t['status'] in (0, 1)
+        track = next((t for t in plan['scene']['tracks'] if t['class'] == category and t['status'] in (0, 1)
                       and t['identity'][1:3]==[frame, source] and t['relative'] and
                       any(iou(t['box'], d['box']) > .99 for d in detections)), None) if plan else None
         if not track:
@@ -169,7 +197,8 @@ def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, 
         frame = first_stop['scene']['stamp'][2]
         track = matched.get(frame)
         if track:
-            evidence = confirmed_plan(first_stop, track, roots.get(0), trigger, trigger_row['plan_sequence'])
+            evidence = confirmed_plan(first_stop, track, roots.get(0), trigger, trigger_row['plan_sequence'],
+                                      pedestrian=pedestrian)
             events['decision'] = dict(frame=frame, release_ns=decision, track_id=track['identity'][0],
                                       gap_at_request_m=trigger_row['gap'], source_ns=track['identity'][2],
                                       observations=track['counts'], plan_sequence=first_stop['candidate']['sequence'])
@@ -186,7 +215,7 @@ def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, 
                all(trigger <= e['applied_ns'] <= brake['applied_ns'] for e in stop_actuals.values()))
     passed = (evidence and applied and decision > origin + STOP_NS and 0 <= response <= 230 and
               'visible' in events and events['visible']['source_ns'] <= events['metric']['source_ns'] <= decision
-              and result['minimum_gap_m'] >= 1)
+              and result['minimum_gap_m'] >= 1 and (not pedestrian or result['crossing']['passed']))
     return dict(result, passed=bool(passed), matched_stop_plan=evidence, events=events,
                 first_stop_actuals=[stop_actuals[k] for k in sorted(stop_actuals)],
                 eligible_exposures=eligible, matched_exposures=len(matched), longest_miss=longest,
