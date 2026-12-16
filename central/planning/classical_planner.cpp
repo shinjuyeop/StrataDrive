@@ -245,6 +245,15 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         const auto horizon=.20+kReaction+v/result.deceleration_mps2;
         const auto stationary_margin=*obstacle-offset.x-config_.front_m-8.*horizon;
         const auto required=kNormalReserve+v*(.20+kReaction)+v*v/(2*result.deceleration_mps2);
+        // A one-second cruise preview is optional. Even at the curve cap,
+        // allow a full second of travel followed by a complete stop. A
+        // separate surface beyond the ground may close throughout both.
+        const auto cap=std::max(v,result.speed_cap_mps);
+        const auto travel=1.+.20+kReaction;
+        const auto budget=kNormalReserve+cap*travel+cap*cap/(2*result.deceleration_mps2);
+        const auto closing=8.*(travel+cap/result.deceleration_mps2);
+        result.bend_cruise_clear=result.clear_m>=budget &&
+            *obstacle-offset.x-config_.front_m>=budget+closing;
         result.clear_m=std::min(result.clear_m,stationary_margin);
         if(!(result.clear_m>=required)) {
             result.reason=PlanReason::Clearance;return result;
@@ -264,7 +273,7 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         // On the long straight keep both fresh measurements in the gap
         // calculation. Only a redundant, now missing label can be discounted.
         const bool duplicate_loss=config_.extended40() && !config_.bend40() && track.status==TrackStatus::Unavailable &&
-            track.observations>0 && track.observations<3 && track.frame<scene.capture.frame && track.source_ns<scene.capture.source_ns &&
+            track.observations>0 && track.frame<scene.capture.frame && track.source_ns<scene.capture.source_ns &&
             scene.capture.source_ns-track.source_ns<=150000000 && in.now_ns<track.expires_ns;
         if((config_.straight20() || duplicate_loss) && track.reason==TrackReason::CoincidentVehicleLabel &&
            track.class_id==7 && corridor.status==CorridorStatus::DetectedObject) {
@@ -272,9 +281,26 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
             if(std::any_of(scene.tracks.begin(),end,[&](const MetricTrack& car) {
                 return car.class_id==2 && car.status==TrackStatus::PositionVelocity && car.observations>=4 &&
                     (!duplicate_loss || (car.velocity_world_mps.x>=-.40 && car.velocity_world_mps.x<=8. &&
-                      std::abs(car.velocity_world_mps.y)*.15<=.15)) &&
+                      std::abs(car.velocity_world_mps.y)*.15<=.15 &&
+                      (track.observations<3 || std::hypot(car.velocity_world_mps.x-track.velocity_world_mps.x,
+                           car.velocity_world_mps.y-track.velocity_world_mps.y)*.15<=.15))) &&
                     car.frame==scene.capture.frame && world.relative(scene,car,pose,in.now_ns,true).has_value();
-            }))continue;
+            })) {
+                if(duplicate_loss && track.observations>=3) {
+                    // Keep the last measured truck surface as a separate
+                    // hard limit. Never extrapolate the lost label forward.
+                    const auto p=rotate(track.surface_world_m.x-pose.state[0],
+                        track.surface_world_m.y-pose.state[1],-heading_[segment]);
+                    const auto uncertainty=2*std::hypot(track.sigma_position_m.x,track.sigma_position_m.y);
+                    const auto bound=p.x-config_.front_m-.30-uncertainty-8.*(.20+kReaction);
+                    if(track.unknown_speed_bound_mps!=8. || track.expires_ns-track.source_ns!=200000000 ||
+                       !std::isfinite(bound) || bound<result.stop_distance_m+kNormalReserve) {
+                        result.reason=PlanReason::Clearance;return result;
+                    }
+                    result.clear_m=std::min(result.clear_m,bound);
+                }
+                continue;
+            }
         }
         if(config_.straight20() && scene.count==1 && track.reason==TrackReason::DepthConfirmedLoss &&
            track.status==TrackStatus::Unavailable && track.class_id==2 && track.observations>=4 &&
@@ -308,7 +334,10 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
                         std::hypot(track.surface_world_m.x-current.surface_world_m.x,
                                    track.surface_world_m.y-current.surface_world_m.y)<=.45;
                 };
-                if(config_.closed_fixture_near_field && corridor.status==CorridorStatus::DetectedObject &&
+                // Image containment alone cannot override independent motion fits.
+                const bool independent=config_.extended40() && !config_.bend40() &&
+                    track.observations>=3 && (track.class_id==2 || track.class_id==7);
+                if(!independent && config_.closed_fixture_near_field && corridor.status==CorridorStatus::DetectedObject &&
                    std::any_of(scene.tracks.begin(),scene.tracks.begin()+static_cast<std::ptrdiff_t>(scene.count),same_surface))
                     continue;
                 const auto p=rotate(track.surface_world_m.x-pose.state[0],track.surface_world_m.y-pose.state[1],

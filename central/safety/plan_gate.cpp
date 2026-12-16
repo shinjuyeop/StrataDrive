@@ -130,8 +130,10 @@ double ValidatedPlan::tracking_speed_at(std::uint64_t now,double requested_speed
         if(magnitude(point)+1<=std::min(live.clear_m,live.obstacle_gap_m))
             return std::min(scheduled,point.v_mps);
     }
-    if(plan_.kind!=PlannerKind::Classical || limits_.obstacle || live.reason!=PlanReason::None ||
-       live.obstacle || live.stop)return scheduled;
+    if(plan_.kind!=PlannerKind::Classical || live.reason!=PlanReason::None || live.stop)return scheduled;
+    if((limits_.obstacle || live.obstacle) &&
+       !(plan_.route_revision==PlannerRouteConfig::kBend40Revision &&
+         limits_.bend_cruise_clear && live.bend_cruise_clear))return scheduled;
     constexpr std::size_t cruise_knot=10; // one second of the already approved trajectory
     for(std::size_t i=1;i<=cruise_knot;++i)
         if(plan_.trajectory[i].v_mps<plan_.trajectory[i-1].v_mps)return scheduled;

@@ -164,17 +164,26 @@ def verify_vehicle_labels(history, pairs, *, long_straight=False):
         x, y, vx, vy = car['geometry'][:4]
         error = math.dist((x-vx*age/1e9, y-vy*age/1e9), truck['geometry'][:2])
         overlap = iou(car['box'], truck['box'])
-        same_pair = (car['identity'][0], truck_id, old_frame, old_source, expiry, truck['counts'])
+        same_pair = (car['identity'][0], truck_id, old_frame, old_source, expiry, truck['counts'], truck['geometry'], truck['box'])
         speed_ok = (-.4 <= vx <= 8. and abs(vy)*.15 <= .15) if long_straight else vx >= .4
+        motion = {}
+        if long_straight and truck['counts'] >= 3:
+            tx, ty, tvx, tvy = truck['geometry'][:4]
+            residual = math.hypot(vx-tvx, vy-tvy)*.15
+            forward = math.dist((tx+tvx*age/1e9, ty+tvy*age/1e9), (x, y))
+            if (previous is None or previous[:2] != same_pair[:2] or
+                    (not age and truck['status'] != 1) or not residual <= .15 or not forward <= .15):
+                raise ValueError('independent vehicle motion')
+            motion = dict(motion_residual_m=residual, forward_error_m=forward)
         if (truck['class'] != 7 or not truck['counts'] or car['class'] != 2 or car['status'] != 1 or
                 car['counts'] < 4 or car['identity'][1:3] != [frame, source] or
-                not speed_ok or (long_straight and truck['counts'] >= 3) or
+                not speed_ok or
                 not 0 <= age <= 150_000_000 or not overlap >= .90 or not error <= .15 or
                 (age and (truck['status'] != 2 or previous != same_pair)) or
                 (not age and (old_frame != frame or truck['status'] == 2))):
             raise ValueError('unconfirmed vehicle surface')
         verify_detections(pairs, car, truck)
-        checked.append(dict(frame=frame, truck_frame=old_frame, iou=overlap, surface_error_m=error))
+        checked.append(dict(frame=frame, truck_frame=old_frame, iou=overlap, surface_error_m=error, **motion))
         previous = same_pair if not age else None
     return checked
 

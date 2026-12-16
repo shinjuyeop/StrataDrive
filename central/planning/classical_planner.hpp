@@ -60,6 +60,7 @@ struct PlanningLimits {
     double progress_m=0,speed_cap_mps=0,acceleration_mps2=0,deceleration_mps2=0;
     double clear_m=0,obstacle_gap_m=0,uncertainty_m=0,stop_distance_m=0,lead_speed_mps=0;
     bool obstacle=false,stop=false,moving_lead=false;
+    bool bend_cruise_clear=false;
 };
 
 class PlanningRoute {

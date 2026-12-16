@@ -276,11 +276,23 @@ void mark_coincident_vehicle(MetricScene& scene,const MetricScene& previous,bool
     if(!other || other->source_ns>lead->source_ns)return;
     const auto& car=*lead;
     auto& truck=*other;
-    // A third position starts a separate velocity fit. Never discard
-    // that evidence on the high-speed approach.
-    if(long_straight && truck.observations>=3)return;
     const auto age=car.source_ns-truck.source_ns;
     if(age>maximum_observation_gap)return;
+    if(long_straight && truck.observations>=3) {
+        // A persistent second label carries its own velocity. Require
+        // agreement of both motion fits and of the preceding pairing.
+        const auto end=previous.tracks.begin()+static_cast<std::ptrdiff_t>(previous.count);
+        const auto prior=std::find_if(previous.tracks.begin(),end,[&](const auto& t){
+            return t.track_id==truck.track_id && t.frame==previous.capture.frame &&
+                   t.reason==TrackReason::CoincidentVehicleLabel;
+        });
+        if(prior==end || !std::any_of(previous.tracks.begin(),end,[&](const auto& t){
+               return t.track_id==car.track_id && t.frame==previous.capture.frame;
+           }) || (age?prior->status:truck.status)!=TrackStatus::PositionVelocity ||
+           !(std::hypot(truck.velocity_world_mps.x-car.velocity_world_mps.x,
+                        truck.velocity_world_mps.y-car.velocity_world_mps.y)*.15<=.15) ||
+           !same_vehicle_surface(truck,car,double(age)*1e-9))return;
+    }
     if(age) {
         const auto end=previous.tracks.begin()+static_cast<std::ptrdiff_t>(previous.count);
         if(truck.reason!=TrackReason::Lost || truck.frame!=previous.capture.frame ||

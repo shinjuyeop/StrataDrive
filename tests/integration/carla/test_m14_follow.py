@@ -172,6 +172,19 @@ class FollowEvidence(unittest.TestCase):
                         verify_vehicle_labels(history, pairs, long_straight=True)
                 else:
                     self.assertEqual(len(verify_vehicle_labels(history, pairs, long_straight=True)), 2)
+        old = dict(car, identity=[1, 1, -100_000_000, 100_000_000])
+        other = dict(truck, identity=[2, 1, -100_000_000, 100_000_000], counts=2)
+        prior = dict(scene=dict(stamp=[42, 7, 1, -100_000_000], corridor=[1], tracks=[old, other]))
+        with patch.dict(truck, counts=3, status=1), patch.dict(lost, counts=3), patch.dict(
+                pairs, {1: dict(pairs[11], source_ns=-100_000_000)}):
+            rows = verify_vehicle_labels([prior]+history, pairs, long_straight=True)
+            self.assertEqual(rows[-1]['motion_residual_m'], 0)
+            for track, change in ((old, dict(identity=[3, 1, -100_000_000, 100_000_000])),
+                                  (truck, dict(geometry=[18., 0., 2.59, 0.])),
+                                  (lost, dict(geometry=[18., 0., 3.55, 0.])),
+                                  (truck, dict(status=0))):
+                with patch.dict(track, change), self.assertRaises(ValueError):
+                    verify_vehicle_labels([prior]+history, pairs, long_straight=True)
         still = [18., 0., .05, .58]
         with patch.dict(car, geometry=still), patch.dict(current, geometry=still):
             self.assertEqual(len(verify_vehicle_labels(history, pairs, long_straight=True)), 2)

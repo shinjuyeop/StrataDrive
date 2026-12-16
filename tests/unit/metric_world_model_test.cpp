@@ -1070,7 +1070,7 @@ TEST_F(MetricWorld, LongStraightUsesOnlyLabelsStillAliveWhenDepthIsAdmitted) {
     EXPECT_EQ(lost.tracks[1].expires_ns,renewed.tracks[1].expires_ns);
 }
 
-TEST_F(MetricWorld, LongStraightRequiresContinuingRangedCarAndNoIndependentTruckVelocity) {
+TEST_F(MetricWorld, LongStraightRequiresContinuingCarAndMatchingTruckMotion) {
     MetricWorldModel straight({},MetricCorridorProfile::LongStraightFixture);
     ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
     const ImageDetection vehicle{2,.86,1200,660,1360,787};
@@ -1110,8 +1110,17 @@ TEST_F(MetricWorld, LongStraightRequiresContinuingRangedCarAndNoIndependentTruck
     observe(360,15.8,0,false);
     observe(370,16.1,0,true);
     observe(380,16.4,0,true);
-    EXPECT_NE(observe(390,16.7,0,true).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
-    EXPECT_EQ(observe(400,17.,0,false).tracks[1].reason,TrackReason::Lost);
+    const auto confirmed=observe(390,16.7,0,true);
+    ASSERT_EQ(confirmed.tracks[1].status,TrackStatus::PositionVelocity);
+    ASSERT_EQ(confirmed.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    const auto loss=observe(400,17.,0,false);
+    EXPECT_EQ(loss.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(loss.tracks[1].expires_ns,confirmed.tracks[1].expires_ns);
+    observe(410,17.3,0,false);
+    observe(420,17.6,0,true);
+    observe(430,17.9,30,true); // box drift breaks the preceding match
+    EXPECT_NE(observe(440,18.2,0,true).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(observe(450,18.5,0,false).tracks[1].reason,TrackReason::Lost);
 }
 
 TEST_F(MetricWorld, LoneRoadVehicleRequiresFullWidthAndVerticalMarginOnTheFlatStraight) {
