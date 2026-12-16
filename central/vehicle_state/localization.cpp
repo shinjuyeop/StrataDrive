@@ -219,7 +219,9 @@ const LocalizationSnapshot& Localization::step(const LocalizationFrame& frame) n
     if(stamp.source_ns-enable_<250*ms)return latest_;
     if((frame.imu && (!std::isfinite(frame.imu->ax_mps2) || std::abs(frame.imu->ax_mps2)>20 ||
                       !std::isfinite(frame.imu->yaw_rate_rad_s) || std::abs(frame.imu->yaw_rate_rad_s)>1)) ||
-       (frame.wheel && (!std::isfinite(frame.wheel->speed_mps) || std::abs(frame.wheel->speed_mps)>(config_.carla_flat60?60.:40.)/3.6)) ||
+       (frame.wheel && (!std::isfinite(frame.wheel->speed_mps) || std::abs(frame.wheel->speed_mps)>(config_.carla_flat60?60.:40.)/3.6 ||
+            (frame.wheel->front_mps && (!config_.carla_flat60 || !std::isfinite(*frame.wheel->front_mps) ||
+                                        std::abs(*frame.wheel->front_mps)>60./3.6)))) ||
        (frame.gnss && (!std::isfinite(frame.gnss->x_m) || !std::isfinite(frame.gnss->y_m) ||
                        std::hypot(frame.gnss->x_m,frame.gnss->y_m)>1e6)))
         return fail(LocalizationReason::Range);
@@ -246,7 +248,14 @@ const LocalizationSnapshot& Localization::step(const LocalizationFrame& frame) n
             double slip=0;
             if(config_.compensate_braking_slip && frame.imu && measured>0 && filtered_acceleration_<-.5)
                 slip=std::min(.04,-.015*filtered_acceleration_);
-            update_wheel(measured/(1.-slip));
+            // On the straight dry road the rear axle can spin faster under
+            // propulsion. Use the co-sampled free axle only within the same
+            // 4% slip envelope. Keep the original rear signal for the speed
+            // controller and the calibrated braking observation on decel.
+            const auto front=frame.wheel->front_mps;
+            const bool rolling=front && frame.imu && filtered_acceleration_>=-.5 &&
+                measured>0 && *front>=.96*measured && *front<measured;
+            update_wheel(rolling?*front:measured/(1.-slip));
         }
         if(frame.gnss && !update_fix(*frame.gnss))return fail(LocalizationReason::Numeric);
     }

@@ -171,7 +171,7 @@ int main(int argc,char** argv) {
         std::cout<<std::setprecision(17);
         while(std::getline(std::cin,line)) {
             if(line.rfind("LOC ",0)==0) {
-                current=loc.step(stratadrive::m7_functional::localization_input(line,true));
+                current=loc.step(stratadrive::m7_functional::localization_input(line,true,probe120));
                 continue;
             }
             if(nano && line.rfind("PLAN ",0)==0) {

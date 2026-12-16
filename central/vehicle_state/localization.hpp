@@ -13,7 +13,12 @@ struct LocalizationStamp {
 
 struct LocalizationImu { LocalizationStamp stamp; double ax_mps2, yaw_rate_rad_s; };
 struct LocalizationFix { LocalizationStamp stamp; double x_m, y_m; };
-struct LocalizationWheel { LocalizationStamp stamp; double speed_mps; };
+struct LocalizationWheel {
+    LocalizationStamp stamp;
+    double speed_mps;
+    // Optional free axle, acquired in the same physical observation.
+    std::optional<double> front_mps{};
+};
 
 struct LocalizationFrame {
     LocalizationStamp stamp;

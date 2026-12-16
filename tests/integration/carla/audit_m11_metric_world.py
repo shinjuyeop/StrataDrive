@@ -133,7 +133,7 @@ def native_replay(trial, pairs, config, executable, result_path, variant=None, *
         with result_path.open('w') as out:
             process.stdin.write(' '.join(map(str,init)).encode()+b'\n')
             for sensor in itertools.chain([first],sensor_rows):
-                process.stdin.write(native_input(sensor,42,DOMAIN,replay=True).encode()+b'\n')
+                process.stdin.write(native_input(sensor,42,DOMAIN,replay=True,both_axles=probe120).encode()+b'\n')
                 row=pending.get(sensor['frame'])
                 if row is None:
                     continue

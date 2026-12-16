@@ -111,7 +111,7 @@ int main(int argc,char** argv) {
             bool initialized=false;
             std::cout<<std::setprecision(17);
             while(std::getline(std::cin,line)) {
-                const auto input=localization_input(line,true);
+                const auto input=localization_input(line,true,flat_replay);
                 if(!initialized) {
                     const auto& stamp=input.stamp;
                     if(!filter.start_session(stamp.epoch,stamp.clock,stamp.source_ns))

@@ -36,7 +36,7 @@ def evaluate(path, binary):
     if profile['speed_cap_mps'] != (60 if flat60 else 40)/3.6 or profile['ticks'] != 8000 or cfg['mode'] != 'control':
         raise ValueError('expected a long M14 mission')
     fixes = list(json_rows(path/'localization-sensors.jsonl'))
-    payload = ''.join(native_input(s, 42, DOMAIN, replay=True)+'\n' for s in fixes)
+    payload = ''.join(native_input(s, 42, DOMAIN, replay=True, both_axles=flat60)+'\n' for s in fixes)
     estimates = {}
     modes = (('--m14-flat60-localization-replay', '--m14-flat60-dry-localization-replay') if flat60 else
              ('--localization-replay', '--m14-dry-localization-replay'))

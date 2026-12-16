@@ -42,6 +42,29 @@ TEST(Localization, FlatRoadIntegratesRateNoiseAndRetainsBiasUncertainty) {
     }
 }
 
+TEST(Localization, FlatLaneUsesOnlyPlausibleSimultaneousFreeWheelMeasurements) {
+    const auto observe=[](double driven,std::optional<double> front,double acceleration=0.) {
+        Localization filter({0,.4,0,true,true});
+        initialize(filter);
+        auto input=sample(131,0,0,0,driven,acceleration);
+        input.wheel->front_mps=front;
+        return filter.step(input);
+    };
+    EXPECT_EQ(observe(15.,14.8).state,observe(14.8,std::nullopt).state);
+    for(double out:{0.,13.,15.1})
+        EXPECT_EQ(observe(15.,out).state,observe(15.,std::nullopt).state);
+    for(double invalid:{std::numeric_limits<double>::quiet_NaN(),17.}) {
+        EXPECT_EQ(observe(invalid,15.).reason,LocalizationReason::Range);
+        EXPECT_EQ(observe(15.,invalid).reason,LocalizationReason::Range);
+    }
+    EXPECT_EQ(observe(15.,14.8,-6.).state,observe(15.,std::nullopt,-6.).state);
+    Localization legacy({0,.4,0,true,false});
+    initialize(legacy);
+    auto input=sample(131);
+    input.wheel->front_mps=0.;
+    EXPECT_EQ(legacy.step(input).reason,LocalizationReason::Range);
+}
+
 TEST(Localization, StationaryInitializationUsesUniqueFixesAndLeverArm) {
     Localization filter({pi/2,.4,0});
     ASSERT_TRUE(filter.start_session(42,7,origin));

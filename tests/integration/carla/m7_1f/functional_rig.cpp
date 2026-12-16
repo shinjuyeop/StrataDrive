@@ -1209,6 +1209,8 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
             // The body pose has a separate evaluation-only path. Wheel data
             // for this estimator comes from the accepted physical observation.
             input.wheel=central::LocalizationWheel{stamp,(wheel->omega[2]+wheel->omega[3])*.355/2};
+            if(route_profile_==RouteProfile::Classical60)
+                input.wheel->front_mps=(wheel->omega[0]+wheel->omega[1])*.355/2;
             estimate=localization_->step(input);
             require(native_->pending_localization.size()<2,"localization pending overflow");
             Native::PendingLocalization pending{now,*estimate};

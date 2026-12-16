@@ -93,7 +93,7 @@ def native_profile(settings):
             f"{settings['initial_yaw_rad']:.17g} {settings['profile']['gnss']['rear_lever_x_m']:.17g}")
 
 
-def native_input(row, epoch, clock, *, omit=None, replay=False):
+def native_input(row, epoch, clock, *, omit=None, replay=False, both_axles=False):
     gnss = None if omit == 'gnss' else row['gnss']
     imu = None if omit == 'imu' else row['imu']
     ax, yaw_rate = (imu['acceleration_ue_mps2'][0], -imu['gyro_ue_rad_s'][2]) if imu else (0, 0)
@@ -103,6 +103,8 @@ def native_input(row, epoch, clock, *, omit=None, replay=False):
     if replay:
         omega = row['wheel_omega_rad_s']
         message += f" {int(omit != 'wheel')} {(omega[2]+omega[3])*.355/2:.17g}"
+        if both_axles:
+            message += f" {(omega[0]+omega[1])*.355/2:.17g}"
     return message
 
 
