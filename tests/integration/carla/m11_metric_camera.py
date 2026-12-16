@@ -61,8 +61,10 @@ M14_PROFILES = {
     'm14-braking40-v1': ('s01-40-braking', 'PROFILE M14-2-S01-BRAKING'),
     'm14-stopped-car40-v1': ('s01-40-car', 'PROFILE M14-2-S01-CAR'),
     'm14-dropout40-v1': ('s01-40-dropout', 'PROFILE M14-2-S01'),
+    'm14-command-loss40-v1': ('s01-40-command-loss', 'PROFILE M14-2-S01'),
     'm14-bend40-v1': ('s01-40-bend', 'PROFILE M14-2-S01-BEND'),
     'm14-dropout60-v1': ('flat-60-dropout', 'PROFILE M14-3-FLAT'),
+    'm14-command-loss60-v1': ('flat-60-command-loss', 'PROFILE M14-3-FLAT'),
     'm14-braking60-v1': ('flat-60-braking', 'PROFILE M14-3-FLAT'),
     'm14-veto60-v1': ('flat-60-car', 'PROFILE M14-3-FLAT'),
     'm14-flat60-v1': ('flat-60', 'PROFILE M14-3-FLAT'),
@@ -88,7 +90,7 @@ def classical_case(options):
         expected_name, _ = M14_PROFILES[profile['id']]
         expected = dict(ticks=4500, route='straight', first=0, last=720, speed_cap_mps=20/3.6,
                         corridor_half_width_m=1.45, plateau_s=[18.34, 28.34])
-        if expected_name in ('flat-60', 'flat-60-dropout', 'flat-60-car', 'flat-60-braking'):
+        if expected_name in ('flat-60', 'flat-60-dropout', 'flat-60-command-loss', 'flat-60-car', 'flat-60-braking'):
             expected.update(ticks=8000, last=2000, speed_cap_mps=60/3.6, corridor_half_width_m=1.65, plateau_s=[55, 65])
             if expected_name == 'flat-60-braking':
                 expected['target'] = dict(name='lead', blueprint='vehicle.audi.a2', x_m=320, y_m=0, speed_mps=5.5,
@@ -97,14 +99,18 @@ def classical_case(options):
                 expected['target'] = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=700, y_m=0)
             if expected_name == 'flat-60-dropout':
                 expected['dropout_ticks'] = [6000, 6030]
+            if expected_name == 'flat-60-command-loss':
+                expected['front_command_loss_ms'] = 60000
             if options.localization_gnss_hz != 20:
                 raise ValueError('flat road requires 20 Hz GNSS')
-        elif expected_name in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking', 's01-40-bend'):
+        elif expected_name in ('s01-40', 's01-40-dropout', 's01-40-command-loss', 's01-40-car', 's01-40-braking', 's01-40-bend'):
             expected.update(ticks=8000, last=920, speed_cap_mps=40/3.6, corridor_half_width_m=1.65, plateau_s=[38.34, 48.34])
             if expected_name == 's01-40-bend':
                 expected.update(last=910, plateau_s=[38.34, 43.34])
             if expected_name == 's01-40-dropout':
                 expected['dropout_ticks'] = [4400, 4430]
+            if expected_name == 's01-40-command-loss':
+                expected['front_command_loss_ms'] = 44000
             if expected_name == 's01-40-braking':
                 expected['target'] = dict(name='lead', blueprint='vehicle.audi.a2', x_m=148, y_m=0, speed_mps=5.5,
                                           deceleration=dict(first_tick=5350, last_tick=5460, speed_mps=0))

@@ -461,7 +461,7 @@ def run(arguments, collection_server, assets):
     loading_slot = None
     if map_name == "OpenDriveMap":
         from m14_visibility_probe import map_asset
-        if not (metric and metric[1] in ('flat-60', 'flat-60-dropout', 'flat-60-car', 'flat-60-braking') and not collection_server and
+        if not (metric and metric[1] in ('flat-60', 'flat-60-dropout', 'flat-60-command-loss', 'flat-60-car', 'flat-60-braking') and not collection_server and
                 route_definition['schema'] == 'm14-flat60-v1'):
             raise ValueError('isolated functional flat road only')
         directory = a.source.resolve()/'Unreal/CarlaUE4/Content/Carla/Maps/OpenDrive'

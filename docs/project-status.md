@@ -8,7 +8,7 @@
 
 Host와 Orin NX의 직선 분산 기능 SIL은 [20km/h](../deploy/m14-1-distributed.md), [40km/h](../deploy/m14-2-distributed.md), [60km/h](../deploy/m14-3-distributed.md)에서 통과했다. 시뮬레이션 시간은 실제 경과 시간의 각각 0.063배, 0.069배, 0.081배였다. 60km/h 수치는 개선을 통합한 주행 기준이다. 세 속도 모두 실시간 주행은 미수용이다.
 
-[보호 제동](../deploy/m14-1-protection.md) · [곡선과 회귀](../deploy/m14-1-curve.md) · [선행차 감속](../deploy/m14-1-braking.md) · [정속 선행차](../deploy/m14-1-follow.md) · [횡단 보행자](../deploy/m14-1-crossing.md) · [정지 차량](../deploy/m14-1-stopped-car.md) · [직선 주행](../deploy/m14-1-straight20.md) · [시험 계획](test-plan/m14-speed-protocol.md) · [노선과 거리 계산](../deploy/m14-0-route-study.md) · [다음 작업](#다음-작업)
+[40·60km/h 명령 상실](../deploy/m14-command-loss.md) · [보호 제동](../deploy/m14-1-protection.md) · [곡선과 회귀](../deploy/m14-1-curve.md) · [선행차 감속](../deploy/m14-1-braking.md) · [정속 선행차](../deploy/m14-1-follow.md) · [횡단 보행자](../deploy/m14-1-crossing.md) · [정지 차량](../deploy/m14-1-stopped-car.md) · [직선 주행](../deploy/m14-1-straight20.md) · [시험 계획](test-plan/m14-speed-protocol.md) · [노선과 거리 계산](../deploy/m14-0-route-study.md) · [다음 작업](#다음-작업)
 
 ## M13 저속 실시간 주행
 

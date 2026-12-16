@@ -89,8 +89,10 @@ M14_CASES = {
     's01-40-braking': ('m14-braking40-v1', 'PROFILE M14-2-S01-BRAKING'),
     's01-40-car': ('m14-stopped-car40-v1', 'PROFILE M14-2-S01-CAR'),
     's01-40-dropout': ('m14-dropout40-v1', 'PROFILE M14-2-S01'),
+    's01-40-command-loss': ('m14-command-loss40-v1', 'PROFILE M14-2-S01'),
     's01-40-bend': ('m14-bend40-v1', 'PROFILE M14-2-S01-BEND'),
     'flat-60-dropout': ('m14-dropout60-v1', 'PROFILE M14-3-FLAT'),
+    'flat-60-command-loss': ('m14-command-loss60-v1', 'PROFILE M14-3-FLAT'),
     'flat-60-braking': ('m14-braking60-v1', 'PROFILE M14-3-FLAT'),
     'flat-60-car': ('m14-veto60-v1', 'PROFILE M14-3-FLAT'),
     'flat-60': ('m14-flat60-v1', 'PROFILE M14-3-FLAT'),
@@ -206,9 +208,11 @@ def evaluate(trial, output, executable):
     config = metadata['classical']
     m14 = config['name'] in M14_CASES
     bend = config['name'] == 's01-40-bend'
+    loss_time_ms = {'s01-20-command-loss': 24000, 's01-40-command-loss': 44000,
+                    'flat-60-command-loss': 60000}.get(config['name'])
     depth_stop = config['name'] in ('flat-60-car', 'flat-60-braking')
-    flat60 = depth_stop or config['name'] in ('flat-60', 'flat-60-dropout')
-    extended = flat60 or bend or config['name'] in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking')
+    flat60 = depth_stop or config['name'] in ('flat-60', 'flat-60-dropout', 'flat-60-command-loss')
+    extended = flat60 or bend or config['name'] in ('s01-40', 's01-40-dropout', 's01-40-command-loss', 's01-40-car', 's01-40-braking')
     curve = config['name'] == 's02-curve'
     rapid_stop = config['name'] == 's01-40-braking'
     braking_lead = config['name'] == 's01-20-braking'
@@ -235,7 +239,7 @@ def evaluate(trial, output, executable):
                 config.get('dropout_ticks') != ([6000, 6030] if config['name'] == 'flat-60-dropout' else
                                                [4400, 4430] if config['name'] == 's01-40-dropout' else
                                                [2400, 2430] if config['name'] == 's01-20-dropout' else None) or
-                config.get('front_command_loss_ms') != (24000 if config['name'] == 's01-20-command-loss' else None) or
+                config.get('front_command_loss_ms') != loss_time_ms or
                 (not curve and (frozen['scenario'] != ('Flat-60' if flat60 else 'S01-Bend' if bend else 'S01-40' if extended else 'S01') or
                                 config['first'] != 0 or config['last'] != (2000 if flat60 else 910 if bend else 920 if extended else 720) or
                                 config['route'] != 'straight')) or bool(metadata['targets']) != (obstacle or following or depth_stop)):
@@ -405,7 +409,7 @@ def evaluate(trial, output, executable):
                 w['solver_omega_rad_s'] == 0 for w in physical['wheels'])
         if depth_stop:
             series[-1]['depth_veto'] = native.get('depth_veto')
-        if config['name'] == 's01-20-command-loss':
+        if loss_time_ms is not None:
             if native['diagnostics']['fault'] != 4:
                 raise ValueError('wrong fault at front command link')
             series[-1].update(front_loss_ns=native.get('front_command_loss_ns', 0),
@@ -480,7 +484,8 @@ def evaluate(trial, output, executable):
             result['passed'] = result['passed'] and result['braking_budget']['passed']
         (output/'results.json').write_text(json.dumps(result, indent=2)+'\n')
         return result
-    if case in ('s01-20-dropout', 's01-20-command-loss', 's01-40-dropout', 'flat-60-dropout'):
+    if case in ('s01-20-dropout', 's01-20-command-loss', 's01-40-dropout',
+               's01-40-command-loss', 'flat-60-dropout', 'flat-60-command-loss'):
         from m14_loss import loss_metrics
         result['loss'] = loss_metrics(case, series, controls, pairs, history, omitted)
         result['passed'] = completed and result['loss']['passed'] and camera['coverage'] == 1

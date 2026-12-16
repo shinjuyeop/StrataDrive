@@ -21,9 +21,12 @@ def confirmed_standstill(samples):
 
 
 def loss_metrics(case, series, controls, pairs, history, omitted):
-    extended = case in ('s01-40-dropout', 'flat-60-dropout')
-    ticks, target, begin = ((8000, 60, 6000) if case == 'flat-60-dropout' else
-                            (8000, 40, 4400) if extended else (4500, 20, 2400))
+    command = case.endswith('-command-loss')
+    road = case.removesuffix('-command-loss' if command else '-dropout')
+    profiles = {'s01-20': (4500, 20, 2400), 's01-40': (8000, 40, 4400), 'flat-60': (8000, 60, 6000)}
+    if road == case or road not in profiles:
+        raise ValueError('unknown loss scenario')
+    ticks, target, begin = profiles[road]
     if (len(series) != ticks+1 or not controls or not history or len(pairs) != ticks//10 or
             any(b['frame'] != a['frame'] + 1 or abs(b['ns']-a['ns']-10_000_000) > 2
                 for a, b in zip(series, series[1:]))):
@@ -34,9 +37,10 @@ def loss_metrics(case, series, controls, pairs, history, omitted):
         return dict(passed=False, reason='no protection')
     detection = first['protection_detection_ns']
     last = series[-1]
-    command = case == 's01-20-command-loss'
     if command:
-        onset = origin + 24_000_000_000
+        # Commands are relative to the first controller release. Camera
+        # omissions use the physics grid from the beginning of the trial.
+        onset = origin + begin*10_000_000
         traces = [r for r in series if r['ns'] >= onset]
         evidence = bool(not omitted and traces and all(r['front_loss_ns'] == onset for r in traces)
                         and not any(r['front_loss_ns'] or r['omissions'] for r in series if r['ns'] < onset)
@@ -44,8 +48,6 @@ def loss_metrics(case, series, controls, pairs, history, omitted):
                         and first['omissions'] > 0 and not first['rejection'])
         source = dict(omitted_commands=last['omissions'])
     else:
-        if case not in ('s01-20-dropout', 's01-40-dropout', 'flat-60-dropout'):
-            raise ValueError('unknown loss scenario')
         barriers = sorted(r['barrier_frame'] for r in pairs.values())
         base = series[0]['frame']
         expected = [f for f in barriers if begin <= f-base < begin+30]

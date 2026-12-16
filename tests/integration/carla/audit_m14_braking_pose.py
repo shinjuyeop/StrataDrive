@@ -32,7 +32,7 @@ def summary(rows, truth):
 def evaluate(path, binary):
     cfg = read_json(path/'localization-config.json')
     profile = read_json(path/'metric-config.json')['classical']
-    flat60 = profile['name'] in ('flat-60', 'flat-60-dropout', 'flat-60-car', 'flat-60-braking')
+    flat60 = profile['name'] in ('flat-60', 'flat-60-dropout', 'flat-60-command-loss', 'flat-60-car', 'flat-60-braking')
     if profile['speed_cap_mps'] != (60 if flat60 else 40)/3.6 or profile['ticks'] != 8000 or cfg['mode'] != 'control':
         raise ValueError('expected a long M14 mission')
     fixes = list(json_rows(path/'localization-sensors.jsonl'))

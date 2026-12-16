@@ -677,8 +677,11 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         // Interrupt only the delivery to the front zone. An ordinary stop
         // request would mask the missing command and bypass its own watchdog.
         if(controller_due && classical && diagnostic_fault==DiagnosticFault::FrontCommandLoss &&
-           speed_origin && now-speed_origin>=24000*ms && !command_omission.injection_ns)
-            command_omission.injection_ns=now;
+           speed_origin && !command_omission.injection_ns) {
+            const auto& profile=classical->route.config();
+            const Time delay=(profile.flat60()?60000:profile.extended40()?44000:24000)*ms;
+            if(now-speed_origin>=delay)command_omission.injection_ns=now;
+        }
         if(controller_due && speed_origin && now-speed_origin>=(terminal_mode==SpeedTerminal::NormalStop30?35000:15000)*ms && terminal_mode!=SpeedTerminal::None && terminal_mode!=SpeedTerminal::PedestrianSimulation && terminal_mode!=SpeedTerminal::Classical) {
             if(!trigger_ns){trigger_ns=now;if(diagnostic_fault==DiagnosticFault::FrontLinkFailure)zones[0].work.close();}
             if((terminal_mode==SpeedTerminal::NormalStop || terminal_mode==SpeedTerminal::StopProtection || terminal_mode==SpeedTerminal::NormalStop30) && diagnostic_fault!=DiagnosticFault::SpeedInputLoss && diagnostic_fault!=DiagnosticFault::FrontCommandLoss && diagnostic_fault!=DiagnosticFault::FrontLinkFailure)
@@ -1493,7 +1496,9 @@ void FunctionalRig::drop_actual(bool value) {drop_actual_=value;}
 void FunctionalRig::diagnostic_profile(DiagnosticFault fault) {
     require(!native_ && !watch_ && fault>=DiagnosticFault::None && fault<=DiagnosticFault::FrontLinkFailure &&
         (route_profile_==RouteProfile::Straight30Stop ||
-         (route_profile_==RouteProfile::Classical20 && fault==DiagnosticFault::FrontCommandLoss && classical_config_)) &&
+         ((route_profile_==RouteProfile::Classical20 || route_profile_==RouteProfile::Classical40 ||
+           route_profile_==RouteProfile::Classical60) && fault==DiagnosticFault::FrontCommandLoss &&
+           classical_config_ && plant_fd_<0)) &&
         !route_.empty(),"diagnostic fault outside its frozen route before INIT");
     diagnostic_fault_=fault;
 }

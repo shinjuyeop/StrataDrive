@@ -14,9 +14,12 @@ class LossEvidence(unittest.TestCase):
     @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
     def test_injection_is_part_of_the_frozen_profile(self):
         for name, profile, key, change in [('s01-20-dropout', 'm14-dropout20-v1', 'dropout_ticks', [500,530]),
-                                          ('s01-20-command-loss', 'm14-command-loss20-v1', 'front_command_loss_ms', 300)]:
+                                          ('s01-20-command-loss', 'm14-command-loss20-v1', 'front_command_loss_ms', 300),
+                                          ('s01-40-command-loss', 'm14-command-loss40-v1', 'front_command_loss_ms', 24000),
+                                          ('flat-60-command-loss', 'm14-command-loss60-v1', 'front_command_loss_ms', 44000)]:
             config = Path(__file__).resolve().parents[3]/'profiles'/(profile+'.json')
-            options = SimpleNamespace(classical=config, metric_camera=['', name, '', ''], ticks=4500,
+            options = SimpleNamespace(classical=config, metric_camera=['', name, '', ''], ticks=4500 if name.startswith('s01-20') else 8000,
+                                      localization_gnss_hz=20,
                                       classical_collection=False, classical_dropout=False, learned_control=None,
                                       learned_shadow=None)
             raw = json.loads(config.read_text())
@@ -84,6 +87,26 @@ class LossEvidence(unittest.TestCase):
             self.assertFalse(self.evaluate()['passed'])
         with patch.dict(self.rows[2686], stationary=False, speed=.0011):
             self.assertFalse(self.evaluate()['passed'])
+
+    def test_command_loss_keeps_control_origin_separate_from_camera_clock(self):
+        pairs = {i: dict(barrier_frame=i+4) for i in range(0, 8000, 10)}
+        for road, at, target in [('s01-40', 4400, 40), ('flat-60', 6000, 60)]:
+            start = at+140
+            rows = []
+            for i in range(8001):
+                point = self.rows[min(4500, max(0, i-start+2400))]
+                rows.append(dict(point, ns=i*10_000_000, frame=i,
+                                 speed=0 if point['stationary'] else (target-.2)/3.6,
+                                 protection_detection_ns=(start+10)*10_000_000 if i>=start+10 else 0,
+                                 front_loss_ns=start*10_000_000 if i>=start else 0,
+                                 rejection=0, omissions=int(i>=start)))
+            def evaluate(origin):
+                return loss_metrics(road+'-command-loss', rows, [dict(origin_ns=origin)],
+                                    pairs, self.history, [])['passed']
+            self.assertTrue(evaluate(1_400_000_000))
+            self.assertFalse(evaluate(0))
+            with patch.dict(rows[start+10], omissions=0):
+                self.assertFalse(evaluate(1_400_000_000))
 
     def test_short_final_hold_or_late_resumption_is_not_a_stop(self):
         for r in self.rows[2650:4401]:

@@ -21,9 +21,13 @@ def replay(trial, binary, depth):
     cfg = read_json(trial / 'metric-config.json')
     settings = read_json(trial / 'localization-config.json')
     profile = cfg['classical']
-    if (cfg['case'] != 's01-20-command-loss' or profile['id'] != 'm14-command-loss20-v1'
+    cases = {'s01-20-command-loss': (20, 24000), 's01-40-command-loss': (40, 44000),
+             'flat-60-command-loss': (60, 60000)}
+    expected = cases.get(cfg['case'])
+    if (not expected or profile['id'] != f'm14-command-loss{expected[0]}-v1'
+            or profile['name'] != cfg['case'] or profile.get('front_command_loss_ms') != expected[1]
             or settings['mode'] != 'control' or (trial.parent / 'bridge.json').exists()):
-        raise ValueError('require Host S01 front command loss')
+        raise ValueError('require Host M14 front command loss')
     pairs = {}
     for pair in json_rows(trial / 'metric-pairs.jsonl'):
         if pair['barrier_frame'] in pairs:
