@@ -136,6 +136,15 @@ class M14Profile(unittest.TestCase):
         _, route = configure(self.options, road)
         self.assertEqual(len(route['points']), 2001)
         self.assertEqual(classical_case(self.options)['target']['name'], 'stopped-car')
+        self.options.metric_camera[1] = 'flat-60-braking'
+        with self.assertRaises(ValueError):
+            classical_case(self.options)
+        self.options.classical = PROFILES/'m14-braking60-v1.json'
+        _, moving_route = configure(self.options, road)
+        self.assertEqual(route['points'], moving_route['points'])
+        lead = classical_case(self.options)['target']
+        self.assertEqual(lead['name'], 'lead')
+        self.assertEqual(lead['deceleration'], dict(first_tick=5850, last_tick=5960, speed_mps=0))
         self.options.metric_camera[1] = 'flat-60'
         with self.assertRaises(ValueError):
             classical_case(self.options)

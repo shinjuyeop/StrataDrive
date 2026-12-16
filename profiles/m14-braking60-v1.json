@@ -1,0 +1,33 @@
+{
+  "id": "m14-braking60-v1",
+  "localization_profile": "m11-localization-v1",
+  "metric_profile": "m11-metric-world-v1",
+  "closed_fixture_near_field": true,
+  "near_field_basis": "Dedicated OpenDriveMap lane 1/-1 with one braking lead beyond the initial horizon and no lateral ingress.",
+  "cases": {
+    "flat-60-braking": {
+      "ticks": 8000,
+      "route": "straight",
+      "first": 0,
+      "last": 2000,
+      "speed_cap_mps": 16.666666666666668,
+      "corridor_half_width_m": 1.65,
+      "plateau_s": [
+        55,
+        65
+      ],
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 320,
+        "y_m": 0,
+        "speed_mps": 5.5,
+        "deceleration": {
+          "first_tick": 5850,
+          "last_tick": 5960,
+          "speed_mps": 0
+        }
+      }
+    }
+  }
+}

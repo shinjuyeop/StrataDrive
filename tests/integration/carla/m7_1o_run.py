@@ -230,7 +230,7 @@ def run(arguments, collection_server, assets):
               "s01-20-crossing": "-StrataM14CrossingFixture"}.get(a.metric_camera[1]) if a.classical else None
     lead = None
     if metric and metric[4] and metric[4].get("target", {}).get("deceleration"):
-        lead = "-StrataM14LeadFixture" if metric[1] in ("s01-20-braking", "s01-40-braking") else "-StrataM13LeadFixture"
+        lead = "-StrataM14LeadFixture" if metric[1] in ("s01-20-braking", "s01-40-braking", "flat-60-braking") else "-StrataM13LeadFixture"
     recipe = (a.engine,a.source,a.rpc_port,map_name,walker,lead,a.vehicle_substeps)
     previous_episode = None
     if collection_server:
@@ -461,7 +461,7 @@ def run(arguments, collection_server, assets):
     loading_slot = None
     if map_name == "OpenDriveMap":
         from m14_visibility_probe import map_asset
-        if not (metric and metric[1] in ('flat-60', 'flat-60-dropout', 'flat-60-car') and not collection_server and
+        if not (metric and metric[1] in ('flat-60', 'flat-60-dropout', 'flat-60-car', 'flat-60-braking') and not collection_server and
                 route_definition['schema'] == 'm14-flat60-v1'):
             raise ValueError('isolated functional flat road only')
         directory = a.source.resolve()/'Unreal/CarlaUE4/Content/Carla/Maps/OpenDrive'

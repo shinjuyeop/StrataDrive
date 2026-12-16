@@ -16,8 +16,11 @@ def check_lead(metadata, target_gt, series):
     expected = dict(name='lead', blueprint='vehicle.audi.a2', x_m=31.5, y_m=0, speed_mps=3.6)
     config = metadata['classical']
     braking = config.get('name') == 's01-20-braking'
-    rapid = config.get('name') == 's01-40-braking'
-    if rapid:
+    rapid = config.get('name') in ('s01-40-braking', 'flat-60-braking')
+    if config.get('name') == 'flat-60-braking':
+        expected.update(x_m=320, speed_mps=5.5,
+                        deceleration=dict(first_tick=5850, last_tick=5960, speed_mps=0))
+    elif rapid:
         expected.update(x_m=148, speed_mps=5.5,
                         deceleration=dict(first_tick=5350, last_tick=5460, speed_mps=0))
     if braking:
@@ -383,17 +386,24 @@ def braking_response(series, tracking, obstacle, status, actor_id):
                 final_gap_m=series[-1]['gap'])
 
 
-def rapid_response(series, tracking, obstacle, status, actor_id):
-    """High-speed approach and sudden braking, without a paced-follow window."""
-    begin, end = series[5350], series[5460]
+def ramp_clock_valid(ramp):
+    if len(ramp) != 111:
+        return False
     # Require one clock throughout the 110 intervals. CARLA accumulates
     # a float32 fixed step. Subtracting two timestamps independently
     # rounded to integer ns contributes at most 1 ns to each offset.
+    begin = ramp[0]
+    return any(all(row['frame'] == begin['frame'] + i and
+                   abs(row['ns'] - begin['ns'] - i*step) <= 1
+                   for i, row in enumerate(ramp))
+               for step in (10_000_000, float(np.float32(.01))*1e9))
+
+
+def rapid_response(series, tracking, obstacle, status, actor_id):
+    """High-speed approach and sudden braking, without a paced-follow window."""
+    begin, end = series[5350], series[5460]
     ramp = series[5350:5461]
-    clock_ok = any(all(row['frame'] == begin['frame'] + i and
-                       abs(row['ns'] - begin['ns'] - i*step) <= 1
-                       for i, row in enumerate(ramp))
-                   for step in (10_000_000, float(np.float32(.01))*1e9))
+    clock_ok = ramp_clock_valid(ramp)
     origin = begin['ns']
     decision = obstacle['events'].get('decision')
     root = tracking['requested_stop_ns']

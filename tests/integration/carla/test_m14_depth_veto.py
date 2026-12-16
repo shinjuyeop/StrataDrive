@@ -32,3 +32,20 @@ class VetoEvidence(unittest.TestCase):
                 verify_veto(self.rows, self.pair, cell)
         with self.assertRaises(ValueError):
             verify_veto(self.rows, dict(self.pair, barrier_frame=105), 116)
+
+    def test_braking_must_be_observed_in_motion_on_the_full_clock(self):
+        from m14_depth_veto import verify_braking_lead
+
+        def check(index=50, delay=40_000_000, changed=None, residual=0.):
+            rows = [dict(frame=800+i, ns=round(i*9_999_999.776482582), target_speed=(110-i)*.05,
+                         speed=16.5, gap=125.) for i in range(111)]
+            if changed:
+                rows[50].update(changed)
+            return verify_braking_lead(rows, rows[index], rows[index]['ns']+delay, [dict(target_speed=residual)])
+
+        self.assertEqual(check()['lead_at_capture_mps'], 3.)
+        for case in [dict(index=0), dict(index=110), dict(delay=-1), dict(index=109),
+                     dict(changed=dict(target_speed=0.)), dict(changed=dict(target_speed=5.49)),
+                     dict(changed=dict(ns=500_000_000)), dict(residual=.10)]:
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                check(**case)

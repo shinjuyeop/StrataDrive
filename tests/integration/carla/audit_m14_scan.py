@@ -55,7 +55,7 @@ def summarize(paths, frames, horizon):
 def compare(trial, before, after, output, count, twice):
     config = read_json(trial/'metric-config.json')
     mission = config['classical']['name']
-    if mission in ('flat-60', 'flat-60-car'):
+    if mission in ('flat-60', 'flat-60-car', 'flat-60-braking'):
         horizon = 120
     elif mission in ('s01-40', 's01-40-car', 's01-40-braking'):
         horizon = 80

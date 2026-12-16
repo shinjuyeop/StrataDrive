@@ -28,14 +28,43 @@ def verify_veto(series, pair, cell):
     return first
 
 
-def evaluate(trial, metadata, target_gt, series, pairs, history, omitted):
+def verify_braking_lead(ramp, observed, detected, stopped):
+    """The raised surface must belong to a lead still braking at exposure."""
+    from m14_follow import ramp_clock_valid
+    if not ramp_clock_valid(ramp):
+        raise ValueError('incomplete lead deceleration clock')
+    start, end = ramp[0], ramp[-1]
+    offset = observed['frame'] - start['frame']
+    if not (0 < offset < len(ramp)-1 and ramp[offset] is observed and
+            start['ns'] < observed['ns'] <= detected < end['ns'] and
+            59 <= start['speed']*3.6 <= 60 and abs(start['target_speed']-5.5) <= .05 and
+            .05 < observed['target_speed'] <= start['target_speed']-.25 and
+            end['target_speed'] <= .05 and all(row['target_speed'] <= .05 for row in stopped)):
+        raise ValueError('expected an approaching, decelerating lead before standstill')
+    return dict(onset_ns=start['ns'], lead_stopped_ns=end['ns'], duration_ns=end['ns']-start['ns'],
+                gap_at_onset_m=start['gap'], lead_at_capture_mps=observed['target_speed'],
+                onset_to_capture_ms=(observed['ns']-start['ns'])/1e6,
+                onset_to_detection_ms=(detected-start['ns'])/1e6)
+
+
+def evaluate(trial, metadata, target_gt, series, pairs, history, omitted, status):
     if (omitted or len(pairs) != 800 or len(series) != 8001 or not history or
             any(p['reason'] or p['candidate']['normal_stop'] for p in history) or
             any(b['frame'] != a['frame']+1 or abs(b['ns']-a['ns']-10_000_000) > 2
                 for a, b in zip(series, series[1:]))):
         raise ValueError('incomplete or contaminated obstacle evidence')
-    target = check_target(metadata, target_gt, series)
-    name = 'stopped-car'
+    moving = metadata['classical']['name'] == 'flat-60-braking'
+    if moving:
+        from m14_follow import check_lead
+        target = check_lead(metadata, target_gt, series)
+        name = 'lead'
+        binding = status['binding']
+        if (int(binding['frame']) != series[0]['frame'] or
+                binding.get('fixture_lead_actor') != str(metadata['targets'][name]['id'])):
+            raise ValueError('unbound lead actor')
+    else:
+        target = check_target(metadata, target_gt, series)
+        name = 'stopped-car'
     spec = metadata['targets'][name]
     timeline = {r['frame']: r for r in series}
     # Use every exposure after planning begins. No new plan is needed for
@@ -83,4 +112,8 @@ def evaluate(trial, metadata, target_gt, series, pairs, history, omitted):
     source = dict(target=target, exposure_frame=frame, checked_exposures=checked, rgb_matched=matched,
                   depth_lower_m=near, visible_range_m=distance, gap_at_capture_m=gap,
                   reserved_margin_m=margin, admission_ns=pair['barrier_source_ns'])
+    if moving:
+        source['lead_braking'] = verify_braking_lead(
+            series[5850:5961], timeline[frame], first['protection_detection_ns'], series[5961:])
+        evidence = evidence and target['minimum_stopping_margin_m'] >= 0
     return protection_metrics(series, first, pair['source_ns'], 60, evidence, source)

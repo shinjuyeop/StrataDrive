@@ -37,7 +37,7 @@ def evaluate(directory):
     path = directory/'evaluation-only.jsonl'
     rows = list(json_rows(path))
     if (not audit['passed'] or audit['case'] not in
-            ('s01-40', 's01-40-dropout', 'flat-60', 'flat-60-dropout', 'flat-60-car') or
+            ('s01-40', 's01-40-dropout', 'flat-60', 'flat-60-dropout', 'flat-60-car', 'flat-60-braking') or
             len(rows) != 8001 or any(a['frame']+1 != b['frame'] for a, b in zip(rows, rows[1:]))):
         raise ValueError('expected a complete accepted straight-road trial')
     budget = audit['braking_budget']

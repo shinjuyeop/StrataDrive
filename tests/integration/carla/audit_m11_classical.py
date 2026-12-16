@@ -91,6 +91,7 @@ M14_CASES = {
     's01-40-dropout': ('m14-dropout40-v1', 'PROFILE M14-2-S01'),
     's01-40-bend': ('m14-bend40-v1', 'PROFILE M14-2-S01-BEND'),
     'flat-60-dropout': ('m14-dropout60-v1', 'PROFILE M14-3-FLAT'),
+    'flat-60-braking': ('m14-braking60-v1', 'PROFILE M14-3-FLAT'),
     'flat-60-car': ('m14-veto60-v1', 'PROFILE M14-3-FLAT'),
     'flat-60': ('m14-flat60-v1', 'PROFILE M14-3-FLAT'),
     's01-40': ('m14-straight40-v1', 'PROFILE M14-2-S01'),
@@ -205,7 +206,8 @@ def evaluate(trial, output, executable):
     config = metadata['classical']
     m14 = config['name'] in M14_CASES
     bend = config['name'] == 's01-40-bend'
-    flat60 = config['name'] in ('flat-60', 'flat-60-dropout', 'flat-60-car')
+    depth_stop = config['name'] in ('flat-60-car', 'flat-60-braking')
+    flat60 = depth_stop or config['name'] in ('flat-60', 'flat-60-dropout')
     extended = flat60 or bend or config['name'] in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking')
     curve = config['name'] == 's02-curve'
     rapid_stop = config['name'] == 's01-40-braking'
@@ -236,7 +238,7 @@ def evaluate(trial, output, executable):
                 config.get('front_command_loss_ms') != (24000 if config['name'] == 's01-20-command-loss' else None) or
                 (not curve and (frozen['scenario'] != ('Flat-60' if flat60 else 'S01-Bend' if bend else 'S01-40' if extended else 'S01') or
                                 config['first'] != 0 or config['last'] != (2000 if flat60 else 910 if bend else 920 if extended else 720) or
-                                config['route'] != 'straight')) or bool(metadata['targets']) != (obstacle or following or config['name'] == 'flat-60-car')):
+                                config['route'] != 'straight')) or bool(metadata['targets']) != (obstacle or following or depth_stop)):
             raise ValueError('M14 fixture scope')
     server_receipt=trial.parent/'server-trial.json'
     learned=read_json(server_receipt).get('learned_manifest',{}) if server_receipt.exists() else {}
@@ -401,7 +403,7 @@ def evaluate(trial, output, executable):
         if m14:
             series[-1]['stationary'] = abs(speed) <= .001 and all(
                 w['solver_omega_rad_s'] == 0 for w in physical['wheels'])
-        if config['name'] == 'flat-60-car':
+        if depth_stop:
             series[-1]['depth_veto'] = native.get('depth_veto')
         if config['name'] == 's01-20-command-loss':
             if native['diagnostics']['fault'] != 4:
@@ -469,9 +471,9 @@ def evaluate(trial, output, executable):
         if result['localization']['gnss_hz'] != 20:
             raise ValueError('extended S01 fix rate')
         result['observed_ground'] = ground_audit(trial, pairs, [h for h in history if not h['reason']], horizon=120 if flat60 else 80)
-    if case == 'flat-60-car':
+    if depth_stop:
         from m14_depth_veto import evaluate
-        event = result['depth_veto'] = evaluate(trial, metadata, target_gt, series, pairs, history, omitted)
+        event = result['depth_veto'] = evaluate(trial, metadata, target_gt, series, pairs, history, omitted, status)
         result['passed'] = completed and event['passed'] and camera['coverage'] == 1
         if event['passed']:
             result['braking_budget'] = braking_budget(series, event['detected_ns'])
