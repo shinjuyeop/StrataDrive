@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Isolated M14-2 experiment. A generated tree grants no driving qualification.
+set -euo pipefail
+if [[ $# != 1 ]]; then
+    echo "Usage: prepare_s01_horizon.sh NEW_SOURCE_DIRECTORY" >&2
+    exit 2
+fi
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+repo=$(git -C "$here" rev-parse --show-toplevel)
+dest=$(realpath -m -- "$1")
+bash "$here/prepare_s01_wall.sh" "$dest" normal >/dev/null
+scenario=tests/integration/carla/scenarios/m14_straight40_v1.json
+cp -- "$repo/$scenario" "$dest/$scenario"
+cp -- "$repo/deploy/m14_sampling.py" "$dest/deploy/"
+(
+    cd "$dest"
+    echo "ff06a324be10301872bde4a53d8d2bdc3cb1433987aba11e897bd2310d8ce58d  $scenario" | sha256sum --check --quiet -
+    git apply --no-index --check "$here/s01-horizon40.patch"
+    git apply --no-index "$here/s01-horizon40.patch"
+    bash -n deploy/m12_2r/run_integrated.sh
+    bash -n deploy/m12_2r/run_ecus.sh
+)
+printf '%s\n' "$dest"

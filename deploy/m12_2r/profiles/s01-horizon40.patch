@@ -1,0 +1,1237 @@
+--- a/central/planning/classical_planner.cpp
++++ b/central/planning/classical_planner.cpp
+@@ -220,7 +220,8 @@
+     const auto& corridor=scene.corridor;
+     if((config_.m14_fixture() && (corridor.half_width_m!=(config_.long_corridor()?1.65:1.45) ||
+          corridor.total_ground_cells!=(config_.long_corridor()?(config_.sight_m()-2)*9:23U*7))) ||
+-       (config_.long_corridor() && (scene.revision!=1 || corridor.near_blind_m!=4.9886322021484375 ||
++       (config_.long_corridor() && ((scene.revision!=1 && !(config_.revision==PlannerRouteConfig::kStraight40Revision &&
++        scene.revision==camera_contract(MetricCameraProfile::Horizon2k).revision)) || corridor.near_blind_m!=4.9886322021484375 ||
+          corridor.far_limit_m!=corridor.near_blind_m+(config_.sight_m()-2) || corridor.supported_ground_cells<6)) ||
+        scene.status==MetricStatus::Unavailable || scene.count>scene.tracks.size() ||
+        corridor.status==CorridorStatus::Invalid || !std::isfinite(corridor.clear_to_m) ||
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -627,7 +627,9 @@
+     const auto values=[](const MetricCalibration& c) {
+         return std::array<double,9>{c.fx,c.fy,c.cx,c.cy,c.mount.x,c.mount.y,c.mount.z,c.pitch_rad,c.ground_z_m};
+     };
+-    if(depth_range(corridor)>25 && calibration.revision!=1)
++    if(depth_range(corridor)>25 && (camera_.width!=kNative2kWidth || camera_.height!=kNative2kHeight ||
++       (calibration.revision!=1 && !(profile==MetricCameraProfile::Horizon2k &&
++        corridor==MetricCorridorProfile::LongStraightFixture))))
+         throw std::invalid_argument("long-range fixture requires full-resolution depth");
+     if(calibration_.revision!=registered.revision || values(calibration_)!=values(registered))
+         throw std::invalid_argument("unregistered metric calibration");
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -16,10 +16,21 @@
+ import time
+
+ BYTES = 2560 * 1536 * 4
+-HEADER = struct.Struct("!IQQQII32s32s")
++EXPOSURE = struct.Struct("!IQQQI32s")
++HORIZON_RGB, HORIZON_DEPTH = 8, 9
++
++
++def exposure_header(header, kind, limit, identity):
++    if len(header) != EXPOSURE.size:
++        raise EOFError("partial exposure header")
++    mode, seq, frame, source, size, sha = EXPOSURE.unpack(header)
++    if mode != kind or not 0 < size <= limit or (seq, frame, source) != identity:
++        raise ValueError("invalid exposure identity or length")
++    return size, sha
++
++
++
+ METRIC_BARRIER_BYTES = 262144
+-ACTIVE_METRIC = 6
+-ACTIVE_RGB_HALVES = 7
+ FIRST_LENGTH = struct.Struct("!I")
+
+
+@@ -194,6 +205,70 @@
+         return duration
+
+
++class DepthRows:
++    """Four independent Zstd streams. Hash the original BGRA image in row order."""
++    lengths = struct.Struct("!4I")
++    size = BYTES
++    chunk = BYTES // 4
++
++    def __init__(self, stack, library, *, output=None):
++        self.external_output = output is not None
++        if self.external_output:
++            if memoryview(output).nbytes != BYTES:
++                raise ValueError("metric depth shape")
++            self.output = (c.c_char * BYTES).from_buffer(output)
++            stack.callback(setattr, self, 'output', None)
++        self.rows = []
++        for i in range(4):
++            part = output[i*self.chunk:(i+1)*self.chunk] if self.external_output else None
++            self.rows.append(stack.enter_context(Codec(library, self.chunk, output=part)))
++        # Closing the pool before the views is mandatory on partial read or decode failure.
++        self.pool = stack.enter_context(ThreadPoolExecutor(max_workers=4))
++
++    def _pack(self, index, data):
++        codec = self.rows[index]
++        offset = c.cast(data, c.c_void_p).value + index*self.chunk
++        used = codec.lib.strata_zstd_compress(codec.context, 1, 1, offset, self.chunk,
++                                              codec.packed, len(codec.packed))
++        if not used:
++            raise ValueError("depth compression")
++        return codec.packed[:used]
++
++    def compress(self, mode, data):
++        if mode != 1 or type(data) is not bytes or len(data) != BYTES:
++            raise ValueError("expected immutable 2K Depth")
++        jobs = [self.pool.submit(self._pack, i, data) for i in range(4)]
++        parts = [job.result() for job in jobs]
++        return self.lengths.pack(*map(len, parts)) + b"".join(parts)
++
++    def decompress(self, mode, stream, length, digest):
++        if mode != 1 or length <= self.lengths.size or not self.external_output:
++            raise ValueError("invalid depth packet")
++        header = stream.read(self.lengths.size)
++        if len(header) != self.lengths.size:
++            raise EOFError("partial depth lengths")
++        sizes = self.lengths.unpack(header)
++        if sum(sizes) + len(header) != length:
++            raise ValueError("depth packet length mismatch")
++        jobs = []
++        for size, codec in zip(sizes, self.rows, strict=True):
++            if not 0 < size <= len(codec.packed):
++                raise ValueError("depth strip length")
++            with memoryview(codec.packed).cast('B')[:size] as view:
++                if stream.readinto(view) != size:
++                    raise EOFError("partial Depth")
++            jobs.append(self.pool.submit(codec._decode, 1, codec.packed, size))
++        self.received = now()
++        sha = hashlib.sha256()
++        costs = []
++        for job, codec in zip(jobs, self.rows, strict=True):
++            costs.append(job.result())
++            sha.update(memoryview(codec.output))
++        if sha.digest() != digest:
++            raise ValueError("depth digest mismatch")
++        return max(costs)
++
++
+ class RGBHalves:
+     """Two independent row-aligned Zstd frames, one original exposure digest."""
+     def __init__(self, stack, library, width, height, *, prefix_hash=False, timing=False, scheduler=None):
+@@ -303,7 +378,7 @@
+         codec = stack.enter_context(Codec(args.library,size))
+         pool = None
+         if getattr(args,"parallel_compression",False):
+-            second = stack.enter_context(Codec(args.library,size))
++            second = DepthRows(stack, Path(os.environ["STRATADRIVE_M14_DEPTH_CODEC"]))
+             pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+         live = getattr(args,"live_planner",False)
+         active = bool(getattr(args, "active_metric", False))
+@@ -311,13 +386,11 @@
+             raise ValueError("Active transport requires live planning and metric evidence")
+         if active:
+             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+-        wire_mode = ACTIVE_METRIC if active else 5 if live else 4 if metric_barrier else args.mode
+         split = os.environ.get("STRATADRIVE_M13_RGB_HALF_LIBRARY")
+         if active and split:
+             if not pool:
+                 raise ValueError("split RGB requires independent Depth compression")
+             codec = RGBHalves(stack, split, args.width, args.height)
+-            wire_mode = ACTIVE_RGB_HALVES
+         timing = getattr(args, "camera_timing", False)
+         scheduler = getattr(args, "host_scheduler", None)
+
+@@ -339,35 +412,33 @@
+             if item is None:
+                 return None
+             pair = item[3]
+-            overlap = isinstance(pair, PendingCameraPair)
+-            if overlap and not (active and ahead and pool):
+-                raise ValueError("parallel camera hashing requires Active read-ahead")
+-            color, distance = pair.pixels if overlap else (pair[0][0], pair[1][0])
++            if not (isinstance(pair, PendingCameraPair) and active and ahead and pool and split):
++                raise ValueError("Horizon requires paired concurrent acquisition")
++            color, distance = pair.pixels
+             start = now()
+-            pending = pool.submit(compress, second, depth_mode(args.mode), distance) if pool else None
++            pending = pool.submit(compress, second, depth_mode(args.mode), distance)
+             rgb = compress(codec, args.mode, color)
+-            rgb_done = now()
+-            depth = pending.result() if pending else compress(codec, depth_mode(args.mode), distance)
+-            ready = now()
+-            hashes = None
+-            if overlap:
+-                # Neither the header nor the barrier can leave before both
+-                # digests and the matching original evidence have succeeded.
+-                completed, hashes = pair.finish()
+-                item = (*item[:3], completed, item[4])
+-            return item, start, rgb, rgb_done, depth, ready, hashes
++            return item, start, rgb, now(), pending
+
+         batch = prepare()
+         seq = 0
+         while batch is not None:
+             seq += 1
+-            (trial, frame, source_ns, pair, local_capture), start, rgb, rgb_done, depth, ready, hashes = batch
+-            send_begin = now() if ahead else ready
++            (trial, frame, source_ns, pending_pair, local_capture), start, rgb, rgb_done, pending = batch
+             if timing:
+                 rgb, rgb_cost = rgb
++            # The detector may start from verified RGB. Publishing the scene
++            # still requires both hashes and the matching physical barrier.
++            rgb_sha = pending_pair.jobs[0].result()[0]
++            send_begin = now()
++            conn.sendall(EXPOSURE.pack(HORIZON_RGB, seq, frame, source_ns, len(rgb), rgb_sha))
++            conn.sendall(rgb)
++            depth = pending.result()
++            if timing:
+                 depth, depth_cost = depth
+-            conn.sendall(HEADER.pack(wire_mode, seq, frame, source_ns, len(rgb), len(depth), pair[0][1], pair[1][1]))
+-            conn.sendall(rgb)
++            pair, hashes = pending_pair.finish()
++            ready = now()
++            conn.sendall(EXPOSURE.pack(HORIZON_DEPTH, seq, frame, source_ns, len(depth), pair[1][1]))
+             conn.sendall(depth)
+             barrier_ns = None
+             if active:
+@@ -408,7 +479,9 @@
+                 if hashes:
+                     capture["host_hash"] = hashes
+             if ahead:
+-                capture["host_ready_wait_ns"] = send_begin - ready
++                capture["host_ready_wait_ns"] = send_begin - rgb_done
++                capture["host_first_send_ns"] = send_begin
++                capture["host_depth_send_ns"] = ready
+             rows.append(dict(trial=trial, mode=args.mode, rgb_bytes=len(rgb),
+                              depth_bytes=len(depth), compress_ns=[rgb_done-start, ready-rgb_done],
+                              host_send_start_ns=start, host_metric_barrier_ns=barrier_ns,
+@@ -466,10 +539,10 @@
+         raise ValueError("the legacy inference receiver requires 2K")
+     detector = prepare = None
+     size = args.width * args.height * 4
+-    limit = size + 100_000
++    limit = BYTES + 100_000
+     with ExitStack() as stack:
+         rgb = stack.enter_context(Codec(args.library, size))
+-        depth = stack.enter_context(Codec(args.library, size))
++        depth_codec = Path(os.environ["STRATADRIVE_M14_DEPTH_CODEC"])
+         if candidate:
+             from m12_1c_perception import ProfileDetector, resize_archived
+             from m12_image_probe import read_sample
+@@ -514,12 +587,16 @@
+             if isolate:
+                 from m12_2r.isolated_planning import isolated_planning
+                 remote = stack.enter_context(isolated_planning(args))
+-                stack.enter_context(remote.depth_output(depth))
++                raise ValueError("Horizon requires local metric ingestion")
+             else:
+                 from m12_2r.nx_metric_shadow import NativeMetricShadow
+                 learned = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "learned"
+-                metric = NativeMetricShadow(args.metric_executable, prefetch_plan=learned, shared_depth=learned)
++                metric = NativeMetricShadow(args.metric_executable, prefetch_plan=learned, shared_depth=True)
+                 stack.callback(metric.close)
++        if not (active and metric):
++            raise ValueError("Horizon requires Active Metric")
++        with metric.depth_output() as output:
++            depth = DepthRows(stack, depth_codec, output=output)
+         if active and not args.live_planner:
+             raise ValueError("Active transport requires live planning")
+         split = os.environ.get("STRATADRIVE_M13_RGB_HALF_LIBRARY")
+@@ -545,9 +622,13 @@
+             stack.callback(live.close)
+         pool = stack.enter_context(ThreadPoolExecutor(max_workers=2))
+         rgb_wire = bytearray(limit)
+-        depth_wire = bytearray(limit)
+         rgb_ptr = (c.c_ubyte * limit).from_buffer(rgb_wire)
+-        depth_ptr = (c.c_ubyte * limit).from_buffer(depth_wire)
++
++        def receive_depth(stream, key, mode):
++            size, digest = exposure_header(stream.read(EXPOSURE.size), HORIZON_DEPTH, limit, key)
++            duration, done = metric.restore_depth(key, depth, depth_mode(mode), stream, size, digest)
++            return duration, done, depth.received, digest
++
+         server = stack.enter_context(socket.create_server((args.bind, args.port), backlog=1))
+         server.settimeout(args.accept_timeout)
+         print("ready", flush=True)
+@@ -559,20 +640,12 @@
+             if active:
+                 conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+             expected = 1
+-            while header := stream.read(HEADER.size):
+-                mode, seq, frame, source_ns, rgb_size, depth_size, rgb_sha, depth_sha = HEADER.unpack(header)
+-                if ((mode in (5, ACTIVE_METRIC, ACTIVE_RGB_HALVES)) != bool(live or remote)
+-                        or (mode in (ACTIVE_METRIC, ACTIVE_RGB_HALVES)) != active
+-                        or (mode == ACTIVE_RGB_HALVES) != bool(halves)):
+-                    raise ValueError("live planning transport profile mismatch")
+-                wants_metric = mode in (4, 5, ACTIVE_METRIC, ACTIVE_RGB_HALVES)
+-                if wants_metric != bool(metric or remote):
+-                    raise ValueError("metric transport profile mismatch")
+-                if wants_metric:
+-                    mode = 2
+-                if not (seq == expected and mode in (0, 1, 2, 3) and
+-                        0 < rgb_size <= limit and 0 < depth_size <= limit):
+-                    raise ValueError("invalid transport frame")
++            while header := stream.read(EXPOSURE.size):
++                if not (halves and active and metric and live):
++                    raise ValueError("Horizon transport profile mismatch")
++                _, seq, frame, source_ns, _, _ = EXPOSURE.unpack(header)
++                rgb_size, rgb_sha = exposure_header(header, HORIZON_RGB, limit, (expected, frame, source_ns))
++                mode = 2
+                 expected += 1
+                 start = now()
+                 if halves:
+@@ -582,14 +655,7 @@
+                 rgb_received = now()
+                 if not halves:
+                     first = pool.submit(restore_frame, rgb, mode, rgb_ptr, rgb_size, rgb_sha)
+-                if stream.readinto(memoryview(depth_wire)[:depth_size]) != depth_size:
+-                    raise EOFError("partial Depth")
+-                depth_received = now()
+-                if remote:
+-                    second = pool.submit(remote.restore_depth, (seq, frame, source_ns), depth,
+-                                         depth_mode(mode), depth_ptr, depth_size, depth_sha)
+-                else:
+-                    second = pool.submit(restore_frame, depth, depth_mode(mode), depth_ptr, depth_size, depth_sha)
++                second = pool.submit(receive_depth, stream, (seq, frame, source_ns), mode)
+                 # RGB inference can overlap Depth restoration and arrival of
+                 # the original pose/physics barrier. Metric still requires both.
+                 if halves:
+@@ -598,10 +664,8 @@
+                     rgb_restore_ns = max(costs)
+                 else:
+                     rgb_restore_ns, rgb_restored = first.result()
+-                if not active:
+-                    depth_restore_ns, depth_restored = second.result()
+                 ready = now()
+-                result = dict(seq=seq, frame=frame, source_ns=source_ns, rx_ns=[rgb_received-start, depth_received-rgb_received],
++                result = dict(seq=seq, frame=frame, source_ns=source_ns,
+                               rx_to_rgb_ready_ns=ready-start)
+                 if candidate:
+                     if halves:
+@@ -625,14 +689,18 @@
+                     if graph:
+                         result["cuda_graph"] = True
+                     if args.shadow_detections:
++                        from m14_sampling import project_box
++                        detections = [[label, score, project_box(box, .5)] for label, score, box in detections]
+                         result.update(model_sha256=args.model_sha256, detections=detections,
+-                                      rgb_sha256=rgb_sha.hex(), depth_sha256=depth_sha.hex())
++                                      rgb_sha256=rgb_sha.hex())
+                 elif detector is not None:
+                     packet = BgraPacket(FrameIdentity(42, 1, frame, source_ns), bytes(rgb.output), ready)
+                     result["inference_stages_ns"] = infer(prepare, detector, packet)
+                 if active:
+                     result["nx_inference_end_ns"] = now()
+-                    depth_restore_ns, depth_restored = second.result()
++                    depth_restore_ns, depth_restored, depth_received, depth_sha = second.result()
++                    result["depth_sha256"] = depth_sha.hex()
++                    result["rx_ns"] = [rgb_received-start, depth_received-rgb_received]
+                     barrier_start = now()
+                     barrier = read_metric_barrier(stream)
+                     result["nx_metric_barrier_wait_ns"] = now() - barrier_start
+@@ -651,7 +719,7 @@
+                     if not active:
+                         barrier = read_metric_barrier(stream)
+                     start = now()
+-                    scene = metric.ingest(barrier, result, memoryview(depth.output).cast("B"), overlapping=bool(live))
++                    scene = metric.ingest(barrier, result, None, overlapping=bool(live))
+                     end = now()
+                     if active:
+                         live.admit_metric(frame, source_ns, scene, end)
+--- a/deploy/m12_2r/active_plan.hpp
++++ b/deploy/m12_2r/active_plan.hpp
+@@ -110,7 +110,11 @@
+     return ActiveRelease::Hold;
+ }
+
+-enum class ActiveScope { LowSpeed, Straight20Classical };
++enum class ActiveScope { LowSpeed, Straight20Classical, Straight40Classical };
++constexpr double scope_limit(ActiveScope scope) noexcept {
++    return scope==ActiveScope::Straight40Classical ? 40./3.6 :
++           scope==ActiveScope::Straight20Classical ? 20./3.6 : .5;
++}
+ class ActivePlanState {
+     ActiveScope scope_ = ActiveScope::LowSpeed;
+     static constexpr std::uint64_t ms = 1000000;
+@@ -161,10 +165,10 @@
+             p.expiry > p.scene_expiry || now >= p.expiry || (p.model && !learned_enabled) ||
+             !geometry(p) ||
+             !std::isfinite(p.goal_x) || !std::isfinite(p.goal_y) ||
+-            !std::isfinite(p.target) || p.target < 0 || p.target > (scope_ == ActiveScope::Straight20Classical ? 20./3.6 : .5) ||
+-            (scope_ == ActiveScope::Straight20Classical && (p.model || learned_enabled)) ||
++            !std::isfinite(p.target) || p.target < 0 || p.target > scope_limit(scope_) ||
++            (scope_ != ActiveScope::LowSpeed && (p.model || learned_enabled)) ||
+             !std::isfinite(p.minimum_deceleration) || p.minimum_deceleration < .2 ||
+-            p.minimum_deceleration > 1.) return false;
++            p.minimum_deceleration > (scope_==ActiveScope::Straight40Classical ? 1.5 : 1.)) return false;
+         decision_ = p.decision;
+         previous_ = plan_;
+         plan_ = p;
+@@ -204,8 +208,8 @@
+         const auto age=double(now-plan.release)*1e-9;
+         // Bound the S01 displacement between the two actual EKF samples.
+         // Slot age is not the interval between the anchor and the new pose.
+-        const auto travel=scope_==ActiveScope::Straight20Classical ?
+-            (1.10*20./3.6)*double(pose->source-plan.source)*1e-9 : 2.2*age;
++        const auto travel=scope_!=ActiveScope::LowSpeed ?
++            (1.10*scope_limit(scope_))*double(pose->source-plan.source)*1e-9 : 2.2*age;
+         if (std::hypot(pose->x-plan.x,pose->y-plan.y)>travel+.08 ||
+             std::abs(std::remainder(pose->yaw-plan.yaw,6.28318530717958647692))>.06+.25*age)
+             return reject(ActiveRejection::Anchor);
+--- a/deploy/m12_2r/audit_active_plan.py
++++ b/deploy/m12_2r/audit_active_plan.py
+@@ -226,7 +226,7 @@
+                 return
+             self.model = model
+         # A mission must credit the actual restart, never an earlier or later cruise.
+-        if (not abs(receipt["physics"]["body_forward_velocity_m_s"] - 20./3.6) <= .05 or
++        if (not abs(receipt["physics"]["body_forward_velocity_m_s"] - 40./3.6) <= .05 or
+                 (phases and phases.band_since is None)):
+             self.start = None
+             return
+@@ -556,7 +556,7 @@
+         if previous_position is not None and previous_frame == physical_frame - 1:
+             distance += math.dist(position, previous_position)
+         previous_position = position
+-        if abs(receipt["physics"]["body_forward_velocity_m_s"] - 20./3.6) <= .05 and authority == mode:
++        if abs(receipt["physics"]["body_forward_velocity_m_s"] - 40./3.6) <= .05 and authority == mode:
+             if not band_since or previous_frame != physical_frame - 1:
+                 band_since = wall
+             longest_band = max(longest_band, wall-band_since)
+--- a/deploy/m12_2r/audit_route.py
++++ b/deploy/m12_2r/audit_route.py
+@@ -129,7 +129,7 @@
+     parser=argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("run",type=Path)
+     parser.add_argument("profile",type=Path)
+-    parser.add_argument("target",type=float,choices=(20./3.6,))
++    parser.add_argument("target",type=float,choices=(40./3.6,))
+     args=parser.parse_args()
+     result=audit(args.run,args.profile,args.target)
+     print(json.dumps(result,indent=2))
+--- a/deploy/m12_2r/audit_runtime_profile.py
++++ b/deploy/m12_2r/audit_runtime_profile.py
+@@ -44,8 +44,8 @@
+             steps.append(int(row["wall_applied_ns"]))
+             acquisitions.append(int(row["physics_acquisition_end_ns"]))
+             speed = row["physics"]["body_forward_velocity_m_s"]
+-            if actual["normal"] and abs(speed - 20./3.6) <= .05:
+-                band.append(abs(speed - 20./3.6))
++            if actual["normal"] and abs(speed - 40./3.6) <= .05:
++                band.append(abs(speed - 40./3.6))
+             else:
+                 if len(band) > len(longest_band):
+                     longest_band = band
+@@ -71,7 +71,7 @@
+     return dict(passed=bool(qualified), frames=len(steps), skipped=skips, real_time_factor=rtf,
+                 wall_interval_ns=distribution(gaps), acquisition_interval_ns=distribution(acquisition_gaps),
+                 consecutive_intervals_over_15ms=most, staging_to_actuation_ns=distribution(requests),
+-                speed_error_abs_mps=distribution(abs(v - 20./3.6) for v in speeds),
++                speed_error_abs_mps=distribution(abs(v - 40./3.6) for v in speeds),
+                 longest_band_speed_error_abs_mps=distribution(longest_band), speed_peak_mps=max(speeds, default=None),
+                 torque_delta_abs_nm=distribution(abs(b-a) for a,b in pairwise(torques)),
+                 steering_delta_abs_rad=distribution(abs(b-a) for a,b in pairwise(steering)))
+--- a/deploy/m12_2r/audit_stability.py
++++ b/deploy/m12_2r/audit_stability.py
+@@ -18,8 +18,8 @@
+         audit = load(run / "integrated-audit.json")
+     gateway = load(nx / "central-1.json")
+     plant = load(nx / "plant.json") if (nx/"plant.json").is_file() else {}
+-    if target_mps != 20./3.6 or plateau_ms != 10000:
+-        raise ValueError("S01 requires 10 s at 20 km/h")
++    if target_mps != 40./3.6 or plateau_ms != 10000:
++        raise ValueError("S01 requires 10 s at 40 km/h")
+     errors = []
+
+     def check(condition, name):
+@@ -145,7 +145,7 @@
+     p.add_argument("run", type=Path)
+     p.add_argument("--ticks", type=int, default=800)
+     p.add_argument("--plateau-ms", type=int, default=500)
+-    p.add_argument("--target-mps",type=float,choices=(20./3.6,),default=.5)
++    p.add_argument("--target-mps",type=float,choices=(40./3.6,),default=.5)
+     a = p.parse_args()
+     result = check_run(a.run, a.ticks, a.plateau_ms,a.target_mps)
+     print(json.dumps(result, indent=2))
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -691,7 +691,7 @@
+             prefix = planner_prefix(cpu, os.environ.get("STRATADRIVE_M13_WORKER_CPU"), os.sched_getaffinity(0))
+         for extra in commands:
+             proc = subprocess.Popen(
+-                [*prefix, planner, route, str(20./3.6), *extra],
++                [*prefix, planner, route, str(40./3.6), *extra],
+                 stdin=subprocess.PIPE,
+                 stdout=subprocess.PIPE,
+                 text=True,
+@@ -733,7 +733,7 @@
+                 return
+         if (
+             route.read_bytes()
+-            != b"PROFILE M14-1-S01-WALL\n" + (folder / "route-points.txt").read_bytes()
++            != b"PROFILE M14-2-S01-WALL\n" + (folder / "route-points.txt").read_bytes()
+         ):
+             raise ValueError("live route differs from Central route")
+         endpoint = folder / "plan.sock"
+--- a/deploy/m12_2r/nx_metric_shadow.py
++++ b/deploy/m12_2r/nx_metric_shadow.py
+@@ -11,14 +11,15 @@
+ from contextlib import ExitStack
+
+
+-DEPTH_BYTES = 960 * 576 * 4
++DEPTH_BYTES = 2560 * 1536 * 4
+ DEPTH_STAMP = struct.Struct("=4Q")
+
+
+ class NativeMetricShadow:
+     def __init__(self, executable, *, prefetch_plan=False, shared_depth=False):
+         self._depth = None
+-        args = [executable, "--nano960-s01"]
++        self._restored = None
++        args = [executable, "--horizon2k-s01"]
+         if shared_depth:
+             import fcntl
+             fd = os.memfd_create("metric-depth", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+@@ -51,6 +52,25 @@
+
+     def line(self, *fields):
+         self.process.stdin.write((" ".join(map(str, fields)) + "\n").encode("ascii"))
++
++    def depth_output(self):
++        if self._depth is None:
++            raise RuntimeError("shared depth required")
++        return memoryview(self._depth)[DEPTH_STAMP.size:]
++
++    def restore_depth(self, key, codec, mode, source, size, digest):
++        self._restored = None
++        DEPTH_STAMP.pack_into(self._depth, 0, 0, 0, 0, 0)
++        import ctypes
++        if (not codec.external_output or codec.size != DEPTH_BYTES or
++                ctypes.addressof(codec.output) != ctypes.addressof(
++                    ctypes.c_char.from_buffer(self._depth, DEPTH_STAMP.size))):
++            raise ValueError("unbound metric depth output")
++        # PAIR has already returned for the previous exposure. The planner may
++        # request LOC or PLAN during decode, but neither reads the depth slot.
++        duration = codec.decompress(mode, source, size, digest)
++        self._restored = key
++        return duration, time.monotonic_ns()
+
+     def close(self):
+         with self.lock:
+@@ -302,9 +322,9 @@
+             if self._depth is not None:
+                 # One writer owns this slot through the PAIR verdict. Publish
+                 # the identity last, before the child can read the command.
+-                if len(pixels) != DEPTH_BYTES:
+-                    raise ValueError("invalid shared depth size")
+-                self._depth[DEPTH_STAMP.size:] = pixels
++                if pixels is not None or self._restored != (result["seq"], frame, source):
++                    raise ValueError("unverified shared depth exposure")
++                self._restored = None
+                 DEPTH_STAMP.pack_into(self._depth, 0, *stamp)
+             self.line(
+                 "PAIR",
+@@ -316,11 +336,11 @@
+                 frame,
+                 source,
+                 meta["callback"],
+-                2,
++                3,
+                 *owner[2:6],
+                 *stamp,
+                 meta["callback"],
+-                2,
++                3,
+                 *owner[2:6],
+                 result["model_sha256"],
+                 len(boxes),
+--- a/deploy/m12_2r/run_ecus.sh
++++ b/deploy/m12_2r/run_ecus.sh
+@@ -3,13 +3,13 @@
+ set -euo pipefail
+ # This generated profile has a single speed and authority. Reject a
+ # different fixture before creating a run directory or starting a peer.
+-[[ ${STRATADRIVE_M12_ROUTE:-} = straight && ${STRATADRIVE_TARGET_MPS:-} = 5.555555555555555 &&
++[[ ${STRATADRIVE_M12_ROUTE:-} = straight && ${STRATADRIVE_TARGET_MPS:-} = 11.11111111111111 &&
+    ${STRATADRIVE_M13_WALL_ACTIVE:-} = classical && ${STRATADRIVE_M12_CONTROLLER_HZ:-} = 100 &&
+    ${STRATADRIVE_M13_MISSION:-0} = 0 && ${STRATADRIVE_M12_LIVE_PLANNER:-} = 1 &&
+    ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 &&
+    ${STRATADRIVE_M12_STATIONARY_INIT_MS:-} = 2500 && ${STRATADRIVE_PLATEAU_MS:-} = 10000 &&
+    -z ${STRATADRIVE_M12_SENSOR_LOSS:-} && -z ${STRATADRIVE_CARLA_COMPONENT_FAULT:-} ]] || exit 2
+-[[ ${STRATADRIVE_NATIVE_DURATION_MS:-} = 48000 && ${4:-} = normal ]] || exit 2
++[[ ${STRATADRIVE_NATIVE_DURATION_MS:-} = 80000 && ${4:-} = normal ]] || exit 2
+ if (( $# != 4 )); then
+     echo 'Usage: run_ecus.sh BUILD_DIR VSOMEIP_LIB NEW_OUTPUT CASE' >&2
+     exit 2
+@@ -57,7 +57,7 @@
+     if [[ ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 ]]; then args+=(STRATADRIVE_BOUNDED_CLOCK=1); fi
+     case ${STRATADRIVE_M12_CONTROLLER_HZ:-50} in
+         100)
+-            [[ -n ${STRATADRIVE_M12_ROUTE:-} && ${STRATADRIVE_TARGET_MPS:-} = 5.555555555555555 &&
++            [[ -n ${STRATADRIVE_M12_ROUTE:-} && ${STRATADRIVE_TARGET_MPS:-} = 11.11111111111111 &&
+                ${STRATADRIVE_M12_WHEEL_PHASE:-0} = 0 && ( ${STRATADRIVE_M12_EAGER_OUTPUTS:-0} = 0 ||
+                  ${STRATADRIVE_M13_WALL_ACTIVE:-} = learned ||
+                  ${STRATADRIVE_M13_WALL_ACTIVE:-} = classical ) ]]
+@@ -89,7 +89,7 @@
+         strict) ;;
+         bounded-v1)
+             [[ ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 &&
+-               ${STRATADRIVE_TARGET_MPS:-} = 5.555555555555555 && ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 ]]
++               ${STRATADRIVE_TARGET_MPS:-} = 11.11111111111111 && ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 ]]
+             args+=(STRATADRIVE_M12_TIMING_PROFILE=bounded-v1);;
+         *) exit 2;;
+     esac
+@@ -112,23 +112,23 @@
+     if [[ -n $component ]]; then args+=("STRATADRIVE_CARLA_COMPONENT_FAULT=$component"); fi
+     if [[ -n ${STRATADRIVE_M12_ROUTE:-} ]]; then
+         case "$STRATADRIVE_M12_ROUTE" in curve|straight|endurance) ;; *) exit 2;; esac
+-        case "${STRATADRIVE_TARGET_MPS:-}" in 5.555555555555555) ;; *) exit 2;; esac
++        case "${STRATADRIVE_TARGET_MPS:-}" in 11.11111111111111) ;; *) exit 2;; esac
+         hv_profile=${STRATADRIVE_M12_HV_PROFILE:-reference}
+         case "$hv_profile" in
+             reference) ;;
+-            m12-wall10-joint50-hv70-v1) [[ $STRATADRIVE_TARGET_MPS = 5.555555555555555 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]] ;;
++            m12-wall10-joint50-hv70-v1) [[ $STRATADRIVE_TARGET_MPS = 11.11111111111111 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]] ;;
+             *) exit 2 ;;
+         esac
+         case "${STRATADRIVE_M12_SENSOR_LOSS:-}" in
+             "") ;;
+-            wheel|hv|coil) [[ $STRATADRIVE_M12_ROUTE = straight && $STRATADRIVE_TARGET_MPS = 5.555555555555555 && ${STRATADRIVE_NATIVE_DURATION_MS:-} = 8000 ]]
++            wheel|hv|coil) [[ $STRATADRIVE_M12_ROUTE = straight && $STRATADRIVE_TARGET_MPS = 11.11111111111111 && ${STRATADRIVE_NATIVE_DURATION_MS:-} = 8000 ]]
+                 args+=("STRATADRIVE_M12_SENSOR_LOSS=$STRATADRIVE_M12_SENSOR_LOSS") ;;
+             *) exit 2 ;;
+         esac
+         args+=("STRATADRIVE_M12_HV_PROFILE=$hv_profile")
+         case "${STRATADRIVE_M12_STATIONARY_INIT_MS:-0}" in
+             0) ;;
+-            2500) [[ $STRATADRIVE_TARGET_MPS = 5.555555555555555 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 ]]
++            2500) [[ $STRATADRIVE_TARGET_MPS = 11.11111111111111 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 ]]
+                   args+=(STRATADRIVE_M12_STATIONARY_INIT_MS=2500) ;;
+             *) exit 2 ;;
+         esac
+@@ -146,7 +146,7 @@
+                 args+=("STRATADRIVE_M13_WALL_ACTIVE=$STRATADRIVE_M13_WALL_ACTIVE") ;;
+             *) exit 2 ;;
+         esac
+-        scenario="m8_${STRATADRIVE_M12_ROUTE}30_v1.json"
++        scenario="m14_straight40_v1.json"
+         if [[ $STRATADRIVE_M12_ROUTE = endurance ]]; then scenario=m13_endurance30_v1.json; fi
+         python3 "$profiles/m8_route_contract.py" "$profiles/scenarios/$scenario" "$out/route-points.tmp"
+         mv -- "$out/route-points.tmp" "$out/route-points.txt"
+--- a/deploy/m12_2r/run_integrated.sh
++++ b/deploy/m12_2r/run_integrated.sh
+@@ -3,13 +3,13 @@
+ set -euo pipefail
+ # This generated profile has a single speed and authority. Reject a
+ # different fixture before creating a run directory or starting a peer.
+-[[ ${STRATADRIVE_M12_ROUTE:-} = straight && ${STRATADRIVE_TARGET_MPS:-} = 5.555555555555555 &&
++[[ ${STRATADRIVE_M12_ROUTE:-} = straight && ${STRATADRIVE_TARGET_MPS:-} = 11.11111111111111 &&
+    ${STRATADRIVE_M13_WALL_ACTIVE:-} = classical && ${STRATADRIVE_M12_CONTROLLER_HZ:-} = 100 &&
+    ${STRATADRIVE_M13_MISSION:-0} = 0 && ${STRATADRIVE_M12_LIVE_PLANNER:-} = 1 &&
+    ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 &&
+    ${STRATADRIVE_M12_STATIONARY_INIT_MS:-} = 2500 && ${STRATADRIVE_PLATEAU_MS:-} = 10000 &&
+    -z ${STRATADRIVE_M12_SENSOR_LOSS:-} && -z ${STRATADRIVE_CARLA_COMPONENT_FAULT:-} ]] || exit 2
+-[[ ${STRATADRIVE_WALL_TICKS:-} = 4800 && -z ${STRATADRIVE_WALL_FAULT:-} ]] || exit 2
++[[ ${STRATADRIVE_WALL_TICKS:-} = 8000 && -z ${STRATADRIVE_WALL_FAULT:-} ]] || exit 2
+ if (( $# != 4 )); then echo 'Usage: run_integrated.sh SSH_ALIAS NX_PROJECT NEW_HOST_OUTPUT NX_RUN_NAME' >&2; exit 2; fi
+ peer=$1 nx=$2 label=$4
+ export STRATADRIVE_M12_RECORDING=${STRATADRIVE_M12_RECORDING:-audit}
+@@ -79,7 +79,7 @@
+ if [[ -z $route ]]; then unset STRATADRIVE_M12_ROUTE; fi
+ speed=${STRATADRIVE_TARGET_MPS:-0.5}
+ case "$route" in ""|curve|straight|endurance) ;; *) exit 2;; esac
+-[[ $speed:$route = 5.555555555555555:straight ]]
++[[ $speed:$route = 11.11111111111111:straight ]]
+ bounded=${STRATADRIVE_BOUNDED_CLOCK:-0}
+ [[ $bounded = 0 || $bounded = 1 ]]
+ nxsrc=${STRATADRIVE_M12_NX_SOURCE:-src}
+@@ -87,7 +87,7 @@
+ nxbuild=${STRATADRIVE_M12_NX_BUILD:-build}
+ [[ $nxbuild =~ ^build(-[a-zA-Z0-9_-]+)?$ ]]
+ if [[ -n $route ]]; then
+-    profile="m8_${route}30_v1.json"
++    profile="m14_straight40_v1.json"
+     if [[ $route = endurance ]]; then profile=m13_endurance30_v1.json; fi
+     route_args=(--wall-route-profile "$repo/tests/integration/carla/scenarios/$profile")
+     if [[ -n $fault || -n $component ]]; then
+@@ -108,7 +108,7 @@
+ case "$hv_profile" in
+     reference) ;;
+     m12-wall10-joint50-hv70-v1)
+-        [[ $bounded = 1 && $speed = 5.555555555555555 && -n $route && $stream = 1 ]]
++        [[ $bounded = 1 && $speed = 11.11111111111111 && -n $route && $stream = 1 ]]
+         hv_ms=70 ;;
+     *) exit 2 ;;
+ esac
+@@ -124,25 +124,25 @@
+ timing=${STRATADRIVE_M12_TIMING_PROFILE:-strict}
+ case "$timing" in
+     strict) ;;
+-    bounded-v1) [[ $bounded = 1 && $stream = 1 && $speed = 5.555555555555555 &&
++    bounded-v1) [[ $bounded = 1 && $stream = 1 && $speed = 11.11111111111111 &&
+                     $hv_profile = m12-wall10-joint50-hv70-v1 && -n $route ]] ;;
+     *) exit 2 ;;
+ esac
+ printf '%s\n' "$timing" > "$out/timing-profile.txt"
+ if [[ $controller_hz = 100 ]]; then
+-    [[ $speed = 5.555555555555555 && -n $route && $wheel_phase = 0 && ( $eager = 0 || $active = learned || $active = classical ) ]]
++    [[ $speed = 11.11111111111111 && -n $route && $wheel_phase = 0 && ( $eager = 0 || $active = learned || $active = classical ) ]]
+ fi
+ printf '%s\n' "$controller_hz" >"$out/controller-hz.txt"
+ printf '%s\n' "$eager" >"$out/eager-outputs.txt"
+ printf '%s\n' "$controller_input_wait" >"$out/controller-input-wait.txt"
+ live_planner=${STRATADRIVE_M12_LIVE_PLANNER:-0}
+-case "$live_planner" in 0) ;; 1) [[ -n $route && $bounded = 1 && $speed = 5.555555555555555 && -n ${STRATADRIVE_M12_SHADOW_CONFIG:-} ]] ;; *) exit 2 ;; esac
++case "$live_planner" in 0) ;; 1) [[ -n $route && $bounded = 1 && $speed = 11.11111111111111 && -n ${STRATADRIVE_M12_SHADOW_CONFIG:-} ]] ;; *) exit 2 ;; esac
+ dwell=${STRATADRIVE_M12_STATIONARY_INIT_MS:-0}
+-case "$dwell" in 0) ;; 2500) [[ -n $route && $speed = 5.555555555555555 && $bounded = 1 && $stream = 1 ]] ;; *) exit 2 ;; esac
++case "$dwell" in 0) ;; 2500) [[ -n $route && $speed = 11.11111111111111 && $bounded = 1 && $stream = 1 ]] ;; *) exit 2 ;; esac
+ loss=${STRATADRIVE_M12_SENSOR_LOSS:-}
+ case "$loss" in
+     "") ;;
+-    wheel|hv|coil) [[ $route = straight && $bounded = 1 && $speed = 5.555555555555555 && $ticks = 800 && $stream = 1 && -z $fault && -z $component ]] ;;
++    wheel|hv|coil) [[ $route = straight && $bounded = 1 && $speed = 11.11111111111111 && $ticks = 800 && $stream = 1 && -z $fault && -z $component ]] ;;
+     *) exit 2 ;;
+ esac
+ printf '%s\n' "$hv_profile" >"$out/hv-profile.txt"
+@@ -179,7 +179,7 @@
+ wire_socket=$STRATADRIVE_REMOTE_PLANT_SOCKET
+ if ((delay_us)); then wire_socket=$socket_dir/upstream; fi
+
+-[[ $timing = bounded-v1 && $stream = 1 && $bounded = 1 && $speed = 5.555555555555555 && -n $route ]]
++[[ $timing = bounded-v1 && $stream = 1 && $bounded = 1 && $speed = 11.11111111111111 && -n $route ]]
+ export STRATADRIVE_M13_OPERATING=1 STRATADRIVE_M13_END_AT_HOLD=0
+ export STRATADRIVE_M13_EXECUTION=service-v2
+ evidence_stream=${STRATADRIVE_M13_EVIDENCE_STREAM:-0}
+--- a/deploy/m12_2r/timing_contract.py
++++ b/deploy/m12_2r/timing_contract.py
+@@ -383,7 +383,7 @@
+     longest_band = 0
+     for r in normal:
+         applied_at = int(r["wall_applied_ns"])
+-        if abs(r["physics"]["body_forward_velocity_m_s"] - 20./3.6) <= .05:
++        if abs(r["physics"]["body_forward_velocity_m_s"] - 40./3.6) <= .05:
+             band_begin = band_begin or applied_at
+             longest_band = max(longest_band, applied_at - band_begin)
+         else:
+--- a/interfaces/central/perception_2k_frame.hpp
++++ b/interfaces/central/perception_2k_frame.hpp
+@@ -9,7 +9,7 @@
+ inline constexpr std::array<std::uint8_t,32> kNative2kModelHash{
+     0xb8,0x65,0xac,0x0f,0x25,0x97,0xaf,0xd6,0xfc,0xb9,0xe8,0x87,0xed,0x77,0x38,0xe9,
+     0x8e,0x76,0x90,0xec,0xb4,0xd5,0xce,0xbf,0x42,0x72,0x4a,0x3e,0x6b,0x38,0x48,0x84};
+-enum class MetricCameraProfile { Reference2k, Nano960Shadow };
++enum class MetricCameraProfile { Reference2k, Nano960Shadow, Horizon2k };
+ struct MetricCameraContract {
+     std::uint32_t width, height, revision, candidate;
+     std::array<std::uint8_t,32> model;
+@@ -17,6 +17,8 @@
+ constexpr MetricCameraContract camera_contract(MetricCameraProfile profile) noexcept {
+     if(profile==MetricCameraProfile::Nano960Shadow)
+         return {960,576,2,2,{0xae,0x8e,0x94,0xaf,0xe2,0x06,0xa7,0x32,0x3a,0x94,0x72,0xa4,0xd0,0xbe,0x2f,0xe4,0xad,0xf4,0xb3,0xc7,0x0e,0x04,0xd9,0x9d,0x5d,0xd3,0xba,0xb2,0x86,0xc2,0xa8,0x63}};
++    if(profile==MetricCameraProfile::Horizon2k)
++        return {kNative2kWidth,kNative2kHeight,3,3,camera_contract(MetricCameraProfile::Nano960Shadow).model};
+     return {kNative2kWidth,kNative2kHeight,1,1,kNative2kModelHash};
+ }
+ struct Native2kSession {
+--- a/simulation/runtime/native_execution_watch.hpp
++++ b/simulation/runtime/native_execution_watch.hpp
+@@ -21,7 +21,7 @@
+         return value && value == expected;
+     };
+     return streaming_watch() && matches("STRATADRIVE_M12_TIMING_PROFILE", "bounded-v1") &&
+-           matches("STRATADRIVE_CARLA_PLANT", "1") && matches("STRATADRIVE_TARGET_MPS", "5.555555555555555") &&
++           matches("STRATADRIVE_CARLA_PLANT", "1") && matches("STRATADRIVE_TARGET_MPS", "11.11111111111111") &&
+            matches("STRATADRIVE_M12_ROUTE", "straight") &&
+            matches("STRATADRIVE_M13_WALL_ACTIVE", "classical") &&
+            matches("STRATADRIVE_BOUNDED_CLOCK", "1");
+--- a/tests/integration/carla/m11_classical_replay.cpp
++++ b/tests/integration/carla/m11_classical_replay.cpp
+@@ -112,18 +112,18 @@
+         std::ifstream file(argv[1]);
+         std::string line;
+         if(!std::getline(file,line))throw std::runtime_error("classical route");
+-        const bool wall_s01=argc==5 && line=="PROFILE M14-1-S01-WALL" &&
++        const bool wall_s01=argc==5 && line=="PROFILE M14-2-S01-WALL" &&
+             std::string(argv[4])=="nominal";
+ #ifndef STRATADRIVE_LEARNED_PLANNER_ORT
+         if(wall_s01)throw std::runtime_error("wall planner build required");
+ #endif
+-        const bool straight20=wall_s01 || (argc==3 && (line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR" ||
++        const bool straight20=(argc==3 && (line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR" ||
+                                         line=="PROFILE M14-1-S01-CROSSING" || line=="PROFILE M14-1-S01-FOLLOW" ||
+                                         line=="PROFILE M14-1-S01-BRAKING"));
+         const bool flat60=argc==3 && line=="PROFILE M14-3-FLAT";
+         const bool bend40=argc==3 && line=="PROFILE M14-2-S01-BEND";
+-        const bool straight40=argc==3 && (bend40 || line=="PROFILE M14-2-S01" || line=="PROFILE M14-2-S01-CAR" ||
+-            line=="PROFILE M14-2-S01-BRAKING");
++        const bool straight40=wall_s01 || (argc==3 && (bend40 || line=="PROFILE M14-2-S01" || line=="PROFILE M14-2-S01-CAR" ||
++            line=="PROFILE M14-2-S01-BRAKING"));
+         const bool curve=argc==3 && line=="PROFILE M14-1-S02";
+         if(!straight20 && !straight40 && !flat60 && !curve && line!="PROFILE M11-3")throw std::runtime_error("classical route");
+         std::vector<RoutePoint> points;
+@@ -137,7 +137,7 @@
+         config.speed_cap_mps=std::stod(argv[2]);config.mass_kg=1696;config.closed_fixture_near_field=true;
+         const PlanningRoute route(points,config);
+         const ClassicalPlanner planner(route);
+-        const auto camera=wall_s01?MetricCameraProfile::Nano960Shadow:MetricCameraProfile::Reference2k;
++        const auto camera=wall_s01?MetricCameraProfile::Horizon2k:MetricCameraProfile::Reference2k;
+         const MetricWorldModel world(metric_calibration(camera),flat60?MetricCorridorProfile::Flat120Probe:
+             straight40?MetricCorridorProfile::LongStraightFixture:
+             straight20?MetricCorridorProfile::WideStraightFixture:
+--- a/tests/integration/carla/m11_metric_replay.cpp
++++ b/tests/integration/carla/m11_metric_replay.cpp
+@@ -142,13 +142,14 @@
+     try {
+         const bool straight20=argc==2 && std::string(argv[1])=="--s01";
+         const bool probe120=argc==2 && std::string(argv[1])=="--flat120";
++        const bool horizon=(argc==2 || argc==4) && std::string(argv[1])=="--horizon2k-s01";
+         const bool long80=argc==2 && std::string(argv[1])=="--long80";
+         const bool timing=straight20 || long80 || probe120 || (argc==2 && std::string(argv[1])=="--timing");
+         const bool mapped=argc==4 && std::string(argv[2])=="--depth-fd";
+         const bool wall_s01=(argc==2 || mapped) && std::string(argv[1])=="--nano960-s01";
+         const bool nano=wall_s01 || ((argc==2 || mapped) && std::string(argv[1])=="--nano960-shadow");
+-        check(argc==1 || timing || nano,"metric replay options");
+-        const auto profile=nano?MetricCameraProfile::Nano960Shadow:MetricCameraProfile::Reference2k;
++        check(argc==1 || timing || nano || (horizon && (argc==2 || mapped)),"metric replay options");
++        const auto profile=horizon?MetricCameraProfile::Horizon2k:nano?MetricCameraProfile::Nano960Shadow:MetricCameraProfile::Reference2k;
+         const auto camera=camera_contract(profile);
+         std::string line,op,extra;
+         check(bool(std::getline(std::cin,line)),"metric replay INIT");
+@@ -160,11 +161,11 @@
+             session.wall_clock>>session.wall_enable_ns>>pair.episode>>pair.ego>>pair.rgb_sensor>>pair.depth_sensor>>
+             config.initial_yaw_rad>>config.antenna_x_m) && op=="INIT" && !(init>>extra),"metric replay INIT fields");
+
+-        config.compensate_braking_slip=probe120 || long80;
++        config.compensate_braking_slip=probe120 || long80 || horizon;
+         config.carla_flat60=probe120;
+         Localization loc(config);
+         const auto corridor=probe120?MetricCorridorProfile::Flat120Probe:
+-            long80?MetricCorridorProfile::LongStraightFixture:
++            (long80 || horizon)?MetricCorridorProfile::LongStraightFixture:
+             (wall_s01 || straight20)?MetricCorridorProfile::WideStraightFixture:MetricCorridorProfile::Standard;
+         MetricWorldModel world(metric_calibration(profile),corridor,profile);
+         check(loc.start_session(session.epoch,session.source_clock,session.source_enable_ns) &&
+@@ -177,7 +178,7 @@
+                 current=loc.step(stratadrive::m7_functional::localization_input(line,true,probe120));
+                 continue;
+             }
+-            if(nano && line.rfind("PLAN ",0)==0) {
++            if((nano || horizon) && line.rfind("PLAN ",0)==0) {
+                 std::istringstream request(line);
+                 stratadrive::m7_functional::ClassicalAudit audit;
+                 check(bool(request>>op>>audit.release_ns) && !(request>>extra) &&
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -48,7 +48,7 @@
+     with ExitStack() as stack:
+         for kind, received in seen.items():
+             blueprint = world.get_blueprint_library().find("sensor.camera." + kind)
+-            for key, value in dict(image_size_x="960", image_size_y="576", fov="90", sensor_tick="0.0").items():
++            for key, value in dict(image_size_x="2560", image_size_y="1536", fov="90", sensor_tick="0.0").items():
+                 blueprint.set_attribute(key, value)
+             sensor = world.spawn_actor(blueprint, pose(route["points"][0]))
+             stack.callback(sensor.destroy)
+@@ -78,7 +78,7 @@
+
+ def camera_pixels(image):
+     raw = bytes(image.raw_data)
+-    if len(raw) != 960 * 576 * 4:
++    if len(raw) != 2560 * 1536 * 4:
+         raise ValueError("shadow camera layout")
+     return raw
+
+@@ -192,12 +192,16 @@
+
+ class WallShadow:
+     def __init__(self, output, config):
++        import cv2
++        from m14_sampling import sampling_maps
++        cv2.setNumThreads(1)
++        self.maps = sampling_maps(.5)
+         self.output, self.config = output, config
+         self.period_frames = config.get("period_frames", 10)
+         active = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE")
+         # The six-tick trial needs overlap with the preceding camera reply.
+         # Keep the same bounded queue and account for every missing pair.
+-        pipelined = (self.period_frames == 6 and active == "learned" and config.get("mode") == "infer"
++        pipelined = (self.period_frames == 6 and active == "classical" and config.get("mode") == "infer"
+                      and config.get("parallel_compression") is True and config.get("prepare_next_pair") is True)
+         if type(self.period_frames) is not int or (self.period_frames != 10 and not (
+             (pipelined or self.period_frames in (7, 8, 9)) and config.get("live_planner") and config.get("nx_metric")
+@@ -283,7 +287,7 @@
+         for kind in ("rgb", "depth"):
+             camera = bp.find("sensor.camera." + kind)
+             for key, value in dict(
+-                image_size_x="960", image_size_y="576", fov="90", sensor_tick=sensor_tick
++                image_size_x="2560", image_size_y="1536", fov="90", sensor_tick=sensor_tick
+             ).items():
+                 camera.set_attribute(key, value)
+             sensor = world.spawn_actor(camera, mount, attach_to=ego)
+@@ -402,9 +406,14 @@
+                 previous = rgb.frame
+                 source = simulation_ns(rgb.timestamp)
+                 if overlap:
+-                    pixels = (camera_pixels(rgb), camera_pixels(depth))
++                    import cv2
++                    original_color = camera_pixels(rgb)
++                    original_hash = hash_pool.submit(hashlib.sha256, original_color)
++                    color = cv2.remap(np.frombuffer(original_color, np.uint8).reshape(1536, 2560, 4),
++                                      *self.maps, interpolation=cv2.INTER_LINEAR).tobytes()
++                    pixels = (color, camera_pixels(depth))
+                 else:
+-                    data = camera_pair(rgb, depth, hash_pool)
++                    raise ValueError("Horizon requires paired input hashes")
+                 with self.lock:
+                     tick = self.ticks.get(rgb.frame)
+                 meta.clear()
+@@ -413,6 +422,7 @@
+                     frame=rgb.frame,
+                     source_ns=source,
+                     width=rgb.width,
++                    detector_shape=[960, 576], sampling="horizon-half-v1",
+                     height=rgb.height,
+                     fov_deg=rgb.fov,
+                     tick_observed_ns=tick[1] if tick and tick[0] == source else None,
+@@ -423,6 +433,7 @@
+                     meta["host_preparation"] = preparation.finish()
+
+                 def record(pair):
++                    meta["original_color_sha256"] = original_hash.result().hexdigest()
+                     row = dict(**meta, rgb_sha256=pair[0][1].hex(), depth_sha256=pair[1][1].hex(),
+                                gt=self.truth(rgb, tick[2] if tick and tick[0] == source else None))
+                     evidence.write(json.dumps(row) + "\n")
+@@ -457,7 +468,7 @@
+                                     self.config.get("parallel_hash") and self.config.get("parallel_compression")):
+                     raise ValueError("camera hash overlap requires parallel compression and hash read-ahead")
+                 if self.config.get("parallel_hash", False):
+-                    hash_pool = stack.enter_context(ThreadPoolExecutor(max_workers=2 if overlap else 1))
++                    hash_pool = stack.enter_context(ThreadPoolExecutor(max_workers=3 if overlap else 1))
+                 pair_iter = pairs()
+                 first = next(pair_iter, None)
+                 if first is None:
+--- a/tests/integration/carla/m7_1f/active_plan_test.cpp
++++ b/tests/integration/carla/m7_1f/active_plan_test.cpp
+@@ -127,6 +127,30 @@
+     }
+     EXPECT_LT(*out.acceleration_mps2,0.);
+     EXPECT_LT(out.integral,1.4*.05);
++}
++
++TEST(WallActivePlan, HorizonUsesOnlyClassicalAtTheLongStraightCap) {
++    m12::ActivePlanState state(m12::ActiveScope::Straight40Classical), slower(m12::ActiveScope::Straight20Classical);
++    state.start_epoch(42);
++    slower.start_epoch(42);
++    auto p=plan();
++    p.minimum_deceleration=1.5+1e-6;
++    EXPECT_FALSE(state.ingest(p,1011*ms,false));
++    p.minimum_deceleration=1.5;
++    EXPECT_FALSE(slower.ingest(p,1011*ms,false));
++    p.target=40./3.6+1e-6;
++    EXPECT_FALSE(state.ingest(p,1011*ms,false));
++    p.target=40./3.6;
++    EXPECT_FALSE(slower.ingest(p,1011*ms,false));
++    EXPECT_FALSE(state.ingest(p,1011*ms,true));
++    ASSERT_TRUE(state.ingest(p,1011*ms,false));
++    auto q=position(205,1045*ms);
++    q.x=40./3.6*.050;
++    ASSERT_TRUE(state.ingest(q,1051*ms,false));
++    auto insufficient=force();
++    insufficient.braking_n=2700;
++    EXPECT_FALSE(state.select(1052*ms,1053*ms,205,1045*ms,insufficient));
++    ASSERT_TRUE(state.select(1052*ms,1053*ms,205,1045*ms,force()));
+ }
+
+ TEST(WallActivePlan, ClosedStraight20BindsClassicalSpeedAndActualPoseInterval) {
+--- a/tests/integration/carla/m7_1o_run.py
++++ b/tests/integration/carla/m7_1o_run.py
+@@ -182,7 +182,7 @@
+     if joint70 and not (a.wall_step_ms == 10 and a.wall_hv_dependency_ms == 70 and
+                             os.environ.get("STRATADRIVE_M12_ROUTE") == "straight" and
+                             os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical" and
+-                            os.environ.get("STRATADRIVE_TARGET_MPS") == str(20./3.6) and
++                            os.environ.get("STRATADRIVE_TARGET_MPS") == str(40./3.6) and
+                             os.environ.get("STRATADRIVE_BOUNDED_CLOCK") == "1"):
+         p.error("invalid M12 wall10 HV qualification scope")
+     if a.wall_hv_dependency_ms==50 and not joint70 and (not a.wall_native or a.wall_step_ms!=5 or a.cameras):p.error("HV50 requires noncamera wall5 profile")
+@@ -366,7 +366,7 @@
+         if a.wall_native and os.environ.get("STRATADRIVE_M12_SHADOW_CONFIG"):
+             sources.extend((Path(__file__).with_name("m12_wall_shadow.py"),
+                             Path(__file__).with_name("m12_metric_capture.py"),root/"profiles/m11-localization-v1.json",
+-                            root/"deploy/m12_1b_transport.py", root/"central/world_model/shadow_camera_input.py"))
++                            root/"deploy/m14_sampling.py", root/"deploy/m12_1b_transport.py", root/"central/world_model/shadow_camera_input.py"))
+         for path in (a.native_actual, *sources):
+             dest = snapshot/path.name
+             shutil.copy2(path, dest)
+--- a/tests/integration/carla/m7_wall_carla_probe.py
++++ b/tests/integration/carla/m7_wall_carla_probe.py
+@@ -54,7 +54,7 @@
+     if joint70 and not (a.step_ms == 10 and a.hv_dependency_ms == 70 and
+                             os.environ.get("STRATADRIVE_M12_ROUTE") == "straight" and
+                             os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical" and
+-                            os.environ.get("STRATADRIVE_TARGET_MPS") == str(20./3.6) and
++                            os.environ.get("STRATADRIVE_TARGET_MPS") == str(40./3.6) and
+                             os.environ.get("STRATADRIVE_BOUNDED_CLOCK") == "1"):
+         p.error("invalid M12 wall10 HV qualification scope")
+     if a.hv_dependency_ms==50 and not joint70 and (a.step_ms!=5 or a.cameras):p.error('HV50 requires noncamera wall5 profile')
+--- a/tests/integration/carla/m8_route_contract.py
++++ b/tests/integration/carla/m8_route_contract.py
+@@ -103,7 +103,7 @@
+     if digest == 'a4e2f8e005754925606fcf650a8701172184de8b38f047b68e20ed1156e2cc2d':
+         route = json.loads(raw)
+         return dict(route, start_index=0, original_sha256=digest)
+-    sectors={'d21f0bf96b7572373995e95bb8ad6bd2f2902c2d63a75ee6ce1a073f93e1ee1c':160,
++    sectors={'ff06a324be10301872bde4a53d8d2bdc3cb1433987aba11e897bd2310d8ce58d':0,'d21f0bf96b7572373995e95bb8ad6bd2f2902c2d63a75ee6ce1a073f93e1ee1c':160,
+              'd4a00933dacfabc7574a1737b2e602b57fed19eb16f5ec8b0a900af61c84e533':0}
+     first=sectors[digest]
+     route=load_route(path)
+--- a/tests/integration/someip/front_adapter.cpp
++++ b/tests/integration/someip/front_adapter.cpp
+@@ -97,7 +97,8 @@
+         return mode && std::string_view(mode) == "1";
+     }()}, m12::s01_allocation(), [] {
+         central::NormalStopConfig stop{};
+-        stop.braking_timeout_ns=10'000'000'000ULL; // normal-stop20-a1-t10-v1
++        stop.deceleration_mps2=2.;
++        stop.braking_timeout_ns=10'000'000'000ULL; // normal-stop40-a2-t10-v1
+         return stop;
+     }()};
+     std::array<std::unique_ptr<zone::AsyncZoneOwner>,2> zone;
+@@ -277,16 +278,16 @@
+                 check(mode=="classical" && controller100 && !controller_input_wait && stationary_init_ns,
+                       "active planning fixture scope");
+                 active_learned=mode=="learned";
+-                active_plan=std::make_unique<m12::ActivePlanInbox>(folder,m12::ActiveScope::Straight20Classical);
++                active_plan=std::make_unique<m12::ActivePlanInbox>(folder,m12::ActiveScope::Straight40Classical);
+             }
+         }
+         if(proof && !remote){
+             if(const auto target=std::getenv("STRATADRIVE_TARGET_MPS")) {
+                 target_mps=std::stod(target);
+-                check(target_mps==20./3.6 && active_plan && !active_learned &&
++                check(target_mps==40./3.6 && active_plan && !active_learned &&
+                       std::getenv("STRATADRIVE_M12_ROUTE") &&
+                       std::string_view(std::getenv("STRATADRIVE_M12_ROUTE"))=="straight",
+-                      "S01 wall fixture requires Classical at 20 km/h");
++                      "S01 wall fixture requires Classical at 40 km/h");
+             }
+             if(std::getenv("STRATADRIVE_M12_ROUTE")){
+                 std::ifstream file(folder/"route-points.txt");
+--- a/tests/integration/someip/process_leaf.cpp
++++ b/tests/integration/someip/process_leaf.cpp
+@@ -473,7 +473,7 @@
+         const auto* profile=std::getenv("STRATADRIVE_M12_HV_PROFILE");
+         if(profile && std::string(profile)!="reference") {
+             require(std::string(profile)=="m12-wall10-joint50-hv70-v1" && std::getenv("STRATADRIVE_CARLA_PLANT") &&
+-                    std::getenv("STRATADRIVE_TARGET_MPS") && std::string(std::getenv("STRATADRIVE_TARGET_MPS"))=="5.555555555555555" &&
++                    std::getenv("STRATADRIVE_TARGET_MPS") && std::string(std::getenv("STRATADRIVE_TARGET_MPS"))=="11.11111111111111" &&
+                     std::getenv("STRATADRIVE_M12_ROUTE") && std::string(std::getenv("STRATADRIVE_M12_ROUTE"))=="straight" &&
+                     std::getenv("STRATADRIVE_M13_WALL_ACTIVE") &&
+                     std::string(std::getenv("STRATADRIVE_M13_WALL_ACTIVE"))=="classical",
+--- a/tools/carla/m7_nodrive/M7NoDrivePort.cpp
++++ b/tools/carla/m7_nodrive/M7NoDrivePort.cpp
+@@ -102,8 +102,7 @@
+   TWeakObjectPtr<ACarlaWheeledVehicle> Actor;
+   TWeakObjectPtr<UM7NoDriveMovement> Movement;
+   TWeakObjectPtr<AWalkerController> FixtureWalker;
+-  uint64 FixtureWalkerStart = 0, FixtureWalkerStopAfter = 0;
+-  FWalkerControl CrossingControl;
++  uint64 FixtureWalkerStopAfter = 0;
+   LeadFixture FixtureLead;
+   uint32 Session = 0;
+   uint32 ActorId = 0;
+@@ -692,66 +691,43 @@
+     auto* Actor = CarlaActor ? Cast<ACarlaWheeledVehicle>(CarlaActor->GetActor()) : nullptr;
+     auto* Movement = Actor ? Cast<UM7NoDriveMovement>(Actor->GetVehicleMovementComponent()) : nullptr;
+     if (!Movement) return Encode(Response(false, TEXT("unsupported_actor")));
+-    const bool ImmediateWalker = FParse::Param(FCommandLine::Get(), TEXT("StrataM11WalkerFixture"));
+-    const bool Crossing = FParse::Param(FCommandLine::Get(), TEXT("StrataM14CrossingFixture"));
+-    const bool WalkerFixture = ImmediateWalker || Crossing;
+-    const bool TimingFields = J->HasField(TEXT("fixture_walker_start")) || J->HasField(TEXT("fixture_walker_mm_per_s"));
+-    const bool WalkerFields = TimingFields || J->HasField(TEXT("fixture_walker_actor")) ||
+-        J->HasField(TEXT("fixture_walker_stop_after"));
+-    uint64 WalkerId = 0, WalkerStart = 0, WalkerStop = 0, WalkerSpeed = 0;
++    const bool WalkerFixture = FParse::Param(FCommandLine::Get(), TEXT("StrataM11WalkerFixture"));
++    const bool WalkerFields = J->HasField(TEXT("fixture_walker_actor")) || J->HasField(TEXT("fixture_walker_stop_after"));
++    uint64 WalkerId = 0, WalkerStop = 0;
+     AWalkerController* WalkerController = nullptr;
+     if (WalkerFixture || WalkerFields) {
+-      if (!WalkerFixture || (Crossing && ImmediateWalker) || !NativeFlag || StepNs() != 10000000 ||
++      if (!WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
+           FParse::Param(FCommandLine::Get(), TEXT("StrataM7WallNative")) ||
+           !Number(J, TEXT("fixture_walker_actor"), WalkerId) || WalkerId > MAX_uint32 || WalkerId == Id ||
+-          !Number(J, TEXT("fixture_walker_stop_after"), WalkerStop) ||
+-          (ImmediateWalker && (TimingFields || WalkerStop < 100 || WalkerStop > 1600)) ||
+-          (Crossing && (!Number(J, TEXT("fixture_walker_start"), WalkerStart) ||
+-              !Number(J, TEXT("fixture_walker_mm_per_s"), WalkerSpeed) ||
+-              WalkerStart != 2980 || WalkerStop != 3500 || WalkerSpeed != 1200)))
++          !Number(J, TEXT("fixture_walker_stop_after"), WalkerStop) || WalkerStop < 100 || WalkerStop > 1600)
+         return Encode(Response(false, TEXT("walker_fixture_binding")));
+       auto* Fixture = Episode.FindCarlaActor(static_cast<uint32>(WalkerId));
+       auto* Walker = Fixture ? Cast<APawn>(Fixture->GetActor()) : nullptr;
+       WalkerController = Walker ? Cast<AWalkerController>(Walker->GetController()) : nullptr;
+       if (!WalkerController) return Encode(Response(false, TEXT("walker_fixture_actor")));
+     }
+-    const bool LowSpeedLead = FParse::Param(FCommandLine::Get(), TEXT("StrataM13LeadFixture"));
+-    const bool M14Lead = FParse::Param(FCommandLine::Get(), TEXT("StrataM14LeadFixture"));
++    const bool LeadEnabled = FParse::Param(FCommandLine::Get(), TEXT("StrataM13LeadFixture"));
+     LeadFixture Lead;
+-    TSharedPtr<FJsonObject> LeadSolver;
+     uint64 LeadId = 0;
+-    if (LowSpeedLead || M14Lead || J->HasField(TEXT("fixture_lead"))) {
++    if (LeadEnabled || J->HasField(TEXT("fixture_lead"))) {
+       const TSharedPtr<FJsonObject>* Spec = nullptr;
+-      if (LowSpeedLead == M14Lead || WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
++      if (!LeadEnabled || WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
+           FParse::Param(FCommandLine::Get(), TEXT("StrataM7WallNative")) ||
+           !J->TryGetObjectField(TEXT("fixture_lead"), Spec) || !Spec || !Spec->IsValid() ||
+           !Number(*Spec, TEXT("actor"), LeadId) || !LeadId || LeadId > MAX_uint32 || LeadId == Id ||
+           !Number(*Spec, TEXT("first_tick"), Lead.First) || Lead.First < 100 ||
+-          !Number(*Spec, TEXT("last_tick"), Lead.Last) || Lead.Last <= Lead.First ||
+-          Lead.Last > (M14Lead ? 6000U : 3000U) ||
++          !Number(*Spec, TEXT("last_tick"), Lead.Last) || Lead.Last <= Lead.First || Lead.Last > 3000 ||
+           !Number(*Spec, TEXT("initial_mm_per_s"), Lead.InitialMillimetresPerSecond) ||
+-          Lead.InitialMillimetresPerSecond > (M14Lead ? 5555U : 2000U) ||
++          Lead.InitialMillimetresPerSecond > 2000 ||
+           !Number(*Spec, TEXT("final_mm_per_s"), Lead.FinalMillimetresPerSecond) ||
+           Lead.FinalMillimetresPerSecond >= Lead.InitialMillimetresPerSecond)
+         return Encode(Response(false, TEXT("lead_fixture_binding")));
+       auto* Fixture = Episode.FindCarlaActor(static_cast<uint32>(LeadId));
+       Lead.Actor = Fixture ? Cast<ACarlaWheeledVehicle>(Fixture->GetActor()) : nullptr;
+       if (!Lead.Actor.IsValid()) return Encode(Response(false, TEXT("lead_fixture_actor")));
+-      if (M14Lead) {
+-        auto* Drive = Cast<UM7NoDriveMovement>(Lead.Actor->GetVehicleMovementComponent());
+-        LeadSolver = MakeShared<FJsonObject>();
+-        if (!Drive || !Drive->ConfigureLeadSolver(double(Lead.InitialMillimetresPerSecond) / 10., LeadSolver))
+-          return Encode(Response(false, TEXT("lead_fixture_solver")));
+-      }
+     }
+     S.FixtureWalker = WalkerController;
+-    S.FixtureWalkerStart = WalkerStart;
+     S.FixtureWalkerStopAfter = WalkerStop;
+-    if (Crossing) {
+-      // Freeze the crossing direction at bind. No feedback from the driving ego.
+-      S.CrossingControl.Direction = Actor->GetActorRightVector();
+-      S.CrossingControl.Speed = float(WalkerSpeed) / 10.f; // UE cm/s
+-    }
+     S.FixtureLead = Lead;
+     S.Actor = Actor;
+     S.ActorId = static_cast<uint32>(Id);
+@@ -854,12 +830,6 @@
+     auto R = Response(true, S.V1 ? TEXT("bound_virtual_v1_diagnostic") : TEXT("bound_zero_only"));
+     R->SetObjectField(TEXT("physics"), Physics());
+     if (WalkerStop) R->SetStringField(TEXT("fixture_walker_stop_after"), Dec(WalkerStop));
+-    if (Crossing) {
+-      R->SetStringField(TEXT("fixture_walker_start"), Dec(WalkerStart));
+-      R->SetStringField(TEXT("fixture_walker_mm_per_s"), Dec(WalkerSpeed));
+-      R->SetStringField(TEXT("fixture_walker_actor"), Dec(WalkerId));
+-    }
+-    if (LeadSolver.IsValid()) R->SetObjectField(TEXT("fixture_lead_solver"), LeadSolver);
+     if (LeadId) R->SetStringField(TEXT("fixture_lead_actor"), Dec(LeadId));
+     R->SetBoolField(TEXT("protected_hold_history_valid"), S.LastProtection);
+     R->SetBoolField(TEXT("compact_solver_work"), bool(S.Journal) || bool(S.Spool));
+@@ -1685,8 +1655,6 @@
+   }
+   if (S.FixtureWalkerStopAfter) {
+     if (!S.FixtureWalker.IsValid()) { Latch(TEXT("walker_fixture_lost")); return false; }
+-    if (S.FixtureWalkerStart && Frame - S.BaseFrame == S.FixtureWalkerStart)
+-      S.FixtureWalker->ApplyWalkerControl(S.CrossingControl);
+     if (Frame - S.BaseFrame == S.FixtureWalkerStopAfter)
+       S.FixtureWalker->ApplyWalkerControl(FWalkerControl{});
+   }
+--- a/tools/carla/m7_nodrive/build_endurance.py
++++ b/tools/carla/m7_nodrive/build_endurance.py
+@@ -95,6 +95,8 @@
+         print(json.dumps(dict(installed=not a.restore,restored=a.restore,sha256=sha(installed))));return
+     original_module=a.baseline_copy or installed
+     if sha(original_module)!=baseline:raise ValueError('baseline module hash')
++    if a.wall_camera_2k and not a.wall_camera:
++        raise ValueError("2K readback requires the wall camera build")
+     if a.wall_render_lead and not (a.wall_camera and a.wall_engine_timing):
+         raise ValueError("wall render lead requires the camera and engine timing build")
+     out.mkdir(parents=True,exist_ok=False);shutil.copy2(original_module,out/'original.so')
+@@ -128,11 +130,14 @@
+         include=original.index('FActorDefinition ')
+         source=original[:include]+'#include "wall_camera_readback.inc"\n'+original[include:]
+         (out/camera.name).write_text(source.replace(call,
+-            f'if(WallCamera::Enabled() && GetImageWidth()==960 && GetImageHeight()==576) '
++            f'if(WallCamera::Enabled() && GetImageWidth()==WallCamera::Width && GetImageHeight()==WallCamera::Height) '
+             f'WallCamera::Send(*this,GetDataStream(*this),"{kind}");\n  else '+call))
+         return camera
+     if a.wall_camera:
+-        shutil.copy2(own/'wall_camera_readback.inc',out)
++        readback = (own/'wall_camera_readback.inc').read_text()
++        if a.wall_camera_2k:
++            readback = '#define STRATA_WALL_CAMERA_2K 1\n' + readback
++        (out/'wall_camera_readback.inc').write_text(readback)
+         depth=stage_camera('DepthCamera','depth')
+         rgb=stage_camera('SceneCaptureCamera','rgb')
+     staged_headers=('M7NoDrivePort.h','M7NoDriveMovement.h','ordered_spool.hpp','solver_journal.hpp','native_admission.hpp',
+@@ -247,6 +252,7 @@
+     p=argparse.ArgumentParser()
+     for name in ('engine','source','output'):p.add_argument('--'+name,type=Path,required=True)
+     p.add_argument('--m14-road-depth',action='store_true',help='stage optional -StrataM14RoadDepth for OpenDriveMap')
++    p.add_argument('--wall-camera-2k',action='store_true',help='use 2560x1536 RGB and depth instead of 960x576')
+     p.add_argument('--wall-camera',action='store_true',help='include the optional RGB/depth wall readback comparison')
+     p.add_argument('--wall-engine-timing',action='store_true',help='include optional interframe CARLA timing points')
+     p.add_argument('--wall-render-lead',action='store_true',help='enable the isolated bounded frame-fence lead candidate')
+--- a/tools/carla/m7_nodrive/wall_camera_readback.inc
++++ b/tools/carla/m7_nodrive/wall_camera_readback.inc
+@@ -1,4 +1,4 @@
+-// Linux/Vulkan 960x576 RGB and encoded depth. The stream and exposure header
++// Linux/Vulkan wall RGB and encoded depth. The stream and exposure header
+ // belong to this capture even if physics advances while the GPU copy completes.
+ #include "Carla/Game/CarlaEngine.h"
+ #include "Async/Async.h"
+@@ -12,6 +12,11 @@
+
+ namespace {
+ namespace WallCamera {
++#ifdef STRATA_WALL_CAMERA_2K
++constexpr int32 Width = 2560, Height = 1536;
++#else
++constexpr int32 Width = 960, Height = 576;
++#endif
+ static uint64 ClockNs() {
+   return std::chrono::duration_cast<std::chrono::nanoseconds>(
+              std::chrono::steady_clock::now().time_since_epoch())
+@@ -22,8 +27,8 @@
+   return Value;
+ }
+ struct Image {
+-  uint32 GetImageWidth() const { return 960; }
+-  uint32 GetImageHeight() const { return 576; }
++  uint32 GetImageWidth() const { return Width; }
++  uint32 GetImageHeight() const { return Height; }
+   float Fov;
+   float GetFOVAngle() const { return Fov; }
+ };
+@@ -57,13 +62,13 @@
+     auto *Resource = static_cast<const FTextureRenderTarget2DResource *>(Target->Resource);
+     FTexture2DRHIRef Texture = Resource->GetRenderTargetTexture();
+     if (!Texture || Texture->GetFormat() != PF_B8G8R8A8 ||
+-        Texture->GetSizeXY() != FIntPoint(960, 576)) {
++        Texture->GetSizeXY() != FIntPoint(Width, Height)) {
+       --Pending;
+       std::fprintf(stderr, "M12_CAPTURE_FORMAT %s %llu\n", Kind, (unsigned long long)Frame);
+       return;
+     }
+     auto Readback = std::make_unique<FRHIGPUTextureReadback>(TEXT("WallCamera"));
+-    Readback->EnqueueCopy(Cmd, Texture, FResolveRect(0, 0, 960, 576));
++    Readback->EnqueueCopy(Cmd, Texture, FResolveRect(0, 0, Width, Height));
+     const auto Copy = ClockNs();
+     if (Deferred) {
+       Cmd.SubmitCommandsHint();
+@@ -79,7 +84,7 @@
+       while (!Readback->IsReady())
+         std::this_thread::sleep_for(std::chrono::microseconds(100));
+       const auto Ready = ClockNs();
+-      constexpr uint32 Bytes = 960 * 576 * 4;
++      constexpr uint32 Bytes = Width * Height * 4;
+       if (void *Data = Readback->Lock(Bytes)) {
+         auto Buffer = Stream->PopBufferFromPool();
+         using Serializer = carla::sensor::s11n::ImageSerializer;
