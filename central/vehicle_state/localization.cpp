@@ -156,7 +156,13 @@ void Localization::predict(double dt) noexcept {
     f[1][2]=distance*c; f[1][3]=dt*s; f[1][4]=-.5*distance*c*dt;
     f[2][4]=-dt;
     latest_.covariance=transform_covariance(f,latest_.covariance);
-    constexpr std::array<double,5> process_variance{.0004,.0004,.000009,.01,.00000004};
+    // The registered flat-road IMU samples independent angular rate noise
+    // (0.003 rad/s per sample) and a constant run bias. Integrated white
+    // rate error contributes sigma^2 * dt^2. The unknown bias retains its
+    // calibration covariance and is still estimated from moving fixes.
+    const std::array<double,5> process_variance{.0004,.0004,
+        config_.carla_flat60 && latest_.imu_ns==latest_.stamp.source_ns ? .003*.003*dt : .000009,
+        .01,config_.carla_flat60 ? 0. : .00000004};
     for(std::size_t i=0;i<5;++i)latest_.covariance[i][i]+=process_variance[i]*dt;
 }
 

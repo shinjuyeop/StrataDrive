@@ -25,6 +25,23 @@ void initialize(Localization& filter,double yaw=0) {
     for(unsigned i=0;i<=130;++i)filter.step(sample(i,0,0,yaw));
 }
 
+TEST(Localization, FlatRoadIntegratesRateNoiseAndRetainsBiasUncertainty) {
+    for(bool flat:{false,true}) {
+        Localization filter({0,.4,0,true,flat});
+        initialize(filter);
+        const auto prior=filter.step(sample(131));
+        const auto next=filter.step(sample(132));
+        ASSERT_EQ(next.status,LocalizationStatus::Valid);
+        const auto& p=prior.covariance;
+        constexpr auto dt=.01;
+        const auto yaw=p[2][2]-dt*(p[4][2]+p[2][4])+dt*dt*p[4][4];
+        EXPECT_NEAR(next.covariance[2][2],yaw+.003*.003*dt*(flat?dt:1.),1.e-16);
+        EXPECT_NEAR(next.covariance[4][4],p[4][4]+(flat?0.:.00000004*dt),1.e-16);
+        EXPECT_GT(next.covariance[4][4],0.);
+        EXPECT_NEAR(next.state[4],bias,1.e-12);
+    }
+}
+
 TEST(Localization, StationaryInitializationUsesUniqueFixesAndLeverArm) {
     Localization filter({pi/2,.4,0});
     ASSERT_TRUE(filter.start_session(42,7,origin));
