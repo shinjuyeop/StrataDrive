@@ -386,6 +386,14 @@ def braking_response(series, tracking, obstacle, status, actor_id):
 def rapid_response(series, tracking, obstacle, status, actor_id):
     """High-speed approach and sudden braking, without a paced-follow window."""
     begin, end = series[5350], series[5460]
+    # Require one clock throughout the 110 intervals. CARLA accumulates
+    # a float32 fixed step. Subtracting two timestamps independently
+    # rounded to integer ns contributes at most 1 ns to each offset.
+    ramp = series[5350:5461]
+    clock_ok = any(all(row['frame'] == begin['frame'] + i and
+                       abs(row['ns'] - begin['ns'] - i*step) <= 1
+                       for i, row in enumerate(ramp))
+                   for step in (10_000_000, float(np.float32(.01))*1e9))
     origin = begin['ns']
     decision = obstacle['events'].get('decision')
     root = tracking['requested_stop_ns']
@@ -399,12 +407,13 @@ def rapid_response(series, tracking, obstacle, status, actor_id):
     passed = bool(origin >= tracking['motion_origin_ns'] + FOLLOW_STOP_NS and
                   int(binding['frame']) == series[0]['frame'] and binding.get('fixture_lead_actor') == str(actor_id) and
                   39 <= begin['speed']*3.6 <= 40 and abs(begin['target_speed']-5.5) <= .05 and
-                  end['ns']-origin in range(1_099_999_990, 1_100_000_011) and
+                  clock_ok and
                   all(r['target_speed'] <= .05 for r in series[5460:]) and
                   decision and origin < decision['source_ns'] <= decision['release_ns'] <= root and
                   obstacle['minimum_stopping_margin_m'] >= 0 and lead_slower and slower and pressure and
                   lead_slower['ns'] <= slower['ns'] and all(r['stationary'] for r in series[-100:]))
     return dict(passed=passed, onset_ns=origin, lead_stopped_ns=end['ns'], gap_at_onset_m=begin['gap'],
+                lead_intervals=len(ramp)-1, lead_duration_ns=end['ns']-origin, lead_clock_valid=clock_ok,
                 initial_ego_mps=begin['speed'], initial_lead_mps=begin['target_speed'],
                 lead_reduction_ms=delay(lead_slower), ego_reduction_ms=delay(slower),
                 first_pressure_ms=delay(pressure), stop_request_ms=(root-origin)/1e6 if decision else None,

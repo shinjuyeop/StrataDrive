@@ -130,6 +130,20 @@ class RapidStop(unittest.TestCase):
         self.assertTrue(evaluate()['passed'])
         self.assertEqual(evaluate()['first_pressure_ms'], 1700)
         self.assertEqual(evaluate()['stop_request_ms'], 1700)
+        # The 10 ms CARLA step is stored in binary32. Both timestamps
+        # are individually rounded to ns after accumulating the step.
+        ramp = series[5350:5461]
+        for i, row in enumerate(ramp):
+            row['ns'] = round((i+5350)*float(np.float32(.01))*1e9)
+        self.assertTrue(evaluate()['passed'])
+        for index, increment in [(1, 3), (60, 10_000_000), (110, 5)]:
+            row = ramp[index]
+            with patch.dict(row, ns=row['ns']+increment):
+                self.assertFalse(evaluate()['passed'])
+        with patch.dict(ramp[53], frame=ramp[52]['frame']):
+            self.assertFalse(evaluate()['passed'])
+        for i, row in enumerate(ramp):
+            row['ns'] = (i+5350)*10_000_000
         with patch.dict(result, events={}), patch.dict(tracking, requested_stop_ns=51_200_000_000):
             self.assertFalse(evaluate()['passed'])
             self.assertIsNone(evaluate()['stop_request_ms'])
