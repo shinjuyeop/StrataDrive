@@ -17,6 +17,9 @@
 #endif
 #include <cstdlib>
 #include <fstream>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <deque>
 #include <functional>
 #include <ostream>
@@ -1223,7 +1226,8 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
                 in.rgb.frame+4==o.frame;
             require(in.now.source_ns==now && eligible && !path.pending,
                 "metric capture barrier");
-            in.depth.bgra=metric_pixels_.data();in.depth.bytes=metric_pixels_.size();
+            in.depth.bgra=metric_mapping_?metric_mapping_.get():metric_pixels_.data();
+            in.depth.bytes=std::size_t(central::kNative2kWidth)*central::kNative2kHeight*4;
             path.world.ingest(in.rgb,in.rgb_pair,in.depth,in.now,*localization_);
             const auto scene=path.world.snapshot(now);
             const auto* capture=localization_->at_frame(scene.capture.frame,scene.capture.source_ns);
@@ -1364,14 +1368,33 @@ void FunctionalRig::metric_session(central::MetricPairIdentity pair,Time wall_en
         "metric session binding");
     metric_session_=std::pair{pair,wall_enable};
 }
-void FunctionalRig::metric_frame(MetricInput in,std::istream& depth) {
+void FunctionalRig::bind_metric_depth(int fd) {
+    // The Python owner keeps the only writable descriptor. A resize
+    // during a read would invalidate the mapping, so require kernel seals.
+    constexpr int seals=F_SEAL_SHRINK|F_SEAL_GROW|F_SEAL_SEAL;
+    constexpr auto bytes=std::size_t(central::kNative2kWidth)*central::kNative2kHeight*4;
+    struct stat st{};
+    const auto flags=fcntl(fd,F_GETFL);
+    const auto sealed=fcntl(fd,F_GET_SEALS);
+    require(!native_ && !metric_mapping_ && classical_config_ && classical_config_->m14_fixture() &&
+        fd>=3 && flags>=0 && (flags&O_ACCMODE)==O_RDONLY && sealed>=0 && (sealed&seals)==seals &&
+        fstat(fd,&st)==0 && S_ISREG(st.st_mode) && st.st_size==static_cast<off_t>(bytes),"metric depth fd");
+    void* ptr=mmap(nullptr,bytes,PROT_READ,MAP_SHARED,fd,0);
+    require(ptr!=MAP_FAILED,"metric depth map");
+    metric_mapping_=std::shared_ptr<const std::uint8_t>(static_cast<std::uint8_t*>(ptr),
+        [](std::uint8_t* p){munmap(p,bytes);});
+}
+void FunctionalRig::metric_frame(MetricInput in,std::istream* depth) {
     require(native_ && native_->classical && !metric_input_ &&
-        in.depth.width==central::kNative2kWidth && in.depth.height==central::kNative2kHeight,"metric frame binding");
-    // The previous input has been consumed synchronously. Reuse its storage,
-    // publishing the new stamp only after an exact, complete read.
-    metric_pixels_.resize(std::size_t(central::kNative2kWidth)*central::kNative2kHeight*4);
-    if(!depth.read(reinterpret_cast<char*>(metric_pixels_.data()),std::streamsize(metric_pixels_.size())) ||
-       depth.peek()!=std::char_traits<char>::eof() || depth.bad())throw std::runtime_error("metric depth bytes");
+        in.depth.width==central::kNative2kWidth && in.depth.height==central::kNative2kHeight &&
+        (bool(metric_mapping_)!=bool(depth)),"metric frame binding");
+    // No further write is permitted before the matching control reply.
+    // A local file is still read in full and must end at the last pixel.
+    if(depth) {
+        metric_pixels_.resize(std::size_t(central::kNative2kWidth)*central::kNative2kHeight*4);
+        if(!depth->read(reinterpret_cast<char*>(metric_pixels_.data()),std::streamsize(metric_pixels_.size())) ||
+           depth->peek()!=std::char_traits<char>::eof() || depth->bad())throw std::runtime_error("metric depth bytes");
+    }
     metric_input_=in;
 }
 void FunctionalRig::localization_frame(central::LocalizationFrame frame) {

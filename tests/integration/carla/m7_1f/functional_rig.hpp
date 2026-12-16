@@ -161,7 +161,8 @@ public:
     void learned_control(const std::filesystem::path& manifest,PlannerFault);
 #endif
     void metric_session(central::MetricPairIdentity,Time wall_enable);
-    void metric_frame(MetricInput,std::istream&);
+    void bind_metric_depth(int read_fd);
+    void metric_frame(MetricInput,std::istream*);
     void localization_frame(central::LocalizationFrame);
     void speed_profile(SpeedTerminal terminal=SpeedTerminal::None);
     // Dedicated simulation-time camera fixture. Input can be staged only at
@@ -229,6 +230,7 @@ private:
     std::optional<std::pair<central::MetricPairIdentity,Time>> metric_session_;
     std::optional<MetricInput> metric_input_;
     std::vector<std::uint8_t> metric_pixels_;
+    std::shared_ptr<const std::uint8_t> metric_mapping_;
     bool speed_profile_=false;
     std::vector<central::RoutePoint> route_;
     bool antiwindup_=false;

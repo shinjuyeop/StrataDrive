@@ -159,6 +159,7 @@ int main(int argc,char** argv) {
             solver_work?PlantMode::ExternalSolverWork:(external?PlantMode::ExternalWheelZoh:PlantMode::StationaryFixture),exporting,horizon,plant_fd);
         std::unique_ptr<stratadrive::central::PerceptionIpcShadow> perception_link;
         std::string metric_depth_path;
+        bool mapped_depth=false;
         PlanningTrace planning_trace;
         bool scenario_loaded=false,sampled_actual=false,diagnostic_selected=false,simulation_perception=false;
         for(int arg=6;arg<argc;arg+=2) {
@@ -226,6 +227,16 @@ int main(int argc,char** argv) {
                    !(input>>cap>>near_field>>std::quoted(metric_depth_path)>>wider) || (input>>extra) ||
                    metric_depth_path.empty() || near_field>1 || wider>1)throw std::runtime_error("classical fixture profile");
                 rig.classical_profile(cap,near_field!=0,wider!=0);
+                constexpr std::string_view prefix="/proc/self/fd/";
+                if(metric_depth_path.rfind(prefix,0)==0) {
+                    const auto value=std::string_view(metric_depth_path).substr(prefix.size());
+                    int fd=-1;
+                    const auto parsed=std::from_chars(value.begin(),value.end(),fd);
+                    if(parsed.ec!=std::errc{} || parsed.ptr!=value.end() || fd==plant_fd)
+                        throw std::runtime_error("invalid metric descriptor");
+                    rig.bind_metric_depth(fd);
+                    mapped_depth=true;
+                }
                 continue;
             }
             if(std::string(argv[arg])=="--learned-shadow") {
@@ -458,8 +469,11 @@ int main(int argc,char** argv) {
             if(line.rfind("PAIR ",0)==0) {
                 if(metric_depth_path.empty())throw std::runtime_error("metric fixture disabled");
                 auto pair=metric_input(line);
-                std::ifstream depth(metric_depth_path,std::ios::binary);
-                rig.metric_frame(pair,depth);
+                if(mapped_depth)rig.metric_frame(pair,nullptr);
+                else {
+                    std::ifstream depth(metric_depth_path,std::ios::binary);
+                    rig.metric_frame(pair,&depth);
+                }
                 continue;
             }
             if(line.rfind("LOC ",0)==0) {

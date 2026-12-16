@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock
 
-from control import write_depth
+from control import depth_channel, write_depth
 
 
 class DepthHandoff(unittest.TestCase):
@@ -28,3 +28,19 @@ class DepthHandoff(unittest.TestCase):
         stream.write.return_value = size-1
         with self.assertRaises(OSError):
             write_depth(stream, bytes(size))
+
+    def test_child_has_only_a_fixed_size_read_descriptor(self):
+        import os
+        size = 2560*1536*4
+        with depth_channel(None, mapped=True) as (writer, source, inherited):
+            fd, = inherited
+            self.assertNotEqual(writer.fileno(), fd)
+            self.assertEqual(source.stat().st_size, size)
+            for length in (size-1, size+1):
+                with self.assertRaises(OSError):
+                    writer.truncate(length)
+            with self.assertRaises(OSError):
+                os.write(fd, b'x')
+            for value in (255, 0):
+                write_depth(writer, bytes([value])*size)
+                self.assertEqual(os.pread(fd, 1, size-1), bytes([value]))

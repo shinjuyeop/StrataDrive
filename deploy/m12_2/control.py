@@ -1,4 +1,5 @@
 """Bind a CARLA fixture session to the existing ARM64 vehicle runtime."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import subprocess
 import time
 
 from physical_ai.perception.async_native_2k_v1 import MODEL_SHA256
-from physical_ai.perception.depth_handoff import write_depth
+from physical_ai.perception.depth_handoff import write_depth, HEIGHT, WIDTH
 from wire import DOMAIN, ENDURANCE_TICKS, S01, check_s01, straight_scope, monotonic, parse_json
 
 SCOPE = (1, 42, 7)
@@ -148,6 +149,23 @@ def someip_config(path, run):
     path.write_text(json.dumps(config))
 
 
+@contextmanager
+def depth_channel(path, *, mapped):
+    """Only the serialized S01 session may share a read-only view with its child."""
+    if not mapped:
+        with path.open("xb", buffering=0) as out:
+            yield out, path, ()
+        return
+    import fcntl
+    with os.fdopen(os.memfd_create("s01-depth", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING),
+                   "wb", buffering=0) as out:
+        out.truncate(WIDTH*HEIGHT*4)
+        fcntl.fcntl(out, fcntl.F_ADD_SEALS, fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SEAL)
+        with open(f"/proc/self/fd/{out.fileno()}", "rb", buffering=0) as reader:
+            fd = reader.fileno()
+            yield out, Path(f"/proc/self/fd/{fd}"), (fd,)
+
+
 def serve(args, channel, slot, root, evidence):
     from vision import binding
 
@@ -166,11 +184,12 @@ def serve(args, channel, slot, root, evidence):
             or type(config["wall_enable"]) is not int or config["wall_enable"] <= 0):
         raise ValueError("invalid native owner identities")
     route, depth = root / "route.txt", root / "depth.bgra"
-    command = native_args(args, config, route, depth)
     active_camera = os.environ.get("STRATADRIVE_M12_ACTIVE_CAMERA") == "1"
-    with depth.open("xb", buffering=0) as frames, socket.create_connection(
+    with depth_channel(depth, mapped=mission is not None) as link, socket.create_connection(
             ("127.0.0.1", args.plant_port), timeout=5) as plant, (
             args.output / "native.stderr").open("x") as stderr, (args.output / "telemetry.jsonl").open("x") as telemetry:
+        frames, source_path, inherited = link
+        command = native_args(args, config, route, source_path)
         plant.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         env = dict(os.environ, STRATADRIVE_M12_PLANT_FD=str(plant.fileno()))
         if env.get("STRATADRIVE_M12_LIVE_SOMEIP") == "1":
@@ -192,7 +211,7 @@ def serve(args, channel, slot, root, evidence):
         if os.environ.get("STRATADRIVE_M12_TRACE_PLANT") == "1":
             env["STRATADRIVE_M12_PLANT_NX_TRACE"] = str(args.output / "plant-rpc-nx.csv")
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
-                                   pass_fds=(plant.fileno(),), env=env, bufsize=0)
+                                   pass_fds=(plant.fileno(), *inherited), env=env, bufsize=0)
         # The child alone owns its authenticated plant stream.
         plant.close()
         try:
