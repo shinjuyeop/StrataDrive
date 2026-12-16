@@ -1,8 +1,10 @@
 # 프로젝트 상태
 
-**2026-12-16 기준 M14-1의 Host 기능 SIL에서 선행차 추종과 감속 정차를 두 시드로 확인했다.** Town06_Opt 직선에서 20km/h로 접근해 약 13km/h의 앞차를 10초간 따라갔다. 앞차가 감속하자 자차도 감속해 5.51~5.52m 뒤에 멈추고 고전압을 차단했다. 정지 차량과 횡단 보행자에 대한 정상 정차도 확인했다.
+**M14-1의 20km/h 직선 기능 SIL과 10.8km/h 곡선 시험을 통과했다.** Host에서 정지 차량과 횡단 보행자 앞에 멈췄고, 두 시드에서 선행차를 따라가다 앞차가 감속하자 5.51~5.52m 뒤에 정차했다. 카메라와 전방 명령을 각각 누락시켰을 때는 보호 제동으로 정지했다.
 
-[선행차 감속](../deploy/m14-1-braking.md) · [정속 선행차](../deploy/m14-1-follow.md) · [횡단 보행자](../deploy/m14-1-crossing.md) · [정지 차량](../deploy/m14-1-stopped-car.md) · [직선 주행](../deploy/m14-1-straight20.md) · [시험 계획](test-plan/m14-speed-protocol.md) · [노선과 거리 계산](../deploy/m14-0-route-study.md) · [다음 작업](#다음-작업)
+[Host와 Orin NX의 분산 주행](../deploy/m14-1-distributed.md)도 직선 기능 시험을 통과했다. 실시간 배율은 0.063으로, 이 결과로 20km/h 실시간 주행을 수용할 수 없다.
+
+[보호 제동](../deploy/m14-1-protection.md) · [곡선과 회귀](../deploy/m14-1-curve.md) · [선행차 감속](../deploy/m14-1-braking.md) · [정속 선행차](../deploy/m14-1-follow.md) · [횡단 보행자](../deploy/m14-1-crossing.md) · [정지 차량](../deploy/m14-1-stopped-car.md) · [직선 주행](../deploy/m14-1-straight20.md) · [시험 계획](test-plan/m14-speed-protocol.md) · [노선과 거리 계산](../deploy/m14-0-route-study.md) · [다음 작업](#다음-작업)
 
 ## M13 저속 실시간 주행
 
@@ -31,7 +33,7 @@ Town04_Opt 곡선, 960×576 RGB·Depth, 10ms 물리 주기, 100Hz 제어기 조�
 
 ## 다음 작업
 
-[M14-1](roadmap.md#후속-단계)에서 센서·명령 전달 상실에 따른 보호 정차와 곡선 주행을 확인한다. 분산 실행의 기능 판정과 실시간 지연 측정은 따로 기록한다.
+[M14-2](roadmap.md#후속-단계)에서는 직선 40km/h에 필요한 관측 거리와 제동 여유를 기능 SIL에서 확인한다. 분산 실시간 실행은 인식과 전달에 걸리는 시간을 줄인 뒤 독립적으로 검증한다.
 
 ## 단계별 현재 판정
 

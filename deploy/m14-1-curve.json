@@ -1,0 +1,531 @@
+{
+  "scope": "functional-only",
+  "runs": [
+    {
+      "run": "curve-a",
+      "seed": 11,
+      "started_utc": "2026-12-16T13:31:48.201391+00:00",
+      "distributed": false,
+      "elapsed_s": 323.8569197469624,
+      "startup_s": 141.87546194100287,
+      "profile": "m14-curve-v1",
+      "archive": "gzip-pair-drained-v1",
+      "raw_files_verified": 700,
+      "model_sha256": "b865ac0f2597afd6fcb9e887ed7738e98e7690ecb4d5cebf42724a3e6b384884",
+      "verified_physics_ticks": 3500,
+      "energy_balance_max_abs_j": 3.82351572625339e-08,
+      "timing": {
+        "case": "s02-curve",
+        "functional_accepted": true,
+        "realtime_evaluated": false,
+        "unique_controls": 1110,
+        "unique_exposures": 223,
+        "simulation_ms": {
+          "capture_to_delivery": {
+            "n": 2220,
+            "minimum": 39.999999,
+            "p50": 39.999999,
+            "p95": 40.0,
+            "maximum": 40.0
+          },
+          "delivery_to_plan": {
+            "n": 2220,
+            "minimum": 2.00005,
+            "p50": 52.000128,
+            "p95": 52.000502,
+            "maximum": 52.000542
+          },
+          "plan_to_control": {
+            "n": 2220,
+            "minimum": 0.0,
+            "p50": 20.0,
+            "p95": 40.0,
+            "maximum": 40.0
+          },
+          "control_to_physics": {
+            "n": 2220,
+            "minimum": 7.999455,
+            "p50": 7.999951,
+            "p95": 17.999901,
+            "maximum": 17.999951
+          },
+          "capture_to_physics": {
+            "n": 2220,
+            "minimum": 59.999998,
+            "p50": 99.999998,
+            "p95": 149.999997,
+            "maximum": 149.999997
+          },
+          "capture_to_interval_end": {
+            "n": 2220,
+            "minimum": 69.999998,
+            "p50": 109.999998,
+            "p95": 159.999997,
+            "maximum": 159.999997
+          },
+          "parent_expiry_margin": {
+            "n": 2220,
+            "minimum": 2.00005,
+            "p50": 2.000546,
+            "p95": 12.000496,
+            "maximum": 12.000546
+          }
+        },
+        "host_elapsed_ms": {
+          "inference_call": {
+            "n": 350,
+            "minimum": 67.967767,
+            "p50": 77.385166,
+            "p95": 83.901989,
+            "maximum": 380.177371
+          },
+          "barrier_to_result": {
+            "n": 350,
+            "minimum": 86.716438,
+            "p50": 98.049237,
+            "p95": 104.687168,
+            "maximum": 409.22537
+          },
+          "inputs_ready_to_result": {
+            "n": 350,
+            "minimum": 86.716438,
+            "p50": 98.049237,
+            "p95": 104.687168,
+            "maximum": 409.22537
+          },
+          "control_exchange": {
+            "n": 2220,
+            "minimum": 0.388907,
+            "p50": 0.505122,
+            "p95": 3.098783,
+            "maximum": 30.722936
+          },
+          "native_step": {
+            "n": 2220,
+            "minimum": 0.533787,
+            "p50": 0.666018,
+            "p95": 201.541162,
+            "maximum": 531.783416
+          },
+          "advance_to_receipt": {
+            "n": 2220,
+            "minimum": 2.350308,
+            "p50": 22.799169,
+            "p95": 27.519154,
+            "maximum": 57.895938
+          },
+          "result_to_receipt": {
+            "n": 2220,
+            "minimum": 134.421219,
+            "p50": 377.069887,
+            "p95": 761.506472,
+            "maximum": 1275.082943
+          }
+        }
+      },
+      "physical": {
+        "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+        "admission_profile": "whole-interval-v1",
+        "receipts": 3500,
+        "normal_intervals": 2700,
+        "empty_init_intervals": 4,
+        "max_whole_interval_source_age_ns": 20000000,
+        "min_command_expiry_margin_ns": 1,
+        "max_wheel_quantization_error_rad_s": 0.004999446868896307,
+        "torque_nm_range": [
+          -200.0,
+          255.0
+        ],
+        "final_forward_velocity_m_s": 0,
+        "interval_work_valid": true,
+        "protection_intervals": 0,
+        "normal_stop_intervals": 719
+      },
+      "sha256": {
+        "libUE4Editor-Carla.so": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134",
+        "m7_wheel_shadow": "bb45a0b84ba71aa450c5a0ff72c78beca69a7058540abd56f9e352716801ec6e",
+        "m7_1q_probe.py": "b296d168dfbd81cd03415367cfe0a94786923d4b2344cac3bc3848a28e9d6010",
+        "m11_localization.py": "6e3c805075d7682e44cc08e85b06f276ebc6c6fd7949d0c196807dc1c68bc740",
+        "m11_metric_camera.py": "9d7bc9dc7c6443756d1f63b8b836bd50ef51efae7b7f07e1eb3cba42e515e6cd",
+        "m14-curve-v1.json": "e647c5da0c44fb0467501992e9c6b83a43b9bea439b92c1140c151d417270ec7",
+        "trial/trace.jsonl.gz": "3a3078d89b7bb9eaa3aed68503f1430af5ae32a5095e95f20b0b3adcf57f2b79",
+        "trial/result.json": "20c938704fd0d0b4f9e22ef04740684e72e3b9c57cb591dfbdb7ef15a591f5c1",
+        "trial/metric-gt.jsonl": "d3f9911eb3ff33ee74b7d9f515c869339fad79bea42d09d41bc2877eba680085",
+        "trial/metric-pairs.jsonl": "f91f8d1591f61250545926195b30a1b671802d8b2eaec9228a08cb472d4ca811",
+        "trial/classical-target-gt.jsonl": "95f44501604a24b150e5746eba818dde3683ea6e55dffdd0ff4df37418774ca2",
+        "trial/localization-sensors.jsonl": "03050844b80b14e45aa500fa8f237b5825b1207b4118a982984e4b92f3843d32",
+        "trial/frozen-route.json": "d21f0bf96b7572373995e95bb8ad6bd2f2902c2d63a75ee6ce1a073f93e1ee1c",
+        "audit/results.json": "d2e22022f8f8bb5a77c3559bc83656d4d3929148cbad108a81d62f00d950b9d0",
+        "server-trial.json": "427a7be71179310344c9e6c4dbf6a2d3e9d4d79ae084385754ebad576a85aaf7",
+        "solver-audit.json": "893b21b346356d33eca916f4ae7b7c46c8531fa44a46448ed17b398ac9fec9aa"
+      },
+      "case": "s02-curve",
+      "epoch": 42,
+      "frames": 3501,
+      "observed_plan_releases": 513,
+      "camera_pairs": 350,
+      "camera_lineage": {
+        "pairs_expected": 350,
+        "pairs_matched": 350,
+        "coverage": 1.0,
+        "source_period_ms": [
+          99.999997,
+          99.999998
+        ],
+        "barrier_wall_p95_ms": 104.687168
+      },
+      "protection_intervals": 0,
+      "first_protection": null,
+      "plan_scene_age_ms": {
+        "min": 42.000049,
+        "p50": 92.000047,
+        "p95": 92.000563,
+        "p99": 92.000608,
+        "max": 92.000619
+      },
+      "controller_wheel_age_ms": {
+        "min": 12.000049,
+        "p50": 12.000296500000001,
+        "p95": 12.00052,
+        "p99": 12.00054,
+        "max": 12.000544
+      },
+      "controller_plan_age_ms": {
+        "min": 0.0,
+        "p50": 20.0,
+        "p95": 40.0,
+        "p99": 40.0,
+        "max": 40.0
+      },
+      "camera_barrier_wall_ms": {
+        "min": 86.716438,
+        "p50": 98.05484050000001,
+        "p95": 104.687168,
+        "p99": 112.084433,
+        "max": 409.22537
+      },
+      "authority_audited_intervals": 2220,
+      "corridor_half_width_m": [
+        1.45
+      ],
+      "near_blind_spawn_target_forward_m": null,
+      "rejections": {},
+      "progress_m": 57.73483027655118,
+      "speed_max_mps": 3.0246319580078125,
+      "replay_matching_rows": 513,
+      "localization": {
+        "seed": 11,
+        "gnss_hz": 20,
+        "fixes": 700,
+        "rejected_outliers": 0,
+        "valid_pose_max_fix_age_ms": 40.0
+      },
+      "tracking": {
+        "passed": true,
+        "motion_origin_ns": 2717131695,
+        "requested_stop_ns": 24917131695,
+        "control_count": 1180,
+        "route_samples": 656,
+        "drive_samples": 444,
+        "plateau_samples": 200,
+        "first_in_band_s": 8.347999764,
+        "plateau_max_error_kmh": 0.013535156250000568,
+        "plateau_p95_error_kmh": 0.012971557617188267,
+        "ramp_max_error_kmh": 2.307027333925779,
+        "overspeed_percent": 0.8204854329427036,
+        "limited_overspeed_percent": 0.820485432942708,
+        "cross_p95_m": 0.04599238873347351,
+        "cross_max_m": 0.04599238873347351,
+        "heading_p95_deg": 1.2261626319464345,
+        "heading_max_deg": 1.2261778907355059
+      },
+      "normal_stop": {
+        "passed": true,
+        "brake_response_ms": 67.999453,
+        "stop_ack": true,
+        "stop_requests": 530,
+        "trigger_speed_kmh": 10.7918525390625,
+        "trigger_sample_offset_ms": 7.999455,
+        "distance_to_standstill_m": 4.919717330185904,
+        "first_standstill_s": 3.207999383,
+        "confirmation_span_ms": 199.999996,
+        "handoff_ns": 28317531695,
+        "confirmation_ns": 28317131695,
+        "complete_ns": 28925131060,
+        "bms_off": true,
+        "final_hold": true,
+        "fault": 0
+      },
+      "observed_ground": {
+        "scenes": 257,
+        "additional_ground_samples_verified": 11822,
+        "minimum_supported_cells": 161,
+        "minimum_clear_to_m": 27.988632202148438
+      },
+      "passed": true
+    },
+    {
+      "run": "curve-b",
+      "seed": 29,
+      "started_utc": "2026-12-16T14:03:53.093818+00:00",
+      "distributed": false,
+      "elapsed_s": 308.22929953201674,
+      "startup_s": 130.05416655703448,
+      "profile": "m14-curve-v1",
+      "archive": "gzip-pair-drained-v1",
+      "raw_files_verified": 700,
+      "model_sha256": "b865ac0f2597afd6fcb9e887ed7738e98e7690ecb4d5cebf42724a3e6b384884",
+      "verified_physics_ticks": 3500,
+      "energy_balance_max_abs_j": 2.410524757578969e-08,
+      "timing": {
+        "case": "s02-curve",
+        "functional_accepted": true,
+        "realtime_evaluated": false,
+        "unique_controls": 1110,
+        "unique_exposures": 223,
+        "simulation_ms": {
+          "capture_to_delivery": {
+            "n": 2220,
+            "minimum": 39.999999,
+            "p50": 39.999999,
+            "p95": 40.0,
+            "maximum": 40.0
+          },
+          "delivery_to_plan": {
+            "n": 2220,
+            "minimum": 2.000051,
+            "p50": 52.000129,
+            "p95": 52.000502,
+            "maximum": 52.000542
+          },
+          "plan_to_control": {
+            "n": 2220,
+            "minimum": 0.0,
+            "p50": 20.0,
+            "p95": 40.0,
+            "maximum": 40.0
+          },
+          "control_to_physics": {
+            "n": 2220,
+            "minimum": 7.999455,
+            "p50": 7.99995,
+            "p95": 17.9999,
+            "maximum": 17.99995
+          },
+          "capture_to_physics": {
+            "n": 2220,
+            "minimum": 59.999998,
+            "p50": 99.999998,
+            "p95": 149.999997,
+            "maximum": 149.999997
+          },
+          "capture_to_interval_end": {
+            "n": 2220,
+            "minimum": 69.999998,
+            "p50": 109.999998,
+            "p95": 159.999997,
+            "maximum": 159.999997
+          },
+          "parent_expiry_margin": {
+            "n": 2220,
+            "minimum": 2.000051,
+            "p50": 2.000547,
+            "p95": 12.000497,
+            "maximum": 12.000546
+          }
+        },
+        "host_elapsed_ms": {
+          "inference_call": {
+            "n": 350,
+            "minimum": 67.700531,
+            "p50": 75.877018,
+            "p95": 82.762254,
+            "maximum": 465.54406
+          },
+          "barrier_to_result": {
+            "n": 350,
+            "minimum": 86.81193,
+            "p50": 95.914538,
+            "p95": 104.027099,
+            "maximum": 492.24917
+          },
+          "inputs_ready_to_result": {
+            "n": 350,
+            "minimum": 86.81193,
+            "p50": 95.914538,
+            "p95": 104.027099,
+            "maximum": 492.24917
+          },
+          "control_exchange": {
+            "n": 2220,
+            "minimum": 0.383261,
+            "p50": 0.500134,
+            "p95": 3.049062,
+            "maximum": 22.540164
+          },
+          "native_step": {
+            "n": 2220,
+            "minimum": 0.53069,
+            "p50": 0.654948,
+            "p95": 201.168307,
+            "maximum": 525.017112
+          },
+          "advance_to_receipt": {
+            "n": 2220,
+            "minimum": 2.189077,
+            "p50": 21.962208,
+            "p95": 26.865009,
+            "maximum": 51.308738
+          },
+          "result_to_receipt": {
+            "n": 2220,
+            "minimum": 129.582581,
+            "p50": 368.583315,
+            "p95": 796.666044,
+            "maximum": 1164.304505
+          }
+        }
+      },
+      "physical": {
+        "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+        "admission_profile": "whole-interval-v1",
+        "receipts": 3500,
+        "normal_intervals": 2700,
+        "empty_init_intervals": 4,
+        "max_whole_interval_source_age_ns": 20000000,
+        "min_command_expiry_margin_ns": 1,
+        "max_wheel_quantization_error_rad_s": 0.004997920989989524,
+        "torque_nm_range": [
+          -200.0,
+          255.0
+        ],
+        "final_forward_velocity_m_s": 0,
+        "interval_work_valid": true,
+        "protection_intervals": 0,
+        "normal_stop_intervals": 719
+      },
+      "sha256": {
+        "libUE4Editor-Carla.so": "099f15274e768049c774166b17eb55838e672f9098f7d9e9f89aeddab6f81134",
+        "m7_wheel_shadow": "fbf6b0350ed0d99e658f94a7d3b931b20ee6a5d169c56369a81e714d2883a9d3",
+        "m7_1q_probe.py": "b296d168dfbd81cd03415367cfe0a94786923d4b2344cac3bc3848a28e9d6010",
+        "m11_localization.py": "6e3c805075d7682e44cc08e85b06f276ebc6c6fd7949d0c196807dc1c68bc740",
+        "m11_metric_camera.py": "9d7bc9dc7c6443756d1f63b8b836bd50ef51efae7b7f07e1eb3cba42e515e6cd",
+        "m14-curve-v1.json": "e647c5da0c44fb0467501992e9c6b83a43b9bea439b92c1140c151d417270ec7",
+        "trial/trace.jsonl.gz": "7b32e56d106b934a8446a6727944a47ed5bb57fe5affad21e88af81fe3666b55",
+        "trial/result.json": "59922b0e281389bb4843aaf4b0879a27131f2e7f8a50bb2af85b8907a408eb45",
+        "trial/metric-gt.jsonl": "b8157cc31fdd11df96fd801f9bfe0c4fe636cdcced14097efbd29fdb524bf205",
+        "trial/metric-pairs.jsonl": "6bce864471a7a9e4344b14bcafca76e6fb19034623af5d519526f4f6a58e4cf1",
+        "trial/classical-target-gt.jsonl": "9716636231f8888f5fa78be3ec9645aaae9d535e971e431494e74a596323e03e",
+        "trial/localization-sensors.jsonl": "96c8801a0d0d74059a7575bf304e31bfa3406e4fabf8f837d59c8daf8cbabba2",
+        "trial/frozen-route.json": "d21f0bf96b7572373995e95bb8ad6bd2f2902c2d63a75ee6ce1a073f93e1ee1c",
+        "audit/results.json": "e4dc5c4ec4f3dbf2255f60d4f09a9b3b0e6a6aa16a8900fc2864f7e4803bf5b7",
+        "server-trial.json": "15d5ed71021d8d901abc1d1ea9bba145bc364b097b8c1248e11eed1e79aca65a",
+        "solver-audit.json": "d7346ca1664dd1fb7257c2a392e85af114f02bb0624a827ee938973618d7f18a"
+      },
+      "case": "s02-curve",
+      "epoch": 42,
+      "frames": 3501,
+      "observed_plan_releases": 513,
+      "camera_pairs": 350,
+      "camera_lineage": {
+        "pairs_expected": 350,
+        "pairs_matched": 350,
+        "coverage": 1.0,
+        "source_period_ms": [
+          99.999997,
+          99.999998
+        ],
+        "barrier_wall_p95_ms": 104.027099
+      },
+      "protection_intervals": 0,
+      "first_protection": null,
+      "plan_scene_age_ms": {
+        "min": 42.00005,
+        "p50": 92.000047,
+        "p95": 92.000564,
+        "p99": 92.000608,
+        "max": 92.00062
+      },
+      "controller_wheel_age_ms": {
+        "min": 12.000049,
+        "p50": 12.000297,
+        "p95": 12.00052,
+        "p99": 12.00054,
+        "max": 12.000545
+      },
+      "controller_plan_age_ms": {
+        "min": 0.0,
+        "p50": 20.0,
+        "p95": 40.0,
+        "p99": 40.0,
+        "max": 40.0
+      },
+      "camera_barrier_wall_ms": {
+        "min": 86.81193,
+        "p50": 95.9456565,
+        "p95": 104.027099,
+        "p99": 121.94917,
+        "max": 492.24917
+      },
+      "authority_audited_intervals": 2220,
+      "corridor_half_width_m": [
+        1.45
+      ],
+      "near_blind_spawn_target_forward_m": null,
+      "rejections": {},
+      "progress_m": 57.737187431906676,
+      "speed_max_mps": 3.024449462890625,
+      "replay_matching_rows": 513,
+      "localization": {
+        "seed": 29,
+        "gnss_hz": 20,
+        "fixes": 700,
+        "rejected_outliers": 0,
+        "valid_pose_max_fix_age_ms": 40.0
+      },
+      "tracking": {
+        "passed": true,
+        "motion_origin_ns": 2696126067,
+        "requested_stop_ns": 24896126067,
+        "control_count": 1180,
+        "route_samples": 656,
+        "drive_samples": 444,
+        "plateau_samples": 200,
+        "first_in_band_s": 8.347999764,
+        "plateau_max_error_kmh": 0.011638916015625611,
+        "plateau_p95_error_kmh": 0.011338989257813736,
+        "ramp_max_error_kmh": 2.3066126000390614,
+        "overspeed_percent": 0.8149820963541572,
+        "limited_overspeed_percent": 0.8149820963541776,
+        "cross_p95_m": 0.04176240283847866,
+        "cross_max_m": 0.05207477033450228,
+        "heading_p95_deg": 1.424862583118317,
+        "heading_max_deg": 1.4249083594855063
+      },
+      "normal_stop": {
+        "passed": true,
+        "brake_response_ms": 67.999453,
+        "stop_ack": true,
+        "stop_requests": 530,
+        "trigger_speed_kmh": 10.790157348632814,
+        "trigger_sample_offset_ms": 7.999454,
+        "distance_to_standstill_m": 4.919353756038504,
+        "first_standstill_s": 3.207999383,
+        "confirmation_span_ms": 199.999995,
+        "handoff_ns": 28296526067,
+        "confirmation_ns": 28296126067,
+        "complete_ns": 28904125432,
+        "bms_off": true,
+        "final_hold": true,
+        "fault": 0
+      },
+      "observed_ground": {
+        "scenes": 257,
+        "additional_ground_samples_verified": 11822,
+        "minimum_supported_cells": 161,
+        "minimum_clear_to_m": 27.988632202148438
+      },
+      "passed": true
+    }
+  ]
+}
