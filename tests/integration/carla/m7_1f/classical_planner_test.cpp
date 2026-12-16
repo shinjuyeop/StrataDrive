@@ -747,8 +747,8 @@ TEST(PlanSupervisor, MonitorRequiresLiveControllerAndCannotRenewOrSkipNewScene) 
     EXPECT_EQ(reason,PlanReason::Identity);
     const auto release=repeated.now_ns;
     repeated.now_ns+=1240256;
-    EXPECT_FALSE(duplicate.monitor(release,repeated,f.world,expiry,11,4302,repeated.now_ns+20000000));
-    ASSERT_TRUE(duplicate.monitor(release,repeated,f.world,expiry,11,4302,release+38031035));
+    EXPECT_FALSE(duplicate.monitor(release,repeated,f.world,expiry,11,4302,repeated.now_ns+20000000,true));
+    ASSERT_TRUE(duplicate.monitor(release,repeated,f.world,expiry,11,4302,release+38031035,true));
     EXPECT_EQ(duplicate.admitted_release(),anchor);
     EXPECT_EQ(duplicate.recovery_count(),11U);
     repeated.now_ns+=kInterleavedPeriodNs;
@@ -899,7 +899,11 @@ TEST(PlanSupervisor, M1315gOnlyOneVerifiedRepeatCanDeferTheThirdSlotRefresh) {
     ASSERT_TRUE(live.monitor(anchor+kPlanSlotNs,in,f.world,expiry,4325,4302,949954680877931));
     f.current=pose(4542,949954650972072,1);
     in.now_ns=anchor+22229000;
-    ASSERT_TRUE(live.monitor(anchor+2*kPlanSlotNs,in,f.world,expiry,4328,4302,949954690875543));
+    constexpr auto second=anchor+2*kPlanSlotNs;
+    EXPECT_FALSE(live.monitor(second,in,f.world,expiry,4328,4302,949954690875543));
+    EXPECT_FALSE(live.monitor(second,in,f.world,expiry,4328,4302,in.now_ns+4*kPlanSlotNs));
+    // A larger budget still permits history only, with the same third-slot checks.
+    ASSERT_TRUE(live.monitor(second,in,f.world,expiry,4328,4302,in.now_ns+4*kPlanSlotNs+1));
     in.now_ns=slot+2117000;
     EXPECT_FALSE(live.monitor(slot,in,f.world,expiry,4328,4302,request_end));
     EXPECT_FALSE(live.monitor(slot,in,f.world,expiry,4325,4302,request_end,true));
@@ -915,6 +919,66 @@ TEST(PlanSupervisor, M1315gOnlyOneVerifiedRepeatCanDeferTheThirdSlotRefresh) {
     EXPECT_EQ(live.recovery_count(),11U);
     in.now_ns+=kPlanSlotNs;
     EXPECT_FALSE(live.monitor(slot+kPlanSlotNs,in,f.world,expiry,4328,4302,expiry,true));
+}
+
+TEST(PlanSupervisor, M14RefreshBeforeARepeatWhenControllerRequestDoesNotAdvance) {
+    Fixture f;
+    PlanGate classical(f.route,true,kInterleavedPeriodNs),learned(f.route,true,kInterleavedPeriodNs);
+    PlanSupervisor live(f.route,true,0,PlanDecision::InterleavedWall);
+    // Recorded timing from w14b, with fixture geometry and validated stand-ins
+    // for both proposals. The counterfactual inference is not a wall result.
+    constexpr std::uint64_t anchor=1098228563212262, request_end=1098228621244182;
+    const auto admit=[&](unsigned sequence,std::uint64_t release) {
+        auto in=f.input;
+        in.now_ns=release;
+        auto candidate=f.planner.plan(in,f.world,sequence,f.limits);
+        ASSERT_TRUE(candidate);
+        PlanReason reason{};
+        auto c=classical.evaluate(*candidate,in,f.world,reason);
+        candidate->kind=PlannerKind::Learned;
+        candidate->model_revision=4302;
+        auto l=learned.evaluate(*candidate,in,f.world,reason);
+        ASSERT_TRUE(c && l) << sequence;
+        in.now_ns+=5000000;
+        ASSERT_TRUE(live.admit(release,in.now_ns,c,l));
+        ASSERT_TRUE(live.select(in,f.world));
+    };
+    for(unsigned i=0;i<=10;++i) {
+        const auto release=anchor-(10-i)*kPlanSlotNs;
+        f.current=pose(4593+i,i==10?1098228556038794ULL:release-7000000,1);
+        f.capture=pose(i==10?4596:4580+i,i==10?1098228482251267ULL:release-100000000,1);
+        f.scene.capture=f.capture.stamp;
+        f.scene.expires_ns=f.capture.stamp.source_ns+200000000;
+        f.scene.admitted_ns=release;
+        f.force.source_ns=release-20000000;
+        f.force.expires_ns=release+50000000;
+        admit(3230+i,release);
+    }
+    ASSERT_EQ(live.authority(),PlanAuthority::Learned);
+    const auto expiry=anchor+kPlanLifetimeNs;
+    auto in=f.input;
+    f.current=pose(4604,1098228566386110,1);
+    f.force.source_ns=1098228553278006;
+    f.force.expires_ns=request_end;
+    in.now_ns=1098228574473167;
+    ASSERT_TRUE(live.monitor(anchor+kPlanSlotNs,in,f.world,expiry,3237,4302,1098228611243070));
+    const auto second=anchor+2*kPlanSlotNs;
+    f.current=pose(4605,1098228576602135,1);
+    f.force.expires_ns=1098228623278007;
+    in.now_ns=1098228584333761;
+    ASSERT_FALSE(live.monitor(second,in,f.world,expiry,3240,4302,request_end));
+    ASSERT_EQ(live.admitted_release(),anchor);
+    admit(3242,second);
+    ASSERT_EQ(live.authority(),PlanAuthority::Learned);
+    f.force.source_ns=1098228563253673;
+    f.force.expires_ns=1098228633253674;
+    in.now_ns=1098228594332825;
+    const auto third=second+kPlanSlotNs;
+    const auto extended=second+kPlanLifetimeNs;
+    EXPECT_FALSE(live.monitor(third,in,f.world,expiry,3240,4302,request_end,true));
+    EXPECT_FALSE(live.monitor(third,in,f.world,extended,3240,4302,in.now_ns+2*kPlanSlotNs,true));
+    ASSERT_TRUE(live.monitor(third,in,f.world,extended,3240,4302,request_end,true));
+    EXPECT_EQ(live.admitted_release(),second);
 }
 
 TEST(PlanSupervisor, ActiveClassicalCanSelectBeforeSlotDeadlineOnNewScene) {

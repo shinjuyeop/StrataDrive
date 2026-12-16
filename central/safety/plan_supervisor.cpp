@@ -76,6 +76,11 @@ bool PlanSupervisor::monitor(std::uint64_t release,const PlanningInput& in,
     if(sequence>p.sequence || model!=p.model_revision || p.expires_ns!=last_offer_expiry ||
        p.normal_stop || !same_stamp(p.capture,in.scene.capture) ||
        until<=in.now_ns || until-in.now_ns<=2*kPlanSlotNs)return false;
+    // If the next refresh sees the same pose, it will need three slots
+    // of reserve. Do not count on a future Controller request arriving.
+    // Use this fresh input for normal admission while it is still available.
+    if(!recovering && !repeated_sample && release-release_==2*kPlanSlotNs &&
+       p.expires_ns<in.scene.expires_ns && until-in.now_ns<=4*kPlanSlotNs)return false;
     // A duplicate cannot produce the scheduled refresh. Only the first
     // refresh slot may stay empty, with the exact plan already in use and
     // a full extra slot beyond the usual two-slot handover reserve.
