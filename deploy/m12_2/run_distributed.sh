@@ -71,6 +71,8 @@ case "$planner" in
 esac
 gnss_hz=${STRATADRIVE_M12_FUNCTIONAL_GNSS_HZ:-10}
 [[ $gnss_hz = 10 || $gnss_hz = 20 ]]
+plant_pty=${STRATADRIVE_M14_PLANT_PTY:-0}
+[[ $plant_pty = 0 || ( $plant_pty = 1 && $m14 != 0 ) ]] || exit 2
 if [[ $m14 != 0 ]]; then
     [[ $planner = classical && $gnss_hz = 20 && ${STRATADRIVE_M12_ACTIVE_CAMERA:-0} = 0 &&
        ${STRATADRIVE_M12_ASYNC_CAMERA:-0} = 0 && ${STRATADRIVE_M12_STREAM_PLANT:-0} = 1 ]]
@@ -202,7 +204,15 @@ if [[ ${STRATADRIVE_M12_HOST_PROTECT:-0} = 1 ]]; then
 fi
 python3 deploy/m12_2/plant_host.py "$plant" "$plant_host" >"$output/plant.log" 2>&1 &
 pids+=("$!")
-ssh "${ssh_options[@]}" -N -R "127.0.0.1:$plant:127.0.0.1:$plant" "$host" >"$output/plant-ssh.log" 2>&1 &
+plant_forward="127.0.0.1:$plant:127.0.0.1:$plant"
+if [[ $plant_pty = 1 ]]; then
+    # Use interactive SSH transport for this one connection. Only a bounded
+    # sleep owns the PTY. Binary plant data stays on the forwarded TCP channel.
+    printf '%s\n' pty >"$output/plant-tunnel.txt"
+    ssh "${ssh_options[@]}" -tt -R "$plant_forward" "$host" "exec sleep $nx_timeout" >"$output/plant-ssh.log" 2>&1 &
+else
+    ssh "${ssh_options[@]}" -N -R "$plant_forward" "$host" >"$output/plant-ssh.log" 2>&1 &
+fi
 pids+=("$!")
 ssh "${ssh_options[@]}" -N -L "127.0.0.1:$vision:127.0.0.1:$vision" "$host" >"$output/vision-ssh.log" 2>&1 &
 pids+=("$!")
