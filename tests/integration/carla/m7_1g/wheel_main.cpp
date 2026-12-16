@@ -100,8 +100,9 @@ int main(int argc,char** argv) {
     std::unique_ptr<WallExecutionWatch> wall_watch;
     std::string wall_path,response_path;
     try {
-        if(argc==4 && std::string(argv[1])=="--localization-replay") {
-            stratadrive::central::Localization filter({std::stod(argv[2]),std::stod(argv[3]),0});
+        const bool dry_braking=argc==4 && std::string(argv[1])=="--m14-dry-localization-replay";
+        if(argc==4 && (dry_braking || std::string(argv[1])=="--localization-replay")) {
+            stratadrive::central::Localization filter({std::stod(argv[2]),std::stod(argv[3]),0,dry_braking});
             std::string line;
             bool initialized=false;
             std::cout<<std::setprecision(17);
