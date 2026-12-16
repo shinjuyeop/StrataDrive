@@ -1,0 +1,1595 @@
+{
+  "scope": "functional-only",
+  "runs": [
+    {
+      "run": "brake-a",
+      "seed": 11,
+      "started_utc": "2026-12-16T13:11:37.885582+00:00",
+      "distributed": false,
+      "elapsed_s": 567.9232605409925,
+      "startup_s": 25.646702989004552,
+      "profile": "m14-braking20-v1",
+      "archive": "gzip-serial",
+      "raw_files_verified": 1200,
+      "model_sha256": "b865ac0f2597afd6fcb9e887ed7738e98e7690ecb4d5cebf42724a3e6b384884",
+      "verified_physics_ticks": 6000,
+      "energy_balance_max_abs_j": 4.239700501784682e-08,
+      "timing": {
+        "case": "s01-20-braking",
+        "functional_accepted": true,
+        "realtime_evaluated": false,
+        "unique_controls": 2620,
+        "unique_exposures": 525,
+        "simulation_ms": {
+          "capture_to_delivery": {
+            "n": 5240,
+            "minimum": 39.999999,
+            "p50": 39.999999,
+            "p95": 40.0,
+            "maximum": 40.0
+          },
+          "delivery_to_plan": {
+            "n": 5240,
+            "minimum": 2.000051,
+            "p50": 52.000243,
+            "p95": 52.001121,
+            "maximum": 52.001218
+          },
+          "plan_to_control": {
+            "n": 5240,
+            "minimum": 0.0,
+            "p50": 20.0,
+            "p95": 40.0,
+            "maximum": 40.0
+          },
+          "control_to_physics": {
+            "n": 5240,
+            "minimum": 7.998779,
+            "p50": 7.99995,
+            "p95": 17.999833,
+            "maximum": 17.99995
+          },
+          "capture_to_physics": {
+            "n": 5240,
+            "minimum": 59.999998,
+            "p50": 99.999998,
+            "p95": 149.999997,
+            "maximum": 149.999997
+          },
+          "capture_to_interval_end": {
+            "n": 5240,
+            "minimum": 69.999998,
+            "p50": 109.999998,
+            "p95": 159.999997,
+            "maximum": 159.999997
+          },
+          "parent_expiry_margin": {
+            "n": 5240,
+            "minimum": 2.000051,
+            "p50": 2.001222,
+            "p95": 12.001105,
+            "maximum": 12.001222
+          }
+        },
+        "host_elapsed_ms": {
+          "barrier_to_result": {
+            "n": 600,
+            "minimum": 354.621479,
+            "p50": 411.694151,
+            "p95": 470.385426,
+            "maximum": 668.986885
+          },
+          "inputs_ready_to_result": {
+            "n": 600,
+            "minimum": 354.621479,
+            "p50": 411.694151,
+            "p95": 470.385426,
+            "maximum": 668.986885
+          },
+          "native_step": {
+            "n": 5240,
+            "minimum": 0.559844,
+            "p50": 0.753288,
+            "p95": 522.711341,
+            "maximum": 877.427394
+          },
+          "advance_to_receipt": {
+            "n": 5240,
+            "minimum": 2.507222,
+            "p50": 26.471866,
+            "p95": 31.858554,
+            "maximum": 82.699065
+          },
+          "result_to_receipt": {
+            "n": 5240,
+            "minimum": 128.296949,
+            "p50": 394.886355,
+            "p95": 1144.551939,
+            "maximum": 1731.315256
+          }
+        }
+      },
+      "physical": {
+        "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+        "admission_profile": "whole-interval-v1",
+        "receipts": 6000,
+        "normal_intervals": 5687,
+        "empty_init_intervals": 4,
+        "max_whole_interval_source_age_ns": 20000000,
+        "min_command_expiry_margin_ns": 1,
+        "max_wheel_quantization_error_rad_s": 0.0049987983703605465,
+        "torque_nm_range": [
+          -200.0,
+          255.0
+        ],
+        "final_forward_velocity_m_s": 0,
+        "interval_work_valid": true,
+        "protection_intervals": 0,
+        "normal_stop_intervals": 232
+      },
+      "sha256": {
+        "libUE4Editor-Carla.so": "17a77e5c53e0dce7a6dca00c4fa3cd3947b660acefed08b36d24581fa06f9ffb",
+        "m7_wheel_shadow": "bb45a0b84ba71aa450c5a0ff72c78beca69a7058540abd56f9e352716801ec6e",
+        "m7_1q_probe.py": "716b492117f358b0b005651271dd181738f0a8c309c60e1841749a03f4f1148a",
+        "m11_localization.py": "6e3c805075d7682e44cc08e85b06f276ebc6c6fd7949d0c196807dc1c68bc740",
+        "m11_metric_camera.py": "0587492a8ca934962a20ec46e05e7ad532deac5bece43cfb2bea321270b0e444",
+        "m14-braking20-v1.json": "2dcbcf86550e07bcc353e4675fb15b8288fa071f75ff788f97a38c6b0f6b45dd",
+        "trial/trace.jsonl.gz": "91630d198f044978d967a3568d135e3bbf15efdbfe2c1b09ff0bebe303a0f37a",
+        "trial/result.json": "e4336f6efe7db63da357fb3d95490a57dca3fb5801f5be86a96238afecd885d7",
+        "trial/metric-gt.jsonl": "961f611ea31902a442129d42ad35f0f1f398e4f3430467622fb43eecefa0e0db",
+        "trial/metric-pairs.jsonl": "82d1a796dd8f7ff9fb29b5c8b60de0631872ef12f496cf292944a82a523abc81",
+        "trial/classical-target-gt.jsonl": "a3086d74434f5f147ef3077c591a0dc5adfb939bffe0c04f4f6937c11ee5aec4",
+        "trial/localization-sensors.jsonl": "7b81d9570c1e434cac0f6bfee866b8209c617cd6eab79d420f2639a127631581",
+        "trial/frozen-route.json": "d4a00933dacfabc7574a1737b2e602b57fed19eb16f5ec8b0a900af61c84e533",
+        "audit/results.json": "a75fba65d98cfaf21f434b3a4538c7c37a28f20219698bdcdb95ba0c0a0ee5aa",
+        "server-trial.json": "7429936853d0f3f72751d79979cd114c5be1025882da0a99c99cbcf819ef3521",
+        "solver-audit.json": "9d1e685b9b1be300aa757c4b6df9e37a213ee96e6cd3bb99a5b15b450f2932aa"
+      },
+      "case": "s01-20-braking",
+      "epoch": 42,
+      "frames": 6001,
+      "observed_plan_releases": 1110,
+      "camera_pairs": 600,
+      "camera_lineage": {
+        "pairs_expected": 600,
+        "pairs_matched": 600,
+        "coverage": 1.0,
+        "source_period_ms": [
+          99.999997,
+          99.999998
+        ],
+        "barrier_wall_p95_ms": 470.385426
+      },
+      "protection_intervals": 0,
+      "first_protection": null,
+      "plan_scene_age_ms": {
+        "min": 42.00005,
+        "p50": 67.000668,
+        "p95": 92.001163,
+        "p99": 92.001261,
+        "max": 92.001286
+      },
+      "controller_wheel_age_ms": {
+        "min": 12.000049,
+        "p50": 12.000635,
+        "p95": 12.001162,
+        "p99": 12.001209,
+        "max": 12.00122
+      },
+      "controller_plan_age_ms": {
+        "min": 0.0,
+        "p50": 20.0,
+        "p95": 40.0,
+        "p99": 40.0,
+        "max": 40.0
+      },
+      "camera_barrier_wall_ms": {
+        "min": 354.621479,
+        "p50": 411.73355349999997,
+        "p95": 470.385426,
+        "p99": 495.837919,
+        "max": 668.986885
+      },
+      "authority_audited_intervals": 5240,
+      "corridor_half_width_m": [
+        1.45
+      ],
+      "near_blind_spawn_target_forward_m": 31.0719448973351,
+      "rejections": {},
+      "progress_m": 210.97036339205604,
+      "speed_max_mps": 5.5511767578125,
+      "replay_matching_rows": 1110,
+      "localization": {
+        "seed": 11,
+        "gnss_hz": 20,
+        "fixes": 1200,
+        "rejected_outliers": 1,
+        "valid_pose_max_fix_age_ms": 89.999998
+      },
+      "tracking": {
+        "passed": true,
+        "motion_origin_ns": 2942732879,
+        "requested_stop_ns": 55342732879,
+        "control_count": 2690,
+        "route_samples": 1156,
+        "drive_samples": 1048,
+        "plateau_samples": 200,
+        "first_in_band_s": 16.197999588,
+        "plateau_max_error_kmh": 0.04624194335937304,
+        "plateau_p95_error_kmh": 0.043387695312500085,
+        "ramp_max_error_kmh": 4.296167570320312,
+        "overspeed_percent": 0.0,
+        "limited_overspeed_percent": 7.96338021501255,
+        "cross_p95_m": 0.04013625119004193,
+        "cross_max_m": 0.048029885381925146,
+        "heading_p95_deg": 0.4246527959050911,
+        "heading_max_deg": 0.7173629554266705
+      },
+      "normal_stop": {
+        "passed": true,
+        "brake_response_ms": 67.998778,
+        "stop_ack": true,
+        "stop_requests": 270,
+        "trigger_speed_kmh": 9.499166015625,
+        "trigger_sample_offset_ms": 7.998779,
+        "distance_to_standstill_m": 3.9605890182332644,
+        "first_standstill_s": 2.887998715,
+        "confirmation_span_ms": 199.999995,
+        "handoff_ns": 58413132879,
+        "confirmation_ns": 58412732879,
+        "complete_ns": 59020731576,
+        "bms_off": true,
+        "final_hold": true,
+        "fault": 0
+      },
+      "observed_ground": {
+        "scenes": 556,
+        "additional_ground_samples_verified": 20670,
+        "minimum_supported_cells": 52,
+        "minimum_clear_to_m": 8.988632202148438
+      },
+      "following": {
+        "samples": 6000,
+        "max_position_error_m": 0.057136618033695186,
+        "max_lateral_error_m": 0.03744978379001397,
+        "lead_mean_mps": 3.155366620530957,
+        "minimum_gap_m": 5.5205940260612545,
+        "final_gap_m": 5.5205940260612545,
+        "minimum_stopping_margin_m": 3.207061432563872,
+        "label_changes": [],
+        "depth_confirmed_losses": [],
+        "far_rechecks": [
+          {
+            "frame": 330,
+            "track_id": 13,
+            "rays": 81,
+            "nearest_m": 38.13976437148563
+          },
+          {
+            "frame": 630,
+            "track_id": 12,
+            "rays": 11484,
+            "nearest_m": 32.67400422530435
+          },
+          {
+            "frame": 1010,
+            "track_id": 14,
+            "rays": 10541,
+            "nearest_m": 35.32852178772823
+          },
+          {
+            "frame": 1310,
+            "track_id": 15,
+            "rays": 9750,
+            "nearest_m": 37.14540676117276
+          },
+          {
+            "frame": 1470,
+            "track_id": 16,
+            "rays": 10000,
+            "nearest_m": 37.14676850403611
+          },
+          {
+            "frame": 1520,
+            "track_id": 17,
+            "rays": 9750,
+            "nearest_m": 36.52194219754925
+          },
+          {
+            "frame": 1550,
+            "track_id": 18,
+            "rays": 10000,
+            "nearest_m": 36.521973476470826
+          },
+          {
+            "frame": 1740,
+            "track_id": 20,
+            "rays": 81,
+            "nearest_m": 53.56997340782817
+          },
+          {
+            "frame": 2000,
+            "track_id": 21,
+            "rays": 81,
+            "nearest_m": 49.346298008374674
+          },
+          {
+            "frame": 2510,
+            "track_id": 22,
+            "rays": 81,
+            "nearest_m": 39.42092381642663
+          },
+          {
+            "frame": 2540,
+            "track_id": 23,
+            "rays": 81,
+            "nearest_m": 38.84120938381963
+          },
+          {
+            "frame": 2570,
+            "track_id": 24,
+            "rays": 81,
+            "nearest_m": 38.252751056386366
+          },
+          {
+            "frame": 2810,
+            "track_id": 26,
+            "rays": 81,
+            "nearest_m": 33.57447219544419
+          },
+          {
+            "frame": 2930,
+            "track_id": 27,
+            "rays": 81,
+            "nearest_m": 31.233403437323656
+          },
+          {
+            "frame": 2970,
+            "track_id": 28,
+            "rays": 81,
+            "nearest_m": 30.4541216348638
+          },
+          {
+            "frame": 3000,
+            "track_id": 29,
+            "rays": 81,
+            "nearest_m": 29.86913075456225
+          },
+          {
+            "frame": 3030,
+            "track_id": 30,
+            "rays": 81,
+            "nearest_m": 29.286307921963292
+          },
+          {
+            "frame": 3390,
+            "track_id": 33,
+            "rays": 9797,
+            "nearest_m": 22.416930663484532,
+            "lead_rays": 987,
+            "nearest_unoccupied_m": 35.49397052302528
+          },
+          {
+            "frame": 3430,
+            "track_id": 34,
+            "rays": 9888,
+            "nearest_m": 21.72347212805143,
+            "lead_rays": 985,
+            "nearest_unoccupied_m": 36.11200560986345
+          },
+          {
+            "frame": 3660,
+            "track_id": 35,
+            "rays": 10682,
+            "nearest_m": 18.496547723366277,
+            "lead_rays": 847,
+            "nearest_unoccupied_m": 35.40398911723794
+          },
+          {
+            "frame": 3770,
+            "track_id": 36,
+            "rays": 10593,
+            "nearest_m": 17.454291467916647,
+            "lead_rays": 773,
+            "nearest_unoccupied_m": 34.73027646307235
+          },
+          {
+            "frame": 3820,
+            "track_id": 37,
+            "rays": 11400,
+            "nearest_m": 17.096558698953125,
+            "lead_rays": 784,
+            "nearest_unoccupied_m": 34.71075298768702
+          },
+          {
+            "frame": 3850,
+            "track_id": 38,
+            "rays": 10692,
+            "nearest_m": 16.918475362750623,
+            "lead_rays": 800,
+            "nearest_unoccupied_m": 34.692324035475295
+          },
+          {
+            "frame": 3920,
+            "track_id": 39,
+            "rays": 10791,
+            "nearest_m": 16.615441267458234,
+            "lead_rays": 797,
+            "nearest_unoccupied_m": 34.70295314275496
+          },
+          {
+            "frame": 3950,
+            "track_id": 40,
+            "rays": 10486,
+            "nearest_m": 16.530792796834554,
+            "lead_rays": 810,
+            "nearest_unoccupied_m": 34.74191857445502
+          },
+          {
+            "frame": 4010,
+            "track_id": 41,
+            "rays": 11400,
+            "nearest_m": 16.42786536211087,
+            "lead_rays": 705,
+            "nearest_unoccupied_m": 34.32126629838217
+          },
+          {
+            "frame": 4090,
+            "track_id": 42,
+            "rays": 13104,
+            "nearest_m": 16.36067356250823,
+            "lead_rays": 683,
+            "nearest_unoccupied_m": 33.89389480728002
+          },
+          {
+            "frame": 4120,
+            "track_id": 43,
+            "rays": 11700,
+            "nearest_m": 16.350488958930026,
+            "lead_rays": 561,
+            "nearest_unoccupied_m": 34.549575609856355
+          },
+          {
+            "frame": 4170,
+            "track_id": 44,
+            "rays": 10500,
+            "nearest_m": 16.326928595430452,
+            "lead_rays": 502,
+            "nearest_unoccupied_m": 33.39110917489094
+          },
+          {
+            "frame": 4280,
+            "track_id": 45,
+            "rays": 10807,
+            "nearest_m": 16.279397760331094,
+            "lead_rays": 441,
+            "nearest_unoccupied_m": 32.8577140573031
+          },
+          {
+            "frame": 4340,
+            "track_id": 46,
+            "rays": 10800,
+            "nearest_m": 16.25664391250371,
+            "lead_rays": 361,
+            "nearest_unoccupied_m": 32.88121512888628
+          },
+          {
+            "frame": 4370,
+            "track_id": 47,
+            "rays": 10192,
+            "nearest_m": 16.247975241170487,
+            "lead_rays": 367,
+            "nearest_unoccupied_m": 32.84498505688173
+          },
+          {
+            "frame": 4400,
+            "track_id": 48,
+            "rays": 10296,
+            "nearest_m": 16.238569538476714,
+            "lead_rays": 358,
+            "nearest_unoccupied_m": 32.39599489289146
+          },
+          {
+            "frame": 4480,
+            "track_id": 49,
+            "rays": 12463,
+            "nearest_m": 16.226997921425905,
+            "lead_rays": 296,
+            "nearest_unoccupied_m": 32.37389780705651
+          },
+          {
+            "frame": 4640,
+            "track_id": 50,
+            "rays": 13624,
+            "nearest_m": 16.249689685077783,
+            "lead_rays": 80,
+            "nearest_unoccupied_m": 31.790436382300406
+          },
+          {
+            "frame": 4690,
+            "track_id": 51,
+            "rays": 12915,
+            "nearest_m": 16.259325015898035,
+            "lead_rays": 72,
+            "nearest_unoccupied_m": 31.33646415517005
+          },
+          {
+            "frame": 4710,
+            "track_id": 52,
+            "rays": 11960,
+            "nearest_m": 16.25314175992532,
+            "lead_rays": 76,
+            "nearest_unoccupied_m": 31.358586594996574
+          },
+          {
+            "frame": 4840,
+            "track_id": 53,
+            "rays": 15042,
+            "nearest_m": 30.402379980701298
+          },
+          {
+            "frame": 4910,
+            "track_id": 54,
+            "rays": 15042,
+            "nearest_m": 29.971934066847382
+          },
+          {
+            "frame": 4940,
+            "track_id": 55,
+            "rays": 10815,
+            "nearest_m": 29.92251099753598
+          },
+          {
+            "frame": 5130,
+            "track_id": 56,
+            "rays": 17328,
+            "nearest_m": 29.03948484691894
+          },
+          {
+            "frame": 5370,
+            "track_id": 58,
+            "rays": 81,
+            "nearest_m": 62.80587308532205
+          },
+          {
+            "frame": 5430,
+            "track_id": 57,
+            "rays": 81,
+            "nearest_m": 61.041413293751404
+          },
+          {
+            "frame": 5460,
+            "track_id": 59,
+            "rays": 81,
+            "nearest_m": 60.249193513653374
+          },
+          {
+            "frame": 5500,
+            "track_id": 60,
+            "rays": 81,
+            "nearest_m": 59.13974617916673
+          },
+          {
+            "frame": 5550,
+            "track_id": 61,
+            "rays": 81,
+            "nearest_m": 57.8407681431883
+          },
+          {
+            "frame": 5560,
+            "track_id": 62,
+            "rays": 81,
+            "nearest_m": 57.66761893694488
+          },
+          {
+            "frame": 5590,
+            "track_id": 63,
+            "rays": 81,
+            "nearest_m": 57.04066051362675
+          },
+          {
+            "frame": 5600,
+            "track_id": 64,
+            "rays": 81,
+            "nearest_m": 56.949062319746496
+          },
+          {
+            "frame": 5640,
+            "track_id": 65,
+            "rays": 81,
+            "nearest_m": 56.18934565685004
+          },
+          {
+            "frame": 5680,
+            "track_id": 67,
+            "rays": 81,
+            "nearest_m": 55.645351045557945
+          },
+          {
+            "frame": 5700,
+            "track_id": 68,
+            "rays": 81,
+            "nearest_m": 55.46886097564313
+          }
+        ],
+        "coincident_labels": [
+          {
+            "frame": 3290,
+            "truck_frame": 3290,
+            "iou": 0.9758043981920933,
+            "surface_error_m": 0.0
+          },
+          {
+            "frame": 3300,
+            "truck_frame": 3290,
+            "iou": 0.9696996172623111,
+            "surface_error_m": 0.014894964366238331
+          },
+          {
+            "frame": 3330,
+            "truck_frame": 3330,
+            "iou": 0.9659771118323469,
+            "surface_error_m": 0.004113460592133046
+          },
+          {
+            "frame": 3340,
+            "truck_frame": 3330,
+            "iou": 0.9724650731312285,
+            "surface_error_m": 0.0314672935196594
+          }
+        ],
+        "window": {
+          "samples": 1000,
+          "speed_mae_mps": 0.02201349882253484,
+          "mean_speed_mps": 3.6209338482666014,
+          "gap_p95_m": 15.381515708703349,
+          "gap_error_p95_m": 1.4229400907278773,
+          "gap_change_m": -0.2348461366285175,
+          "passed": true
+        },
+        "first_selected": {
+          "frame": 3290,
+          "from_launch_s": 30.267999274,
+          "gap_m": 23.258606962853104,
+          "plan_sequence": 606,
+          "lead_mps": 3.613286642843502
+        },
+        "speed_reduction": {
+          "frame": 3330,
+          "from_launch_s": 30.667999265,
+          "gap_m": 22.48515366681672,
+          "plan_sequence": 614,
+          "lead_mps": 3.6090082008781414
+        },
+        "matched_samples": 1000,
+        "matched_exposures": 101,
+        "range_error_p95_m": 0.07186785817349772,
+        "velocity_error_p95_mps": 0.057151662828675676,
+        "passed": true
+      },
+      "obstacle": {
+        "minimum_gap_m": 5.5205940260612545,
+        "final_gap_m": 5.5205940260612545,
+        "passed": true,
+        "matched_stop_plan": true,
+        "events": {
+          "rgb": {
+            "frame": 50,
+            "source_ns": 750732878,
+            "from_launch_s": -2.192000001,
+            "range_m": 28.083306499062267,
+            "gap_m": 27.243410922765808
+          },
+          "visible": {
+            "frame": 60,
+            "source_ns": 850732876,
+            "from_launch_s": -2.092000003,
+            "range_m": 28.443261380608934,
+            "gap_m": 27.60336580347505
+          },
+          "in_range": {
+            "frame": 3250,
+            "source_ns": 32750732163,
+            "from_launch_s": 29.807999284,
+            "range_m": 24.995957447215467,
+            "gap_m": 24.156842273182864
+          },
+          "metric": {
+            "frame": 3260,
+            "source_ns": 32850732161,
+            "from_launch_s": 29.907999282,
+            "range_m": 24.800825806408522,
+            "gap_m": 23.961534464364206,
+            "estimate_m": 24.87298919417685,
+            "admitted_ns": 32890732160
+          },
+          "decision": {
+            "frame": 5500,
+            "release_ns": 55342732879,
+            "track_id": 19,
+            "gap_at_request_m": 9.48185789631061,
+            "source_ns": 55250731660,
+            "observations": 5,
+            "plan_sequence": 1049
+          }
+        },
+        "first_stop_actuals": [
+          {
+            "role": 0,
+            "frame": 5510,
+            "applied_ns": 55350731658,
+            "source_frame": 5500,
+            "root_sequence": 0,
+            "value": 0.0063
+          },
+          {
+            "role": 1,
+            "frame": 5510,
+            "applied_ns": 55350731658,
+            "source_frame": 5500,
+            "root_sequence": 0,
+            "value": 0
+          },
+          {
+            "role": 2,
+            "frame": 5510,
+            "applied_ns": 55350731658,
+            "source_frame": 5500,
+            "root_sequence": 0,
+            "value": 49.0
+          }
+        ],
+        "eligible_exposures": 226,
+        "matched_exposures": 225,
+        "longest_miss": 1,
+        "range_error_p95_m": 0.07331416562811555,
+        "first_causal_brake": {
+          "role": 1,
+          "frame": 5516,
+          "applied_ns": 55410731657,
+          "source_frame": 5510,
+          "root_sequence": 3,
+          "value": 45000
+        },
+        "decision_to_brake_ms": 67.998778,
+        "first_metric_to_brake_ms": 22559.999496,
+        "visible_to_brake_s": 54.559998781
+      },
+      "braking_lead": {
+        "passed": true,
+        "onset_ns": 51540731743,
+        "lead_stopped_ns": 55140731663,
+        "gap_at_onset_m": 15.173423792182014,
+        "initial_ego_mps": 3.6037472534179686,
+        "initial_lead_mps": 3.5996043382669654,
+        "lead_reduction_ms": 259.999994,
+        "ego_reduction_ms": 1519.999966,
+        "first_pressure_ms": 469.99999,
+        "stop_request_ms": 3802.001136,
+        "final_gap_m": 5.5205940260612545
+      },
+      "passed": true,
+      "independent_gap_check": {
+        "samples": 6000,
+        "max_difference_m": 1.2434497875801753e-13
+      },
+      "stationary_hold_after_completion_s": 1.719999961
+    },
+    {
+      "run": "brake-b",
+      "seed": 29,
+      "started_utc": "2026-12-16T13:37:15.258703+00:00",
+      "distributed": false,
+      "elapsed_s": 456.8469634130015,
+      "startup_s": 63.80238778999774,
+      "profile": "m14-braking20-v1",
+      "archive": "gzip-pair-drained-v1",
+      "raw_files_verified": 1200,
+      "model_sha256": "b865ac0f2597afd6fcb9e887ed7738e98e7690ecb4d5cebf42724a3e6b384884",
+      "verified_physics_ticks": 6000,
+      "energy_balance_max_abs_j": 4.355388227850199e-08,
+      "timing": {
+        "case": "s01-20-braking",
+        "functional_accepted": true,
+        "realtime_evaluated": false,
+        "unique_controls": 2620,
+        "unique_exposures": 525,
+        "simulation_ms": {
+          "capture_to_delivery": {
+            "n": 5240,
+            "minimum": 39.999999,
+            "p50": 39.999999,
+            "p95": 40.0,
+            "maximum": 40.0
+          },
+          "delivery_to_plan": {
+            "n": 5240,
+            "minimum": 2.000051,
+            "p50": 52.000243,
+            "p95": 52.001121,
+            "maximum": 52.001217
+          },
+          "plan_to_control": {
+            "n": 5240,
+            "minimum": 0.0,
+            "p50": 20.0,
+            "p95": 40.0,
+            "maximum": 40.0
+          },
+          "control_to_physics": {
+            "n": 5240,
+            "minimum": 7.99878,
+            "p50": 7.99995,
+            "p95": 17.999833,
+            "maximum": 17.99995
+          },
+          "capture_to_physics": {
+            "n": 5240,
+            "minimum": 59.999998,
+            "p50": 99.999998,
+            "p95": 149.999997,
+            "maximum": 149.999997
+          },
+          "capture_to_interval_end": {
+            "n": 5240,
+            "minimum": 69.999998,
+            "p50": 109.999998,
+            "p95": 159.999997,
+            "maximum": 159.999997
+          },
+          "parent_expiry_margin": {
+            "n": 5240,
+            "minimum": 2.000051,
+            "p50": 2.001222,
+            "p95": 12.001104,
+            "maximum": 12.001221
+          }
+        },
+        "host_elapsed_ms": {
+          "inference_call": {
+            "n": 600,
+            "minimum": 72.464817,
+            "p50": 83.450205,
+            "p95": 93.516918,
+            "maximum": 426.613708
+          },
+          "barrier_to_result": {
+            "n": 600,
+            "minimum": 92.712603,
+            "p50": 106.390346,
+            "p95": 118.374566,
+            "maximum": 455.658591
+          },
+          "inputs_ready_to_result": {
+            "n": 600,
+            "minimum": 92.712603,
+            "p50": 106.390346,
+            "p95": 118.374566,
+            "maximum": 455.658591
+          },
+          "control_exchange": {
+            "n": 5240,
+            "minimum": 0.372573,
+            "p50": 0.551463,
+            "p95": 3.433165,
+            "maximum": 102.266398
+          },
+          "native_step": {
+            "n": 5240,
+            "minimum": 0.520849,
+            "p50": 0.766033,
+            "p95": 238.21777,
+            "maximum": 687.320173
+          },
+          "advance_to_receipt": {
+            "n": 5240,
+            "minimum": 2.654484,
+            "p50": 27.008884,
+            "p95": 32.474487,
+            "maximum": 67.069443
+          },
+          "result_to_receipt": {
+            "n": 5240,
+            "minimum": 153.690794,
+            "p50": 451.002298,
+            "p95": 970.232907,
+            "maximum": 1592.748374
+          }
+        }
+      },
+      "physical": {
+        "status": "PASS_INDEPENDENT_FUNCTIONAL_AUDIT",
+        "admission_profile": "whole-interval-v1",
+        "receipts": 6000,
+        "normal_intervals": 5688,
+        "empty_init_intervals": 4,
+        "max_whole_interval_source_age_ns": 20000000,
+        "min_command_expiry_margin_ns": 1,
+        "max_wheel_quantization_error_rad_s": 0.00499954223632848,
+        "torque_nm_range": [
+          -200.0,
+          255.0
+        ],
+        "final_forward_velocity_m_s": 0,
+        "interval_work_valid": true,
+        "protection_intervals": 0,
+        "normal_stop_intervals": 231
+      },
+      "sha256": {
+        "libUE4Editor-Carla.so": "17a77e5c53e0dce7a6dca00c4fa3cd3947b660acefed08b36d24581fa06f9ffb",
+        "m7_wheel_shadow": "bb45a0b84ba71aa450c5a0ff72c78beca69a7058540abd56f9e352716801ec6e",
+        "m7_1q_probe.py": "b296d168dfbd81cd03415367cfe0a94786923d4b2344cac3bc3848a28e9d6010",
+        "m11_localization.py": "6e3c805075d7682e44cc08e85b06f276ebc6c6fd7949d0c196807dc1c68bc740",
+        "m11_metric_camera.py": "9d7bc9dc7c6443756d1f63b8b836bd50ef51efae7b7f07e1eb3cba42e515e6cd",
+        "m14-braking20-v1.json": "2dcbcf86550e07bcc353e4675fb15b8288fa071f75ff788f97a38c6b0f6b45dd",
+        "trial/trace.jsonl.gz": "98e4d88dd3583ece746ddf7b7fe83752b1758cfd324df5b0cb1dd1b08e75bab8",
+        "trial/result.json": "5d6c0c8cc3845cb42fc11ce0647d1f00e743773f90586c0b24cad7791d8b3863",
+        "trial/metric-gt.jsonl": "f873d108716cf54eb83ced9a6034f29ab370b3837f86e06fc1d39fecdab477a1",
+        "trial/metric-pairs.jsonl": "3bba6d81d28db162a01bf21f3e3aa04677b361ace16cc821890363b3d58b3a9d",
+        "trial/classical-target-gt.jsonl": "3e8ecedc7074b5a5a1cef5738a0c20ff9febc16bd6f7a3128605548d99a7e3a5",
+        "trial/localization-sensors.jsonl": "b4f6d4b13bb4470166e03c4e55c19856d7a48cd4beb56c717715c0a18c1b2ede",
+        "trial/frozen-route.json": "d4a00933dacfabc7574a1737b2e602b57fed19eb16f5ec8b0a900af61c84e533",
+        "audit/results.json": "230d79510ba9a0cebd064d688807ce121a32cb384a8a627a642cb211fc4aadd7",
+        "server-trial.json": "10250b84f75c10a71ee2aa48ab9dc865dafca9cdce0632b51ff042d7afcb85df",
+        "solver-audit.json": "c6132df0d1e97a130df15650ac94411dbb7c491649f567282af936089e8b5e60"
+      },
+      "case": "s01-20-braking",
+      "epoch": 42,
+      "frames": 6001,
+      "observed_plan_releases": 1110,
+      "camera_pairs": 600,
+      "camera_lineage": {
+        "pairs_expected": 600,
+        "pairs_matched": 600,
+        "coverage": 1.0,
+        "source_period_ms": [
+          99.999997,
+          99.999998
+        ],
+        "barrier_wall_p95_ms": 118.374566
+      },
+      "protection_intervals": 0,
+      "first_protection": null,
+      "plan_scene_age_ms": {
+        "min": 42.00005,
+        "p50": 67.00066749999999,
+        "p95": 92.001163,
+        "p99": 92.001261,
+        "max": 92.001286
+      },
+      "controller_wheel_age_ms": {
+        "min": 12.000049,
+        "p50": 12.0006345,
+        "p95": 12.001161,
+        "p99": 12.001208,
+        "max": 12.00122
+      },
+      "controller_plan_age_ms": {
+        "min": 0.0,
+        "p50": 20.0,
+        "p95": 40.0,
+        "p99": 40.0,
+        "max": 40.0
+      },
+      "camera_barrier_wall_ms": {
+        "min": 92.712603,
+        "p50": 106.403783,
+        "p95": 118.374566,
+        "p99": 122.937078,
+        "max": 455.658591
+      },
+      "authority_audited_intervals": 5240,
+      "corridor_half_width_m": [
+        1.45
+      ],
+      "near_blind_spawn_target_forward_m": 31.0719448973351,
+      "rejections": {},
+      "progress_m": 210.97998011252392,
+      "speed_max_mps": 5.551050415039063,
+      "replay_matching_rows": 1110,
+      "localization": {
+        "seed": 29,
+        "gnss_hz": 20,
+        "fixes": 1200,
+        "rejected_outliers": 0,
+        "valid_pose_max_fix_age_ms": 40.0
+      },
+      "tracking": {
+        "passed": true,
+        "motion_origin_ns": 2835229924,
+        "requested_stop_ns": 55235229924,
+        "control_count": 2690,
+        "route_samples": 1156,
+        "drive_samples": 1048,
+        "plateau_samples": 200,
+        "first_in_band_s": 16.197999589,
+        "plateau_max_error_kmh": 0.046413330078124204,
+        "plateau_p95_error_kmh": 0.04326684570312622,
+        "ramp_max_error_kmh": 4.296382902351562,
+        "overspeed_percent": 0.0,
+        "limited_overspeed_percent": 7.852747454116349,
+        "cross_p95_m": 0.019251013143919707,
+        "cross_max_m": 0.02355949676242896,
+        "heading_p95_deg": 0.20792362072517737,
+        "heading_max_deg": 0.3156004656495826
+      },
+      "normal_stop": {
+        "passed": true,
+        "brake_response_ms": 67.998778,
+        "stop_ack": true,
+        "stop_requests": 270,
+        "trigger_speed_kmh": 9.513704223632814,
+        "trigger_sample_offset_ms": 7.998779,
+        "distance_to_standstill_m": 3.971245103484165,
+        "first_standstill_s": 2.887998715,
+        "confirmation_span_ms": 199.999996,
+        "handoff_ns": 58315629924,
+        "confirmation_ns": 58315229924,
+        "complete_ns": 58923228621,
+        "bms_off": true,
+        "final_hold": true,
+        "fault": 0
+      },
+      "observed_ground": {
+        "scenes": 556,
+        "additional_ground_samples_verified": 20672,
+        "minimum_supported_cells": 51,
+        "minimum_clear_to_m": 8.988632202148438
+      },
+      "following": {
+        "samples": 6000,
+        "max_position_error_m": 0.057136618033695186,
+        "max_lateral_error_m": 0.03744978379001397,
+        "lead_mean_mps": 3.155366620530957,
+        "minimum_gap_m": 5.512141921276855,
+        "final_gap_m": 5.512141921276855,
+        "minimum_stopping_margin_m": 3.22303808568428,
+        "label_changes": [],
+        "depth_confirmed_losses": [],
+        "far_rechecks": [
+          {
+            "frame": 707,
+            "track_id": 12,
+            "rays": 11352,
+            "nearest_m": 33.684710819240635
+          },
+          {
+            "frame": 1027,
+            "track_id": 14,
+            "rays": 81,
+            "nearest_m": 53.93445384858146
+          },
+          {
+            "frame": 1107,
+            "track_id": 13,
+            "rays": 10044,
+            "nearest_m": 36.518874960154214
+          },
+          {
+            "frame": 1127,
+            "track_id": 15,
+            "rays": 10125,
+            "nearest_m": 36.51959732467297
+          },
+          {
+            "frame": 1157,
+            "track_id": 16,
+            "rays": 9875,
+            "nearest_m": 37.145049215053284
+          },
+          {
+            "frame": 1207,
+            "track_id": 17,
+            "rays": 9796,
+            "nearest_m": 36.52018587090355
+          },
+          {
+            "frame": 1407,
+            "track_id": 18,
+            "rays": 9920,
+            "nearest_m": 37.14682848749433
+          },
+          {
+            "frame": 1447,
+            "track_id": 19,
+            "rays": 9548,
+            "nearest_m": 37.14651322610667
+          },
+          {
+            "frame": 1467,
+            "track_id": 20,
+            "rays": 10000,
+            "nearest_m": 37.1469472790608
+          },
+          {
+            "frame": 1487,
+            "track_id": 21,
+            "rays": 9625,
+            "nearest_m": 37.14682848749433
+          },
+          {
+            "frame": 1907,
+            "track_id": 23,
+            "rays": 81,
+            "nearest_m": 51.04145879832389
+          },
+          {
+            "frame": 2527,
+            "track_id": 24,
+            "rays": 81,
+            "nearest_m": 39.03105959796936
+          },
+          {
+            "frame": 2547,
+            "track_id": 25,
+            "rays": 81,
+            "nearest_m": 38.64271081213704
+          },
+          {
+            "frame": 2777,
+            "track_id": 27,
+            "rays": 81,
+            "nearest_m": 34.15757401325489
+          },
+          {
+            "frame": 2807,
+            "track_id": 29,
+            "rays": 81,
+            "nearest_m": 33.57318031515124
+          },
+          {
+            "frame": 2867,
+            "track_id": 22,
+            "rays": 81,
+            "nearest_m": 32.4023767849657
+          },
+          {
+            "frame": 2897,
+            "track_id": 30,
+            "rays": 81,
+            "nearest_m": 31.817308711414967
+          },
+          {
+            "frame": 2957,
+            "track_id": 32,
+            "rays": 81,
+            "nearest_m": 30.647245913413197
+          },
+          {
+            "frame": 3017,
+            "track_id": 31,
+            "rays": 81,
+            "nearest_m": 29.479387607666368
+          },
+          {
+            "frame": 3037,
+            "track_id": 33,
+            "rays": 81,
+            "nearest_m": 29.088934798144063
+          },
+          {
+            "frame": 3117,
+            "track_id": 34,
+            "rays": 81,
+            "nearest_m": 27.52916900697655
+          },
+          {
+            "frame": 3127,
+            "track_id": 35,
+            "rays": 81,
+            "nearest_m": 27.33501531790887
+          },
+          {
+            "frame": 3417,
+            "track_id": 38,
+            "rays": 9785,
+            "nearest_m": 21.89426949076173,
+            "lead_rays": 1043,
+            "nearest_unoccupied_m": 36.119332502156944
+          },
+          {
+            "frame": 3557,
+            "track_id": 39,
+            "rays": 10573,
+            "nearest_m": 19.73830470355827,
+            "lead_rays": 878,
+            "nearest_unoccupied_m": 35.44002756016154
+          },
+          {
+            "frame": 3667,
+            "track_id": 41,
+            "rays": 10780,
+            "nearest_m": 18.39232556631639,
+            "lead_rays": 895,
+            "nearest_unoccupied_m": 35.38103367380112
+          },
+          {
+            "frame": 3687,
+            "track_id": 42,
+            "rays": 10878,
+            "nearest_m": 18.183359166297326,
+            "lead_rays": 877,
+            "nearest_unoccupied_m": 35.38337665869726
+          },
+          {
+            "frame": 3817,
+            "track_id": 43,
+            "rays": 10682,
+            "nearest_m": 17.10548786342088,
+            "lead_rays": 798,
+            "nearest_unoccupied_m": 35.33976485170299
+          },
+          {
+            "frame": 3857,
+            "track_id": 44,
+            "rays": 10670,
+            "nearest_m": 16.87521090203475,
+            "lead_rays": 817,
+            "nearest_unoccupied_m": 35.328943414475205
+          },
+          {
+            "frame": 4017,
+            "track_id": 45,
+            "rays": 10989,
+            "nearest_m": 16.418491049875822,
+            "lead_rays": 743,
+            "nearest_unoccupied_m": 34.318297239532335
+          },
+          {
+            "frame": 4117,
+            "track_id": 46,
+            "rays": 11286,
+            "nearest_m": 16.356453478608064,
+            "lead_rays": 659,
+            "nearest_unoccupied_m": 33.93031695401064
+          },
+          {
+            "frame": 4167,
+            "track_id": 47,
+            "rays": 10094,
+            "nearest_m": 16.338587265841607,
+            "lead_rays": 569,
+            "nearest_unoccupied_m": 33.39564995851277
+          },
+          {
+            "frame": 4197,
+            "track_id": 48,
+            "rays": 10192,
+            "nearest_m": 16.33160274674808,
+            "lead_rays": 551,
+            "nearest_unoccupied_m": 33.37900189519222
+          },
+          {
+            "frame": 4227,
+            "track_id": 49,
+            "rays": 10494,
+            "nearest_m": 16.322480545139378,
+            "lead_rays": 525,
+            "nearest_unoccupied_m": 33.50285210185313
+          },
+          {
+            "frame": 4337,
+            "track_id": 50,
+            "rays": 11110,
+            "nearest_m": 16.276922391724153,
+            "lead_rays": 346,
+            "nearest_unoccupied_m": 32.80138639526885
+          },
+          {
+            "frame": 4387,
+            "track_id": 51,
+            "rays": 10290,
+            "nearest_m": 16.270371714651883,
+            "lead_rays": 304,
+            "nearest_unoccupied_m": 32.92582342737644
+          },
+          {
+            "frame": 4487,
+            "track_id": 52,
+            "rays": 11832,
+            "nearest_m": 16.23626685828053,
+            "lead_rays": 256,
+            "nearest_unoccupied_m": 32.40015735706648
+          },
+          {
+            "frame": 4637,
+            "track_id": 53,
+            "rays": 12792,
+            "nearest_m": 16.255348461258812,
+            "lead_rays": 87,
+            "nearest_unoccupied_m": 31.84553838913294
+          },
+          {
+            "frame": 4677,
+            "track_id": 55,
+            "rays": 12444,
+            "nearest_m": 16.219603610751427,
+            "lead_rays": 143,
+            "nearest_unoccupied_m": 31.348959362649733
+          },
+          {
+            "frame": 4717,
+            "track_id": 56,
+            "rays": 11433,
+            "nearest_m": 16.264300463191912,
+            "lead_rays": 62,
+            "nearest_unoccupied_m": 31.318777278653325
+          },
+          {
+            "frame": 4757,
+            "track_id": 57,
+            "rays": 14497,
+            "nearest_m": 16.41523542171508,
+            "lead_rays": 24,
+            "nearest_unoccupied_m": 30.785476485050697
+          },
+          {
+            "frame": 4797,
+            "track_id": 58,
+            "rays": 15207,
+            "nearest_m": 18.484075287225668,
+            "lead_rays": 9,
+            "nearest_unoccupied_m": 30.450127479601967
+          },
+          {
+            "frame": 4837,
+            "track_id": 59,
+            "rays": 15070,
+            "nearest_m": 30.38703541832159
+          },
+          {
+            "frame": 4927,
+            "track_id": 60,
+            "rays": 15478,
+            "nearest_m": 29.924079055779046
+          },
+          {
+            "frame": 4967,
+            "track_id": 61,
+            "rays": 16095,
+            "nearest_m": 29.844583591416708
+          },
+          {
+            "frame": 5017,
+            "track_id": 62,
+            "rays": 14472,
+            "nearest_m": 29.531936513898952
+          },
+          {
+            "frame": 5057,
+            "track_id": 63,
+            "rays": 15696,
+            "nearest_m": 29.426395561658563
+          },
+          {
+            "frame": 5397,
+            "track_id": 64,
+            "rays": 19920,
+            "nearest_m": 27.11718251914734
+          },
+          {
+            "frame": 5427,
+            "track_id": 65,
+            "rays": 81,
+            "nearest_m": 61.075298279819314
+          },
+          {
+            "frame": 5437,
+            "track_id": 66,
+            "rays": 20328,
+            "nearest_m": 26.746448919857613
+          },
+          {
+            "frame": 5467,
+            "track_id": 67,
+            "rays": 20449,
+            "nearest_m": 26.749501176813595
+          },
+          {
+            "frame": 5537,
+            "track_id": 68,
+            "rays": 81,
+            "nearest_m": 58.12578632774004
+          },
+          {
+            "frame": 5627,
+            "track_id": 69,
+            "rays": 81,
+            "nearest_m": 56.39329813848126
+          },
+          {
+            "frame": 5637,
+            "track_id": 70,
+            "rays": 81,
+            "nearest_m": 56.19189371789036
+          },
+          {
+            "frame": 5657,
+            "track_id": 71,
+            "rays": 81,
+            "nearest_m": 55.986713644912726
+          },
+          {
+            "frame": 5707,
+            "track_id": 72,
+            "rays": 81,
+            "nearest_m": 55.427604225770466
+          },
+          {
+            "frame": 5767,
+            "track_id": 74,
+            "rays": 81,
+            "nearest_m": 55.117929414554794
+          },
+          {
+            "frame": 5807,
+            "track_id": 73,
+            "rays": 81,
+            "nearest_m": 55.09069999278677
+          }
+        ],
+        "coincident_labels": [
+          {
+            "frame": 3327,
+            "truck_frame": 3327,
+            "iou": 0.9879187359127801,
+            "surface_error_m": 0.00011923059629317895
+          },
+          {
+            "frame": 3337,
+            "truck_frame": 3327,
+            "iou": 0.9730898197967018,
+            "surface_error_m": 0.038506599153585695
+          },
+          {
+            "frame": 3547,
+            "truck_frame": 3547,
+            "iou": 0.9790294372927146,
+            "surface_error_m": 0.0
+          },
+          {
+            "frame": 3557,
+            "truck_frame": 3547,
+            "iou": 0.9620077725539078,
+            "surface_error_m": 0.04065468528767314
+          }
+        ],
+        "window": {
+          "samples": 1000,
+          "speed_mae_mps": 0.02166624745895451,
+          "mean_speed_mps": 3.6190277508544924,
+          "gap_p95_m": 15.39680313910609,
+          "gap_error_p95_m": 1.438227521130619,
+          "gap_change_m": -0.21305166563776723,
+          "passed": true
+        },
+        "first_selected": {
+          "frame": 3287,
+          "from_launch_s": 30.267999274,
+          "gap_m": 23.258118337816416,
+          "plan_sequence": 606,
+          "lead_mps": 3.587580732765997
+        },
+        "speed_reduction": {
+          "frame": 3327,
+          "from_launch_s": 30.667999265,
+          "gap_m": 22.485259565122075,
+          "plan_sequence": 614,
+          "lead_mps": 3.5941252906390093
+        },
+        "matched_samples": 1000,
+        "matched_exposures": 101,
+        "range_error_p95_m": 0.07069177435685958,
+        "velocity_error_p95_mps": 0.06059578392720688,
+        "passed": true
+      },
+      "obstacle": {
+        "minimum_gap_m": 5.512141921276855,
+        "final_gap_m": 5.512141921276855,
+        "passed": true,
+        "matched_stop_plan": true,
+        "events": {
+          "rgb": {
+            "frame": 47,
+            "source_ns": 643229924,
+            "from_launch_s": -2.192,
+            "range_m": 28.083306499062267,
+            "gap_m": 27.243410922765808
+          },
+          "visible": {
+            "frame": 57,
+            "source_ns": 743229921,
+            "from_launch_s": -2.092000003,
+            "range_m": 28.443261380608934,
+            "gap_m": 27.60336580347505
+          },
+          "in_range": {
+            "frame": 3247,
+            "source_ns": 32643229208,
+            "from_launch_s": 29.807999284,
+            "range_m": 24.994643438807525,
+            "gap_m": 24.15423773116214
+          },
+          "metric": {
+            "frame": 3257,
+            "source_ns": 32743229206,
+            "from_launch_s": 29.907999282,
+            "range_m": 24.79972945677441,
+            "gap_m": 23.95929305436672,
+            "estimate_m": 24.871708776107535,
+            "admitted_ns": 32783229205
+          },
+          "decision": {
+            "frame": 5497,
+            "release_ns": 55235229924,
+            "track_id": 36,
+            "gap_at_request_m": 9.483576103343731,
+            "source_ns": 55143228705,
+            "observations": 5,
+            "plan_sequence": 1049
+          }
+        },
+        "first_stop_actuals": [
+          {
+            "role": 0,
+            "frame": 5507,
+            "applied_ns": 55243228703,
+            "source_frame": 5497,
+            "root_sequence": 0,
+            "value": 0.0007
+          },
+          {
+            "role": 1,
+            "frame": 5507,
+            "applied_ns": 55243228703,
+            "source_frame": 5497,
+            "root_sequence": 0,
+            "value": 0
+          },
+          {
+            "role": 2,
+            "frame": 5507,
+            "applied_ns": 55243228703,
+            "source_frame": 5497,
+            "root_sequence": 0,
+            "value": 59.0
+          }
+        ],
+        "eligible_exposures": 226,
+        "matched_exposures": 225,
+        "longest_miss": 1,
+        "range_error_p95_m": 0.07308792202314507,
+        "first_causal_brake": {
+          "role": 1,
+          "frame": 5513,
+          "applied_ns": 55303228702,
+          "source_frame": 5507,
+          "root_sequence": 3,
+          "value": 45000
+        },
+        "decision_to_brake_ms": 67.998778,
+        "first_metric_to_brake_ms": 22559.999496,
+        "visible_to_brake_s": 54.559998781
+      },
+      "braking_lead": {
+        "passed": true,
+        "onset_ns": 51433228788,
+        "lead_stopped_ns": 55033228708,
+        "gap_at_onset_m": 15.200769431093292,
+        "initial_ego_mps": 3.596629943847656,
+        "initial_lead_mps": 3.5996043382669654,
+        "lead_reduction_ms": 259.999995,
+        "ego_reduction_ms": 1579.999965,
+        "first_pressure_ms": 449.99999,
+        "stop_request_ms": 3802.001136,
+        "final_gap_m": 5.512141921276855
+      },
+      "passed": true,
+      "independent_gap_check": {
+        "samples": 6000,
+        "max_difference_m": 1.2789769243681803e-13
+      },
+      "stationary_hold_after_completion_s": 1.709999962
+    }
+  ]
+}
