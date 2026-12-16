@@ -9,6 +9,24 @@ from physical_ai.perception.async_native_2k_v1 import MODEL_SHA256
 
 
 class EnduranceScopeTest(unittest.TestCase):
+    def test_s01_requires_frozen_route_and_classical_scope(self):
+        import json
+        root = Path(__file__).resolve().parents[2]
+        route = root/'tests/integration/carla/scenarios/m8_straight30_v1.json'
+        points = json.loads(route.read_text())['points']
+        body = 'PROFILE M14-1-S01\n' + ''.join(f"{p['x']:.17g} {-p['y']:.17g}\n" for p in points)
+        fixture = self.config | dict(case='s01-20', route=body, ticks=4500, planner='classical',
+                                     speed_cap_mps=20/3.6, wider=True, cruise_reference=False, gnss_hz=20,
+                                     loc_profile='m11:control 0 -0.00034114037011968905 0.40000000000000002')
+        cmd = native_args(self.args, fixture, self.route, self.depth)
+        self.assertEqual(cmd[cmd.index('--sim-horizon-ms')+1], '45000')
+        self.assertNotIn('--learned-control', cmd)
+        for change in [dict(planner='learned'), dict(gnss_hz=10), dict(loc_profile=self.config['loc_profile']),
+                       dict(speed_cap_mps=2.), dict(wider=False), dict(ticks=3000), dict(route=body[:-8]),
+                       dict(cruise_reference=True), dict(case='f01'), dict(fault='timeout')]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                native_args(self.args, fixture | change, self.route, self.depth)
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)

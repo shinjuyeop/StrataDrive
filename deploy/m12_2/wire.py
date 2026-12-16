@@ -16,6 +16,21 @@ MAX_IMAGE_PAIR = 2 * (2560 * 1536 * 4 + 100_000)
 DOMAIN = 0x4D3746554E435449
 PERCEPTION_AGE_NS = 100_000_000
 ENDURANCE_TICKS = {f"endurance-{minutes}": minutes * 6000 for minutes in (1, 5, 15, 30)}
+S01_TICKS = 4500
+
+
+def check_s01(config):
+    """Both ends check the full transmitted route, before starting the native process."""
+    if (config.get("case") != "s01-20" or config.get("planner") != "classical" or
+            config.get("fault") != "none" or config.get("ticks") != S01_TICKS or
+            config.get("gnss_hz") != 20 or config.get("wider") is not True or
+            config.get("cruise_reference") is not False or config.get("speed_cap_mps") != 20 / 3.6 or
+            config.get("loc_profile") != "m11:control 0 -0.00034114037011968905 0.40000000000000002" or
+            not isinstance(config.get("route"), str) or hashlib.sha256(config["route"].encode()).hexdigest() !=
+            "3b24a33e212fc35ef3800edfeaf1fa110a389aba5c51ed6e78e6f67931f46dd4"):
+        raise ValueError("expected the frozen Classical S01 functional mission")
+
+
 RUN_ID = re.compile(r"[0-9a-f]{32}\Z")
 KINDS = {
     "clock": {"ping": 0, "pong": 0},

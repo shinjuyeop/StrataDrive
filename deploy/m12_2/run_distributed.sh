@@ -11,10 +11,18 @@ host=$1 nx=$2 output=$3 case_name=$4 seed=$5 base_port=$6
 [[ $seed = 11 || $seed = 29 ]]
 [[ $base_port =~ ^[1-9][0-9]{3,4}$ && $base_port -le 65522 ]]
 route=straight
+classical_profile=profiles/m11-classical-v1.json
+m14=0
 route_profile=tests/integration/carla/scenarios/m8_curve30_v1.json
 endurance=0
 nx_timeout=32m telemetry_timeout=31m
 case "$case_name" in
+    s01-20)
+        ticks=4500
+        route_profile=tests/integration/carla/scenarios/m8_straight30_v1.json
+        classical_profile=profiles/m14-straight20-v1.json
+        m14=1
+        ;;
     f01) ticks=1300 ;;
     f02) ticks=1300; route=curve ;;
     f03-car|f03-pedestrian) ticks=2000 ;;
@@ -51,6 +59,10 @@ case "$planner" in
 esac
 gnss_hz=${STRATADRIVE_M12_FUNCTIONAL_GNSS_HZ:-10}
 [[ $gnss_hz = 10 || $gnss_hz = 20 ]]
+if [[ $m14 = 1 ]]; then
+    [[ $planner = classical && $gnss_hz = 20 && ${STRATADRIVE_M12_ACTIVE_CAMERA:-0} = 0 &&
+       ${STRATADRIVE_M12_ASYNC_CAMERA:-0} = 0 && ${STRATADRIVE_M12_STREAM_PLANT:-0} = 1 ]]
+fi
 [[ $gnss_hz = 10 || -z ${STRATADRIVE_M12_ARCHIVE:-} ]]
 cruise=${STRATADRIVE_M13_CRUISE_REFERENCE:-0}
 [[ $cruise = 0 || ( $cruise = 1 && $endurance = 1 && -z ${STRATADRIVE_M12_ARCHIVE:-} ) ]]
@@ -182,7 +194,7 @@ ssh "${ssh_options[@]}" -N -R "127.0.0.1:$plant:127.0.0.1:$plant" "$host" >"$out
 pids+=("$!")
 ssh "${ssh_options[@]}" -N -L "127.0.0.1:$vision:127.0.0.1:$vision" "$host" >"$output/vision-ssh.log" 2>&1 &
 pids+=("$!")
-ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup STRATADRIVE_M12_ENDURANCE_TICKS=$STRATADRIVE_M12_ENDURANCE_TICKS; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can $evidence_wrapper timeout $nx_timeout bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned $nx_learned_manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
+ssh "${ssh_options[@]}" -L "127.0.0.1:$control:127.0.0.1:$control" "$host"   "cd $nx && export PYTHONPATH=src:src/deploy STRATADRIVE_M14_S01_SIL=$m14 STRATADRIVE_M12_TRACE_PLANT=$profile STRATADRIVE_M12_ASYNC_CAMERA=$shadow STRATADRIVE_M12_ACTIVE_CAMERA=$active STRATADRIVE_M12_MERGE_BEGIN=$merge STRATADRIVE_M12_STREAM_PLANT=$stream STRATADRIVE_M12_LIVE_SOMEIP=$live_someip STRATADRIVE_M12_STARTUP_SECONDS=$startup STRATADRIVE_M12_ENDURANCE_TICKS=$STRATADRIVE_M12_ENDURANCE_TICKS; base=../m12-1-c4ec3874; runtime=../m12-1b-4d534763; $remote_can $evidence_wrapper timeout $nx_timeout bash src/deploy/m12_measure.sh results/$run \$runtime/deps/perception/bin/python src/deploy/m12_2/distributed_endpoint.py $run $control $vision $plant --native build/native/tests/integration/carla/m7_1g/m7_wheel_shadow --warmup-images \$base/inputs/smoke-images --learned $nx_learned_manifest --model \$base/reference/perception/models/dfine-960.onnx --manifest \$base/reference/perception/models.json --resize \$runtime/deps/cuda_resize.so --codec \$runtime/deps/m12_zstd.so --output results/$run"   >"$output/nx.log" 2>&1 &
 pids+=("$!")
 if [[ $host_evidence = 1 ]]; then
     python3 deploy/m12_2r/evidence_stream.py collect "$output/nx" --report "$output" --peer "$host" \
@@ -245,7 +257,7 @@ python3 tests/integration/carla/m7_1o_run.py \
     --startup-seconds "$startup" --vehicle-substeps 320 --solver-work --held-steer-sleep \
     --simulation-continuous --cameras --ticks "$ticks" --route-profile "$route_profile" \
     --localization profiles/m11-localization-v1.json control "$route" "$seed" --localization-gnss-hz "$gnss_hz" \
-    --classical profiles/m11-classical-v1.json --metric-camera profiles/m11-metric-world-v1.json "$case_name" \
+    --classical "$classical_profile" --metric-camera profiles/m11-metric-world-v1.json "$case_name" \
     "$DFINE_REFERENCE/models/dfine-960.onnx" "$DFINE_REFERENCE/models.json" \
     "${planner_args[@]}" --rpc-port "$base_port" || carla_status=$?
 # A probe that fails before admitting any physics may never connect to either

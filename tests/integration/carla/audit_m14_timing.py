@@ -23,6 +23,31 @@ def summary(values):
                 p95=ordered[math.ceil(.95*len(ordered))-1]/MS, maximum=ordered[-1]/MS)
 
 
+def distributed_stages(row):
+    """Compare durations within each clock. The two clocks have unrelated origins."""
+    item = row['distributed_camera']
+    capture = item['capture']
+    check((row['frame'], row['source_ns']) == (item['frame'], item['source_ns']) ==
+          (capture['frame'], capture['source_ns']) and
+          (capture['barrier_frame'], capture['barrier_ns']) == (row['barrier_frame'], row['barrier_source_ns'])
+          and capture['authority'] == 'sensor-only' and
+          all(item[k+'_sha256'] == row[k]['sha256'] and capture[k+'_sensor'] == row[k+'_sensor']
+              for k in ('rgb', 'depth')), 'distributed capture identity')
+    nx = item['nx']
+    prepare, model, decode, infer = nx['infer_stages_ns']
+    restore = nx['verified_ns'] - nx['receive_ns']
+    processing = nx['result_ns'] - nx['verified_ns']
+    compress = item['host_compress_ns']
+    check(min(prepare, model, decode, *compress) >= 0 and prepare+model+decode <= infer <= processing
+          and restore >= 0 and len(compress) == 2 and item['host_request_ack_ns'] >= 0 and
+          sum(compress)+item['host_request_ack_ns'] == item['host_total_ns'] <=
+          row['completed_wall_ns'] - row['inference_begin_wall_ns'], 'distributed stage duration')
+    return dict(host_compression=sum(compress), host_request_to_reply=item['host_request_ack_ns'],
+                nx_receive_to_verified=restore, nx_preprocess=prepare, nx_model=model,
+                nx_postprocess=decode, nx_inference_total=infer, nx_processing_remainder=processing-infer,
+                nx_receive_to_result=processing+restore)
+
+
 def parents(proof, now, end):
     """Resolve each applied role through its own P05 command and original parent."""
     roots = []
@@ -65,12 +90,18 @@ def evaluate(run, audit_directory=None):
           solver['independently_verified_settlements'] == config['ticks'], 'functional fixture')
     pairs = {}
     wall, sim = defaultdict(list), defaultdict(list)
+    distributed = (run/'bridge.json').is_file()
+    remote = defaultdict(list)
     for row in json_rows(trial/'metric-pairs.jsonl'):
         key = row['frame']
         check(key not in pairs and row['barrier_frame'] == key+4 and
               all((row[s]['frame'], row[s]['source_ns']) == (key, row['source_ns']) for s in ('rgb', 'depth')),
               'missing aligned exposure')
         pairs[key] = row
+        check(distributed == ('distributed_camera' in row), 'distributed timing coverage')
+        if distributed:
+            for stage, duration in distributed_stages(row).items():
+                remote[stage].append(duration)
         if overlap:
             started = row['inference_begin_wall_ns']
             check(max(row['state_wall_ns'], row['rgb_wall_ns'], row['depth_wall_ns']) <= started
@@ -125,7 +156,8 @@ def evaluate(run, audit_directory=None):
         wall['result_to_receipt'].append(row['wall_receipt_ns']-pair['completed_wall_ns'])
     check(index == config['ticks'] and len(sim['capture_to_physics']) == audit['authority_audited_intervals'],
           'incomplete physical application coverage')
-    return dict(case=config['name'], functional_accepted=audit['passed'], realtime_evaluated=False,
+    extra = dict(distributed_elapsed_ms={key:summary(data) for key, data in remote.items()}) if distributed else {}
+    return dict(case=config['name'], **extra, functional_accepted=audit['passed'], realtime_evaluated=False,
                 unique_controls=len(controls), unique_exposures=len(used),
                 simulation_ms={key:summary(data) for key, data in sim.items()},
                 host_elapsed_ms={key:summary(data) for key, data in wall.items()})
