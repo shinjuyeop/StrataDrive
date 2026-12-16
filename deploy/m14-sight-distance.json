@@ -1,0 +1,382 @@
+{
+  "scope": "offline-only",
+  "driving_approval": false,
+  "map": "Town06_Opt",
+  "xodr_sha256": "a90b613175fa837fdc128ddfaf5ddad25797b128fdbd8cd945974bc21a60496e",
+  "original_points": 721,
+  "points": 821,
+  "original_length_m": 360.00000571087065,
+  "length_m": 410.0000086245133,
+  "road": 40,
+  "lane": -7,
+  "start_s_m": 50,
+  "end_xy_m": [
+    588.5158081054688,
+    -251.72637939453125
+  ],
+  "points_sha256": "e15301505560934b71a97a0b12e862a99b26fe5e79e7ff5c330f936294c6f941",
+  "assumptions": {
+    "ramp_mps2": 0.4166666666666667,
+    "deceleration_mps2": 1.0,
+    "reaction_s": 0.25,
+    "scene_s": 0.2,
+    "reserve_m": 1.0,
+    "camera_range_m": 25.0,
+    "front_m": 3.86,
+    "camera_m": 2.98863220214844
+  },
+  "straight": [
+    {
+      "speed_kmh": 20,
+      "stop_m": 17.932098765432098,
+      "minimum_camera_range_m": 19.803466563283656,
+      "range_margin_m": 5.196533436716344,
+      "minimum_deceleration_at_current_range_mps2": 0.7480912265150022,
+      "route_required_m": 143.16246913580247,
+      "route_margin_m": 266.83753948871083
+    },
+    {
+      "speed_kmh": 40,
+      "stop_m": 66.72839506172839,
+      "minimum_camera_range_m": 68.59976285957995,
+      "range_margin_m": -43.599762859579954,
+      "minimum_deceleration_at_current_range_mps2": 3.4050221976709802,
+      "route_required_m": 386.4032098765432,
+      "route_margin_m": 23.596798747970126
+    },
+    {
+      "speed_kmh": 60,
+      "stop_m": 146.3888888888889,
+      "minimum_camera_range_m": 148.26025668674046,
+      "range_margin_m": -123.26025668674048,
+      "minimum_deceleration_at_current_range_mps2": 8.886823049671365,
+      "route_required_m": 734.5822222222223,
+      "route_margin_m": -324.58221359770897
+    }
+  ],
+  "curve_first_160m": [
+    {
+      "speed_kmh": 10.8,
+      "advance_m": 6.0,
+      "sampled": 311,
+      "supported": 311,
+      "beyond_route": 0,
+      "peak_unbuffered_lateral_extent_m": 1.20045187394935
+    },
+    {
+      "speed_kmh": 12.0,
+      "advance_m": 7.0555555555555545,
+      "sampled": 311,
+      "supported": 311,
+      "beyond_route": 0,
+      "peak_unbuffered_lateral_extent_m": 1.26464011059018
+    },
+    {
+      "speed_kmh": 13.0,
+      "advance_m": 8.145061728395062,
+      "sampled": 311,
+      "supported": 311,
+      "beyond_route": 0,
+      "peak_unbuffered_lateral_extent_m": 1.3363725079012
+    },
+    {
+      "speed_kmh": 14.0,
+      "advance_m": 9.311728395061728,
+      "sampled": 311,
+      "supported": 3,
+      "beyond_route": 0,
+      "peak_unbuffered_lateral_extent_m": 1.41823054937906
+    },
+    {
+      "speed_kmh": 20.0,
+      "advance_m": 17.932098765432098,
+      "sampled": 311,
+      "supported": 0,
+      "beyond_route": 0,
+      "peak_unbuffered_lateral_extent_m": 2.27944267572982
+    }
+  ],
+  "recorded_speed_kmh": 20,
+  "solo_ground": {
+    "m141c": {
+      "pair_sha256": "0cc3f37f848b7b08f0dd009feeb4c66126f13a61f6d1a584cef2e57d96d97164",
+      "samples": 450,
+      "minimum_m": 2,
+      "median_m": 57.0,
+      "maximum_m": 80,
+      "full_support": {
+        "25": 447,
+        "40": 392,
+        "50": 390,
+        "60": 224,
+        "69": 222,
+        "80": 135
+      },
+      "plateau_samples": 100,
+      "plateau_minimum_m": 80,
+      "plateau_support": {
+        "25": 100,
+        "40": 100,
+        "50": 100,
+        "60": 100,
+        "69": 100,
+        "80": 100
+      },
+      "distinct_pixel_rows": 64,
+      "longitudinal_cells": 78
+    },
+    "m141d": {
+      "pair_sha256": "53e08118719b533a482c9c43140dea5d0b3e8f4c02c1cf44091f0153ac046a99",
+      "samples": 450,
+      "minimum_m": 2,
+      "median_m": 57.0,
+      "maximum_m": 80,
+      "full_support": {
+        "25": 447,
+        "40": 392,
+        "50": 390,
+        "60": 224,
+        "69": 222,
+        "80": 135
+      },
+      "plateau_samples": 100,
+      "plateau_minimum_m": 80,
+      "plateau_support": {
+        "25": 100,
+        "40": 100,
+        "50": 100,
+        "60": 100,
+        "69": 100,
+        "80": 100
+      },
+      "distinct_pixel_rows": 64,
+      "longitudinal_cells": 78
+    }
+  },
+  "obstacle_approach": {
+    "m141car-c": {
+      "target": "stopped-car",
+      "full_approach": {
+        "samples": 99,
+        "rgb_matches": 99,
+        "measured": 99,
+        "p95_abs_error_m": 0.07598337982579295,
+        "max_abs_error_m": 0.07728229174256285,
+        "within_half_m": 99,
+        "max_consecutive_misses_or_over_half_m": 0,
+        "first_four_at_m": 78.20448187169684
+      },
+      "bands": [
+        {
+          "near_m": 60,
+          "far_m": 80,
+          "samples": 36,
+          "rgb_matches": 36,
+          "measured": 36,
+          "p95_abs_error_m": 0.07028689482883266,
+          "max_abs_error_m": 0.07039174061106479,
+          "within_half_m": 36,
+          "max_consecutive_misses_or_over_half_m": 0,
+          "first_four_at_m": 78.20448187169684
+        },
+        {
+          "near_m": 40,
+          "far_m": 60,
+          "samples": 36,
+          "rgb_matches": 36,
+          "measured": 36,
+          "p95_abs_error_m": 0.07721000249806309,
+          "max_abs_error_m": 0.07728229174256285,
+          "within_half_m": 36,
+          "max_consecutive_misses_or_over_half_m": 0,
+          "first_four_at_m": 58.233997122301716
+        },
+        {
+          "near_m": 25,
+          "far_m": 40,
+          "samples": 27,
+          "rgb_matches": 27,
+          "measured": 27,
+          "p95_abs_error_m": 0.07327381840450897,
+          "max_abs_error_m": 0.07360280133209685,
+          "within_half_m": 27,
+          "max_consecutive_misses_or_over_half_m": 0,
+          "first_four_at_m": 38.255951157939826
+        }
+      ],
+      "sha256": {
+        "metric-config.json": "ed7261c331939a5fd70887fb4de9f9a35233c27b55b68ada169402c276ac0556",
+        "metric-pairs.jsonl": "643af3f406611bb063896dd252fe270f8465b12337b9f96166b553847145560c",
+        "metric-gt.jsonl": "bd23ba7385bb21a6ec5e6dd6202af6f9d8b5c0baa53f8d76fc86f2149b1074f7"
+      }
+    },
+    "m141car-d": {
+      "target": "stopped-car",
+      "full_approach": {
+        "samples": 99,
+        "rgb_matches": 99,
+        "measured": 99,
+        "p95_abs_error_m": 0.07447961820657412,
+        "max_abs_error_m": 0.07716383562273421,
+        "within_half_m": 99,
+        "max_consecutive_misses_or_over_half_m": 0,
+        "first_four_at_m": 78.20295538241153
+      },
+      "bands": [
+        {
+          "near_m": 60,
+          "far_m": 80,
+          "samples": 36,
+          "rgb_matches": 36,
+          "measured": 36,
+          "p95_abs_error_m": 0.056956648394809406,
+          "max_abs_error_m": 0.0586162882591168,
+          "within_half_m": 36,
+          "max_consecutive_misses_or_over_half_m": 0,
+          "first_four_at_m": 78.20295538241153
+        },
+        {
+          "near_m": 40,
+          "far_m": 60,
+          "samples": 36,
+          "rgb_matches": 36,
+          "measured": 36,
+          "p95_abs_error_m": 0.07679130625187014,
+          "max_abs_error_m": 0.07716383562273421,
+          "within_half_m": 36,
+          "max_consecutive_misses_or_over_half_m": 0,
+          "first_four_at_m": 58.232712944519804
+        },
+        {
+          "near_m": 25,
+          "far_m": 40,
+          "samples": 27,
+          "rgb_matches": 27,
+          "measured": 27,
+          "p95_abs_error_m": 0.07417812480209562,
+          "max_abs_error_m": 0.07426664529693028,
+          "within_half_m": 27,
+          "max_consecutive_misses_or_over_half_m": 0,
+          "first_four_at_m": 38.254769957537476
+        }
+      ],
+      "sha256": {
+        "metric-config.json": "819751d40138859731fdd9f5ed284185b213b98f2e95d5531f226ad66059a04c",
+        "metric-pairs.jsonl": "99a962a3e911c667c3e58ae6b85feb7c0c62bafd4aa45aa5dfae1a2c1b6e10eb",
+        "metric-gt.jsonl": "d93aed439ce998391de22221a581e8eb5f04227802a08ef2b19163d446e55f82"
+      }
+    },
+    "m141ped-f": {
+      "target": "pedestrian",
+      "full_approach": {
+        "samples": 99,
+        "rgb_matches": 80,
+        "measured": 80,
+        "p95_abs_error_m": 0.12741809518069402,
+        "max_abs_error_m": 0.1579383939387924,
+        "within_half_m": 80,
+        "max_consecutive_misses_or_over_half_m": 4,
+        "first_four_at_m": 75.67694850925724
+      },
+      "bands": [
+        {
+          "near_m": 60,
+          "far_m": 80,
+          "samples": 36,
+          "rgb_matches": 24,
+          "measured": 24,
+          "p95_abs_error_m": 0.12482483675961475,
+          "max_abs_error_m": 0.12947804759049575,
+          "within_half_m": 24,
+          "max_consecutive_misses_or_over_half_m": 4,
+          "first_four_at_m": 75.67694850925724
+        },
+        {
+          "near_m": 40,
+          "far_m": 60,
+          "samples": 36,
+          "rgb_matches": 29,
+          "measured": 29,
+          "p95_abs_error_m": 0.12741809518069402,
+          "max_abs_error_m": 0.12847076720362338,
+          "within_half_m": 29,
+          "max_consecutive_misses_or_over_half_m": 4,
+          "first_four_at_m": 55.734903022693175
+        },
+        {
+          "near_m": 25,
+          "far_m": 40,
+          "samples": 27,
+          "rgb_matches": 27,
+          "measured": 27,
+          "p95_abs_error_m": 0.1364397910013011,
+          "max_abs_error_m": 0.1579383939387924,
+          "within_half_m": 27,
+          "max_consecutive_misses_or_over_half_m": 0,
+          "first_four_at_m": 38.02714022409015
+        }
+      ],
+      "sha256": {
+        "metric-config.json": "becb2b23f9e88d594d4c3975e5556b80459b58973f9150617757669c763175c8",
+        "metric-pairs.jsonl": "80940df7ad6c0274c7ad1ca5bf8bc24c2ce1159f3eb356f8143ad8147e6495f7",
+        "metric-gt.jsonl": "02837d82ea94efd2b528e0937d5c672fd2277affa1851a39b76180fcc5c19328"
+      }
+    },
+    "m141ped-e": {
+      "target": "pedestrian",
+      "full_approach": {
+        "samples": 99,
+        "rgb_matches": 83,
+        "measured": 82,
+        "p95_abs_error_m": 0.13014544133103811,
+        "max_abs_error_m": 0.18247994758347374,
+        "within_half_m": 82,
+        "max_consecutive_misses_or_over_half_m": 5,
+        "first_four_at_m": 76.78364793689035
+      },
+      "bands": [
+        {
+          "near_m": 60,
+          "far_m": 80,
+          "samples": 36,
+          "rgb_matches": 26,
+          "measured": 25,
+          "p95_abs_error_m": 0.13018442990923518,
+          "max_abs_error_m": 0.1314244581997812,
+          "within_half_m": 25,
+          "max_consecutive_misses_or_over_half_m": 4,
+          "first_four_at_m": 76.78364793689035
+        },
+        {
+          "near_m": 40,
+          "far_m": 60,
+          "samples": 36,
+          "rgb_matches": 30,
+          "measured": 30,
+          "p95_abs_error_m": 0.13002408144167532,
+          "max_abs_error_m": 0.13014544133103811,
+          "within_half_m": 30,
+          "max_consecutive_misses_or_over_half_m": 3,
+          "first_four_at_m": 57.395436000001965
+        },
+        {
+          "near_m": 25,
+          "far_m": 40,
+          "samples": 27,
+          "rgb_matches": 27,
+          "measured": 27,
+          "p95_abs_error_m": 0.13757866776532524,
+          "max_abs_error_m": 0.18247994758347374,
+          "within_half_m": 27,
+          "max_consecutive_misses_or_over_half_m": 0,
+          "first_four_at_m": 38.024191210237916
+        }
+      ],
+      "sha256": {
+        "metric-config.json": "0485a4eeb716cbacb0c31817c8f4c8676165190ae9a58dd06b77b78cc98ec1ff",
+        "metric-pairs.jsonl": "c95c2ab4faae6259f5d5c72235f6147c4b634f2ceea528a6243af35f4ef7ed4f",
+        "metric-gt.jsonl": "dd6ae25f3c91e0f5265351db139e95d34af2eca2462a189b9fa14b91f249dfe3"
+      }
+    }
+  }
+}
