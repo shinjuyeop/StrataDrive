@@ -547,7 +547,7 @@ MetricCorridor observe_corridor(const MetricCalibration& calibration,const Depth
         const double forward=hit.x-result.near_blind_m;
         const double height=hit.z-calibration.ground_z_m-plane.height(hit.x-calibration.mount.x);
         if(forward<0 || forward>=longitudinal_cells || std::abs(hit.y)>result.half_width_m ||
-           height<.20 || height>2.75 || (forward>=23)!=far)return;
+           height<min_obstacle_height_m || height>max_obstacle_height_m || (forward>=23)!=far)return;
         const auto cell=static_cast<std::size_t>(forward);
         ++obstacle[cell];
         for(std::size_t i=0;i<scene.count;++i) {
@@ -565,11 +565,12 @@ MetricCorridor observe_corridor(const MetricCalibration& calibration,const Depth
     if(distant) {
         // From 25 to 80 m, 2 pixels span at most 0.125 m. The full
         // 1.65 m half-width fits within 96 pixels at 25 m. Include all
-        // heights in the registered near scan to avoid pitch clipping.
+        // heights in the near scan. Bound the far rows using the fitted plane.
         // For the 120 m probe cover every column and row. A single
         // pixel spans up to 9.4 cm at 120 m. Keep the 80 m grid unchanged.
         const unsigned step=range==probe_range?1:2;
-        for(unsigned v=256;v<depth.height;v+=step)
+        const auto rows=far_obstacle_rows(calibration,plane,range);
+        for(unsigned v=rows.begin;v<rows.end;v+=step)
             for(unsigned u=depth.width/2-96;u<=depth.width/2+96;u+=step)sample(u,v,true);
     }
     result.supported_ground_cells=std::accumulate(supported.begin(),supported.end(),0U)+

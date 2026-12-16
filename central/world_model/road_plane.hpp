@@ -14,6 +14,28 @@ struct RoadPlane {
     double height(double distance_m) const noexcept {return offset_m+slope*distance_m;}
 };
 
+inline constexpr double min_obstacle_height_m=.20,max_obstacle_height_m=2.75;
+
+struct ScanRows {unsigned begin,end;};
+
+// The far scan uses the registered 2K camera. At fixed pitch, projected
+// row is a linear-fractional function of distance and height above this
+// frame's plane. With positive axial depth its extrema lie at corners.
+// Expand by a pixel on each side and preserve the original even-row phase.
+inline ScanRows far_obstacle_rows(const MetricCalibration& c,const RoadPlane& plane,unsigned range) noexcept {
+    constexpr ScanRows full{256,kNative2kHeight};
+    double low=full.end,high=0.;
+    for(double x:{25.,double(range)}) {
+        for(double height:{min_obstacle_height_m,max_obstacle_height_m}) {
+            const auto p=project_to_image(c,{c.mount.x+x,0.,c.ground_z_m+plane.height(x)+height});
+            if(!p || !std::isfinite(p->v) || p->v<full.begin || p->v>=full.end)return full;
+            low=std::min(low,p->v);
+            high=std::max(high,p->v);
+        }
+    }
+    return {std::max(full.begin,(unsigned(low)-1U)&~1U),std::min(full.end,unsigned(high)+2U)};
+}
+
 template<class Read>
 std::optional<RoadPlane> flat_road_plane(const MetricCalibration& c,Read read) noexcept {
     // Pair nearby longitudinal samples 5 m apart. Reject broad changes

@@ -142,7 +142,8 @@ int main(int argc,char** argv) {
     try {
         const bool straight20=argc==2 && std::string(argv[1])=="--s01";
         const bool probe120=argc==2 && std::string(argv[1])=="--flat120";
-        const bool timing=straight20 || probe120 || (argc==2 && std::string(argv[1])=="--timing");
+        const bool long80=argc==2 && std::string(argv[1])=="--long80";
+        const bool timing=straight20 || long80 || probe120 || (argc==2 && std::string(argv[1])=="--timing");
         const bool mapped=argc==4 && std::string(argv[2])=="--depth-fd";
         const bool nano=(argc==2 || mapped) && std::string(argv[1])=="--nano960-shadow";
         check(argc==1 || timing || nano,"metric replay options");
@@ -158,10 +159,11 @@ int main(int argc,char** argv) {
             session.wall_clock>>session.wall_enable_ns>>pair.episode>>pair.ego>>pair.rgb_sensor>>pair.depth_sensor>>
             config.initial_yaw_rad>>config.antenna_x_m) && op=="INIT" && !(init>>extra),"metric replay INIT fields");
 
-        config.compensate_braking_slip=probe120;
+        config.compensate_braking_slip=probe120 || long80;
         config.carla_flat60=probe120;
         Localization loc(config);
         const auto corridor=probe120?MetricCorridorProfile::Flat120Probe:
+            long80?MetricCorridorProfile::LongStraightFixture:
             straight20?MetricCorridorProfile::WideStraightFixture:MetricCorridorProfile::Standard;
         MetricWorldModel world(metric_calibration(profile),corridor,profile);
         check(loc.start_session(session.epoch,session.source_clock,session.source_enable_ns) &&

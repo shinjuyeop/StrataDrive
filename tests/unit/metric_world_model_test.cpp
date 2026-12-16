@@ -1,4 +1,5 @@
 #include "metric_world_model.hpp"
+#include "road_plane.hpp"
 
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -225,6 +226,28 @@ TEST_F(MetricWorld, ExtendedRangeIsExclusiveToFullDepthAndStillMeasuresTheVehicl
     EXPECT_NE(scene.tracks[0].status,TrackStatus::Unavailable);
     EXPECT_NEAR(scene.tracks[0].range_m,69.,.35);
     EXPECT_NE(scene.corridor.status,CorridorStatus::ClearObserved);
+}
+
+TEST(MetricWorldRows, PreservesTheFarLatticeAtEveryHeightAndPlaneExtreme) {
+    const MetricCalibration c;
+    for(unsigned range:{80U,120U}) {
+        for(double slope:{-.01,0.,.01})for(double offset:{-.02,0.,.02}) {
+            const RoadPlane plane{offset,slope};
+            const auto rows=far_obstacle_rows(c,plane,range);
+            EXPECT_EQ(rows.begin%2,0U);
+            EXPECT_LT(rows.end-rows.begin,kNative2kHeight-256U);
+            for(double x=25.;x<=range;x+=.5)for(double z:{.2,.5,1.5,2.75}) {
+                const auto p=project_to_image(c,{x+c.mount.x,0.,c.ground_z_m+plane.height(x)+z});
+                ASSERT_TRUE(p);
+                EXPECT_GE(p->v,rows.begin);
+                EXPECT_LT(p->v,rows.end);
+            }
+        }
+    }
+    // A projection outside the registered scan must not narrow its rows.
+    const auto fallback=far_obstacle_rows(c,{1000.,0.},120);
+    EXPECT_EQ(fallback.begin,256U);
+    EXPECT_EQ(fallback.end,kNative2kHeight);
 }
 
 TEST_F(MetricWorld, Flat120RequiresNativeDepthAndKeepsUnlabelledHazards) {
