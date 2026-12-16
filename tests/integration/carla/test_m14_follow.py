@@ -152,6 +152,28 @@ class FollowEvidence(unittest.TestCase):
             with patch.dict(new, change), self.assertRaises(ValueError):
                 verify_label_changes(history, pairs)
 
+    def test_nearly_stationary_vehicle_keeps_both_expiries_when_association_switches(self):
+        box = [1230, 660, 1320, 739]
+        a = {'identity': [1, 11, 0, 200_000_000], 'reason': 0, 'status': 1, 'class': 2,
+             'counts': 5, 'geometry': [18., 0., .10, 0.], 'box': box}
+        b = dict(a, identity=[2, 11, 0, 200_000_000], reason=1, status=0, counts=1,
+                 geometry=[18., 0., 0., 0.], box=[1231, 660, 1321, 739])
+        current = dict(b, identity=[2, 21, 100_000_000, 300_000_000], counts=2)
+        lost = dict(a, status=2, reason=11)
+        corridor = [1, 4.99, 17., 83., 1.65, 165, 702, 17.]
+        history = [dict(scene=dict(status=0, stamp=[42, 7, 11, 0], corridor=corridor, tracks=[a, b])),
+                   dict(scene=dict(status=0, stamp=[42, 7, 21, 100_000_000], corridor=corridor, tracks=[current, lost]))]
+        pairs = {11: dict(source_ns=0, detections=[dict(class_id=2, box=t['box']) for t in (a, b)]),
+                 21: dict(source_ns=100_000_000, detections=[dict(class_id=2, box=b['box'])])}
+        self.assertEqual(len(verify_vehicle_labels(history, pairs, long_straight=True)), 1)
+        with self.assertRaises(ValueError):
+            verify_vehicle_labels(history, pairs)
+        for item, change in ((lost, dict(identity=[1, 11, 0, 300_000_000])),
+                             (b, dict(geometry=[18., .16, 0., 0.])), (current, dict(counts=3)),
+                             (current, dict(geometry=[18.17, 0., 0., 0.])), (pairs[11], dict(detections=[]))):
+            with patch.dict(item, change), self.assertRaises(ValueError):
+                verify_vehicle_labels(history, pairs, long_straight=True)
+
     def test_lost_truck_label_requires_previous_match_and_unchanged_expiry(self):
         box = [1200, 660, 1320, 780]
         car = {'identity': [1, 11, 0, 200_000_000], 'reason': 0, 'status': 1, 'class': 2,
@@ -179,6 +201,15 @@ class FollowEvidence(unittest.TestCase):
                 pairs, {1: dict(pairs[11], source_ns=-100_000_000)}):
             rows = verify_vehicle_labels([prior]+history, pairs, long_straight=True)
             self.assertEqual(rows[-1]['motion_residual_m'], 0)
+            # A decelerating common surface travels at the interval mean.
+            # Independent motion and the current fit still have to agree.
+            with patch.dict(current, geometry=[18.20, 0., 3., 0.]):
+                rows = verify_vehicle_labels([prior]+history, pairs, long_straight=True)
+                self.assertAlmostEqual(rows[-1]['midpoint_error_m'], .13)
+                self.assertAlmostEqual(rows[-1]['forward_error_m'], .16)
+            for x in (18.17, 18.46):
+                with patch.dict(current, geometry=[x, 0., 3., 0.]), self.assertRaises(ValueError):
+                    verify_vehicle_labels([prior]+history, pairs, long_straight=True)
             for track, change in ((old, dict(identity=[3, 1, -100_000_000, 100_000_000])),
                                   (truck, dict(geometry=[18., 0., 2.59, 0.])),
                                   (lost, dict(geometry=[18., 0., 3.55, 0.])),

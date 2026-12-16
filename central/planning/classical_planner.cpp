@@ -261,6 +261,36 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
     }
     for(std::size_t i=0;i<scene.count;++i) {
         const auto& track=scene.tracks[i];
+        if(track.reason==TrackReason::DuplicateCarLoss) {
+            const auto& car=scene.tracks[0];
+            if(config_.revision!=PlannerRouteConfig::kStraight40Revision ||
+               i!=1 || scene.count!=2 || scene.status!=MetricStatus::Observed ||
+               corridor.status!=CorridorStatus::DetectedObject || !corridor.first_obstacle_m ||
+               *corridor.first_obstacle_m!=corridor.clear_to_m ||
+               !result.obstacle || car.class_id!=2 || car.status!=TrackStatus::PositionOnly ||
+               car.frame!=scene.capture.frame || car.source_ns!=scene.capture.source_ns ||
+               car.observations!=2 || car.track_id==track.track_id ||
+               track.status!=TrackStatus::Unavailable || track.class_id!=2 || track.observations<4 ||
+               track.frame>=scene.capture.frame || track.source_ns>=scene.capture.source_ns ||
+               scene.capture.source_ns-track.source_ns>150000000 || track.expires_ns<=in.now_ns ||
+               track.expires_ns-track.source_ns!=200000000 || track.unknown_speed_bound_mps!=8. ||
+               !(std::hypot(track.velocity_world_mps.x,track.velocity_world_mps.y)<.40)) {
+                result.reason=PlanReason::Coverage;return result;
+            }
+            // Keep both bounds. Charge the full possible approach during
+            // braking against the near edge of the current depth cell.
+            const auto old=rotate(track.surface_world_m.x-pose.state[0],
+                track.surface_world_m.y-pose.state[1],-heading_[segment]);
+            const double last=old.x-config_.front_m-.30-2*std::hypot(track.sigma_position_m.x,
+                track.sigma_position_m.y)-8.*(.20+kReaction);
+            const double horizon=seconds(in.now_ns-scene.capture.source_ns)+kReaction+v/result.deceleration_mps2;
+            const double observed=result.clear_m-.30-8.*horizon;
+            if(!std::isfinite(last) || !std::isfinite(observed)) {
+                result.reason=PlanReason::Coverage;return result;
+            }
+            result.clear_m=std::min(last,observed);
+            continue;
+        }
         if(track.reason==TrackReason::DepthOutsideCorridor) {
             if(config_.extended40() && track.status==TrackStatus::Unavailable &&
                (track.class_id==2 || track.class_id==7) && track.frame<scene.capture.frame &&

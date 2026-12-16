@@ -294,6 +294,38 @@ TEST(ClassicalPlanner, ExtendedStraightNeedsObservedStoppingDistanceAndOriginalR
     lost.surface_world_m.x-=5.;
     EXPECT_FALSE(planner.plan(f.input,f.world,5,f.limits));
     EXPECT_EQ(f.limits.reason,PlanReason::Clearance);
+    // The prior car and its replacement remain independent hard bounds.
+    f.current.state[3]=f.capture.state[3]=3.;
+    f.capture.state[0]=f.current.state[0]-.12;
+    c.first_obstacle_m=c.clear_to_m=c.near_blind_m+23.;
+    f.scene.count=2;
+    auto& current=f.scene.tracks[0];
+    auto& vanished=f.scene.tracks[1];
+    current.status=TrackStatus::PositionOnly;
+    current.observations=2;current.reason=TrackReason::NeedObservations;
+    current.surface_world_m.x=f.current.state[0]+29.;
+    current.velocity_world_mps={};
+    vanished=current;
+    vanished.track_id=3;vanished.observations=5;
+    vanished.frame-=10;vanished.source_ns-=100000000;vanished.expires_ns-=100000000;
+    vanished.status=TrackStatus::Unavailable;vanished.reason=TrackReason::DuplicateCarLoss;
+    const auto stopped=planner.plan(f.input,f.world,6,f.limits);
+    ASSERT_TRUE(stopped);
+    EXPECT_LT(f.limits.clear_m,7.);
+    EXPECT_FALSE(f.limits.moving_lead);
+    EXPECT_TRUE(stopped->normal_stop);
+    ASSERT_TRUE(PlanGate(route).evaluate(*stopped,f.input,f.world,reason));
+    vanished.track_id=current.track_id;
+    EXPECT_EQ(route.limits(f.input,f.world).reason,PlanReason::Coverage);
+    vanished.track_id=3;
+    vanished.source_ns--;
+    EXPECT_EQ(route.limits(f.input,f.world).reason,PlanReason::Coverage);
+    vanished.source_ns++;
+    vanished.surface_world_m.x-=19.;
+    EXPECT_EQ(route.limits(f.input,f.world).reason,PlanReason::Clearance);
+    vanished.surface_world_m.x+=19.;
+    c.first_obstacle_m=c.clear_to_m=26.;
+    EXPECT_EQ(route.limits(f.input,f.world).reason,PlanReason::Clearance);
 }
 TEST(ClassicalPlanner, Straight20RequiresFrozenGeometryAndClassicalAuthority) {
     auto points=straight20_points();

@@ -1107,6 +1107,39 @@ TEST_F(MetricWorld, LongStraightUsesOnlyLabelsStillAliveWhenDepthIsAdmitted) {
     EXPECT_EQ(lost.tracks[1].expires_ns,renewed.tracks[1].expires_ns);
 }
 
+TEST_F(MetricWorld, ADisappearingCarNeedsTwoCoincidentSurfacesAndFreshDepth) {
+    unsigned offset=0;
+    const auto run=[&](double shift,double distance,bool duplicate) {
+        MetricWorldModel model({},MetricCorridorProfile::LongStraightFixture);
+        EXPECT_TRUE(model.start_session({42,7,1,base,base},pair));
+        const ImageDetection car{2,.9,1236,655,1322,734};
+        const auto start=offset;
+        offset+=100;
+        for(unsigned tick=140;tick<=190;tick+=10) {
+            prepare(start+tick);
+            pixels=background;
+            paint(tick==190?distance:26.,{2,.9,1237,656,1321,733});
+            rgb.count=tick==180 && duplicate?2:1;
+            rgb.detections[0]=car;
+            rgb.detections[1]={2,.8,1235,655,1323,734};
+            if(tick==190)rgb.detections[0]={2,.8,1234+shift,655,1324+shift,735};
+            EXPECT_TRUE(model.ingest(rgb,pair,depth,now,loc));
+        }
+        return model.snapshot(now.source_ns);
+    };
+    const auto replaced=run(0.,26.,true);
+    ASSERT_EQ(replaced.count,2U);
+    EXPECT_EQ(replaced.tracks[0].observations,2U);
+    const auto& lost=replaced.tracks[1];
+    EXPECT_EQ(lost.status,TrackStatus::Unavailable);
+    EXPECT_EQ(lost.reason,TrackReason::DuplicateCarLoss) << int(replaced.corridor.status) << " " << replaced.corridor.clear_to_m << " " << replaced.corridor.first_obstacle_m.value_or(-1);
+    EXPECT_EQ(lost.expires_ns,lost.source_ns+200*ms);
+    EXPECT_EQ(lost.frame,181U);
+    EXPECT_NE(run(8.,26.,true).tracks[1].reason,TrackReason::DuplicateCarLoss);
+    EXPECT_NE(run(0.,25.6,true).tracks[1].reason,TrackReason::DuplicateCarLoss);
+    EXPECT_NE(run(0.,26.,false).tracks[0].reason,TrackReason::DuplicateCarLoss);
+}
+
 TEST_F(MetricWorld, LongStraightRequiresContinuingCarAndMatchingTruckMotion) {
     MetricWorldModel straight({},MetricCorridorProfile::LongStraightFixture);
     ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));

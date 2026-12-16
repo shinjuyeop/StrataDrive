@@ -143,12 +143,51 @@ def verify_label_changes(history, pairs):
     return changes
 
 
+def duplicate_car_loss(scene, prior, pairs):
+    """Both IDs must originate in the same pair before association changes."""
+    if (not prior or len(scene['tracks']) != 2 or len(prior['tracks']) != 2
+            or scene['status'] != 0 or prior['status'] != 0 or prior['corridor'][0] != 1
+            or scene['corridor'][0] != 1 or scene['corridor'][2] != scene['corridor'][7]):
+        raise ValueError('unconfirmed duplicate car depth')
+    current, lost = scene['tracks']
+    earlier = {t['identity'][0]: t for t in prior['tracks']}
+    new = earlier.get(current['identity'][0])
+    old = earlier.get(lost['identity'][0])
+    frame, source = scene['stamp'][2:]
+    last_frame, last = prior['stamp'][2:]
+    if (not old or not new or new is old or any(t['class'] != 2 for t in (new, old, current, lost))
+            or old['identity'][1:3] != [last_frame, last] or new['identity'][1:3] != [last_frame, last]
+            or current['identity'][1:3] != [frame, source] or lost['identity'] != old['identity']
+            or old['status'] != 1 or old['counts'] < 4 or lost['status'] != 2 or lost['reason'] != 11
+            or any(old[k] != lost[k] for k in ('geometry', 'box', 'counts'))
+            or lost['identity'][3] != last+200_000_000 or not 0 < source-last <= 150_000_000
+            or new['status'] or new['counts'] != 1 or current['status'] or current['counts'] != 2):
+        raise ValueError('unconfirmed duplicate car identities')
+    verify_detections(pairs, old, new, current)
+    x, y, vx, vy = old['geometry'][:4]
+    dt = (source-last)/1e9
+    overlap = min(iou(old['box'], t['box']) for t in (new, current))
+    residual = max(math.dist((x, y), new['geometry'][:2]),
+                   math.dist((x+vx*dt, y+vy*dt), current['geometry'][:2]))
+    if not (overlap >= .90 and residual <= .15 and math.hypot(vx, vy) < .40):
+        raise ValueError('unconfirmed duplicate car surface')
+    return dict(frame=frame, lost_car_frame=last_frame, iou=overlap, surface_error_m=residual)
+
+
 def verify_vehicle_labels(history, pairs, *, long_straight=False):
     """Recheck coincident car/truck labels from the recorded detections and surfaces."""
     scenes = {p['scene']['stamp'][2]: p['scene'] for p in history if p['scene']}
     checked = []
     previous = None
+    last = None
     for frame, scene in scenes.items():
+        prior, last = last, scene
+        if any(t['reason'] == 11 for t in scene['tracks']):
+            if not long_straight:
+                raise ValueError('unexpected duplicate car scope')
+            checked.append(duplicate_car_loss(scene, prior, pairs))
+            previous = None
+            continue
         marked = [t for t in scene['tracks'] if t['reason'] == 8]
         if not marked:
             previous = None
@@ -171,10 +210,12 @@ def verify_vehicle_labels(history, pairs, *, long_straight=False):
             tx, ty, tvx, tvy = truck['geometry'][:4]
             residual = math.hypot(vx-tvx, vy-tvy)*.15
             forward = math.dist((tx+tvx*age/1e9, ty+tvy*age/1e9), (x, y))
+            half = age/2e9
+            midpoint = math.dist((tx+tvx*half, ty+tvy*half), (x-vx*half, y-vy*half))
             if (previous is None or previous[:2] != same_pair[:2] or
-                    (not age and truck['status'] != 1) or not residual <= .15 or not forward <= .15):
+                    (not age and truck['status'] != 1) or not residual <= .15 or not midpoint <= .15):
                 raise ValueError('independent vehicle motion')
-            motion = dict(motion_residual_m=residual, forward_error_m=forward)
+            motion = dict(motion_residual_m=residual, forward_error_m=forward, midpoint_error_m=midpoint)
         if (truck['class'] != 7 or not truck['counts'] or car['class'] != 2 or car['status'] != 1 or
                 car['counts'] < 4 or car['identity'][1:3] != [frame, source] or
                 not speed_ok or

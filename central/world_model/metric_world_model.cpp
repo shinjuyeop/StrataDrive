@@ -286,12 +286,19 @@ void mark_coincident_vehicle(MetricScene& scene,const MetricScene& previous,bool
             return t.track_id==truck.track_id && t.frame==previous.capture.frame &&
                    t.reason==TrackReason::CoincidentVehicleLabel;
         });
+        // Compare the surfaces at the midpoint of the exposure gap.
+        // A constant acceleration changes both endpoint velocities. Using
+        // the lost fit alone for the entire gap biases the predicted range.
+        // Never modify either measured track or its stopping bound.
+        auto midpoint=truck;
+        midpoint.velocity_world_mps={(truck.velocity_world_mps.x+car.velocity_world_mps.x)*.5,
+                                     (truck.velocity_world_mps.y+car.velocity_world_mps.y)*.5};
         if(prior==end || !std::any_of(previous.tracks.begin(),end,[&](const auto& t){
                return t.track_id==car.track_id && t.frame==previous.capture.frame;
            }) || (age?prior->status:truck.status)!=TrackStatus::PositionVelocity ||
            !(std::hypot(truck.velocity_world_mps.x-car.velocity_world_mps.x,
                         truck.velocity_world_mps.y-car.velocity_world_mps.y)*.15<=.15) ||
-           !same_vehicle_surface(truck,car,double(age)*1e-9))return;
+           !same_vehicle_surface(midpoint,car,double(age)*1e-9))return;
     }
     if(age) {
         const auto end=previous.tracks.begin()+static_cast<std::ptrdiff_t>(previous.count);
@@ -304,6 +311,34 @@ void mark_coincident_vehicle(MetricScene& scene,const MetricScene& previous,bool
     } else if(truck.status==TrackStatus::Unavailable)return;
     if(same_vehicle_surface(car,truck,-double(age)*1e-9))
         truck.reason=TrackReason::CoincidentVehicleLabel;
+}
+
+// Two almost identical car detections may swap association order on
+// the next exposure. Keep the vanished identity and its original expiry.
+// A position-only return cannot inherit the earlier velocity estimate.
+void mark_duplicate_car_loss(MetricScene& scene,const MetricScene& prior) noexcept {
+    if(scene.count!=2 || prior.count!=2 || scene.status!=MetricStatus::Observed ||
+       prior.status!=MetricStatus::Observed || prior.corridor.status!=CorridorStatus::DetectedObject ||
+       scene.corridor.status!=CorridorStatus::DetectedObject ||
+       !scene.corridor.first_obstacle_m || *scene.corridor.first_obstacle_m!=scene.corridor.clear_to_m)return;
+    const auto& current=scene.tracks[0];
+    auto& lost=scene.tracks[1];
+    if(current.class_id!=2 || current.status!=TrackStatus::PositionOnly || current.observations!=2 ||
+       current.frame!=scene.capture.frame || current.source_ns!=scene.capture.source_ns ||
+       lost.class_id!=2 || lost.status!=TrackStatus::Unavailable || lost.reason!=TrackReason::Lost ||
+       lost.observations<4 || lost.frame!=prior.capture.frame || lost.source_ns!=prior.capture.source_ns ||
+       lost.source_ns>=current.source_ns || current.source_ns-lost.source_ns>maximum_observation_gap ||
+       !(std::hypot(lost.velocity_world_mps.x,lost.velocity_world_mps.y)<.40))return;
+    const auto i=prior.tracks[0].track_id==lost.track_id?0U:1U;
+    const auto& original=prior.tracks[i];
+    const auto& twin=prior.tracks[1-i];
+    if(original.track_id!=lost.track_id || original.status!=TrackStatus::PositionVelocity ||
+       twin.track_id!=current.track_id || twin.class_id!=2 ||
+       twin.frame!=lost.frame || twin.source_ns!=lost.source_ns ||
+       twin.status!=TrackStatus::PositionOnly || twin.observations!=1 ||
+       !same_vehicle_surface(original,twin,0.) ||
+       !same_vehicle_surface(original,current,double(current.source_ns-lost.source_ns)*1e-9))return;
+    lost.reason=TrackReason::DuplicateCarLoss;
 }
 
 void extents(MetricTrack& track) noexcept {
@@ -833,6 +868,8 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
     if(corridor_profile_==MetricCorridorProfile::WideStraightFixture ||
        corridor_profile_==MetricCorridorProfile::LongStraightFixture)
         mark_coincident_vehicle(scene_,previous,corridor_profile_==MetricCorridorProfile::LongStraightFixture);
+    if(corridor_profile_==MetricCorridorProfile::LongStraightFixture)
+        mark_duplicate_car_loss(scene_,previous);
     const auto original=side_;
     side_={};
     if(camera_.revision==camera_contract(MetricCameraProfile::Nano960Shadow).revision &&
