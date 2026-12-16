@@ -2,6 +2,7 @@
 #include "wall_sample.hpp"
 
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -16,6 +17,44 @@ LocalizationSnapshot pose(std::uint64_t frame,std::uint64_t time,double speed) {
     p.imu_ns=p.gnss_ns=p.wheel_ns=time;
     return p;
 }
+TEST(PlanningRoute, NearestSegmentMatchesExhaustiveSearchAtTiesAndReversals) {
+    // Preserve the original roundoff and tie breaking at shared vertices.
+    const auto check=[](const std::vector<RoutePoint>& points) {
+        const PlanningRoute route(points,{2,1696,2.86,3.86,1.2,.94,true});
+        auto p=pose(120,now,1);
+        for(const auto& vertex:points)for(double dx:{-8.,-.25,-1.e-9,0.,1.e-9,.25,8.}) {
+            for(double dy:{0.,.25,-1.5,2.}) {
+                p.state[0]=vertex.x_m+dx;
+                p.state[1]=vertex.y_m+dy;
+                p.state[2]=.123;
+                double best=1.e9,progress=0,arc=0;
+                std::size_t segment=0;
+                for(std::size_t i=0;i+1<points.size();++i) {
+                    const auto x=points[i+1].x_m-points[i].x_m,y=points[i+1].y_m-points[i].y_m;
+                    const auto angle=-std::atan2(y,x),next=arc+std::hypot(x,y);
+                    const auto px=p.state[0]-points[i].x_m,py=p.state[1]-points[i].y_m;
+                    const auto u=std::cos(angle)*px-std::sin(angle)*py;
+                    const auto v=std::sin(angle)*px+std::cos(angle)*py;
+                    const auto clamped=std::clamp(u,0.,next-arc);
+                    const auto distance=std::hypot(u-clamped,v);
+                    if(distance<best) {best=distance;progress=arc+clamped;segment=i;}
+                    arc=next;
+                }
+                const auto nearest=route.project(p);
+                EXPECT_EQ(nearest.segment,segment);
+                EXPECT_DOUBLE_EQ(nearest.distance_m,best);
+                EXPECT_DOUBLE_EQ(nearest.progress_m,progress);
+            }
+        }
+    };
+    check({{0,0},{1,2},{1,3},{2,1},{3,2},{5,3},{5,5}});
+    check({{0,0},{1,2},{2,2},{1,0},{3,2},{5,3},{5,5}});
+    check({{-999999,999998},{-999998,999999},{-999998,1000000},{-999997,999999}});
+    std::vector<RoutePoint> curve;
+    for(int i=0;i<=120;++i)curve.push_back({.5*i,std::sin(.13*i)});
+    check(curve);
+}
+
 struct Fixture {
     PlanningRoute route{{{0,0},{4,0},{8,0},{12,0},{16,0},{20,0},{24,0}}, {2,1696,2.86,3.86,1.2,.94,true}};
     ClassicalPlanner planner{route};

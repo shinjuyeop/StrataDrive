@@ -63,6 +63,7 @@ PlanningRoute::PlanningRoute(std::vector<RoutePoint> points,PlannerRouteConfig c
     arc_.push_back(0);
     for(std::size_t i=1;i<points_.size();++i) {
         const auto dx=points_[i].x_m-points_[i-1].x_m,dy=points_[i].y_m-points_[i-1].y_m;
+        monotone_x_=monotone_x_ && dx>=0;
         arc_.push_back(arc_.back()+std::hypot(dx,dy));
         heading_.push_back(std::atan2(dy,dx));
         if(config_.bend40() && i>720) {
@@ -122,7 +123,26 @@ TrajectoryPoint PlanningRoute::point(const LocalizationSnapshot& pose,double pro
 }
 PlanningRoute::Projection PlanningRoute::project(const LocalizationSnapshot& pose) const noexcept {
     Projection result{0,0,0,1.e9,0};
-    for(std::size_t i=0;i<heading_.size();++i) {
+    std::size_t first=0,end=heading_.size();
+    const double x=pose.state[0],y=pose.state[1];
+    if(monotone_x_ && std::abs(x)<=1.e6 && std::abs(y)<=1.e6) {
+        // Any route vertex bounds the distance to the nearest segment.
+        // The L1 distance is a conservative radius. Keep segments touching
+        // either edge, in the original order, including repeated x values.
+        const auto lower=[&](double value) {
+            return std::lower_bound(points_.begin(),points_.end(),value,
+                [](const RoutePoint& p,double pos){return p.x_m<pos;});
+        };
+        const auto& vertex=*std::min(lower(x),points_.end()-1);
+        // One micrometre covers roundoff at the validated 1e6 m bound.
+        const double radius=std::abs(vertex.x_m-x)+std::abs(vertex.y_m-y)+1.e-6;
+        const auto left=lower(x-radius);
+        const auto right=std::upper_bound(left,points_.end(),x+radius,
+            [](double pos,const RoutePoint& p){return pos<p.x_m;});
+        if(left!=points_.begin())first=static_cast<std::size_t>(left-points_.begin()-1);
+        end=std::min(end,static_cast<std::size_t>(right-points_.begin()));
+    }
+    for(std::size_t i=first;i<end;++i) {
         const auto along=rotate(pose.state[0]-points_[i].x_m,pose.state[1]-points_[i].y_m,-heading_[i]);
         const double distance=std::clamp(along.x,0.,arc_[i+1]-arc_[i]);
         const double error=std::hypot(along.x-distance,along.y);

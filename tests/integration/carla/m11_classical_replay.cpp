@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <future>
@@ -101,6 +102,8 @@ std::istream& operator>>(std::istream& in,MetricScene& s) {
 }
 int main(int argc,char** argv) {
     try {
+        const bool measure=argc==4 && std::string(argv[3])=="--timing";
+        if(measure)--argc;
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
         if(argc!=3 && argc!=5)throw std::runtime_error("classical replay ROUTE SPEED_CAP [LEARNED_MANIFEST MODE]");
 #else
@@ -133,6 +136,7 @@ int main(int argc,char** argv) {
             straight40?MetricCorridorProfile::LongStraightFixture:
             straight20?MetricCorridorProfile::WideStraightFixture:
             curve?MetricCorridorProfile::WideFlatFixture:MetricCorridorProfile::Standard);
+        if(measure && !config.m14_fixture())throw std::runtime_error("M14 timing replay only");
         const auto* active_setting=std::getenv("STRATADRIVE_M13_WALL_ACTIVE");
         const auto active=active_setting?std::string(active_setting):"";
         if(flat60 && !active.empty())throw std::runtime_error("flat road functional only");
@@ -180,6 +184,10 @@ int main(int argc,char** argv) {
                 throw std::runtime_error("learned replay loading deadline");
         }
 #endif
+        using Timer=std::chrono::steady_clock;
+        const auto stamp=[measure]{return measure?Timer::now():Timer::time_point{};};
+        const auto ns=[](auto d){return std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();};
+        if(measure)std::cerr<<"release_ns,inputs,candidate,reason,plan_ns,gate_ns\n";
         std::uint64_t seq=0;
         std::cout<<std::setprecision(17);
         while(std::getline(std::cin,line)) {
@@ -208,14 +216,22 @@ int main(int argc,char** argv) {
             std::string extra;
             if(!in || in>>extra)throw std::runtime_error("classical replay input");
             std::optional<ValidatedPlan> classic;
+            Timer::time_point begin{},planned{},checked{};
             if(flags==15) {
                 const PlanningInput data{audit.release_ns,*audit.pose,*audit.scene,*audit.capture_pose,*audit.force};
+                begin=stamp();
                 audit.candidate=planner.plan(data,world,++seq,audit.limits);
+                planned=stamp();
                 audit.reason=audit.limits.reason;
-                if(audit.candidate)classic=gate.evaluate(*audit.candidate,data,world,audit.reason);
+                if(audit.candidate) {
+                    classic=gate.evaluate(*audit.candidate,data,world,audit.reason);
+                    checked=stamp();
+                } else checked=planned;
                 for(std::size_t i=0;i<audit.scene->count;++i)
                     audit.relative[i]=world.relative(*audit.scene,audit.scene->tracks[i],*audit.pose,audit.release_ns,true);
             }
+            if(measure)std::cerr<<audit.release_ns<<','<<flags<<','<<bool(audit.candidate)<<','
+                <<unsigned(audit.reason)<<','<<ns(planned-begin)<<','<<ns(checked-planned)<<'\n';
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
             if(shadow) {
                 auto* pose=audit.pose?&*audit.pose:nullptr;

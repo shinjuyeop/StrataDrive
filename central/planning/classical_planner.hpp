@@ -82,6 +82,7 @@ private:
     double approach_speed(double progress_m,double ceiling) const noexcept;
     std::vector<RoutePoint> points_;
     std::vector<double> arc_,heading_;
+    bool monotone_x_=true;
     PlannerRouteConfig config_;
 };
 
