@@ -4,7 +4,7 @@
 
 **M14-1의 20km/h 직선 기능 SIL과 10.8km/h 곡선 시험을 통과했다.** Host에서 정지 차량과 횡단 보행자 앞에 멈췄고, 두 시드에서 선행차를 따라가다 앞차가 감속하자 5.51~5.52m 뒤에 정차했다. 카메라와 전방 명령을 각각 누락시켰을 때는 보호 제동으로 정지했다.
 
-[Host와 Orin NX의 분산 주행](../deploy/m14-1-distributed.md)도 직선 기능 시험을 통과했다. 실시간 배율은 0.063으로, 이 결과로 20km/h 실시간 주행을 수용할 수 없다.
+Host와 Orin NX의 직선 분산 기능 시험은 [20km/h](../deploy/m14-1-distributed.md)와 [40km/h](../deploy/m14-2-distributed.md)에서 통과했다. 시뮬레이션 시간은 실제 경과 시간의 각각 0.063배와 0.069배였다. 두 속도 모두 실시간 주행은 미수용이다.
 
 [보호 제동](../deploy/m14-1-protection.md) · [곡선과 회귀](../deploy/m14-1-curve.md) · [선행차 감속](../deploy/m14-1-braking.md) · [정속 선행차](../deploy/m14-1-follow.md) · [횡단 보행자](../deploy/m14-1-crossing.md) · [정지 차량](../deploy/m14-1-stopped-car.md) · [직선 주행](../deploy/m14-1-straight20.md) · [시험 계획](test-plan/m14-speed-protocol.md) · [노선과 거리 계산](../deploy/m14-0-route-study.md) · [다음 작업](#다음-작업)
 
