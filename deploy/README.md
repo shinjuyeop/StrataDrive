@@ -1,6 +1,6 @@
 # Host와 Jetson Orin NX 배포
 
-[시스템 구성도](../docs/architecture/README.md#orin-nx와-host의-분산-실행) · [빌드 선택](#빌드-선택) · [직선 주행](m14-1-straight20.md) · [정지 차량](m14-1-stopped-car.md) · [횡단 보행자](m14-1-crossing.md) · [노선과 정지거리](m14-0-route-study.md) · [M13 실측 보고서](#m13-실측-보고서) · [현재 수용 범위](../docs/project-status.md)
+[시스템 구성도](../docs/architecture/README.md#orin-nx와-host의-분산-실행) · [빌드 선택](#빌드-선택) · [직선 주행](m14-1-straight20.md) · [정지 차량](m14-1-stopped-car.md) · [횡단 보행자](m14-1-crossing.md) · [정속 선행차](m14-1-follow.md) · [노선과 정지거리](m14-0-route-study.md) · [M13 실측 보고서](#m13-실측-보고서) · [현재 수용 범위](../docs/project-status.md)
 
 ## Host와 Target의 책임
 
