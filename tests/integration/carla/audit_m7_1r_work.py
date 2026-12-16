@@ -92,15 +92,23 @@ def validate(row, previous=None, interval_seconds=.01):
     return sums,minimum,maximum_residual
 
 
+def validate_energy(s):
+    check(abs(s['balance_j'])<=.00072,'original M6 energy tolerance')
+    # EvPowerModel::step adds the small capacitor and battery terms first.
+    # Preserve that prefix explicitly across Python versions. The trace
+    # combines the final three circuit losses into one field.
+    accounted = (s['capacitor_delta_j'] + s['ohmic_j'] + s['auxiliary_j'] +
+                 s['total_mechanical_j'] + s['motor_loss_j'] + s['circuit_loss_j'])
+    check(abs(s['chemical_j']-accounted-s['balance_j'])<1e-10,'independent energy ledger')
+
+
 def validate_settlement(row, previous, cumulative):
     n=row['native'];s=n['settlement'];r=previous['receipt']
     begin=int(r['logical_begin_ns']);end=math.floor(r['simulation_end_seconds']*1e9+.5)
     check(n['energy_basis']=='OBSERVED_SOLVER_WORK_SINGLE_EV' and n['carla_work_valid'],'single EV basis')
     check(s['frame']==int(r['frame']) and s['end_ns']==end,'settlement identity')
     check(math.isclose(s['total_mechanical_j'],cumulative,rel_tol=1e-13,abs_tol=1e-12),'solver/EV work conservation')
-    check(abs(s['balance_j'])<=.00072,'original M6 energy tolerance')
-    accounted=s['total_mechanical_j']+sum(s[k] for k in ('motor_loss_j','auxiliary_j','ohmic_j','capacitor_delta_j','circuit_loss_j'))
-    check(abs(s['chemical_j']-accounted-s['balance_j'])<1e-10,'independent energy ledger')
+    validate_energy(s)
     check(abs(s['soc']-(.63-s['chemical_j']/180000000))<3e-16,'SOC/chemical energy')
     cursor=begin;total=0.;w=r['solver_work'];duration=end-begin
     torque=sum(q['set_drive_nm'] for q in r['physics']['wheels'])
