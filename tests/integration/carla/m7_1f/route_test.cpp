@@ -5,6 +5,29 @@
 
 namespace stratadrive::m7_functional {
 namespace {
+TEST(M14CarlaRoute, IsolatedRoadVetoFollowsRawDepthWithoutAnRgbTrackOrPlan) {
+    central::PlannerRouteConfig config;
+    config.revision=central::PlannerRouteConfig::kFlat60Revision;
+    central::MetricScene scene{};
+    scene.capture={42,7,101,2000000000};
+    scene.admitted_ns=2040000000;
+    scene.status=central::MetricStatus::Incomplete;
+    scene.corridor.status=central::CorridorStatus::UnassociatedObject;
+    EXPECT_FALSE(flat_depth_veto(config,scene));
+    scene.corridor.first_obstacle_m=120.25;
+    const auto event=flat_depth_veto(config,scene);
+    ASSERT_TRUE(event);
+    EXPECT_EQ(event->frame,101U);
+    EXPECT_EQ(event->source_ns,scene.capture.source_ns);
+    EXPECT_EQ(event->admitted_ns,scene.admitted_ns);
+    EXPECT_DOUBLE_EQ(event->first_obstacle_m,120.25);
+    scene.corridor.status=central::CorridorStatus::DetectedObject;
+    scene.count=1;
+    EXPECT_TRUE(flat_depth_veto(config,scene));
+    config.revision=central::PlannerRouteConfig::kStraight40Revision;
+    EXPECT_FALSE(flat_depth_veto(config,scene));
+}
+
 TEST(M14CarlaRoute, RequireCompletedDispatchForTheWholeNextInterval) {
     NativeObservation sent;
     sent.epoch=42;sent.qualified=true;sent.observed_ns=500;sent.writes=2;

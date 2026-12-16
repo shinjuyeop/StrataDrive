@@ -37,7 +37,7 @@ def configure(options, route):
     curve = m14 and classical['name'] == 's02-curve'
     straight40 = m14 and classical['name'] in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking')
     bend40 = m14 and classical['name'] == 's01-40-bend'
-    flat60 = m14 and classical['name'] in ('flat-60', 'flat-60-dropout')
+    flat60 = m14 and classical['name'] in ('flat-60', 'flat-60-dropout', 'flat-60-car')
     straight20 = m14 and not flat60 and not curve and not straight40 and not bend40
     if m14 and (not route or mode != 'control' or name != classical['route'] or options.localization_fault or
                 (straight20 and route.get('scenario') != 'S01')):

@@ -543,6 +543,9 @@ int main(int argc,char** argv) {
                 std::cout<<",\"stop_configuration\":{\"id\":\""<<(flat60?"normal-stop60-a2-t10-v1":straight40?"normal-stop40-a2-t10-v1":m14?"normal-stop20-a1-t10-v1":"normal-stop30-a1-t10-v1")<<"\",\"deceleration_mps2\":"<<c.deceleration_mps2<<",\"braking_timeout_ns\":"<<c.braking_timeout_ns<<",\"confirmation_ns\":"<<c.confirmation_ns<<",\"shutdown_timeout_ns\":"<<c.shutdown_timeout_ns<<'}';
             }
             if(r.terminal_mode!=SpeedTerminal::None) {
+                if(const auto& veto=r.depth_veto)
+                    std::cout<<",\"depth_veto\":{\"frame\":"<<veto->frame<<",\"source_ns\":"<<veto->source_ns
+                        <<",\"admitted_ns\":"<<veto->admitted_ns<<",\"first_obstacle_m\":"<<veto->first_obstacle_m<<'}';
                 std::cout<<",\"speed_terminal\":{\"mode\":"<<static_cast<int>(r.terminal_mode)<<",\"trigger_ns\":"<<r.trigger_ns<<",\"detection_ns\":"<<r.detection_ns
                     <<",\"speed_fault\":"<<r.speed_fault<<",\"stop_state\":"<<static_cast<int>(r.stop_state)<<",\"stop_fault\":"<<r.stop_fault<<",\"power_off\":"<<(r.power_off?"true":"false")<<",\"power_status\":";packet(r.power_status);std::cout<<'}';
             }

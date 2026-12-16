@@ -85,7 +85,22 @@ struct PlanRequestAudit {
     double target_mps,goal_x,goal_y;
 };
 #endif
+// The isolated 60 km/h lane admits no other traffic. A raised surface
+// vetoes propulsion before the planner runs, even with no RGB association.
+// Retain the actual capture and admission for independent pixel replay.
+struct DepthVeto {
+    Time frame,source_ns,admitted_ns;
+    double first_obstacle_m;
+};
+inline std::optional<DepthVeto> flat_depth_veto(const central::PlannerRouteConfig& config,
+        const central::MetricScene& scene) noexcept {
+    if(!config.flat60() || !scene.corridor.first_obstacle_m)return std::nullopt;
+    return DepthVeto{scene.capture.frame,scene.capture.source_ns,scene.admitted_ns,
+        *scene.corridor.first_obstacle_m};
+}
+
 struct Report {
+    std::optional<DepthVeto> depth_veto;
     std::shared_ptr<const ClassicalAudit> classical;
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
     std::shared_ptr<const central::LearnedAudit> learned;

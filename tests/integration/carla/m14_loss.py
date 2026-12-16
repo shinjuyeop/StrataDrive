@@ -58,6 +58,14 @@ def loss_metrics(case, series, controls, pairs, history, omitted):
                         expiry-10_000_000 <= detection <= expiry+50_000_000 and
                         all(p['scene']['times'][0] < onset for p in history if not p['reason']))
         source = dict(missed_frames=omitted, resumed_pairs=len(resumed), last_scene_expiry_ns=expiry)
+    return protection_metrics(series, first, onset, target, evidence, source)
+
+
+def protection_metrics(series, first, onset, target, evidence, source):
+    """Require the same causal pressure response and latched stop for every veto."""
+    detection = first['protection_detection_ns']
+    last = series[-1]
+    extended = target > 20
     pre = [r for r in series[::5] if onset-3_000_000_000 <= r['ns'] < onset]
     protected = [r for r in series[:-1] if r['ns'] >= first['ns']]
     response = next((r for r in protected if r['pressure_pa'] >= 1_000_000 and

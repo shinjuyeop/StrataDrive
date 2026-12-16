@@ -127,6 +127,20 @@ class M14Profile(unittest.TestCase):
             self.assertEqual(cmd[cmd.index('--sim-horizon-ms')+1], '80000')
 
     @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_flat_obstacle_reuses_the_unchanged_lane_and_controller(self):
+        self.options.metric_camera[1] = 'flat-60-car'
+        self.options.classical = PROFILES/'m14-veto60-v1.json'
+        self.options.ticks = 8000
+        self.options.localization_gnss_hz = 20
+        road = load_route(HERE/'scenarios/m14_flat60_v1.json')
+        _, route = configure(self.options, road)
+        self.assertEqual(len(route['points']), 2001)
+        self.assertEqual(classical_case(self.options)['target']['name'], 'stopped-car')
+        self.options.metric_camera[1] = 'flat-60'
+        with self.assertRaises(ValueError):
+            classical_case(self.options)
+
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
     def test_flat_road_requires_dedicated_geometry_and_classical_scope(self):
         from m14_straight20 import mission_kmh
         self.options.metric_camera[1] = 'flat-60'

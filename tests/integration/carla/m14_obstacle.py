@@ -11,7 +11,8 @@ from m8_route_contract import REAR
 
 
 def check_target(metadata, target_gt, series):
-    expected = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=445 if metadata['classical'].get('name') == 's01-40-car' else 145, y_m=0)
+    station = {'s01-40-car': 445, 'flat-60-car': 700}.get(metadata['classical'].get('name'), 145)
+    expected = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=station, y_m=0)
     if (metadata['classical']['target'] != expected or set(metadata['targets']) != {'stopped-car'} or
             metadata['targets']['stopped-car']['type_id'] != expected['blueprint']):
         raise ValueError('S01 stopped-car fixture')

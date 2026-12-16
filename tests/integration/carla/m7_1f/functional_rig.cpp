@@ -235,6 +235,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
     std::optional<Time> localization_control_source;
     Time localization_protection_ns=0;
     std::unique_ptr<ClassicalExecution> classical;
+    std::optional<DepthVeto> depth_veto;
     std::optional<SpeedControlAudit> speed_audit;
     std::unique_ptr<central::PurePursuit> pursuit;
     std::deque<central::RoutePose> pending_poses;
@@ -519,6 +520,12 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
             pending_localization.pop_front();
         }
         if(classical && classical->pending && classical->pending->available_ns<=now) {
+            if(!protection_since) {
+                if(const auto veto=flat_depth_veto(classical->route.config(),classical->pending->scene)) {
+                    depth_veto=veto;
+                    select_diagnostic_protection(now);
+                }
+            }
             classical->current=std::move(classical->pending);
             classical->pending.reset();
         }
@@ -938,6 +945,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         diagnostic_session=false;diagnostic_selected={};
         speed_origin=0;speed_audit.reset();available_force.reset();speed_selection.reset();
         dispatch_check_at=0;
+        depth_veto.reset();
         lifecycle_seq=0;vehicle_seq=0;stop_seq=0;trigger_ns=0;detection_ns=0;handoff_ns=0;
         terminal_mode=SpeedTerminal::None;omit_force=false;
     }
@@ -963,7 +971,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         return report(observed);
     }
     Report report(Time observed) {
-        Report r;r.terminal_mode=terminal_mode;r.trigger_ns=trigger_ns;r.detection_ns=detection_ns;r.handoff_ns=handoff_ns;r.stop_configuration=stop_settings;
+        Report r;r.depth_veto=depth_veto;r.terminal_mode=terminal_mode;r.trigger_ns=trigger_ns;r.detection_ns=detection_ns;r.handoff_ns=handoff_ns;r.stop_configuration=stop_settings;
         r.command_loss_ns=command_omission.injection_ns;
         r.diagnostic_fault=diagnostic_fault;r.fault_omissions=command_omission.count+ack_omission.count+(diagnostic_fault==DiagnosticFault::FrontLinkFailure && trigger_ns?1:0);
         if(control_diagnostics) {

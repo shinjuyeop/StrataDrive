@@ -63,6 +63,7 @@ M14_PROFILES = {
     'm14-dropout40-v1': ('s01-40-dropout', 'PROFILE M14-2-S01'),
     'm14-bend40-v1': ('s01-40-bend', 'PROFILE M14-2-S01-BEND'),
     'm14-dropout60-v1': ('flat-60-dropout', 'PROFILE M14-3-FLAT'),
+    'm14-veto60-v1': ('flat-60-car', 'PROFILE M14-3-FLAT'),
     'm14-flat60-v1': ('flat-60', 'PROFILE M14-3-FLAT'),
     'm14-straight40-v1': ('s01-40', 'PROFILE M14-2-S01'),
     'm14-curve-v1': ('s02-curve', 'PROFILE M14-1-S02'),
@@ -86,8 +87,10 @@ def classical_case(options):
         expected_name, _ = M14_PROFILES[profile['id']]
         expected = dict(ticks=4500, route='straight', first=0, last=720, speed_cap_mps=20/3.6,
                         corridor_half_width_m=1.45, plateau_s=[18.34, 28.34])
-        if expected_name in ('flat-60', 'flat-60-dropout'):
+        if expected_name in ('flat-60', 'flat-60-dropout', 'flat-60-car'):
             expected.update(ticks=8000, last=2000, speed_cap_mps=60/3.6, corridor_half_width_m=1.65, plateau_s=[55, 65])
+            if expected_name == 'flat-60-car':
+                expected['target'] = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=700, y_m=0)
             if expected_name == 'flat-60-dropout':
                 expected['dropout_ticks'] = [6000, 6030]
             if options.localization_gnss_hz != 20:

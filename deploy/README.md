@@ -7,7 +7,7 @@
 | 범위 | 보고서 |
 | --- | --- |
 | 40km/h 기능 시험 | [직선 주행과 정상·보호 제동](m14-2-straight40.md) · [정지 차량, 급감속과 곡선](m14-2-interactions.md) · [Host와 Orin NX의 제어 교환](m14-2-distributed.md) |
-| 60km/h 기능 시험 | [단독 주행과 입력 상실](m14-3-straight60.md) · [독립 직선과 장거리 영상 한계](m14-3-visibility.md) · [가속 중 위치 추정과 보호 전환](m14-3-localization.md) |
+| 60km/h 기능 시험 | [단독 주행과 입력 상실](m14-3-straight60.md) · [정지 차량 보호](m14-3-protection.md) · [독립 직선과 장거리 영상 한계](m14-3-visibility.md) · [가속 중 위치 추정과 보호 전환](m14-3-localization.md) |
 | 40km/h 시험 준비 | [노선과 정지 거리](m14-sight-distance.md) · [관측 실패 분석](m14-2-coverage.md) · [Orin 영상 비교](m14-2-camera-views.md) · [2K 깊이 전달 지연](m14-2-depth-handoff.md) |
 | 20km/h 기본 동작 | [직선과 정차](m14-1-straight20.md) · [보호 제동](m14-1-protection.md) · [저속 곡선](m14-1-curve.md) |
 | 20km/h 교통 상황 | [정지 차량](m14-1-stopped-car.md) · [횡단 보행자](m14-1-crossing.md) · [정속 선행차](m14-1-follow.md) · [선행차 감속](m14-1-braking.md) |
