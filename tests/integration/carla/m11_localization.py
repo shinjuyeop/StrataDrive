@@ -32,7 +32,11 @@ def configure(options, route):
     classical = classical_case(options)
     profile = json.loads(Path(path).read_text())
     endurance = bool(classical and classical['name'].startswith('endurance-'))
-    route_schema = ('m13-endurance-v1' if endurance else
+    straight20 = bool(classical and classical['id'] == 'm14-straight20-v1')
+    if straight20 and (not route or route.get('scenario') != 'S01' or mode != 'control' or
+                       name != 'straight' or options.localization_fault):
+        raise ValueError('M14-1 requires the frozen S01 route and closed-loop localization')
+    route_schema = ('m8-reference-v1' if straight20 else 'm13-endurance-v1' if endurance else
                     'm11-collection-route-v1' if options.classical_collection else 'm8-curve30-v1')
     if (not route or route['schema'] != route_schema or not options.solver_work
             or not options.simulation_continuous or (options.cameras and not options.metric_camera) or options.speed_loop
@@ -46,14 +50,16 @@ def configure(options, route):
     if endurance and (mode!='control' or options.classical_collection or
                       not os.environ.get('STRATADRIVE_M12_BRIDGE')):
         raise ValueError('endurance requires the distributed functional control fixture')
-    if options.localization_gnss_hz == 20:
+    if options.localization_gnss_hz == 20 and not straight20:
         if mode != 'control' or not os.environ.get('STRATADRIVE_M12_BRIDGE'):
-            raise ValueError('20 Hz GNSS requires the distributed functional control fixture')
+            raise ValueError('20 Hz GNSS requires S01-20 or distributed functional control')
     configure_gnss_rate(profile, options.localization_gnss_hz)
     case = profile['routes'][name]
     if classical:
         case = dict(case, first=classical['first'], last=classical['last'])
     points = route['points'][case['first']:case['last']+1]
+    if straight20:
+        case['completion_m'] = route['completion_m']
     if options.classical_collection:
         if len(points)!=len(route['points']) or int(seed)!=route['seed'] or options.ticks!=route['ticks']:
             raise ValueError('collection route/seed binding')

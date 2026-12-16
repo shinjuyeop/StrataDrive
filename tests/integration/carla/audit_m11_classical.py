@@ -95,7 +95,8 @@ def replay(rows, executable, route, config, output):
     if actual != rows:
         mismatch = next((i for i, (a,b) in enumerate(zip(actual,rows)) if a!=b), 'count')
         raise ValueError(f'native replay differs from online at release {mismatch}')
-    (output/'teacher-replay-input.txt').write_text(inputs)
+    name = 'classical-replay-input.txt' if config.get('name')=='s01-20' else 'teacher-replay-input.txt'
+    (output/name).write_text(inputs)
     return len(actual)
 
 
@@ -181,11 +182,27 @@ def box_distance(a,b):
 def evaluate(trial, output, executable):
     metadata = read_json(trial/'metric-config.json')
     config = metadata['classical']
+    straight20 = config['name'] == 's01-20'
+    controls = []
+    gnss_ages = []
+    outliers = 0
+    if straight20:
+        import m14_straight20 as s01
+        from m8_route_contract import load_route
+        frozen = load_route(trial/'frozen-route.json')
+        if (config['id'] != 'm14-straight20-v1' or config['speed_cap_mps'] != 20/3.6 or
+                config['plateau_s'] != [18.34, 28.34] or config['ticks'] != 4500 or
+                config['corridor_half_width_m'] != 1.45 or not config['near_field'] or
+                frozen['scenario'] != 'S01' or metadata['targets']):
+            raise ValueError('S01 fixture scope')
     server_receipt=trial.parent/'server-trial.json'
     learned=read_json(server_receipt).get('learned_manifest',{}) if server_receipt.exists() else {}
     route_path = trial/'route.txt'
     route = Route(route_path)
     definition = read_json(trial/'frozen-route.json')
+    if straight20 and (not route_path.read_text().startswith('PROFILE M14-1-S01\n') or
+            route.points != [(p['x'], -p['y']) for p in definition['points']]):
+        raise ValueError('S01 route transport')
     target_gt = {r['frame']:r['targets'] for r in json_rows(trial/'classical-target-gt.jsonl')}
     sensor_rows = {r['source_ns']:r for r in json_rows(trial/'localization-sensors.jsonl')}
     pairs = {r['frame']:r for r in json_rows(trial/'metric-pairs.jsonl')}
@@ -211,6 +228,23 @@ def evaluate(trial, output, executable):
         native = row['native']
         now = native['now_ns']
         frame = row['frame']
+        if straight20:
+            if (row['index'] != len(series) or not row['vehicle_state']['valid'] or
+                    row['vehicle_state']['source_identity'] != 'CARLA.ActorSnapshot' or
+                    row['vehicle_state']['frame'] != frame or row['vehicle_state']['timestamp'] != row['simulation_seconds'] or
+                    abs(row['simulation_seconds'] * 1e9 - now) > 1):
+                raise ValueError('S01 original physical state')
+            loc = native['localization']
+            if loc['status'] == 1:
+                gnss_ages.append(now - loc['gnss_ns'])
+            outliers += int(loc['reason'] == 6)
+            if native.get('stop_configuration') != s01.STOP_CONFIG:
+                raise ValueError('S01 stop configuration')
+            if control := native.get('speed_control'):
+                if not controls or controls[-1]['sequence'] != control['sequence']:
+                    controls.append(control)
+                if control != controls[-1] or not control['release_ns'] <= now:
+                    raise ValueError('S01 control lineage')
         if row.get('metric_pair_omitted'):
             omitted.append(frame)
         if 'pose_input' in row:
@@ -316,6 +350,9 @@ def evaluate(trial, output, executable):
                                if not terminal['trigger_ns'] and not call.get('protection') else None,
                            rejection=plan_origin[2],confirmation_ns=native.get('stop_confirmation_ns',0),
                            handoff_ns=native.get('stop_handoff_ns',0),ego_gt=[*rear,yaw]))
+        if straight20:
+            series[-1]['stationary'] = abs(speed) <= .001 and all(
+                w['solver_omega_rad_s'] == 0 for w in physical['wheels'])
         if supervisor:
             series[-1]['authority']=native.get('plan_supervisor',{}).get('authority',0)
             series[-1]['plan_request']=selected
@@ -354,7 +391,8 @@ def evaluate(trial, output, executable):
             if not supervisor:
                 raise
             result['replay_error']=str(error)
-        result['teacher'] = feature_history(history,route,sensor_rows,metadata['episode'],output)
+        if not straight20:
+            result['teacher'] = feature_history(history,route,sensor_rows,metadata['episode'],output)
     else:
         result['replay_matching_rows'] = 0
     if config.get('dropout_ticks'):
@@ -381,7 +419,20 @@ def evaluate(trial, output, executable):
         result['passed'] = result['dropout']['passed'] and camera['coverage']>=.95
         (output/'results.json').write_text(json.dumps(result,indent=2)+'\n')
         return result
-    if case=='f01':
+    if straight20:
+        status = read_json(trial/'result.json')
+        result['localization'] = s01.gnss_evidence(read_json(trial/'localization-config.json'),
+                                                    sensor_rows, gnss_ages, outliers)
+        m = result['tracking'] = s01.tracking(series, controls)
+        stop = result['normal_stop'] = s01.normal_stop(series, m['requested_stop_ns'], stop_roots,
+            first_causal_brake, stop_confirmation_span, first_complete_ns, confirmed_power_off, terminal['stop_fault'])
+        result['observed_ground'] = s01.ground_support(trial, pairs, history)
+        passed = (m['passed'] and stop['passed'] and not result['rejections'] and stop_intent_ns is None
+                  and not supervisor and not omitted and not any(target_gt.values()) and
+                  status['status'] == 'PASS_FUNCTIONAL_NATIVE_SOLVER_WORK' and status['settlements'] == 4500
+                  and status['execution_profile'] == config['id'] and status['native_exit'] == 0 and
+                  not status['wall_runtime_accepted'] and read_json(server_receipt)['server_exit'] == 130)
+    elif case=='f01':
         mae = mean(abs(r['speed']-2) for r in steady) if steady else None
         result.update(plateau_mae_mps=mae, plateau_frames=len(steady))
         passed = len(steady)>=299 and result['progress_m']>=10 and mae<=.20 and result['speed_max_mps']<=2.2

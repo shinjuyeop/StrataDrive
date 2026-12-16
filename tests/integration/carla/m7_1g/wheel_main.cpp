@@ -191,8 +191,8 @@ int main(int argc,char** argv) {
                 while(std::getline(file,row)) {
                     if(row.rfind("PROFILE ",0)==0) {
                         if(row.size()>3 && row.substr(row.size()-3)=="_AW") {antiwindup=true;row.resize(row.size()-3);}
-                        if(header || !points.empty() || (row!="PROFILE S01" && row!="PROFILE S03" && row!="PROFILE S03v2" && row!="PROFILE STOP30" && row!="PROFILE M11" && row!="PROFILE M11-3"))throw std::runtime_error("route profile header");
-                        header=true;profile=row=="PROFILE M11-3"?RouteProfile::Classical:row=="PROFILE M11"?RouteProfile::Localization:row=="PROFILE STOP30"?RouteProfile::Straight30Stop:row=="PROFILE S01"?RouteProfile::Straight30:row=="PROFILE S03v2"?RouteProfile::CombinedV2:RouteProfile::Combined;continue;
+                        if(header || !points.empty() || (row!="PROFILE S01" && row!="PROFILE S03" && row!="PROFILE S03v2" && row!="PROFILE STOP30" && row!="PROFILE M11" && row!="PROFILE M11-3" && row!="PROFILE M14-1-S01"))throw std::runtime_error("route profile header");
+                        header=true;profile=row=="PROFILE M14-1-S01"?RouteProfile::Classical20:row=="PROFILE M11-3"?RouteProfile::Classical:row=="PROFILE M11"?RouteProfile::Localization:row=="PROFILE STOP30"?RouteProfile::Straight30Stop:row=="PROFILE S01"?RouteProfile::Straight30:row=="PROFILE S03v2"?RouteProfile::CombinedV2:RouteProfile::Combined;continue;
                     }
                     stratadrive::central::RoutePoint p{};std::string extra;std::istringstream input(row);
                     if(!(input>>p.x_m>>p.y_m) || (input>>extra) || points.size()>=2001)throw std::runtime_error("route row");
@@ -503,9 +503,10 @@ int main(int argc,char** argv) {
                 }
             }
             planning_trace.write(std::cout,r,!metric_depth_path.empty());
-            if(r.terminal_mode==SpeedTerminal::NormalStop30) {
+            const bool straight20=r.terminal_mode==SpeedTerminal::Classical && horizon==45000;
+            if(r.terminal_mode==SpeedTerminal::NormalStop30 || straight20) {
                 const auto& c=r.stop_configuration;
-                std::cout<<",\"stop_configuration\":{\"id\":\"normal-stop30-a1-t10-v1\",\"deceleration_mps2\":"<<c.deceleration_mps2<<",\"braking_timeout_ns\":"<<c.braking_timeout_ns<<",\"confirmation_ns\":"<<c.confirmation_ns<<",\"shutdown_timeout_ns\":"<<c.shutdown_timeout_ns<<'}';
+                std::cout<<",\"stop_configuration\":{\"id\":\""<<(straight20?"normal-stop20-a1-t10-v1":"normal-stop30-a1-t10-v1")<<"\",\"deceleration_mps2\":"<<c.deceleration_mps2<<",\"braking_timeout_ns\":"<<c.braking_timeout_ns<<",\"confirmation_ns\":"<<c.confirmation_ns<<",\"shutdown_timeout_ns\":"<<c.shutdown_timeout_ns<<'}';
             }
             if(r.terminal_mode!=SpeedTerminal::None) {
                 std::cout<<",\"speed_terminal\":{\"mode\":"<<static_cast<int>(r.terminal_mode)<<",\"trigger_ns\":"<<r.trigger_ns<<",\"detection_ns\":"<<r.detection_ns

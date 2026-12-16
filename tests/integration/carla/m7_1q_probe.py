@@ -325,7 +325,8 @@ def main():
                 report['execution_profile'] = metric_camera.classical['id'] if a.classical else localization['profile']['id']
                 if a.classical:
                     report['classical_case'] = metric_camera.classical['name']
-            native_route.write_text(('PROFILE M11-3\n' if a.classical else 'PROFILE M11\n' if localization else ('PROFILE '+route['scenario']+('v2' if route['schema']=='m8-reference-v2' else '')+('_AW' if a.propulsion_aware else '')+'\n') if stop30 or route['schema'].startswith('m8-reference-') else '')+''.join(f"{p['x']:.17g} {-p['y']:.17g}\n" for p in route['points']))
+            planned_header = 'PROFILE M14-1-S01\n' if report['execution_profile']=='m14-straight20-v1' else 'PROFILE M11-3\n'
+            native_route.write_text((planned_header if a.classical else 'PROFILE M11\n' if localization else ('PROFILE '+route['scenario']+('v2' if route['schema']=='m8-reference-v2' else '')+('_AW' if a.propulsion_aware else '')+'\n') if stop30 or route['schema'].startswith('m8-reference-') else '')+''.join(f"{p['x']:.17g} {-p['y']:.17g}\n" for p in route['points']))
         case('compact_work_binding',binding.get('compact_solver_work',False)==a.compact_work)
         case('native_binding', binding['ok'] and binding['effort_profile'] == 'virtual-ev-v1-native-functional' and
              binding['model_sha256'] == model_hash and binding['application'] == '42' and binding['physics']['inputs_zero'])
@@ -727,13 +728,14 @@ def main():
             rejected = rpc('stage', frame=str(frame+1))
             case('native_profile_rejects_synthetic_stage', not rejected['ok'] and rejected['latched'] and
                  rejected['reason']=='native_actual_only' and rejected['frame']==str(frame))
-            if a.speed_terminal!='none':
+            timed_stop = report['execution_profile'] == 'm14-straight20-v1'
+            if a.speed_terminal!='none' or timed_stop:
                 terminal=native['speed_terminal']
                 if a.diagnostic_fault not in (None,'none'):
                     case('diagnostic_protection_selected',terminal['detection_ns']>=terminal['trigger_ns']>0 and native['admission']['protection'])
                     report['diagnostic_fault']=a.diagnostic_fault
                     report['physical_stopped_at_end']=all(w['solver_omega_rad_s']==0 for w in ph['wheels']) and abs(ph['body_forward_velocity_m_s'])<=.001
-                elif a.speed_terminal in ('normal-stop','normal-stop30','pedestrian-simulation'):
+                elif timed_stop or a.speed_terminal in ('normal-stop','normal-stop30','pedestrian-simulation'):
                     case('normal_stop_complete_hv_off',terminal['stop_state']==5 and terminal['stop_fault']==0 and terminal['power_off'] and native['admission']['normal_stop'])
                 elif a.speed_terminal=='stop-protection':
                     case('stop_hold_protection',native['stop_handoff_ns']>terminal['trigger_ns']>0 and terminal['detection_ns']==native['stop_handoff_ns']+100000000 and native['admission']['protection'] and not terminal['power_off'])

@@ -31,9 +31,22 @@ bool same_pair(const MetricPairIdentity& a,const MetricPairIdentity& b) noexcept
 PlanningRoute::PlanningRoute(std::vector<RoutePoint> points,PlannerRouteConfig config):
     points_(std::move(points)),config_(config) {
     const PurePursuit verified(points_,config_.wheelbase_m);
-    if(!(config_.speed_cap_mps>0 && config_.speed_cap_mps<=2 && config_.mass_kg>=500 &&
+    if(!(config_.speed_cap_mps>0 && config_.speed_cap_mps<=config_.target_limit_mps() &&
+        (!config_.straight20() || (config_.speed_cap_mps==PlannerRouteConfig::kStraight20Mps &&
+         config_.closed_fixture_near_field && config_.mass_kg==1696)) && config_.mass_kg>=500 &&
         config_.front_m>0 && config_.rear_m>0 && config_.half_width_m>0 && config_.revision))
         throw std::invalid_argument("planner route configuration");
+    if(config_.straight20()) {
+        // The host additionally verifies the frozen S01 file and its map hash.
+        // Check every half-metre station again after transport to the native fixture.
+        if(points_.size()!=721)throw std::invalid_argument("S01 station count");
+        for(std::size_t i=0;i<points_.size();++i) {
+            const double t=static_cast<double>(i)/720.;
+            if(std::hypot(points_[i].x_m-(178.5158233642578+359.99998474121094*t),
+                          points_[i].y_m-(-251.58651733398438-.122802734375*t))>.001)
+                throw std::invalid_argument("S01 station mismatch");
+        }
+    }
     arc_.push_back(0);
     for(std::size_t i=1;i<points_.size();++i) {
         const auto dx=points_[i].x_m-points_[i-1].x_m,dy=points_[i].y_m-points_[i-1].y_m;
@@ -107,7 +120,7 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
     const auto& scene=in.scene;
     const auto& force=in.force;
     if(!pose.valid_at(in.now_ns) || !finite_pose(pose) || !finite_pose(in.capture_pose) ||
-       pose.state[3]<-.2 || pose.state[3]>2.2 ||
+       pose.state[3]<-.2 || pose.state[3]>config_.pose_limit_mps() ||
        !in.capture_pose.valid_at(scene.capture.source_ns))return result;
     if(!scene.pair.episode || !scene.pair.ego || !scene.pair.rgb_sensor || !scene.pair.depth_sensor ||
        scene.pair.rgb_sensor==scene.pair.depth_sensor || !scene.revision || !pose.stamp.epoch || !pose.stamp.clock ||
@@ -131,7 +144,8 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
     if(!std::isfinite(result.acceleration_mps2) || !std::isfinite(result.deceleration_mps2) ||
        result.deceleration_mps2<.2) {result.reason=PlanReason::Force;return result;}
     const auto& corridor=scene.corridor;
-    if(scene.status==MetricStatus::Unavailable || scene.count>scene.tracks.size() ||
+    if((config_.straight20() && (corridor.half_width_m!=1.45 || corridor.total_ground_cells!=23*7)) ||
+       scene.status==MetricStatus::Unavailable || scene.count>scene.tracks.size() ||
        corridor.status==CorridorStatus::Invalid || !std::isfinite(corridor.clear_to_m) ||
        !std::isfinite(corridor.far_limit_m) || !std::isfinite(corridor.half_width_m) ||
        !std::isfinite(corridor.near_blind_m) || !corridor.total_ground_cells ||
@@ -281,7 +295,7 @@ std::optional<PlanCandidate> ClassicalPlanner::plan(const PlanningInput& in,cons
     out.normal_stop=limits.stop;
     const double gap=std::min(limits.clear_m,limits.obstacle_gap_m);
     const double plain_budget=std::max(0.,gap-kNormalReserve-.03);
-    const double v=std::clamp(in.pose.state[3],0.,2.);
+    const double v=std::clamp(in.pose.state[3],0.,route_.config().target_limit_mps());
     const double desired=limits.obstacle?std::clamp(limits.lead_speed_mps+.65*
         (limits.obstacle_gap_m-kNormalReserve-v-.30),0.,limits.speed_cap_mps):limits.speed_cap_mps;
     out.risk=std::clamp((kNormalReserve+limits.stop_distance_m)/gap,0.,1.);
@@ -308,7 +322,7 @@ std::optional<PlanCandidate> ClassicalPlanner::plan(const PlanningInput& in,cons
         const double step_ceiling=std::max(0.,std::sqrt(std::max(0.,discriminant))-half_step);
         const double setpoint=out.normal_stop?0:std::min({desired,ceiling[bin],step_ceiling});
         const auto next=std::clamp(setpoint,std::max(0.,speed-limits.deceleration_mps2*kStep),
-            std::min(2.,speed+limits.acceleration_mps2*kStep));
+            std::min(route_.config().target_limit_mps(),speed+limits.acceleration_mps2*kStep));
         advance+=.5*(speed+next)*kStep;
         out.trajectory[i]=route_.point(in.pose,limits.progress_m,advance);
         out.trajectory[i].v_mps=next;speed=next;

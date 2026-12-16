@@ -32,6 +32,62 @@ struct Fixture {
         scene.corridor={CorridorStatus::ClearObserved,4.99,24.99,25,1.25,{},100,100};
     }
 };
+TEST(ClassicalPlanner, Straight20RequiresFrozenGeometryAndClassicalAuthority) {
+    std::vector<RoutePoint> points;
+    for(unsigned i=0;i<=720;++i)
+        points.push_back({178.5158233642578+.5*i,-251.58651733398438-.122802734375*(i/720.)});
+    PlannerRouteConfig config;
+    config.speed_cap_mps=20./3.6;
+    config.mass_kg=1696;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+    config.revision=PlannerRouteConfig::kStraight20Revision;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+    config.closed_fixture_near_field=true;
+    points[400].y_m+=.01;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+    points[400].y_m-=.01;
+    config.speed_cap_mps+=.001;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+    config.speed_cap_mps=20./3.6;
+    const PlanningRoute route(points,config);
+    const ClassicalPlanner planner(route);
+    PlanGate gate(route);
+    Fixture f;
+    f.current.state={points[0].x_m,points[0].y_m,-.000341,5.5,0};
+    f.capture.state=f.current.state;
+    f.capture.state[0]-=.22;
+    EXPECT_FALSE(planner.plan(f.input,f.world,1,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Coverage);
+    f.scene.corridor.half_width_m=1.45;
+    f.scene.corridor.total_ground_cells=f.scene.corridor.supported_ground_cells=23*7;
+    auto candidate=planner.plan(f.input,f.world,1,f.limits);
+    ASSERT_TRUE(candidate);
+    EXPECT_GT(candidate->target_speed_mps,5.);
+    EXPECT_LE(candidate->target_speed_mps,20./3.6);
+    PlanReason reason{};
+    auto changed=*candidate;
+    changed.kind=PlannerKind::Learned;
+    changed.model_revision=1;
+    EXPECT_FALSE(gate.evaluate(changed,f.input,f.world,reason));
+    changed=*candidate;
+    changed.target_speed_mps=20./3.6+.001;
+    EXPECT_FALSE(gate.evaluate(changed,f.input,f.world,reason));
+    const auto valid=gate.evaluate(*candidate,f.input,f.world,reason);
+    ASSERT_TRUE(valid) << unsigned(reason);
+    const auto at=now+40000000;
+    f.current.stamp={42,123,124,at};
+    f.current.imu_ns=f.current.wheel_ns=at;
+    f.current.state[0]+=.22;
+    EXPECT_TRUE(valid->usable(at,f.current,f.force));
+    f.current.state[3]=6.12;
+    EXPECT_FALSE(valid->usable(at,f.current,f.force));
+    f.current.state[3]=5.5;
+    EXPECT_FALSE(valid->usable(candidate->expires_ns,f.current,f.force));
+    f.current.stamp={42,123,120,now};
+    f.current.imu_ns=f.current.wheel_ns=now;
+    f.scene.corridor.clear_to_m=15;
+    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
+}
 TEST(ClassicalPlanner, DeterministicPlanAndSlotBoundary) {
     Fixture f;
     auto candidate=f.planner.plan(f.input,f.world,1,f.limits);

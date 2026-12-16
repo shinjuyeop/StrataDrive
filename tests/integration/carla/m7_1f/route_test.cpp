@@ -4,6 +4,17 @@
 
 namespace stratadrive::m7_functional {
 namespace {
+TEST(M14CarlaRoute, Straight20UsesFixedSimulationReleases) {
+    RouteSpeedProfile profile(RouteProfile::Classical20);
+    constexpr Time ms=1000000;
+    EXPECT_DOUBLE_EQ(profile.step(0,0),0);
+    EXPECT_DOUBLE_EQ(profile.step(1400*ms,0),0);
+    EXPECT_NEAR(profile.step(1420*ms,0)*3.6,.03,1e-12);
+    EXPECT_NEAR(profile.step(14720*ms,0)*3.6,19.98,1e-12);
+    EXPECT_DOUBLE_EQ(profile.step(14740*ms,0)*3.6,20);
+    EXPECT_DOUBLE_EQ(profile.step(29720*ms,100)*3.6,20);
+    EXPECT_DOUBLE_EQ(profile.step(29740*ms,100),0);
+}
 TEST(M8CarlaRoute, CombinedMarkersLatchOnceAndUseContinuousFixedRamps) {
     RouteSpeedProfile profile(RouteProfile::Combined);
     constexpr Time sec=1000000000;

@@ -4,14 +4,24 @@
 #include <optional>
 
 namespace stratadrive::m7_functional {
-enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical };
+enum class RouteProfile { Curve30, Straight30, Combined, CombinedV2, Straight30Stop, Localization, Classical, Classical20 };
+constexpr bool planned_route(RouteProfile profile) noexcept {
+    return profile==RouteProfile::Classical || profile==RouteProfile::Classical20;
+}
 // Fixed scenario fixture, not a production Planner. Marker events latch once
 // from the current validated rear-axle projection on the 20ms controller grid.
 class RouteSpeedProfile {
 public:
+    static constexpr std::uint64_t kLocalizationReadyNs=1'400'000'000ULL;
+    // First 20 ms release after the 13 1/3 s ramp, then 5 s settling + 10 s scoring.
+    static constexpr auto kStraight20StopNs=kLocalizationReadyNs+28'340'000'000ULL;
     explicit RouteSpeedProfile(RouteProfile profile):profile_(profile) {}
     double step(std::uint64_t elapsed_ns,double progress_m) {
         const double t=double(elapsed_ns)*1e-9;
+        if(profile_==RouteProfile::Classical20) {
+            if(elapsed_ns<=kLocalizationReadyNs || elapsed_ns>=kStraight20StopNs)return 0;
+            return std::min(20.,1.5*double(elapsed_ns-kLocalizationReadyNs)*1e-9)/3.6;
+        }
         if(profile_==RouteProfile::Localization)
             return 2*std::clamp((t-1.4)/3,0.,1.);
         if(profile_==RouteProfile::Straight30Stop)return (30/3.6)*std::min(1.,t/20);

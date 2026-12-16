@@ -44,7 +44,7 @@ central::AllocationConfig allocation(bool speed) {
 }
 central::NormalStopConfig stop_configuration(RouteProfile profile) {
     central::NormalStopConfig c;
-    if(profile==RouteProfile::Straight30Stop)c.braking_timeout_ns=10000000000ULL;
+    if(profile==RouteProfile::Straight30Stop || profile==RouteProfile::Classical20)c.braking_timeout_ns=10000000000ULL;
     return c;
 }
 double speed_target(Time elapsed) {
@@ -671,7 +671,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                     grant->permission==can::BmsDrivePermission::AllowNormal && now<grant->expires_at_ns;
                 // The existing normal release can hold zero speed at bring-up;
                 // pursuing and accepting motion always requires an initialized estimate.
-                const bool estimate_required=localization_closed_loop && now-speed_origin>=1400*ms &&
+                const bool estimate_required=localization_closed_loop && now-speed_origin>=RouteSpeedProfile::kLocalizationReadyNs &&
                     (!classical || classical->plan);
                 const bool tracking=pursuit && (!localization_closed_loop || estimate_required);
                 if(estimate_required) {
@@ -700,11 +700,14 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
                 const auto plan_target=classical?(estimate_required?classical->plan->speed_at(now):0):
                     pursuit || localization_curvature?
                     route_speed.step(now-speed_origin,tracking?lateral_audit->progress_m:0):speed_target(now-speed_origin);
-                const auto mission_goal = endurance_horizon(horizon_ms)?
+                const bool straight20=classical && classical->route.config().straight20();
+                const auto mission_goal = straight20?
+                    std::optional{route_speed.step(now-speed_origin,0)}:
+                    endurance_horizon(horizon_ms)?
                     std::optional{endurance_mission_cap(now-start)}:std::nullopt;
                 double target=mission_goal?std::min(plan_target,*mission_goal):plan_target;
                 if(mission_goal && tracking && classical && available_force && classical->current &&
-                   classical->current->pose && cruise_reference) {
+                   classical->current->pose && (straight20 || cruise_reference)) {
                     const central::PlanningInput live{now,*localization_current,classical->current->scene,
                         *classical->current->pose,*available_force};
                     target=classical->plan->tracking_speed_at(now,*mission_goal,
@@ -773,7 +776,7 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
 #endif
     bool release_classical(Time now,bool controller_due) {
         auto& path=*classical;
-        if(!speed_origin || now-speed_origin<1400*ms)return true;
+        if(!speed_origin || now-speed_origin<RouteSpeedProfile::kLocalizationReadyNs)return true;
         if(!path.next_release && controller_due)path.next_release=now;
         if(!path.next_release)return true;
         const auto fail=[&](central::PlanReason reason) {
@@ -841,7 +844,9 @@ struct FunctionalRig::Native final:session::CoordinatorPort {
         // before a whole physical interval crosses the previous expiry.
         stop_due=stop_due || (path.supervisor && !terminal && path.stop_admission_ns==now);
 #endif
-        if(stop_due && (trigger_ns || (path.plan && path.plan->candidate().normal_stop))) {
+        const bool timed_stop=path.route.config().straight20() &&
+            now-speed_origin>=RouteSpeedProfile::kStraight20StopNs;
+        if(stop_due && (trigger_ns || (path.plan && (path.plan->candidate().normal_stop || timed_stop)))) {
             const auto& candidate=path.plan->candidate();
             const auto expiry=std::min(now+60*ms,terminal?scene->expires_ns:candidate.expires_ns);
             if(expiry-now<central::kPlanSlotNs ||
@@ -1092,6 +1097,8 @@ Report FunctionalRig::observe(const Observation& o,const WheelSample& wheel,cons
 }
 Report FunctionalRig::observe_impl(const Observation& o,const std::optional<WheelSample>& wheel) {
     try {
+        require(route_profile_!=RouteProfile::Classical20 || (classical_config_ &&
+            classical_config_->straight20() && metric_session_ && plant_fd_<0),"S01 requires local Classical sensors");
         require(horizon_ms_!=80000 || (!route_.empty() && (route_profile_==RouteProfile::Combined || route_profile_==RouteProfile::CombinedV2)),"extended route scope");
         require(!endurance_horizon(horizon_ms_) || (!route_.empty() && route_profile_==RouteProfile::Classical &&
             classical_config_ && classical_config_->speed_cap_mps==.5 && classical_config_->closed_fixture_near_field),
@@ -1265,32 +1272,36 @@ void FunctionalRig::pedestrian_frame(central::Native2kFrame frame,Time barrier_f
 void FunctionalRig::localization_profile(double curvature_inv_m,std::optional<central::LocalizationConfig> config,
                                          bool closed_loop) {
     require(!native_ && !localization_curvature_ && speed_profile_==closed_loop &&
-        (!closed_loop || (config && (route_profile_==RouteProfile::Localization || route_profile_==RouteProfile::Classical))) &&
-        export_actual_ && (horizon_ms_==11000 || route_profile_==RouteProfile::Classical) &&
+        (!closed_loop || (config && (route_profile_==RouteProfile::Localization || planned_route(route_profile_)))) &&
+        export_actual_ && (horizon_ms_==11000 || planned_route(route_profile_)) &&
         plant_mode_==PlantMode::ExternalSolverWork &&
         std::isfinite(curvature_inv_m) && std::abs(curvature_inv_m)<=.005,
         "localization sensor profile scope");
     if(config)localization_.emplace(*config);
     localization_closed_loop_=closed_loop;
     speed_profile_=true;
-    if(route_profile_!=RouteProfile::Classical)route_profile_=RouteProfile::Localization;
+    if(!planned_route(route_profile_))route_profile_=RouteProfile::Localization;
     localization_curvature_=curvature_inv_m;
     antiwindup_=true;
     supervise_speed({0,200});
 }
 void FunctionalRig::classical_profile(double speed_cap_mps,bool near_field,bool wider_corridor) {
+    const bool straight20=route_profile_==RouteProfile::Classical20;
     require(!native_ && !classical_config_ && localization_ && localization_closed_loop_ &&
-        route_profile_==RouteProfile::Classical && (endurance_horizon(horizon_ms_) ? speed_cap_mps==.5 && near_field :
-        speed_cap_mps==2 || speed_cap_mps==1.5),
+        (straight20 ? speed_cap_mps==central::PlannerRouteConfig::kStraight20Mps && near_field &&
+            wider_corridor && localization_curvature_==0. && plant_fd_<0 :
+         route_profile_==RouteProfile::Classical && (endurance_horizon(horizon_ms_) ?
+            speed_cap_mps==.5 && near_field : speed_cap_mps==2 || speed_cap_mps==1.5)),
         "classical planner fixture scope");
     central::PlannerRouteConfig config;
+    if(straight20)config.revision=central::PlannerRouteConfig::kStraight20Revision;
     config.speed_cap_mps=speed_cap_mps;config.closed_fixture_near_field=near_field;config.mass_kg=allocation(true).mass_kg;
     classical_config_=config;classical_wider_corridor_=wider_corridor;
     terminal_mode_=SpeedTerminal::Classical;
 }
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
 void FunctionalRig::learned_shadow(const std::filesystem::path& manifest) {
-    require(!native_ && classical_config_ && !learned_manifest_, "learned shadow requires classical fixture");
+    require(!native_ && classical_config_ && !classical_config_->straight20() && !learned_manifest_, "learned shadow requires classical fixture");
     learned_manifest_=manifest;
 }
 void FunctionalRig::learned_control(const std::filesystem::path& manifest,PlannerFault fault) {
@@ -1348,7 +1359,7 @@ void FunctionalRig::controller_phase(Time delay) {
     controller_phase_=delay;
 }
 void FunctionalRig::route_profile(std::vector<central::RoutePoint> points,RouteProfile profile,bool antiwindup) {
-    require(profile==RouteProfile::Curve30 || profile==RouteProfile::Straight30 || profile==RouteProfile::Combined || profile==RouteProfile::CombinedV2 || profile==RouteProfile::Straight30Stop || (profile==RouteProfile::Localization || profile==RouteProfile::Classical),"unknown route profile");
+    require(profile==RouteProfile::Curve30 || profile==RouteProfile::Straight30 || profile==RouteProfile::Combined || profile==RouteProfile::CombinedV2 || profile==RouteProfile::Straight30Stop || (profile==RouteProfile::Localization || planned_route(profile)),"unknown route profile");
     require(profile!=RouteProfile::Straight30Stop || !antiwindup,"stop30 uses frozen v1 PI");
     central::PurePursuit checked(points,2.860470886230469);
     if(antiwindup) {
@@ -1361,7 +1372,9 @@ void FunctionalRig::route_profile(std::vector<central::RoutePoint> points,RouteP
         if(combined)require(central::inertial_ramp_feasible(20/3.6,0,8,c.mass_kg,c.wheel_radius_m,c.max_propulsion_nm,c.max_service_braking_nm),"infeasible stop reference");
     }
     require(!native_ && profile_.empty() && !speed_profile_ && export_actual_ &&
-        plant_mode_==PlantMode::ExternalSolverWork && (profile==RouteProfile::Classical?((horizon_ms_>=10000 && horizon_ms_<=30000) || endurance_horizon(horizon_ms_)):
+        plant_mode_==PlantMode::ExternalSolverWork && (profile==RouteProfile::Classical20?
+        (horizon_ms_==45000 && !antiwindup && !cruise_reference_enabled()):
+        profile==RouteProfile::Classical?((horizon_ms_>=10000 && horizon_ms_<=30000) || endurance_horizon(horizon_ms_)):
         horizon_ms_==((profile==RouteProfile::Combined || profile==RouteProfile::CombinedV2)?80000U:profile==RouteProfile::Localization?11000U:60000U)),"route profile scope");
     speed_profile_=true;route_profile_=profile;route_=std::move(points);antiwindup_=antiwindup;
     if(profile==RouteProfile::Straight30Stop)terminal_mode_=SpeedTerminal::NormalStop30;

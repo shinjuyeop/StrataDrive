@@ -73,8 +73,10 @@ def audit(directory, model, corrupt=None, work_mode=False, corrupt_index=150):
     recovery=report.get('execution_profile')=='m10-native-supervised-recovery-v1'
     metric_config=directory/'metric-config.json'
     classical=json.loads(metric_config.read_text()).get('classical') if metric_config.exists() else None
-    classical_stop=bool(classical and classical.get('id')=='m11-classical-v1' and
-                        classical.get('name') in ('f03-car','f03-pedestrian'))
+    classical_stop=bool(classical and (
+        (classical.get('id')=='m11-classical-v1' and classical.get('name') in ('f03-car','f03-pedestrian')) or
+        (classical.get('id')==report.get('execution_profile')=='m14-straight20-v1' and
+         classical.get('name')==report.get('classical_case')=='s01-20' and work_mode)))
     application=42;session_initial=initial;requested=initial+8000000;previous=None;transitions=0
     if sampled:check(work_mode and report.get('speed_terminal')=='normal-stop30','sampled diagnostic work scope')
     path=directory/'trace.jsonl'

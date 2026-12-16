@@ -17,6 +17,12 @@ struct PlannerRouteConfig {
     // blind strip and no lateral ingress into that strip.
     bool closed_fixture_near_field=false;
     std::uint32_t revision=1;
+    // Explicit, Classical-only functional profile. A larger speed alone never opts in.
+    static constexpr std::uint32_t kStraight20Revision=1401;
+    static constexpr double kStraight20Mps=20./3.6;
+    bool straight20() const noexcept {return revision==kStraight20Revision;}
+    double target_limit_mps() const noexcept {return straight20()?kStraight20Mps:2.;}
+    double pose_limit_mps() const noexcept {return straight20()?22./3.6:2.2;}
 };
 
 struct PlanCandidate {

@@ -23,6 +23,7 @@ std::optional<ValidatedPlan> PlanGate::evaluate(const PlanCandidate& p,const Pla
             ((p.capture.frame==scene_.frame)!=(p.capture.source_ns==scene_.source_ns)))) ||
        !same_stamp(p.anchor,in.pose.stamp) || p.anchor_state!=in.pose.state ||
        !same_stamp(p.capture,in.scene.capture) || !same_pair(p.pair,in.scene.pair) ||
+       (route_.config().straight20() && p.kind!=PlannerKind::Classical) ||
        p.route_revision!=route_.config().revision || p.calibration_revision!=in.scene.revision ||
        p.feature_revision!=1 ||
        (p.kind==PlannerKind::Classical?p.model_revision!=0:p.kind!=PlannerKind::Learned || !p.model_revision) ||
@@ -36,18 +37,19 @@ std::optional<ValidatedPlan> PlanGate::evaluate(const PlanCandidate& p,const Pla
 
     const auto first=p.trajectory.front();
     reason=PlanReason::Shape;
-    if(!std::isfinite(p.target_speed_mps) || p.target_speed_mps<0 || p.target_speed_mps>2 ||
+    const auto speed_limit=route_.config().target_limit_mps();
+    if(!std::isfinite(p.target_speed_mps) || p.target_speed_mps<0 || p.target_speed_mps>speed_limit ||
        !std::isfinite(p.risk) || p.risk<0 || p.risk>1 ||
        std::abs(p.target_speed_mps-p.trajectory[2].v_mps)>.05 || p.normal_stop!=limits.stop ||
        magnitude(first)>1e-8 || std::abs(first.yaw_rad)>1e-8 ||
-       std::abs(first.v_mps-std::clamp(in.pose.state[3],0.,2.))>.05)return std::nullopt;
+       std::abs(first.v_mps-std::clamp(in.pose.state[3],0.,speed_limit))>.05)return std::nullopt;
     double advance=0;
     for(std::size_t i=0;i<p.trajectory.size();++i) {
         const auto& point=p.trajectory[i];
         reason=PlanReason::Shape;
         if(!std::isfinite(point.x_m) || !std::isfinite(point.y_m) || !std::isfinite(point.yaw_rad) ||
            !std::isfinite(point.v_mps) || point.x_m<-.01 || std::abs(point.yaw_rad)>.5 ||
-           point.v_mps<0 || point.v_mps>2 || (i && point.v_mps>std::max(first.v_mps,limits.speed_cap_mps)+1e-6))
+           point.v_mps<0 || point.v_mps>speed_limit || (i && point.v_mps>std::max(first.v_mps,limits.speed_cap_mps)+1e-6))
             return std::nullopt;
         if(i) {
             const auto& previous=p.trajectory[i-1];
@@ -74,7 +76,8 @@ std::optional<ValidatedPlan> PlanGate::evaluate(const PlanCandidate& p,const Pla
     const auto stop=route_.point(in.pose,limits.progress_m,limits.stop_distance_m);
     reason=PlanReason::Coverage;
     if(!route_.footprint_supported(in,stop,1))return std::nullopt;
-    if(p.normal_stop) {
+    // The S01 timed stop can also start between two planning releases.
+    if(p.normal_stop || route_.config().straight20()) {
         // The existing straight NormalStop owns actuation. Verify its actual
         // swept direction independently of the candidate's path geometry.
         for(double fraction:{.25,.5,.75,1.}) {
@@ -87,7 +90,7 @@ std::optional<ValidatedPlan> PlanGate::evaluate(const PlanCandidate& p,const Pla
     last_sequence_=p.sequence;last_release_=p.release_ns;last_frame_=p.anchor.frame;
     last_source_=p.anchor.source_ns;scene_=p.capture;pair_=p.pair;
     reason=PlanReason::None;
-    return ValidatedPlan{p,limits,route_.config().mass_kg};
+    return ValidatedPlan{p,limits,route_.config()};
 }
 bool ValidatedPlan::usable(std::uint64_t now,const LocalizationSnapshot& pose,const AvailableForce& f) const noexcept {
     if(now<plan_.release_ns || now>=plan_.expires_ns || plan_.expires_ns-now<kPlanSlotNs ||
@@ -99,7 +102,8 @@ bool ValidatedPlan::usable(std::uint64_t now,const LocalizationSnapshot& pose,co
        (.9*f.braking_n+f.road_load_min_n)/mass_kg_+1e-6<limits_.deceleration_mps2)return false;
     const double age=double(now-plan_.release_ns)*1e-9;
     const double travel=std::hypot(pose.state[0]-plan_.anchor_state[0],pose.state[1]-plan_.anchor_state[1]);
-    return std::isfinite(travel) && travel<=2.2*age+.08 &&
+    return pose.state[3]>=-.2 && pose.state[3]<=pose_limit_mps_ &&
+        std::isfinite(travel) && travel<=pose_limit_mps_*age+.08 &&
         std::abs(wrap(pose.state[2]-plan_.anchor_state[2]))<=.06+.25*age;
 }
 double ValidatedPlan::speed_at(std::uint64_t now) const noexcept {

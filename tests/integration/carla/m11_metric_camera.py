@@ -63,7 +63,13 @@ def classical_case(options):
     profile = json.loads(options.classical.read_text())
     name = options.metric_camera[1]
     case = profile['cases'].get(name)
-    if (profile['id'] != 'm11-classical-v1' or profile['localization_profile'] != 'm11-localization-v1'
+    straight20 = profile['id'] == 'm14-straight20-v1'
+    if straight20 and (name != 's01-20' or case != dict(ticks=4500, route='straight', first=0, last=720,
+            speed_cap_mps=20/3.6, corridor_half_width_m=1.45, plateau_s=[18.34, 28.34]) or options.classical_collection or
+            options.classical_dropout or options.learned_control or options.learned_shadow or
+            os.environ.get('STRATADRIVE_M12_BRIDGE')):
+        raise ValueError('M14-1 requires the frozen, local Classical S01 fixture')
+    if (not straight20 and (profile['id'] != 'm11-classical-v1' or name == 's01-20') or profile['localization_profile'] != 'm11-localization-v1'
             or profile['metric_profile'] != 'm11-metric-world-v1' or case is None
             or options.ticks != case['ticks'] or profile['closed_fixture_near_field'] is not True):
         raise ValueError('classical fixture scope')

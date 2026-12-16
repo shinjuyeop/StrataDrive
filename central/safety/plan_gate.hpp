@@ -17,10 +17,11 @@ public:
     bool has_pursuit_goal(const LocalizationSnapshot&) const noexcept;
 private:
     friend class PlanGate;
-    ValidatedPlan(const PlanCandidate& plan,PlanningLimits limits,double mass):plan_(plan),limits_(limits),mass_kg_(mass) {}
+    ValidatedPlan(const PlanCandidate& plan,PlanningLimits limits,const PlannerRouteConfig& config)
+        :plan_(plan),limits_(limits),mass_kg_(config.mass_kg),pose_limit_mps_(config.pose_limit_mps()) {}
     PlanCandidate plan_;
     PlanningLimits limits_;
-    double mass_kg_;
+    double mass_kg_,pose_limit_mps_;
 };
 
 class PlanGate {
