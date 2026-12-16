@@ -1,0 +1,221 @@
+--- a/deploy/m12_2r/audit_active_boundary.py
++++ b/deploy/m12_2r/audit_active_boundary.py
+@@ -76,16 +76,18 @@
+     return dict(**roots[root], command_ns=command["source"], command_seq=command["seq"])
+
+
+-def learned_command(motion, binding, roots):
+-    """Bind the three applied P05 commands to the very same Learned request."""
++def s01_command(motion, binding, roots):
++    """Bind the three applied P05 commands to the very same Classical request."""
+     require(all(str(motion[k]) == str(binding[k]) for k in ("run", "actor", "session", "application")),
+             "wrong physical source at interruption")
+     commands = motion["original_actual"]["native"]["commands"]
+     require(len(commands) == 3, "missing physical command at interruption")
+     parents = [command_parent(raw, i, int(binding["application"]), roots)
+                for i, raw in enumerate(commands)]
+-    require(len({p["request_ns"] for p in parents}) == 1 and parents[0]["plan"][1] == 4302,
+-            "missing physical Learned 4302 authority at interruption")
++    require(len({p["request_ns"] for p in parents}) == 1 and parents[0]["plan"][1] == 0,
++            "missing physical S01 Classical authority at interruption")
++    speed = motion["physics"]["body_forward_velocity_m_s"]
++    require(abs(speed - 20 / 3.6) <= .05, "not at S01 cruise speed")
+     return dict(plan=parents[0]["plan"], request_ns=parents[0]["request_ns"])
+
+
+--- a/deploy/m12_2r/audit_fault.py
++++ b/deploy/m12_2r/audit_fault.py
+@@ -108,11 +108,11 @@
+
+
+ def active_link(run, rows, binding, rec, motion):
+-    from audit_active_boundary import central_requests, learned_command
++    from audit_active_boundary import central_requests, s01_command
+     trial = run / "trial"
+-    if ((run / "planner-authority-profile.txt").read_text().strip() != "learned" or
++    if ((run / "planner-authority-profile.txt").read_text().strip() != "classical" or
+             rec["fault"] != "link" or (trial / "imu-loss.csv").exists() or (run / "sensor-loss.txt").exists()):
+-        raise ValueError("expected a single private Plant interruption during Learned Active SIL")
++        raise ValueError("expected a single private Plant interruption during Classical Active SIL")
+     with (trial / "native-detection.csv").open() as stream:
+         detection, = csv.DictReader(stream)
+     with (trial / "native-first-boundary.csv").open() as stream:
+@@ -126,20 +126,22 @@
+             not all(int(r["frame"]) == int(binding["frame"]) + i for i, r in enumerate(rows, 1))):
+         raise ValueError("unbound private Plant interruption")
+     return dict(injected_frame=first, last_normal=last, trigger=boundary["predicate"],
+-                **learned_command(motion, binding, central_requests(run, binding)))
+-
+-
+-def audit(run, *, imu_loss=None, learned_link=False):
++                **s01_command(motion, binding, central_requests(run, binding)))
++
++
++def audit(run, *, imu_loss=None, s01_link=False):
+     trial = run / "trial"
+     joint=json.loads((run/"integrated-audit.json").read_text())
+     report=json.loads((trial/"result.json").read_text())
+     limits=json.loads((Path(__file__).resolve().parents[2]/"profiles/m6_sil_response_v1.json").read_text())
+     with (trial/"trace.jsonl").open() as stream:
+         rows=[json.loads(line)["receipt"] for line in stream]
++    if not (s01_link and imu_loss is None or not s01_link and imu_loss == (2000, 4800)):
++        raise ValueError("choose a single S01 fault")
+     chain=None
+-    expected_ticks=800
++    expected_ticks=4800
+     extras={}
+-    if learned_link and (imu_loss is not None or not (trial/"native-injection.csv").is_file()):
++    if s01_link and (imu_loss is not None or not (trial/"native-injection.csv").is_file()):
+         raise ValueError("missing or ambiguous private Plant link injection")
+     if imu_loss is not None:
+         from audit_imu_loss import evidence
+@@ -154,9 +156,9 @@
+         injected=latest=int(rec["injected_ns"])
+         detected=int(rec["detected_ns"])
+         motion=next(r for r in rows if int(r["frame"])==int(rec["frame"]))
+-        if learned_link:
+-            expected_ticks=2950
+-            extras["learned_link"]=active_link(run, rows, report["binding"], rec, motion)
++        if s01_link:
++            expected_ticks=4800
++            extras["s01_link"]=active_link(run, rows, report["binding"], rec, motion)
+     else:
+         name,injected,latest,detected,motion,chain=component_injection(run,rows)
+     local=[r for r in rows if "host_protection_selected_ns" in r["original_actual"]]
+@@ -234,13 +236,13 @@
+     p.add_argument("run",type=Path)
+     fault=p.add_mutually_exclusive_group()
+     fault.add_argument("--imu-loss", type=int, nargs=2, metavar=("AFTER_CALLBACKS", "TICKS"),
+-                       help="verify an intentional common IMU loss during Learned Active SIL")
+-    fault.add_argument("--learned-link", action="store_true",
+-                       help="verify a private Plant disconnect in the 2950-tick Learned Active fixture")
++                       help="verify an intentional common IMU loss during Classical Active SIL")
++    fault.add_argument("--s01-link", action="store_true",
++                       help="verify a private Plant disconnect in the 4800-tick Classical Active fixture")
+     args=p.parse_args()
+     run=args.run
+     try:
+-        result=audit(run, imu_loss=args.imu_loss, learned_link=args.learned_link)
++        result=audit(run, imu_loss=tuple(args.imu_loss) if args.imu_loss else None, s01_link=args.s01_link)
+     except (ValueError, FileNotFoundError, StopIteration) as error:
+         requested=run/"sensor-loss.txt"
+         if not requested.exists():
+--- a/deploy/m12_2r/audit_imu_loss.py
++++ b/deploy/m12_2r/audit_imu_loss.py
+@@ -1,8 +1,8 @@
+-"""Bind the common IMU interruption to a moving Learned command and the original Host clock."""
++"""Bind the common IMU interruption to a moving Classical command and the original Host clock."""
+ import csv
+ import math
+
+-from audit_active_boundary import central_requests, learned_command
++from audit_active_boundary import central_requests, s01_command
+ from audit_active_plan import rows as lines
+ from audit_integrated import require
+ from audit_pose_pipeline import controller, stages
+@@ -37,9 +37,9 @@
+
+ def evidence(run, binding, physical, after, ticks):
+     trial = run / "trial"
+-    require((run / "planner-authority-profile.txt").read_text().strip() == "learned" and
++    require((run / "planner-authority-profile.txt").read_text().strip() == "classical" and
+             not (trial / "native-injection.csv").exists() and not (run / "sensor-loss.txt").exists(),
+-            "expected a single common-input failure in Learned Active SIL")
++            "expected a single common-input failure in Classical Active SIL")
+     receipts = {int(r["frame"]): r for r in physical}
+     require(len(receipts) == len(physical) == ticks and all(
+         int(r["frame"]) == int(physical[0]["frame"]) + i and
+@@ -77,7 +77,7 @@
+                 int(failed["wall_release_ns"]) + int(binding["model_step_ns"]), "unrelated server trip")
+     motion = receipts[first]
+     roots = central_requests(run, binding)
+-    command = learned_command(motion, binding, roots)
++    command = s01_command(motion, binding, roots)
+     nx = run / "nx"
+     frames, _, _ = stages(nx / "pose-pipeline.csv")
+     _, ages = controller(csv_rows(nx / "central-1.events.csv"), frames, int(binding["application"]))
+--- a/deploy/m12_2r/run_integrated.sh
++++ b/deploy/m12_2r/run_integrated.sh
+@@ -9,7 +9,11 @@
+    ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 &&
+    ${STRATADRIVE_M12_STATIONARY_INIT_MS:-} = 2500 && ${STRATADRIVE_PLATEAU_MS:-} = 10000 &&
+    -z ${STRATADRIVE_M12_SENSOR_LOSS:-} && -z ${STRATADRIVE_CARLA_COMPONENT_FAULT:-} ]] || exit 2
+-[[ ${STRATADRIVE_WALL_TICKS:-} = 4800 && -z ${STRATADRIVE_WALL_FAULT:-} ]] || exit 2
++[[ ${STRATADRIVE_WALL_TICKS:-} = 4800 ]] || exit 2
++case "${STRATADRIVE_WALL_FAULT:-}:${STRATADRIVE_M13_IMU_LOSS_AFTER:-0}" in
++    link:0|:2000) ;;
++    *) exit 2 ;;
++esac
+ if (( $# != 4 )); then echo 'Usage: run_integrated.sh SSH_ALIAS NX_PROJECT NEW_HOST_OUTPUT NX_RUN_NAME' >&2; exit 2; fi
+ peer=$1 nx=$2 label=$4
+ export STRATADRIVE_M12_RECORDING=${STRATADRIVE_M12_RECORDING:-audit}
+@@ -92,7 +96,7 @@
+     route_args=(--wall-route-profile "$repo/tests/integration/carla/scenarios/$profile")
+     if [[ -n $fault || -n $component ]]; then
+         [[ ${STRATADRIVE_M12_TIMING_PROFILE:-strict} = bounded-v1 &&
+-           ( ( $route = straight && $ticks = 800 ) ||
++           ( ( $route = straight && $ticks = 4800 && $fault = link ) ||
+              ( $route = endurance && $ticks = 2950 && $fault = link && -z $component &&
+                ${STRATADRIVE_M13_WALL_ACTIVE:-} = learned && ${STRATADRIVE_M13_IMU_LOSS_AFTER:-0} = 0 ) ) ]]
+         case "$fault:$component" in
+@@ -367,39 +371,12 @@
+ python3 "$repo/deploy/m12_2r/audit_wall.py" "$out/trial" >"$out/journal-audit.json" || evidence_ok=0
+ python3 "$repo/deploy/m12_2r/audit_integrated.py" "$out" >"$out/integrated-audit.json" || evidence_ok=0
+ if [[ -n $relay ]]; then wait "$relay"; relay=; fi
+-if [[ $fault = link && $route = endurance && $active = learned ]]; then
+-    # Keep the physical response separate from normal drive and EndAck.
+-    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" --learned-link >"$out/fault-audit.json" || evidence_ok=0
+-elif [[ $active = learned && ${STRATADRIVE_M13_IMU_LOSS_AFTER:-0} != 0 && -z $fault && -z $component && -z $loss ]]; then
+-    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" --imu-loss "$STRATADRIVE_M13_IMU_LOSS_AFTER" "$ticks" >"$out/fault-audit.json" || evidence_ok=0
+-elif [[ -n $fault || -n $component || -n $loss ]]; then
+-    python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" >"$out/fault-audit.json" || true
+-    operating_ok=1
+-    python3 "$repo/deploy/m12_2r/audit_runtime_profile.py" "$out" >"$out/bounded-verdict.json" || operating_ok=0
+-    (( host_status == 0 && shadow_ok && evidence_ok && operating_ok && storage_ok ))
+-    exit
+-fi
+-normal_ok=1
+-if ((mission)); then
+-    python3 "$repo/deploy/m12_2r/audit_endurance_mission.py" "$out" >"$out/mission-audit.json" || normal_ok=0
+-fi
+-wire_cap=$ticks
+-if actual_ticks=$(python3 "$repo/deploy/m12_2r/audit_operating_end.py" "$out" "$ticks"); then
+-    ticks=$actual_ticks
++# This fixture deliberately interrupts control. A successful physical
++# response does not attest normal shutdown. Keep the original exit codes.
++if [[ $fault = link ]]; then
++    injection=(--s01-link)
+ else
+-    normal_ok=0
+-fi
+-python3 "$repo/deploy/m12_2r/audit_stability.py" "$out" --ticks "$ticks" --plateau-ms "$plateau" --target-mps "$speed" >"$out/stability.json" || true
+-route_audit=()
+-if [[ -n $route ]]; then
+-    python3 "$repo/deploy/m12_2r/audit_route.py" "$out" "${route_args[1]}" "$speed" >"$out/route-audit.json" || true
+-    route_audit=(--route-audit "$out/route-audit.json")
+-fi
+-if [[ -s $out/trial/native-recording.json && $stream == 1 ]]; then
+-    python3 "$repo/deploy/m12_2r/runtime_verdict.py" "$out" --profile "$STRATADRIVE_M12_RECORDING" \
+-        --ticks "$ticks" --wire-cap "$wire_cap" --plateau-ms "$plateau" --target-mps "$speed" "${route_audit[@]}" >"$out/runtime-verdict.json" || true
+-fi
+-# Keep the strict evidence and use the selected policy for the runner exit.
+-operating_ok=1
+-python3 "$repo/deploy/m12_2r/audit_runtime_profile.py" "$out" >"$out/bounded-verdict.json" || operating_ok=0
+-(( normal_ok && shadow_ok && evidence_ok && host_status == 0 && operating_ok && storage_ok ))
++    injection=(--imu-loss "$STRATADRIVE_M13_IMU_LOSS_AFTER" "$ticks")
++fi
++python3 "$repo/deploy/m12_2r/audit_fault.py" "$out" "${injection[@]}" >"$out/fault-audit.json" || evidence_ok=0
++(( host_status == 0 && nx_status == 0 && evidence_ok && storage_ok ))
+--- a/tests/integration/carla/m7_1g/remote_wall_plant.cpp
++++ b/tests/integration/carla/m7_1g/remote_wall_plant.cpp
+@@ -703,7 +703,9 @@
+                 link.applied_observed = applied.proof.normal ? applied.proof.observed : 0;
+                 link.last_frame = r.frame;
+                 ++frames;
+-                if ((!injection.empty() || coil_loss) && !injected_at && applied.proof.normal && r.torque>10 && wheel->value>0.5) {
++                if ((!injection.empty() || coil_loss) && !injected_at && applied.proof.normal && r.torque>10 &&
++                    // S01 private Plant loss. Trigger only at cruise, with a real drive demand.
++                    frames >= 2000 && std::abs(wheel->value * .355 - 20./3.6) <= .05) {
+                     injected_at=now();
+                     injected_frame=r.frame;
+                     if (injection=="actuation") link.discard_outputs=true;

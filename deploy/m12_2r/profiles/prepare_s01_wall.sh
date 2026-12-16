@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# The M14 S01 experiment uses the original M13 deployment workflow in its own tree.
+set -euo pipefail
+if [[ $# != 1 && $# != 2 ]]; then
+    echo "Usage: prepare_s01_wall.sh NEW_SOURCE_DIRECTORY [normal|fault|imu-tail]" >&2
+    exit 2
+fi
+patches=(s01-wall20)
+case "${2:-normal}" in
+    normal) ;;
+    fault) patches+=(s01-fault) ;;
+    imu-tail) patches+=(s01-fault s01-imu-tail) ;;
+    *) exit 2 ;;
+esac
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+repo=$(git -C "$here" rev-parse --show-toplevel)
+dest=$(realpath -m -- "$1")
+[[ ! -e $dest && ! -L $dest ]]
+bash "$here/prepare_operating.sh" "$dest" >/dev/null
+# Freeze the same low-speed comparison sources for both devices. Subsequent
+# functional-only 40/60 changes are outside this 100 Hz wall fixture.
+base=8472345102953561c8bd0f6bfbdcfdee143c9d2a
+for source in central/lateral/pure_pursuit.{cpp,hpp} tests/integration/carla/m11_localization.py; do
+    git -C "$repo" show "$base:$source" >"$dest/$source"
+done
+(
+    cd "$dest"
+    for patch in "${patches[@]}"; do
+        git apply --no-index --check "$here/$patch.patch"
+        git apply --no-index "$here/$patch.patch"
+    done
+    bash -n deploy/m12_2r/run_integrated.sh
+    bash -n deploy/m12_2r/run_ecus.sh
+)
+printf '%s\n' "$dest"

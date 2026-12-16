@@ -6,6 +6,7 @@
 
 | 범위 | 보고서 |
 | --- | --- |
+| 20km/h 실시간 분산 시험 | [정속 제어와 정상 제동, IMU·통신 상실](m14-1-wall20.md) |
 | 40km/h 기능 시험 | [40·60km/h 전방 요청 미전달](m14-command-loss.md) · [직선 주행과 정상·보호 제동](m14-2-straight40.md) · [정지 차량, 급감속과 곡선](m14-2-interactions.md) · [Host와 Orin NX의 제어 교환](m14-2-distributed.md) |
 | 60km/h 기능 시험 | [단독 주행과 입력 상실](m14-3-straight60.md) · [정지 차량과 급감속 선행차 보호](m14-3-protection.md) · [Host와 Orin NX의 제어 대기](m14-3-distributed.md) · [장거리 깊이 처리 시간](m14-3-depth-scan.md) · [독립 직선과 장거리 영상 한계](m14-3-visibility.md) · [가속 중 위치 추정과 보호 전환](m14-3-localization.md) |
 | 저속 Learned 실시간 회귀 | [계획 갱신과 5분 보호 전환](m14-learned-refresh.md) |

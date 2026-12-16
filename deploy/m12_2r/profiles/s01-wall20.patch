@@ -1,0 +1,826 @@
+--- a/central/coordinator/async_coordinator_port.cpp
++++ b/central/coordinator/async_coordinator_port.cpp
+@@ -95,6 +95,7 @@
+         if(deferred_vehicle_count_==deferred_vehicles_.size()){fail();return false;}
+         const auto deadline=now+std::min(transport::kResultBudgetNs,root.expires_at_ns-now);
+         deferred_vehicles_[deferred_vehicle_count_++]={root,now,deadline};
++        drive_only_=root.acceleration_mps2>=0 && !root.standstill_hold && root.braking_demand==0;
+         vehicle_sequence_=root.sequence;
+         vehicle_expiry_ns_=root.expires_at_ns;
+         if(trace_)transport::trace(trace_,"vehicle-authorization-deferred",now,7,
+@@ -102,6 +103,7 @@
+         return true;
+     }
+     if(!post(0,root,root.expires_at_ns) || !post(1,root,root.expires_at_ns))return false;
++    drive_only_=root.acceleration_mps2>=0 && !root.standstill_hold && root.braking_demand==0;
+     vehicle_sequence_=root.sequence;
+     vehicle_expiry_ns_=root.expires_at_ns;
+     return true;
+@@ -188,6 +190,12 @@
+     // polling request and feedback loss, including on the expiry boundary.
+     if(reason==0 && normal && active_intervals_ && next_controller_release_ &&
+        await_active_replacement(now,command_expiry_ns_,vehicle_expiry_ns_))reason=8;
++    // Reason 11 never defers braking, stop handover or a grant renewal.
++    // Polling input loss and the original command deadlines continues.
++    if(reason==0 && normal && active_intervals_ && remote_wheel_headroom_ && !stop_ &&
++       drive_only_ && vehicle_sequence_ && *vehicle_sequence_!=command_root_sequence_ &&
++       space_late_drive_batch(now,release,command_source_ns_,command_expiry_ns_,
++                              grant->expires_at_ns,vehicle_expiry_ns_,next_controller_release_))reason=11;
+     // Only an already settled, identical root can give up this repeat.
+     // Recheck the actual received grant and wheel on every subsequent poll.
+     if(reason==0 && normal && active_intervals_ && remote_wheel_headroom_ && !stop_ &&
+--- a/central/coordinator/async_coordinator_port.hpp
++++ b/central/coordinator/async_coordinator_port.hpp
+@@ -76,6 +76,7 @@
+     void fail(AsyncTransportFault fault = AsyncTransportFault::Send,const Pending* pending=nullptr);
+     const CommandRenewal renewal_;
+     bool active_intervals_{false};
++    bool drive_only_{false};
+     std::optional<std::uint32_t> vehicle_sequence_;
+     std::uint64_t next_controller_release_=0, vehicle_expiry_ns_=0;
+     bool wait_for_wheel_renewal_{false},remote_wheel_headroom_{false}, align_wheel_{false};
+--- a/central/coordinator/command_renewal.hpp
++++ b/central/coordinator/command_renewal.hpp
+@@ -67,6 +67,21 @@
+            command_end - release <= 2 * period && command_end - now > period;
+ }
+
++// A late allocation followed immediately by a new root can put the Front
++// two parents ahead of the last complete physical batch. Space the launches
++// only when the received grant cannot extend the command. All three
++// authorities must cover two full periods from the intended dispatch.
++constexpr bool space_late_drive_batch(std::uint64_t now, std::uint64_t release,
++        std::uint64_t previous, std::uint64_t command_end, std::uint64_t grant_end,
++        std::uint64_t request_end, std::uint64_t controller) {
++    constexpr auto period=allocation_period(CommandRenewal::Host10ms);
++    if (!previous || previous>=release || release>now || release-previous>=period/2 ||
++        now-previous>=period || grant_end!=command_end || request_end<command_end ||
++        controller<=previous || controller-previous<=period) return false;
++    return command_end>previous && command_end-previous>3*period &&
++           period-(now-previous)<=carla_late_input_wait_ns;
++}
++
+ enum class CarlaControllerInput { Invalid, Ready, Wait, Hold };
+ constexpr CarlaControllerInput carla_controller_input(std::uint64_t release, std::uint64_t now,
+         std::uint64_t wheel, std::uint64_t pose, bool new_pair, bool was_waiting, bool accept_late = false) {
+--- a/central/longitudinal/speed_pi.cpp
++++ b/central/longitudinal/speed_pi.cpp
+@@ -77,6 +77,11 @@
+     // participate in conditional integration, in the same order as the model.
+     if ((raw - output) * error <= 0 && !((propulsion_saturated || !propulsion_allowed) && error > 0) &&
+         !(braking_saturated && error < 0)) state_.integral += ki * error * dt;
++    // In the dedicated S01 profile the moving planner reference advances
++    // in steps. Bound residual propulsion bias by the proportional effort
++    // at the edge of the speed band. Leave braking and slew limits intact.
++    if (profile_ == Profile::CarlaWall100Hz)
++        state_.integral = std::min(state_.integral, kp * .05);
+     state_.target_mps = target_mps;
+     state_.last_ns = now_ns;
+     state_.previous_mps2 = output;
+--- a/deploy/m12_2r/active_plan.hpp
++++ b/deploy/m12_2r/active_plan.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+
+ #include "available_force_reference.hpp"
++#include "control_allocation.hpp"
+ #include "pure_pursuit.hpp"
+ #include "../../central/coordinator/command_renewal.hpp"
+ #include <algorithm>
+@@ -16,6 +17,22 @@
+ #include <unistd.h>
+
+ namespace stratadrive::m12 {
++
++// Same CARLA vehicle as the S01 functional rig. Force limits, torque,
++// stopping and steering must share the same dimensions.
++inline central::AllocationConfig s01_allocation() {
++    central::AllocationConfig c;
++    c.mass_kg=1696;
++    c.wheel_radius_m=.355;
++    c.wheelbase_m=2.860470886230469;
++    return c;
++}
++
++// Driven wheels can cross the lower edge before the body during acceleration.
++// Enter on the inner half of the band. Keep the original band for continuity.
++inline bool s01_at_speed(double wheel_mps,double target_mps,bool tracking) {
++    return std::abs(wheel_mps-target_mps) <= (tracking ? .05 : .025);
++}
+
+ // Private, same-Host ABI. The planner owns the validated trajectory. Central
+ // checks the reference against its current original pose, force and session.
+@@ -93,7 +110,9 @@
+     return ActiveRelease::Hold;
+ }
+
++enum class ActiveScope { LowSpeed, Straight20Classical };
+ class ActivePlanState {
++    ActiveScope scope_ = ActiveScope::LowSpeed;
+     static constexpr std::uint64_t ms = 1000000;
+     std::array<ActivePlanPacket, 4> poses_{};
+     ActivePlanPacket plan_{}, previous_{};
+@@ -109,9 +128,11 @@
+             std::abs(p.x) < 1e6 && std::abs(p.y) < 1e6 && std::abs(p.yaw) <= 3.14159265358979323846;
+     }
+ public:
++    ActivePlanState() = default;
++    explicit ActivePlanState(ActiveScope scope) noexcept : scope_(scope) {}
+     void start_epoch(std::uint32_t epoch) noexcept {
+         if (epoch > epoch_) {
+-            *this = {};
++            *this = ActivePlanState(scope_);
+             epoch_ = epoch;
+         }
+     }
+@@ -140,7 +161,8 @@
+             p.expiry > p.scene_expiry || now >= p.expiry || (p.model && !learned_enabled) ||
+             !geometry(p) ||
+             !std::isfinite(p.goal_x) || !std::isfinite(p.goal_y) ||
+-            !std::isfinite(p.target) || p.target < 0 || p.target > .5 ||
++            !std::isfinite(p.target) || p.target < 0 || p.target > (scope_ == ActiveScope::Straight20Classical ? 20./3.6 : .5) ||
++            (scope_ == ActiveScope::Straight20Classical && (p.model || learned_enabled)) ||
+             !std::isfinite(p.minimum_deceleration) || p.minimum_deceleration < .2 ||
+             p.minimum_deceleration > 1.) return false;
+         decision_ = p.decision;
+@@ -180,7 +202,11 @@
+         const auto expiry=std::min({plan.expiry,force.expires_ns,pose->source+60*ms+1});
+         if (expiry <= now || expiry-now < 10*ms) return reject(ActiveRejection::Deadline);
+         const auto age=double(now-plan.release)*1e-9;
+-        if (std::hypot(pose->x-plan.x,pose->y-plan.y)>2.2*age+.08 ||
++        // Bound the S01 displacement between the two actual EKF samples.
++        // Slot age is not the interval between the anchor and the new pose.
++        const auto travel=scope_==ActiveScope::Straight20Classical ?
++            (1.10*20./3.6)*double(pose->source-plan.source)*1e-9 : 2.2*age;
++        if (std::hypot(pose->x-plan.x,pose->y-plan.y)>travel+.08 ||
+             std::abs(std::remainder(pose->yaw-plan.yaw,6.28318530717958647692))>.06+.25*age)
+             return reject(ActiveRejection::Anchor);
+         const auto dx=plan.goal_x-pose->x,dy=plan.goal_y-pose->y;
+@@ -199,7 +225,8 @@
+     std::filesystem::path path_;
+     ActivePlanState state_;
+ public:
+-    explicit ActivePlanInbox(const std::filesystem::path& folder) : path_(folder/"active.sock") {
++    explicit ActivePlanInbox(const std::filesystem::path& folder, ActiveScope scope=ActiveScope::LowSpeed)
++        : path_(folder/"active.sock"), state_(scope) {
+         struct stat info{};
+         sockaddr_un address{};
+         const auto name=path_.string();
+--- a/deploy/m12_2r/audit_active_plan.py
++++ b/deploy/m12_2r/audit_active_plan.py
+@@ -226,7 +226,7 @@
+                 return
+             self.model = model
+         # A mission must credit the actual restart, never an earlier or later cruise.
+-        if (not .45 <= receipt["physics"]["body_forward_velocity_m_s"] <= .55 or
++        if (not abs(receipt["physics"]["body_forward_velocity_m_s"] - 20./3.6) <= .05 or
+                 (phases and phases.band_since is None)):
+             self.start = None
+             return
+@@ -518,7 +518,7 @@
+                 parents.append((sequence, root))
+                 if roles is not None:
+                     roles.append((selection, root, output["source"], expiry))
+-            elif (curvature == .02 and braking == 0 and
++            elif (curvature == 0 and braking == 0 and
+                   stop_parent(stop_roots, root, deadline, acceleration, hold, role, output["value"])):
+                 stop_commands += 1
+         if len(command_plans) != 3:
+@@ -556,7 +556,7 @@
+         if previous_position is not None and previous_frame == physical_frame - 1:
+             distance += math.dist(position, previous_position)
+         previous_position = position
+-        if .45 <= receipt["physics"]["body_forward_velocity_m_s"] <= .55 and authority == mode:
++        if abs(receipt["physics"]["body_forward_velocity_m_s"] - 20./3.6) <= .05 and authority == mode:
+             if not band_since or previous_frame != physical_frame - 1:
+                 band_since = wall
+             longest_band = max(longest_band, wall-band_since)
+--- a/deploy/m12_2r/audit_route.py
++++ b/deploy/m12_2r/audit_route.py
+@@ -129,7 +129,7 @@
+     parser=argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("run",type=Path)
+     parser.add_argument("profile",type=Path)
+-    parser.add_argument("target",type=float,choices=(.5,1.,2.))
++    parser.add_argument("target",type=float,choices=(20./3.6,))
+     args=parser.parse_args()
+     result=audit(args.run,args.profile,args.target)
+     print(json.dumps(result,indent=2))
+--- a/deploy/m12_2r/audit_runtime_profile.py
++++ b/deploy/m12_2r/audit_runtime_profile.py
+@@ -44,8 +44,8 @@
+             steps.append(int(row["wall_applied_ns"]))
+             acquisitions.append(int(row["physics_acquisition_end_ns"]))
+             speed = row["physics"]["body_forward_velocity_m_s"]
+-            if actual["normal"] and abs(speed - .5) <= .05:
+-                band.append(abs(speed - .5))
++            if actual["normal"] and abs(speed - 20./3.6) <= .05:
++                band.append(abs(speed - 20./3.6))
+             else:
+                 if len(band) > len(longest_band):
+                     longest_band = band
+@@ -71,7 +71,7 @@
+     return dict(passed=bool(qualified), frames=len(steps), skipped=skips, real_time_factor=rtf,
+                 wall_interval_ns=distribution(gaps), acquisition_interval_ns=distribution(acquisition_gaps),
+                 consecutive_intervals_over_15ms=most, staging_to_actuation_ns=distribution(requests),
+-                speed_error_abs_mps=distribution(abs(v - .5) for v in speeds),
++                speed_error_abs_mps=distribution(abs(v - 20./3.6) for v in speeds),
+                 longest_band_speed_error_abs_mps=distribution(longest_band), speed_peak_mps=max(speeds, default=None),
+                 torque_delta_abs_nm=distribution(abs(b-a) for a,b in pairwise(torques)),
+                 steering_delta_abs_rad=distribution(abs(b-a) for a,b in pairwise(steering)))
+--- a/deploy/m12_2r/audit_stability.py
++++ b/deploy/m12_2r/audit_stability.py
+@@ -18,6 +18,8 @@
+         audit = load(run / "integrated-audit.json")
+     gateway = load(nx / "central-1.json")
+     plant = load(nx / "plant.json") if (nx/"plant.json").is_file() else {}
++    if target_mps != 20./3.6 or plateau_ms != 10000:
++        raise ValueError("S01 requires 10 s at 20 km/h")
+     errors = []
+
+     def check(condition, name):
+@@ -55,19 +57,34 @@
+         # previous acceptance limit independently of that observation window.
+         elapsed = stop_complete - stop_started
+         stop_ms = elapsed / 1_000_000
+-        check(elapsed <= 2_500_000_000, "NormalStop completion exceeded 2500ms")
++        check(elapsed <= 12_000_000_000, "S01 brake and shutdown duration")
+     ack_file = trial / "native-end.csv"
+     ack = list(csv.DictReader(ack_file.open())) if ack_file.exists() else []
+     check(bool(plant) and len(ack) == 1 and int(ack[0]["frame"]) == int(ack[0]["durable"]) == plant["durable_frame"]
+           == plant["last_frame"] == int(audit["last_frame"]) and int(ack[0]["count"]) == plant["sensor_frames"] == ticks
+           and int(ack[0]["ack_ns"]) >= int(ack[0]["sent_ns"]) > 0, "matching final settlement and EndAck")
+     band_start = longest = hold_count = 0
++    clock = Profile(run)
++    pressure_upper = standstill_upper = hold_lower = None
+     phase = "init"
+     with (trial / "trace.jsonl").open() as stream:
+         for line in stream:
+             r = json.loads(line)["receipt"]
+             actual = r["original_actual"]["admitted_actual"]
+             t = int(r["wall_applied_ns"])
++            earliest, latest = int(r.get("nx_apply_earliest_ns", 0)), int(r.get("nx_apply_latest_ns", 0))
++            if stop_started and earliest >= stop_started:
++                check(earliest <= latest, "invalid application bounds")
++                if pressure_upper is None and actual["pressure_pa"] >= 45000:
++                    pressure_upper = latest - stop_started
++                if standstill_upper is None and abs(r["physics"]["body_forward_velocity_m_s"]) <= .001 and (
++                        len(r["physics"]["wheels"]) == 4 and
++                        all(w["solver_omega_rad_s"] == 0 for w in r["physics"]["wheels"])):
++                    generation = int(r["clock_generation"]) if clock.dynamic else clock.count(t)
++                    end = max(t + 10_000_000, int(r["physics_acquisition_end_ns"]))
++                    standstill_upper = clock.bounds(end, generation)[1] - stop_started
++                if actual["normal_stop"] and hold_lower is None:
++                    hold_lower = earliest
+             if actual["normal"]:
+                 check(phase != "hold", "normal drive after handoff")
+                 phase = "drive"
+@@ -88,9 +105,11 @@
+                     check(int(r["coil_bits"]) & 7 == 0, "HV contactors after Complete")
+             else:
+                 check(phase == "init" and not actual["protection"] and actual["torque_nm"] == 0, "gap after first normal command")
++    check(pressure_upper is not None and pressure_upper <= 230_000_000, "S01 brake pressure response")
++    check(standstill_upper is not None and standstill_upper <= 10_000_000_000, "S01 standstill")
++    check(hold_lower and 0 <= stop_complete - hold_lower <= 2_000_000_000, "S01 shutdown after hold")
+     check(longest >= plateau_ms * 1000000 and phase == "hold" and hold_count > 0, "plateau and terminal hold")
+     # Empty bootstrap receipts may not contain remote admission clock bounds.
+-    clock=Profile(run)
+     with (trial / "trace.jsonl").open() as stream:
+         first=clock.bounds(int(json.loads(next(stream))["receipt"]["wall_applied_ns"]))[0]
+     if clock.dynamic and audit["host_brake_frames"]:
+@@ -117,7 +136,8 @@
+         coverage[path.name] = {who: len(releases) for who, releases in by_owner.items()}
+     check(len(coverage) == 9, "nine guarded processes")
+     return dict(passed=not errors, errors=sorted(set(errors)), normal=audit["nx_normal_intervals"],
+-                stationary=hold_count, body_band_ms=longest / 1e6, normal_stop_ms=stop_ms, watch_slots=coverage)
++                stationary=hold_count, brake_45kpa_upper_ns=pressure_upper,
++                standstill_upper_ns=standstill_upper, hold_lower_ns=hold_lower, body_band_ms=longest / 1e6, normal_stop_ms=stop_ms, watch_slots=coverage)
+
+
+ if __name__ == "__main__":
+@@ -125,7 +145,7 @@
+     p.add_argument("run", type=Path)
+     p.add_argument("--ticks", type=int, default=800)
+     p.add_argument("--plateau-ms", type=int, default=500)
+-    p.add_argument("--target-mps",type=float,choices=(.5,1.,2.),default=.5)
++    p.add_argument("--target-mps",type=float,choices=(20./3.6,),default=.5)
+     a = p.parse_args()
+     result = check_run(a.run, a.ticks, a.plateau_ms,a.target_mps)
+     print(json.dumps(result, indent=2))
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -675,7 +675,7 @@
+         args = self.args
+         folder, planner, manifest, route = map(Path, args.live_planner)
+         active = os.environ.get("STRATADRIVE_M13_WALL_ACTIVE", "")
+-        if active not in ("", "classical", "learned"):
++        if active != "classical":
+             raise ValueError("invalid wall planner mode")
+         frames = OrderedDict()
+         pose_socket = stack.enter_context(
+@@ -691,7 +691,7 @@
+             prefix = planner_prefix(cpu, os.environ.get("STRATADRIVE_M13_WORKER_CPU"), os.sched_getaffinity(0))
+         for extra in commands:
+             proc = subprocess.Popen(
+-                [*prefix, planner, route, "0.5", *extra],
++                [*prefix, planner, route, str(20./3.6), *extra],
+                 stdin=subprocess.PIPE,
+                 stdout=subprocess.PIPE,
+                 text=True,
+@@ -733,7 +733,7 @@
+                 return
+         if (
+             route.read_bytes()
+-            != b"PROFILE M11-3\n" + (folder / "route-points.txt").read_bytes()
++            != b"PROFILE M14-1-S01-WALL\n" + (folder / "route-points.txt").read_bytes()
+         ):
+             raise ValueError("live route differs from Central route")
+         endpoint = folder / "plan.sock"
+--- a/deploy/m12_2r/nx_metric_shadow.py
++++ b/deploy/m12_2r/nx_metric_shadow.py
+@@ -18,7 +18,7 @@
+ class NativeMetricShadow:
+     def __init__(self, executable, *, prefetch_plan=False, shared_depth=False):
+         self._depth = None
+-        args = [executable, "--nano960-shadow"]
++        args = [executable, "--nano960-s01"]
+         if shared_depth:
+             import fcntl
+             fd = os.memfd_create("metric-depth", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+--- a/deploy/m12_2r/run_ecus.sh
++++ b/deploy/m12_2r/run_ecus.sh
+@@ -1,6 +1,15 @@
+ #!/usr/bin/env bash
+ # Run from the NX checkout. Only the private fixture network is configured.
+ set -euo pipefail
++# This generated profile has a single speed and authority. Reject a
++# different fixture before creating a run directory or starting a peer.
++[[ ${STRATADRIVE_M12_ROUTE:-} = straight && ${STRATADRIVE_TARGET_MPS:-} = 5.555555555555555 &&
++   ${STRATADRIVE_M13_WALL_ACTIVE:-} = classical && ${STRATADRIVE_M12_CONTROLLER_HZ:-} = 100 &&
++   ${STRATADRIVE_M13_MISSION:-0} = 0 && ${STRATADRIVE_M12_LIVE_PLANNER:-} = 1 &&
++   ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 &&
++   ${STRATADRIVE_M12_STATIONARY_INIT_MS:-} = 2500 && ${STRATADRIVE_PLATEAU_MS:-} = 10000 &&
++   -z ${STRATADRIVE_M12_SENSOR_LOSS:-} && -z ${STRATADRIVE_CARLA_COMPONENT_FAULT:-} ]] || exit 2
++[[ ${STRATADRIVE_NATIVE_DURATION_MS:-} = 48000 && ${4:-} = normal ]] || exit 2
+ if (( $# != 4 )); then
+     echo 'Usage: run_ecus.sh BUILD_DIR VSOMEIP_LIB NEW_OUTPUT CASE' >&2
+     exit 2
+@@ -48,7 +57,7 @@
+     if [[ ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 ]]; then args+=(STRATADRIVE_BOUNDED_CLOCK=1); fi
+     case ${STRATADRIVE_M12_CONTROLLER_HZ:-50} in
+         100)
+-            [[ -n ${STRATADRIVE_M12_ROUTE:-} && ${STRATADRIVE_TARGET_MPS:-} = 0.5 &&
++            [[ -n ${STRATADRIVE_M12_ROUTE:-} && ${STRATADRIVE_TARGET_MPS:-} = 5.555555555555555 &&
+                ${STRATADRIVE_M12_WHEEL_PHASE:-0} = 0 && ( ${STRATADRIVE_M12_EAGER_OUTPUTS:-0} = 0 ||
+                  ${STRATADRIVE_M13_WALL_ACTIVE:-} = learned ||
+                  ${STRATADRIVE_M13_WALL_ACTIVE:-} = classical ) ]]
+@@ -80,7 +89,7 @@
+         strict) ;;
+         bounded-v1)
+             [[ ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 &&
+-               ${STRATADRIVE_TARGET_MPS:-} = 0.5 && ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 ]]
++               ${STRATADRIVE_TARGET_MPS:-} = 5.555555555555555 && ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 ]]
+             args+=(STRATADRIVE_M12_TIMING_PROFILE=bounded-v1);;
+         *) exit 2;;
+     esac
+@@ -103,23 +112,23 @@
+     if [[ -n $component ]]; then args+=("STRATADRIVE_CARLA_COMPONENT_FAULT=$component"); fi
+     if [[ -n ${STRATADRIVE_M12_ROUTE:-} ]]; then
+         case "$STRATADRIVE_M12_ROUTE" in curve|straight|endurance) ;; *) exit 2;; esac
+-        case "${STRATADRIVE_TARGET_MPS:-}" in 0.5|1.0|2.0) ;; *) exit 2;; esac
++        case "${STRATADRIVE_TARGET_MPS:-}" in 5.555555555555555) ;; *) exit 2;; esac
+         hv_profile=${STRATADRIVE_M12_HV_PROFILE:-reference}
+         case "$hv_profile" in
+             reference) ;;
+-            m12-wall10-joint50-hv70-v1) [[ $STRATADRIVE_TARGET_MPS = 0.5 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]] ;;
++            m12-wall10-joint50-hv70-v1) [[ $STRATADRIVE_TARGET_MPS = 5.555555555555555 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 && ${STRATADRIVE_CARLA_STREAM:-0} = 1 ]] ;;
+             *) exit 2 ;;
+         esac
+         case "${STRATADRIVE_M12_SENSOR_LOSS:-}" in
+             "") ;;
+-            wheel|hv|coil) [[ $STRATADRIVE_M12_ROUTE = straight && $STRATADRIVE_TARGET_MPS = 0.5 && ${STRATADRIVE_NATIVE_DURATION_MS:-} = 8000 ]]
++            wheel|hv|coil) [[ $STRATADRIVE_M12_ROUTE = straight && $STRATADRIVE_TARGET_MPS = 5.555555555555555 && ${STRATADRIVE_NATIVE_DURATION_MS:-} = 8000 ]]
+                 args+=("STRATADRIVE_M12_SENSOR_LOSS=$STRATADRIVE_M12_SENSOR_LOSS") ;;
+             *) exit 2 ;;
+         esac
+         args+=("STRATADRIVE_M12_HV_PROFILE=$hv_profile")
+         case "${STRATADRIVE_M12_STATIONARY_INIT_MS:-0}" in
+             0) ;;
+-            2500) [[ $STRATADRIVE_TARGET_MPS = 0.5 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 ]]
++            2500) [[ $STRATADRIVE_TARGET_MPS = 5.555555555555555 && ${STRATADRIVE_BOUNDED_CLOCK:-0} = 1 ]]
+                   args+=(STRATADRIVE_M12_STATIONARY_INIT_MS=2500) ;;
+             *) exit 2 ;;
+         esac
+--- a/deploy/m12_2r/run_integrated.sh
++++ b/deploy/m12_2r/run_integrated.sh
+@@ -1,6 +1,15 @@
+ #!/usr/bin/env bash
+ # Dedicated CARLA trial. Both result directories are new.
+ set -euo pipefail
++# This generated profile has a single speed and authority. Reject a
++# different fixture before creating a run directory or starting a peer.
++[[ ${STRATADRIVE_M12_ROUTE:-} = straight && ${STRATADRIVE_TARGET_MPS:-} = 5.555555555555555 &&
++   ${STRATADRIVE_M13_WALL_ACTIVE:-} = classical && ${STRATADRIVE_M12_CONTROLLER_HZ:-} = 100 &&
++   ${STRATADRIVE_M13_MISSION:-0} = 0 && ${STRATADRIVE_M12_LIVE_PLANNER:-} = 1 &&
++   ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 &&
++   ${STRATADRIVE_M12_STATIONARY_INIT_MS:-} = 2500 && ${STRATADRIVE_PLATEAU_MS:-} = 10000 &&
++   -z ${STRATADRIVE_M12_SENSOR_LOSS:-} && -z ${STRATADRIVE_CARLA_COMPONENT_FAULT:-} ]] || exit 2
++[[ ${STRATADRIVE_WALL_TICKS:-} = 4800 && -z ${STRATADRIVE_WALL_FAULT:-} ]] || exit 2
+ if (( $# != 4 )); then echo 'Usage: run_integrated.sh SSH_ALIAS NX_PROJECT NEW_HOST_OUTPUT NX_RUN_NAME' >&2; exit 2; fi
+ peer=$1 nx=$2 label=$4
+ export STRATADRIVE_M12_RECORDING=${STRATADRIVE_M12_RECORDING:-audit}
+@@ -70,7 +79,7 @@
+ if [[ -z $route ]]; then unset STRATADRIVE_M12_ROUTE; fi
+ speed=${STRATADRIVE_TARGET_MPS:-0.5}
+ case "$route" in ""|curve|straight|endurance) ;; *) exit 2;; esac
+-case "$speed:$route" in 0.5:*|1.0:curve|1.0:straight|2.0:curve|2.0:straight) ;; *) exit 2;; esac
++[[ $speed:$route = 5.555555555555555:straight ]]
+ bounded=${STRATADRIVE_BOUNDED_CLOCK:-0}
+ [[ $bounded = 0 || $bounded = 1 ]]
+ nxsrc=${STRATADRIVE_M12_NX_SOURCE:-src}
+@@ -99,7 +108,7 @@
+ case "$hv_profile" in
+     reference) ;;
+     m12-wall10-joint50-hv70-v1)
+-        [[ $bounded = 1 && $speed = 0.5 && -n $route && $stream = 1 ]]
++        [[ $bounded = 1 && $speed = 5.555555555555555 && -n $route && $stream = 1 ]]
+         hv_ms=70 ;;
+     *) exit 2 ;;
+ esac
+@@ -115,25 +124,25 @@
+ timing=${STRATADRIVE_M12_TIMING_PROFILE:-strict}
+ case "$timing" in
+     strict) ;;
+-    bounded-v1) [[ $bounded = 1 && $stream = 1 && $speed = 0.5 &&
++    bounded-v1) [[ $bounded = 1 && $stream = 1 && $speed = 5.555555555555555 &&
+                     $hv_profile = m12-wall10-joint50-hv70-v1 && -n $route ]] ;;
+     *) exit 2 ;;
+ esac
+ printf '%s\n' "$timing" > "$out/timing-profile.txt"
+ if [[ $controller_hz = 100 ]]; then
+-    [[ $speed = 0.5 && -n $route && $wheel_phase = 0 && ( $eager = 0 || $active = learned || $active = classical ) ]]
++    [[ $speed = 5.555555555555555 && -n $route && $wheel_phase = 0 && ( $eager = 0 || $active = learned || $active = classical ) ]]
+ fi
+ printf '%s\n' "$controller_hz" >"$out/controller-hz.txt"
+ printf '%s\n' "$eager" >"$out/eager-outputs.txt"
+ printf '%s\n' "$controller_input_wait" >"$out/controller-input-wait.txt"
+ live_planner=${STRATADRIVE_M12_LIVE_PLANNER:-0}
+-case "$live_planner" in 0) ;; 1) [[ -n $route && $bounded = 1 && $speed = 0.5 && -n ${STRATADRIVE_M12_SHADOW_CONFIG:-} ]] ;; *) exit 2 ;; esac
++case "$live_planner" in 0) ;; 1) [[ -n $route && $bounded = 1 && $speed = 5.555555555555555 && -n ${STRATADRIVE_M12_SHADOW_CONFIG:-} ]] ;; *) exit 2 ;; esac
+ dwell=${STRATADRIVE_M12_STATIONARY_INIT_MS:-0}
+-case "$dwell" in 0) ;; 2500) [[ -n $route && $speed = 0.5 && $bounded = 1 && $stream = 1 ]] ;; *) exit 2 ;; esac
++case "$dwell" in 0) ;; 2500) [[ -n $route && $speed = 5.555555555555555 && $bounded = 1 && $stream = 1 ]] ;; *) exit 2 ;; esac
+ loss=${STRATADRIVE_M12_SENSOR_LOSS:-}
+ case "$loss" in
+     "") ;;
+-    wheel|hv|coil) [[ $route = straight && $bounded = 1 && $speed = 0.5 && $ticks = 800 && $stream = 1 && -z $fault && -z $component ]] ;;
++    wheel|hv|coil) [[ $route = straight && $bounded = 1 && $speed = 5.555555555555555 && $ticks = 800 && $stream = 1 && -z $fault && -z $component ]] ;;
+     *) exit 2 ;;
+ esac
+ printf '%s\n' "$hv_profile" >"$out/hv-profile.txt"
+@@ -170,7 +179,7 @@
+ wire_socket=$STRATADRIVE_REMOTE_PLANT_SOCKET
+ if ((delay_us)); then wire_socket=$socket_dir/upstream; fi
+
+-[[ $timing = bounded-v1 && $stream = 1 && $bounded = 1 && $speed = 0.5 && -n $route ]]
++[[ $timing = bounded-v1 && $stream = 1 && $bounded = 1 && $speed = 5.555555555555555 && -n $route ]]
+ export STRATADRIVE_M13_OPERATING=1 STRATADRIVE_M13_END_AT_HOLD=0
+ export STRATADRIVE_M13_EXECUTION=service-v2
+ evidence_stream=${STRATADRIVE_M13_EVIDENCE_STREAM:-0}
+--- a/deploy/m12_2r/timing_contract.py
++++ b/deploy/m12_2r/timing_contract.py
+@@ -383,7 +383,7 @@
+     longest_band = 0
+     for r in normal:
+         applied_at = int(r["wall_applied_ns"])
+-        if 0.45 <= r["physics"]["body_forward_velocity_m_s"] <= 0.55:
++        if abs(r["physics"]["body_forward_velocity_m_s"] - 20./3.6) <= .05:
+             band_begin = band_begin or applied_at
+             longest_band = max(longest_band, applied_at - band_begin)
+         else:
+--- a/simulation/runtime/native_execution_watch.hpp
++++ b/simulation/runtime/native_execution_watch.hpp
+@@ -21,7 +21,9 @@
+         return value && value == expected;
+     };
+     return streaming_watch() && matches("STRATADRIVE_M12_TIMING_PROFILE", "bounded-v1") &&
+-           matches("STRATADRIVE_CARLA_PLANT", "1") && matches("STRATADRIVE_TARGET_MPS", "0.5") &&
++           matches("STRATADRIVE_CARLA_PLANT", "1") && matches("STRATADRIVE_TARGET_MPS", "5.555555555555555") &&
++           matches("STRATADRIVE_M12_ROUTE", "straight") &&
++           matches("STRATADRIVE_M13_WALL_ACTIVE", "classical") &&
+            matches("STRATADRIVE_BOUNDED_CLOCK", "1");
+ }
+ inline std::uint64_t native_control_continuity_limit() {
+--- a/tests/integration/carla/m11_classical_replay.cpp
++++ b/tests/integration/carla/m11_classical_replay.cpp
+@@ -112,9 +112,14 @@
+         std::ifstream file(argv[1]);
+         std::string line;
+         if(!std::getline(file,line))throw std::runtime_error("classical route");
+-        const bool straight20=argc==3 && (line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR" ||
++        const bool wall_s01=argc==5 && line=="PROFILE M14-1-S01-WALL" &&
++            std::string(argv[4])=="nominal";
++#ifndef STRATADRIVE_LEARNED_PLANNER_ORT
++        if(wall_s01)throw std::runtime_error("wall planner build required");
++#endif
++        const bool straight20=wall_s01 || (argc==3 && (line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR" ||
+                                         line=="PROFILE M14-1-S01-CROSSING" || line=="PROFILE M14-1-S01-FOLLOW" ||
+-                                        line=="PROFILE M14-1-S01-BRAKING");
++                                        line=="PROFILE M14-1-S01-BRAKING"));
+         const bool flat60=argc==3 && line=="PROFILE M14-3-FLAT";
+         const bool bend40=argc==3 && line=="PROFILE M14-2-S01-BEND";
+         const bool straight40=argc==3 && (bend40 || line=="PROFILE M14-2-S01" || line=="PROFILE M14-2-S01-CAR" ||
+@@ -132,10 +137,11 @@
+         config.speed_cap_mps=std::stod(argv[2]);config.mass_kg=1696;config.closed_fixture_near_field=true;
+         const PlanningRoute route(points,config);
+         const ClassicalPlanner planner(route);
+-        const MetricWorldModel world({},flat60?MetricCorridorProfile::Flat120Probe:
++        const auto camera=wall_s01?MetricCameraProfile::Nano960Shadow:MetricCameraProfile::Reference2k;
++        const MetricWorldModel world(metric_calibration(camera),flat60?MetricCorridorProfile::Flat120Probe:
+             straight40?MetricCorridorProfile::LongStraightFixture:
+             straight20?MetricCorridorProfile::WideStraightFixture:
+-            curve?MetricCorridorProfile::WideFlatFixture:MetricCorridorProfile::Standard);
++            curve?MetricCorridorProfile::WideFlatFixture:MetricCorridorProfile::Standard,camera);
+         if(measure && !config.m14_fixture())throw std::runtime_error("M14 timing replay only");
+         const auto* active_setting=std::getenv("STRATADRIVE_M13_WALL_ACTIVE");
+         const auto active=active_setting?std::string(active_setting):"";
+@@ -145,7 +151,8 @@
+         PlanGate gate(route,!active.empty(),active=="learned"?kInterleavedPeriodNs:minimum_release);
+         const auto* cruise_setting=std::getenv("STRATADRIVE_M13_REPLAY_CRUISE_MPS");
+         const double cruise=cruise_setting?std::stod(cruise_setting):0.;
+-        if(config.m14_fixture() && (!active.empty() || cruise_setting))throw std::runtime_error("local Classical replay only");
++        if(config.m14_fixture() && ((wall_s01 ? !reactive : !active.empty()) || cruise_setting))
++            throw std::runtime_error("invalid M14 authority");
+         if(!std::isfinite(cruise) || cruise<0 || cruise>config.speed_cap_mps)
+             throw std::runtime_error("cruise reference outside route cap");
+ #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+@@ -202,6 +209,8 @@
+             if(flags&2)in>>audit.capture_pose.emplace();
+             if(flags&4)in>>audit.force.emplace();
+             if(flags&8)in>>audit.scene.emplace();
++            if(wall_s01 && audit.scene && audit.scene->revision!=camera_contract(camera).revision)
++                throw std::runtime_error("S01 wall camera revision");
+ #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+             std::optional<LocalizationImu> imu;
+             std::uint64_t prior_expiry=0,controller_sequence=0,controller_model=0,request_expiry=0;
+--- a/tests/integration/carla/m11_metric_replay.cpp
++++ b/tests/integration/carla/m11_metric_replay.cpp
+@@ -145,7 +145,8 @@
+         const bool long80=argc==2 && std::string(argv[1])=="--long80";
+         const bool timing=straight20 || long80 || probe120 || (argc==2 && std::string(argv[1])=="--timing");
+         const bool mapped=argc==4 && std::string(argv[2])=="--depth-fd";
+-        const bool nano=(argc==2 || mapped) && std::string(argv[1])=="--nano960-shadow";
++        const bool wall_s01=(argc==2 || mapped) && std::string(argv[1])=="--nano960-s01";
++        const bool nano=wall_s01 || ((argc==2 || mapped) && std::string(argv[1])=="--nano960-shadow");
+         check(argc==1 || timing || nano,"metric replay options");
+         const auto profile=nano?MetricCameraProfile::Nano960Shadow:MetricCameraProfile::Reference2k;
+         const auto camera=camera_contract(profile);
+@@ -164,7 +165,7 @@
+         Localization loc(config);
+         const auto corridor=probe120?MetricCorridorProfile::Flat120Probe:
+             long80?MetricCorridorProfile::LongStraightFixture:
+-            straight20?MetricCorridorProfile::WideStraightFixture:MetricCorridorProfile::Standard;
++            (wall_s01 || straight20)?MetricCorridorProfile::WideStraightFixture:MetricCorridorProfile::Standard;
+         MetricWorldModel world(metric_calibration(profile),corridor,profile);
+         check(loc.start_session(session.epoch,session.source_clock,session.source_enable_ns) &&
+             world.start_session(session,pair),"metric session start");
+--- a/tests/integration/carla/m7_1f/active_plan_test.cpp
++++ b/tests/integration/carla/m7_1f/active_plan_test.cpp
+@@ -73,6 +73,87 @@
+     next.model=4302; EXPECT_FALSE(allow());next=good;
+     --power.braking_n; EXPECT_FALSE(allow());power=prior;
+     ++power.source_ns; EXPECT_FALSE(allow());
++}
++
++TEST(WallActivePlan, SpaceLateDriveOnlyWithinOneGrantAndControllerPeriod) {
++    // Relative Orin clocks for the w14y Front/Rear handover at frame 1629.
++    constexpr std::uint64_t previous=35475406, release=39637508, now=41703640;
++    constexpr std::uint64_t end=70642454, request=86781927, next=51647795;
++    using central::space_late_drive_batch;
++    EXPECT_TRUE(space_late_drive_batch(now,release,previous,end,end,request,next));
++    EXPECT_TRUE(space_late_drive_batch(previous+10*ms-1,release,previous,end,end,request,next));
++    EXPECT_FALSE(space_late_drive_batch(previous+10*ms,release,previous,end,end,request,next));
++    EXPECT_FALSE(space_late_drive_batch(now,release,previous,end,end+1,request,next));
++    EXPECT_FALSE(space_late_drive_batch(now,release,previous,end,end,end-1,next));
++    EXPECT_FALSE(space_late_drive_batch(now,release,previous,end,end,request,previous+10*ms));
++    constexpr auto tight=previous+30*ms;
++    EXPECT_FALSE(space_late_drive_batch(now,release,previous,tight,tight,request,next));
++    EXPECT_FALSE(space_late_drive_batch(now,release,release-5*ms,end,end,request,next));
++}
++
++TEST(WallActivePlan, EnterCruiseOnlyAfterWheelSpeedSettles) {
++    constexpr double aim=20./3.6;
++    // w14x, frame 1720. The wheel was inside the band while body speed was not.
++    EXPECT_FALSE(m12::s01_at_speed(5.508195838928223,aim,false));
++    EXPECT_TRUE(m12::s01_at_speed(5.535785143375397,aim,false));
++    EXPECT_TRUE(m12::s01_at_speed(aim+.04,aim,true));
++    EXPECT_FALSE(m12::s01_at_speed(aim+.051,aim,true));
++    EXPECT_FALSE(m12::s01_at_speed(aim-.04,aim,false));
++}
++
++TEST(WallActivePlan, Straight20UsesFunctionalTorqueAndBoundsResidualDrive) {
++    const auto c=m12::s01_allocation();
++    EXPECT_DOUBLE_EQ(c.mass_kg*c.wheel_radius_m,602.08);
++    EXPECT_DOUBLE_EQ(c.wheelbase_m,2.860470886230469);
++    EXPECT_NEAR(c.max_propulsion_nm/c.wheel_radius_m,845.070422535,1e-8);
++    central::SpeedPI pi(central::SpeedPI::Profile::CarlaWall100Hz);
++    ASSERT_TRUE(pi.initialize(1));
++    constexpr double aim=20./3.6;
++    for(std::uint64_t seq=1;seq<=1500;++seq) {
++        auto t=seq*10*ms;
++        auto out=pi.step(t,aim,central::SpeedSample{1,seq,t,aim-.1},true);
++        ASSERT_TRUE(out.valid);
++        EXPECT_LE(out.integral,1.4*.05);
++    }
++    auto t=1501*10*ms;
++    EXPECT_DOUBLE_EQ(pi.state().integral,1.4*.05);
++    auto out=pi.step(t,aim,central::SpeedSample{1,1501,t,aim+.1},true);
++    ASSERT_TRUE(out.valid);
++    EXPECT_NEAR(*out.acceleration_mps2,.21-.02,1e-12);
++    for(std::uint64_t seq=1502;seq<=1520;++seq) {
++        t=seq*10*ms;
++        out=pi.step(t,aim,central::SpeedSample{1,seq,t,aim+.1},true);
++        ASSERT_TRUE(out.valid);
++    }
++    EXPECT_LT(*out.acceleration_mps2,0.);
++    EXPECT_LT(out.integral,1.4*.05);
++}
++
++TEST(WallActivePlan, ClosedStraight20BindsClassicalSpeedAndActualPoseInterval) {
++    m12::ActivePlanState slow, fast(m12::ActiveScope::Straight20Classical);
++    slow.start_epoch(42);
++    fast.start_epoch(42);
++    auto p=plan();
++    p.target=20./3.6;
++    EXPECT_FALSE(slow.ingest(p,1011*ms,false));
++    EXPECT_FALSE(fast.ingest(p,1011*ms,true));
++    p.model=4302;
++    EXPECT_FALSE(fast.ingest(p,1011*ms,false));
++    p.model=0;
++    p.target+=1e-6;
++    EXPECT_FALSE(fast.ingest(p,1011*ms,false));
++    p.target=20./3.6;
++    ASSERT_TRUE(fast.ingest(p,1011*ms,false));
++    auto q=position(205,1045*ms);
++    q.x=20./3.6*.050;
++    ASSERT_TRUE(fast.ingest(q,1051*ms,false));
++    ASSERT_TRUE(fast.select(1052*ms,1053*ms,205,1045*ms,force()));
++    auto bad=position(206,1055*ms);
++    bad.x=.45; // More than 60 ms at 110% plus the existing 8 cm allowance.
++    ASSERT_TRUE(fast.ingest(bad,1056*ms,false));
++    m12::ActiveRejection reason{};
++    EXPECT_FALSE(fast.select(1057*ms,1058*ms,206,1055*ms,force(),&reason));
++    EXPECT_EQ(reason,m12::ActiveRejection::Anchor);
+ }
+
+ TEST(WallActivePlan, UsesOriginalPoseAndStopsAtEarliestAuthorityEnd) {
+--- a/tests/integration/carla/m7_1o_run.py
++++ b/tests/integration/carla/m7_1o_run.py
+@@ -180,8 +180,9 @@
+     joint70 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-joint50-hv70-v1"
+     if a.wall_hv_dependency_ms == 70 and not joint70: p.error("70ms requires the remote joint timing profile")
+     if joint70 and not (a.wall_step_ms == 10 and a.wall_hv_dependency_ms == 70 and
+-                            os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve", "endurance") and
+-                            os.environ.get("STRATADRIVE_TARGET_MPS") == "0.5" and
++                            os.environ.get("STRATADRIVE_M12_ROUTE") == "straight" and
++                            os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical" and
++                            os.environ.get("STRATADRIVE_TARGET_MPS") == str(20./3.6) and
+                             os.environ.get("STRATADRIVE_BOUNDED_CLOCK") == "1"):
+         p.error("invalid M12 wall10 HV qualification scope")
+     if a.wall_hv_dependency_ms==50 and not joint70 and (not a.wall_native or a.wall_step_ms!=5 or a.cameras):p.error("HV50 requires noncamera wall5 profile")
+--- a/tests/integration/carla/m7_wall_carla_probe.py
++++ b/tests/integration/carla/m7_wall_carla_probe.py
+@@ -52,8 +52,9 @@
+     joint70 = os.environ.get("STRATADRIVE_M12_HV_PROFILE") == "m12-wall10-joint50-hv70-v1"
+     if a.hv_dependency_ms == 70 and not joint70: p.error("70ms requires the remote joint timing profile")
+     if joint70 and not (a.step_ms == 10 and a.hv_dependency_ms == 70 and
+-                            os.environ.get("STRATADRIVE_M12_ROUTE") in ("straight", "curve", "endurance") and
+-                            os.environ.get("STRATADRIVE_TARGET_MPS") == "0.5" and
++                            os.environ.get("STRATADRIVE_M12_ROUTE") == "straight" and
++                            os.environ.get("STRATADRIVE_M13_WALL_ACTIVE") == "classical" and
++                            os.environ.get("STRATADRIVE_TARGET_MPS") == str(20./3.6) and
+                             os.environ.get("STRATADRIVE_BOUNDED_CLOCK") == "1"):
+         p.error("invalid M12 wall10 HV qualification scope")
+     if a.hv_dependency_ms==50 and not joint70 and (a.step_ms!=5 or a.cameras):p.error('HV50 requires noncamera wall5 profile')
+--- a/tests/integration/someip/front_adapter.cpp
++++ b/tests/integration/someip/front_adapter.cpp
+@@ -95,7 +95,11 @@
+     central::AsyncCoordinatorPort port{clock,gate,zones[0],zones[1],central::CommandRenewal::Host10ms};central::VehicleCoordinator core{port,{true,central::CommandRenewal::Host10ms, [] {
+         const auto* mode = std::getenv("STRATADRIVE_M13_OPERATING");
+         return mode && std::string_view(mode) == "1";
+-    }()}};
++    }()}, m12::s01_allocation(), [] {
++        central::NormalStopConfig stop{};
++        stop.braking_timeout_ns=10'000'000'000ULL; // normal-stop20-a1-t10-v1
++        return stop;
++    }()};
+     std::array<std::unique_ptr<zone::AsyncZoneOwner>,2> zone;
+     std::array<std::unique_ptr<simulation::m4_detail::ZoneSession>,2> zone_session;
+     std::array<std::unique_ptr<simulation::AsyncLeafOwner>,5> leaf;
+@@ -118,7 +122,7 @@
+         std::getenv("STRATADRIVE_M12_CONTROLLER_INPUT_WAIT") : "0";
+     const bool controller_late_input=controller100 && controller_wait_mode=="2";
+     const bool controller_input_wait=controller_late_input || (controller100 && controller_wait_mode=="1");
+-    central::SpeedRequest speed{.355, false, controller100 ? central::SpeedPI::Profile::CarlaWall100Hz : std::getenv("STRATADRIVE_CARLA_PLANT")
++    central::SpeedRequest speed{m12::s01_allocation().wheel_radius_m, false, controller100 ? central::SpeedPI::Profile::CarlaWall100Hz : std::getenv("STRATADRIVE_CARLA_PLANT")
+         ? central::SpeedPI::Profile::CarlaWall : central::SpeedPI::Profile::Reference};
+     std::unique_ptr<central::PurePursuit> pursuit;
+     double target_mps=.5;
+@@ -267,19 +271,22 @@
+             double low=0,high=0;
+             std::ifstream bounds(folder/"planner-load.txt");
+             check(bool(bounds>>low>>high),"planner road load envelope");
+-            planner_force.emplace(central::AllocationConfig{},central::RoadLoadBounds{low,high});
++            planner_force.emplace(m12::s01_allocation(),central::RoadLoadBounds{low,high});
+             if(const auto* value=std::getenv("STRATADRIVE_M13_WALL_ACTIVE")) {
+                 const std::string_view mode(value);
+-                check((mode=="classical" || mode=="learned") && !controller_input_wait && stationary_init_ns,
++                check(mode=="classical" && controller100 && !controller_input_wait && stationary_init_ns,
+                       "active planning fixture scope");
+                 active_learned=mode=="learned";
+-                active_plan=std::make_unique<m12::ActivePlanInbox>(folder);
++                active_plan=std::make_unique<m12::ActivePlanInbox>(folder,m12::ActiveScope::Straight20Classical);
+             }
+         }
+         if(proof && !remote){
+             if(const auto target=std::getenv("STRATADRIVE_TARGET_MPS")) {
+                 target_mps=std::stod(target);
+-                check(target_mps==.5 || target_mps==1. || target_mps==2.,"CARLA speed outside declared ODD");
++                check(target_mps==20./3.6 && active_plan && !active_learned &&
++                      std::getenv("STRATADRIVE_M12_ROUTE") &&
++                      std::string_view(std::getenv("STRATADRIVE_M12_ROUTE"))=="straight",
++                      "S01 wall fixture requires Classical at 20 km/h");
+             }
+             if(std::getenv("STRATADRIVE_M12_ROUTE")){
+                 std::ifstream file(folder/"route-points.txt");
+@@ -287,7 +294,7 @@
+                 double x,y;
+                 while(file>>x>>y)points.push_back({x,y});
+                 check(file.eof() && points.size()>=2,"frozen route input");
+-                pursuit=std::make_unique<central::PurePursuit>(std::move(points),2.860470886230469,
++                pursuit=std::make_unique<central::PurePursuit>(std::move(points),m12::s01_allocation().wheelbase_m,
+                     controller100 ? central::PurePursuit::Profile::CarlaWall100Hz : central::PurePursuit::Profile::Reference);
+             }
+         }
+@@ -516,7 +523,9 @@
+             if(!proof || !last_credit)service_credit(t,drop_lease);
+             const bool due=t>=next_management;
+             if(stop_requested && stop_release.due(plan.enable_ns,t,due) && !(epoch==3 && last_stop && service_fault("stop-request-loss"))) {
+-                const auto accepted=core.receive_stop({{epoch,stop_seq++,t,t+60*kMs},.02},now());
++                // The verified S01 route is straight. Match its functional stop
++                // with zero curvature for the whole braking interval.
++                const auto accepted=core.receive_stop({{epoch,stop_seq++,t,t+60*kMs},0.},now());
+                 check(accepted==central::CoordinatorReceive::Accepted,"normal stop request rejected");last_stop=t;
+                 event("stop-root-issued",7,t,t+60*kMs);
+             }
+@@ -716,7 +725,7 @@
+                         }
+                         if(ai) {
+                             const auto& wheel=feedback.rear.drive_actual->wheel_speed;
+-                            const auto lateral=pursuit->step(speed_slot,ai->pose,.355*wheel->value_rad_s,
++                            const auto lateral=pursuit->step(speed_slot,ai->pose,m12::s01_allocation().wheel_radius_m*wheel->value_rad_s,
+                                 ai->remaining,ai->goal,late_observation,plan_handoff);
+                             if(!lateral) {fail("carla-ai-pursuit");return;}
+                             result->request.curvature_inv_m=lateral->curvature_inv_m;
+@@ -737,7 +746,7 @@
+                                 fail("carla-route-input");return;
+                             }
+                             central::RoutePose input{epoch,pose->frame,pose->source_ns,pose->x_m,pose->y_m,pose->yaw_rad};
+-                            const auto lateral=pursuit->step(speed_slot,input,.355*drive->wheel_speed->value_rad_s,
++                            const auto lateral=pursuit->step(speed_slot,input,m12::s01_allocation().wheel_radius_m*drive->wheel_speed->value_rad_s,
+                                 std::numeric_limits<double>::infinity(),std::nullopt,late_observation);
+                             if(!lateral){
+                                 diagnose();event("speed-pose-source",7,input.source_ns,speed_slot);
+@@ -784,7 +793,8 @@
+                         const bool mission_resumed = !endurance_mission ||
+                             (mission_origin && speed_slot - mission_origin >= 34'000*kMs);
+                         const bool at_target=mission_resumed && allowed && drive && drive->wheel_speed &&
+-                            std::abs(.355*drive->wheel_speed->value_rad_s-target_mps)<=.05;
++                            m12::s01_at_speed(m12::s01_allocation().wheel_radius_m*drive->wheel_speed->value_rad_s,
++                                              target_mps,in_speed_band_since!=0);
+                         if(!at_target)in_speed_band_since=0;
+                         else if(!in_speed_band_since)in_speed_band_since=speed_slot;
+                         // Wheel feedback and physical body speed cross the target separately.
+@@ -1276,7 +1286,7 @@
+                         }else if(!service_mode){owners->freeze_normal=true;owners->fail("service-entry");service_mode=true;signals.mark(folder/"service-stop-ready");}
+                     }else if(!owners->proof){pass=true;break;} // CARLA exits on same-epoch durable End above.
+                 }
+-                if(!remote && three_enabled() && owners->stop_started && !owners->stop_complete && now()-owners->stop_started>2500*kMs)throw std::runtime_error("normal stop completion missing");
++                if(!remote && three_enabled() && owners->stop_started && !owners->stop_complete && now()-owners->stop_started>12000*kMs)throw std::runtime_error("normal stop completion missing");
+                 if(!remote && owners->protected_ns && healthy_case && !sensor_loss && !service_mode && !service_startup_requested)throw std::runtime_error("normal owner selected protection");
+                 if(!remote && owners->coordinator.state()==session::State::Failed && !owners->armed_ns)throw std::runtime_error("session failed before arm");
+                 if(remote && owners->selected_ns)signals.mark(folder/(role+"-protected"));
+--- a/tests/integration/someip/process_leaf.cpp
++++ b/tests/integration/someip/process_leaf.cpp
+@@ -473,7 +473,10 @@
+         const auto* profile=std::getenv("STRATADRIVE_M12_HV_PROFILE");
+         if(profile && std::string(profile)!="reference") {
+             require(std::string(profile)=="m12-wall10-joint50-hv70-v1" && std::getenv("STRATADRIVE_CARLA_PLANT") &&
+-                    std::getenv("STRATADRIVE_TARGET_MPS") && std::string(std::getenv("STRATADRIVE_TARGET_MPS"))=="0.5",
++                    std::getenv("STRATADRIVE_TARGET_MPS") && std::string(std::getenv("STRATADRIVE_TARGET_MPS"))=="5.555555555555555" &&
++                    std::getenv("STRATADRIVE_M12_ROUTE") && std::string(std::getenv("STRATADRIVE_M12_ROUTE"))=="straight" &&
++                    std::getenv("STRATADRIVE_M13_WALL_ACTIVE") &&
++                    std::string(std::getenv("STRATADRIVE_M13_WALL_ACTIVE"))=="classical",
+                     "Drive HV comparison scope");
+             config.hv_dependency_age_ns=70000000;
+         }

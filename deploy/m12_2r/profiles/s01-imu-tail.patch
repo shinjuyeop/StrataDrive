@@ -1,0 +1,79 @@
+--- a/deploy/m12_2r/run_ecus.sh
++++ b/deploy/m12_2r/run_ecus.sh
+@@ -96,7 +96,8 @@
+
+     [[ ${STRATADRIVE_M13_OPERATING:-0} = 1 && ${STRATADRIVE_M12_TIMING_PROFILE:-strict} = bounded-v1 ]]
+     [[ ${STRATADRIVE_M13_EXECUTION:-} = service-v2 ]]
+-    args+=(STRATADRIVE_M13_EXECUTION=service-v2)
++    [[ ${STRATADRIVE_M14_IMU_TAIL:-} = 1 && ${STRATADRIVE_M13_END_AT_HOLD:-} = 0 ]]
++    args+=(STRATADRIVE_M13_EXECUTION=service-v2 STRATADRIVE_M14_IMU_TAIL=1)
+     case "${STRATADRIVE_M13_END_AT_HOLD:-0}" in
+         0|1) args+=(STRATADRIVE_M13_OPERATING=1 "STRATADRIVE_M13_END_AT_HOLD=${STRATADRIVE_M13_END_AT_HOLD:-0}");;
+         *) exit 2;;
+--- a/deploy/m12_2r/run_integrated.sh
++++ b/deploy/m12_2r/run_integrated.sh
+@@ -11,7 +11,7 @@
+    -z ${STRATADRIVE_M12_SENSOR_LOSS:-} && -z ${STRATADRIVE_CARLA_COMPONENT_FAULT:-} ]] || exit 2
+ [[ ${STRATADRIVE_WALL_TICKS:-} = 4800 ]] || exit 2
+ case "${STRATADRIVE_WALL_FAULT:-}:${STRATADRIVE_M13_IMU_LOSS_AFTER:-0}" in
+-    link:0|:2000) ;;
++    :2000) ;;
+     *) exit 2 ;;
+ esac
+ if (( $# != 4 )); then echo 'Usage: run_integrated.sh SSH_ALIAS NX_PROJECT NEW_HOST_OUTPUT NX_RUN_NAME' >&2; exit 2; fi
+@@ -86,7 +86,7 @@
+ [[ $speed:$route = 5.555555555555555:straight ]]
+ bounded=${STRATADRIVE_BOUNDED_CLOCK:-0}
+ [[ $bounded = 0 || $bounded = 1 ]]
+-nxsrc=${STRATADRIVE_M12_NX_SOURCE:-src}
++nxsrc=src-drain
+ [[ $nxsrc =~ ^src(-[a-zA-Z0-9_-]+)?$ ]]
+ nxbuild=${STRATADRIVE_M12_NX_BUILD:-build}
+ [[ $nxbuild =~ ^build(-[a-zA-Z0-9_-]+)?$ ]]
+@@ -199,9 +199,9 @@
+     export STRATADRIVE_M12_SUPPLY_TIMING=1 STRATADRIVE_M13_FRAME_DIAGNOSTICS=streamed-supply
+     printf '%s\n' 'streamed-supply' >"$out/frame-diagnostics.txt"
+ fi
+-if [[ -z $fault && -z $component && -z $loss ]]; then
+-    export STRATADRIVE_M13_END_AT_HOLD=1
+-fi
++# The loss trial has a fixed physical horizon, including the latched tail.
++# A normal early End would require Central to attest stationary and HV-off.
++[[ $STRATADRIVE_M13_END_AT_HOLD = 0 ]]
+ mission=${STRATADRIVE_M13_MISSION:-0}
+ [[ $mission = 0 || ( $mission = 1 && $route = endurance && $ticks -ge $((plateau/10+5000)) && $STRATADRIVE_M13_END_AT_HOLD = 1 ) ]]
+ case "$active" in
+@@ -283,7 +283,7 @@
+ elif ((stream)) && [[ -n ${wal_dir:-} ]]; then
+     ln -s -- "$wal_dir/native-wire.bin" "$out/trial/native-wire.bin"
+ fi
+-ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_M12_TIMING_PROFILE=$timing STRATADRIVE_M12_CONTROLLER_HZ=$controller_hz STRATADRIVE_M12_CONTROLLER_INPUT_WAIT=$controller_input_wait STRATADRIVE_M12_PLANT_SOCKET_TIMING=$socket_timing STRATADRIVE_M12_WHEEL_PHASE=$wheel_phase STRATADRIVE_M12_EAGER_OUTPUTS=$eager STRATADRIVE_M12_STATIONARY_INIT_MS=$dwell STRATADRIVE_M12_SENSOR_LOSS=$loss STRATADRIVE_M12_LIVE_PLANNER=$live_planner STRATADRIVE_M12_HV_PROFILE=$hv_profile STRATADRIVE_M12_RECORDING=$STRATADRIVE_M12_RECORDING STRATADRIVE_BOUNDED_CLOCK=$bounded STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 STRATADRIVE_M13_OPERATING=1 STRATADRIVE_M13_EXECUTION=$STRATADRIVE_M13_EXECUTION STRATADRIVE_M13_END_AT_HOLD=$STRATADRIVE_M13_END_AT_HOLD STRATADRIVE_M13_EVIDENCE_STREAM=$evidence_stream STRATADRIVE_M13_EVIDENCE_CACHE=$evidence_cache STRATADRIVE_M13_HOST_AUDIT=$host_audit STRATADRIVE_M13_MISSION=$mission STRATADRIVE_M13_WALL_ACTIVE=$active bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
++ssh "${ssh_opts[@]}" "$peer" "cd $nx && STRATADRIVE_M14_IMU_TAIL=1 STRATADRIVE_M12_TIMING_PROFILE=$timing STRATADRIVE_M12_CONTROLLER_HZ=$controller_hz STRATADRIVE_M12_CONTROLLER_INPUT_WAIT=$controller_input_wait STRATADRIVE_M12_PLANT_SOCKET_TIMING=$socket_timing STRATADRIVE_M12_WHEEL_PHASE=$wheel_phase STRATADRIVE_M12_EAGER_OUTPUTS=$eager STRATADRIVE_M12_STATIONARY_INIT_MS=$dwell STRATADRIVE_M12_SENSOR_LOSS=$loss STRATADRIVE_M12_LIVE_PLANNER=$live_planner STRATADRIVE_M12_HV_PROFILE=$hv_profile STRATADRIVE_M12_RECORDING=$STRATADRIVE_M12_RECORDING STRATADRIVE_BOUNDED_CLOCK=$bounded STRATADRIVE_M12_ROUTE=$route STRATADRIVE_TARGET_MPS=$speed STRATADRIVE_CARLA_COMPONENT_FAULT=$component STRATADRIVE_CARLA_STREAM=$stream STRATADRIVE_NATIVE_DURATION_MS=$STRATADRIVE_NATIVE_DURATION_MS STRATADRIVE_PLATEAU_MS=$plateau STRATADRIVE_CARLA_ACTUATOR_2MS=$fast STRATADRIVE_CARLA_PLANT=1 STRATADRIVE_M13_OPERATING=1 STRATADRIVE_M13_EXECUTION=$STRATADRIVE_M13_EXECUTION STRATADRIVE_M13_END_AT_HOLD=$STRATADRIVE_M13_END_AT_HOLD STRATADRIVE_M13_EVIDENCE_STREAM=$evidence_stream STRATADRIVE_M13_EVIDENCE_CACHE=$evidence_cache STRATADRIVE_M13_HOST_AUDIT=$host_audit STRATADRIVE_M13_MISSION=$mission STRATADRIVE_M13_WALL_ACTIVE=$active bash $nxsrc/deploy/m12_2r/run_ecus.sh $nxbuild ../m12-2-60eeddcc/deps/install/lib results/$label $nxcase" >"$out/nx.log" 2>&1 &
+ ecus=$!
+ collector=
+ if ((evidence_stream)); then
+--- a/tests/integration/someip/front_run.py
++++ b/tests/integration/someip/front_run.py
+@@ -329,6 +329,7 @@
+                 load=subprocess.Popen([sys.executable,str(ROOT/'tests/integration/runtime/check_m4_faults.py'),'--load-child',str(d),'--cpu',str(cpu)],stdout=subprocess.PIPE,stderr=err,text=True)
+                 loads.append((cpu,load));ready,_,_=select.select([load.stdout],[],[],3)
+                 if not ready or load.stdout.readline().strip()!='LOAD_READY':raise RuntimeError('load startup failure')
++        plant_start = time.monotonic()
+         plant=launch('plant');pilot.wait_for(lambda:(folder/'plant-ready').exists())
+         central=launch('central')
+         front=None
+@@ -540,6 +541,14 @@
+             (folder/'stop-front').touch();front2.wait(timeout=3);(folder/'stop-central').touch();central2.wait(timeout=3)
+             c2=json.loads((folder/'central-2.json').read_text());f2=json.loads((folder/'front-2.json').read_text())
+             result['post_full_restart']=central2.returncode==0 and front2.returncode==0 and c2['epoch']==2 and c2['release_ack_mask']==255 and c2['armed_ns']>0 and f2['steering_applied']>=10 and f2['brake_applied']>=10
++        if os.environ.get('STRATADRIVE_M14_IMU_TAIL') == '1':
++            # Control ECUs can close on stale IMU input. Only the independent
++            # Plant receiver remains to check Actual, durable End and EndAck.
++            # Bound it by the existing run horizon, measured from launch.
++            if case != 'normal' or os.environ.get('STRATADRIVE_M13_END_AT_HOLD') != '0':
++                raise ValueError('expected a fixed horizon for IMU loss')
++            deadline = plant_start + int(os.environ['STRATADRIVE_NATIVE_DURATION_MS']) / 1000 + 5
++            plant.wait(timeout=max(0., deadline - time.monotonic()))
+         (folder/'stop-plant').touch();plant.wait(timeout=3)
+         result['pass']=True
+     except Exception as e:result['error']=f'{type(e).__name__}: {e}'

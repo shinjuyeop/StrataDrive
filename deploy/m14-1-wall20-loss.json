@@ -1,0 +1,452 @@
+{
+  "scope": "S01 Classical 20 km/h fault response, separate from normal shutdown",
+  "runs": {
+    "w14imu": {
+      "physical": {
+        "stop_distance_from_motion_sample_m": 10.183887691493425,
+        "imu_loss": {
+          "first_drop": 2295,
+          "last_normal": 2298,
+          "dropped": 2800,
+          "first_rejection": {
+            "slot_ns": 1103400946442564,
+            "check_ns": 1103400946645741,
+            "used_frame": 2295,
+            "physical_frame": 2296,
+            "stale": [
+              "imu"
+            ],
+            "imu_age_ns": 23827037,
+            "wheel_age_ns": 13708453,
+            "gnss_age_ns": 13708453,
+            "previous_request_end_ns": 1103400981631949,
+            "held": true,
+            "same_slot_request": null,
+            "physical_pose": {
+              "udp": {
+                "begin_ns": 1103400951489138,
+                "end_ns": 1103400951618263,
+                "source_ns": 22835954101,
+                "imu_ns": 0,
+                "gnss_ns": 0,
+                "wheel_ns": 0
+              },
+              "push": {
+                "begin_ns": 1103400951618263,
+                "end_ns": 1103400951699803,
+                "source_ns": 22835954101,
+                "imu_ns": 0,
+                "gnss_ns": 0,
+                "wheel_ns": 0
+              },
+              "receipt": {
+                "begin_ns": 1103400944672125,
+                "end_ns": 1103400944672125,
+                "source_ns": 1103400942794558,
+                "imu_ns": 0,
+                "gnss_ns": 0,
+                "wheel_ns": 0
+              },
+              "snapshot": {
+                "begin_ns": 1103400951788830,
+                "end_ns": 1103400952575422,
+                "source_ns": 22835954101,
+                "imu_ns": 0,
+                "gnss_ns": 0,
+                "wheel_ns": 0
+              },
+              "joined": {
+                "begin_ns": 1103400952575422,
+                "end_ns": 1103400952722372,
+                "source_ns": 22835954101,
+                "imu_ns": 0,
+                "gnss_ns": 0,
+                "wheel_ns": 0
+              },
+              "sent": {
+                "begin_ns": 1103400952883307,
+                "end_ns": 1103400952944365,
+                "source_ns": 1103400942794558,
+                "imu_ns": 1103400922818704,
+                "gnss_ns": 1103400932937288,
+                "wheel_ns": 1103400942794558
+              },
+              "rx": 1103400956662500
+            }
+          },
+          "rejected": 4,
+          "callbacks_before_loss": 2000,
+          "observed_before": 2000,
+          "observed_without_imu": 2793,
+          "plan": [
+            595,
+            0
+          ],
+          "request_ns": 1103400916648843,
+          "trigger": "CARLA_server_trip"
+        },
+        "final_contactors_open": true,
+        "passed": true,
+        "fault": "imu",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 5.5713128662109375,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 485474017462046,
+        "injection_ns": 485474017448026,
+        "detection_ns": 485474059129262,
+        "authority_closed_and_protect_selected_ns": 485474059129262,
+        "first_zero_wheel_torque_ns": 485474059671337,
+        "first_1mpa_at_zero_ns": 485474265690151,
+        "first_stopped_ns": 485477966473895,
+        "protected_physics": 2796,
+        "stationary_physics": 2405,
+        "exits": {
+          "carla": 1,
+          "nx": 0
+        },
+        "host_plant_exit": 1
+      },
+      "completed": 4800,
+      "skips": 0,
+      "expired": 0,
+      "rtf": 1.0000535774965909,
+      "original": "PASS",
+      "end_ack": false,
+      "nx_exits": {
+        "plant": 1,
+        "central": 1,
+        "front": 0,
+        "rear": 0
+      },
+      "normal_fixture_passed": false,
+      "detection_upper_ms": 41.681236,
+      "selection_after_detection_ms": 0.0,
+      "from_selection_ms": {
+        "zero": 0.542075,
+        "pressure": 206.560889,
+        "stopped": 3907.344633
+      },
+      "sha256": {
+        "w14imu.independent.json": "4408bcb5947607bbd3c95266959852ab0e5c53cf05e49fe743b1e48525d9ac0b",
+        "w14imu.env": "d6645cc32116031de148c467ac9d47ff48367357275a154e3fda2cb7165ff882",
+        "w14imu/trial/result.json": "5027fd1cab2246f9fb58d9df108fb100cbac22d5f9934752b0181563ace2a78f",
+        "w14imu/trial/trace.jsonl": "7d84c0a7eb49c45547124f2aa836bab860794f00389edd51b1f4a78ece8e0f08",
+        "w14imu/trial/native-terminal-power.csv": "24eae37bfff23da2128463a8250967d40b2488b8e6766ab623477d8aa4d538ae",
+        "w14imu/trial/native-first-boundary.csv": "3e6a45d53dbec35521df24dedc0a4978e6b9d6fd2b0d0784923759f346b8bfd1",
+        "w14imu/integrated-audit.json": "07211e7ea221500fc50d71c17c1ec55c3f9cca4ec43c906797d2f88f65f28dae",
+        "w14imu/nx/result.json": "85d3135f8dc4708944b11c50abb09793561fd9f7167c7674c5478fd9dabc84d3",
+        "w14imu/nx/live-plan.jsonl": "d8cc5099ce9ee25e636b22516e796b1433619f6a78c21d26b981b6e24a3e4722",
+        "w14imu/trial/imu-loss.csv": "a60dcd5ea158fc7c5406bf341193c574ed6dbfe5ad815a8d97b1d005226f6df5"
+      }
+    },
+    "w14link": {
+      "physical": {
+        "stop_distance_from_motion_sample_m": 9.957593379482297,
+        "s01_link": {
+          "injected_frame": 2202,
+          "last_normal": 2202,
+          "trigger": "Plant_trip",
+          "plan": [
+            599,
+            0
+          ],
+          "request_ns": 1103575851977755
+        },
+        "final_contactors_open": true,
+        "passed": true,
+        "fault": "link",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 5.57160400390625,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 485648941969004,
+        "injection_ns": 485648941969004,
+        "detection_ns": 485648942035430,
+        "authority_closed_and_protect_selected_ns": 485648942407081,
+        "first_zero_wheel_torque_ns": 485648950418601,
+        "first_1mpa_at_zero_ns": 485649150411417,
+        "first_stopped_ns": 485652851023699,
+        "protected_physics": 2800,
+        "stationary_physics": 2410,
+        "exits": {
+          "carla": 0,
+          "nx": 0
+        },
+        "host_plant_exit": 1
+      },
+      "completed": 4800,
+      "skips": 0,
+      "expired": 0,
+      "rtf": 1.00006649865243,
+      "original": "PASS",
+      "end_ack": false,
+      "nx_exits": {
+        "plant": 1,
+        "central": 1,
+        "front": 0,
+        "rear": 0
+      },
+      "normal_fixture_passed": false,
+      "detection_upper_ms": 0.066426,
+      "selection_after_detection_ms": 0.371651,
+      "from_selection_ms": {
+        "zero": 8.01152,
+        "pressure": 208.004336,
+        "stopped": 3908.616618
+      },
+      "sha256": {
+        "w14link/fault-audit.json": "46698d444b0fe89ac535f2d1ad8495c85fd4865e08cb3be0243fb703fc5276a5",
+        "w14link.env": "e0446a36f3662d16bd2d796d3b8e00f9b43d4dd20052c858672386412219e717",
+        "w14link/trial/result.json": "a99858a91080ea92aa9ce2e932fa05927254ca0672eb8e40d639613f0441d31b",
+        "w14link/trial/trace.jsonl": "69b9ff32ec14e3edd6ade7ae2592ea319cbf450d091c6841cb02d4d8ee85644c",
+        "w14link/trial/native-terminal-power.csv": "f0d196f284214143905ff394987c1a34b8ef8fa72a7bac6dcc35790fe7f7e4aa",
+        "w14link/trial/native-first-boundary.csv": "7b43a98333f4e5006dc90072f9a78f07071f018d1d1b5a787b54e732ffde801e",
+        "w14link/integrated-audit.json": "a7e79868406cf15693e929f307075d7c0eb0870ce0d5a382a1af8518261adb69",
+        "w14link/nx/result.json": "c2dcb04e68f5306801197a2fa8596e737bc8149099bf8e540379de0b0f401136",
+        "w14link/nx/live-plan.jsonl": "71bebcf6a779bb15860ea906918b09954bf2e411fb26b361257618d8f2dd49bb",
+        "w14link/trial/native-injection.csv": "c2c8def64c4d3dc3ff2bd66e4620ba21dbcceca6f319c859073e1099f717b7b7"
+      }
+    },
+    "w14tail": {
+      "physical": {
+        "stop_distance_from_motion_sample_m": 10.189200258163794,
+        "imu_loss": {
+          "first_drop": 2199,
+          "last_normal": 2202,
+          "dropped": 2800,
+          "first_rejection": {
+            "slot_ns": 1103702629410400,
+            "check_ns": 1103702629583920,
+            "used_frame": 2199,
+            "physical_frame": 2200,
+            "stale": [
+              "imu"
+            ],
+            "imu_age_ns": 24439459,
+            "wheel_age_ns": 14285643,
+            "gnss_age_ns": 14285643,
+            "previous_request_end_ns": 1103702664172321,
+            "held": true,
+            "same_slot_request": null,
+            "physical_pose": {
+              "udp": {
+                "begin_ns": 1103702635741353,
+                "end_ns": 1103702635822956,
+                "source_ns": 22231626554,
+                "imu_ns": 0,
+                "gnss_ns": 0,
+                "wheel_ns": 0
+              },
+              "push": {
+                "begin_ns": 1103702635822956,
+                "end_ns": 1103702635946833,
+                "source_ns": 22231626554,
+                "imu_ns": 0,
+                "gnss_ns": 0,
+                "wheel_ns": 0
+              },
+              "receipt": {
+                "begin_ns": 1103702627203183,
+                "end_ns": 1103702627203183,
+                "source_ns": 1103702625380354,
+                "imu_ns": 0,
+                "gnss_ns": 0,
+                "wheel_ns": 0
+              },
+              "snapshot": {
+                "begin_ns": 1103702635990547,
+                "end_ns": 1103702636424485,
+                "source_ns": 22231626554,
+                "imu_ns": 0,
+                "gnss_ns": 0,
+                "wheel_ns": 0
+              },
+              "joined": {
+                "begin_ns": 1103702636424485,
+                "end_ns": 1103702636540745,
+                "source_ns": 22231626554,
+                "imu_ns": 0,
+                "gnss_ns": 0,
+                "wheel_ns": 0
+              },
+              "sent": {
+                "begin_ns": 1103702636633869,
+                "end_ns": 1103702636805460,
+                "source_ns": 1103702625380354,
+                "imu_ns": 1103702605144461,
+                "gnss_ns": 1103702615298277,
+                "wheel_ns": 1103702625380354
+              }
+            }
+          },
+          "rejected": 4,
+          "callbacks_before_loss": 2000,
+          "observed_before": 2000,
+          "observed_without_imu": 2793,
+          "plan": [
+            591,
+            0
+          ],
+          "request_ns": 1103702609413728,
+          "trigger": "CARLA_server_trip"
+        },
+        "final_contactors_open": true,
+        "passed": true,
+        "fault": "imu",
+        "checks": {
+          "moving": true,
+          "detected": true,
+          "selected": true,
+          "response": true,
+          "latched": true,
+          "stop_hold": true,
+          "physical": true,
+          "ev": true,
+          "authority": true
+        },
+        "physical_speed_mps": 5.571488037109375,
+        "causal_bus_observation": null,
+        "injection_latest_host_ns": 485775700021260,
+        "injection_ns": 485775700009679,
+        "detection_ns": 485775741915752,
+        "authority_closed_and_protect_selected_ns": 485775741915752,
+        "first_zero_wheel_torque_ns": 485775743131554,
+        "first_1mpa_at_zero_ns": 485775948218628,
+        "first_stopped_ns": 485779648943291,
+        "protected_physics": 2796,
+        "stationary_physics": 2405,
+        "exits": {
+          "carla": 0,
+          "nx": 0
+        },
+        "host_plant_exit": 0
+      },
+      "completed": 4800,
+      "skips": 0,
+      "expired": 0,
+      "rtf": 1.0000640416858397,
+      "original": "PASS",
+      "end_ack": true,
+      "nx_exits": {
+        "plant": 0,
+        "central": 1,
+        "front": 0,
+        "rear": 0
+      },
+      "normal_fixture_passed": false,
+      "detection_upper_ms": 41.906073,
+      "selection_after_detection_ms": 0.0,
+      "from_selection_ms": {
+        "zero": 1.215802,
+        "pressure": 206.302876,
+        "stopped": 3907.027539
+      },
+      "power": {
+        "verified": true,
+        "verified_observation_loss_block": false,
+        "withheld_receipts": 0,
+        "final_feedback": {
+          "current_a": 0.25,
+          "bus_v": 1.272766543406272e-58,
+          "contact_bits": 0
+        },
+        "final_shutdown_blocked": false,
+        "phases": [
+          {
+            "phase": 8,
+            "tick_ns": 485775742570736,
+            "frame": 0,
+            "current_a": null,
+            "bus_v": null,
+            "contact_bits": null
+          },
+          {
+            "phase": 9,
+            "tick_ns": 485775802570736,
+            "frame": 2209,
+            "current_a": 0.37500664112248416,
+            "bus_v": 399.97874953512144,
+            "contact_bits": 3
+          },
+          {
+            "phase": 10,
+            "tick_ns": 485775832570736,
+            "frame": 2212,
+            "current_a": 0.25,
+            "bus_v": 399.9162413927189,
+            "contact_bits": 0
+          },
+          {
+            "phase": 1,
+            "tick_ns": 485776352570736,
+            "frame": 2264,
+            "current_a": 0.25,
+            "bus_v": 29.703211614268596,
+            "contact_bits": 0
+          }
+        ],
+        "observed_low_current_span_ms": 50.16689
+      },
+      "plant": {
+        "model": "HostCARLA",
+        "sensor_frames": 4800,
+        "end_received_ns": 1103730636092361,
+        "last_frame": 4998,
+        "durable_frame": 4998,
+        "pass": true
+      },
+      "end": {
+        "frame": "4998",
+        "durable": "4998",
+        "count": "4800",
+        "sent_ns": "485803719743639",
+        "ack_ns": "485803720120092"
+      },
+      "sha256": {
+        "w14tail/fault-audit.json": "1f5b573f746726b4faca5adfb5c94ea403ca99f3415c21dc63bb03e778529a02",
+        "w14tail.env": "d6645cc32116031de148c467ac9d47ff48367357275a154e3fda2cb7165ff882",
+        "w14tail/trial/result.json": "f40d7473f573816d6d5f5501e2014b2e74ab4024836c6b33e31c619c75308509",
+        "w14tail/trial/trace.jsonl": "201c8bd2b110c92d4641d1870c6150f0d74ad6d4361e1311ffe12ff52bf4cef2",
+        "w14tail/trial/native-terminal-power.csv": "df7d961a7ed116bd237c60eb52554b35e7a21f22432e1ea16e5aa97379ff7c99",
+        "w14tail/trial/native-first-boundary.csv": "43d27f4f25ec43108e2a5aafba20d2ef4198fe500174bf01b896f3d1e325cb03",
+        "w14tail/integrated-audit.json": "cb44fc1048d07f67c64fbe752e99c91f1a21c4289a9257fc79525c41e48ed4f2",
+        "w14tail/nx/result.json": "61183149417d3a7ecdfd282f0c3f7e1a748686e9db48db5ae127914ca43df286",
+        "w14tail/nx/live-plan.jsonl": "fbf9fd1fc1ff1804402819f75acf2c6406e91342b5b1f53ffa5afe2e6013fe7a",
+        "w14tail/trial/imu-loss.csv": "11c8d1372c374f0b75b01d5f8062ffa5aeddb043c745b6365e90e07d8fdd1c7d",
+        "w14tail/nx/plant.json": "b605b42de86f34767dead9180f375789b4237b2dc810e298ca1f1f686d5dcad8",
+        "w14tail/trial/native-end.csv": "3421f4e8111c5e215c65c05b0b29511adbd0eeef6261501969a3de6d56307d0c",
+        "w14tail/nx/carla-wire.bin": "5cf0125cb17622038ff840045ecf52bcd23ce2bde6d0ad198a1e29a022d621f3",
+        "w14tail/trial/native-ev-sources.csv": "0a09f15ef95b531c624554d1b8bac67d661c99e396cbe4e45bee12d686c738bb"
+      }
+    }
+  },
+  "source_sha256": {
+    "host.sha": "e614e063650b0f23964c7468515b74329099f58cb68f1eecd007edae431b5e1e",
+    "host-fault.sha": "636a6ae2f802a6b8cf02e2cf2270047d776134432427c5dfa8e299c7cec14863",
+    "source.sha": "bf02b07a5b44d0a8284729006116e77347782c23c24d9d00197f22320c3c6d19",
+    "source-fault.sha": "6b7884cc878ca03c4fd7156ec208c9a3d70afa0b7644dd3f77cf8783c2f40372",
+    "source-drain.sha": "5129ac57e55097646f7f32ba6fd054f5f023e2d3357aad2a9db8490c724e31c8",
+    "s01-wall20.patch": "cfac2d2043eee401c32484d0a6025eea70b472b699d87a38c78ff3b5846aa82b",
+    "s01-fault.patch": "c6e4f93b40400a35ebc0e8530184b5b800e81c14d5cd11a3f67bc0fd7cf6e79c",
+    "s01-imu-tail.patch": "9660af0078994c0f85e4ff6d6815e7cccd871cb3bd085baabe426413fe3e549f"
+  }
+}
