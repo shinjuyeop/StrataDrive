@@ -80,10 +80,12 @@ if (scene.status == MetricStatus::Observed) {
 
 [구현과 타입](../../central/world_model/metric_world_model.hpp) · [Host 소비·replay](../../tests/integration/carla/m11_metric_replay.cpp)
 
-M11-3의 지정 평탄 곡선과 [M14-1 직선](../../profiles/m14-straight20-v1.json)은
-`MetricCorridorProfile::WideFlatFixture`로 좌우 ±1.39m에서 추가
+M11-3의 지정 평탄 곡선은 `WideFlatFixture`, [M14-1 직선](../../profiles/m14-straight20-v1.json)은
+`WideStraightFixture`를 사용한다. 두 설정 모두 좌우 ±1.39m에서 추가
 Depth 지면 표본을 수집한다. 기존 기본 열의 지원과 양쪽 추가 열을 모두 확인한 연속 셀에서
 좌우 1.45m를 제공한다. 다른 M11-3 조건과 M11-2는 기존 `Standard`의 좌우 1.25m를
 사용한다. [Classical Planner 통로 소비](classical-planner.md)
 
 이 확장 통로에서 승용차·트럭의 `OutsideRange` 표시가 사라지면 [이전 상자의 깊이를 다시 검사한다](../archive/design-decisions.md#adr-0171). 같은 방향에 현재 차량 검출이 남고 기존 상자를 통과하는 모든 표본에서 25m보다 먼 유효한 깊이를 확인한 경우에만 별도 `Lost` 기록을 만들지 않는다. 직전 관측에서 거리를 측정한 차량이 사라진 경우와 깊이가 비어 있는 경우에는 기존 추적 상실 처리를 유지한다.
+
+S01 직선에서는 [사라진 원거리 표시 한 개의 주변](../archive/design-decisions.md#adr-0172)까지 검사할 수 있다. 직전에 거리를 얻지 못한 `OutsideRange` 표시 한 개만 사라지고 150ms 안에 나머지 ID가 모두 유지된 경우에 적용한다. 이전 상자의 네 변을 25m에서 보행자 3m/s, 승용차·트럭 8m/s로 이동할 때의 픽셀 수만큼 확장한다. 전체 영역이 화면 안에 있고 16,384픽셀 이내이며 모든 픽셀에서 유효한 수평 거리 25m 초과가 확인돼야 표시를 종료한다. 어느 조건이든 충족하지 못하면 기존 추적 상실 처리를 유지한다.

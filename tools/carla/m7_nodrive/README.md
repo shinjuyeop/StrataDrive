@@ -49,6 +49,8 @@ pre-physics hook에서 표적 보행자의 입력을 0으로 바꾼다. 이 옵�
 M7 fixture의 환경 표적에만 적용된다. Ego의 주행·제동 권한과 단일 Plant Adapter 경계는
 기존 계약을 따른다. [F03 시험 프로파일](../../../profiles/m11-classical-v1.json)
 
+[M14-1 횡단 시험](../../../profiles/m14-crossing20-v1.json)은 `-StrataM14CrossingFixture`를 사용한다. 바인딩한 보행자의 시작과 정지 시점을 각각 2,980틱, 3,500틱으로 고정한다. 시작 시 차량의 초기 오른쪽 방향으로 1,200mm/s를 지시한다. 시작 전에는 보행자를 정지 상태로 생성한다. M11 즉시 출발, 선행차 감속, 벽시계 실행과 동시에 사용하지 않는다. 실행 전 [격리 모듈을 빌드하고 시험 후 복구한다](../../../deploy/m14-1-crossing.md#재현).
+
 바인딩 중 기존 제어·force/velocity/pose·physics·설정/reload·batch·일반 tick RPC는 서버에서
 거부하고 route별 거부 횟수를 조회할 수 있다. `FCarlaServer::Tick` 내부 cue도 통과시키지 않는다.
 읽기 RPC는 명시 allowlist다.
