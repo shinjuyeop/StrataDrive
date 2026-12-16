@@ -86,6 +86,10 @@ def replay_input(row):
 
 # Independent of the producer's fixture selection.
 M14_CASES = {
+    's01-40-braking': ('m14-braking40-v1', 'PROFILE M14-2-S01-BRAKING'),
+    's01-40-car': ('m14-stopped-car40-v1', 'PROFILE M14-2-S01-CAR'),
+    's01-40-dropout': ('m14-dropout40-v1', 'PROFILE M14-2-S01'),
+    's01-40': ('m14-straight40-v1', 'PROFILE M14-2-S01'),
     's02-curve': ('m14-curve-v1', 'PROFILE M14-1-S02'),
     's01-20-dropout': ('m14-dropout20-v1', 'PROFILE M14-1-S01'),
     's01-20-command-loss': ('m14-command-loss20-v1', 'PROFILE M14-1-S01'),
@@ -196,10 +200,12 @@ def evaluate(trial, output, executable):
     metadata = read_json(trial/'metric-config.json')
     config = metadata['classical']
     m14 = config['name'] in M14_CASES
+    extended = config['name'] in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking')
     curve = config['name'] == 's02-curve'
+    rapid_stop = config['name'] == 's01-40-braking'
     braking_lead = config['name'] == 's01-20-braking'
     following = braking_lead or config['name'] == 's01-20-follow'
-    obstacle = braking_lead or config['name'] in ('s01-20-car', 's01-20-crossing')
+    obstacle = rapid_stop or braking_lead or config['name'] in ('s01-20-car', 's01-40-car', 's01-20-crossing')
     controls = []
     gnss_ages = []
     outliers = 0
@@ -214,13 +220,15 @@ def evaluate(trial, output, executable):
                     'd21f0bf96b7572373995e95bb8ad6bd2f2902c2d63a75ee6ce1a073f93e1ee1c' or
                     config['first'] != 160 or config['last'] != 720 or config['route'] != 'curve'):
                 raise ValueError('S02 route identity')
-        if (config['id'] != profile or config['speed_cap_mps'] != (3 if curve else 20/3.6) or
-                config['plateau_s'] != ([12.2, 22.2] if curve else [18.34, 28.34]) or
-                config['ticks'] != (6000 if following else 3500 if curve else 4500) or
-                config['corridor_half_width_m'] != 1.45 or not config['near_field'] or
-                config.get('dropout_ticks') != ([2400, 2430] if config['name'] == 's01-20-dropout' else None) or
+        if (config['id'] != profile or config['speed_cap_mps'] != (40/3.6 if extended else 3 if curve else 20/3.6) or
+                config['plateau_s'] != ([38.34, 48.34] if extended else [12.2, 22.2] if curve else [18.34, 28.34]) or
+                config['ticks'] != (8000 if extended else 6000 if following else 3500 if curve else 4500) or
+                config['corridor_half_width_m'] != (1.65 if extended else 1.45) or not config['near_field'] or
+                config.get('dropout_ticks') != ([4400, 4430] if config['name'] == 's01-40-dropout' else
+                                               [2400, 2430] if config['name'] == 's01-20-dropout' else None) or
                 config.get('front_command_loss_ms') != (24000 if config['name'] == 's01-20-command-loss' else None) or
-                (not curve and (frozen['scenario'] != 'S01' or config['first'] != 0 or config['last'] != 720 or
+                (not curve and (frozen['scenario'] != ('S01-40' if extended else 'S01') or
+                                config['first'] != 0 or config['last'] != (920 if extended else 720) or
                                 config['route'] != 'straight')) or bool(metadata['targets']) != (obstacle or following)):
             raise ValueError('M14 fixture scope')
     server_receipt=trial.parent/'server-trial.json'
@@ -267,7 +275,7 @@ def evaluate(trial, output, executable):
             if loc['status'] == 1:
                 gnss_ages.append(now - loc['gnss_ns'])
             outliers += int(loc['reason'] == 6)
-            if native.get('stop_configuration') != s01.STOP_CONFIG:
+            if native.get('stop_configuration') != (s01.STOP_CONFIG_40 if extended else s01.STOP_CONFIG):
                 raise ValueError('M14 stop configuration')
             if control := native.get('speed_control'):
                 if not controls or controls[-1]['sequence'] != control['sequence']:
@@ -447,10 +455,18 @@ def evaluate(trial, output, executable):
                      and status['settlements'] == status['receipts'] == config['ticks']
                      and server['status'] == 'COMPLETE_ISOLATED_RUN' and server['probe_exit'] == 0
                      and server['server_exit'] == 130 and not server.get('forced_stop'))
-    if case in ('s01-20-dropout', 's01-20-command-loss'):
+    if extended:
+        from m14_long_range import braking_budget, ground_audit
+        if result['localization']['gnss_hz'] != 20:
+            raise ValueError('extended S01 fix rate')
+        result['observed_ground'] = ground_audit(trial, pairs, [h for h in history if not h['reason']])
+    if case in ('s01-20-dropout', 's01-20-command-loss', 's01-40-dropout'):
         from m14_loss import loss_metrics
         result['loss'] = loss_metrics(case, series, controls, pairs, history, omitted)
         result['passed'] = completed and result['loss']['passed'] and camera['coverage'] == 1
+        if extended and result['loss']['passed']:
+            result['braking_budget'] = braking_budget(series, result['loss']['detected_ns'])
+            result['passed'] = result['passed'] and result['braking_budget']['passed']
         (output/'results.json').write_text(json.dumps(result, indent=2)+'\n')
         return result
     if config.get('dropout_ticks'):
@@ -478,12 +494,13 @@ def evaluate(trial, output, executable):
         (output/'results.json').write_text(json.dumps(result,indent=2)+'\n')
         return result
     if m14:
-        m = result['tracking'] = s01.tracking(series, controls, following=following, braking=braking_lead, curve=curve,
+        m = result['tracking'] = s01.tracking(series, controls, following=following, braking=braking_lead, curve=curve, extended=extended,
                                               stop_plan_ns=stop_intent_ns if obstacle else None)
         stop = result['normal_stop'] = s01.normal_stop(series, m['requested_stop_ns'], stop_roots,
             first_causal_brake, stop_confirmation_span, first_complete_ns, confirmed_power_off, terminal['stop_fault'],
-            approach_mps=3.6 if following else 3. if curve else 20/3.6, braking=braking_lead)
-        result['observed_ground'] = s01.ground_support(trial, pairs, history)
+            approach_mps=40/3.6 if extended else 3.6 if following else 3. if curve else 20/3.6, braking=braking_lead or rapid_stop)
+        if not extended:
+            result['observed_ground'] = s01.ground_support(trial, pairs, history)
         if following:
             from m14_follow import evaluate_follow
             result['following'] = evaluate_follow(trial, metadata, pairs, target_gt, series, history, m)
@@ -494,6 +511,11 @@ def evaluate(trial, output, executable):
                                                stop_roots, first_causal_brake, stop_actuals, status,
                                                following=result.get('following'))
             cause_verified = result['obstacle']['passed']
+            if rapid_stop:
+                from m14_follow import rapid_response
+                response = result['rapid_stop'] = rapid_response(
+                    series, m, result['obstacle'], status, metadata['targets']['lead']['id'])
+                cause_verified = cause_verified and response['passed']
             if braking_lead:
                 from m14_follow import braking_response
                 response = result['braking_lead'] = braking_response(
@@ -501,6 +523,9 @@ def evaluate(trial, output, executable):
                 cause_verified = cause_verified and result['following']['passed'] and response['passed']
         elif not following:
             cause_verified = stop_intent_ns is None and not any(target_gt.values())
+        if extended and stop['passed']:
+            result['braking_budget'] = braking_budget(series, m['requested_stop_ns'])
+            cause_verified = cause_verified and result['braking_budget']['passed']
         passed = completed and m['passed'] and stop['passed'] and not result['rejections'] and cause_verified and not omitted
     elif case=='f01':
         mae = mean(abs(r['speed']-2) for r in steady) if steady else None

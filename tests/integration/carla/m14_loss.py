@@ -21,7 +21,9 @@ def confirmed_standstill(samples):
 
 
 def loss_metrics(case, series, controls, pairs, history, omitted):
-    if (len(series) != 4501 or not controls or not history or len(pairs) != 450 or
+    extended = case == 's01-40-dropout'
+    ticks, target, begin = (8000, 40, 4400) if extended else (4500, 20, 2400)
+    if (len(series) != ticks+1 or not controls or not history or len(pairs) != ticks//10 or
             any(b['frame'] != a['frame'] + 1 or abs(b['ns']-a['ns']-10_000_000) > 2
                 for a, b in zip(series, series[1:]))):
         raise ValueError('incomplete S01 loss evidence')
@@ -41,11 +43,11 @@ def loss_metrics(case, series, controls, pairs, history, omitted):
                         and first['omissions'] > 0 and not first['rejection'])
         source = dict(omitted_commands=last['omissions'])
     else:
-        if case != 's01-20-dropout':
+        if case not in ('s01-20-dropout', 's01-40-dropout'):
             raise ValueError('unknown loss scenario')
         barriers = sorted(r['barrier_frame'] for r in pairs.values())
         base = series[0]['frame']
-        expected = [f for f in barriers if 2400 <= f-base < 2430]
+        expected = [f for f in barriers if begin <= f-base < begin+30]
         if len(expected) != 3 or expected != omitted:
             raise ValueError('S01 lost camera barriers')
         onset = series[omitted[0]-base]['ns']
@@ -65,9 +67,10 @@ def loss_metrics(case, series, controls, pairs, history, omitted):
     peak = max((abs(r['speed']) for r in residual), default=None)
     excursion = (max(r['progress'] for r in residual)-min(r['progress'] for r in residual)
                  if residual else None)
-    errors = [abs(r['speed']*3.6-20) for r in pre]
+    errors = [abs(r['speed']*3.6-target) for r in pre]
     passed = bool(evidence and len(pre) == 60 and all(r['normal'] for r in pre) and
                   all(math.isfinite(e) and e <= 1 for e in errors) and
+                  (not extended or all(abs(r['speed'])*3.6 <= target for r in series)) and
                   0 <= detection-onset <= 100_000_000 and detection <= first['ns'] and
                   response and 0 <= response['ns']-detection <= 230_000_000 and
                   stopped and peak <= .05 and last['ns']-stopped['ns'] >= 1_000_000_000 and

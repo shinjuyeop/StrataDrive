@@ -10,6 +10,10 @@ REAR = [-1.3886322021484376, 7.6293945e-8, .3595409393310547]
 def load_route(path, *, collection=False, endurance=False):
     raw = Path(path).read_bytes()
     r = json.loads(raw)
+    if r['schema'] == 'm14-straight40-v1':
+        if hashlib.sha256(raw).hexdigest() != 'ff06a324be10301872bde4a53d8d2bdc3cb1433987aba11e897bd2310d8ce58d':
+            raise ValueError('extended S01 route identity')
+        return r
     if endurance:
         if hashlib.sha256(raw).hexdigest() != 'a4e2f8e005754925606fcf650a8701172184de8b38f047b68e20ed1156e2cc2d':
             raise ValueError('frozen Town04 endurance route identity')

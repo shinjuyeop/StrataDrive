@@ -8,7 +8,7 @@ import sys
 import time
 
 from replay import connect
-from wire import DOMAIN, ENDURANCE_TICKS, check_s01, Session, fixed_json, parse_json
+from wire import DOMAIN, ENDURANCE_TICKS, S01, check_s01, Session, fixed_json, parse_json
 
 
 def sever_tunnels(mode):
@@ -52,7 +52,7 @@ def main(config_file, argv):
     cap = float(cap)
     case = local.get("case")
     endurance = case in ENDURANCE_TICKS
-    if (case != "s01-20" and cap not in ((.5,) if endurance else (1.5, 2.0))) or near != "1" or wider not in ("0", "1"):
+    if (case not in S01 and cap not in ((.5,) if endurance else (1.5, 2.0))) or near != "1" or wider not in ("0", "1"):
         raise ValueError("unregistered planning fixture")
     learned = "--learned-control" in options
     learned_fault = "none"
@@ -69,7 +69,7 @@ def main(config_file, argv):
                   model_sha256=local["model_sha256"], fault=learned_fault,
                   planner=planner, speed_cap_mps=cap, case=case,
                   cruise_reference=local.get("cruise_reference", False))
-    if case == "s01-20":
+    if case in S01:
         config["gnss_hz"] = local.get("gnss_hz")
         check_s01(config)
     cut = int(os.environ.get("STRATADRIVE_M12_CUT_AFTER", "0"))

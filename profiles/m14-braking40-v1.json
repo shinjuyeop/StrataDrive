@@ -1,0 +1,33 @@
+{
+  "id": "m14-braking40-v1",
+  "localization_profile": "m11-localization-v1",
+  "metric_profile": "m11-metric-world-v1",
+  "closed_fixture_near_field": true,
+  "near_field_basis": "Isolated Town06_Opt lane with one forward moving car, a scripted deceleration and no lateral ingress.",
+  "cases": {
+    "s01-40-braking": {
+      "ticks": 8000,
+      "route": "straight",
+      "first": 0,
+      "last": 920,
+      "speed_cap_mps": 11.11111111111111,
+      "corridor_half_width_m": 1.65,
+      "plateau_s": [
+        38.34,
+        48.34
+      ],
+      "target": {
+        "name": "lead",
+        "blueprint": "vehicle.audi.a2",
+        "x_m": 148,
+        "y_m": 0,
+        "speed_mps": 5.5,
+        "deceleration": {
+          "first_tick": 5350,
+          "last_tick": 5460,
+          "speed_mps": 0
+        }
+      }
+    }
+  }
+}

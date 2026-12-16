@@ -21,7 +21,13 @@ case "$case_name" in
         ticks=4500
         route_profile=tests/integration/carla/scenarios/m8_straight30_v1.json
         classical_profile=profiles/m14-straight20-v1.json
-        m14=1
+        m14=$case_name
+        ;;
+    s01-40)
+        ticks=8000
+        route_profile=tests/integration/carla/scenarios/m14_straight40_v1.json
+        classical_profile=profiles/m14-straight40-v1.json
+        m14=$case_name
         ;;
     f01) ticks=1300 ;;
     f02) ticks=1300; route=curve ;;
@@ -59,7 +65,7 @@ case "$planner" in
 esac
 gnss_hz=${STRATADRIVE_M12_FUNCTIONAL_GNSS_HZ:-10}
 [[ $gnss_hz = 10 || $gnss_hz = 20 ]]
-if [[ $m14 = 1 ]]; then
+if [[ $m14 != 0 ]]; then
     [[ $planner = classical && $gnss_hz = 20 && ${STRATADRIVE_M12_ACTIVE_CAMERA:-0} = 0 &&
        ${STRATADRIVE_M12_ASYNC_CAMERA:-0} = 0 && ${STRATADRIVE_M12_STREAM_PLANT:-0} = 1 ]]
 fi

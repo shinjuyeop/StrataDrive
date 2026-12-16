@@ -16,18 +16,43 @@ MAX_IMAGE_PAIR = 2 * (2560 * 1536 * 4 + 100_000)
 DOMAIN = 0x4D3746554E435449
 PERCEPTION_AGE_NS = 100_000_000
 ENDURANCE_TICKS = {f"endurance-{minutes}": minutes * 6000 for minutes in (1, 5, 15, 30)}
-S01_TICKS = 4500
+
+
+@dataclass(frozen=True)
+class StraightMission:
+    ticks: int
+    speed_kmh: int
+    header: str
+    digest: str
+
+
+S01 = {
+    "s01-20": StraightMission(4500, 20, "PROFILE M14-1-S01",
+                              "3b24a33e212fc35ef3800edfeaf1fa110a389aba5c51ed6e78e6f67931f46dd4"),
+    "s01-40": StraightMission(8000, 40, "PROFILE M14-2-S01",
+                              "4be28a37c17a6c8773e209ea3b5d90ebf2981c539ddde7ede6d43247c5fa7b9e"),
+}
+
+
+def straight_scope(value):
+    if value in (None, "0"):
+        return None
+    if value == "1":
+        return "s01-20"  # Initial distributed 20 km/h launcher.
+    if value not in S01:
+        raise ValueError("unregistered S01 session")
+    return value
 
 
 def check_s01(config):
     """Both ends check the full transmitted route, before starting the native process."""
-    if (config.get("case") != "s01-20" or config.get("planner") != "classical" or
-            config.get("fault") != "none" or config.get("ticks") != S01_TICKS or
+    mission = S01.get(config.get("case"))
+    if (not mission or config.get("planner") != "classical" or
+            config.get("fault") != "none" or config.get("ticks") != mission.ticks or
             config.get("gnss_hz") != 20 or config.get("wider") is not True or
-            config.get("cruise_reference") is not False or config.get("speed_cap_mps") != 20 / 3.6 or
+            config.get("cruise_reference") is not False or config.get("speed_cap_mps") != mission.speed_kmh / 3.6 or
             config.get("loc_profile") != "m11:control 0 -0.00034114037011968905 0.40000000000000002" or
-            not isinstance(config.get("route"), str) or hashlib.sha256(config["route"].encode()).hexdigest() !=
-            "3b24a33e212fc35ef3800edfeaf1fa110a389aba5c51ed6e78e6f67931f46dd4"):
+            not isinstance(config.get("route"), str) or hashlib.sha256(config["route"].encode()).hexdigest() != mission.digest):
         raise ValueError("expected the frozen Classical S01 functional mission")
 
 

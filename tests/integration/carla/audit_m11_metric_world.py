@@ -49,6 +49,8 @@ def pair_audit(trial, pairs, config):
     cols=('image_size_x','image_size_y','fov','sensor_tick','lens_k','lens_kcube','lens_x_size','lens_y_size')
     assert all(cameras['rgb']['attributes'][key]==cameras['depth']['attributes'][key] for key in cols)
     assert cameras['rgb']['id']!=cameras['depth']['id']
+    if not pairs:
+        raise ValueError('missing camera pair evidence')
     states={row['frame']:row['native'] for row in json_rows(trial/'trace.jsonl')}
     assert all(b['frame']-a['frame']==10 and abs(b['source_ns']-a['source_ns']-100000000)<=4
                for a,b in zip(pairs,pairs[1:]))

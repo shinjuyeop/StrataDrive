@@ -35,14 +35,18 @@ def configure(options, route):
     endurance = bool(classical and classical['name'].startswith('endurance-'))
     m14 = bool(classical and classical['id'] in M14_PROFILES)
     curve = m14 and classical['name'] == 's02-curve'
-    straight20 = m14 and not curve
+    straight40 = m14 and classical['name'] in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking')
+    straight20 = m14 and not curve and not straight40
     if m14 and (not route or mode != 'control' or name != classical['route'] or options.localization_fault or
                 (straight20 and route.get('scenario') != 'S01')):
-        raise ValueError('M14-1 requires its frozen route and closed-loop localization')
+        raise ValueError('M14 requires its frozen route and closed-loop localization')
+    if straight40 and hashlib.sha256(json.dumps(route, sort_keys=True).encode()).hexdigest() != (
+            '3ead6968b49d0811ea3be8c37680678cd88c0100de41808b7dd9787a4b883620'):
+        raise ValueError('extended S01 route identity')
     if curve and hashlib.sha256(json.dumps(route, sort_keys=True).encode()).hexdigest() != (
             '2aaf918d48e7c5f1c4e1d80e2344d8c7b55d6366a5b67079a2ff0e07ed0190f5'):
         raise ValueError('S02 route identity')
-    route_schema = ('m8-reference-v1' if straight20 else 'm13-endurance-v1' if endurance else
+    route_schema = ('m14-straight40-v1' if straight40 else 'm8-reference-v1' if straight20 else 'm13-endurance-v1' if endurance else
                     'm11-collection-route-v1' if options.classical_collection else 'm8-curve30-v1')
     if (not route or route['schema'] != route_schema or not options.solver_work
             or not options.simulation_continuous or (options.cameras and not options.metric_camera) or options.speed_loop

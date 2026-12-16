@@ -1,4 +1,4 @@
-"""M14-1 host fixture and independent score regression tests."""
+"""M14 host fixture and independent score regression tests."""
 import json
 import os
 from pathlib import Path
@@ -30,6 +30,28 @@ class M14Profile(unittest.TestCase):
                 source = json.loads((PROFILES/(profile+'.json')).read_text())
                 self.assertEqual(source['id'], profile)
                 self.assertEqual(set(source['cases']), {name})
+
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_extended_straight_requires_its_original_460m_route(self):
+        self.options.metric_camera[1] = 's01-40'
+        self.options.classical = PROFILES/'m14-straight40-v1.json'
+        self.options.ticks = 8000
+        route = load_route(HERE/'scenarios/m14_straight40_v1.json')
+        self.assertEqual(route['points'][90:811], self.route['points'])
+        with self.assertRaises(ValueError):
+            configure(self.options, route)
+        self.options.localization_gnss_hz = 20
+        with self.assertRaises(ValueError):
+            configure(self.options, self.route)
+        config, selected = configure(self.options, route)
+        self.assertEqual(config['route'], 'straight')
+        self.assertEqual(len(selected['points']), 921)
+        self.assertEqual(selected['ticks'], 8000)
+        route['points'][920]['x'] -= .01
+        with self.assertRaises(ValueError):
+            configure(self.options, route)
+        with patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='remote'), self.assertRaises(ValueError):
+            classical_case(self.options)
 
     @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
     def test_s02_binds_full_route_before_selecting_the_curve(self):
@@ -66,6 +88,46 @@ class M14Profile(unittest.TestCase):
                     self.assertRaises(ValueError):
                 classical_case(self.options)
 
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_extended_native_command_opts_into_the_wider_depth_scan(self):
+        import sys
+        from unittest.mock import MagicMock
+        with patch.dict(sys.modules, carla=MagicMock()):
+            from m7_1q_probe import native_command
+        self.options.ticks = 8000
+        self.options.localization_gnss_hz = 20
+        self.options.native = self.options.output = HERE
+        self.options.scenario = self.options.diagnostic_fault = None
+        self.options.sampled_actual = self.options.terminal_response = False
+        self.options.fault = 'none'
+        for suffix, case in [('straight', 's01-40'), ('dropout', 's01-40-dropout'),
+                             ('stopped-car', 's01-40-car')]:
+            self.options.metric_camera[1] = case
+            self.options.classical = PROFILES/f'm14-{suffix}40-v1.json'
+            loc, route = configure(self.options, load_route(HERE/'scenarios/m14_straight40_v1.json'))
+            cmd = native_command(self.options, 1, route, 'route.txt', loc, classical_case(self.options), None, [])
+            self.assertTrue(cmd[cmd.index('--classical')+1].endswith(' 1'))
+            self.assertEqual(cmd[cmd.index('--sim-horizon-ms')+1], '80000')
+
+    def test_distributed_long_straight_requires_matching_body_and_camera_sessions(self):
+        from tempfile import TemporaryDirectory
+        self.options.ticks = 8000
+        self.options.localization_gnss_hz = 20
+        self.options.classical = PROFILES/'m14-straight40-v1.json'
+        self.options.metric_camera[1] = 's01-40'
+        session = dict(case='s01-40', planner='classical', expected_physical_intervals=8000,
+                       cruise_reference=False, gnss_hz=20)
+        with TemporaryDirectory() as d:
+            bridge = Path(d)/'bridge.json'
+            with patch.dict(os.environ, STRATADRIVE_M12_BRIDGE=str(bridge)):
+                bridge.write_text(json.dumps(session))
+                self.assertEqual(classical_case(self.options)['ticks'], 8000)
+                for change in [dict(case='s01-20'), dict(gnss_hz=10), dict(planner='learned'),
+                               dict(expected_physical_intervals=4500), dict(cruise_reference=True)]:
+                    bridge.write_text(json.dumps(session | change))
+                    with self.subTest(change=change), self.assertRaises(ValueError):
+                        classical_case(self.options)
+
     def setUp(self):
         self.options = SimpleNamespace(
             classical=PROFILES/'m14-straight20-v1.json', metric_camera=['', 's01-20', '', ''],
@@ -91,6 +153,21 @@ class M14Profile(unittest.TestCase):
                            ('classical', PROFILES/'m11-classical-v1.json')):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 classical_case(SimpleNamespace(**{**vars(self.options), key: value}))
+
+    @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
+    def test_extended_obstacle_requires_a_distinct_mission(self):
+        self.options.metric_camera[1] = 's01-40-car'
+        self.options.localization_gnss_hz = 20
+        self.options.ticks = 8000
+        self.options.classical = PROFILES/'m14-straight40-v1.json'
+        with self.assertRaises(ValueError):
+            classical_case(self.options)
+        self.options.classical = PROFILES/'m14-stopped-car40-v1.json'
+        self.assertEqual(classical_case(self.options)['target']['x_m'], 445)
+        with self.assertRaises(ValueError):
+            configure(self.options, self.route)
+        route = load_route(HERE/'scenarios/m14_straight40_v1.json')
+        self.assertEqual(configure(self.options, route)[1]['ticks'], 8000)
 
     @patch.dict(os.environ, STRATADRIVE_M12_BRIDGE='')
     def test_stopped_car_requires_its_own_route_header_and_target(self):
@@ -334,6 +411,35 @@ class S01Score(unittest.TestCase):
                                   stop_trigger_ns=self.trigger if now >= self.trigger else 0,
                                   confirmation_ns=self.trigger+6_060_000_000, handoff_ns=self.trigger+6_070_000_000,
                                   stop_state=5 if stopped else 1, stop_ack=stopped, progress=0))
+
+    def test_extended_straight_measures_body_against_40_and_preserves_wheel_limit(self):
+        origin = self.controls[0]['origin_ns']
+        trigger = origin + 49_740_000_000
+        controls = []
+        for j in range(2487):
+            t = origin + j*20_000_000
+            target = min(39.64, max(0, (j-70)*.024))/3.6
+            controls.append(dict(sequence=j, release_ns=t, origin_ns=origin, expiry_ns=t+30_000_001,
+                                 target_mps=target))
+        rows = []
+        for j in range(8001):
+            t = j*10_000_000
+            index = (t-origin)//20_000_000
+            selected = controls[index]['target_mps'] if 0 <= index < len(controls) else None
+            rows.append(dict(ns=t, frame=j, speed=selected or 0, cross=0, heading_deg=0, selected_speed=selected,
+                             normal=t < trigger, normal_stop=t >= trigger, rejection=0,
+                             stop_trigger_ns=trigger if t >= trigger else 0))
+        measure = tracking(rows, controls, extended=True)
+        self.assertTrue(measure['passed'])
+        self.assertAlmostEqual(measure['plateau_max_error_kmh'], .36)
+        self.assertEqual(measure['plateau_samples'], 200)
+        with patch.dict(rows[4200], speed=40.01/3.6):
+            self.assertFalse(tracking(rows, controls, extended=True)['passed'])
+        with patch.dict(rows[4100], speed=38.99/3.6):
+            self.assertFalse(tracking(rows, controls, extended=True)['passed'])
+        with patch.dict(controls[100], target_mps=1.):
+            with self.assertRaises(ValueError):
+                tracking(rows, controls, extended=True)
 
     def test_curve_has_its_own_fixed_window_and_post_stop_errors(self):
         controls = self.controls[:1180]

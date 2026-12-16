@@ -51,6 +51,24 @@ class LossEvidence(unittest.TestCase):
             r['drive_torque_nm'] = 5
         self.assertFalse(self.evaluate()['passed'])
 
+    def test_high_speed_fault_requires_its_own_window(self):
+        series = []
+        for i in range(8001):
+            point = self.rows[min(4500, max(0, i-2000))]
+            series.append(dict(point, ns=i*10_000_000, frame=i, speed=0 if point['stationary'] else 39.64/3.6,
+                               protection_detection_ns=44_100_000_000 if i >= 4410 else 0))
+        pairs = {i: dict(barrier_frame=i+4) for i in range(0, 8000, 10)}
+        history = [dict(reason=0, scene=dict(times=[43_940_000_000, 44_100_000_000]))]
+        def measure(omitted):
+            return loss_metrics('s01-40-dropout', series, [dict(origin_ns=0)], pairs, history, omitted)
+        self.assertTrue(measure([4404,4414,4424])['passed'])
+        with self.assertRaises(ValueError):
+            measure([2404,2414,2424])
+        with patch.dict(series[4300], speed=20/3.6):
+            self.assertFalse(measure([4404,4414,4424])['passed'])
+        with patch.dict(series[4294], speed=40.01/3.6):
+            self.assertFalse(measure([4404,4414,4424])['passed'])
+
     def test_a_brief_zero_crossing_is_not_confirmed_standstill(self):
         for r in self.rows[2653:2679]:
             r.update(stationary=False, speed=-.0015)

@@ -45,7 +45,12 @@ central::AllocationConfig allocation(bool speed) {
 }
 central::NormalStopConfig stop_configuration(RouteProfile profile) {
     central::NormalStopConfig c;
-    if(profile==RouteProfile::Straight30Stop || m14_profile(profile))c.braking_timeout_ns=10000000000ULL;
+    // 40 km/h at 1 m/s² requires 11.11 s before response and stop confirmation.
+    if(straight40_profile(profile)) {
+        c.deceleration_mps2=2.;
+        c.braking_timeout_ns=10000000000ULL;
+    }
+    else if(profile==RouteProfile::Straight30Stop || m14_profile(profile))c.braking_timeout_ns=10000000000ULL;
     return c;
 }
 double speed_target(Time elapsed) {
@@ -1126,8 +1131,10 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
     try {
         require(!m14_profile(route_profile_) || (classical_config_ &&
             classical_config_->m14_fixture() && metric_session_ &&
-            (plant_fd_<0 || route_profile_==RouteProfile::Classical20)),"M14 Classical sensor scope");
-        require(horizon_ms_!=80000 || (!route_.empty() && (route_profile_==RouteProfile::Combined || route_profile_==RouteProfile::CombinedV2)),"extended route scope");
+            (plant_fd_<0 || route_profile_==RouteProfile::Classical20 ||
+             route_profile_==RouteProfile::Classical40)),"M14 Classical sensor scope");
+        require(horizon_ms_!=80000 || (!route_.empty() && (route_profile_==RouteProfile::Combined || route_profile_==RouteProfile::CombinedV2 ||
+            straight40_profile(route_profile_))),"extended route scope");
         require(!endurance_horizon(horizon_ms_) || (!route_.empty() && route_profile_==RouteProfile::Classical &&
             classical_config_ && classical_config_->speed_cap_mps==.5 && classical_config_->closed_fixture_near_field),
             "bounded endurance route scope");
@@ -1315,9 +1322,13 @@ void FunctionalRig::localization_profile(double curvature_inv_m,std::optional<ce
 }
 void FunctionalRig::classical_profile(double speed_cap_mps,bool near_field,bool wider_corridor) {
     const bool straight20=straight20_profile(route_profile_);
+    const bool straight40=straight40_profile(route_profile_);
     const bool curve=route_profile_==RouteProfile::ClassicalCurve;
     require(!native_ && !classical_config_ && localization_ && localization_closed_loop_ &&
-        (straight20 ? speed_cap_mps==central::PlannerRouteConfig::kStraight20Mps && near_field &&
+        (straight40 ? speed_cap_mps==central::PlannerRouteConfig::kStraight40Mps && near_field &&
+            wider_corridor && localization_curvature_==0. &&
+            (plant_fd_<0 || route_profile_==RouteProfile::Classical40) :
+         straight20 ? speed_cap_mps==central::PlannerRouteConfig::kStraight20Mps && near_field &&
             wider_corridor && localization_curvature_==0. &&
             (plant_fd_<0 || route_profile_==RouteProfile::Classical20) :
          curve ? speed_cap_mps==central::PlannerRouteConfig::kCurveMps && near_field &&
@@ -1326,6 +1337,7 @@ void FunctionalRig::classical_profile(double speed_cap_mps,bool near_field,bool 
             speed_cap_mps==.5 && near_field : speed_cap_mps==2 || speed_cap_mps==1.5)),
         "classical planner fixture scope");
     central::PlannerRouteConfig config;
+    if(straight40)config.revision=central::PlannerRouteConfig::kStraight40Revision;
     if(curve)config.revision=central::PlannerRouteConfig::kCurveRevision;
     if(straight20)config.revision=central::PlannerRouteConfig::kStraight20Revision;
     config.speed_cap_mps=speed_cap_mps;config.closed_fixture_near_field=near_field;config.mass_kg=allocation(true).mass_kg;
@@ -1405,7 +1417,9 @@ void FunctionalRig::route_profile(std::vector<central::RoutePoint> points,RouteP
         if(combined)require(central::inertial_ramp_feasible(20/3.6,0,8,c.mass_kg,c.wheel_radius_m,c.max_propulsion_nm,c.max_service_braking_nm),"infeasible stop reference");
     }
     require(!native_ && profile_.empty() && !speed_profile_ && export_actual_ &&
-        plant_mode_==PlantMode::ExternalSolverWork && (profile==RouteProfile::ClassicalCurve?
+        plant_mode_==PlantMode::ExternalSolverWork && (straight40_profile(profile)?
+        (horizon_ms_==80000 && !antiwindup && !cruise_reference_enabled()):
+        profile==RouteProfile::ClassicalCurve?
         (horizon_ms_==35000 && !antiwindup && !cruise_reference_enabled()):
         straight20_profile(profile)?
         (horizon_ms_==((profile==RouteProfile::Classical20Follow ||

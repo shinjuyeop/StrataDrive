@@ -16,15 +16,19 @@ def check_lead(metadata, target_gt, series):
     expected = dict(name='lead', blueprint='vehicle.audi.a2', x_m=31.5, y_m=0, speed_mps=3.6)
     config = metadata['classical']
     braking = config.get('name') == 's01-20-braking'
+    rapid = config.get('name') == 's01-40-braking'
+    if rapid:
+        expected.update(x_m=148, speed_mps=5.5,
+                        deceleration=dict(first_tick=5350, last_tick=5460, speed_mps=0))
     if braking:
         expected['deceleration'] = dict(first_tick=5080, last_tick=5440, speed_mps=0)
-    if (config['target'] != expected or config['follow_s'] != [38.34, 48.34] or
+    if (config['target'] != expected or config.get('follow_s') != (None if rapid else [38.34, 48.34]) or
             set(metadata['targets']) != {'lead'} or metadata['targets']['lead']['type_id'] != expected['blueprint']
-            or len(series) != 6001 or set(target_gt) != {r['frame'] for r in series}):
+            or len(series) != (8001 if rapid else 6001) or set(target_gt) != {r['frame'] for r in series}):
         raise ValueError('S01 lead fixture')
     x, y, yaw = series[0]['ego_gt']
     c, s = math.cos(yaw), math.sin(yaw)
-    previous = prescribed = 31.5
+    previous = prescribed = expected['x_m']
     offsets, lateral, speeds, margins = [], [], [], []
     for tick, row in enumerate(series[1:], 1):
         actors = target_gt[row['frame']]
@@ -35,7 +39,10 @@ def check_lead(metadata, target_gt, series):
         vx, vy = actor['velocity_ue'][:2]
         station = (px-x)*c - (py+y)*s + REAR[0]
         forward = vx*c - vy*s
-        commanded = 3.6 - min(360, max(0, tick-5080))*.01 if braking else 3.6
+        commanded = expected['speed_mps']
+        if script := expected.get('deceleration'):
+            length = script['last_tick'] - script['first_tick']
+            commanded *= 1 - min(length, max(0, tick-script['first_tick']))/length
         prescribed += commanded*.01
         # Allow initial suspension settling. Test positions as well as velocity
         # to reject a frozen or teleported actor with plausible velocity fields.
@@ -44,13 +51,13 @@ def check_lead(metadata, target_gt, series):
                 row['target_speed'] == math.hypot(vx, vy)):
             raise ValueError(f'S01 lead motion at tick {tick}')
         previous = station
-        offsets.append(abs(station-prescribed) if braking else abs(station-31.5-.036*tick))
+        offsets.append(abs(station-prescribed))
         lateral.append(abs((px-x)*s + (py+y)*c))
         speeds.append(forward)
         v = max(0., row['speed'])
         # Independent physical margin, even if the front vehicle stopped
         # advancing. Charge the full 200 ms scene lifetime on every sample.
-        margins.append(row['gap'] - (1 + v*(.25+.20) + v*v/2))
+        margins.append(row['gap'] - (1 + v*(.25+.20) + v*v/(3 if rapid else 2)))
     if max(offsets) > .30 or max(lateral) > .30:
         raise ValueError('S01 lead displaced from prescribed path')
     gaps = [r['gap'] for r in series[1:]]
@@ -321,4 +328,32 @@ def braking_response(series, tracking, obstacle, status, actor_id):
                 initial_ego_mps=first['speed'], initial_lead_mps=first['target_speed'],
                 lead_reduction_ms=delay(lead_slower), ego_reduction_ms=delay(slower),
                 first_pressure_ms=delay(pressure), stop_request_ms=(trigger-origin)/1e6,
+                final_gap_m=series[-1]['gap'])
+
+
+def rapid_response(series, tracking, obstacle, status, actor_id):
+    """High-speed approach and sudden braking, without a paced-follow window."""
+    begin, end = series[5350], series[5460]
+    origin = begin['ns']
+    decision = obstacle['events'].get('decision')
+    root = tracking['requested_stop_ns']
+    binding = status['binding']
+    window = series[5351:]
+    lead_slower = next((r for r in window if r['target_speed'] <= begin['target_speed']-.25), None)
+    slower = next((r for r in window if r['speed'] <= begin['speed']-.25), None)
+    pressure = next((r for r in window if r['pressure_pa'] >= 45_000), None)
+    def delay(row):
+        return (row['ns']-origin)/1e6 if row else None
+    passed = bool(origin >= tracking['motion_origin_ns'] + FOLLOW_STOP_NS and
+                  int(binding['frame']) == series[0]['frame'] and binding.get('fixture_lead_actor') == str(actor_id) and
+                  39 <= begin['speed']*3.6 <= 40 and abs(begin['target_speed']-5.5) <= .05 and
+                  end['ns']-origin in range(1_099_999_990, 1_100_000_011) and
+                  all(r['target_speed'] <= .05 for r in series[5460:]) and
+                  decision and origin < decision['source_ns'] <= decision['release_ns'] <= root and
+                  obstacle['minimum_stopping_margin_m'] >= 0 and lead_slower and slower and pressure and
+                  lead_slower['ns'] <= slower['ns'] and all(r['stationary'] for r in series[-100:]))
+    return dict(passed=passed, onset_ns=origin, lead_stopped_ns=end['ns'], gap_at_onset_m=begin['gap'],
+                initial_ego_mps=begin['speed'], initial_lead_mps=begin['target_speed'],
+                lead_reduction_ms=delay(lead_slower), ego_reduction_ms=delay(slower),
+                first_pressure_ms=delay(pressure), stop_request_ms=(root-origin)/1e6,
                 final_gap_m=series[-1]['gap'])

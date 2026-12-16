@@ -48,7 +48,7 @@ def native_command(a, actor_id, route, native_route, localization, classical, wa
         command.extend(['--speed-profile', native_profile(localization)])
     if a.classical:
         depth = json.dumps(str(a.output/'live-depth.bgra'))
-        wider = int(classical.get('corridor_half_width_m')==1.45)
+        wider = int(classical.get('corridor_half_width_m') in (1.45, 1.65))
         command.extend(['--classical', f"{classical['speed_cap_mps']} 1 {depth} {wider}"])
         if classical['name'] == 's01-20-command-loss':
             command.extend(['--diagnostic-fault', 'front-command-loss'])
@@ -748,7 +748,7 @@ def main():
                     case('diagnostic_protection_selected',terminal['detection_ns']>=terminal['trigger_ns']>0 and native['admission']['protection'])
                     report['diagnostic_fault']=a.diagnostic_fault
                     report['physical_stopped_at_end']=all(w['solver_omega_rad_s']==0 for w in ph['wheels']) and abs(ph['body_forward_velocity_m_s'])<=.001
-                elif m14 and report['classical_case'] in ('s01-20-dropout', 's01-20-command-loss'):
+                elif m14 and report['classical_case'] in ('s01-20-dropout', 's01-20-command-loss', 's01-40-dropout'):
                     case('input_loss_protection', terminal['detection_ns'] > 0 and not terminal['trigger_ns']
                          and native['admission']['protection'] and abs(ph['body_forward_velocity_m_s']) <= .001
                          and all(w['solver_omega_rad_s'] == 0 for w in ph['wheels']))

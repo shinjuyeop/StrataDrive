@@ -58,6 +58,10 @@ def metric_config(options):
 
 
 M14_PROFILES = {
+    'm14-braking40-v1': ('s01-40-braking', 'PROFILE M14-2-S01-BRAKING'),
+    'm14-stopped-car40-v1': ('s01-40-car', 'PROFILE M14-2-S01-CAR'),
+    'm14-dropout40-v1': ('s01-40-dropout', 'PROFILE M14-2-S01'),
+    'm14-straight40-v1': ('s01-40', 'PROFILE M14-2-S01'),
     'm14-curve-v1': ('s02-curve', 'PROFILE M14-1-S02'),
     'm14-dropout20-v1': ('s01-20-dropout', 'PROFILE M14-1-S01'),
     'm14-command-loss20-v1': ('s01-20-command-loss', 'PROFILE M14-1-S01'),
@@ -79,7 +83,18 @@ def classical_case(options):
         expected_name, _ = M14_PROFILES[profile['id']]
         expected = dict(ticks=4500, route='straight', first=0, last=720, speed_cap_mps=20/3.6,
                         corridor_half_width_m=1.45, plateau_s=[18.34, 28.34])
-        if expected_name == 's02-curve':
+        if expected_name in ('s01-40', 's01-40-dropout', 's01-40-car', 's01-40-braking'):
+            expected.update(ticks=8000, last=920, speed_cap_mps=40/3.6, corridor_half_width_m=1.65, plateau_s=[38.34, 48.34])
+            if expected_name == 's01-40-dropout':
+                expected['dropout_ticks'] = [4400, 4430]
+            if expected_name == 's01-40-braking':
+                expected['target'] = dict(name='lead', blueprint='vehicle.audi.a2', x_m=148, y_m=0, speed_mps=5.5,
+                                          deceleration=dict(first_tick=5350, last_tick=5460, speed_mps=0))
+            if expected_name == 's01-40-car':
+                expected['target'] = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=445, y_m=0)
+            if options.localization_gnss_hz != 20:
+                raise ValueError('extended S01 requires 20 Hz GNSS')
+        elif expected_name == 's02-curve':
             expected.update(ticks=3500, route='curve', first=160, speed_cap_mps=3., plateau_s=[12.2, 22.2])
         elif expected_name == 's01-20-dropout':
             expected['dropout_ticks'] = [2400, 2430]
@@ -96,17 +111,17 @@ def classical_case(options):
             expected['target'] = dict(name='pedestrian', blueprint='walker.pedestrian.0001', x_m=143.5,
                                       y_m=-3.5, cross_speed_mps=1.2, start_tick=2980, stop_after_ticks=3500)
         if bridge := os.environ.get('STRATADRIVE_M12_BRIDGE'):
-            if name != 's01-20' or not Path(bridge).is_file():
+            if name not in ('s01-20', 's01-40') or not Path(bridge).is_file():
                 raise ValueError('unregistered distributed M14 fixture')
             scope = json.loads(Path(bridge).read_text())
             if (scope.get('case') != name or scope.get('planner') != 'classical' or
-                    scope.get('expected_physical_intervals') != 4500 or scope.get('cruise_reference') is not False or
+                    scope.get('expected_physical_intervals') != expected['ticks'] or scope.get('cruise_reference') is not False or
                     scope.get('gnss_hz') != 20 or options.localization_gnss_hz != 20):
                 raise ValueError('distributed S01 scope')
         if (name != expected_name or case != expected or
                 options.classical_collection or options.classical_dropout or options.learned_control or
                 options.learned_shadow):
-            raise ValueError('M14-1 requires the frozen Classical fixture')
+            raise ValueError('M14 requires the frozen Classical fixture')
     elif profile['id'] != 'm11-classical-v1' or name in {c for c, _ in M14_PROFILES.values()}:
         raise ValueError('classical fixture identity')
     if (profile['localization_profile'] != 'm11-localization-v1' or
@@ -117,7 +132,7 @@ def classical_case(options):
         raise ValueError('collection scope')
     return dict(case, name=name, id=profile['id'], near_field=True, near_field_basis=profile['near_field_basis'],
                 dropout_ticks=[500, 530] if options.classical_dropout else
-                case['dropout_ticks'] if name == 's01-20-dropout' else None)
+                case.get('dropout_ticks') if name in ('s01-20-dropout', 's01-40-dropout') else None)
 
 
 def source_ns(timestamp):

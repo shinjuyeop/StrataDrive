@@ -27,6 +27,29 @@ class EnduranceScopeTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 native_args(self.args, fixture | change, self.route, self.depth)
 
+    def test_extended_straight_cannot_inherit_short_route_or_camera_count(self):
+        import json
+        from wire import S01, straight_scope
+        root = Path(__file__).resolve().parents[2]
+        route = root/'tests/integration/carla/scenarios/m14_straight40_v1.json'
+        points = json.loads(route.read_text())['points']
+        body = 'PROFILE M14-2-S01\n' + ''.join(f"{p['x']:.17g} {-p['y']:.17g}\n" for p in points)
+        fixture = self.config | dict(case='s01-40', route=body, ticks=8000, planner='classical',
+                                     speed_cap_mps=40/3.6, wider=True, cruise_reference=False, gnss_hz=20,
+                                     loc_profile='m11:control 0 -0.00034114037011968905 0.40000000000000002')
+        cmd = native_args(self.args, fixture, self.route, self.depth)
+        self.assertEqual(cmd[cmd.index('--sim-horizon-ms')+1], '80000')
+        self.assertEqual(S01[straight_scope('s01-40')].ticks, 8000)
+        self.assertEqual(straight_scope('1'), 's01-20')
+        self.assertIsNone(straight_scope('0'))
+        with self.assertRaises(ValueError):
+            straight_scope('s01-40-car')
+        for change in [dict(case='s01-20'), dict(case='s01-40-car'), dict(gnss_hz=10),
+                       dict(speed_cap_mps=20/3.6), dict(ticks=4500), dict(route=body[:-8]),
+                       dict(wider=False), dict(planner='learned')]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                native_args(self.args, fixture | change, self.route, self.depth)
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)

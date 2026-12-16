@@ -9,7 +9,7 @@ import subprocess
 import time
 
 from physical_ai.perception.async_native_2k_v1 import MODEL_SHA256
-from wire import DOMAIN, ENDURANCE_TICKS, check_s01, monotonic, parse_json
+from wire import DOMAIN, ENDURANCE_TICKS, S01, check_s01, straight_scope, monotonic, parse_json
 
 SCOPE = (1, 42, 7)
 MODEL_PROFILE = re.compile(r"m11:control(?: [+-]?[\deE.]+){3}\Z")
@@ -25,7 +25,7 @@ def native_args(args, config, route, depth):
     cruise = config.get("cruise_reference", False)
     valid_horizon = (ticks == endurance and (planner == "learned" or cruise) and config["fault"] == "none") if endurance else (
         type(ticks) is int and 1000 <= ticks <= 3000)
-    straight = config.get("case") == "s01-20"
+    straight = S01.get(config.get("case"))
     if straight:
         check_s01(config)
     if (type(actor) is not int or not 0 < actor < (1 << 32) or type(ticks) is not int
@@ -38,7 +38,7 @@ def native_args(args, config, route, depth):
             or type(config["wider"]) is not bool):
         raise ValueError("unregistered M12 simulation configuration")
     points = config["route"].splitlines()
-    if not 3 <= len(points) <= 1000 or points[0] != ("PROFILE M14-1-S01" if straight else "PROFILE M11-3"):
+    if not 3 <= len(points) <= 1000 or points[0] != (straight.header if straight else "PROFILE M11-3"):
         raise ValueError("invalid route shape")
     route.write_text(config["route"])
     command = [str(args.native), "--native-solver-work", "1", "42", "7", str(actor),
@@ -154,7 +154,8 @@ def serve(args, channel, slot, root, evidence):
     config = parse_json(body)
     if header["authority"] != "simulation-functional":
         raise ValueError("unsupported authority")
-    if (config.get("case") == "s01-20") != (os.environ.get("STRATADRIVE_M14_S01_SIL") == "1"):
+    mission = config.get("case") if config.get("case") in S01 else None
+    if mission != straight_scope(os.environ.get("STRATADRIVE_M14_S01_SIL")):
         raise ValueError("S01 requires matching control and camera sessions")
     endurance = ENDURANCE_TICKS.get(config.get("case"), 0)
     if endurance != int(os.environ.get("STRATADRIVE_M12_ENDURANCE_TICKS", "0")):

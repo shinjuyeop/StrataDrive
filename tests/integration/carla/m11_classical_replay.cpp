@@ -112,18 +112,22 @@ int main(int argc,char** argv) {
         const bool straight20=argc==3 && (line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR" ||
                                         line=="PROFILE M14-1-S01-CROSSING" || line=="PROFILE M14-1-S01-FOLLOW" ||
                                         line=="PROFILE M14-1-S01-BRAKING");
+        const bool straight40=argc==3 && (line=="PROFILE M14-2-S01" || line=="PROFILE M14-2-S01-CAR" ||
+            line=="PROFILE M14-2-S01-BRAKING");
         const bool curve=argc==3 && line=="PROFILE M14-1-S02";
-        if(!straight20 && !curve && line!="PROFILE M11-3")throw std::runtime_error("classical route");
+        if(!straight20 && !straight40 && !curve && line!="PROFILE M11-3")throw std::runtime_error("classical route");
         std::vector<RoutePoint> points;
         RoutePoint point;
         while(file>>point.x_m>>point.y_m)points.push_back(point);
         PlannerRouteConfig config;
+        if(straight40)config.revision=PlannerRouteConfig::kStraight40Revision;
         if(curve)config.revision=PlannerRouteConfig::kCurveRevision;
         if(straight20)config.revision=PlannerRouteConfig::kStraight20Revision;
         config.speed_cap_mps=std::stod(argv[2]);config.mass_kg=1696;config.closed_fixture_near_field=true;
         const PlanningRoute route(points,config);
         const ClassicalPlanner planner(route);
-        const MetricWorldModel world({},straight20?MetricCorridorProfile::WideStraightFixture:
+        const MetricWorldModel world({},straight40?MetricCorridorProfile::LongStraightFixture:
+            straight20?MetricCorridorProfile::WideStraightFixture:
             curve?MetricCorridorProfile::WideFlatFixture:MetricCorridorProfile::Standard);
         const auto* active_setting=std::getenv("STRATADRIVE_M13_WALL_ACTIVE");
         const auto active=active_setting?std::string(active_setting):"";
@@ -132,7 +136,7 @@ int main(int argc,char** argv) {
         PlanGate gate(route,!active.empty(),active=="learned"?kInterleavedPeriodNs:minimum_release);
         const auto* cruise_setting=std::getenv("STRATADRIVE_M13_REPLAY_CRUISE_MPS");
         const double cruise=cruise_setting?std::stod(cruise_setting):0.;
-        if((straight20 || curve) && (!active.empty() || cruise_setting))throw std::runtime_error("local Classical replay only");
+        if(config.m14_fixture() && (!active.empty() || cruise_setting))throw std::runtime_error("local Classical replay only");
         if(!std::isfinite(cruise) || cruise<0 || cruise>config.speed_cap_mps)
             throw std::runtime_error("cruise reference outside route cap");
 #ifdef STRATADRIVE_LEARNED_PLANNER_ORT

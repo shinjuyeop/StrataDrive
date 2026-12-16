@@ -11,14 +11,14 @@ from m8_route_contract import REAR
 
 
 def check_target(metadata, target_gt, series):
-    expected = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=145, y_m=0)
+    expected = dict(name='stopped-car', blueprint='vehicle.audi.a2', x_m=445 if metadata['classical'].get('name') == 's01-40-car' else 145, y_m=0)
     if (metadata['classical']['target'] != expected or set(metadata['targets']) != {'stopped-car'} or
             metadata['targets']['stopped-car']['type_id'] != expected['blueprint']):
         raise ValueError('S01 stopped-car fixture')
-    # The bind snapshot can predate publication of the new actor. All 4500
+    # The bind snapshot can predate publication of the new actor. All
     # subsequent physical samples must have a target and an independent OBB gap.
     x, y, yaw = series[0]['ego_gt']
-    ahead = 145 - REAR[0]
+    ahead = expected['x_m'] - REAR[0]
     spawn = (x + ahead*math.cos(yaw), -y - ahead*math.sin(yaw))
     offsets = []
     for row in series[1:]:
@@ -171,12 +171,18 @@ def verify_far_rechecks(trial, pairs, history, *, label_changes=()):
 
 def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, roots, brake, stop_actuals, status,
                   *, following=None):
+    rapid = metadata['classical']['name'] == 's01-40-braking'
+    extended = rapid or metadata['classical']['name'] == 's01-40-car'
     pedestrian = metadata['classical']['name'] == 's01-20-crossing'
     if metadata['classical']['name'] == 's01-20-braking':
         if not following:
             raise ValueError('missing lead trajectory')
         name, category = 'lead', 2
         result = {k: following[k] for k in ('minimum_gap_m', 'final_gap_m', 'far_rechecks')}
+    elif rapid:
+        from m14_follow import check_lead
+        name, category = 'lead', 2
+        result = check_lead(metadata, target_gt, series)
     elif pedestrian:
         from m14_crossing import check_crossing
         name, category = 'pedestrian', 0
@@ -218,7 +224,7 @@ def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, 
         detections = [d for d in pair['detections'] if d['class_id'] == category and iou(d['box'], truth['box']) >= .30]
         if detections:
             events.setdefault('rgb', event)
-        if not 2 <= distance <= 25 or pair['barrier_source_ns'] > trigger:
+        if not 2 <= distance <= (80 if extended else 25) or pair['barrier_source_ns'] > trigger:
             continue
         events.setdefault('in_range', event)
         eligible += 1
@@ -262,7 +268,7 @@ def evaluate_stop(trial, metadata, pairs, target_gt, series, history, tracking, 
             raise ValueError('brake without matching stop request')
     applied = (set(stop_actuals) == {0, 1, 2} and brake and
                all(trigger <= e['applied_ns'] <= brake['applied_ns'] for e in stop_actuals.values()))
-    passed = (evidence and applied and decision > origin + STOP_NS and 0 <= response <= 230 and
+    passed = (evidence and applied and decision > origin + (48_340_000_000 if extended else STOP_NS) and 0 <= response <= 230 and
               'visible' in events and events['visible']['source_ns'] <= events['metric']['source_ns'] <= decision
               and result['minimum_gap_m'] >= 1 and (not pedestrian or result['crossing']['passed']))
     return dict(result, passed=bool(passed), matched_stop_plan=evidence, events=events,

@@ -12,7 +12,7 @@ import traceback
 import control
 from slot import VisionSlot
 from vision import VisionWorker
-from wire import ENDURANCE_TICKS, S01_TICKS, Session
+from wire import ENDURANCE_TICKS, S01, Session, straight_scope
 
 
 def listener(port):
@@ -61,10 +61,10 @@ def main():
         ticks = int(os.environ.get("STRATADRIVE_M12_ENDURANCE_TICKS", "0"))
         if ticks and (ticks not in ENDURANCE_TICKS.values() or camera_idle_s is None):
             raise ValueError("endurance camera requires the bounded synchronous fixture")
-        if os.environ.get("STRATADRIVE_M14_S01_SIL") == "1":
+        if mission := straight_scope(os.environ.get("STRATADRIVE_M14_S01_SIL")):
             if ticks or not synchronous:
                 raise ValueError("S01 camera requires its own synchronous scope")
-            ticks = S01_TICKS
+            ticks = S01[mission].ticks
         camera_count = ticks // 10 + 10 if ticks else 310
 
         def camera():

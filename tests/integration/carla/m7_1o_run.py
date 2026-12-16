@@ -212,7 +212,7 @@ def main(arguments=None, collection_server=None):
               "s01-20-crossing": "-StrataM14CrossingFixture"}.get(a.metric_camera[1]) if a.classical else None
     lead = None
     if metric and metric[4] and metric[4].get("target", {}).get("deceleration"):
-        lead = "-StrataM14LeadFixture" if metric[1] == "s01-20-braking" else "-StrataM13LeadFixture"
+        lead = "-StrataM14LeadFixture" if metric[1] in ("s01-20-braking", "s01-40-braking") else "-StrataM13LeadFixture"
     recipe = (a.engine,a.source,a.rpc_port,map_name,walker,lead,a.vehicle_substeps)
     previous_episode = None
     if collection_server:
