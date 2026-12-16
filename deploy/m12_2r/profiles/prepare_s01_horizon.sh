@@ -11,7 +11,8 @@ dest=$(realpath -m -- "$1")
 bash "$here/prepare_s01_wall.sh" "$dest" normal >/dev/null
 scenario=tests/integration/carla/scenarios/m14_straight40_v1.json
 cp -- "$repo/$scenario" "$dest/$scenario"
-cp -- "$repo/deploy/m14_sampling.py" "$dest/deploy/"
+# Pin the scalar projection used by the measured profile.
+git -C "$repo" show b9fe6f3b562ae6776a061c1fe2ee7524df93109c:deploy/m14_sampling.py >"$dest/deploy/m14_sampling.py"
 (
     cd "$dest"
     echo "ff06a324be10301872bde4a53d8d2bdc3cb1433987aba11e897bd2310d8ce58d  $scenario" | sha256sum --check --quiet -

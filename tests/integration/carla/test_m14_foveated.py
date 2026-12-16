@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 
 from deploy.m14_foveated import (
-    WIDTH, HEIGHT, W, H, HORIZON, SCALES, axis_map, distinct_groups, project_box,
+    WIDTH, HEIGHT, W, H, HORIZON, SCALES, PROFILES, axis_map, distinct_groups, project_box, vehicle_overlap,
 )
 
 
@@ -31,6 +31,26 @@ class FoveatedProjection(unittest.TestCase):
         for bad in ([1, 2, 1, 3], [0, 0, W+1, H], [0, 0, 5, np.nan], [1, 2]):
             with self.assertRaises(ValueError):
                 project_box(bad, 1.)
+
+    def test_square_profile_preserves_local_angular_ratio(self):
+        step = PROFILES['square']['square']
+        self.assertEqual(project_box([0, 0, W, H], step), [0, 0, WIDTH, HEIGHT])
+        dx, dy = W / 640, H / 640
+        y = HORIZON * H / HEIGHT
+        box = project_box([W/2, y, W/2+dx, y+dy], step)
+        self.assertAlmostEqual(box[2]-box[0], box[3]-box[1], places=4)
+        for invalid in ([0, 1], [1], [1, np.nan], [3, .25]):
+            with self.assertRaises(ValueError):
+                project_box([0, 0, W, H], invalid)
+
+    def test_coarse_vehicle_count_does_not_double_count_or_include_pedestrians(self):
+        box = [3, 5, 13, 15]
+        def row(labels, distance):
+            objects = [dict(class_id=k, box=box) for k in labels]
+            return dict(box=box, range_m=distance, square=dict(detections=objects))
+        result = vehicle_overlap([row([5, 7], 102), row([0], 101), row([2], 98)], 'square')
+        self.assertEqual(result['window'], '101')
+        self.assertEqual((result['matched'], result['beyond_102m'], result['longest_miss']), (2, 1, 1))
 
     def test_duplicate_archive_between_sets_is_not_independent(self):
         samples = [[{'sha256': 'first'}], [{'sha256': 'second'}]]
