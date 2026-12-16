@@ -8,6 +8,7 @@
 
 | 분야 | 시험과 원본 |
 | --- | --- |
+| M14 속도 확대 | [40km/h 직선](../../deploy/m14-2-straight40.md) · [급감속과 곡선](../../deploy/m14-2-interactions.md) · [60km/h 직선](../../deploy/m14-3-straight60.md) |
 | M14 속도별 검증 | [운행 조건과 검증 계획](m14-speed-protocol.md) · [노선과 거리 계산](../../deploy/m14-0-route-study.md) · [20km/h 직선 주행](../../deploy/m14-1-straight20.md) · [정지 차량](../../deploy/m14-1-stopped-car.md) · [횡단 보행자](../../deploy/m14-1-crossing.md) · [정속 선행차](../../deploy/m14-1-follow.md) |
 | M13 실시간 제어 | [저속 주행·입력 상실·장시간 시험](../../deploy/m13-24-active-endurance.md) · [수치와 해시](../../deploy/m13-24-active-endurance.json) · [주제별 실측 보고서](../../deploy/README.md#m13-실측-보고서) |
 | M13 시뮬레이션 시간 | [분산 기능 시험](../../deploy/m13-functional-sil.md) · [4302의 장애물·추종 결과](../../deploy/m13-22-pose-delivery.md#m13-누적-확인-범위) |
