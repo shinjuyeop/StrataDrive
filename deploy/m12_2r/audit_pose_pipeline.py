@@ -28,7 +28,7 @@ def stages(path):
         if event == "planner":
             planners.append((begin, end))
             continue
-        require(event in ("udp", "push", "receipt", "tap_dequeue", "snapshot", "loc_plan", "joined", "unmatched",
+        require(event in ("udp", "push", "receipt", "tap_dequeue", "snapshot", "loc_plan", "loc_pair", "joined", "unmatched",
                           "blocked", "cached", "sent"), "unknown pose stage")
         frame = events[n]
         if event == "tap_dequeue":
@@ -36,9 +36,9 @@ def stages(path):
             require(receipt and event not in frame and "sent" not in frame and
                     receipt["end_ns"] == begin and receipt["source_ns"] == values["source_ns"],
                     "unbound planning tap dequeue")
-        if event == "loc_plan":
+        if event in ("loc_plan", "loc_pair"):
             snap = frame.get("snapshot")
-            require(event not in frame and snap and snap["source_ns"] == values["source_ns"]
+            require("loc_plan" not in frame and "loc_pair" not in frame and snap and snap["source_ns"] == values["source_ns"]
                     and begin <= snap["begin_ns"] and end == snap["end_ns"],
                     "invalid LOC PLAN timing")
         if event in ("sent", "receipt"):
@@ -465,9 +465,10 @@ def audit(run, executable=None):
             after_snapshot += 1
             samples["receipt_after_snapshot_to_offer_end"].append(sent["end_ns"] - f["receipt"]["end_ns"])
         samples["snapshot"].append(snap["end_ns"] - snap["begin_ns"])
-        if "loc_plan" in f:
-            query = f["loc_plan"]
-            samples["loc_plan"].append(query["end_ns"] - query["begin_ns"])
+        for event in ("loc_plan", "loc_pair"):
+            if event in f:
+                query = f[event]
+                samples[event].append(query["end_ns"] - query["begin_ns"])
         samples["recv_to_offer_end"].append(sent["end_ns"] - received)
         samples["both_inputs_to_offer_end"].append(sent["end_ns"] - max(received, f["receipt"]["end_ns"]))
     samples["planner_iteration"] = [end - start for start, end in plans]

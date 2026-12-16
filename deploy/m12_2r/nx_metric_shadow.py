@@ -8,6 +8,7 @@ import subprocess
 import threading
 import time
 from collections import OrderedDict
+from contextlib import ExitStack
 
 
 DEPTH_BYTES = 960 * 576 * 4
@@ -45,6 +46,8 @@ class NativeMetricShadow:
         self._pose_plan_sent = None
         self._current_snapshot = None
         self._pair_input = None
+        self._pose_gate = threading.Lock()
+        self._pair_pose = None
 
     def line(self, *fields):
         self.process.stdin.write((" ".join(map(str, fields)) + "\n").encode("ascii"))
@@ -164,6 +167,21 @@ class NativeMetricShadow:
             return True
 
     def snapshot(self, *, reuse=False, trace=None, pose_query=None):
+        if pose_query is not None and not reuse:
+            # Serialize only the choice of who reads the pending LOC reply.
+            # The writer keeps exclusive ownership of the pipe through PAIR.
+            with self._pose_gate:
+                paired = self._pair_pose
+                if paired is not None:
+                    self._pair_pose = None
+                    pose, samples, owner, sent = paired
+                    frame, source = pose["stamp"][2:]
+                    pose_query.append((frame, source, sent, "loc_pair"))
+                    return dict(pose=pose, scene=None), samples, owner
+                return self._snapshot(reuse, trace, pose_query)
+        return self._snapshot(reuse, trace, pose_query)
+
+    def _snapshot(self, reuse, trace, pose_query):
         if trace:
             trace.mark("lock")
         with self.lock:
@@ -175,7 +193,7 @@ class NativeMetricShadow:
                 if trace:
                     trace.mark("pose_read")
                 if pose_query is not None:
-                    pose_query.append((self.last_pose, self.samples[self.last_pose][0], sent))
+                    pose_query.append((self.last_pose, self.samples[self.last_pose][0], sent, "loc_plan"))
                 return self._current_snapshot
             # Every push (including MISS and overlap) clears this identity.
             # Reuse only the unprojected native result, never a wall deadline.
@@ -225,19 +243,26 @@ class NativeMetricShadow:
         return None
 
     def ingest(self, meta, result, pixels, *, overlapping=False):
-        with self.lock:
-            try:
-                return self._ingest(meta, result, pixels, overlapping)
-            finally:
-                self._pair_input = None
+        with ExitStack() as gate:
+            gate.enter_context(self._pose_gate)
+            with self.lock:
+                try:
+                    return self._ingest(meta, result, pixels, overlapping, gate)
+                finally:
+                    self._pair_input = None
+                    self._pair_pose = None
 
-    def _ingest(self, meta, result, pixels, overlapping):
+    def _ingest(self, meta, result, pixels, overlapping, gate):
         frame, source = result["frame"], result["source_ns"]
         if (meta["frame"], meta["source_ns"]) != (frame, source):
             raise ValueError("metric exposure identity")
         owner = self.identity(meta)
         epoch = owner[1]
         prior = self._current_snapshot
+        sent = self._pose_plan_sent
+        if sent is not None:
+            self._pose_plan_sent = None
+            prior = self._read_plan()
         if not self.push(meta, overlapping=overlapping):
             return {"accepted": False, "unavailable": "no localization samples"}
         wall, now, acquired = (
@@ -259,11 +284,21 @@ class NativeMetricShadow:
             # push validated the owner and all overlapping samples. Publish
             # only if it added no LOC and this is a strictly newer exposure.
             # A MISS, pose advance or withdrawal cannot use this shortcut.
-            if overlapping and prior and prior[2] == owner and prior[0]["scene"]:
+            if overlapping and prior and prior[2] == owner and prior[0].get("scene"):
                 previous = prior[0]["scene"]["stamp"]
                 if (next(reversed(prior[1])) == self.last_pose and
                         previous[2] < frame and previous[3] < source):
-                    self._pair_input = prior
+                    pose = prior[0].get("pose")
+                    if (pose and pose.get("status") == 1 and
+                            pose.get("stamp") == [epoch, meta["clock"], self.last_pose,
+                                                  prior[1][self.last_pose][0]]):
+                        self._pair_input = prior
+                    if sent is not None and self._pair_input is not None:
+                        # This is the original LOC result, independent of the
+                        # pending PAIR verdict. Never lend the scene to the
+                        # pose reader or install this as the new snapshot.
+                        self._pair_pose = pose, prior[1], owner, sent
+                        gate.close()
             if self._depth is not None:
                 # One writer owns this slot through the PAIR verdict. Publish
                 # the identity last, before the child can read the command.

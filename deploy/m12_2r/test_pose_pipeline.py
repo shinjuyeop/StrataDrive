@@ -86,7 +86,10 @@ class PosePipelineTest(unittest.TestCase):
         snapshot = "snapshot,15,90200000,90300000,90000000,0,0,0\n"
         query = "loc_plan,15,90100000,90300000,90000000,0,0,0\n"
         self.assertEqual(self.inputs(snapshot + query)[15]["loc_plan"]["begin_ns"], 90100000)
-        for data in (query, snapshot + query * 2, snapshot + query.replace("15,", "16,"),
+        pair = query.replace("loc_plan", "loc_pair")
+        self.assertEqual(self.inputs(snapshot + pair)[15]["loc_pair"]["begin_ns"], 90100000)
+        for data in (query, pair, snapshot + query + pair, snapshot + pair + query,
+                     snapshot + query * 2, snapshot + query.replace("15,", "16,"),
                      snapshot + query.replace("90100000", "90200001"),
                      snapshot + query.replace("90000000", "89999999"),
                      snapshot + query.replace("90300000", "90300001")):

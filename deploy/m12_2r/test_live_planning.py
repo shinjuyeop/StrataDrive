@@ -1,5 +1,7 @@
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+import json
 import os
 import select
 import socket
@@ -293,6 +295,7 @@ class WallPlanInputs(unittest.TestCase):
                 self.assertEqual(len(query), int(queued))
                 if queued:
                     self.assertEqual(query[0][:2], (12, 200))
+                    self.assertEqual(query[0][3], "loc_plan")
                 self.assertEqual(proc.stdin.flush.call_count, 1 if queued else 2)
 
     def test_intervening_pose_pair_or_miss_cannot_relabel_a_pending_reply(self):
@@ -321,6 +324,87 @@ class WallPlanInputs(unittest.TestCase):
                 self.assertEqual(snap[0]["id"], 2)
                 self.assertEqual(max(snap[1]), 13 if change == "advance" else 12)
                 self.assertEqual(proc.stdout.read(), b"")
+
+    def test_pending_loc_is_delivered_while_the_next_pair_owns_the_pipe(self):
+        meta = self.pose_meta()
+        result = dict(frame=13, source_ns=210, detections=[], model_sha256="x")
+        self.snapshot[0]["pose"]["status"] = 1
+        for accepted in (True, False):
+            with self.subTest(accepted=accepted), patch("nx_metric_shadow.subprocess.Popen") as process, \
+                    ThreadPoolExecutor(max_workers=2) as pool:
+                metric = NativeMetricShadow("test", prefetch_plan=True)
+                proc = process.return_value
+                proc.stdin = BytesIO()
+                started, finish = threading.Event(), threading.Event()
+                lines = iter((self.snapshot[0], dict(accepted=accepted), dict(id=2), dict(id=3)))
+
+                def reply():
+                    line = next(lines)
+                    if "accepted" in line:
+                        started.set()
+                        self.assertTrue(finish.wait(5))
+                    return json.dumps(line).encode()
+
+                proc.stdout.readline.side_effect = reply
+                metric.push(meta, overlapping=True, request_plan=True)
+                sent = metric._pose_plan_sent
+                writer = pool.submit(metric.ingest, meta, result, b"pixels", overlapping=True)
+                try:
+                    self.assertTrue(started.wait(2))
+                    query = []
+                    snap = pool.submit(metric.snapshot, pose_query=query).result(timeout=2)
+                    self.assertEqual(query, [(12, 200, sent, "loc_pair")])
+                    self.assertEqual(snap, (dict(pose=self.snapshot[0]["pose"], scene=None),
+                                            self.snapshot[1], self.owner))
+                    self.assertIsNone(metric._pair_pose)
+                    self.assertFalse(metric.still_current(snap))
+                    self.assertEqual(project_live_pose(snap, self.frames, 1, 1000)["stamp"][3], 900)
+                    self.assertIsNone(project_live_pose(snap, self.frames, 1, 919))
+                    self.assertEqual(metric.pair_input(12, self.ack, 1000), self.snapshot)
+                    self.assertIsNone(metric.pair_input(12, self.ack, 989))
+                    self.assertEqual(proc.stdout.readline.call_count, 2)
+                finally:
+                    finish.set()
+                self.assertEqual(writer.result(timeout=2), dict(accepted=accepted))
+                self.assertIsNone(metric.pair_input(12, self.ack, 1000))
+                self.assertEqual(metric.snapshot(reuse=True)[0], dict(id=2 if accepted else 3))
+
+    def test_pending_loc_handoff_requires_same_pose_owner_and_newer_pair(self):
+        for case in ("miss", "advance", "owner", "stale", "bad_stamp", "invalid", "error"):
+            with self.subTest(case=case), patch("nx_metric_shadow.subprocess.Popen") as process:
+                metric = NativeMetricShadow("test", prefetch_plan=True)
+                meta = self.pose_meta()
+                metric.push(meta, overlapping=True, request_plan=True)
+                pose = dict(self.snapshot[0]["pose"], status=0 if case == "invalid" else 1)
+                if case == "bad_stamp":
+                    pose["stamp"] = [1, 95, 12, 199]
+                if case == "miss":
+                    meta["acquired"] = None
+                if case == "advance":
+                    meta["poses"] = [(13, 210, (.1, .2), None, 0.)]
+                if case == "owner":
+                    meta["ego"] += 1
+                if case == "stale":
+                    meta["source_ns"] = 200
+                result = dict(frame=13, source_ns=meta["source_ns"], detections=[], model_sha256="x")
+                lines = iter((json.dumps(dict(self.snapshot[0], pose=pose)).encode(), b'{}', b'{}'))
+
+                def reply():
+                    if case != "error":
+                        self.assertIsNone(metric._pair_pose)
+                        self.assertIsNone(metric._pair_input)
+                    return b'' if case == "error" and metric._pair_pose else next(lines)
+
+                process.return_value.stdout.readline.side_effect = reply
+                if case in ("owner", "error"):
+                    with self.assertRaises(ValueError if case == "owner" else RuntimeError):
+                        metric.ingest(meta, result, b"", overlapping=True)
+                else:
+                    metric.ingest(meta, result, b"", overlapping=True)
+                self.assertIsNone(metric._pair_pose)
+                self.assertIsNone(metric._pair_input)
+                self.assertIsNone(metric._current_snapshot)
+                self.assertFalse(metric._pose_gate.locked())
 
     def test_missing_or_malformed_loc_reply_fails_before_the_next_write_or_close(self):
         for reply, error in ((b"", RuntimeError), (b"bad\n", ValueError)):
