@@ -1228,7 +1228,7 @@ Report FunctionalRig::observe_impl(const Observation& o,const std::optional<Whee
             const auto scene=path.world.snapshot(now);
             const auto* capture=localization_->at_frame(scene.capture.frame,scene.capture.source_ns);
             path.pending=ClassicalExecution::SceneAndPose{scene,capture?std::optional{*capture}:std::nullopt,now};
-            metric_input_.reset();metric_pixels_.clear();
+            metric_input_.reset();
         }
         native_->profile=profile_;
         native_->controller_phase=controller_phase_;
@@ -1364,10 +1364,15 @@ void FunctionalRig::metric_session(central::MetricPairIdentity pair,Time wall_en
         "metric session binding");
     metric_session_=std::pair{pair,wall_enable};
 }
-void FunctionalRig::metric_frame(MetricInput in,std::vector<std::uint8_t> pixels) {
-    require(native_ && native_->classical && !metric_input_ && pixels.size()==
-        std::size_t(central::kNative2kWidth)*central::kNative2kHeight*4,"metric frame binding");
-    metric_input_=in;metric_pixels_=std::move(pixels);
+void FunctionalRig::metric_frame(MetricInput in,std::istream& depth) {
+    require(native_ && native_->classical && !metric_input_ &&
+        in.depth.width==central::kNative2kWidth && in.depth.height==central::kNative2kHeight,"metric frame binding");
+    // The previous input has been consumed synchronously. Reuse its storage,
+    // publishing the new stamp only after an exact, complete read.
+    metric_pixels_.resize(std::size_t(central::kNative2kWidth)*central::kNative2kHeight*4);
+    if(!depth.read(reinterpret_cast<char*>(metric_pixels_.data()),std::streamsize(metric_pixels_.size())) ||
+       depth.peek()!=std::char_traits<char>::eof() || depth.bad())throw std::runtime_error("metric depth bytes");
+    metric_input_=in;
 }
 void FunctionalRig::localization_frame(central::LocalizationFrame frame) {
     require(localization_ && !localization_frame_ && !frame.wheel,"localization input binding");

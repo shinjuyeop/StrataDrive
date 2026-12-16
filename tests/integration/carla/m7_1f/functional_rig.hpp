@@ -16,6 +16,7 @@
 #include "learned_planner.hpp"
 #endif
 #include <array>
+#include <istream>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -160,7 +161,7 @@ public:
     void learned_control(const std::filesystem::path& manifest,PlannerFault);
 #endif
     void metric_session(central::MetricPairIdentity,Time wall_enable);
-    void metric_frame(MetricInput,std::vector<std::uint8_t>);
+    void metric_frame(MetricInput,std::istream&);
     void localization_frame(central::LocalizationFrame);
     void speed_profile(SpeedTerminal terminal=SpeedTerminal::None);
     // Dedicated simulation-time camera fixture. Input can be staged only at

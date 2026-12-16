@@ -458,11 +458,8 @@ int main(int argc,char** argv) {
             if(line.rfind("PAIR ",0)==0) {
                 if(metric_depth_path.empty())throw std::runtime_error("metric fixture disabled");
                 auto pair=metric_input(line);
-                std::vector<std::uint8_t> raw(std::size_t(pair.depth.width)*pair.depth.height*4);
                 std::ifstream depth(metric_depth_path,std::ios::binary);
-                if(!depth.read(reinterpret_cast<char*>(raw.data()),std::streamsize(raw.size())) ||
-                   depth.peek()!=std::char_traits<char>::eof())throw std::runtime_error("metric depth bytes");
-                rig.metric_frame(pair,std::move(raw));
+                rig.metric_frame(pair,depth);
                 continue;
             }
             if(line.rfind("LOC ",0)==0) {

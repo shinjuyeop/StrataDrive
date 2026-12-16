@@ -9,6 +9,7 @@ import subprocess
 import time
 
 from physical_ai.perception.async_native_2k_v1 import MODEL_SHA256
+from physical_ai.perception.depth_handoff import write_depth
 from wire import DOMAIN, ENDURANCE_TICKS, S01, check_s01, straight_scope, monotonic, parse_json
 
 SCOPE = (1, 42, 7)
@@ -167,7 +168,8 @@ def serve(args, channel, slot, root, evidence):
     route, depth = root / "route.txt", root / "depth.bgra"
     command = native_args(args, config, route, depth)
     active_camera = os.environ.get("STRATADRIVE_M12_ACTIVE_CAMERA") == "1"
-    with socket.create_connection(("127.0.0.1", args.plant_port), timeout=5) as plant, (
+    with depth.open("xb", buffering=0) as frames, socket.create_connection(
+            ("127.0.0.1", args.plant_port), timeout=5) as plant, (
             args.output / "native.stderr").open("x") as stderr, (args.output / "telemetry.jsonl").open("x") as telemetry:
         plant.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         env = dict(os.environ, STRATADRIVE_M12_PLANT_FD=str(plant.fileno()))
@@ -221,7 +223,7 @@ def serve(args, channel, slot, root, evidence):
                         eligible = stamp.barrier_frame <= frame if active_camera else stamp.barrier_frame == frame
                         if binding(stamp)[:4] != owner or not eligible:
                             raise ValueError("camera owner/barrier mismatch")
-                        depth.write_bytes(record[4])
+                        write_depth(frames, record[4])
                         lines = lines[:-1] + [pair_line(record, source, pair["host_observed_ns"],
                                                         pair["host_state_ns"], active=active_camera), lines[-1]]
                 pipe_write(process.stdin, ("\n".join(lines) + "\n").encode())

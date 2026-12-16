@@ -214,6 +214,7 @@ class MetricCamera:
         self.first = None
         self.errors = []
         self.pairs = 0
+        self.live_depth = None
         self.archive = PairArchive() if self.classical and self.classical['id'] in M14_PROFILES else None
         for kind in self.images:
             (output/kind).mkdir()
@@ -405,7 +406,10 @@ class MetricCamera:
         if self.remote:
             return 'M12_PAIR ' + json.dumps(reference, separators=(',', ':')) + '\n' if reference else None
         if self.classical:
-            (self.output/'live-depth.bgra').write_bytes(depth.raw_data)
+            from physical_ai.perception.depth_handoff import write_depth
+            if self.live_depth is None:
+                self.live_depth = (self.output/'live-depth.bgra').open('xb', buffering=0)
+            write_depth(self.live_depth, pixels.get('depth') or depth.raw_data)
             return pair_fields(row,self.meta).decode()
 
     def close(self):
@@ -422,6 +426,8 @@ class MetricCamera:
         self.gt.close()
         if self.gt_physics:
             self.gt_physics.close()
+        if self.live_depth is not None:
+            self.live_depth.close()
             (self.output/'live-depth.bgra').unlink(missing_ok=True)
         if self.archive:
             self.archive.close()
