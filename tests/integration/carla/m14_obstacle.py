@@ -98,6 +98,11 @@ def verify_far_rechecks(trial, pairs, history, *, label_changes=()):
             left, _, right, _ = t['box']
             return t['reason'] == 3 and (left >= .56*WIDTH or right <= .44*WIDTH)
         eligible = missing - {t['identity'][0] for t in previous if following and peripheral(t)}
+        if following and cars[0]['identity'][0] in previous_ids:
+            # Duplicated labels must still be accounted for on their old
+            # expiry. Only the independent far box can consume this scan.
+            eligible -= {t['identity'][0] for t in previous if t['reason'] == 8
+                         and t['class'] == 7 and t['identity'][0] in ids}
         for old in previous:
             track_id, _, acquired, expiry = old['identity']
             if track_id in ids or expiry <= plan['release_ns'] or track_id == replaced:

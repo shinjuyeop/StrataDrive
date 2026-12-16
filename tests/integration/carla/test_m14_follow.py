@@ -158,6 +158,14 @@ class FollowEvidence(unittest.TestCase):
         image[offset] = 6
         with patch('m14_obstacle.read_pixels', return_value=image):
             self.assertEqual(verify_far_rechecks(None, pairs, history)[0]['lead_rays'], 1)
+            truck = dict(lead, identity=[3, 100, 0, 200_000_000], reason=8, **{'class': 7})
+            with patch.dict(history[0]['scene'], tracks=[lead, truck, old]):
+                with self.assertRaises(ValueError):
+                    verify_far_rechecks(None, pairs, history)
+                with patch.dict(history[1]['scene'], tracks=[current, dict(truck, status=2)]):
+                    self.assertEqual(verify_far_rechecks(None, pairs, history)[0]['track_id'], 9)
+                    with patch.dict(truck, reason=0), self.assertRaises(ValueError):
+                        verify_far_rechecks(None, pairs, history)
             edge = dict(old, identity=[2, 100, 0, 200_000_000], box=[2414, 650, 2548, 685])
             retained = dict(edge, reason=4)
             with patch.dict(history[0]['scene'], tracks=[lead, edge, old]):

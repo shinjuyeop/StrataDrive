@@ -885,6 +885,15 @@ TEST_F(MetricWorld, FarLabelDoesNotSplitAMeasuredCarAndTruckSurface) {
     EXPECT_EQ(without_truck.tracks[1].reason,TrackReason::OutsideRange);
     EXPECT_EQ(without_truck.tracks[2].reason,TrackReason::CoincidentVehicleLabel);
     EXPECT_EQ(without_truck.tracks[2].status,TrackStatus::Unavailable);
+    const auto combined=observe(210,true,true);
+    ASSERT_EQ(combined.tracks[2].reason,TrackReason::CoincidentVehicleLabel);
+    const auto car_only=observe(220,false,false);
+    ASSERT_EQ(car_only.count,2U);
+    const auto& duplicate=car_only.tracks[1];
+    EXPECT_EQ(duplicate.reason,TrackReason::CoincidentVehicleLabel);
+    EXPECT_EQ(duplicate.status,TrackStatus::Unavailable);
+    EXPECT_EQ(duplicate.track_id,combined.tracks[2].track_id);
+    EXPECT_EQ(duplicate.expires_ns,combined.tracks[2].expires_ns);
 }
 
 TEST_F(MetricWorld, TruckLabelMustShareTheMeasuredMovingCarBeforeAndAfterLoss) {

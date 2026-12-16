@@ -627,7 +627,9 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
     // losses keep their original expiry and cannot consume this check.
     const MetricTrack* recheck=nullptr;
     if(corridor_profile_==MetricCorridorProfile::WideStraightFixture) {
-        const bool following=measured_lead(scene_)!=nullptr;
+        const auto* lead=measured_lead(scene_);
+        const auto* prior=lead?measured_lead(previous):nullptr;
+        const bool following=lead!=nullptr;
         std::size_t retained=0;
         for(std::size_t i=0;i<previous.count;++i) {
             const auto& old=previous.tracks[i];
@@ -640,6 +642,11 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
             }
             if(following && old.reason==TrackReason::OutsideRange &&
                !overlaps_corridor_bearing(old.image_box))continue;
+            // A second label on the same tracked lead is retained as Lost
+            // and checked again by mark_coincident_vehicle. It cannot use
+            // the far-depth scan or veto a check on an unrelated far box.
+            if(prior && prior->track_id==lead->track_id &&
+               old.reason==TrackReason::CoincidentVehicleLabel)continue;
             if(recheck) {recheck=nullptr;break;}
             recheck=&old;
         }
