@@ -76,6 +76,82 @@ std::vector<RoutePoint> straight20_points() {
         points.push_back({178.5158233642578+.5*i,-251.58651733398438-.122802734375*(i/720.)});
     return points;
 }
+TEST(ClassicalPlanner, ExtendedStraightNeedsObservedStoppingDistanceAndOriginalRoute) {
+    std::vector<RoutePoint> points;
+    for(unsigned i=0;i<=920;++i) {
+        const double t=double(i)/920;
+        points.push_back({133.5158233642578+459.99998474121094*t,-251.5711669921875-.15692138671875*t});
+    }
+    PlannerRouteConfig config;
+    config.mass_kg=1696;
+    config.speed_cap_mps=40./3.6;
+    config.closed_fixture_near_field=true;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+    config.revision=PlannerRouteConfig::kStraight40Revision;
+    points[810].x_m+=.01;
+    EXPECT_THROW(PlanningRoute(points,config),std::invalid_argument);
+    points[810].x_m-=.01;
+    const PlanningRoute route(points,config);
+    const ClassicalPlanner planner(route);
+    PlanGate gate(route);
+    Fixture f;
+    f.current.state={points[40].x_m,points[40].y_m,-.000341,11.,0};
+    f.capture.state=f.current.state;
+    f.capture.state[0]-=.44;
+    auto& c=f.scene.corridor;
+    c={CorridorStatus::ClearObserved,4.9886322021484375,27.9886322021484375,27.9886322021484375,1.45,{},161,161};
+    EXPECT_FALSE(planner.plan(f.input,f.world,1,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Coverage);
+    c.total_ground_cells=702;
+    c.half_width_m=1.65;
+    c.supported_ground_cells=702;
+    c.far_limit_m=c.near_blind_m+78.;
+    c.clear_to_m=c.near_blind_m+40.;
+    c.status=CorridorStatus::InsufficientSupport;
+    EXPECT_FALSE(planner.plan(f.input,f.world,1,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Clearance);
+    c.status=CorridorStatus::ClearObserved;
+    c.clear_to_m=c.far_limit_m;
+    f.force.braking_n=3600;
+    EXPECT_FALSE(planner.plan(f.input,f.world,1,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Force);
+    f.force.braking_n=4225;
+    auto accepted=planner.plan(f.input,f.world,1,f.limits);
+    ASSERT_TRUE(accepted);
+    EXPECT_DOUBLE_EQ(f.limits.deceleration_mps2,1.5);
+    EXPECT_NEAR(f.limits.speed_cap_mps,40./3.6-.1,1e-10);
+    EXPECT_GT(accepted->target_speed_mps,10.95);
+    PlanReason reason{};
+    auto learned=*accepted;
+    learned.kind=PlannerKind::Learned;
+    EXPECT_FALSE(gate.evaluate(learned,f.input,f.world,reason));
+    EXPECT_TRUE(gate.evaluate(*accepted,f.input,f.world,reason));
+    // Stale side geometry cannot become a lead or authorize a
+    // truncated stop. Charge even unused source lifetime to its motion.
+    f.scene.count=1;
+    auto& lost=f.scene.tracks[0];
+    lost.reason=TrackReason::Lost;lost.status=TrackStatus::Unavailable;
+    lost.observations=4;lost.class_id=7;lost.track_id=1;
+    lost.source_ns=now-140000000;lost.frame=106;lost.expires_ns=now+60000000;
+    lost.half_width_m=1.4;lost.half_length_m=6.5;lost.unknown_speed_bound_mps=8.;
+    lost.sigma_position_m={.3,.4};lost.image_box={7,.9,1530,645,1660,715};
+    lost.surface_world_m={f.current.state[0]+33.,f.current.state[1]-8.5};
+    ASSERT_TRUE(planner.plan(f.input,f.world,2,f.limits));
+    EXPECT_FALSE(f.limits.obstacle);
+    lost.surface_world_m.y+=1.3;
+    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
+    EXPECT_EQ(f.limits.reason,PlanReason::Coverage);
+    lost.surface_world_m.y-=1.3;
+    lost.image_box.x1=1200;
+    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
+    lost.image_box.x1=1530;
+    lost.expires_ns++;
+    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
+    f.scene.count=0;
+    c.status=CorridorStatus::UnassociatedObject;
+    c.first_obstacle_m=68.;
+    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
+}
 TEST(ClassicalPlanner, Straight20RequiresFrozenGeometryAndClassicalAuthority) {
     auto points=straight20_points();
     PlannerRouteConfig config;

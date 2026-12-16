@@ -36,14 +36,17 @@ PlanningRoute::PlanningRoute(std::vector<RoutePoint> points,PlannerRouteConfig c
          config_.closed_fixture_near_field && config_.mass_kg==1696)) && config_.mass_kg>=500 &&
         config_.front_m>0 && config_.rear_m>0 && config_.half_width_m>0 && config_.revision))
         throw std::invalid_argument("planner route configuration");
-    if(config_.straight20()) {
+    if(config_.straight20() || config_.straight40()) {
         // The host additionally verifies the frozen S01 file and its map hash.
         // Check every half-metre station again after transport to the native fixture.
-        if(points_.size()!=721)throw std::invalid_argument("S01 station count");
+        const bool extended=config_.straight40();
+        const std::size_t segments=extended?920:720;
+        if(points_.size()!=segments+1)throw std::invalid_argument("S01 station count");
         for(std::size_t i=0;i<points_.size();++i) {
-            const double t=static_cast<double>(i)/720.;
-            if(std::hypot(points_[i].x_m-(178.5158233642578+359.99998474121094*t),
-                          points_[i].y_m-(-251.58651733398438-.122802734375*t))>.001)
+            const double t=static_cast<double>(i)/segments;
+            const double x=extended?133.5158233642578+459.99998474121094*t:178.5158233642578+359.99998474121094*t;
+            const double y=extended?-251.5711669921875-.15692138671875*t:-251.58651733398438-.122802734375*t;
+            if(!(std::hypot(points_[i].x_m-x,points_[i].y_m-y)<=.001))
                 throw std::invalid_argument("S01 station mismatch");
         }
     }
@@ -150,11 +153,20 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         result.reason=PlanReason::Force;return result;
     }
     result.acceleration_mps2=std::clamp((.9*force.propulsion_n-force.road_load_max_n)/config_.mass_kg,0.,kForwardAcceleration);
-    result.deceleration_mps2=std::clamp((.9*force.braking_n+force.road_load_min_n)/config_.mass_kg,0.,kNormalDeceleration);
+    // The extended fixture commands 2 m/s² at NormalStop. Count only
+    // 1.5 m/s² in the plan, below the independent protection stop measured
+    // in this dry lane. Do not start a mission without the full force.
+    const auto service=(.9*force.braking_n+force.road_load_min_n)/config_.mass_kg;
+    if(config_.straight40() && service<2.) {result.reason=PlanReason::Force;return result;}
+    const auto braking_limit=config_.straight40()?1.5:kNormalDeceleration;
+    result.deceleration_mps2=std::clamp(service,0.,braking_limit);
     if(!std::isfinite(result.acceleration_mps2) || !std::isfinite(result.deceleration_mps2) ||
        result.deceleration_mps2<.2) {result.reason=PlanReason::Force;return result;}
     const auto& corridor=scene.corridor;
-    if((config_.m14_fixture() && (corridor.half_width_m!=1.45 || corridor.total_ground_cells!=23*7)) ||
+    if((config_.m14_fixture() && (corridor.half_width_m!=(config_.straight40()?1.65:1.45) ||
+         corridor.total_ground_cells!=(config_.straight40()?78U*9:23U*7))) ||
+       (config_.straight40() && (scene.revision!=1 || corridor.near_blind_m!=4.9886322021484375 ||
+         corridor.far_limit_m!=corridor.near_blind_m+78. || corridor.supported_ground_cells<6)) ||
        scene.status==MetricStatus::Unavailable || scene.count>scene.tracks.size() ||
        corridor.status==CorridorStatus::Invalid || !std::isfinite(corridor.clear_to_m) ||
        !std::isfinite(corridor.far_limit_m) || !std::isfinite(corridor.half_width_m) ||
@@ -172,6 +184,8 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
         result.reason=PlanReason::Route;return result;
     }
     result.speed_cap_mps=config_.speed_cap_mps;
+    // Retain headroom below the wheel-input ceiling during the ramp to cruise.
+    if(config_.straight40())result.speed_cap_mps-=.10;
     for(std::size_t i=segment;i+1<heading_.size() && arc_[i]<result.progress_m+8;++i) {
         const double curvature=std::abs(wrap(heading_[i+1]-heading_[i]))/(.5*(arc_[i+2]-arc_[i]));
         if(curvature>0)result.speed_cap_mps=std::min(result.speed_cap_mps,std::sqrt(kCurveAcceleration/curvature));
@@ -180,18 +194,27 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
     const auto offset=rotate(pose.state[0]-in.capture_pose.state[0],pose.state[1]-in.capture_pose.state[1],
         -in.capture_pose.state[2]);
     result.clear_m=std::min({corridor.clear_to_m-offset.x-config_.front_m,
-        arc_.back()-result.progress_m,25.});
+        arc_.back()-result.progress_m,config_.straight40()?80.:25.});
     result.obstacle_gap_m=result.clear_m;
     const double v=std::max(0.,pose.state[3]);
     result.stop_distance_m=v*(kReaction+seconds(in.now_ns-scene.capture.source_ns))+
         v*v/(2*result.deceleration_mps2);
     double closing_bound=0;
     bool fixed_target=false;
-    if(config_.straight20() && !scene.count && corridor.status==CorridorStatus::UnassociatedObject) {
+    if((config_.straight20() || config_.straight40()) && !scene.count && corridor.status==CorridorStatus::UnassociatedObject) {
         result.reason=PlanReason::Coverage;return result;
     }
     for(std::size_t i=0;i<scene.count;++i) {
         const auto& track=scene.tracks[i];
+        if(track.reason==TrackReason::DepthOutsideCorridor) {
+            if(config_.straight40() && track.status==TrackStatus::Unavailable &&
+               (track.class_id==2 || track.class_id==7) && track.frame<scene.capture.frame &&
+               track.source_ns<scene.capture.source_ns && scene.capture.source_ns-track.source_ns<=150000000 &&
+               in.now_ns<track.expires_ns && track.unknown_speed_bound_mps==8. &&
+               (corridor.status==CorridorStatus::ClearObserved || corridor.status==CorridorStatus::DetectedObject))
+                continue;
+            result.reason=PlanReason::Coverage;return result;
+        }
         if(config_.straight20() && track.reason==TrackReason::CoincidentVehicleLabel &&
            track.class_id==7 && corridor.status==CorridorStatus::DetectedObject) {
             const auto end=scene.tracks.begin()+static_cast<std::ptrdiff_t>(scene.count);
@@ -237,6 +260,26 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
                     continue;
                 const auto p=rotate(track.surface_world_m.x-pose.state[0],track.surface_world_m.y-pose.state[1],
                     -heading_[segment]);
+                // Only the isolated long straight excludes lateral ingress.
+                // A measured side vehicle must stay outside even on the full
+                // source lifetime plus reaction. The current corridor must
+                // still cover braking. Do not grant forward velocity credit.
+                if(config_.straight40() && track.reason==TrackReason::Lost &&
+                   track.status==TrackStatus::Unavailable && track.frame<scene.capture.frame &&
+                   track.source_ns<scene.capture.source_ns && in.now_ns<track.expires_ns &&
+                   track.expires_ns-track.source_ns==200000000 &&
+                   (track.class_id==2 || track.class_id==7) && track.unknown_speed_bound_mps==8. &&
+                   track.half_width_m==(track.class_id==2?1.2:1.4) &&
+                   std::isfinite(track.sigma_position_m.y) && track.sigma_position_m.y>=0 &&
+                   corridor.clear_to_m>=config_.front_m+offset.x+result.stop_distance_m+kNormalReserve &&
+                   (corridor.status==CorridorStatus::ClearObserved || corridor.status==CorridorStatus::DetectedObject)) {
+                    const auto allowance=track.unknown_speed_bound_mps*(.20+kReaction);
+                    const auto lateral=p.y+projection.cross_m;
+                    const auto outer=corridor.half_width_m+track.half_width_m+2*track.sigma_position_m.y+allowance;
+                    if(std::isfinite(lateral) &&
+                       ((lateral>outer && track.image_box.x2<1280) || (lateral< -outer && track.image_box.x1>1280)))
+                        continue;
+                }
                 const double motion=track.unknown_speed_bound_mps*
                     (seconds(in.now_ns-track.source_ns)+kReaction+v/result.deceleration_mps2);
                 const auto ahead=point(pose,result.progress_m,std::max(0.,p.x));
@@ -309,7 +352,7 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
     }
     result.stop=result.obstacle && fixed_target && v>.15 &&
         gap<=kNormalReserve+v+result.stop_distance_m+.72;
-    if(result.stop && result.deceleration_mps2<kNormalDeceleration-1e-6) {
+    if(result.stop && result.deceleration_mps2<braking_limit-1e-6) {
         result.reason=PlanReason::Force;return result;
     }
     result.reason=PlanReason::None;
@@ -346,8 +389,9 @@ std::optional<PlanCandidate> ClassicalPlanner::plan(const PlanningInput& in,cons
     // Spatial braking pass. The headway policy sets a separate pace target
     // for moving leads. Stationary or occlusion clearance never extrapolates.
     constexpr double cell=.25;
-    std::array<double,101> ceiling{};
-    for(std::size_t i=ceiling.size()-1;i>0;--i) {
+    std::array<double,321> ceiling{};
+    const std::size_t last=route_.config().straight40()?320:100;
+    for(std::size_t i=last;i>0;--i) {
         const double x=(i-1)*cell;
         const double next=std::min(limits.speed_cap_mps,std::sqrt(ceiling[i]*ceiling[i]+
             2*limits.deceleration_mps2*cell));
@@ -356,7 +400,7 @@ std::optional<PlanCandidate> ClassicalPlanner::plan(const PlanningInput& in,cons
     double advance=0,speed=v;
     out.trajectory[0].v_mps=speed;
     for(std::size_t i=1;i<out.trajectory.size();++i) {
-        const auto bin=std::min(ceiling.size()-1,static_cast<std::size_t>(std::ceil(advance/cell)));
+        const auto bin=std::min(last,static_cast<std::size_t>(std::ceil(advance/cell)));
         // Bound the speed at the *end* of this integration step using the
         // distance already spent in it. A ceiling queried only at the start
         // of the step can overrun the last observed cell during following.

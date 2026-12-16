@@ -81,6 +81,89 @@ protected:
     std::vector<std::uint8_t> pixels=background;
 };
 
+TEST_F(MetricWorld, LostSideVehicleNeedsEveryPaddedDepthPixelAndKeepsItsExpiry) {
+    MetricWorldModel extended({},MetricCorridorProfile::LongStraightFixture);
+    ASSERT_TRUE(extended.start_session({42,7,1,base,base},pair));
+    const ImageDetection box{2,.9,1370,655,1410,670};
+    const auto observe=[&](unsigned tick,bool visible) {
+        prepare(tick);
+        paint(96.,{2,.9,1340,640,1440,690});
+        if(visible) {rgb.count=1;rgb.detections[0]=box;}
+        if(tick==180)encode(pixels.data()+(650*kNative2kWidth+1352)*4,0.);
+        if(tick==210)encode(pixels.data()+(650*kNative2kWidth+1352)*4,30.);
+        EXPECT_TRUE(extended.ingest(rgb,pair,depth,now,loc));
+        return extended.snapshot(now.source_ns);
+    };
+    const auto initial=observe(140,true).tracks[0];
+    ASSERT_EQ(initial.reason,TrackReason::OutsideRange);
+    const auto lost=observe(150,false).tracks[0];
+    EXPECT_EQ(lost.reason,TrackReason::DepthOutsideCorridor);
+    EXPECT_EQ(lost.status,TrackStatus::Unavailable);
+    EXPECT_EQ(lost.expires_ns,initial.expires_ns);
+    EXPECT_EQ(lost.frame,initial.frame);
+    observe(170,true);
+    EXPECT_EQ(observe(180,false).tracks[0].reason,TrackReason::Lost);
+    observe(200,true);
+    EXPECT_EQ(observe(210,false).tracks[0].reason,TrackReason::Lost);
+}
+TEST_F(MetricWorld, ExtendedRoadMeasuresPitchAndKeepsForegroundWithoutAnRgbBox) {
+    MetricWorldModel extended({},MetricCorridorProfile::LongStraightFixture);
+    ASSERT_TRUE(extended.start_session({42,7,1,base,base},pair));
+    const MetricCalibration c;
+    // 3 mm of heave and a 0.003 rad pitch displace the far surface by >0.20 m.
+    for(unsigned row=0;row<kNative2kHeight;++row) {
+        const double up=(c.cy-row-.5)/c.fy;
+        const double forward=std::cos(c.pitch_rad)-std::sin(c.pitch_rad)*up;
+        const double slope=std::sin(c.pitch_rad)+std::cos(c.pitch_rad)*up-.003*forward;
+        const double range=slope<0?(c.ground_z_m+.003-c.mount.z)/slope:1000.;
+        for(unsigned col=0;col<kNative2kWidth;++col)
+            encode(pixels.data()+(row*kNative2kWidth+col)*4,range);
+    }
+    const auto observe=[&](unsigned tick) {
+        prepare(tick);
+        EXPECT_TRUE(extended.ingest(rgb,pair,depth,now,loc));
+        return extended.snapshot(now.source_ns).corridor;
+    };
+    const auto clear=observe(140);
+    ASSERT_EQ(clear.status,CorridorStatus::ClearObserved);
+    EXPECT_EQ(clear.total_ground_cells,702U);
+    EXPECT_EQ(clear.supported_ground_cells,702U);
+    EXPECT_DOUBLE_EQ(clear.clear_to_m,clear.near_blind_m+78);
+    paint(70,{0,.9,1277,657,1283,680});
+    const auto blocked=observe(150);
+    ASSERT_EQ(blocked.status,CorridorStatus::UnassociatedObject);
+    ASSERT_TRUE(blocked.first_obstacle_m);
+    EXPECT_LT(*blocked.first_obstacle_m,c.mount.x+71.);
+    EXPECT_LE(blocked.clear_to_m,*blocked.first_obstacle_m);
+    const auto anchor=project_to_image(c,{c.mount.x+3.5,0,c.ground_z_m});
+    ASSERT_TRUE(anchor);
+    const auto col=static_cast<unsigned>(anchor->u);
+    const auto row=static_cast<unsigned>(anchor->v);
+    encode(pixels.data()+(row*kNative2kWidth+col)*4,2.8);
+    const auto invalid=observe(160);
+    EXPECT_EQ(invalid.status,CorridorStatus::Invalid);
+    EXPECT_DOUBLE_EQ(invalid.clear_to_m,invalid.near_blind_m);
+}
+
+TEST_F(MetricWorld, ExtendedRangeIsExclusiveToFullDepthAndStillMeasuresTheVehicleSurface) {
+    constexpr auto profile=MetricCorridorProfile::LongStraightFixture;
+    constexpr auto nano=MetricCameraProfile::Nano960Shadow;
+    EXPECT_THROW(MetricWorldModel(metric_calibration(nano),profile,nano),std::invalid_argument);
+    MetricWorldModel extended({},profile);
+    ASSERT_TRUE(extended.start_session({42,7,1,base,base},pair));
+    prepare(140);
+    const ImageDetection vehicle{2,.90,1263,655,1297,685};
+    paint(69.,vehicle);
+    rgb.count=1;
+    rgb.detections[0]=vehicle;
+    ASSERT_TRUE(extended.ingest(rgb,pair,depth,now,loc));
+    const auto scene=extended.snapshot(now.source_ns);
+    ASSERT_EQ(scene.count,1U);
+    EXPECT_NE(scene.tracks[0].status,TrackStatus::Unavailable);
+    EXPECT_NEAR(scene.tracks[0].range_m,69.,.35);
+    EXPECT_NE(scene.corridor.status,CorridorStatus::ClearObserved);
+}
+
 class MetricSideStrip : public MetricWorld {
 protected:
     static constexpr auto nano=MetricCameraProfile::Nano960Shadow;

@@ -49,8 +49,8 @@ enum class MetricReason { None, Session, PairIdentity, DepthLayout, BadTime, Per
     CapturePose, Expired, MissingDepth, CorridorSupport, UnassociatedObstacle };
 enum class TrackStatus { PositionOnly, PositionVelocity, Unavailable };
 enum class TrackReason { None, NeedObservations, DepthUnsupported, OutsideRange, Lost, GeometryDiscontinuity,
-                         ContinuousSideSurface, ContinuousSideDivider, CoincidentVehicleLabel, DepthConfirmedLoss };
-enum class MetricCorridorProfile { Standard, WideFlatFixture, WideStraightFixture };
+                         ContinuousSideSurface, ContinuousSideDivider, CoincidentVehicleLabel, DepthConfirmedLoss, DepthOutsideCorridor };
+enum class MetricCorridorProfile { Standard, WideFlatFixture, WideStraightFixture, LongStraightFixture };
 enum class CorridorStatus { ClearObserved, DetectedObject, UnassociatedObject, InsufficientSupport, Invalid };
 
 struct MetricTrack {

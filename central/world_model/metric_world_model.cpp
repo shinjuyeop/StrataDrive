@@ -1,4 +1,5 @@
 #include "metric_world_model.hpp"
+#include "road_plane.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +9,8 @@
 namespace stratadrive::central {
 namespace {
 constexpr double minimum_range=2, maximum_range=25, corridor_half_width=1.25;
-constexpr unsigned longitudinal_cells=23, lateral_cells=5;
+constexpr unsigned lateral_cells=5;
+constexpr unsigned long_range=80;
 constexpr std::uint64_t maximum_observation_gap=150000000;
 
 bool same_pair(const MetricPairIdentity& a,const MetricPairIdentity& b) noexcept {
@@ -48,7 +50,7 @@ struct Surface {
 };
 
 std::optional<Surface> measure(const MetricCalibration& calibration,const DepthObservation& depth,
-                               const ImageDetection& box,bool& outside,bool require_all_far=false) {
+                               const ImageDetection& box,bool& outside,bool require_all_far=false,double limit=maximum_range) {
     struct Candidate { double axial; CameraPixel pixel; };
     std::array<Candidate,81> samples{};
     std::size_t count=0,far=0,total=0;
@@ -68,9 +70,9 @@ std::optional<Surface> measure(const MetricCalibration& calibration,const DepthO
             const CameraPixel pixel{u+.5,v+.5};
             const auto hit=deproject_axial(calibration,pixel,axial);
             const auto range=std::hypot(hit.x-calibration.mount.x,hit.y-calibration.mount.y);
-            if(axial>0 && axial<999.9 && range>=minimum_range && range<=maximum_range)
+            if(axial>0 && axial<999.9 && range>=minimum_range && range<=limit)
                 samples[count++]={axial,pixel};
-            else if(axial>0 && axial<999.9 && range>maximum_range)++far;
+            else if(axial>0 && axial<999.9 && range>limit)++far;
         }
     }
     std::sort(samples.begin(),samples.begin()+static_cast<std::ptrdiff_t>(count),
@@ -138,6 +140,52 @@ bool still_distant(const MetricCalibration& c,const DepthObservation& depth,cons
         }
     }
     return true;
+}
+
+// In the isolated long straight there is no lateral ingress. Check the
+// original vehicle box plus motion padding at full resolution in current
+// depth. All returns must remain on the same side outside the measured
+// corridor. This neither clears a cell nor extends the old observation.
+bool vehicle_outside_straight(const MetricCalibration& c,const DepthObservation& depth,
+                              const MetricTrack& lost,const MetricCorridor& corridor) {
+    if((lost.class_id!=2 && lost.class_id!=7) || depth.stamp.source_ns<=lost.source_ns ||
+       depth.stamp.source_ns>=lost.expires_ns || lost.unknown_speed_bound_mps!=8. ||
+       (corridor.status!=CorridorStatus::ClearObserved && corridor.status!=CorridorStatus::DetectedObject) ||
+       (lost.reason!=TrackReason::OutsideRange && lost.reason!=TrackReason::None &&
+        lost.reason!=TrackReason::NeedObservations))return false;
+    const auto age=depth.stamp.source_ns-lost.source_ns;
+    if(age>maximum_observation_gap)return false;
+    const auto& b=lost.image_box;
+    const int side=b.x1>c.cx?1:b.x2<c.cx?-1:0;
+    const double margin=corridor.half_width_m+8.*double(age)*1e-9;
+    if(!side || (lost.observations && -side*lost.surface_ego_m.y<=
+        margin+lost.half_width_m+2*lost.sigma_position_m.y))return false;
+    // A smaller pixel pad is valid only when EVERY sampled ray
+    // verifies its assumed range floor. Otherwise expand and recheck.
+    int budget=32768;
+    for(double floor_m:{50.,25.,12.5}) {
+        bool nearer=false;
+        const int h=int(std::ceil(c.fx*8.*double(age)*1e-9/floor_m));
+        const int v=int(std::ceil(c.fy*4.*double(age)*1e-9/floor_m));
+        const int left=int(b.x1)-h,right=int(std::ceil(b.x2))+h;
+        const int top=int(b.y1)-v,bottom=int(std::ceil(b.y2))+v;
+        budget-=(right-left)*(bottom-top);
+        if(left<0 || top<0 || right>int(depth.width) || bottom>int(depth.height) ||
+           budget<0)return false;
+        for(int row=top;row<bottom;++row) {
+            for(int col=left;col<right;++col) {
+                const auto axial=carla_axial_depth_m(depth.bgra+(row*depth.width+col)*4);
+                if(!(axial>0 && axial<999.9))return false;
+                const auto p=deproject_axial(c,{col+.5,row+.5},axial);
+                const bool original=col>=int(b.x1) && col<int(std::ceil(b.x2)) &&
+                    row>=int(b.y1) && row<int(std::ceil(b.y2));
+                if(-side*p.y<=margin+(original?lost.half_width_m:0.))return false;
+                if(p.x-c.mount.x<floor_m)nearer=true;
+            }
+        }
+        if(!nearer)return true;
+    }
+    return false;
 }
 
 const MetricTrack* measured_lead(const MetricScene& scene) noexcept {
@@ -371,24 +419,35 @@ bool confirm_divider(const MetricCalibration& calibration,const DepthObservation
 MetricCorridor observe_corridor(const MetricCalibration& calibration,const DepthObservation& depth,
                                const MetricScene& scene,MetricCorridorProfile profile) {
     MetricCorridor result;
-    const bool wider=profile==MetricCorridorProfile::WideFlatFixture || profile==MetricCorridorProfile::WideStraightFixture;
+    const bool distant=profile==MetricCorridorProfile::LongStraightFixture;
+    const unsigned longitudinal_cells=distant?long_range-2:23;
+    const bool wider=distant || profile==MetricCorridorProfile::WideFlatFixture || profile==MetricCorridorProfile::WideStraightFixture;
     result.near_blind_m=calibration.mount.x+minimum_range;
     result.clear_to_m=result.near_blind_m;
-    result.far_limit_m=calibration.mount.x+maximum_range;
-    result.half_width_m=wider?1.45:corridor_half_width;
-    const unsigned columns=lateral_cells+(wider?2:0);
+    result.far_limit_m=result.near_blind_m+longitudinal_cells;
+    result.half_width_m=distant?1.65:wider?1.45:corridor_half_width;
+    const unsigned columns=lateral_cells+(distant?4:wider?2:0);
     result.total_ground_cells=longitudinal_cells*columns;
     // Pre-declared road samples support only the flat, ego-aligned corridor.
-    std::array<unsigned,longitudinal_cells> supported{},edge_support{},obstacle{},linked{};
+    std::array<unsigned,long_range-2> supported{},edge_support{},obstacle{},linked{};
+    RoadPlane plane;
+    if(distant) {
+        const auto fitted=flat_road_plane(calibration,[&](CameraPixel pixel) {
+            return in_image(depth,pixel)?pixel_hit(calibration,depth,pixel):CameraPoint{};
+        });
+        if(!fitted)return result;
+        plane=*fitted;
+    }
     for(unsigned i=0;i<longitudinal_cells;++i) {
         const double x=result.near_blind_m+i+.5;
         for(unsigned j=0;j<columns;++j) {
             const bool edge=j>=lateral_cells;
-            const double y=edge?(j==lateral_cells?-1.39:1.39):.575*(double(j)-2);
-            const auto pixel=project_to_image(calibration,{x,y,calibration.ground_z_m});
+            const double edge_y=j>=lateral_cells+2?1.60:1.39;
+            const double y=edge?((j-lateral_cells)%2==0?-edge_y:edge_y):.575*(double(j)-2);
+            const auto pixel=project_to_image(calibration,{x,y,calibration.ground_z_m+plane.height(x-calibration.mount.x)});
             if(!pixel || !in_image(depth,*pixel))continue;
             const auto hit=pixel_hit(calibration,depth,*pixel);
-            if(std::abs(hit.z-calibration.ground_z_m)<=.15 && std::abs(hit.x-x)<=.35+.025*x) {
+            if(std::abs(hit.z-calibration.ground_z_m-plane.height(hit.x-calibration.mount.x))<=.15 && std::abs(hit.x-x)<=.35+.025*x) {
                 if(edge)++edge_support[i];else ++supported[i];
             }
         }
@@ -396,26 +455,33 @@ MetricCorridor observe_corridor(const MetricCalibration& calibration,const Depth
     // Observed raised surfaces use depth alone. The detector can associate
     // support but cannot create a clear cell or suppress a nearer return.
     // Preserve the angular sampling lattice at both registered resolutions.
-    const unsigned stride=16*depth.width/kNative2kWidth;
-    for(unsigned v=256*depth.height/kNative2kHeight;v+stride/2<depth.height;v+=stride) {
-        for(unsigned u=stride/2;u+stride/2<depth.width;u+=stride) {
-            const CameraPixel pixel{double(u),double(v)};
-            const auto hit=pixel_hit(calibration,depth,pixel);
-            const double forward=hit.x-result.near_blind_m;
-            const double height=hit.z-calibration.ground_z_m;
-            if(forward<0 || forward>=longitudinal_cells || std::abs(hit.y)>result.half_width_m ||
-               height<.20 || height>2.75)continue;
-            const auto cell=static_cast<std::size_t>(forward);
-            ++obstacle[cell];
-            for(std::size_t i=0;i<scene.count;++i) {
-                const auto& track=scene.tracks[i];
-                if(track.status!=TrackStatus::Unavailable && in_box(track.image_box,pixel) &&
-                   std::abs(hit.x-track.surface_ego_m.x)<=track.half_length_m+2*track.sigma_position_m.x) {
-                    ++linked[cell];
-                    break;
-                }
+    const auto sample=[&](unsigned u,unsigned v,bool far) {
+        const CameraPixel pixel{double(u),double(v)};
+        const auto hit=pixel_hit(calibration,depth,pixel);
+        const double forward=hit.x-result.near_blind_m;
+        const double height=hit.z-calibration.ground_z_m-plane.height(hit.x-calibration.mount.x);
+        if(forward<0 || forward>=longitudinal_cells || std::abs(hit.y)>result.half_width_m ||
+           height<.20 || height>2.75 || (forward>=23)!=far)return;
+        const auto cell=static_cast<std::size_t>(forward);
+        ++obstacle[cell];
+        for(std::size_t i=0;i<scene.count;++i) {
+            const auto& track=scene.tracks[i];
+            if(track.status!=TrackStatus::Unavailable && in_box(track.image_box,pixel) &&
+               std::abs(hit.x-track.surface_ego_m.x)<=track.half_length_m+2*track.sigma_position_m.x) {
+                ++linked[cell];
+                break;
             }
         }
+    };
+    const unsigned stride=16*depth.width/kNative2kWidth;
+    for(unsigned v=256*depth.height/kNative2kHeight;v+stride/2<depth.height;v+=stride)
+        for(unsigned u=stride/2;u+stride/2<depth.width;u+=stride)sample(u,v,false);
+    if(distant) {
+        // From 25 to 80 m, 2 pixels span at most 0.125 m. The full
+        // 1.65 m half-width fits within 96 pixels at 25 m. Include all
+        // heights in the registered near scan to avoid pitch clipping.
+        for(unsigned v=256;v<depth.height;v+=2)
+            for(unsigned u=depth.width/2-96;u<=depth.width/2+96;u+=2)sample(u,v,true);
     }
     result.supported_ground_cells=std::accumulate(supported.begin(),supported.end(),0U)+
         std::accumulate(edge_support.begin(),edge_support.end(),0U);
@@ -427,7 +493,7 @@ MetricCorridor observe_corridor(const MetricCalibration& calibration,const Depth
                 gap?CorridorStatus::InsufficientSupport:CorridorStatus::DetectedObject;
             return result;
         }
-        if(supported[i]>=4 && (!wider || edge_support[i]==2) && !gap)result.clear_to_m=result.near_blind_m+i+1;
+        if(supported[i]>=4 && edge_support[i]==columns-lateral_cells && !gap)result.clear_to_m=result.near_blind_m+i+1;
         else gap=true;
     }
     result.status=gap?CorridorStatus::InsufficientSupport:CorridorStatus::ClearObserved;
@@ -471,6 +537,8 @@ MetricWorldModel::MetricWorldModel(MetricCalibration calibration,MetricCorridorP
     const auto values=[](const MetricCalibration& c) {
         return std::array<double,9>{c.fx,c.fy,c.cx,c.cy,c.mount.x,c.mount.y,c.mount.z,c.pitch_rad,c.ground_z_m};
     };
+    if(corridor==MetricCorridorProfile::LongStraightFixture && calibration.revision!=1)
+        throw std::invalid_argument("long-range fixture requires full-resolution depth");
     if(calibration_.revision!=registered.revision || values(calibration_)!=values(registered))
         throw std::invalid_argument("unregistered metric calibration");
 }
@@ -553,7 +621,8 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
         track.image_box=observation.detection;
         extents(track);
         bool outside=false;
-        const auto surface=measure(calibration_,depth,track.image_box,outside);
+        const auto surface=measure(calibration_,depth,track.image_box,outside,false,
+            corridor_profile_==MetricCorridorProfile::LongStraightFixture?long_range:maximum_range);
         if(!surface) {
             track.reason=outside?TrackReason::OutsideRange:TrackReason::DepthUnsupported;
             if(!outside) {
@@ -652,6 +721,7 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
         }
         if(!following && retained!=tracks.count)recheck=nullptr;
     }
+    unsigned side_checks=0;
     for(std::size_t i=0;i<previous.count && scene_.count<scene_.tracks.size();++i) {
         if(&previous.tracks[i]==reclassified)continue;
         auto lost=previous.tracks[i];
@@ -701,8 +771,12 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
                 }
             }
         }
+        const bool outside=corridor_profile_==MetricCorridorProfile::LongStraightFixture &&
+            lost.frame==previous.capture.frame && side_checks++<2 &&
+            vehicle_outside_straight(calibration_,depth,lost,scene_.corridor);
         lost.status=TrackStatus::Unavailable;
-        lost.reason=depth_only?TrackReason::DepthConfirmedLoss:TrackReason::Lost;
+        lost.reason=outside?TrackReason::DepthOutsideCorridor:
+            depth_only?TrackReason::DepthConfirmedLoss:TrackReason::Lost;
         scene_.tracks[scene_.count++]=lost;
     }
     if(corridor_profile_==MetricCorridorProfile::WideStraightFixture)
