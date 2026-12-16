@@ -334,6 +334,51 @@ TEST(M7WallAdmission, RecoveryPreviewKeepsOriginalGateAfterStaging) {
     }
     EXPECT_GT(normal,100U);EXPECT_GT(saved_waits,0U);
 }
+TEST(M7WallAdmission, TenMsPreviewAndFinalIntervalRespectOriginalExclusiveExpiry) {
+    WallRig rig({1,42,7},99,start);
+    constexpr Time interval=10*ms;
+    m7_native::Admission gate(42,start,m7_native::ClockPolicy::HostMonotonic,interval);
+    const Time reserve[]={m7_native::wall_preview_reserve(true),m7_native::wall_preview_reserve(true,true,true)};
+    const Time wider[]={m7_native::wall_preview_reserve(false),m7_native::wall_preview_reserve(true,true)};
+    unsigned checked[2]={};
+    for(unsigned i=1;i<=7500;++i) {
+        const Time now=start+i*200000;
+        const auto r=rig.service(now,i%50==0?std::optional<WallReceipt>(sample(i/50)):std::nullopt);
+        ASSERT_FALSE(r.failed)<<r.reason;
+        const auto in=input(r.native);
+        m7_native::Output initial,actual;
+        if(gate.started()){ASSERT_TRUE(gate.ingest(in,now))<<gate.error();}
+        if(!gate.eligible(in,now,initial))continue;
+        if(initial.normal) {
+            const auto expiry=initial.exclusive_expiry;
+            ASSERT_GT(expiry,now+interval);
+            // Only inspect copies at the boundary. An independent proof may
+            // expire sooner, so never extend it to reach the interval limit.
+            for(unsigned k=0;k<2;++k) {
+                if(expiry<=now+interval+reserve[k])continue;
+                const auto preview=expiry-interval-reserve[k]-1;
+                m7_native::Output staged,other,final;
+                if(!gate.eligible(in,preview,staged,nullptr,reserve[k]))continue;
+                EXPECT_EQ(staged.exclusive_expiry,expiry);
+                EXPECT_EQ(staged.sources,initial.sources);
+                EXPECT_EQ(staged.oldest_actuator,initial.oldest_actuator);
+                EXPECT_FALSE(gate.eligible(in,preview,other,nullptr,wider[k]));
+                EXPECT_FALSE(gate.eligible(in,preview+1,other,nullptr,reserve[k]));
+                if(!gate.eligible(in,expiry-interval-1,final))continue;
+                EXPECT_EQ(final.exclusive_expiry,expiry);
+                EXPECT_EQ(final.sources,initial.sources);
+                EXPECT_EQ(final.oldest_actuator,initial.oldest_actuator);
+                EXPECT_FALSE(gate.eligible(in,expiry-interval,other));
+                ++checked[k];
+            }
+        }
+        // Advance the canonical receiver only with the original observation.
+        ASSERT_TRUE(gate.accept(in,now,actual))<<gate.error();
+        EXPECT_EQ(actual.exclusive_expiry,initial.exclusive_expiry);
+        EXPECT_EQ(actual.oldest_actuator,initial.oldest_actuator);
+    }
+    EXPECT_GT(checked[0],0U);EXPECT_GT(checked[1],0U);
+}
 }
 
 
