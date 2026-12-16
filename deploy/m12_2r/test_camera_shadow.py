@@ -6,8 +6,9 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from audit_camera_shadow import verify_preparation
 from central.world_model import shadow_camera_input
 from central.world_model.shadow_camera_input import metric_scene_available, observe
 
@@ -96,6 +97,55 @@ class ShadowInput(unittest.TestCase):
         for period in range(6, 11):
             with self.subTest(period=period):
                 self.assertIsNone(first_mismatch(period, camera_tick_seconds(period)))
+
+    def test_route_preparation_is_passive_and_cleans_up_on_failure(self):
+        with patch.dict("sys.modules", shadow_camera_input=shadow_camera_input):
+            from m12_wall_shadow import prepare_route_cameras
+
+        route = dict(schema="m13-endurance-v1", rear_axle_actor_m=[-1., 0., 0.],
+                     points=[dict(x=i, y=0., z=0., yaw=0., pitch=0.) for i in range(2)])
+        for fail in (False, True):
+            with self.subTest(fail=fail), patch.object(time, "sleep"):
+                world = Mock()
+                world.get_settings.return_value.synchronous_mode = True
+                empty = Mock(filter=Mock(return_value=[]))
+                world.get_actors.side_effect = (empty, [])
+                cameras = [Mock(id=10), Mock(id=11)]
+                world.spawn_actor.side_effect = cameras
+                ticks = iter(range(31, 37))
+
+                def tick():
+                    if fail:
+                        raise RuntimeError("tick failed")
+                    number = next(ticks)
+                    for camera in cameras:
+                        camera.listen.call_args.args[0](SimpleNamespace(frame=number))
+                    return number
+
+                world.tick.side_effect = tick
+                if fail:
+                    with self.assertRaisesRegex(RuntimeError, "tick failed"):
+                        prepare_route_cameras(world, Mock(), route)
+                else:
+                    report = prepare_route_cameras(world, Mock(), route)
+                    self.assertEqual(report["pairs"], 2)
+                    self.assertEqual(report["cleared"], 36)
+                    self.assertEqual(report["sensor_ids"], dict(rgb=10, depth=11))
+                for camera in cameras:
+                    camera.stop.assert_called_once()
+                    camera.destroy.assert_called_once()
+
+    def test_preparation_never_contributes_an_actor_or_exposure_to_the_run(self):
+        identity = dict(ego=12, rgb_sensor=13, depth_sensor=14, run="r", session="1")
+        image = dict(identity, frame=188)
+        prepared = dict(sensor_ids=dict(rgb=10, depth=11), points=2, pairs=2, first=31, last=32, cleared=36)
+        binding = dict(frame="187")
+        verify_preparation(prepared, binding, identity, [image])
+        for state, exposure in ((dict(prepared, sensor_ids=dict(rgb=12, depth=11)), image),
+                                (dict(prepared, cleared=187), image), (prepared, dict(image, frame=32)),
+                                (prepared, dict(image, rgb_sensor=10)), (prepared, dict(image, run="other"))):
+            with self.assertRaisesRegex(ValueError, "camera isolation"):
+                verify_preparation(state, binding, identity, [exposure])
 
     def test_shorter_cadences_are_scoped_to_the_active_metric_fixture(self):
         # The CARLA launcher copies the perception module beside the probe.

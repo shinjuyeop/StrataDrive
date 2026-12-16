@@ -120,10 +120,28 @@ def distribution(values):
             for name, q in (("p50", .5), ("p95", .95), ("p99", .99), ("max", 1))}
 
 
+def verify_preparation(prepared, binding, identity, images):
+    ids = prepared["sensor_ids"]
+    if (set(ids) != {"rgb", "depth"} or len(set(ids.values())) != 2 or
+            set(ids.values()).intersection(identity[k] for k in ("ego", "rgb_sensor", "depth_sensor")) or
+            not 0 < prepared["first"] <= prepared["last"] < prepared["cleared"] < int(binding["frame"]) or
+            not 0 < prepared["pairs"] <= prepared["points"] == prepared["last"] - prepared["first"] + 1 or
+            any(row["frame"] <= int(binding["frame"]) or
+                any(row[key] != identity[key] for key in ("run", "session", "ego", "rgb_sensor", "depth_sensor"))
+                for row in images)):
+        raise ValueError("invalid pre-bind camera isolation")
+
+
 def timing(trial):
     images = exposures(trial)
     sensors = trial / "sensors.json"
-    period = json.loads(sensors.read_bytes())["config"].get("period_frames", 10) if sensors.is_file() else 10
+    config = json.loads(sensors.read_bytes()) if sensors.is_file() else {"config": {}}
+    period = config["config"].get("period_frames", 10)
+    result = trial / "result.json"
+    if result.is_file():
+        report = json.loads(result.read_bytes())
+        if "prebind_route_cameras" in report:
+            verify_preparation(report["prebind_route_cameras"], report["binding"], config["identity"], images)
     if type(period) is not int or period not in (6, 7, 8, 9, 10):
         raise ValueError("unknown camera frame period")
     indices = {r["frame"]: r for r in images}

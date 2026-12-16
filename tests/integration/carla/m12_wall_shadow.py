@@ -28,6 +28,54 @@ def camera_tick_seconds(period_frames):
     return f"{period_frames * .01 - .0000001:.7f}"
 
 
+def prepare_route_cameras(world, carla, route):
+    """Populate the simulator's render caches before spawning the ego or binding a run."""
+    if (route.get("schema") != "m13-endurance-v1" or not route["points"] or
+            not world.get_settings().synchronous_mode or world.get_actors().filter("vehicle.*")):
+        raise ValueError("route preparation requires an empty synchronous endurance world")
+
+    def pose(point):
+        base = carla.Transform(carla.Location(x=point["x"], y=point["y"], z=point["z"]),
+                               carla.Rotation(yaw=point["yaw"], pitch=point["pitch"]))
+        rear_x, rear_y, _ = route["rear_axle_actor_m"]
+        position = base.transform(carla.Location(x=1.6-rear_x, y=-rear_y, z=1.7))
+        return carla.Transform(position, carla.Rotation(yaw=point["yaw"], pitch=point["pitch"]-5))
+
+    actors = {}
+    seen = {"rgb": set(), "depth": set()}
+    frames = []
+    started = time.monotonic_ns()
+    with ExitStack() as stack:
+        for kind, received in seen.items():
+            blueprint = world.get_blueprint_library().find("sensor.camera." + kind)
+            for key, value in dict(image_size_x="960", image_size_y="576", fov="90", sensor_tick="0.0").items():
+                blueprint.set_attribute(key, value)
+            sensor = world.spawn_actor(blueprint, pose(route["points"][0]))
+            stack.callback(sensor.destroy)
+            # Separate actors and callbacks. Never enqueue pixels, run inference
+            # or send any sample to the active localization or planning paths.
+            sensor.listen(lambda image, received=received: received.add(image.frame))
+            stack.callback(sensor.stop)
+            actors[kind] = sensor
+        sensors = {kind: sensor.id for kind, sensor in actors.items()}
+        for point in route["points"]:
+            transform = pose(point)
+            for camera in actors.values():
+                camera.set_transform(transform)
+            frames.append(world.tick())
+            # Pace passive readback only. No session, control clock or vehicle exists yet.
+            time.sleep(.055 if len(frames) > 1 else .25)
+        for _ in range(3):
+            world.tick()
+            time.sleep(.1)
+    end_frame = world.tick()
+    if any(actor.id in sensors.values() for actor in world.get_actors()):
+        raise RuntimeError("route preparation camera still active")
+    return dict(sensor_ids=sensors, points=len(frames), first=frames[0], last=frames[-1],
+                cleared=end_frame, pairs=len(seen["rgb"].intersection(seen["depth"], frames)),
+                elapsed_ns=time.monotonic_ns()-started)
+
+
 def camera_pixels(image):
     raw = bytes(image.raw_data)
     if len(raw) != 960 * 576 * 4:

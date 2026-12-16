@@ -116,6 +116,12 @@ def main():
             spawn.location.x+=first['x']-shift.x
             spawn.location.y+=first['y']-shift.y
             report['route']={k:route[k] for k in ('map','xodr_sha256','original_sha256','start_index')}
+        if os.environ.get('STRATADRIVE_M13_PREPARE_ROUTE_CAMERAS')=='1':
+            require(shadow_config and route and a.m12_absolute_grid and a.warmup_ticks,
+                    'route camera preparation requires the wall shadow fixture')
+            from m12_wall_shadow import prepare_route_cameras
+            world.set_weather(carla.WeatherParameters.ClearNoon)
+            report['prebind_route_cameras']=prepare_route_cameras(world,carla,route)
         actor=world.spawn_actor(bp,spawn);world.set_weather(carla.WeatherParameters.ClearNoon)
         if shadow_config:
             capture.attach(world,actor,carla,spawn,route)
