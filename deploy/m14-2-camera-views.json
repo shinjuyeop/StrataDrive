@@ -1,0 +1,147 @@
+{
+  "exposures": 123,
+  "visible": {
+    "all": {
+      "samples": 116,
+      "clipped": 0,
+      "reference": 109,
+      "wide": 82,
+      "center": 113
+    },
+    "stopped-car": {
+      "samples": 37,
+      "clipped": 0,
+      "reference": 37,
+      "wide": 28,
+      "center": 37
+    },
+    "stopped-car 50-80": {
+      "samples": 15,
+      "clipped": 0,
+      "reference": 15,
+      "wide": 6,
+      "center": 15
+    },
+    "stopped-car 25-50": {
+      "samples": 13,
+      "clipped": 0,
+      "reference": 13,
+      "wide": 13,
+      "center": 13
+    },
+    "stopped-car 2-25": {
+      "samples": 9,
+      "clipped": 0,
+      "reference": 9,
+      "wide": 9,
+      "center": 9
+    },
+    "pedestrian": {
+      "samples": 30,
+      "clipped": 0,
+      "reference": 23,
+      "wide": 7,
+      "center": 29
+    },
+    "pedestrian 50-80": {
+      "samples": 15,
+      "clipped": 0,
+      "reference": 9,
+      "wide": 0,
+      "center": 14
+    },
+    "pedestrian 25-50": {
+      "samples": 11,
+      "clipped": 0,
+      "reference": 10,
+      "wide": 3,
+      "center": 11
+    },
+    "pedestrian 2-25": {
+      "samples": 4,
+      "clipped": 0,
+      "reference": 4,
+      "wide": 4,
+      "center": 4
+    },
+    "lead": {
+      "samples": 49,
+      "clipped": 0,
+      "reference": 49,
+      "wide": 47,
+      "center": 47
+    },
+    "lead 25-50": {
+      "samples": 24,
+      "clipped": 0,
+      "reference": 24,
+      "wide": 22,
+      "center": 23
+    },
+    "lead 50-80": {
+      "samples": 6,
+      "clipped": 0,
+      "reference": 6,
+      "wide": 6,
+      "center": 5
+    },
+    "lead 2-25": {
+      "samples": 19,
+      "clipped": 0,
+      "reference": 19,
+      "wide": 19,
+      "center": 19
+    }
+  },
+  "detector": {
+    "wide": {
+      "prepare": {
+        "p95_ms": 3.5074739999999998,
+        "max_ms": 3.804382
+      },
+      "inference": {
+        "p95_ms": 34.218092999999996,
+        "max_ms": 34.362777
+      },
+      "decode": {
+        "p95_ms": 1.248916,
+        "max_ms": 1.370233
+      },
+      "total": {
+        "p95_ms": 38.726375,
+        "max_ms": 38.977561
+      }
+    },
+    "center": {
+      "prepare": {
+        "p95_ms": 3.4296469999999997,
+        "max_ms": 3.5082419999999996
+      },
+      "inference": {
+        "p95_ms": 34.162928,
+        "max_ms": 34.395317
+      },
+      "decode": {
+        "p95_ms": 1.228243,
+        "max_ms": 3.369325
+      },
+      "total": {
+        "p95_ms": 38.608266,
+        "max_ms": 40.578525
+      }
+    }
+  },
+  "backend": "1.32.0",
+  "model": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863",
+  "library": "c794c51f3a997605081c8faef38220ed5bbc124fc45c41a703fe29f534dd1a81",
+  "control_enabled": false,
+  "realtime_evaluated": false,
+  "benchmark_sha256": "63f9f9916060eb2479d53407ad699539f7bbfd1d70793e907e9768926d701e8b",
+  "manifest_sha256": "5c47f37923d2874065a35dce9aa75cd8eb6ece555b82ae9fbb185414242ec2c9",
+  "repeated_boxes_identical": 123,
+  "source_runs": [
+    "stratadrive-m141car/c",
+    "stratadrive-m141ped/f",
+    "stratadrive-m141lead/brake-a"
+  ]
+}

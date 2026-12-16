@@ -1,6 +1,16 @@
 # Host와 Jetson Orin NX 배포
 
-[시스템 구성도](../docs/architecture/README.md#orin-nx와-host의-분산-실행) · [빌드 선택](#빌드-선택) · [직선 주행](m14-1-straight20.md) · [정지 차량](m14-1-stopped-car.md) · [횡단 보행자](m14-1-crossing.md) · [정속 선행차](m14-1-follow.md) · [선행차 감속](m14-1-braking.md) · [보호 제동](m14-1-protection.md) · [곡선](m14-1-curve.md) · [분산 직선 주행](m14-1-distributed.md) · [명령 전달 시간](m14-1-timing.md) · [노선과 정지거리](m14-0-route-study.md) · [M13 실측 보고서](#m13-실측-보고서) · [현재 수용 범위](../docs/project-status.md)
+[시스템 구성도](../docs/architecture/README.md#orin-nx와-host의-분산-실행) · [빌드 선택](#빌드-선택) · [실측 보고서](#m14-실측-보고서) · [M13 실측 보고서](#m13-실측-보고서) · [현재 수용 범위](../docs/project-status.md)
+
+## M14 실측 보고서
+
+| 범위 | 보고서 |
+| --- | --- |
+| 40km/h 시험 준비 | [노선과 정지 거리](m14-sight-distance.md) · [관측 실패 분석](m14-2-coverage.md) · [Orin 영상 비교](m14-2-camera-views.md) |
+| 20km/h 기본 동작 | [직선과 정차](m14-1-straight20.md) · [보호 제동](m14-1-protection.md) · [저속 곡선](m14-1-curve.md) |
+| 20km/h 교통 상황 | [정지 차량](m14-1-stopped-car.md) · [횡단 보행자](m14-1-crossing.md) · [정속 선행차](m14-1-follow.md) · [선행차 감속](m14-1-braking.md) |
+| 20km/h 분산 실행 | [Host와 Orin NX](m14-1-distributed.md) · [명령 전달 시간](m14-1-timing.md) |
+| 사전 검토 | [노선과 제동 계획](m14-0-route-study.md) |
 
 ## Host와 Target의 책임
 
