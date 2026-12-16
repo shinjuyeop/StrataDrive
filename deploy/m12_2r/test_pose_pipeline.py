@@ -7,6 +7,28 @@ from audit_pose_pipeline import (stages, controller, plant_receipts, joint_looku
 
 
 class PosePipelineTest(unittest.TestCase):
+    def test_two_publications_before_release_require_the_previous_deferral(self):
+        frames = {}
+        for n, source, sent in ((19, 8, 9), (20, 18, 19), (21, 19, 21), (22, 28, 29)):
+            stamp = source * 1_000_000
+            frames[n] = dict(receipt=dict(source_ns=stamp, end_ns=stamp+100),
+                             tap_dequeue=dict(end_ns=stamp+200), udp=dict(begin_ns=stamp+300),
+                             sent=dict(begin_ns=sent*1_000_000-10, end_ns=sent*1_000_000, source_ns=stamp,
+                                       imu_ns=stamp, gnss_ns=stamp, wheel_ns=stamp))
+        plans = []
+        for n in (19, 20, 21):
+            source = frames[n]["sent"]["source_ns"]
+            slot = (n-18)*10_000_000
+            row = dict(slot=slot, received=slot+2_000_000, pose=[1, 2, n, source],
+                       pose_sources_ns=[source]*3, scene=[1, 2, 10, 12])
+            if n > 19:
+                row.update(grid_successor=n+1, latest_loc_frame=n+1)
+            plans.append(row)
+        self.assertEqual(fixed_slot_receipts(plans, frames)["ordered_poses"], 2)
+        del plans[1]["grid_successor"]
+        with self.assertRaisesRegex(ValueError, "unbound ordered grid"):
+            fixed_slot_receipts(plans, frames)
+
     def test_ordered_grid_pose_is_bound_to_publication_and_successor_datagram(self):
         first = dict(slot=20_000_000, pose=[1, 2, 20, 18_000_000], scene=[1, 2, 10, 12],
                      received=21_000_000)

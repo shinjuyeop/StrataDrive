@@ -279,7 +279,9 @@ def fixed_slot_receipts(plans, frames):
             published = frames.get(pose[2], {}).get("sent")
             later = frames.get(successor, {})
             require(published and later.get("receipt") and later.get("udp") and later.get("sent") and
-                    published["end_ns"] <= plan["slot"] < later["sent"]["end_ns"] <= plan["received"] and
+                    published["end_ns"] <= plan["slot"] and later["sent"]["end_ns"] <= plan["received"] and
+                    (plan["slot"] < later["sent"]["end_ns"] or
+                     (prior.get("grid_successor") == pose[2] and prior["slot"] < published["end_ns"])) and
                     published["end_ns"] <= later["udp"]["begin_ns"] <= later["sent"]["begin_ns"] and
                     later["sent"]["source_ns"] == later["receipt"]["source_ns"] and
                     later["receipt"]["end_ns"] <= plan["slot"] and

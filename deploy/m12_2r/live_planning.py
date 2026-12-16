@@ -457,10 +457,10 @@ def fixed_snapshot(current, pending, frames, epoch, slot):
 
 def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, publication, now, *,
                       pair_frame=None, ack=None):
-    """Use the intervening pose when the two publications straddle the slot.
+    """Preserve a single intervening pose across adjacent plan slots.
 
-    UDP receipt can precede the release even though localization and
-    publication finish afterwards. The Controller still gets both poses.
+    Both publications can finish before release when the previous slot
+    just deferred the first one. The Controller still gets both poses.
     """
     if not current or not previous or not arrival:
         return current
@@ -472,11 +472,16 @@ def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, 
     received_frame, received_at, published = arrival
     if (previous[:3] != (epoch, slot - PLAN_SLOT_NS, n - 2) or
             pair_frame not in (None, n) or received_frame != n or not published or published[0] != n - 1 or
-            not publication or publication[0] != n or not published[1] <= slot < publication[1] <= now or
+            not publication or publication[0] != n or published[1] > slot or publication[1] > now or
             not published[1] <= received_at <= publication[1] or
             n not in frames or frames[n][5] > slot or n - 1 not in pending.items or
             n != next(reversed(samples)) or not project_live_pose(current, frames, epoch, slot)):
         return current
+    if publication[1] <= slot:
+        # Do not switch an ordinary slot to an older pose. Only finish the
+        # preceding slot's explicit deferral when both arrived in this interval.
+        if previous[4:] != (n - 1,) or published[1] <= previous[1]:
+            return current
     cached, original, identity = pending.items[n - 1]
     if (identity != owner or n - 1 not in samples or original[n - 1] != samples[n - 1] or
             not samples[n - 1][1] or cached["pose"]["stamp"][3] >= pose["stamp"][3]):
@@ -1140,7 +1145,7 @@ class LivePlanning:
                 previous, previous_ack = snap, ack
             scene = data["scene"]
             if grid_pose:
-                previous_grid = ((packet[1], slot, data["pose"]["stamp"][2], scene["stamp"][2])
+                previous_grid = ((packet[1], slot, data["pose"]["stamp"][2], scene["stamp"][2], grid_successor)
                                  if data["pose"] and scene and imu else None)
             if active == "classical":
                 if not covers_classical_slot(data):

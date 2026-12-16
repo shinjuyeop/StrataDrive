@@ -27,19 +27,35 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
     owner, session = binding["run"], int(binding["session"])
     actor, epoch = int(binding["actor"]), int(binding["application"])
     events, _, _ = stages(nx / "pose-pipeline.csv")
-    before, current, after = [r for r in rows(nx / "live-plan.jsonl")
-                              if sequence - 1 <= r["learned_sequence"] <= sequence + 1]
+    # A preceding ordered release depends on its own predecessor. Keep the
+    # complete chain for the receipt audit, and replay only the three inputs.
+    window = []
+    for row in rows(nx / "live-plan.jsonl"):
+        if row["learned_sequence"] > sequence + 1:
+            break
+        if row["learned_sequence"] < sequence and not row.get("grid_successor"):
+            window.clear()
+        window.append(row)
+    before, current, after = window[-3:]
+    require(current["learned_sequence"] == sequence, "missing replay sequence")
     original = [before, current, after]
     slot, n = current["slot"], current["pose"][2]
     require(all(r["run"] == owner and r["epoch"] == epoch and r["slot"] == slot + i * PLAN_SLOT_NS
                 for i, r in enumerate(original, -1)), "grid owner or period mismatch")
     advanced = before["scene"] != current["scene"]
+    unchanged = not advanced and current["scene"] == after["scene"]
+    if unchanged:
+        require(before.get("grid_successor") == n - 1 and
+                all(r["capture_pose"] == r["scene"] and
+                    all(r[key] == current[key] for key in
+                        ("raw_scene", "raw_scene_times", "native_metric_ack", "scene_expiry"))
+                    for r in original), "unbound deferred pose or changed scene evidence")
     require([r["pose"][2] for r in original] == [n - 2, n, n] and
-            current["latest_loc_frame"] == n and advanced == (current["scene"] == after["scene"]) and
+            current["latest_loc_frame"] == n and (not advanced or current["scene"] == after["scene"]) and
             current["classical_reason"] == 0 and
             current.get("pair_input_frame", n) == n and not current.get("pose_deferral"),
-            "expected a skipped pose then a repeated pose across a scene change")
-    fixed_slot_receipts(original, events)
+            "expected a skipped pose then a repeated pose")
+    fixed_slot_receipts(window, events)
     ack = current["native_metric_ack"]
     require(ack and ack[2] and ack[3] <= slot and current["scene"][2] == ack[0], "scene admission mismatch")
     boundary = current["raw_scene"][2:] != ack[:2]
@@ -118,7 +134,7 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
     sent = events[n - 1]["sent"]["end_ns"]
     udp = events[n]["udp"]["begin_ns"]
     published = events[n]["sent"]["end_ns"]
-    previous = (epoch, before["slot"], n - 2, before["scene"][2])
+    previous = (epoch, before["slot"], n - 2, before["scene"][2], before.get("grid_successor"))
     chosen = ordered_grid_pose(context, pending, frames, epoch, slot, previous,
                                (n, udp, (n - 1, sent)), (n, published), current["received"],
                                pair_frame=current.get("pair_input_frame"), ack=ack)
@@ -126,7 +142,7 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
     require(pose and pose["stamp"][2] == n - 1, "no intervening pose eligible")
     changed = dict(current, pose=pose["stamp"], original_pose=chosen[0]["pose"]["stamp"],
                    pose_sources_ns=pose["sources"], grid_successor=n)
-    audit = fixed_slot_receipts([before, changed, after], events)
+    audit = fixed_slot_receipts([*window[:-2], changed, after], events)
     result = dict(run=owner, sequence=sequence, original=[n - 2, n, n], replay=[n - 2, n - 1, n],
                 scene_frames=[r["scene"][2] for r in original], sources_ns=pose["sources"],
                 offered_before_slot_ns=slot - sent, successor_udp_after_slot_ns=udp - slot,

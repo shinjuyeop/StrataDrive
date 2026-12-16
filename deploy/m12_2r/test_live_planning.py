@@ -722,6 +722,15 @@ class WallPlanInputs(unittest.TestCase):
                       pending.items[13441][0]["pose"])
         for sent in (None, (13441, slot+1), (13442, slot), (13442, slot + 1_808_247)):
             self.assertIs(choose(received=earlier, sent=sent), current)
+        # m1324p. The last slot left an intervening pose pending, and the
+        # next publication completed 20,873 ns before this release.
+        carry = (*previous, 13441)
+        early = (13442, slot - 20_873)
+        self.assertEqual(choose(prior=carry, received=earlier, sent=early), first)
+        self.assertIs(choose(prior=(*previous, 13440), received=earlier, sent=early), current)
+        self.assertIs(choose(prior=carry, received=earlier, sent=early, now=965880189191199), current)
+        self.assertIs(choose(prior=carry, received=(*earlier[:2], (13441, previous[1])),
+                             sent=early), current)
         for rec in (None, (13442, slot - 7_000_000, arrival[2]), (13442, publication[1]+1, arrival[2]),
                     (13442, slot + 1, (13441, slot + 1))):
             self.assertIs(choose(received=rec), current)
