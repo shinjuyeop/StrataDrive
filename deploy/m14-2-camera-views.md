@@ -20,6 +20,24 @@
 - CUDA 전처리와 ONNX Runtime의 고정 입출력 버퍼를 사용했다. 10회 준비 후 두 방법의 실행 순서를 매번 바꿨다. 두 번 실행한 123쌍의 검출 클래스, 좌표와 점수가 모두 일치했다.
 - 두 번째 실행에서 준비·추론·해석을 합한 p95는 전체 축소 38.73ms, 중앙 38.61ms였다. 입력 영상 생성, 원본 전송, 깊이 융합, 계획과 물리 적용 시간은 포함되지 않는다. 분산 실시간 수용 판정에는 별도 주행이 필요하다.
 
+## 정차 요청 직전의 연속 영상
+
+거리별로 한 장씩 고르면 연속으로 놓친 시간을 알기 어렵다. 각 주행에서 정차 요청 전 3초 동안 전달된 10Hz 원본 30쌍을 모두 다시 읽었다. [연속 검출 기록](m14-2-camera-sequence.json)의 30자리 문자열은 시간 순서대로 각 노출에서 동일 차종 또는 보행자를 IoU 0.30 이상으로 검출했는지를 나타낸다. 깊이 영상으로 표면을 확인한 횟수도 별도 기록했다.
+
+표는 그중 실제 거리 입력을 허용한 범위에 들어온 영상만 집계한다. 20km/h는 2~25m, 40km/h는 2~80m다. 괄호 안은 최장 연속 누락 장수다. 해당 범위에서 83장 모두 표적 중심의 깊이를 확인했다.
+
+| 시나리오 | 표본 | 기존 D-FINE 960 | Nano 전체 축소 | Nano 중앙 |
+| --- | ---: | ---: | ---: | ---: |
+| 20km/h 정지 차량 | 4 | 4 (0) | 4 (0) | 4 (0) |
+| 20km/h 횡단 보행자 | 1 | 1 (0) | 1 (0) | 1 (0) |
+| 20km/h 감속 선행차 | 30 | 30 (0) | 30 (0) | 30 (0) |
+| 40km/h 정지 차량 | 18 | 18 (0) | 0 (18) | 16 (1) |
+| 40km/h 급감속 선행차 | 30 | 30 (0) | 2 (26) | 28 (2) |
+
+40km/h에서 전체 축소 영상은 정지 차량이 79.07m에서 60.37m까지 다가오는 동안 한 번도 맞히지 못했다. 급감속 선행차의 중앙 영상도 정차 요청 직전 두 차례 연속 누락한 뒤 마지막 노출에서 다시 맞혔다. 20km/h 횡단 보행자는 거리 범위에 들어온 유효 노출이 한 장뿐이다. 이 결과만으로 저해상도 검출기가 같은 시점에 정차 요청을 낸다고 결론 내릴 수 없다.
+
+150장의 Orin NX 검출 p95는 전체 축소 38.94ms, 중앙 38.65ms였다. 입력 생성과 전송, 추적, 계획, 차량 응답은 제외했다. 검출 성공 여부는 녹화된 대상과 비교했으며 제어기에는 전달하지 않았다.
+
 ## 재현
 
 프로젝트 루트에서 실행한다. Host에서 원본을 추출한 뒤 같은 디렉터리를 Orin으로 옮긴다. Orin에는 [M12-1c의 모델과 CUDA 라이브러리](m12-1c-orin-nx.md)가 필요하다. 보고서는 Host에서 생성한다.
@@ -29,4 +47,12 @@ export PYTHONPATH="$PWD:$PWD/deploy:$PWD/tests/integration/carla:$PWD/tests/inte
 python3 deploy/m14_camera_views.py sample "$frames" "$car/trial" "$crossing/trial" "$braking/trial"
 python3 deploy/m14_camera_views.py benchmark "$frames" "$runtime" > "$results"
 python3 deploy/m14_camera_views.py report "$results"
+```
+
+연속 시험은 같은 환경에서 [입력 준비와 결과 비교 도구](m14_camera_sequence.py)를 사용한다. 인수는 표 순서대로 승인된 감사 디렉터리다. 각 디렉터리의 상위 경로에 원본 `trial`이 있어야 한다. `stage`는 영상 복사 대신 검증한 원본을 가리키는 링크를 만든다. Orin으로 전송할 때 이 새 디렉터리의 파일만 `rsync -aL`로 복사한다. Orin에서 기존 `benchmark`를 실행한 후 Host에서 입력 목록과 결과를 대조한다.
+
+```bash
+python3 deploy/m14_camera_sequence.py stage "$frames" "$car_audit" "$pedestrian_audit" "$lead_audit" "$car40_audit" "$rapid40_audit"
+python3 deploy/m14_camera_views.py benchmark "$frames" "$runtime" > "$results"
+python3 deploy/m14_camera_sequence.py score "$frames/manifest.json" "$results"
 ```
