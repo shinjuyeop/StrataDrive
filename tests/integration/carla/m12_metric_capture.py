@@ -21,6 +21,28 @@ RECEIPT_INDEX = struct.Struct("<QQ")
 POSE_PACKET = struct.Struct("=36sI6Q4d")
 
 
+class PoseDatagram:
+    """One sender's immutable observations. Always transmit the entire window."""
+
+    def __init__(self):
+        self.encoded = {}
+
+    def encode(self, metadata, recent):
+        if "poses" in metadata or not 1 <= len(recent) <= 16:
+            raise ValueError("invalid pose window")
+        # The sender only appends new samples and drops the oldest references.
+        # Match by object identity, never by frame number across two packets.
+        encoded = {}
+        for row in recent:
+            old = self.encoded.get(id(row))
+            encoded[id(row)] = old if old is not None and old[0] is row else (
+                row, json.dumps(row, allow_nan=False).encode())
+        self.encoded = encoded
+        prefix = json.dumps(metadata, allow_nan=False).encode()[:-1]
+        observations = b", ".join(encoded[id(row)][1] for row in recent)
+        return prefix + (b", " if metadata else b"") + b'"poses": [' + observations + b"]}"
+
+
 class SettledPoseReader:
     """Single-owner Plant channel. Retry a prefix until its sensor callbacks arrive."""
     def __init__(self, channel, evidence):
@@ -300,6 +322,7 @@ class MetricSensors(LocalizationSensors):
             db = None
             last = 0
             recent = []
+            encoder = PoseDatagram() if os.environ.get("STRATADRIVE_M13_ENCODE_ONCE") == "1" else None
             watch = pending = None
             direct = SettledPoseReader(self.pose_socket, self.settled) if self.pose_socket else None
             reader = PoseReceiptReader(self.live_receipts.folder) if (
@@ -408,11 +431,12 @@ class MetricSensors(LocalizationSensors):
                                 lever=self.lever,
                                 clock=CLOCK,
                                 callback=rows[0][3],
-                                poses=recent,
                             )
+                            payload = (encoder.encode(packet, recent) if encoder else
+                                       json.dumps(dict(packet, poses=recent), allow_nan=False).encode())
                             try:
                                 sock.sendto(
-                                    json.dumps(packet, allow_nan=False).encode(),
+                                    payload,
                                     (config["target"], config["port"] + 1),
                                 )
                             except BlockingIOError:

@@ -1,0 +1,238 @@
+{
+  "runs": {
+    "w14gf": {
+      "physics_frames": 31800,
+      "simulation_s": 318.0,
+      "host_first_to_last_receipt_read_s": 318.005999585,
+      "launch_to_restore_s": 623.502050298,
+      "peak_C": 79.0,
+      "thermal_throttle_delta": 0,
+      "function": false,
+      "bounded": false,
+      "strict": false,
+      "evidence_ok": true,
+      "boundary": {
+        "at_ns": "514369048725680",
+        "last_frame": "4058",
+        "predicate": "CARLA_server_trip"
+      },
+      "control": {
+        "first_frame": 2884,
+        "last_frame": 4058,
+        "elapsed_ns": 11739992190,
+        "learned_frames": 1169,
+        "classical_frames": 6
+      },
+      "missed_releases": 1,
+      "expired": 0,
+      "latency_p95_ms": {
+        "capture_to_rgb_depth_callback": 22.15659,
+        "callback_to_transport": 0.537166,
+        "compression": 4.466818,
+        "transmit_and_host_barrier": 1.035811,
+        "nx_receive_and_restore": 17.109329,
+        "inference": 35.776607,
+        "native_metric": 2.563298,
+        "capture_to_host_ack": 80.750427,
+        "capture_to_metric_on_planned_frames": 86.253338,
+        "metric_to_decision": 14.583281,
+        "decision_to_first_request": 8.623371,
+        "capture_to_first_physical_apply": 149.047029
+      },
+      "root_to_apply_upper_p95_ms": 6.100358,
+      "camera": {
+        "run": "DE5399DC-D34B-4130-862F-394767BBFDAF",
+        "counts": {
+          "rgb": 5300,
+          "depth": 5300,
+          "paired": 5300,
+          "incomplete": 0,
+          "queue_full": 0,
+          "queue_high_water": 1
+        },
+        "unmatched": 0,
+        "delivery_complete": true,
+        "scheduled": 5300,
+        "paired": 5300,
+        "markers": 10600,
+        "missing_pairs": []
+      },
+      "sha256": {
+        "active-plan-audit.json": "8e780dc6b40c52f164b47ac49ba734c13cffa8fc6241045b8817821292752a12",
+        "bounded-verdict.json": "37282a25dacf12b1086bb3a8bd05d6986b364b1626a414f17b7dbb0a34a8cfed",
+        "integrated-audit.json": "bd1c1c5e5647881d21a51bb1c363dd46154a439a779c6601f005c0a9b4bb6f6d",
+        "shadow-delivery.json": "086b51b5062230cd91dc781d6c9abe349e5a3bd0754c7a5b23a422cce0c2a1ad",
+        "trial/sensors.json": "68e8f4d2c41e6bb2bbb5d201f4d0d587d004185c3b78c5fed527090026af6ee9",
+        "trial/result.json": "d247914504a001cfba79a123932505aef1936f2af41ef56a7567df6e310e4101",
+        "trial/native-first-boundary.csv": "caa531514673785b26b10385d870eb530cb6094927a82ce6aca3c3c2c1f6d0aa",
+        "trial/native-receipt-timing.csv": "36987a813331b3a176363d8bb878e6e019ed96246c1f7c5a6ec13bbbd456474b",
+        "trial/shadow-transport.json": "5aca2488657777158e50a35c7c19c4c7501eba3c59354dd5fa715061ceb9a73e",
+        "trial/shadow-pairs.jsonl": "c936c35f92134d191a5949af40d0b55c12d4220ba57b98df0edb7ebe243b8491",
+        "runtime/server.log": "50c2b320c805e03edb7a4b0af05f46e72cf9be1eab55caf35fbe3c9dd711c5c8",
+        "nx/live-plan.jsonl": "67fd03eacc81ea63819c3a04bd6fcea4ae59b052fbe8512282e83bcb4d5b79a4",
+        "nx/pose-pipeline.csv": "ff9ae016f069b018d4463a5b1f0c1af85752f99c10b1a07d8bda583699b2b462"
+      }
+    },
+    "w14gg": {
+      "physics_frames": 31800,
+      "simulation_s": 318.0,
+      "host_first_to_last_receipt_read_s": 317.996000368,
+      "launch_to_restore_s": 757.279903194,
+      "peak_C": 83.0,
+      "thermal_throttle_delta": 0,
+      "function": false,
+      "bounded": false,
+      "strict": false,
+      "evidence_ok": false,
+      "boundary": {
+        "at_ns": "515673371748571",
+        "last_frame": "5849",
+        "predicate": "NX_authority"
+      },
+      "control": {
+        "first_frame": 2875,
+        "last_frame": 5849,
+        "elapsed_ns": 29740037967,
+        "learned_frames": 2975,
+        "classical_frames": 0
+      },
+      "missed_releases": 0,
+      "expired": 0,
+      "latency_p95_ms": {
+        "capture_to_rgb_depth_callback": 22.22092,
+        "callback_to_transport": 0.52596,
+        "compression": 4.613303,
+        "transmit_and_host_barrier": 1.167536,
+        "nx_receive_and_restore": 18.034134,
+        "inference": 36.617585,
+        "native_metric": 2.727267,
+        "capture_to_host_ack": 80.8801,
+        "capture_to_metric_on_planned_frames": 85.409306,
+        "metric_to_decision": 14.22682,
+        "decision_to_first_request": 8.707425,
+        "capture_to_first_physical_apply": 149.042785
+      },
+      "root_to_apply_upper_p95_ms": 6.072928,
+      "camera": {
+        "run": "CD522515-D08B-436E-B2DF-1AFC1C448462",
+        "counts": {
+          "rgb": 4543,
+          "depth": 4542,
+          "paired": 4542,
+          "incomplete": 0,
+          "queue_full": 0,
+          "queue_high_water": 1
+        },
+        "unmatched": 1,
+        "delivery_complete": false,
+        "scheduled": 4543,
+        "paired": 4542,
+        "markers": 9086,
+        "missing_pairs": [
+          {
+            "frame": 33167,
+            "after_last_pair": true,
+            "rgb": {
+              "capture_to_ready_ns": 10603361,
+              "submit_to_ready_ns": 8718666
+            },
+            "depth": {
+              "capture_to_ready_ns": 32321449326,
+              "submit_to_ready_ns": 32318291191
+            }
+          }
+        ]
+      },
+      "sha256": {
+        "active-plan-audit.json": "47395264d0c696add85f32f8790cb1f26df269fd01847358f1c686d68e6a41e9",
+        "bounded-verdict.json": "3e0e7ec81a122082c2543afb0a00462496c0489932143725e318be5f17936523",
+        "integrated-audit.json": "4f75129ef1e8ab03f244d4ede78b4038e6a32799d1d34078b3aff1e72032a815",
+        "shadow-delivery.json": "7cacca7718d7342ef749f3f621121001496ac273bbffc308e1ddc82ce12203db",
+        "trial/sensors.json": "8fd2421c8754cea537610b99297b222222d6d03cd6b834ea68af0180b6debfd6",
+        "trial/result.json": "5c6c6719c2543b881a70187a29ff07967351734ae5a10926e4edea2fe28a4217",
+        "trial/native-first-boundary.csv": "7f49928433e661569ef3722441bc28c1c5b2dd5bfb6bc9d2ab98428204c26aa1",
+        "trial/native-receipt-timing.csv": "497cd511d0a6f17b779485a149cae688d90842070cf98757d7ff76e026a8ca41",
+        "trial/shadow-transport.json": "44981e578c8f4612bcad8c77923f3f47587b48f404db6a563fcf4a4936426030",
+        "trial/shadow-pairs.jsonl": "19926782a7f7e9ad99b264c35822158328815de3430378270043d2f2029ba408",
+        "runtime/server.log": "4466ae994e1ad1b88cb27096751af201ca04c6aadff41feca038635ec54a8497",
+        "nx/live-plan.jsonl": "8ea0bc94b1c1bfe135d51cf97dcb3f3bc600c1eb5b4465550c5ec941d506b93a",
+        "nx/pose-pipeline.csv": "c71a260d4d9e277276af141f6ebb9a4c2ba56c2be4566803ff65dd4432f6f554"
+      }
+    }
+  },
+  "host_pose_encode": {
+    "baseline": {
+      "n": 31795,
+      "median_us": 22.2,
+      "p95_us": 26.797
+    },
+    "once": {
+      "n": 31795,
+      "median_us": 11.255,
+      "p95_us": 13.215
+    }
+  },
+  "functional": {
+    "car": {
+      "simulation_s": 19.999999553000002,
+      "minimum_gap_m": 4.342862808297644,
+      "original_pass": true,
+      "sha256": {
+        "planning-audit.json": "a7ff0b38872c217fd95e0729da0dcbc9e4cda2ff0251ec5f2b1bac5725dc24e4",
+        "audit-arm64/results.json": "a7ff0b38872c217fd95e0729da0dcbc9e4cda2ff0251ec5f2b1bac5725dc24e4",
+        "exits.json": "2060207ccc3902bf18e8cfd91cbe84d891eb335cc0712f015c44eaa112b77101",
+        "audit-arm64/evaluation-only.jsonl": "25e98430f95372d243f796f3cc90bdfb83059ef8633b7a8c6035e1960ea87fd0"
+      },
+      "brake_frame": 893,
+      "brake_ms": 77.999813,
+      "stop_s": 1.657999778
+    },
+    "pedestrian": {
+      "simulation_s": 19.999999553000002,
+      "minimum_gap_m": 4.258063275298297,
+      "original_pass": true,
+      "sha256": {
+        "planning-audit.json": "308831ee1df1afdbc020615e30f41ad66ef9e6f261a491304fa7d47f864fe51f",
+        "audit-arm64/results.json": "308831ee1df1afdbc020615e30f41ad66ef9e6f261a491304fa7d47f864fe51f",
+        "exits.json": "2060207ccc3902bf18e8cfd91cbe84d891eb335cc0712f015c44eaa112b77101",
+        "audit-arm64/evaluation-only.jsonl": "057deb8803ca5f8829a00b482f08067dbbcf1a61abb68d83974d1620559db2d4"
+      },
+      "brake_frame": 878,
+      "brake_ms": 77.999815,
+      "stop_s": 1.62799978
+    },
+    "follow-retry": {
+      "simulation_s": 29.999999329,
+      "minimum_gap_m": 3.457325057653601,
+      "original_pass": false,
+      "sha256": {
+        "planning-audit.json": "e3acb17ca7e28c4ce88f540878c3df38afe435919c01163c8c57831e2d40c50e",
+        "audit-arm64/results.json": "e3acb17ca7e28c4ce88f540878c3df38afe435919c01163c8c57831e2d40c50e",
+        "exits.json": "2060207ccc3902bf18e8cfd91cbe84d891eb335cc0712f015c44eaa112b77101",
+        "audit-arm64/evaluation-only.jsonl": "613ae41a648c60467790fde9e19407175a1873301d0eeb4f8feafafd2b9d617c"
+      },
+      "steady": {
+        "samples": 300,
+        "normal_samples": 300,
+        "gap_p95_m": 5.29956368108001,
+        "ego_mps": 1.0056431065877278,
+        "lead_mps": 0.9999023415697283,
+        "selected_mps": 1.022479626100515,
+        "selected_vs_lead_mae": 0.14724792355997404,
+        "ego_vs_selected_mae": 0.03566431865540928,
+        "ego_vs_lead_mae": 0.16509579274314748
+      },
+      "deceleration": {
+        "samples": 300,
+        "normal_samples": 299,
+        "gap_p95_m": 4.392836800042277,
+        "ego_mps": 0.3603208424886068,
+        "lead_mps": 0.6499375314345116,
+        "selected_mps": 0.34807271628545705,
+        "selected_vs_lead_mae": 0.30186481506301843,
+        "ego_vs_selected_mae": 0.0402095741894448,
+        "ego_vs_lead_mae": 0.2896166889459048
+      }
+    }
+  }
+}
