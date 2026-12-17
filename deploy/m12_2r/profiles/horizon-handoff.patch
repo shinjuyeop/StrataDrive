@@ -1,0 +1,11 @@
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -595,5 +595,7 @@
+         import sys
+         stack.callback(sys.setswitchinterval, sys.getswitchinterval())
+-        sys.setswitchinterval(.001)
++        # Isolated 2K receiver only. Ask CPU-bound Python work to yield
++        # sooner when the pose reader is waiting for the interpreter.
++        sys.setswitchinterval(.00025)
+         rgb = stack.enter_context(Codec(args.library, size))
+         depth_codec = Path(os.environ["STRATADRIVE_M14_DEPTH_CODEC"])
