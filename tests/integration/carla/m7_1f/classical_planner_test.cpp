@@ -1243,9 +1243,7 @@ TEST(PlanSupervisor, LiveSceneMustSupportStoppingAndNextWholeSlot) {
     EXPECT_FALSE(supervisor.admit(now,now+kPlanSlotNs+1,approved,std::nullopt));
     EXPECT_EQ(supervisor.authority(),PlanAuthority::Protection);
 }
-TEST(ClassicalPlanner, StaticStopRequiresRealClearanceAndForce) {
-    Fixture f;
-    f.current.state[3]=1.5;
+void set_static_obstacle(Fixture& f) {
     f.scene.corridor.status=CorridorStatus::DetectedObject;
     f.scene.corridor.clear_to_m=8.5;
     f.scene.corridor.first_obstacle_m=8.5;
@@ -1255,6 +1253,65 @@ TEST(ClassicalPlanner, StaticStopRequiresRealClearanceAndForce) {
     track.frame=f.scene.capture.frame;track.expires_ns=f.scene.expires_ns;
     track.surface_world_m={8.75,0};track.sigma_position_m={.1,.1};
     track.half_width_m=.8;track.half_length_m=2;
+}
+TEST(PlanSupervisor, RecheckStopWhileAnEarlierCruiseIsStillFresh) {
+    Fixture f;
+    f.current.state[3]=1.5;
+    PlanSupervisor supervisor(f.route);
+    auto cruise=f.planner.plan(f.input,f.world,1,f.limits);
+    ASSERT_TRUE(cruise);
+    ASSERT_FALSE(cruise->normal_stop);
+    PlanReason reason{};
+    auto approved=f.gate.evaluate(*cruise,f.input,f.world,reason);
+    ASSERT_TRUE(approved);
+    auto proposal=*cruise;
+    proposal.kind=PlannerKind::Learned;
+    proposal.model_revision=4204;
+    PlanGate independent(f.route);
+    const auto learned=independent.evaluate(proposal,f.input,f.world,reason);
+    ASSERT_TRUE(learned);
+    auto live=f.input;
+    live.now_ns=now+kPlanSlotNs;
+    ASSERT_TRUE(supervisor.admit(now,live.now_ns,approved,std::nullopt));
+    ASSERT_TRUE(supervisor.select(live,f.world));
+    ASSERT_GT(approved->tracking_speed_at(live.now_ns,2.,f.limits),0.);
+    f.capture=pose(117,now-30000000,1);
+    f.scene.capture=f.capture.stamp;
+    f.scene.admitted_ns=live.now_ns;
+    f.scene.expires_ns=f.capture.stamp.source_ns+200000000;
+    set_static_obstacle(f);
+    const auto stop=f.planner.plan(live,f.world,2,f.limits);
+    ASSERT_TRUE(stop) << unsigned(f.limits.reason);
+    ASSERT_TRUE(f.limits.stop && stop->normal_stop);
+    ASSERT_TRUE(approved->usable(live.now_ns,live.pose,live.force));
+    EXPECT_EQ(supervisor.check(*approved,live,f.world),PlanReason::Shape);
+    EXPECT_EQ(supervisor.check(*learned,live,f.world),PlanReason::Shape);
+    EXPECT_DOUBLE_EQ(learned->tracking_speed_at(live.now_ns,2.,f.limits),0.);
+    EXPECT_DOUBLE_EQ(approved->tracking_speed_at(live.now_ns,2.,f.limits),0.);
+    EXPECT_EQ(supervisor.select(live,f.world),nullptr);
+    EXPECT_EQ(supervisor.authority(),PlanAuthority::Protection);
+
+    // A newly validated stop is still selectable. A later clear scene
+    // cannot turn an existing stop plan back into a cruise reference.
+    PlanGate refreshed(f.route);
+    const auto braking=refreshed.evaluate(*stop,live,f.world,reason);
+    ASSERT_TRUE(braking) << unsigned(reason);
+    PlanSupervisor fresh(f.route);
+    auto decision=live;
+    decision.now_ns+=kPlanSlotNs;
+    ASSERT_TRUE(fresh.admit(live.now_ns,decision.now_ns,braking,std::nullopt));
+    const auto* selected=fresh.select(decision,f.world);
+    ASSERT_TRUE(selected) << unsigned(fresh.reason());
+    EXPECT_TRUE(selected->candidate().normal_stop);
+    EXPECT_EQ(fresh.authority(),PlanAuthority::Classical);
+    auto clear=f.limits;
+    clear.stop=false;
+    EXPECT_DOUBLE_EQ(selected->tracking_speed_at(decision.now_ns,2.,clear),0.);
+}
+TEST(ClassicalPlanner, StaticStopRequiresRealClearanceAndForce) {
+    Fixture f;
+    f.current.state[3]=1.5;
+    set_static_obstacle(f);
     const auto candidate=f.planner.plan(f.input,f.world,1,f.limits);
     ASSERT_TRUE(candidate);
     EXPECT_TRUE(candidate->normal_stop);

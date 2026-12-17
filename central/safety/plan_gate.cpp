@@ -118,7 +118,7 @@ double ValidatedPlan::speed_at(std::uint64_t now) const noexcept {
 double ValidatedPlan::tracking_speed_at(std::uint64_t now,double requested_speed,
         const PlanningLimits& live) const noexcept {
     if(!std::isfinite(requested_speed) || requested_speed<0 || now<plan_.release_ns ||
-       now>=plan_.expires_ns || plan_.normal_stop)return 0;
+       now>=plan_.expires_ns || plan_.normal_stop || live.stop)return 0;
     const auto scheduled=std::min(requested_speed,speed_at(now));
     // The 0.2 s point limits the speed error to 0.30 m/s even when the
     // turn is approaching too fast. Use a half-second approved braking
@@ -130,7 +130,7 @@ double ValidatedPlan::tracking_speed_at(std::uint64_t now,double requested_speed
         if(magnitude(point)+1<=std::min(live.clear_m,live.obstacle_gap_m))
             return std::min(scheduled,point.v_mps);
     }
-    if(plan_.kind!=PlannerKind::Classical || live.reason!=PlanReason::None || live.stop)return scheduled;
+    if(plan_.kind!=PlannerKind::Classical || live.reason!=PlanReason::None)return scheduled;
     if((limits_.obstacle || live.obstacle) &&
        !(plan_.route_revision==PlannerRouteConfig::kBend40Revision &&
          limits_.bend_cruise_clear && live.bend_cruise_clear))return scheduled;

@@ -106,6 +106,9 @@ PlanReason PlanSupervisor::check(const ValidatedPlan& plan,const PlanningInput& 
         return PlanReason::Identity;
     const auto live=route_.limits(in,world);
     if(live.reason!=PlanReason::None)return live.reason;
+    // A newer scene can require a stop before the cruise plan expires.
+    // Apply the stop constraint from PlanGate again at selection and allocation.
+    if(live.stop && !candidate.normal_stop)return PlanReason::Shape;
     const double travelled=std::max(0.,live.progress_m-plan.limits().progress_m);
     // Full trajectory clearance belongs to the original admission. A live
     // command covers at most 30ms and is rechecked at the allocation slot.
