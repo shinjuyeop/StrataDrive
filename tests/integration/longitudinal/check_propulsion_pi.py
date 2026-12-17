@@ -18,12 +18,22 @@ from model_v2 import SpeedPI,Sample
 def replay(text):
     rows=[];c=None;name=None
     for i,line in enumerate(text.splitlines()):
-        f=line.split();op=f[0];accepted=out=None
-        if op=='new':name=f[1];c=SpeedPI()
-        elif op=='init':accepted=c.initialize(int(f[1]))
-        else:
+        f=line.split()
+        if not f:raise ValueError(f'blank line at {i}')
+        op=f[0];accepted=out=None
+        if op=='new':
+            if len(f)!=2:raise ValueError(f'malformed new at {i}')
+            name=f[1];c=SpeedPI()
+        elif op=='init':
+            if c is None or len(f)!=2:raise ValueError(f'malformed init at {i}')
+            accepted=c.initialize(int(f[1]))
+        elif op=='step':
+            if c is None or len(f)!=10 or f[3] not in ('0','1') or f[4] not in ('0','1') or f[9] not in ('0','1'):
+                raise ValueError(f'malformed step at {i}')
             sample=Sample(int(f[5]),int(f[6]),int(f[7]),float(f[8])) if f[4]=='1' else None
-            out=asdict(c.step(int(f[1]),float(f[2]),sample,f[3]=='1',f[-1]=='1'))
+            out=asdict(c.step(int(f[1]),float(f[2]),sample,f[3]=='1',f[9]=='1'))
+        else:
+            raise ValueError(f'unknown op {op!r} at {i}')
         state=dict(epoch=c.epoch,integral=c.integral,previous=c.previous,last_ns=c.last_ns,
             sample=asdict(c.sample) if c.sample else None,fault=c.fault,target=c.target)
         rows.append(dict(index=i,case=name,op=op,accepted=accepted,output=out,state=state))
@@ -65,7 +75,7 @@ def main():
     a.output.mkdir(parents=True,exist_ok=False);text=vectors();(a.output/'input.txt').write_text(text)
     run=subprocess.run([str(a.binary.resolve())],input=text,text=True,capture_output=True)
     (a.output/'cpp.jsonl').write_text(run.stdout);(a.output/'stderr.txt').write_text(run.stderr)
-    assert run.returncode==0
+    if run.returncode!=0:raise ValueError(f'C++ replay failed: {run.returncode}')
     expected=replay(text);(a.output/'python.jsonl').write_text(''.join(json.dumps(r,allow_nan=False)+'\n' for r in expected))
     comparison=compare_records(expected,read_records(run.stdout))
     # False external feedback must be numerically identical to frozen v1.
@@ -74,10 +84,11 @@ def main():
     compatibility=compare_records(python_replay(off),replay(off_v2))
     legacy,aware=loop(False),loop(True)
     for name,data in [('legacy',legacy),('aware',aware)]:
-        (a.output/(name+'-loop.json')).write_text(json.dumps(data))
+        (a.output/(name+'-loop.json')).write_text(json.dumps(data,allow_nan=False))
     measure=lambda rows:dict(max_speed_mps=max(r['speed_mps'] for r in rows),max_integral=max(r['integral'] for r in rows),final_speed_mps=rows[-1]['speed_mps'])
     l,w=measure(legacy),measure(aware)
-    assert w['max_integral']<l['max_integral'] and w['max_speed_mps']<l['max_speed_mps'] and abs(w['final_speed_mps']-1)<.01
+    if not (w['max_integral']<l['max_integral'] and w['max_speed_mps']<l['max_speed_mps'] and abs(w['final_speed_mps']-1)<.01):
+        raise ValueError(f'synthetic propulsion recovery failed: legacy={l!r} aware={w!r}')
     # Replay exactly the two independently simulated acquisitions through C++.
     for name,rows in [('legacy',legacy),('aware',aware)]:
         lines=['new plant_'+name,'init 1'];speed=0.;limited=False
@@ -85,12 +96,13 @@ def main():
             lines.append(f'step {i*20000000} 1 1 1 1 {i} {i*20000000} {speed!r} {int(limited if name=="aware" else False)}')
             speed=r['speed_mps'];limited=r['limited']
         source='\n'.join(lines)+'\n';(a.output/(name+'-plant-input.txt')).write_text(source)
-        result=subprocess.run([str(a.binary.resolve())],input=source,text=True,capture_output=True);assert result.returncode==0
+        result=subprocess.run([str(a.binary.resolve())],input=source,text=True,capture_output=True)
+        if result.returncode!=0:raise ValueError(f'C++ plant replay failed: {result.returncode}')
         (a.output/(name+'-plant-cpp.jsonl')).write_text(result.stdout);compare_records(replay(source),read_records(result.stdout))
     verdict=dict(status='PASS_PROPULSION_MODEL_EQUIVALENCE',comparison=comparison,legacy_compatibility=compatibility,
         synthetic_plant=dict(legacy=l,aware=w),model_v1_sha256=hashlib.sha256((ROOT/'models/longitudinal/model.py').read_bytes()).hexdigest(),
         model_v2_sha256=hashlib.sha256((ROOT/'models/longitudinal/model_v2.py').read_bytes()).hexdigest(),binary_sha256=hashlib.sha256(a.binary.read_bytes()).hexdigest())
-    (a.output/'verdict.json').write_text(json.dumps(verdict,indent=2)+'\n');print(json.dumps(dict(status=verdict['status'],events=comparison['events'],plant=verdict['synthetic_plant'])))
+    (a.output/'verdict.json').write_text(json.dumps(verdict,indent=2,allow_nan=False)+'\n');print(json.dumps(dict(status=verdict['status'],events=comparison['events'],plant=verdict['synthetic_plant']),allow_nan=False))
 
 
 if __name__=='__main__':main()

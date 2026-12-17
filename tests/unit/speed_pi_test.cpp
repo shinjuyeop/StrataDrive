@@ -282,5 +282,20 @@ TEST(SpeedPI,SignedZeroSubnormalAndLargestFiniteSpeedAreHandled) {
     EXPECT_TRUE(std::isfinite(*out.acceleration_mps2));
     EXPECT_GE(*out.acceleration_mps2, -.04);
 }
+
+TEST(SpeedPI, SimultaneousDriveAndBrakeSaturationFreezesBothDirectionsWithinSlew) {
+    SpeedPI controller;
+    ASSERT_TRUE(controller.initialize(1));
+    double previous = 0.;
+    for (std::uint64_t i = 0; i < 40; ++i) {
+        const double target = i < 20 ? 5. : 0.;
+        const double measured = i < 20 ? 0. : 5.;
+        const auto out = controller.step(i * period, target, sample(i * period, measured, i), true, true, true);
+        ASSERT_TRUE(out.valid);
+        EXPECT_DOUBLE_EQ(controller.state().integral, 0.);
+        EXPECT_LE(std::abs(*out.acceleration_mps2 - previous), .040000000001);
+        previous = *out.acceleration_mps2;
+    }
+}
 }  // namespace
 }  // namespace stratadrive::central

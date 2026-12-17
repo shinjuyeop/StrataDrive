@@ -19,12 +19,22 @@ from model_v3 import SpeedPI,Sample
 def replay(text):
     rows=[];c=None;name=None
     for i,line in enumerate(text.splitlines()):
-        f=line.split();op=f[0];accepted=out=None
-        if op=='new':name=f[1];c=SpeedPI()
-        elif op=='init':accepted=c.initialize(int(f[1]))
-        else:
+        f=line.split()
+        if not f:raise ValueError(f'blank line at {i}')
+        op=f[0];accepted=out=None
+        if op=='new':
+            if len(f)!=2:raise ValueError(f'malformed new at {i}')
+            name=f[1];c=SpeedPI()
+        elif op=='init':
+            if c is None or len(f)!=2:raise ValueError(f'malformed init at {i}')
+            accepted=c.initialize(int(f[1]))
+        elif op=='step':
+            if c is None or len(f)!=11 or f[3] not in ('0','1') or f[4] not in ('0','1') or f[9] not in ('0','1') or f[10] not in ('0','1'):
+                raise ValueError(f'malformed step at {i}')
             x=Sample(int(f[5]),int(f[6]),int(f[7]),float(f[8])) if f[4]=='1' else None
-            out=asdict(c.step(int(f[1]),float(f[2]),x,f[3]=='1',f[-2]=='1',f[-1]=='1'))
+            out=asdict(c.step(int(f[1]),float(f[2]),x,f[3]=='1',f[9]=='1',f[10]=='1'))
+        else:
+            raise ValueError(f'unknown op {op!r} at {i}')
         state=dict(epoch=c.epoch,integral=c.integral,previous=c.previous,last_ns=c.last_ns,
             sample=asdict(c.sample) if c.sample else None,fault=c.fault,target=c.target)
         rows.append(dict(index=i,case=name,op=op,accepted=accepted,output=out,state=state))
@@ -68,7 +78,7 @@ def main():
         run=subprocess.run([str(a.binary.resolve())],input=source,text=True,capture_output=True)
         (out/(name+'-cpp.jsonl')).write_text(run.stdout);(out/(name+'-stderr.txt')).write_text(run.stderr)
         if run.returncode:raise ValueError('C++ replay failed')
-        expected=replay(source);(out/(name+'-python.jsonl')).write_text(''.join(json.dumps(r)+'\n' for r in expected))
+        expected=replay(source);(out/(name+'-python.jsonl')).write_text(''.join(json.dumps(r,allow_nan=False)+'\n' for r in expected))
         return compare_records(expected,read_records(run.stdout))
     source=vectors();comparison=compare('matrix',source)
     v2='\n'.join(line.rsplit(' ',1)[0] if line.startswith('step ') else line for line in source.splitlines())+'\n'
@@ -77,14 +87,14 @@ def main():
     measures={};plants={}
     for aware in (False,True):
         name='aware' if aware else 'legacy';rows,source=loop(aware);plants[name]=compare(name,source)
-        (out/(name+'-plant.json')).write_text(json.dumps(rows))
+        (out/(name+'-plant.json')).write_text(json.dumps(rows,allow_nan=False))
         measures[name]=dict(min_speed_mps=min(r['speed_mps'] for r in rows),min_integral=min(r['integral'] for r in rows),final_speed_mps=rows[-1]['speed_mps'])
     old,new=measures['legacy'],measures['aware']
     if not (new['min_integral']>old['min_integral'] and new['min_speed_mps']>old['min_speed_mps'] and abs(new['final_speed_mps']-2)<.01):
         raise ValueError('synthetic braking recovery failed: '+repr(measures))
     result=dict(status='PASS_BRAKING_MODEL_EQUIVALENCE',comparison=comparison,v2_compatibility=compatibility,plants=plants,synthetic_plant=measures,
         model_sha256=hashlib.sha256((ROOT/'models/longitudinal/model_v3.py').read_bytes()).hexdigest(),binary_sha256=hashlib.sha256(a.binary.read_bytes()).hexdigest())
-    (out/'verdict.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))
+    (out/'verdict.json').write_text(json.dumps(result,indent=2,allow_nan=False)+'\n');print(json.dumps(result,allow_nan=False))
 
 
 if __name__=='__main__':main()

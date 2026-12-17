@@ -116,6 +116,19 @@ class LongitudinalEquivalenceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             oracle.compare_records(expected, actual)
 
+    def test_propulsion_and_braking_replay_reject_unknown_ops_and_malformed_lines(self):
+        for module_name, valid_step in (
+            ("check_propulsion_pi", "new c\ninit 1\nstep 0 0.5 1 1 1 0 0 0 1\n"),
+            ("check_braking_pi", "new c\ninit 1\nstep 0 0.5 1 1 1 0 0 0 1 1\n"),
+        ):
+            spec = importlib.util.spec_from_file_location(module_name, HERE / f"{module_name}.py")
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            self.assertEqual(len(mod.replay(valid_step)), 3)
+            for bad in ("bogus 1\n", "init 1\n", "new c\ninit 1\nstep 0 0.5\n", "new c\ninit 1\nstep 0 0.5 2 1 1 0 0 0 0 0\n"):
+                with self.subTest(module=module_name, bad=bad), self.assertRaises(ValueError):
+                    mod.replay(bad)
+
 
 if __name__ == "__main__":
     unittest.main()

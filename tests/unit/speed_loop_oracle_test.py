@@ -76,6 +76,28 @@ class SpeedLoopOracleTest(unittest.TestCase):
         self.physical.pop()
         self.assertFalse(self.judge()['pass'])
 
+    def test_leading_physical_truncation_fails(self):
+        self.physical = self.physical[2500:]
+        result = self.judge()
+        self.assertFalse(result['pass'])
+        self.assertIn('physical duration', result['errors'])
+
+    def test_nonfinite_speeds_fail_and_serialize_strict_json(self):
+        self.physical[3000]['speed_mps'] = float('nan')
+        result = self.judge()
+        self.assertFalse(result['pass'])
+        self.assertIn('nonfinite', result['errors'])
+        self.assertIn('physical plateau 25', result['errors'])
+        self.assertIn('physical overspeed', result['errors'])
+        json.dumps(result, allow_nan=False)
+
+        self.physical[3000]['speed_mps'] = oracle.reference(30.0)
+        self.control[50]['speed_mps'] = float('inf')
+        result = self.judge()
+        self.assertFalse(result['pass'])
+        self.assertIn('nonfinite', result['errors'])
+        json.dumps(result, allow_nan=False)
+
 
 if __name__ == '__main__':
     unittest.main()

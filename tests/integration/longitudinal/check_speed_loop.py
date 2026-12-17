@@ -58,7 +58,7 @@ def judge(directory):
     require(all(row['model_epoch'] == 7 and row['speed_mps'] >= 0 and abs(row['balance_j']) <= 1e-5 for row in physical), 'physical invariants')
     require(all(b['now_ns']-a['now_ns'] == 10_000_000 and b['model_sequence'] > a['model_sequence'] and b['distance_m'] >= a['distance_m']
                 for a, b in zip(physical, physical[1:])), 'physical grid/continuity')
-    require(physical[-1]['now_ns'] == NS + config['duration_ns'] - 9_000_000, 'physical duration')
+    require(physical[0]['now_ns'] == NS + 1_000_000 and physical[-1]['now_ns'] == NS + config['duration_ns'] - 9_000_000, 'physical duration')
     metrics = {}
     if mode == 'nominal':
         require(len(control) == 4350 and runtime['speed_fault'] == 0, 'control coverage/fault')
@@ -67,13 +67,18 @@ def judge(directory):
             windows = []
             for begin, end, target in [(25, 35, 30/3.6), (48, 58, 20/3.6), (77, 87, 0)]:
                 values = [abs(v-target)*3.6 for t, v in series if begin <= t < end]
-                maximum = max(values, default=math.inf)
-                require(len(values) == round((end-begin)/period) and maximum <= 1, f'{name} plateau {begin}')
-                windows.append({'begin_s': begin, 'end_s': end, 'samples': len(values), 'max_error_kph': maximum if values else None})
-            ratios = [max(0, v-reference(t))/reference(t) for t, v in series if 0 < t < 87 and reference(t) > 0]
-            overspeed = max(ratios, default=math.inf)
-            require(overspeed <= .1, f'{name} overspeed')
-            metrics[name] = {'plateaus': windows, 'max_positive_overspeed_ratio': overspeed if ratios else None}
+                finite = all(math.isfinite(x) for x in values)
+                maximum = max(values, default=math.inf) if finite else math.inf
+                require(len(values) == round((end-begin)/period) and finite and maximum <= 1, f'{name} plateau {begin}')
+                windows.append({'begin_s': begin, 'end_s': end, 'samples': len(values),
+                                'max_error_kph': maximum if values and finite and math.isfinite(maximum) else None})
+            ratios = [max(0, v-reference(t))/reference(t) if math.isfinite(v) else math.nan
+                      for t, v in series if 0 < t < 87 and reference(t) > 0]
+            finite_ratios = all(math.isfinite(x) for x in ratios)
+            overspeed = max(ratios, default=math.inf) if finite_ratios else math.inf
+            require(finite_ratios and overspeed <= .1, f'{name} overspeed')
+            metrics[name] = {'plateaus': windows,
+                             'max_positive_overspeed_ratio': overspeed if ratios and finite_ratios and math.isfinite(overspeed) else None}
         final = physical[-1]
         require(final['speed_mps'] <= .001 and abs(final['torque_nm']) <= .1 and final['pressure_pa'] >= 100000 and final['bus_v'] <= 30 and final['contacts'] == 0, 'physical shutdown')
         require(summary['first_fault_ns'] == 0, 'unexpected protection')
