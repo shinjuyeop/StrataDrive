@@ -1,5 +1,16 @@
 --- a/deploy/m12_2r/live_planning.py
 +++ b/deploy/m12_2r/live_planning.py
+@@ -851,8 +851,8 @@
+         scheduler = None
+         if replies:
+             stack.callback(replies.close)
+-            if timing:
+-                scheduler = reader_scheduler(stack)
++        if timing and (replies or active == "classical"):
++            scheduler = reader_scheduler(stack)
+
+         def finish_slot(slot, packet, data, snap, ack, metric_event, pose_event, retry,
+                         shared, request_window, received, prior_expiry, controller_request, native_submit,
 @@ -994,6 +994,8 @@
                  active_pose_frame=pose_at_dispatch if active else None,
                  active_stop=learned.get("active_stop", False),
@@ -9,27 +20,60 @@
              if replies:
                  record.update(learned_sequence=learned["sequence"],
                                release_return_ns=learned["release_return_ns"])
-@@ -1102,6 +1104,8 @@
-                 replies.join(wait=packet is not None)
-             if packet is None:
-                 continue
-+            if active == "classical" and timing:
-+                trace = PreparationTiming(None)
-             if trace:
-                 trace.mark("joined")
-             controller_request = None
-@@ -1141,7 +1145,10 @@
+@@ -1055,7 +1057,7 @@
+                     if epoch is not None:
+                         join_pending(epoch)
+             # One lookup per join. Never carry a snapshot to another wake.
+-            joint = snapshot = deferred_pose = None
++            joint = snapshot = deferred_pose = joint_trace = None
+             if (active and frames and pose_changed and self.metric.last_pose > last_offered_pose and
+                     (pending is None or self.metric.last_pose > pending.through)):
+                 started = time.monotonic_ns()
+@@ -1063,7 +1065,15 @@
+                     joint = joint_release(started, last_attempt, self.metric.last_pose, frames,
+                                           self.native_ack, last_force_packet)
+                 pose_query = [] if active == "learned" else None
+-                snapshot = self.metric.snapshot(pose_query=pose_query)
++                # A shared Classical release starts before this first PLAN.
++                # Discard these samples if a different input wins the join.
++                if joint and timing:
++                    joint_trace = PreparationTiming(scheduler)
++                    joint_trace.mark("joined")
++                    joint_trace.mark("lookup")
++                snapshot = self.metric.snapshot(pose_query=pose_query, trace=joint_trace)
++                if joint_trace:
++                    joint_trace.mark("snapshot")
+                 ready_at = time.monotonic_ns()
+                 if pending is not None:
+                     pending.remember(snapshot)
+@@ -1125,7 +1135,12 @@
+             retry_at = 0
+             shared = same_join(self.metric, snapshot, joint, ack, packet)
+             pair_frame = None
+-            if trace:
++            if shared:
++                trace = joint_trace
++            elif active == "classical" and timing:
++                trace = PreparationTiming(scheduler)
++                trace.mark("joined")
++            if trace and not shared:
+                 trace.mark("lookup")
+             if shared:
+                 slot = joint[0]
+@@ -1141,8 +1156,11 @@
                      if snap:
                          pair_frame = snap[0]["pose"]["stamp"][2]
                  if not snap:
 -                    snap = self.metric.snapshot(reuse=active == "learned", trace=trace)
+-            if trace:
 +                    # LOC, PAIR and MISS invalidate under the same lock. Only
 +                    # the native source view is reusable. Rejoin all receipts
 +                    # and recompute expiry against this release below.
 +                    snap = self.metric.snapshot(reuse=active in ("classical", "learned"), trace=trace)
-             if trace:
++            if trace and not shared:
                  trace.mark("snapshot")
              grid_successor = None
+             if active == "learned":
 --- a/deploy/m12_2r/nx_metric_shadow.py
 +++ b/deploy/m12_2r/nx_metric_shadow.py
 @@ -218,8 +218,8 @@

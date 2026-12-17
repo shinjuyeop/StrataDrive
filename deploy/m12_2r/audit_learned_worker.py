@@ -150,6 +150,10 @@ def preparation_timing(row):
         elif "prefetched" in samples:
             stages.append("prefetched")
             source = "prefetched"
+        elif "reused" in samples:
+            # The optional S01 reader explicitly stamps the cached path.
+            require(source == "cached", "reused lookup without a localization frame")
+            stages.append("reused")
     stages.extend(("snapshot", "fixed", "projected", "serialized", "end"))
     require(set(samples) == set(stages), "inconsistent reader stages")
     require(all(isinstance(v, (list, tuple)) and len(v) == 2 and
