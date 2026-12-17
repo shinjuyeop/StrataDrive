@@ -377,4 +377,24 @@ TEST(BatteryNumerics, NonfiniteElectricalArithmeticFailsWithoutPartialCommit) {
     EXPECT_EQ(tiny.step(interval(0, {std::numeric_limits<double>::denorm_min()})).fault, BatteryFault::NumericalError);
     EXPECT_EQ(tiny.diagnostic_state().identity.sequence, 0U); expect_no_current_observations(tiny);
 }
+TEST_F(BatteryModelTest, RejectsCauchySchwarzViolationNonfiniteAmbientAndHandlesMinimalStep) {
+    auto bad_ambient = fixture_config();
+    bad_ambient.ambient_temperature_c = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(BatteryModel{bad_ambient}, std::invalid_argument);
+    bad_ambient.ambient_temperature_c = std::numeric_limits<double>::infinity();
+    EXPECT_THROW(BatteryModel{bad_ambient}, std::invalid_argument);
+
+    // q = 0.3 C over dt = 0.02 s requires integral(I^2) >= q^2 / dt = 4.5 A^2*s.
+    auto in = integrated_interval();
+    in.flow.current_squared_a2s = 4.49;
+    EXPECT_EQ(model.step_integrated(in).fault, BatteryFault::InvalidInput);
+    EXPECT_DOUBLE_EQ(model.diagnostic_state().energy_j, 90000000);
+
+    BatteryModel fine(fixture_config());
+    ASSERT_TRUE(fine.initialize({1, kStart, 0.5, 25}));
+    const BatteryInterval one_ns{kStart, kStart + 1, {{1, 0, kStart}, kStart, 1000, 0}};
+    ASSERT_EQ(fine.step(one_ns).fault, BatteryFault::None);
+    EXPECT_TRUE(std::isfinite(fine.diagnostic_state().energy_j));
+    EXPECT_LT(fine.diagnostic_state().energy_j, 90000000);
+}
 }  // namespace

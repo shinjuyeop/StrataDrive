@@ -87,6 +87,15 @@ def payload_crc(can_id, payload):
     return binascii.crc_hqx(covered, 0xFFFF)
 
 
+def check_crc_coverage(message, payload, label):
+    """Flip one bit per byte, including the two bytes carrying the CRC."""
+    for byte in range(message.length):
+        corrupt = bytearray(payload)
+        corrupt[byte] ^= 1
+        stored = int.from_bytes(corrupt[29:31], "little")
+        require(payload_crc(message.frame_id, corrupt) != stored, f"{label}: unprotected byte {byte}")
+
+
 def check_database(db, family="Steering"):
     brake = family == "Brake"
     drive = family == "Drive"
@@ -158,6 +167,7 @@ def check_vectors(db):
         require(message.decode(payload, decode_choices=False, scaling=False) == expected,
                 f"{label}: DBC raw decode 불일치")
         require(payload_crc(message.frame_id, payload) == crc, f"{label}: 독립 CRC 불일치")
+        check_crc_coverage(message, payload, label)
         print(f"PASS: {label} DBC encode/decode, golden bytes, CRC=0x{crc:04X}")
     # 시각을 정수 그대로 encode/decode해 float64의 정밀도 제약을 피한다.
     message = db.get_message_by_name("SteeringActual")
@@ -196,6 +206,7 @@ def check_brake_vectors(db):
         require(message.decode(payload, decode_choices=False, scaling=False) == expected,
                 f"{name}/{raw}: DBC golden decode 불일치")
         require(payload_crc(message.frame_id, payload) == crc, f"{name}/{raw}: 독립 CRC 불일치")
+        check_crc_coverage(message, payload, f"{name}/{raw}")
         print(f"PASS: {name}/{raw} golden bytes, CRC=0x{crc:04X}")
     message = db.get_message_by_name("BrakeActual")
     for timestamp in [2**53 + 1, 2**64 - 1]:
@@ -235,6 +246,7 @@ def check_drive_vectors(db):
         require(message.encode(expected, scaling=False, strict=True) == payload, f"{name}: golden encode")
         require(message.decode(payload, decode_choices=False, scaling=False) == expected, f"{name}: golden decode")
         require(payload_crc(message.frame_id, payload) == crc, f"{name}: independent CRC")
+        check_crc_coverage(message, payload, name)
         print(f"PASS: {name} signed torque/feedback golden bytes, CRC=0x{crc:04X}")
     message = db.get_message_by_name("DriveActual")
     for timestamp in [2**53 + 1, 2**64 - 1]:
@@ -513,11 +525,7 @@ def check_ev_vectors(db):
             result = message.decode(raw, decode_choices=False, scaling=False)
             require(all(result[k] == precise[k] for k in precise if k.endswith('Ns')),
                     f'{name}: uint64 precision lost')
-        for byte in range(message.length):
-            corrupt = bytearray(payload)
-            corrupt[byte] ^= 1
-            stored = int.from_bytes(corrupt[29:31], 'little')
-            require(payload_crc(message.frame_id, corrupt) != stored, f'{name}: unprotected byte {byte}')
+        check_crc_coverage(message, payload, name)
         print(f'PASS: {name} golden/raw roundtrip, uint64 precision and all-byte CRC corruption')
 
     original = db.get_message_by_name('BmsPowerLimits')

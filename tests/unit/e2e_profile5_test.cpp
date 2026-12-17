@@ -265,4 +265,27 @@ TEST(E2eProfile5, OkHelperRequiresSuccessfulCallAndPassingStatus) {
         EXPECT_FALSE(p05_is_ok(P05Return::Ok, status));
     }
 }
+
+TEST(E2eProfile5, WrapAroundLossBoundaryAndReverseStepAreClassifiedExactly) {
+    P05CheckState rx;
+    ASSERT_EQ(p05_check(kConfig, rx, counter_fixture(0).data(), 8), P05Return::Ok);
+    ASSERT_EQ(rx.status, P05Status::Ok);
+    // Reverse step across 0 -> 255 has uint8 delta = 255 (> max_delta_counter = 10).
+    ASSERT_EQ(p05_check(kConfig, rx, counter_fixture(255).data(), 8), P05Return::Ok);
+    EXPECT_EQ(rx.status, P05Status::WrongSequence);
+    EXPECT_EQ(rx.counter, 255);
+
+    // Resynchronize to 250, then jump across 255 -> 0 by exactly max_delta_counter (10 -> counter 4).
+    ASSERT_EQ(p05_check(kConfig, rx, counter_fixture(250).data(), 8), P05Return::Ok);
+    EXPECT_EQ(rx.status, P05Status::WrongSequence);
+    ASSERT_EQ(p05_check(kConfig, rx, counter_fixture(4).data(), 8), P05Return::Ok);
+    EXPECT_EQ(rx.status, P05Status::OkSomeLost);
+    EXPECT_EQ(rx.counter, 4);
+
+    // Jump across 255 -> 0 by max_delta_counter + 1 (250 -> 5, delta = 11) must be WrongSequence.
+    ASSERT_EQ(p05_check(kConfig, rx, counter_fixture(250).data(), 8), P05Return::Ok);
+    ASSERT_EQ(p05_check(kConfig, rx, counter_fixture(5).data(), 8), P05Return::Ok);
+    EXPECT_EQ(rx.status, P05Status::WrongSequence);
+    EXPECT_EQ(rx.counter, 5);
+}
 }  // namespace

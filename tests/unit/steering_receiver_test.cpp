@@ -469,4 +469,52 @@ TEST(SteeringReceiver, UsesExactUint64SubtractionsWithoutTimestampOverflow) {
     EXPECT_EQ(receiver.poll(max - 1), SteeringReceiverHealth::Receiving);
     EXPECT_EQ(receiver.poll(max), SteeringReceiverHealth::Timeout);
 }
+
+TEST(SteeringReceiver, OldEpochBigCounterJumpRollsBackE2eStateForCurrentEpoch) {
+    SteeringReceiver receiver(config());
+    ASSERT_TRUE(receiver.start_session(2, kStart));
+    SteeringTxState current_tx{SteeringFrameKind::Command};
+    SteeringTxState stale_tx{SteeringFrameKind::Command};
+    auto current = message();
+    current.epoch = 2;
+    ASSERT_EQ(receiver.receive(encode(current, current_tx), kStart).decision,
+              SteeringReceiveDecision::Accepted);
+
+    auto stale = message();
+    stale.epoch = 1;
+    stale.source_time_ns = kStart + kMs;
+    for (int i = 0; i < 200; ++i) {
+        encode(stale, stale_tx);
+    }
+    const auto stale_result = receiver.receive(encode(stale, stale_tx), kStart + kMs);
+    EXPECT_EQ(stale_result.decision, SteeringReceiveDecision::EpochMismatch);
+    ASSERT_TRUE(receiver.last_accepted());
+    EXPECT_EQ(receiver.last_accepted()->received_time_ns, kStart);
+
+    current.sequence = 1;
+    current.source_time_ns = kStart + 2 * kMs;
+    const auto next = receiver.receive(encode(current, current_tx), kStart + 2 * kMs);
+    EXPECT_EQ(next.decision, SteeringReceiveDecision::Accepted);
+    EXPECT_EQ(next.e2e_status, P05Status::Ok);
+}
+
+TEST(SteeringReceiver, ContinuityLossLatchesAndClockRollbackAfterTimeoutEscalates) {
+    SteeringReceiver receiver(config());
+    ASSERT_TRUE(receiver.start_session(1, kStart));
+    SteeringTxState tx{SteeringFrameKind::Command};
+    auto value = message();
+    ASSERT_EQ(receiver.receive(encode(value, tx), kStart).decision,
+              SteeringReceiveDecision::Accepted);
+    receiver.mark_continuity_lost(kStart + kMs);
+    EXPECT_FALSE(receiver.current_sample(kStart + 2 * kMs));
+    value.sequence = 1;
+    value.source_time_ns = kStart + 2 * kMs;
+    EXPECT_NE(receiver.receive(encode(value, tx), kStart + 2 * kMs).decision,
+              SteeringReceiveDecision::Accepted);
+
+    SteeringReceiver timed_out(config());
+    ASSERT_TRUE(timed_out.start_session(1, kStart));
+    EXPECT_EQ(timed_out.poll(kStart + 80 * kMs), SteeringReceiverHealth::Timeout);
+    EXPECT_EQ(timed_out.poll(kStart + 79 * kMs), SteeringReceiverHealth::ClockError);
+}
 }  // namespace
