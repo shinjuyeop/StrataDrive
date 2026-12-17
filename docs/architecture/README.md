@@ -5,27 +5,11 @@
 
 ## Orin NX와 Host의 분산 실행
 
-Host가 CARLA 월드와 물리를 진행하고 Jetson Orin NX가 센서를 해석해 주행을 제어한다. 아래는 저속 실시간 시험의 주요 데이터 흐름이다. 양방향 화살표는 명령과 응답을 함께 나타낸다.
+Host가 CARLA 월드와 물리를 진행한다. Orin NX에서는 인지·위치 추정·계획을 거쳐 Central이 요구를 배분한다. [20km/h 직선 시험](../../deploy/m14-1-wall20.md)의 ECU 역할은 Central 하나, Zone 두 개와 하위 ECU 다섯 개다. 한 보드에서 실행한 가상 ECU 구성이다.
 
-```mermaid
-flowchart TB
-  Host["Host PC · CARLA<br/>차량 물리와 센서"]
-  subgraph NX["Jetson Orin NX"]
-    Scene["영상 인지"] --> Plans["규칙 · 학습 기반<br/>계획 검증과 선택"]
-    Pose["위치 추정"] --> Plans
-    Plans --> Central["Central<br/>제어 · 배분 · 응답"]
-    Central <-->|"SOME/IP"| Front["Front Zone"]
-    Central <-->|"SOME/IP"| Rear["Rear Zone"]
-    Front <-->|"CAN / P05"| F["조향 · 제동 ECU"]
-    Rear <-->|"CAN / P05"| R["구동 · BMS · 전원"]
-  end
-  Host -->|"RGB · Depth"| Scene
-  Host -->|"GNSS · IMU · 바퀴 속도"| Pose
-  Central <-->|"명령 · 물리 응답"| Host
-  style Host fill:#16344a,color:#fff,stroke:#267597
-```
+![Host와 Orin NX 사이의 센서·제어 경로와 Zone별 가상 ECU](../media/ecu-path.svg)
 
-- **계획과 제어** — M13의 100Hz 제어기는 유효한 계획을 사용한다. Learned가 늦어지면 같은 시점에 유효한 Classical 계획으로 제어를 이어갈 수 있다. [실제 전환 예시](../media/carla/README.md#실시간-주행-중-계획-전환)
+- **계획과 제어** — 20km/h 시험은 Classical 계획과 100Hz 제어기를 사용했다. M13의 저속 Learned 시험에서 제어기는 유효한 계획을 사용한다. Learned가 늦어지면 같은 시점에 유효한 Classical 계획으로 제어를 이어갈 수 있다. [실제 전환 예시](../media/carla/README.md#실시간-주행-중-계획-전환)
 - **물리 적용** — Host의 단일 실행 경로가 조향·제동·구동 명령의 출처와 만료를 검사한다. 명령은 적용할 물리 구간 전체를 덮어야 한다. 공통 입력이나 제어 권한을 잃으면 독립 보호가 우선한다. [시간 요구사항](../requirements/timing-requirements.md)
 - **검증** — 계산된 목표와 CARLA에 적용된 결과를 프레임 단위로 대조한다. 각 시험의 프로세스 구성과 주기는 [분산 시험 보고서](../../deploy/README.md#m13-실측-보고서)를 따른다.
 
@@ -33,19 +17,28 @@ flowchart TB
 
 | 경계 | 책임 | 주요 코드 |
 | --- | --- | --- |
-| Central coordinator | 차량 전체 power lifecycle·permission, 제어 요구 배분, 세션·Epoch·RunLease, feedback 집계 | `central/coordinator/`, `vehicle_management/`, `control_allocation/`, `session/`, `feedback_bridge/` |
-| Front Zone | Steering와 차량 전체 aggregate Brake의 명령 검증·CAN gateway·상태 감시·로컬 보호 | `zone/command_validation/`, `gateway/`, `feedback/`, `local_safety/` |
+| Central coordinator | 차량 전체 power lifecycle·permission, 제어 요구 배분, 세션·Epoch·RunLease, feedback 집계 | [Central](../../central/)의 coordinator, vehicle_management, control_allocation, session |
+| Front Zone | 조향·마찰제동 명령 검증, CAN 전달, 응답 감시와 보호 | `zone/command_validation/`, `gateway/`, `feedback/`, `local_safety/` |
 | Rear Zone | Drive/BMS/Power 경로의 검증·전달·상태 감시·로컬 보호 | 같은 Zone 모듈, 역할별 scope |
-| Leaf ECU | 명령 수용·gate·제어 목표·로컬 보호 판단과 Actual 보고 | `vecu/steering/`, `brake/`, `drive/`, `bms/`, `power/` |
+| Leaf ECU | 명령 수용·gate·제어 목표·로컬 보호 판단과 Actual 보고 | [하위 ECU의 역할](#하위-ecu의-역할) |
 | SIL plant | actuator delay/rate/saturation·센서, 차량 운동·전원 회로·Battery/EV | `simulation/` |
 | CARLA adapter | 검증된 Actual을 NoDrive effort로 적용하는 단일 writer, 관측 solver work 전달 | `tools/carla/m7_nodrive/`, `tests/integration/carla/` |
 | 영상 인지 | D-FINE 검출, 관측 추적 및 RGB·Depth 기반 물체 위치 추정 | `physical_ai/perception/`, `central/perception/`, `central/world_model/` |
 | 위치·계획·제어 | EKF 위치 추정, Classical·Learned 후보 생성, PlanGate와 Supervisor 검증 및 제어 | `central/vehicle_state/`, `central/planning/`, `central/safety/` |
 
-Front/Rear는 대등한 gateway다. 정상 경로에 Zone 간 relay를 추가하거나 차량 배분기를 복제하지 않는다.
-BMS limit은 BMS → Rear → Central 판단 → Rear → Drive로 전달한다.
-Drive/BMS의 로컬 보호는 이 왕복이나 Central 승인을 기다리지 않는다.
-Front의 Brake는 전륜 전용이 아닌 차량 전체 aggregate 마찰제동이다. 후륜 단일 모터는 학습용 가정이다.
+## 하위 ECU의 역할
+
+Central과 각 Zone은 SOME/IP로 명령과 응답을 교환한다. Front와 Rear는 서로 대등하며, 각자 담당하는 하위 ECU에 가상 CAN으로 명령을 전달한다. [P05 보호와 수신 검사](../interfaces/can.md)를 통과한 명령도 원래 만료 시각 이후에는 사용할 수 없다.
+
+| Zone | 하위 ECU와 구현 | 제어 입력과 판단 | 되돌려 보내는 값 |
+| --- | --- | --- | --- |
+| Front | [Steering](../../vecu/steering/steering_actuator.cpp) | 조향각을 허용 범위로 제한하고 추종 오차를 감시한다. | 측정 조향각과 상태 |
+| Front | [Brake](../../vecu/brake/brake_actuator.cpp) | 차량 전체 마찰제동 압력을 제한하고 가압·감압 응답을 확인한다. | 측정 압력과 보호 상태 |
+| Rear | [Drive](../../vecu/drive/drive_controller.cpp) | 구동 허가, 고전압 상태, 회전 속도와 전력 한도로 후륜 단일 모터의 구동·회생 토크를 제한한다. | 측정 토크, 회생 가능량과 제한 사유 |
+| Rear | [BMS](../../vecu/bms/bms_controller.cpp) | SOC, 셀·팩 전압, 전류와 온도로 충전·방전 한도를 계산한다. | 전력 한도와 로컬 보호 신호 |
+| Rear | [Power](../../vecu/bms/power_controller.cpp) | 사전 충전, 접촉기 연결, 종료 시 전류 확인과 잔류 전압 방전을 관리한다. | 고전압 상태와 구동 금지 요청 |
+
+**앞차가 감속할 때** BMS가 산출한 충전 한도는 Rear를 거쳐 Central로 전달된다. [제어 배분기](../../central/control_allocation/control_allocation.cpp)는 Drive의 회생 가능량과 측정 토크를 함께 보고 Brake에 요청할 압력을 계산한다. Drive와 BMS는 자체 보호가 필요하면 Central의 다음 명령을 기다리지 않는다. 정차 후 전원 차단은 Power가 센서 응답을 확인하며 진행한다.
 
 [M11 Host 기준](m11-planning.md)은 GRU 4202 가중치와 4204 디코더, 50Hz 제어기를 사용했다. [M13 저속 실시간 구성](../../deploy/m13-24-active-endurance.md)에서는 Learned 4302와 100Hz 제어기를 검증했다. YOLOX는 [이전 RGB 실험](../perception-model-selection.md)의 재현용이다.
 

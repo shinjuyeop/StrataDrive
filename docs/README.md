@@ -9,7 +9,8 @@
 | 제어 명령이 차량까지 전달되는 과정 이해하기 | [시스템 구성도](architecture/README.md#orin-nx와-host의-분산-실행) | [코드와 예제](learning/README.md) · [위치 추정과 주행 계획](architecture/m11-planning.md) |
 | CARLA에서 주행을 보고 녹화하기 | [CARLA 준비와 실행](carla-guide.md) | [정상 정차 영상 만들기](carla-guide.md#주행-영상-보기) |
 | 영상 인지 모델 실행하기 | [RGB 추론과 평가](perception-guide.md) | [모델 선정과 비교](perception-model-selection.md) · [검증 절차](test-plan/perception-protocol.md) |
-| Jetson Orin NX에서 분산 실행하기 | [빌드와 배포](../deploy/README.md) | [실시간 시험 보고서](../deploy/README.md#m13-실측-보고서) |
+| Jetson Orin NX에서 분산 실행하기 | [빌드와 배포](../deploy/README.md) | [속도별 시험](../deploy/m14-results.md) · [저속 장시간 주행](../deploy/m13-24-active-endurance.md) |
+| 하위 ECU가 제동력을 만드는 과정 읽기 | [Zone과 ECU의 역할](architecture/README.md#하위-ecu의-역할) | [배분기](../central/control_allocation/control_allocation.cpp) · [CAN 신호](interfaces/can.md) |
 | 결과와 한계 확인하기 | [프로젝트 상태](project-status.md) | [시험별 검증 근거](test-plan/README.md) · [실행 원본 복원](test-plan/artifact-storage.md) |
 
 ## 설계와 검증 기준

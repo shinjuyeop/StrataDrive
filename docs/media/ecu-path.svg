@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="364" viewBox="0 0 1080 364" role="img" aria-labelledby="title desc">
+  <title id="title">StrataDrive · Host and Jetson Orin NX</title>
+  <desc id="desc">CARLA supplies sensors to the Orin controller. Central communicates with two zones using SOME/IP. Steering and Brake connect to Front. Drive, BMS and Power connect to Rear over virtual CAN. Responses return along the same paths.</desc>
+  <style>
+    text{font-family:DejaVu Sans,Arial,sans-serif;fill:#f4f8ff;font-size:20px;text-anchor:middle}
+    .tag{font-size:16px;letter-spacing:1.5px;fill:#62e5cc;font-weight:bold;text-anchor:start}
+    .sub{font-size:16px;fill:#bfd3e7}
+    .node{fill:#1b3851;stroke:#37586f}
+    .leaf{fill:#163e47;stroke:#33867e}
+    .bus{stroke:#64dec6;stroke-width:2;fill:none}
+  </style>
+  <rect width="1080" height="364" rx="16" fill="#0e2032"/>
+  <rect x="20" y="18" width="211" height="328" rx="12" fill="#172c43"/>
+  <rect x="270" y="18" width="790" height="328" rx="12" fill="#132b3e"/>
+  <text class="tag" x="40" y="52">HOST PC</text>
+  <text class="tag" x="294" y="52">JETSON ORIN NX</text>
+  <text class="sub" x="577" y="52">SOME/IP</text>
+  <text class="sub" x="923" y="52">vCAN · P05</text>
+  <path class="bus" d="M231 149h60m-8-6 8 6-8 6M293 224h-60m8-6-8 6 8 6M496 182h80m0-75v148m0-148h70m-70 148h70M807 107h31m0-20v44m0-44h28m-28 44h28M807 255h31m0-48v96m0-96h28m-28 48h28m-28 48h28"/>
+  <g fill="#64dec6"><circle cx="576" cy="182" r="5"/><circle cx="838" cy="107" r="4"/><circle cx="838" cy="255" r="4"/></g>
+  <text x="125" y="109" font-weight="bold">CARLA</text>
+  <text class="sub" x="125" y="143">RGB · Depth</text>
+  <text class="sub" x="125" y="166">GNSS · IMU</text>
+  <path stroke="#37586f" d="M46 189H206"/>
+  <text x="125" y="229" font-weight="bold">EV model</text>
+  <text class="sub" x="125" y="260">Motion · Battery</text>
+  <rect class="node" x="293" y="89" width="203" height="186" rx="12"/>
+  <text x="394" y="126" font-weight="bold">Central</text>
+  <text class="sub" x="394" y="163">Perception</text>
+  <text class="sub" x="394" y="190">Planning</text>
+  <text class="sub" x="394" y="217">Control</text>
+  <text class="sub" x="394" y="244">Allocation</text>
+  <rect class="node" x="646" y="76" width="161" height="62" rx="10"/>
+  <rect class="node" x="646" y="224" width="161" height="62" rx="10"/>
+  <text x="726" y="114">Front Zone</text><text x="726" y="262">Rear Zone</text>
+  <g class="leaf">
+    <rect x="866" y="68" width="166" height="38" rx="8"/>
+    <rect x="866" y="112" width="166" height="38" rx="8"/>
+    <rect x="866" y="188" width="166" height="38" rx="8"/>
+    <rect x="866" y="236" width="166" height="38" rx="8"/>
+    <rect x="866" y="284" width="166" height="38" rx="8"/>
+  </g>
+  <text x="949" y="94">Steering</text><text x="949" y="138">Brake</text>
+  <text x="949" y="214">Drive</text><text x="949" y="262">BMS</text><text x="949" y="310">Power</text>
+  <text class="sub" x="553" y="323">Commands →     ← Feedback</text>
+</svg>
