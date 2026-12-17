@@ -1,5 +1,5 @@
 import unittest
-from audit_horizon_preparation import analyze
+from audit_horizon_preparation import analyze, final_join
 
 
 def record(joint, *, slot=100, cached=False):
@@ -65,6 +65,35 @@ class ClassicalPreparation(unittest.TestCase):
         for data in ([], [row, row]):
             with self.assertRaises(ValueError):
                 analyze(data)
+
+
+class FinalJoin(unittest.TestCase):
+    def setUp(self):
+        self.plans = [
+            dict(active_offered=True, active_reference=[1, 7, 10, 20, 30_000_000],
+                 scene=[1, 2, 5, 4], scene_expiry=30_000_000, slot=10),
+            dict(prior_offer_expiry_ns=30_000_000, scene=[1, 2, 8, 5], raw_scene=[1, 3, 8, 6],
+                 pose=[1, 2, 10, 31_000_000], pose_sources_ns=[31_000_000, 7, 31_000_000],
+                 native_metric_ack=[8, 6, True, 20_000_001], slot=32_000_000, native_decision=33_000_000)]
+        self.sent = [dict(event="sent", frame=i, source_ns=t, imu_ns=t, end_ns=t+100)
+                     for i, t in [(9, 10_000_000), (10, 31_000_000)]]
+
+    def test_exact_limit_is_not_a_proven_gap(self):
+        result = final_join(self.plans, self.sent)
+        self.assertTrue(result["no_overlap"])
+        self.assertEqual(result["ready_after_imu_window_ns"], 1)
+        self.plans[-1]["native_metric_ack"][3] -= 1
+        self.assertFalse(final_join(self.plans, self.sent)["no_overlap"])
+
+    def test_reject_missing_duplicate_or_wrong_source(self):
+        for invalid in (self.sent[:1], self.sent+self.sent, [self.sent[0], dict(self.sent[1], imu_ns=20)]):
+            with self.assertRaises(ValueError):
+                final_join(self.plans, invalid)
+
+    def test_reject_unrelated_ack_or_expiry(self):
+        for change in (dict(raw_scene=[1, 3, 8, 3]), dict(prior_offer_expiry_ns=30)):
+            with self.assertRaises(ValueError):
+                final_join([self.plans[0], dict(self.plans[1], **change)], self.sent)
 
 
 if __name__ == "__main__":

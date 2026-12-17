@@ -1,5 +1,6 @@
 """Partition Classical release-to-submit time, including the first joint PLAN."""
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -75,8 +76,48 @@ def analyze(plans):
     return report
 
 
+def final_join(plans, pipeline):
+    """Check for a gap even at zero scheduling cost, on the NX clock only."""
+    require(len(plans) >= 2, "missing predecessor")
+    prior, last = plans[-2:]
+    end = last["prior_offer_expiry_ns"]
+    require(prior["active_offered"] and prior["active_reference"][4] == end == prior["scene_expiry"]
+            and prior["scene"][:2] == last["scene"][:2]
+            and prior["scene"][2] < last["scene"][2], "expected consecutive offers at scene boundary")
+    frame, source, accepted, ready = last["native_metric_ack"]
+    require(accepted and [frame, source] == last["raw_scene"][2:] and frame == last["scene"][2]
+            and prior["slot"] < ready <= last["slot"] <= last["native_decision"], "metric ACK mismatch")
+    n = last["pose"][2]
+    sent = {}
+    for row in pipeline:
+        k = int(row["frame"])
+        if row["event"] == "sent" and k in (n-1, n):
+            require(k not in sent, "ambiguous pose")
+            sent[k] = tuple(int(row[name]) for name in ("imu_ns", "source_ns", "end_ns"))
+    require(len(sent) == 2, "missing adjacent pose")
+    imu, prev_source, prev_send = sent[n-1]
+    current, pose, send = sent[n]
+    require(0 < imu == prev_source <= prev_send <= ready and imu < current == pose <= send
+            and current == last["pose_sources_ns"][0] == last["pose"][3] <= last["slot"]
+            and last["pose"][:2] == last["scene"][:2], "unmatched IMU or pose")
+    # The IMU has 20 ms from acquisition. A release commits to the full 10 ms decision window.
+    latest = imu + 20_000_000 - 10_000_000
+    return dict(frame=frame, last_pose=n, previous_imu_ns=imu, next_imu_ns=current,
+                ready_ns=ready, prior_expiry_ns=end, last_possible_release_ns=latest,
+                ready_after_imu_window_ns=ready-latest, next_imu_after_expiry_ns=current-end,
+                source_gap_ns=current-imu, ready_to_slot_ns=last["slot"]-ready,
+                decision_after_expiry_ns=last["native_decision"]-end,
+                no_overlap=ready > latest and current >= end)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plans", type=Path)
+    parser.add_argument("--pose-pipeline", type=Path, help="check the final scene transition against NX IMU timing")
     args = parser.parse_args()
-    print(json.dumps(analyze(rows(args.plans)), indent=2, allow_nan=False))
+    plans = list(rows(args.plans))
+    report = analyze(plans)
+    if args.pose_pipeline:
+        with args.pose_pipeline.open() as pipeline:
+            report["final_join"] = final_join(plans, csv.DictReader(pipeline))
+    print(json.dumps(report, indent=2, allow_nan=False))
