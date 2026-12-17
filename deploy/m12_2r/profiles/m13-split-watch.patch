@@ -1,0 +1,74 @@
+--- a/simulation/runtime/native_execution_watch.hpp
++++ b/simulation/runtime/native_execution_watch.hpp
+@@ -146,4 +146,10 @@
+     }
+ };
++// Isolated Orin profile. Index by the watched owner, never by the shared
++// monitor role (9). A bad role must abort setup, not select a default CPU.
++inline constexpr int m13_monitor_cpu(std::size_t owner) {
++    // front, rear, steering, brake, drive, BMS, power, central, plant
++    return std::array<int,9>{5,2,1,7,6,4,2,6,1}.at(owner);
++}
+ class NativeExecutionWatch {
+     NativeWatchChannel channel_;std::unique_ptr<M4ExecutionWatch> watch_;
+@@ -189,5 +195,5 @@
+         s.generation.store(origin,std::memory_order_release);
+         monitor_thread_=std::thread([this]{
+-            try{configure_thread(0,fifo_?20:0);monitor_info.capture();}catch(const std::system_error& e){setup_error_=e.code().value();}catch(...){setup_error_=-1;}
++            try{configure_thread(m13_monitor_cpu(owner_),fifo_?20:0);monitor_info.capture();}catch(const std::system_error& e){setup_error_=e.code().value();}catch(...){setup_error_=-1;}
+             ready_.store(true,std::memory_order_release);
+             if(setup_error_)return;
+--- a/tests/integration/someip/native_oracle.py
++++ b/tests/integration/someip/native_oracle.py
+@@ -4,4 +4,21 @@
+ import json
+ from pathlib import Path
++
++# Independent expected placement for the isolated nine-owner Orin profile.
++# Compare each monitor with its own role and its owner's readback.
++WATCH_CPUS = {
++    "front": (0, 5), "rear": (1, 2), "steering": (2, 1), "brake": (3, 7),
++    "drive": (4, 6), "bms": (5, 4), "power": (6, 2), "central": (7, 6), "plant": (8, 1),
++}
++
++
++def monitor_placement(role, watch, fifo):
++    index, cpu = WATCH_CPUS[role]
++    monitor, owner = watch["monitor"], watch["owner"]
++    return (watch["raw"]["role"] == index and monitor["tid"] != owner["tid"]
++            and monitor["policy"] == (1 if fifo else 0) and monitor["priority"] == (20 if fifo else 0)
++            and monitor["allowed_cpus"] == [cpu] and monitor["observed_cpu"] == cpu
++            and owner["allowed_cpus"] == [owner["observed_cpu"]] and owner["observed_cpu"] != cpu)
++
+-
++
+ def native_oracle(folder,case,result,fifo):
+@@ -25,5 +42,5 @@
+             require(all(r['deadline']-r['release']==4_000_000 for r in active),'guard deadline changed')
+             require(all(not r['end'] or (r['requested'] and r['requested']<=r['start'] and r['release']<=r['requested']<r['release']+2_000_000) for r in active),'completed wrong requested slot')
+-            require(info['monitor']['policy']==(1 if fifo else 0) and info['monitor']['priority']==(20 if fifo else 0) and info['monitor']['allowed_cpus']==[0],'monitor placement/policy')
++            require(monitor_placement(path.name.split('-')[0],info,fifo),'monitor placement/policy')
+             role=path.name.split('-')[0];cpu={'central':1,'front':2,'rear':7,'plant':3}[role];priority={'central':11,'front':18,'rear':18,'plant':19}[role]
+             owner=info.get('owner',{})
+@@ -57,5 +74,5 @@
+                     return thread['policy']==1 and thread['priority']==1 and thread['affinity']==[sdk_cpu]
+                 return (thread['policy']==0 and thread['priority']==0 or
+-                        thread['policy']==1 and thread['priority']==20 and thread['affinity']==[0])
++                        thread['policy']==1 and thread['priority']==20 and thread['affinity']==[WATCH_CPUS[role][1]])
+             if streaming:require(sdk_names<={t['name'] for t in data['threads']},'missing streaming SDK thread '+role)
+             require(all(permitted(t) for t in data['threads']),'unexpected SDK RT thread '+role)
+--- a/tests/integration/someip/process_leaf_oracle.py
++++ b/tests/integration/someip/process_leaf_oracle.py
+@@ -1,4 +1,5 @@
+ """Independent per-PID audit for the split ARM64 SimpleVehicle fixture."""
+ from evidence_stream import open_evidence
++from native_oracle import monitor_placement
+ import csv
+ import json
+@@ -42,4 +43,6 @@
+         end = json.loads((folder / (prefix + ".end.json")).read_text())
+         watch = json.loads((folder / (prefix + ".watch.json")).read_text())
++        if not monitor_placement(leaf, watch, True):
++            raise ValueError("monitor placement/policy " + leaf)
+         if pid["parent"] != members[zone] or pid["pid"] in members.values():
+             raise ValueError("unexpected process lineage " + leaf)
