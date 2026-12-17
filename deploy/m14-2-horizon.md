@@ -1,6 +1,6 @@
 # 40km/h 직선의 분산 실시간 시험
 
-**미통과.** [동기식 기능 시험](m14-2-distributed.md)과 같은 Town06_Opt의 460m 직선에서 물리와 제어를 10ms마다 실행했다. 가장 오래 주행한 회차에서도 최고 속도는 14.07km/h였다. 보호 전환 없이 40km/h 정속 10초와 정상 제동을 잇는 구간은 없었다.
+**미통과.** [동기식 기능 시험](m14-2-distributed.md)과 같은 Town06_Opt의 460m 직선에서 물리와 제어를 10ms마다 실행했다. [후속 시험](#실시간-갱신과-영상-변환-후속-시험)까지 포함한 최고 속도는 19.27km/h였다. 보호 전환 없이 40km/h 정속 10초와 정상 제동을 잇는 구간은 없었다.
 
 [실행별 수치와 해시](m14-2-horizon.json) · [원본 대조 도구](m12_2r/measure_horizon.py) · [속도별 시험 조건](../docs/test-plan/m14-speed-protocol.md)
 
@@ -99,6 +99,41 @@ Orin의 같은 단조 시계에서 RGB 준비 완료를 입력 준비 시작의 
 80회, 계획 4,800건에서 10ms 기한 초과는 없었고 각 실행에서 주행 59회와 마지막 정차 선택이 일치했다. 영상 처리 3,440건의 검출 결과는 같은 프레임끼리 같았다. 코어를 동시에 지정하면 제출부터 수신까지 p95가 0.922ms에서 2.348ms로 늘었다. 프로세스를 분리해도 일관된 개선은 없었다. **기본 배치를 유지한다.**
 
 두 입력은 독립적으로 재생했다. 검출 결과를 계획에 연결하지 않았고 실제 전송, RGB 복원, 위치·장면 결합, ECU 부하와 물리 반영은 포함하지 않았다. 원래의 제출 지연을 재현하지 못해 실시간 판정은 그대로다. 다음 주행은 냉각 문제를 해결한 뒤 조회 잠금 대기와 스레드 CPU 시간을 함께 기록한다.
+
+## 실시간 갱신과 영상 변환 후속 시험
+
+[후속 다섯 회차의 측정값과 원본 해시](m14-2-wall-refresh.json)는 위의 여섯 회차와 분리했다. Host는 시험 중 전체 CPU의 최대 성능 요청을 70%로 제한했다. 회차별 온도 최고 표본은 78~80°C였고 열 제한 카운터의 증분은 모두 0이었다. 실행마다 상한이 100%로 돌아온 것과 엔진 파일을 확인했다. 시험 밖에서 열 제한 카운터가 증가한 구간이 있으므로 냉각 문제가 해결됐다고 볼 수 없다.
+
+| 실행 | 조건 | 첫 송신 p95 | 응답 확인 p95 | 결정 최대 | 최고 속도 | 주기 누락 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| w14oi | 첫 조회부터 계측 | 50.42ms | 111.53ms | 8.115ms | 6.70km/h | 0 |
+| w14oj | 같은 장면의 유효 시간이 조금이라도 늘면 재계획 | 50.77ms | 112.79ms | 10.381ms | 15.03km/h | 1 |
+| w14ok | 계획 스레드의 스케줄러 통계 조회 제외 | 49.03ms | 108.78ms | 9.671ms | 19.27km/h | 2 |
+| w14ol | 촬영 주기 60ms | 56.38ms | 115.14ms | 10.342ms | 4.41km/h | 0 |
+| w14om | 70ms 복귀, RGB 도착 시점부터 변환 | 45.35ms | 101.85ms | 10.139ms | 0.01km/h | 0 |
+
+각각 물리 구간 8,000개를 기록했다. 목표 속도 유지 시간은 모두 0초다. 전송 지연은 보호 전환 뒤까지 집계하므로 실제 제어가 이어진 시간과 구분한다. 조건마다 한 번씩 측정해 개별 변경의 효과를 확정할 수 없다.
+
+- w14oi는 계획 158개가 모두 10ms 안에 결정됐다. 마지막 결정에서 기존 권한 만료까지 6.53ms가 남았지만 새 명령 세 개와 실제 응답이 모두 확인된 시각은 만료보다 2.58ms 늦었다.
+- w14oj부터 같은 장면으로 새 계획을 만들 때 연장 폭이 10ms 미만인 경우도 고려했다. 장면 200ms와 계획 80ms 상한, 전체 물리 구간에서 유효해야 한다는 조건은 유지했다. w14oj는 이 갱신을 8번 사용했다. 1,380번 자세의 계획은 제출까지 9.376ms, 결정까지 10.381ms가 걸렸다. 준비 중 실행 대기는 3.053ms였다.
+- w14ok에서는 375개가 모두 10ms 안에 결정됐지만 마지막 결정은 이전 권한 만료보다 8.15ms 늦었다. w14ol은 744번 자세에서 제출까지 1.030ms가 걸렸지만 결정은 기한을 0.342ms 넘겼다.
+- w14om은 1,142쌍 중 1,079쌍에서 깊이 영상 도착 전 RGB 변환을 시작했고 536쌍은 변환도 끝냈다. 한 번에 한 건만 선행 처리하며 두 영상의 프레임·원본 시각·투영이 일치해야 전송한다. 471번 자세의 계획에서 네이티브 응답을 읽은 뒤 입력을 확정하기까지 7.95ms가 걸렸다. 그동안 스레드 CPU 시간은 1.06ms였다. 스케줄러 통계가 없어 나머지를 특정 원인에 귀속할 수 없다.
+
+### 후속 시험 재현
+
+기존 빌드에서 `--reuse`를 w14oi에, `--refresh`를 w14oj~w14ol에, `--early`를 w14om에 사용했다. w14oi에는 별도로 실행 서버의 CPU 배치를 지정했다. `--refresh`와 `--early`는 `STRATADRIVE_M14_SERVER_CPUS=0,1,3,5`를 사용한다. w14oi·w14oj에서만 Orin의 `STRATADRIVE_M13_READER_SCHEDSTAT=1`을 켜고, 다섯 회차 모두 계획과 원본 시간 계측을 유지했다. 촬영 주기는 w14ol만 물리 6구간, 나머지는 7구간이다.
+
+```bash
+root=/e/stratadrive-m141lead/night/long/high/horizon
+p=deploy/m12_2r
+bash "$p/profiles/prepare_s01_horizon.sh" "$new_source" --early
+export PYTHONPATH="$new_source/deploy/m12_2r:$new_source/deploy/m12_2:$new_source/deploy:$new_source/tests/integration/carla:$new_source/tests/integration/perception:$new_source/central/world_model:$new_source"
+python3 "$p/profiles/check_horizon_early.py"
+python3 "$p/profiles/check_horizon_refresh.py"
+python3 "$p/measure_horizon.py" "$root"/w14o{i,j,k,l,m}
+python3 "$p/audit_horizon_preparation.py" "$root/w14om/nx/live-plan.jsonl"
+python3 "$p/audit_active_boundary.py" "$root/w14oi" --controller
+```
 
 ## 재현
 

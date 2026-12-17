@@ -1,0 +1,863 @@
+{
+  "w14oi": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 746,
+      "available": 769,
+      "ms": {
+        "callback": {
+          "p50": 32.9827,
+          "p95": 35.6721,
+          "max": 56.9935
+        },
+        "first_send": {
+          "p50": 43.9422,
+          "p95": 50.4211,
+          "max": 99.199
+        },
+        "verified_ack": {
+          "p50": 98.2914,
+          "p95": 111.5325,
+          "max": 164.1706
+        },
+        "nx_restore_pair": {
+          "p50": 50.3228,
+          "p95": 54.009,
+          "max": 63.9981
+        },
+        "nx_inference": {
+          "p50": 35.8732,
+          "p95": 38.1419,
+          "max": 44.6865
+        },
+        "nx_metric": {
+          "p50": 1.1757,
+          "p95": 1.5808,
+          "max": 3.1169
+        }
+      }
+    },
+    "protected": 7319,
+    "skipped": 0,
+    "plans": 158,
+    "late": [],
+    "controller_requests": 420,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 6.6984,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "9f5e0e2b7de153c3722728446a64e4f473e05ca2e94828bb8729ea88a75859da",
+      "trial/shadow-pairs.jsonl": "2fdae4219cd4c6e50c69214625a659696ba88534907f88039610ff4a4503fd39",
+      "trial/shadow-observations.jsonl": "e2e23914a16dde7974ce2e6a2887587d37c3ef4dc78c959daa85eeb161e6deaa",
+      "trial/shadow-transport.json": "31303327d340514652e2bcbb5b2dd85edcecab851cf6cbbdd0567a99a345ed8a",
+      "nx/live-plan.jsonl": "1dea7926ab022cdbbe65b2957006834e84f83bdf29714ee784c5fc8cf56487e8",
+      "active-plan-audit.json": "f1521c5e6d1377b5b8d1dd56bfd2f6882b3465b3c196cb480d8c4cee36284c21",
+      "stability.json": "3e2e4735e901b16e7af425602466a98b6526fda212952ba0a9b3af6c6786785a",
+      "trial/native-first-boundary.csv": "3b4c9afd88f4c6c7f83f09e09e1513b36efcb6eb4c60c30dd65080793e0d95cd",
+      "nx/central-1.events.csv": "459cb8b030e1c797b37d72098ddafd85dd282750a3bc31801a4bbe12777a35ab",
+      "bounded-verdict.json": "a8bca5ee3f13e62543e385a1926a32fb6fc32ae20a5bd98146271126512ce07e"
+    },
+    "prepare": {
+      "native": {
+        "samples": 79,
+        "p50": 1.146379,
+        "p95": 4.420134,
+        "max": 5.576594
+      },
+      "reused": {
+        "samples": 79,
+        "p50": 0.651033,
+        "p95": 2.023116,
+        "max": 2.988816
+      }
+    },
+    "slot_to_submit": {
+      "samples": 158,
+      "p50": 0.971588,
+      "p95": 3.608936,
+      "max": 5.576594
+    },
+    "small_gains": 0,
+    "max_decision_ms": 8.114961,
+    "terminal": {
+      "frame": 889,
+      "reason": "CARLA_server_trip",
+      "wait": "native_command_expiry_within_interval",
+      "decision_minus_prior_expiry_ms": -6.534776
+    },
+    "thermal": {
+      "peak_c": 78.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 32.982736,
+        "p95": 35.672137,
+        "max": 56.993452
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 5.507967,
+        "p95": 11.969283,
+        "max": 41.323291
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.707839,
+        "p95": 14.936647,
+        "max": 20.26997
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 8.740808,
+        "p95": 10.90825,
+        "max": 14.429702
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 50.322756,
+        "p95": 54.009009,
+        "max": 63.998052
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 35.873158,
+        "p95": 38.141914,
+        "max": 44.686479
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.17566,
+        "p95": 1.580764,
+        "max": 3.116949
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 98.291385,
+        "p95": 111.53246,
+        "max": 164.170585
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 81,
+        "p50": 99.042436,
+        "p95": 107.490052,
+        "max": 113.963772
+      },
+      "metric_to_decision": {
+        "samples": 81,
+        "p50": 2.129328,
+        "p95": 5.191203,
+        "max": 6.397776
+      },
+      "decision_to_first_request": {
+        "samples": 121,
+        "p50": 5.296647,
+        "p95": 9.277949,
+        "max": 10.005048
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 120,
+        "p50": 119.176032,
+        "p95": 149.090076,
+        "max": 159.007115
+      }
+    }
+  },
+  "w14oj": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 536,
+      "available": 817,
+      "ms": {
+        "callback": {
+          "p50": 33.2521,
+          "p95": 35.8872,
+          "max": 49.6758
+        },
+        "first_send": {
+          "p50": 44.3623,
+          "p95": 50.7704,
+          "max": 95.4345
+        },
+        "verified_ack": {
+          "p50": 100.3498,
+          "p95": 112.7946,
+          "max": 164.1236
+        },
+        "nx_restore_pair": {
+          "p50": 51.0688,
+          "p95": 54.2691,
+          "max": 58.6734
+        },
+        "nx_inference": {
+          "p50": 35.3783,
+          "p95": 38.8168,
+          "max": 45.4319
+        },
+        "nx_metric": {
+          "p50": 1.1749,
+          "p95": 1.6765,
+          "max": 2.9268
+        }
+      }
+    },
+    "protected": 6825,
+    "skipped": 1,
+    "plans": 303,
+    "late": [
+      {
+        "frame": 1380,
+        "scene": 1367,
+        "to_submit_ms": 9.375847,
+        "to_decision_ms": 10.380718
+      }
+    ],
+    "controller_requests": 900,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 15.034,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "a0ce0a9c5d2a09a79035cf9ba3580e38b4b0bffaa26aee463768192e26c08ff1",
+      "trial/shadow-pairs.jsonl": "07df206f6f0f63fac20963b637cce8fc73b530bc5c4a0746443726ae33e5876c",
+      "trial/shadow-observations.jsonl": "12c57b14b8a0a17b101bce1cde832376f655a096e5276953a56f5c8e04e8fb25",
+      "trial/shadow-transport.json": "caf4afe2a653460e54e19264228f38ebefcf9988c01d3f673aa56df10c3f502b",
+      "nx/live-plan.jsonl": "8205fd35eee7c2cd4e695f43202712aa71f19333da397677e97cd9b5f6067151",
+      "active-plan-audit.json": "ae3dcc123ef5a5e320e38118caab2c60c82b1928ad624fa512068b3b34985084",
+      "stability.json": "3352017a8584f5002ef908630cc707a3f3afd56e3cc999b264ada3e75b2f2698",
+      "trial/native-first-boundary.csv": "9f8de00eee4a499da8ca8f33e96fadfe6ce10cccd5399fc185d8c08eaa6130cf",
+      "nx/central-1.events.csv": "699ab192c552970d620447765378c19677095c24b12461b099c5dd6114960f30",
+      "bounded-verdict.json": "a0d37ea18d2dbf639b75229f1397cde906d2055625f44ef816c82f142c41ca9b"
+    },
+    "prepare": {
+      "reused": {
+        "samples": 155,
+        "p50": 0.642648,
+        "p95": 2.027726,
+        "max": 3.574025
+      },
+      "native": {
+        "samples": 148,
+        "p50": 1.129996,
+        "p95": 4.463595,
+        "max": 9.375847
+      }
+    },
+    "slot_to_submit": {
+      "samples": 303,
+      "p50": 0.981221,
+      "p95": 3.611563,
+      "max": 9.375847
+    },
+    "small_gains": 8,
+    "max_decision_ms": 10.380718,
+    "terminal": {
+      "frame": 1382,
+      "reason": "NX_authority",
+      "wait": "",
+      "decision_minus_prior_expiry_ms": -18.180316
+    },
+    "thermal": {
+      "peak_c": 78.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 33.252055,
+        "p95": 35.887243,
+        "max": 49.675847
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 5.628181,
+        "p95": 12.0718,
+        "max": 44.251191
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.65964,
+        "p95": 14.663239,
+        "max": 24.084094
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 8.869865,
+        "p95": 11.049981,
+        "max": 15.513312
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 51.068806,
+        "p95": 54.269121,
+        "max": 58.673388
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 35.378285,
+        "p95": 38.816817,
+        "max": 45.431887
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.174861,
+        "p95": 1.67648,
+        "max": 2.926769
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 100.349759,
+        "p95": 112.794644,
+        "max": 164.123618
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 151,
+        "p50": 100.651814,
+        "p95": 109.561584,
+        "max": 117.57064
+      },
+      "metric_to_decision": {
+        "samples": 151,
+        "p50": 2.113201,
+        "p95": 5.301931,
+        "max": 8.721967
+      },
+      "decision_to_first_request": {
+        "samples": 263,
+        "p50": 5.141957,
+        "p95": 9.459531,
+        "max": 15.573365
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 263,
+        "p50": 128.298207,
+        "p95": 158.976572,
+        "max": 159.556892
+      }
+    }
+  },
+  "w14ok": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 860,
+      "available": 853,
+      "ms": {
+        "callback": {
+          "p50": 32.4914,
+          "p95": 35.5302,
+          "max": 55.6722
+        },
+        "first_send": {
+          "p50": 43.434,
+          "p95": 49.0257,
+          "max": 84.7606
+        },
+        "verified_ack": {
+          "p50": 97.1839,
+          "p95": 108.7773,
+          "max": 140.9274
+        },
+        "nx_restore_pair": {
+          "p50": 50.0693,
+          "p95": 53.1424,
+          "max": 58.7943
+        },
+        "nx_inference": {
+          "p50": 35.5898,
+          "p95": 39.752,
+          "max": 45.996
+        },
+        "nx_metric": {
+          "p50": 1.1799,
+          "p95": 1.6835,
+          "max": 3.89
+        }
+      }
+    },
+    "protected": 6570,
+    "skipped": 2,
+    "plans": 375,
+    "late": [],
+    "controller_requests": 1142,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 19.2734,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "ea1434ced162df23dbbd060d9abc1c553551b835a6d958af93bc3dc195837e2f",
+      "trial/shadow-pairs.jsonl": "cf05db93026545cf9ba9b8d132ba21654a3035290d893b1a695c759dad719cb6",
+      "trial/shadow-observations.jsonl": "119177262d09da6e77b0e36636b7a28807f8f4d654f902afee11ac8084996aba",
+      "trial/shadow-transport.json": "724d46de07f1450956c49e29a7c20b8a8d7d6052fe738cf9b43802f074e9114f",
+      "nx/live-plan.jsonl": "ecf4ac4d9a790e9356d2f83637f213c6e637b6048707d89b89b399e65bdc3675",
+      "active-plan-audit.json": "b599e92f31c8a5f1072fd4e61b0975814079b1af834e31e13de506fe4991a01a",
+      "stability.json": "f0a84b0c5dbbdb313d5e8bbfcbe7dbe4b2aacfb1a93e24ee9c00b3bd82544bb5",
+      "trial/native-first-boundary.csv": "a81bcb65b854c71424a9b8c5a0ccadc7adef979744681b4f8ab03bdfc8670914",
+      "nx/central-1.events.csv": "66bd640c304b3f23afb2b2635fc08316b4f9e38460d333779dc43823de38b827",
+      "bounded-verdict.json": "3c558d4b2daa8e4842308e13802e5ab8354ca0a829f6cd2d90e0807d9743c782"
+    },
+    "prepare": {
+      "native": {
+        "samples": 185,
+        "p50": 1.145356,
+        "p95": 4.417993,
+        "max": 8.98428
+      },
+      "reused": {
+        "samples": 190,
+        "p50": 0.52114,
+        "p95": 1.40319,
+        "max": 5.084931
+      }
+    },
+    "slot_to_submit": {
+      "samples": 375,
+      "p50": 0.896483,
+      "p95": 3.531399,
+      "max": 8.98428
+    },
+    "small_gains": 9,
+    "max_decision_ms": 9.671058,
+    "terminal": {
+      "frame": 1633,
+      "reason": "CARLA_server_trip",
+      "wait": "native_command_expiry_within_interval",
+      "decision_minus_prior_expiry_ms": 8.153105
+    },
+    "thermal": {
+      "peak_c": 78.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 32.491446,
+        "p95": 35.530217,
+        "max": 55.672227
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 5.623719,
+        "p95": 11.600118,
+        "max": 44.312558
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.692348,
+        "p95": 15.048471,
+        "max": 19.032589
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 8.759527,
+        "p95": 11.137839,
+        "max": 15.430022
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 50.069275,
+        "p95": 53.142353,
+        "max": 58.794345
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 35.589777,
+        "p95": 39.751953,
+        "max": 45.995968
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.179949,
+        "p95": 1.683488,
+        "max": 3.889973
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 97.183876,
+        "p95": 108.7773,
+        "max": 140.927414
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 188,
+        "p50": 98.054424,
+        "p95": 109.198791,
+        "max": 112.956501
+      },
+      "metric_to_decision": {
+        "samples": 188,
+        "p50": 2.115601,
+        "p95": 6.561275,
+        "max": 26.835043
+      },
+      "decision_to_first_request": {
+        "samples": 336,
+        "p50": 5.279786,
+        "p95": 9.337765,
+        "max": 14.547789
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 336,
+        "p50": 127.482956,
+        "p95": 149.45076,
+        "max": 159.090093
+      }
+    }
+  },
+  "w14ol": {
+    "transport": {
+      "pairs": 1333,
+      "fresh": 146,
+      "available": 877,
+      "ms": {
+        "callback": {
+          "p50": 35.046,
+          "p95": 38.1658,
+          "max": 43.601
+        },
+        "first_send": {
+          "p50": 49.6579,
+          "p95": 56.377,
+          "max": 79.8178
+        },
+        "verified_ack": {
+          "p50": 106.3835,
+          "p95": 115.1366,
+          "max": 135.7595
+        },
+        "nx_restore_pair": {
+          "p50": 49.0806,
+          "p95": 52.3894,
+          "max": 56.6914
+        },
+        "nx_inference": {
+          "p50": 35.0472,
+          "p95": 37.1999,
+          "max": 43.5405
+        },
+        "nx_metric": {
+          "p50": 1.1739,
+          "p95": 1.6769,
+          "max": 2.6434
+        }
+      }
+    },
+    "protected": 7453,
+    "skipped": 0,
+    "plans": 140,
+    "late": [
+      {
+        "frame": 744,
+        "scene": 734,
+        "to_submit_ms": 1.030023,
+        "to_decision_ms": 10.341611
+      }
+    ],
+    "controller_requests": 290,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 4.4082,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "193171316096c0f5ba86a0e14aec690aa33fed7528c406b1fe749aa35f7fd366",
+      "trial/shadow-pairs.jsonl": "1891d9361f1d42fa00b6ce0696863afe585eb3858af1bf2f5f4be6c024dbf6a7",
+      "trial/shadow-observations.jsonl": "dea133f4e7e40483644f66dd2b8bd46119943a4b38d59ce6cdf2bd41ffaa6e7c",
+      "trial/shadow-transport.json": "ddeff51edcbca70ba2b6903ba8b1bd849f856584db76fb62dee1f7d64635f8e7",
+      "nx/live-plan.jsonl": "9d91c2982cca6a8d0c79399517fae6d9b125461626061d61c3a6b2b8c29cd63b",
+      "active-plan-audit.json": "b50e0387101f90a1015d3ee8347afbf34711e0950c137e59b327b2da44eb8490",
+      "stability.json": "102836f78da2490ee31ccf9574b15242d24bb4ec7ef84839d9f91f0061bc52da",
+      "trial/native-first-boundary.csv": "7a4e54e12087e58db3ff907ca5767d6fe5dbd0af4721717eaa4d79ffca7a7e15",
+      "nx/central-1.events.csv": "9a928e1ecbfb94b93fdbfd5746c4ec474df2ea499f9aa2586070514d0fbde639",
+      "bounded-verdict.json": "5c4101f1ca519b6e6077646260a5d50507b723855846ad7bf3fec5f11b98586c"
+    },
+    "prepare": {
+      "native": {
+        "samples": 22,
+        "p50": 0.98679,
+        "p95": 2.15717,
+        "max": 5.200582
+      },
+      "reused": {
+        "samples": 118,
+        "p50": 0.482226,
+        "p95": 1.090857,
+        "max": 1.602878
+      }
+    },
+    "slot_to_submit": {
+      "samples": 140,
+      "p50": 0.512308,
+      "p95": 1.375444,
+      "max": 5.200582
+    },
+    "small_gains": 47,
+    "max_decision_ms": 10.341611,
+    "terminal": {
+      "frame": 746,
+      "reason": "CARLA_server_trip",
+      "wait": "native_command_expiry_within_interval",
+      "decision_minus_prior_expiry_ms": 1.326898
+    },
+    "thermal": {
+      "peak_c": 80.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1333,
+        "p50": 35.045974,
+        "p95": 38.165774,
+        "max": 43.600993
+      },
+      "callback_to_transport": {
+        "samples": 1333,
+        "p50": 10.544873,
+        "p95": 13.50946,
+        "max": 42.465485
+      },
+      "compression": {
+        "samples": 1333,
+        "p50": 12.711058,
+        "p95": 15.656641,
+        "max": 23.431644
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1333,
+        "p50": 8.198792,
+        "p95": 10.919809,
+        "max": 14.147009
+      },
+      "nx_receive_and_restore": {
+        "samples": 1333,
+        "p50": 49.080628,
+        "p95": 52.389362,
+        "max": 56.691383
+      },
+      "inference": {
+        "samples": 1333,
+        "p50": 35.047196,
+        "p95": 37.199918,
+        "max": 43.540544
+      },
+      "native_metric": {
+        "samples": 1333,
+        "p50": 1.173901,
+        "p95": 1.676928,
+        "max": 2.643365
+      },
+      "capture_to_host_ack": {
+        "samples": 1333,
+        "p50": 106.383504,
+        "p95": 115.136559,
+        "max": 135.759503
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 72,
+        "p50": 105.58476,
+        "p95": 116.234768,
+        "max": 118.253558
+      },
+      "metric_to_decision": {
+        "samples": 72,
+        "p50": 10.353932,
+        "p95": 20.599379,
+        "max": 35.501646
+      },
+      "decision_to_first_request": {
+        "samples": 94,
+        "p50": 4.02761,
+        "p95": 8.068148,
+        "max": 10.084161
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 94,
+        "p50": 129.346258,
+        "p95": 158.955753,
+        "max": 159.47007
+      }
+    }
+  },
+  "w14om": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 1009,
+      "available": 727,
+      "ms": {
+        "callback": {
+          "p50": 33.2482,
+          "p95": 35.5022,
+          "max": 48.3008
+        },
+        "first_send": {
+          "p50": 42.07,
+          "p95": 45.352,
+          "max": 75.717
+        },
+        "verified_ack": {
+          "p50": 95.7142,
+          "p95": 101.8525,
+          "max": 132.8294
+        },
+        "nx_restore_pair": {
+          "p50": 50.2765,
+          "p95": 53.4401,
+          "max": 57.7263
+        },
+        "nx_inference": {
+          "p50": 35.5313,
+          "p95": 37.0232,
+          "max": 44.9099
+        },
+        "nx_metric": {
+          "p50": 1.1556,
+          "p95": 1.5477,
+          "max": 3.7843
+        }
+      }
+    },
+    "protected": 7729,
+    "skipped": 0,
+    "plans": 45,
+    "late": [
+      {
+        "frame": 471,
+        "scene": 459,
+        "to_submit_ms": 9.295139,
+        "to_decision_ms": 10.138531
+      }
+    ],
+    "controller_requests": 17,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 0.0082,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "e8f3c95da6cf78ee9f82acdf2e94f30114e5c4f6f3960bc30b3d09d184175d78",
+      "trial/shadow-pairs.jsonl": "60d6343179cfb43485121d1acf4d2310cb75c64f7122d5e9ee53aa704dc2f113",
+      "trial/shadow-observations.jsonl": "517afb9833e1ea9bf8df94bc0c53baec7441a3d92058e20fe590787b4de81110",
+      "trial/shadow-transport.json": "473cc2af0ab60e6539700e479476cde52a6229efb18e4a321758c29fc0fa910f",
+      "nx/live-plan.jsonl": "736bb65d0cc84084bf1001bb188fb36c6470bc80b793340c8835572a02ca177c",
+      "active-plan-audit.json": "9efd2d05d1966e88a2a4d44c2e60c52244fc2b9e148b391c0964761b6e4e44c8",
+      "stability.json": "036157b447953c996bab95b993d87c9d592a28f6347ce644dbfda3569bde7bc7",
+      "trial/native-first-boundary.csv": "8694b418b4c8a5b3c409311827725fe954aac1e585c6a29f5a4603aedf4fd1e6",
+      "nx/central-1.events.csv": "63e8fda26fef92d1a1582cdd3ef02a3d017230fdd0ed0a082b5b518c22a028f3",
+      "bounded-verdict.json": "2c09a042d6769bb54276096f26a0dc22d6396e07dd9aba7d74c808c68a8f728d"
+    },
+    "prepare": {
+      "native": {
+        "samples": 18,
+        "p50": 0.884386,
+        "p95": 9.295139,
+        "max": 9.295139
+      },
+      "reused": {
+        "samples": 27,
+        "p50": 0.451537,
+        "p95": 1.265168,
+        "max": 3.059829
+      }
+    },
+    "slot_to_submit": {
+      "samples": 45,
+      "p50": 0.675674,
+      "p95": 3.980024,
+      "max": 9.295139
+    },
+    "small_gains": 0,
+    "max_decision_ms": 10.138531,
+    "terminal": {
+      "frame": 473,
+      "reason": "NX_authority",
+      "wait": "",
+      "decision_minus_prior_expiry_ms": -14.573661
+    },
+    "thermal": {
+      "peak_c": 78.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 33.248175,
+        "p95": 35.502205,
+        "max": 48.300799
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 2.036779,
+        "p95": 4.77348,
+        "max": 30.93522
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 13.497037,
+        "p95": 16.179025,
+        "max": 19.128742
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 8.716566,
+        "p95": 11.4508,
+        "max": 14.315287
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 50.27648,
+        "p95": 53.440057,
+        "max": 57.726333
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 35.531341,
+        "p95": 37.023174,
+        "max": 44.909876
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.155564,
+        "p95": 1.547676,
+        "max": 3.784273
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 95.714162,
+        "p95": 101.85252,
+        "max": 132.829413
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 22,
+        "p50": 96.063863,
+        "p95": 100.151144,
+        "max": 101.014132
+      },
+      "metric_to_decision": {
+        "samples": 22,
+        "p50": 1.799877,
+        "p95": 4.577839,
+        "max": 7.145937
+      },
+      "decision_to_first_request": {
+        "samples": 5,
+        "p50": 5.443952,
+        "p95": 9.225153,
+        "max": 9.225153
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 5,
+        "p50": 109.623505,
+        "p95": 159.51886,
+        "max": 159.51886
+      }
+    }
+  }
+}
