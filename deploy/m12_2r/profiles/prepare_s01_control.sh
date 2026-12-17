@@ -11,10 +11,10 @@ repo=$(git -C "$here" rev-parse --show-toplevel)
 dest=$(realpath -m -- "$1")
 scenario=braking-scale
 if [[ ${2:-steady} = observer ]]; then scenario=fault; fi
-bash "$here/prepare_s01_wall.sh" "$dest" "$scenario" >/dev/null
 source "$here/reviewed_control.sh"
 scratch=$(mktemp -d)
 trap 'rm -r -- "$scratch"' EXIT
+prepare_frozen_profile "$repo" "$dest" "$scratch" prepare_s01_wall.sh "$scenario"
 merge_reviewed_control "$repo" "$dest" "$scratch"
 
 if [[ ${2:-steady} = observer ]]; then
@@ -28,12 +28,7 @@ if [[ ${2:-steady} = observer ]]; then
 fi
 for step in steady pair field post poll far; do
     if [[ $step = post ]]; then
-        # Use the same camera-width correction as the base build.
-        bearing=b2f54343bb43290f12dc80ad12d2dac4ddd503e1
-        git -C "$repo" diff "$bearing^" "$bearing" -- central/world_model/metric_world_model.{cpp,hpp} \
-            central/planning/classical_planner.cpp tests/integration/carla/m7_1f/classical_planner_test.cpp \
-            >"$scratch/bearing.patch"
-        (cd "$dest" && git apply --no-index "$scratch/bearing.patch")
+        apply_reviewed_bearing "$repo" "$dest" "$scratch"
     fi
     (cd "$dest" && git apply --no-index --check "$here/s01-$step.patch" &&
         git apply --no-index "$here/s01-$step.patch")

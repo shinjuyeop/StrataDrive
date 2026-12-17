@@ -3,16 +3,34 @@
 set -euo pipefail
 steps=(reuse refresh early switch dense far range dual copy history loss fringe authority)
 case "${2:-}" in
-    ''|--closing|--reuse|--refresh|--early|--switch|--dense|--far|--range|--dual|--copy|--history|--loss|--fringe|--authority) ;;
+    ''|--closing|--reuse|--refresh|--early|--switch|--dense|--far|--range|--dual|--copy|--history|--loss|--fringe|--authority|--control) ;;
     *) echo "Unknown Horizon profile" >&2; exit 2 ;;
 esac
 if [[ $# != 1 && $# != 2 ]]; then
-    echo "Usage: prepare_s01_horizon.sh NEW_SOURCE_DIRECTORY [--reuse|--refresh|--early|--switch|--dense|--far|--range|--dual|--copy|--history|--loss|--fringe|--authority|--closing]" >&2
+    echo "Usage: prepare_s01_horizon.sh NEW_SOURCE_DIRECTORY [--reuse|--refresh|--early|--switch|--dense|--far|--range|--dual|--copy|--history|--loss|--fringe|--authority|--control|--closing]" >&2
     exit 2
 fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 dest=$(realpath -m -- "$1")
+if [[ ${2:-} = --control ]]; then
+    [[ ! -e $dest && ! -L $dest ]]
+    source "$here/reviewed_control.sh"
+    scratch=$(mktemp -d)
+    trap 'rm -r -- "$scratch"' EXIT
+    prepare_frozen_profile "$repo" "$dest" "$scratch" prepare_s01_horizon.sh --authority
+    merge_reviewed_control "$repo" "$dest" "$scratch"
+    apply_reviewed_bearing "$repo" "$dest" "$scratch"
+    (
+        cd "$dest"
+        git apply --no-index "$here/s01-zones.patch"
+        # Horizon already has native snapshot reuse and its own timing fields.
+        git apply --no-index --exclude=deploy/m12_2r/live_planning.py "$here/s01-poll.patch"
+        git apply --no-index "$here/horizon-poll.patch" "$here/horizon-gap-replay.patch"
+    )
+    printf '%s\n' "$dest"
+    exit 0
+fi
 bash "$here/prepare_s01_wall.sh" "$dest" normal >/dev/null
 scenario=tests/integration/carla/scenarios/m14_straight40_v1.json
 cp -- "$repo/$scenario" "$dest/$scenario"

@@ -39,3 +39,22 @@ if original != (scratch / "before").read_text():
 target.write_text(reviewed)
 PY
 }
+
+# Even the older builders' file copies must come from the reviewed commit.
+prepare_frozen_profile() {
+    local repo=$1 dest=$2 scratch=$3 builder=$4
+    shift 4
+    mkdir "$scratch/base"
+    git -C "$repo" archive "$reviewed" -- central interfaces zone simulation tests deploy tools physical_ai \
+        docs/test-plan/evidence/m10_readback_v1/build | tar -xf - -C "$scratch/base"
+    GIT_DIR=$(git -C "$repo" rev-parse --absolute-git-dir) GIT_WORK_TREE="$scratch/base" \
+        bash "$scratch/base/deploy/m12_2r/profiles/$builder" "$dest" "$@" >/dev/null
+}
+
+apply_reviewed_bearing() {
+    local repo=$1 dest=$2 scratch=$3 bearing=b2f54343bb43290f12dc80ad12d2dac4ddd503e1
+    git -C "$repo" diff "$bearing^" "$bearing" -- central/world_model/metric_world_model.{cpp,hpp} \
+        central/planning/classical_planner.cpp tests/integration/carla/m7_1f/classical_planner_test.cpp \
+        >"$scratch/bearing.patch"
+    (cd "$dest" && git apply --no-index "$scratch/bearing.patch")
+}
