@@ -69,7 +69,7 @@ def judge(d):
     first=min(e['detected_ns'] for e in faults)
     response=[p for p in physical if int(p['source_ns'])>=first and p['gate']=='0' and abs(float(p['torque_nm']))<=1 and float(p['pressure_pa'])>=1_000_000]
     require(response and int(response[0]['source_ns'])-first<=230_000_000,'original physical response')
-    require(all(p['gate']=='0' for p in physical if first+230_000_000<=int(p['source_ns'])<21_000_000_000),'resumption alone stays protected')
+    require(all(p['gate']=='0' and abs(float(p['torque_nm']))<=1 and float(p['pressure_pa'])>=1_000_000 for p in physical if first+230_000_000<=int(p['source_ns'])<21_000_000_000),'resumption alone stays protected')
     require(d['runtime']['replaced_links']==1,'explicit joined link replacement')
     return dict(pass_=True,events=len(rows),faults=2,qualified_passes=2,physical_samples=len(physical),
                 first_detected_ns=first,first_response_ns=int(response[0]['source_ns']))

@@ -16,6 +16,7 @@ def evidence(r):
 
 
 def transaction(raw):
+    require(bool(raw), 'empty transaction')
     if raw[0] == 0: return dict(tag=0, event=event(raw), related=struct.unpack_from('<QQQ', raw, 27), raw=raw)
     r = Reader(raw); tag = r.uint(1); identity = r.identity()
     if tag == 2:

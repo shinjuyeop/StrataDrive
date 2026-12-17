@@ -36,8 +36,12 @@ def pcap(path, ports=(40510, 40511), peer_ips=(b'\x0a\x59\0\x01', b'\x0a\x59\0\x
         payload = ip[ihl+header:length]
         if payload:
             require(generation >= 0, 'capture starts before data connection')
-            sequence += int(bool(tcp[13] & 2)); stream = connections.setdefault(key, {})
-            for index, value in enumerate(payload, sequence):
+            isn = active[pair][0]
+            base = (isn + 1) & 0xffffffff
+            offset = ((sequence + int(bool(tcp[13] & 2))) - base) & 0xffffffff
+            require(offset < 0x80000000, 'TCP sequence before ISN')
+            stream = connections.setdefault(key, {})
+            for index, value in enumerate(payload, offset):
                 require(index not in stream or stream[index] == value, 'consistent TCP retransmission')
                 stream[index] = value
     messages = []
@@ -87,7 +91,7 @@ def judge(d):
     require(len(d['source']) == len(d['replica']) == expected and d['source'] == d['replica'], 'exact durable source replica')
     require(d['contexts'] == [(7001, 3), (7001, 3)] and len(set(d['namespaces'])) == 2, 'provisioned independent IP namespaces')
     require(d['summary']['pass'] and d['summary']['events'] == d['summary']['acknowledged'] == expected and d['summary']['live_commits'] > 0 and d['summary']['on_off_identical'], 'live source drained and durable ACKed')
-    require(all(s['dropped'] == s['rejected'] == 0 and 0 < s['highwater'] <= 8 for s in d['sdk']), 'bounded SDK ingress')
+    require(bool(d['sdk']) and all(s['dropped'] == s['rejected'] == 0 and 0 < s['highwater'] <= 8 for s in d['sdk']), 'bounded SDK ingress')
     events = [event(p) for p in d['source']]
     require([e['_id'] for e in events] == [(7001, 7, i) for i in range(1, expected+1)] and
             all(not e['_unmapped'] and e['_run'] == 7001 and e['_enable']['instance'] == 7001 and e['_enable']['domain'] == 1 for e in events), 'unaltered original producer and simulation clocks')
@@ -96,7 +100,7 @@ def judge(d):
     require([int(r['ordinal']) for r in commits] == [int(r['ordinal']) for r in acks] == list(range(1, expected+1)), 'durable commit and accepted ACK order')
     require(all(int(r['wall_ns']) > 0 for r in d['writer']), 'separate positive monotonic transport clock')
     receipts = [r for rows in d['receipts'] for r in rows]
-    require(all(int(r['watermark']) >= int(r['ordinal']) and r['result'] in ('0', '1') for r in receipts), 'receiver durable prefix before ACK')
+    require(bool(receipts) and all(int(r['watermark']) >= int(r['ordinal']) and r['result'] in ('0', '1') for r in receipts), 'receiver durable prefix before ACK')
     data_ordinals = set(); ack_ordinals = set()
     for message in d['messages']:
         kind, ordinal, payload = wire(message['payload']); require(ordinal <= expected, 'wire ordinal bound')

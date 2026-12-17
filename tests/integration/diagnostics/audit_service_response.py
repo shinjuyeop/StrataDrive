@@ -8,6 +8,7 @@ import argparse
 import copy
 import csv
 import json
+import math
 import struct
 from pathlib import Path
 from audit_control_diagnostics import require
@@ -108,7 +109,7 @@ def judge(data):
     for field in samples[0]:
         if not field.endswith('_ns'):continue
         values=sorted(s[field] for s in samples)
-        metrics[field]={'min':values[0],'p50':values[len(values)//2],'p99':values[int((len(values)-1)*.99)],'max':values[-1]}
+        metrics[field]={'min':values[0],'p50':values[len(values)//2],'p99':values[math.ceil(len(values)*.99)-1],'max':values[-1]}
     return {'accepted_requests':len(samples),'metrics':metrics,'worst':sorted(samples,key=lambda r:r['roundtrip_ns'],reverse=True)[:5]}
 
 

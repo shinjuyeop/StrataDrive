@@ -44,7 +44,7 @@ def judge(d):
             now,source=int(s['observed_ns']),int(s['source_ns'])
             require(s['epoch']=='2' and s['release_mask']=='255' and s['gate']==s['healthy']=='1' and
                     int(s['requested_ns'])>=r['checked_ns'] and int(s['enable_ns'])==sessions[1]['_enable']['ns'] and
-                    previous<=source<=now and now-source<=30_000_000 and source-previous<=30_000_000, 'trusted fresh unbroken native observation')
+                    previous<=source<=now and now-source<=30_000_000 and source-previous<=30_000_000 and now-previous<=30_000_000, 'trusted fresh unbroken native observation')
             previous=source
     require(len(physical)==2400 and all(p['model_epoch']=='7' for p in physical), 'single physical model denominator')
     for a,b in zip(physical,physical[1:]):require(int(b['source_ns'])-int(a['source_ns'])==10_000_000 and int(b['sequence'])>int(a['sequence']), 'physical continuity')

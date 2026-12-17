@@ -91,7 +91,7 @@ def journal(directory, decoder=event):
     checksum(manifest, b'SDDMAN\x01\x00')
     checksum(commit, b'SDDCMT\x01\x00')
     count, end = struct.unpack_from('<QQ', commit, 8)
-    require(end == len(data) and not (directory/'incomplete').exists(), 'incomplete store')
+    require(end == len(data) and not (directory/'incomplete').exists() and not (directory/'pending').exists(), 'incomplete store')
     rows, cursor = [], 0
     for sequence in range(1, count+1):
         require(cursor+24 <= end, 'truncated frame')
@@ -115,7 +115,11 @@ def load(directory):
     rows, exported = journal(directory/'store'), csv_rows(directory/'diagnostics.csv')
     require(len(rows) == len(exported) == summary['diagnostic_events'], 'event denominator')
     for raw, text in zip(rows, exported):
-        for key, value in text.items():
+        expected_keys = {k for k in raw if not k.startswith('_')}
+        require(set(text) == expected_keys, 'journal/CSV columns mismatch')
+        for key in expected_keys:
+            value = text[key]
+            require(value is not None, 'journal/CSV truncated: '+key)
             decoded = float(value) if key == 'measured' else int(value)
             require(raw[key] == decoded, 'journal/CSV mismatch: '+key)
     loss = bool(summary['dtc_records'])
@@ -134,8 +138,8 @@ def judge(data):
                 r['_enable']['domain'] == 1 and r['_enable']['instance'] == s['clock_instance'] and
                 r['_profile'] == 1 and not r['_unmapped'] for r in rows), 'identity/domain/profile')
     physical = data['physical']
-    require(len(physical) == s['physical_samples'] and len(data['control']) == s['controller_samples'], 'physical/control denominator')
-    require(all(int(p['model_epoch']) == 7 and abs(float(p['balance_j'])) <= 1e-5 for p in physical), 'physical model/energy')
+    require(bool(physical) and len(physical) == s['physical_samples'] and len(data['control']) == s['controller_samples'], 'physical/control denominator')
+    require(all(int(p['model_epoch']) == 7 and math.isfinite(float(p['balance_j'])) and abs(float(p['balance_j'])) <= 1e-5 for p in physical), 'physical model/energy')
     faults = [r for r in rows if r['kind'] == 1]
     if not data['loss']:
         require(not faults and s['dtc_records'] == 0 and len(data['control']) == 4350, 'normal false DTC/coverage')

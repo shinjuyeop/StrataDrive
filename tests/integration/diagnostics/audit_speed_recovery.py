@@ -8,6 +8,7 @@ from audit_control_diagnostics import Reader, csv_rows, event, journal, require
 
 
 def transaction(payload):
+    require(bool(payload), 'empty transaction')
     if payload[0] == 0:
         return dict(tag='event', value=event(payload))
     r = Reader(payload)
