@@ -30,6 +30,23 @@
 
 Host의 1초 간격 표본에서 w14ob~w14of는 모든 CPU가 약 800MHz로 떨어진 시기에 깊이 렌더링 지연이 함께 나타났다. w14of에서는 이 시점에 구동 전 보호로 전환했다. 다른 회차에서는 보호 전환보다 늦게 발생했다. 공통 원인으로 단정할 수 없다. w14oh는 서버 기동과 물리 종료 후 CPU 패키지 온도가 100°C에 닿았고 초기 파일 검색도 겹쳤다. 동일 부하에서의 코어 지정 효과는 미확인이다. 시스템 전력·클록 설정은 유지했다.
 
+## 같은 자세를 두 번 조회하는 경우
+
+w14oh의 1316번 자세는 먼저 도착한 센서 정보로 한 차례 조회했지만 Plant 수신 기록이 없어 결합하지 못했다. 2.39ms 뒤에 수신 기록이 도착했다. 저장해 둔 자세를 보낸 뒤 Classical이 다시 조회했다. 해당 슬롯의 10.259ms에는 입력 결합과 직렬화도 포함된다. 그 사이 새 장면을 처리했는지, 잠금이나 CPU 대기에서 얼마를 썼는지는 기존 로그로 분리할 수 없다.
+
+실험 옵션 `--reuse`는 잠금 안에서 입력이 바뀌지 않은 경우에만 원본 시각의 자세와 장면을 재사용한다. 새 위치 정보, 중복 입력, 영상 도착과 입력 누락은 저장한 결과를 폐기한다. Plant 수신, 장면 승인, 가용 힘과 만료는 매번 다시 확인한다. 10ms 기한과 기준 시각은 유지한다. 시간 기록을 켜면 `classical_preparation`에 조회 전후의 벽시계와 스레드 CPU 시각을 남긴다. 자세와 계획이 한 번에 결합되는 경로는 기존 슬롯부터 계산한다.
+
+[저장 입력 재생 결과](m14-2-lookup.json)에서 각 장치의 441개 조회는 재사용 전후 모두 일치했다. Host와 Orin의 프레임, 시각, 장면도 모두 같았다. 자세 상태와 공분산의 장치 간 최대 절댓값 차이는 각각 1.91×10⁻¹⁷, 4.34×10⁻¹⁹였다.
+
+| 동일 입력의 두 번째 조회 | 매번 조회 p95 | 유효한 결과 재사용 p95 |
+| --- | ---: | ---: |
+| Host | 102.769µs | 3.644µs |
+| Orin NX | 229.801µs | 12.768µs |
+
+40km/h 기능 시험 `forty-i`의 처음 636개 위치 입력과 빈 도로 깊이 영상 64개를 사용했다. 기하 검사용으로 두 콜백 중 늦은 시각을 사용하고 원본 상태 결합 시각을 유지했다. 45개 영상이 승인됐고, 현재 자세와 촬영 자세 및 장면이 모두 있는 표본에서 매번 먼저 한 번 조회한 다음 두 방법의 실행 순서를 번갈아 바꿨다. 첫 조회와 영상 처리는 이 수치에 들어가지 않는다. 추론, 네트워크, 다른 작업과의 경합, 제어와 물리 응답이 없는 재생이므로 **기한 초과 해소 여부는 미확인**이다.
+
+별도의 공유 메모리 검사에서 잘못된 영상 식별자를 거부한 뒤에도 복원 식별자가 남는 경우를 재현했다. 수정한 옵션은 예외와 거부를 포함해 매 시도 후 식별자를 지운다. 잘못된 해시·순번·프레임·시각과 재사용 시도를 거부했다. 기본 복사 방식용 시험을 그대로 실행하면 깊이 입력 방식이 달라 한 건이 실패한다. 해당 검사를 실제 4분할 복원 방식으로 대체한 41개와 프로필 자체 5개 검사를 양쪽에서 통과했다.
+
 ## 재현
 
 아래의 독립 소스 트리는 w14of 기준이다. 기존 20km/h 프로필과 기본 빌드에 영향을 주지 않는다. 두 장치의 92개 회귀 검사를 통과했으며 세 가지 잘못된 설정과 압축 입력 손상, 잘린 영상, 잘못된 순서 및 프레임을 별도로 시험했다.
@@ -45,3 +62,21 @@ python3 deploy/m12_2r/measure_horizon.py "$root"/w14o{b,c,d,e,f,h} | cmp - deplo
 ```
 
 마지막 두 검사는 원본 저장소가 있어야 한다. 실제 빌드와 실행에는 이 저장소의 양쪽 장치 설정, CARLA 0.9.16과 UE4 빌드, 기존 Orin 모델과 의존성이 필요하다. 서버의 별도 모듈은 `build_endurance.py`에 `--wall-camera --wall-camera-2k --wall-engine-timing --wall-render-lead`를 사용했다. Orin과 Host는 각각 해당 아키텍처의 4분할 라이브러리를 `STRATADRIVE_M14_DEPTH_CODEC`로 지정한다. 전용 헤더로 RGB와 깊이의 순번·프레임·시각을 다시 검사한다. 측정 후 서버와 두 엔진 파일의 지문이 기존 값과 일치했다.
+
+### 조회 재사용 재현
+
+장치별로 아래 명령을 실행한다. `metric`은 해당 장치용 프로필의 `m11_metric_replay`다. `trial`은 원본 `forty-i/trial` 또는 같은 설정 파일과 첫 64쌍의 메타데이터·깊이 영상, 첫 636개 위치 기록이 있는 디렉터리다. `name`에는 각각 `host`와 `nx`를 사용한다. 4분할 코덱은 위와 같이 해당 장치에서 빌드한다.
+
+```bash
+p=deploy/m12_2r
+bash "$p/profiles/prepare_s01_horizon.sh" "$work/lookup" --reuse
+export PYTHONPATH="$work/lookup/$p:$work/lookup/deploy:$work/lookup/tests/integration/carla:$work/lookup:$work/lookup/tests/integration/perception"
+export STRATADRIVE_M14_DEPTH_CODEC="$work/zstd-q.so"
+mkdir "$work/driver"
+cp "$p/benchmark_horizon_lookup.py" "$p/test_live_planning.py" "$p/profiles/check_horizon_lookup.py" "$work/driver/"
+python3 -m unittest discover -s "$work/lookup/$p" -p test_live_planning.py
+python3 "$work/driver/check_horizon_lookup.py"
+python3 "$work/driver/benchmark_horizon_lookup.py" "$trial" "$metric" --trace "$name.raw" > "$name.json"
+```
+
+두 장치의 원본 출력과 요약을 한 곳에 모아 `python3 deploy/m12_2r/compare_horizon_lookup.py host nx`로 비교한다. 재생 도구는 생성한 프로필의 `nx_metric_shadow`를 사용해야 한다. 지연은 실행할 때마다 달라진다.

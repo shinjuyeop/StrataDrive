@@ -1,0 +1,55 @@
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -994,6 +994,8 @@
+                 active_pose_frame=pose_at_dispatch if active else None,
+                 active_stop=learned.get("active_stop", False),
+             )
++            if active == "classical" and preparation is not None:
++                record["classical_preparation"] = preparation
+             if replies:
+                 record.update(learned_sequence=learned["sequence"],
+                               release_return_ns=learned["release_return_ns"])
+@@ -1102,6 +1104,8 @@
+                 replies.join(wait=packet is not None)
+             if packet is None:
+                 continue
++            if active == "classical" and timing:
++                trace = PreparationTiming(None)
+             if trace:
+                 trace.mark("joined")
+             controller_request = None
+@@ -1141,7 +1145,10 @@
+                     if snap:
+                         pair_frame = snap[0]["pose"]["stamp"][2]
+                 if not snap:
+-                    snap = self.metric.snapshot(reuse=active == "learned", trace=trace)
++                    # LOC, PAIR and MISS invalidate under the same lock. Only
++                    # the native source view is reusable. Rejoin all receipts
++                    # and recompute expiry against this release below.
++                    snap = self.metric.snapshot(reuse=active in ("classical", "learned"), trace=trace)
+             if trace:
+                 trace.mark("snapshot")
+             grid_successor = None
+--- a/deploy/m12_2r/nx_metric_shadow.py
++++ b/deploy/m12_2r/nx_metric_shadow.py
+@@ -218,8 +218,8 @@
+             # Every push (including MISS and overlap) clears this identity.
+             # Reuse only the unprojected native result, never a wall deadline.
+             if reuse and self._current_snapshot is not None:
+-                if trace and self._prefetched:
+-                    trace.mark("prefetched")
++                if trace:
++                    trace.mark("prefetched" if self._prefetched else "reused")
+                 return self._current_snapshot
+             if not self.samples:
+                 return None
+@@ -271,6 +271,9 @@
+                 finally:
+                     self._pair_input = None
+                     self._pair_pose = None
++                    # One restored exposure per attempt, even on mismatch,
++                    # missing input, stale barrier, or rejected owner.
++                    self._restored = None
+
+     def _ingest(self, meta, result, pixels, overlapping, gate):
+         frame, source = result["frame"], result["source_ns"]
