@@ -1,0 +1,386 @@
+{
+  "base": "4d3e80d2680efea940ae9d76917154022559a3b4",
+  "root": "/e/stratadrive-m141lead/night-4d3e80d2",
+  "profiles": [
+    "b5a76d0e",
+    "4fa72f44"
+  ],
+  "runs": [
+    {
+      "id": "w13nb",
+      "folder": "N13",
+      "run": "AE24312B-452E-488A-83FD-38C56D381804",
+      "frames": 4742,
+      "sim_ns": 47419998940,
+      "applied_span_ns": 47417513718,
+      "wrapper_sample_span_ns": 398609313163,
+      "peak_C": 77.0,
+      "throttles": 0,
+      "skipped": 0,
+      "expired": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 0,
+        "plant": 0
+      },
+      "end_ack": {
+        "frame": 6103,
+        "elapsed_ns": 728145
+      },
+      "first_boundary": null,
+      "functional": true,
+      "bounded": true,
+      "strict": true,
+      "strict_errors": [],
+      "rtf": 0.9998415412911633,
+      "watch_completions": 428734,
+      "watch_target_misses": 0,
+      "band": {
+        "first_frame": 2865,
+        "last_frame": 5872,
+        "elapsed_ns": 30070003252,
+        "learned_frames": 3008,
+        "classical_frames": 0
+      },
+      "verified_plateau": true,
+      "protected": 0,
+      "active_distance_m": 17.912213759907186,
+      "authority_changes": {
+        "moving_fallbacks_by_first_applied_status": {},
+        "timeout_offers_by_wait_limit": {
+          "imu": 1
+        },
+        "moving_recoveries": 0,
+        "injection": null
+      },
+      "plant_to_reader_ms": {
+        "samples": 4742,
+        "p50": 0.5317,
+        "p95": 1.126122,
+        "max": 4.707025
+      },
+      "reader_to_planner_ms": {
+        "samples": 4742,
+        "p50": 0.723131,
+        "p95": 1.770499,
+        "max": 6.034115
+      },
+      "timing_ms": {
+        "inference": {
+          "samples": 677,
+          "p50": 35.675677,
+          "p95": 38.773234,
+          "max": 41.481463
+        },
+        "native_metric": {
+          "samples": 677,
+          "p50": 2.614178,
+          "p95": 4.400549,
+          "max": 6.465811
+        },
+        "metric_to_decision": {
+          "samples": 628,
+          "p50": 8.182451,
+          "p95": 14.561603,
+          "max": 15.366818
+        },
+        "decision_to_first_request": {
+          "samples": 1859,
+          "p50": 8.581635,
+          "p95": 8.99573,
+          "max": 9.397025
+        },
+        "capture_to_first_physical_apply": {
+          "samples": 1859,
+          "p50": 119.030589,
+          "p95": 149.026477,
+          "max": 159.119034
+        }
+      },
+      "sha256": {
+        "trial/result.json": "7b751c2632b510f6cb5a20a6d0b25f069f222f775e8f5942fcfd05c891af88f9",
+        "integrated-audit.json": "1cebffc1ecbc5ae08314b135ff52b0ef03cddaeef5a3c250e31dc0e25df02f18",
+        "stability.json": "491545a8885d277b9acd616dc9238e228995eeff6dbebdf11bb29fe6cb9ab7eb",
+        "active-plan-audit.json": "b20c5c9775a43072cda2bab364be28db16df60d6160ffe7c747eba895d7d983e",
+        "bounded-verdict.json": "0ddc5d358da13e7b6a3c41ad03b416239e54d559100e053029bb8931ef5484c4",
+        "runtime-verdict.json": "0a0ff4836deb160fc33f28f9c4b8cda7fd1ae7f8e8201d101bfbb5dd33008ce2",
+        "exits.json": "5297ad8d0b33d2526ebed9570649bea47752530fbcc9ac18aa94fa3fadcc8437",
+        "pose-audit": "80e7ef58040baa244f36f6bb536e9f67aa2e380fef49cfe1251a950a3ca446a5",
+        "host-manifest": "a56bbe4e580eb451ca030522fe737fbff1f33aea99f036cd44eaa4a4edded51a"
+      }
+    },
+    {
+      "id": "w13nc",
+      "folder": "N13",
+      "run": "14DCBC84-EDFD-4F44-97DF-2FB82C39DFB8",
+      "frames": 31800,
+      "sim_ns": 317999992892,
+      "applied_span_ns": 318007454515,
+      "wrapper_sample_span_ns": 982109193270,
+      "peak_C": 78.0,
+      "throttles": 0,
+      "skipped": 1,
+      "expired": 0,
+      "exits": {
+        "carla": 1,
+        "nx": 0,
+        "plant": 1
+      },
+      "end_ack": null,
+      "first_boundary": {
+        "at_ns": "527213236640616",
+        "last_frame": "16517",
+        "predicate": "NX_authority"
+      },
+      "functional": false,
+      "bounded": false,
+      "strict": false,
+      "strict_errors": [
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "physical grid",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv"
+      ],
+      "rtf": 0.9999451128747072,
+      "watch_completions": 1365800,
+      "watch_target_misses": 0,
+      "band": {
+        "first_frame": 2854,
+        "last_frame": 16517,
+        "elapsed_ns": 136640015494,
+        "learned_frames": 13592,
+        "classical_frames": 72
+      },
+      "verified_plateau": false,
+      "protected": 16645,
+      "active_distance_m": 71.1997329364425,
+      "authority_changes": {
+        "moving_fallbacks_by_first_applied_status": {
+          "status_0": 1,
+          "timeout": 1
+        },
+        "timeout_offers_by_wait_limit": {
+          "slot": 1
+        },
+        "moving_recoveries": 2,
+        "injection": null
+      },
+      "plant_to_reader_ms": {
+        "samples": 15162,
+        "p50": 0.406748,
+        "p95": 1.226994,
+        "max": 4.744944
+      },
+      "reader_to_planner_ms": {
+        "samples": 15162,
+        "p50": 0.628398,
+        "p95": 1.690671,
+        "max": 5.401279
+      },
+      "timing_ms": {
+        "inference": {
+          "samples": 4543,
+          "p50": 34.365064,
+          "p95": 38.4573,
+          "max": 46.902367
+        },
+        "native_metric": {
+          "samples": 4543,
+          "p50": 2.176555,
+          "p95": 3.983029,
+          "max": 6.98136
+        },
+        "metric_to_decision": {
+          "samples": 2148,
+          "p50": 10.351074,
+          "p95": 14.24484,
+          "max": 17.852584
+        },
+        "decision_to_first_request": {
+          "samples": 6955,
+          "p50": 8.425867,
+          "p95": 10.386439,
+          "max": 14.245127
+        },
+        "capture_to_first_physical_apply": {
+          "samples": 6952,
+          "p50": 128.971825,
+          "p95": 149.06885,
+          "max": 160.604434
+        }
+      },
+      "sha256": {
+        "trial/result.json": "2814d012e4cd42c6a54f204aed81489e8223aeb038112169c43b9c545660839c",
+        "integrated-audit.json": "f1912b7b22f475ab0f4726b47a36b7d68f6fd75ceb906f5e1ccc24d509df998b",
+        "stability.json": "d9930d384f12dad4a7012164eabc5f49df1bc9cbb14f39d9217b76899ac80e3c",
+        "active-plan-audit.json": "5d58af87cc2302a52904f780ac4a96e3e95485ce52c9759af8bdcba77f1accc1",
+        "bounded-verdict.json": "ca2a6643a6123586a7d402c87ad1707c472be335d1b70c9b3194ab799b443f7c",
+        "runtime-verdict.json": "207e4985b717604f94b04b357669cf578f4bf50180bd32110a943853d0208ead",
+        "exits.json": "f9aabf6d4d07629026ee7cb1b713226144fb8a82b3bf3d8eb9780a8b39dc50ed",
+        "pose-audit": "2e30c45198625886193eeadc680ade524a1b71e5e1a31408013173a2e2e61172",
+        "host-manifest": "2d6c76a577a736a35d879c2ccd342850730b228bde592c6203daf1a335a2f4c3"
+      }
+    },
+    {
+      "id": "w13nd",
+      "folder": "N16",
+      "run": "8E51936F-5557-4D98-849E-D3C1B9E5B108",
+      "frames": 31748,
+      "sim_ns": 317479992904,
+      "applied_span_ns": 317477486738,
+      "wrapper_sample_span_ns": 1713979511555,
+      "peak_C": 81.0,
+      "throttles": 0,
+      "skipped": 0,
+      "expired": 0,
+      "exits": {
+        "carla": 0,
+        "nx": 0,
+        "plant": 0
+      },
+      "end_ack": {
+        "frame": 33108,
+        "elapsed_ns": 729333
+      },
+      "first_boundary": null,
+      "functional": true,
+      "bounded": true,
+      "strict": true,
+      "strict_errors": [],
+      "rtf": 0.9999764180506878,
+      "watch_completions": 2859418,
+      "watch_target_misses": 0,
+      "band": {
+        "first_frame": 2869,
+        "last_frame": 32877,
+        "elapsed_ns": 300079992337,
+        "learned_frames": 30009,
+        "classical_frames": 0
+      },
+      "verified_plateau": true,
+      "protected": 0,
+      "active_distance_m": 152.7789733016752,
+      "authority_changes": {
+        "moving_fallbacks_by_first_applied_status": {},
+        "timeout_offers_by_wait_limit": {},
+        "moving_recoveries": 0,
+        "injection": null
+      },
+      "plant_to_reader_ms": {
+        "samples": 31748,
+        "p50": 0.340719,
+        "p95": 1.071921,
+        "max": 2.127326
+      },
+      "reader_to_planner_ms": {
+        "samples": 31748,
+        "p50": 0.150343,
+        "p95": 1.808432,
+        "max": 7.998124
+      },
+      "timing_ms": {
+        "inference": {
+          "samples": 4535,
+          "p50": 35.727037,
+          "p95": 38.607389,
+          "max": 43.678608
+        },
+        "native_metric": {
+          "samples": 4535,
+          "p50": 2.747769,
+          "p95": 4.517612,
+          "max": 8.325935
+        },
+        "metric_to_decision": {
+          "samples": 4486,
+          "p50": 8.971409,
+          "p95": 14.481414,
+          "max": 15.779513
+        },
+        "decision_to_first_request": {
+          "samples": 13826,
+          "p50": 8.252982,
+          "p95": 8.659106,
+          "max": 17.302651
+        },
+        "capture_to_first_physical_apply": {
+          "samples": 13826,
+          "p50": 119.044802,
+          "p95": 149.048608,
+          "max": 159.102353
+        }
+      },
+      "sha256": {
+        "trial/result.json": "326dad7c2fab5d13fc44b89082c74d87c55f3adcb697ebc2e45d6f463a514aba",
+        "integrated-audit.json": "a04ad41ae3a9a375e8f6f7184699fc761634158964e208497eb6f9389ddcb58f",
+        "stability.json": "427f8e21af002037fe4d4a7d527708312045174163c40906eb4c0389059a87c3",
+        "active-plan-audit.json": "ade548811947de29ddb148dde0b429e9f17793f7d10affc7bb0881a60b57c943",
+        "bounded-verdict.json": "bd6990ea1abd0dcaab6576bbc26a3ed84f515516a1e5c842b1e3749adfad90df",
+        "runtime-verdict.json": "4b45902807be0e77f0585936ab033dda58940b48cef060b06e0177a689a5c89b",
+        "exits.json": "5297ad8d0b33d2526ebed9570649bea47752530fbcc9ac18aa94fa3fadcc8437",
+        "pose-audit": "4d540b7c28f59332cd29ddf504bce9cde6e513804c8bd591687ba68d4549dcd6",
+        "host-manifest": "faf4073231a9b0786aa4ddf79d5e347e9206c45194bea68800d68e1cf61c55b0"
+      }
+    }
+  ],
+  "native": {
+    "role": "isolated_planning",
+    "trial": "w13nd",
+    "executable_mapping": true,
+    "sha256": "0506202d98d550a55b45fb5859546c6f3c2c9015ac0a519d29d7581fa15e9b06"
+  },
+  "arm_probe": [
+    {
+      "native": false,
+      "block_us": 0,
+      "n": 64,
+      "p50_ns": 30001.0,
+      "p95_ns": 44930,
+      "max_ns": 259917,
+      "during_call": 0
+    },
+    {
+      "native": true,
+      "block_us": 0,
+      "n": 64,
+      "p50_ns": 22641.0,
+      "p95_ns": 45891,
+      "max_ns": 73444,
+      "during_call": 0
+    },
+    {
+      "native": false,
+      "block_us": 4000,
+      "n": 64,
+      "p50_ns": 4104828.0,
+      "p95_ns": 4150543,
+      "max_ns": 4181520,
+      "during_call": 0
+    },
+    {
+      "native": true,
+      "block_us": 4000,
+      "n": 64,
+      "p50_ns": 23057.0,
+      "p95_ns": 231756,
+      "max_ns": 234635,
+      "during_call": 64
+    }
+  ]
+}

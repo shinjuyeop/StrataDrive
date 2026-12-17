@@ -16,7 +16,7 @@
 
 ## M13 저속 실시간 주행
 
-**M13은 부분 수용이다.** Host PC와 Jetson Orin NX를 연결한 CARLA에서 0.5m/s 실시간 주행을 5분간 유지했다. 15분 연속 운행은 통과하지 못했다. [계획 갱신을 앞당긴 구성](../deploy/m14-learned-refresh.md)은 30초를 통과했지만 5분 시험 두 건은 보호 전환으로 실패했다.
+**M13은 부분 수용이다.** Host와 Orin NX를 연결한 CARLA에서 [70ms 카메라와 네이티브 수신기](../deploy/m14-learned-refresh.md#실측-수신-시각과-5분-제어)로 0.5m/s Learned 제어를 300.080초 유지하고 정상 정차했다. 기능·bounded-v1·엄격 판정을 모두 통과했다. 이 회차에는 이동 중 대체가 없어 복귀를 별도로 확인해야 한다. 15분 연속 운행은 미통과다.
 
 [실측 보고서](../deploy/m13-24-active-endurance.md) · [수치와 해시](../deploy/m13-24-active-endurance.json) · [주제별 검증 기록](../deploy/README.md#m13-실측-보고서)
 

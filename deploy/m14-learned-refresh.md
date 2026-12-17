@@ -2,7 +2,7 @@
 
 [시험별 측정값과 원본 해시](m14-learned-refresh.json) · [M13 장시간 기준](m13-24-active-endurance.md) · [갱신 결정](../docs/archive/design-decisions.md#adr-0192)
 
-Town04_Opt에서 Host의 CARLA와 Orin NX를 연결했다. 목표는 0.5m/s, 제어와 물리는 10ms, 960×576 RGB·Depth는 60ms, GNSS는 20Hz다. Learned 4302와 별도 검사를 통과한 Classical을 사용했다. **M14 속도 확대 시험과 별개인 실시간 회귀**다.
+Town04_Opt에서 Host의 CARLA와 Orin NX를 연결했다. 목표는 0.5m/s, 제어와 물리는 10ms, 초기 구성의 960×576 RGB·Depth는 60ms, GNSS는 20Hz다. Learned 4302와 별도 검사를 통과한 Classical을 사용했다. **M14 속도 확대 시험과 별개인 실시간 회귀**다.
 
 ## 입력이 한 주기 늦은 경우
 
@@ -111,6 +111,64 @@ python3 deploy/m12_2r/audit_side_surface.py "$grid/w14gg/trial" \
     --retain-detection-pairs 16 --check-prefetch --check-shared-depth
 python3 deploy/m13_obstacle_review.py /e/stratadrive-m13-continuity.7BubuV
 ```
+
+## 실측 수신 시각과 5분 제어
+
+[회차별 측정값과 지문](m13-recovery-night.json) · [격리 소스 생성](m12_2r/profiles/prepare_m13_recovery.sh) · [수신 순서 시험](m12_2r/profiles/check_m13_tap.py)
+
+기준 `4d3e80d2`. 이번 세 회차는 Town04_Opt, 0.5m/s, 100Hz, 960×576 RGB·Depth **70ms**, 모델 4302, `M13_MISSION=0`이다. 물리 시간은 적분 구간의 합이고 적용 실측은 Host의 첫 적용부터 마지막 적용까지다. 전체 경과는 준비·감사·보관을 포함하는 온도 기록의 처음과 끝으로 측정했다. `w13na`는 자동 종료 도구와 수신기 프로세스를 구분하지 못해 준비 중 종료했다. 주행 횟수에 넣지 않았다.
+
+| 회차 | 시뮬레이션 / 적용 실측 / 전체 경과 (초) | 제어 유지 (초) | Learned / Classical 구간 수 | 보호 / 물리 예약 누락 | 기능 / bounded-v1 / 엄격 | 종료 응답 |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| w13nb · 30초 | 47.420 / 47.418 / 398.609 | 30.070 | 3,008 / 0 | 0 / 0 | 통과 / 통과 / 통과 | 0.728ms |
+| w13nc · 5분 | 318.000 / 318.007 / 982.109 | 136.640 | 13,592 / 72 | 16,645 / 1 | 실패 / 실패 / 실패 | 없음 |
+| w13nd · 5분 | 317.480 / 317.477 / 1,713.980 | 300.080 | 30,009 / 0 | 0 / 0 | 통과 / 통과 / 통과 | 0.729ms |
+
+`w13nd`는 31,748개 물리 구간에서 만료 적용이 없었다. 4ms 감시 완료 2,859,418건 중 목표 초과 0건, 최고 온도 81°C, 시험 중 열 제한 카운터 증가 0건이다. 속도 허용 대역은 300.260초, 계획 권한까지 확인한 연속 제어는 300.080초였다. 정상 정차에는 1.887초가 걸렸다. 세 프로세스 모두 종료 코드 0을 반환했다.
+
+| w13nd 지연 | 추론 | 거리 계산 | 거리 계산 후 결정까지 | 결정 후 첫 요청까지 | 촬영부터 첫 물리 적용까지 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| p95 (ms) | 38.607 | 4.518 | 14.481 | 8.659 | 149.049 |
+
+구간별 지연은 해당 이벤트를 연결할 수 있는 표본에서 각각 산출했다. 촬영부터 첫 적용까지는 13,826건이다.
+
+### 측면 추적 상실
+
+`w14gg`의 5818·5825·5832번 검출 중 세 번째에서 상자가 사방으로 커졌다. 양쪽 장치에서 기존 두 번 관측용 사유를 세 번 관측에 재사용한 후보는 계획 회귀 44/45로 기각했다. 같은 검사를 유지하고 세 번째 상자에 별도 사유 12를 부여한 격리 후보는 각 장치에서 거리 모델 51개, 계획 45개, 실행 기록 7개를 통과했다.
+
+두 번 관측한 안쪽 영역과 커진 전체 영역에서 단단한 측면과 단차가 계속 일치해야 한다. 누락 뒤에도 두 영역의 깊이를 다시 검사한다. 전경·무효 픽셀, 일부만 겹친 위치 이동, 패널 이동은 상실 상태로 남긴다. 저장된 6쌍을 Host에서 재생하자 5839·5846번만 사유가 4에서 12로 바뀌었다. ID, 원래 관측 시각, 만료는 그대로였다. 판별에는 시뮬레이터 정답을 사용하지 않았다.
+
+### 늦은 물리 수신과 제어 복귀
+
+`w13nc`의 16516번 물리 수신은 Orin의 원래 계획 시각보다 181,226ns 늦었다. 새 장면 16508과 직전 자세 16515가 결합되면서 두 계획기가 모두 Identity로 거부했다. Central은 NoPlan을 기록했고 16517번 뒤 보호를 선택했다. 이와 별개로 11328번은 명령 만료 여유가 부족해 다음 후보를 기다렸다. 첫 처리 0.002ms, 새 묶음 도착 8.365ms, 최종 선택 8.383ms, 물리 적용 8.494ms로 다음 예약 한 번을 놓쳤다.
+
+`w13nd`는 같은 고정 주기에서 [네이티브 수신기](m12_2r/profiles/m13_tap_reader.cpp)를 선택했다. 소켓 읽기를 마치고 CLOCK_MONOTONIC으로 기록한 뒤 순서대로 전달한다. 이미 배포된 시각·자세와 명령 기한은 변경하지 않는다. 대기열이 가득 차거나 패킷 크기가 잘못되면 수신 오류로 처리한다. 소켓에서 계획 신호 뒤에 들어온 물리 입력은 다음 주기에만 사용할 수 있다.
+
+Orin의 원본 물리 수신부터 계획 수신까지는 검증·게시·대기·읽기를 모두 포함한다. `w13nc` 15,162건과 `w13nd` 31,748건의 p95는 1.227→1.072ms, 최대는 4.745→2.127ms였다. 이후 계획 수신부터 계획기까지의 p95는 1.691→1.808ms로 늘었다. 별도 소켓 시험에서 Python 실행 잠금을 4ms 유지한 64건의 p95는 4.151→0.232ms였다. 점유가 없는 64건은 0.045→0.046ms였다. 원래 지연 중 잠금 대기만의 비중은 알 수 없다.
+
+`w13nc`의 이동 중 대체·복귀는 각각 두 번이다. `w13nd`의 5분 동안 이동 중 대체가 없어 이 구성에서의 복귀는 미검증이다. 두 회차의 결과를 합산하지 않았다. 15분 내구와 별도 입력 상실·장애물 조건도 이 시험의 수용 범위 밖이다.
+
+### 재현
+
+```bash
+p=deploy/m12_2r/profiles
+work=$(mktemp -d)
+bash "$p/prepare_m13_recovery.sh" "$work/src" --native-tap
+s=$work/src
+g++ -std=c++17 -fPIC -shared -O2 -Wall -Wextra -Werror \
+    "$s/deploy/m12_2r/m13_tap_reader.cpp" -o "$work/tap.so"
+export PYTHONPATH="$s:$s/deploy:$s/deploy/m12_2r:$s/tests/integration/carla:$s/tests/integration/perception"
+STRATADRIVE_M13_TAP_LIBRARY="$work/tap.so" python3 "$p/check_m13_tap.py"
+export PYTHONPATH=deploy/m12_2r:deploy:tests/integration/carla:tests/integration/perception:.
+root=/e/stratadrive-m141lead/night-4d3e80d2
+for run in "$root/N13/w13nc" "$root/N16/w13nd"; do
+    python3 -m audit_pose_pipeline "$run" --metric-executable "$(dirname "$run")/host/tests/integration/carla/m7_1f/m11_metric_replay"
+    python3 -m audit_active_plan "$run" --plateau-ms 300000 --transition-details
+done
+python3 -m audit_operating_end "$root/N16/w13nd" 31800
+```
+
+`N13`은 옵션 없는 소스, `N16`은 각 장치에서 새로 빌드한 수신기다. 배포물은 각 디렉터리의 `host.sha`, `nxpin.sha`, `source.sha`와 회차별 환경 파일에 기록했다. `w13nb`의 짧은 실행 설정은 `N13/short-input`에 있다. 실제 주행에는 CARLA·Orin 및 기존 모델과 외장 원본이 필요하다.
 
 ## 저속 장애물과 감속 후 추종
 
