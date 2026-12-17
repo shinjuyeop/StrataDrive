@@ -17,6 +17,11 @@ from domain_plan_v1 import validate_plan
 
 
 def prepare(capture, plan_path, freeze_path, exclusion_path, output):
+    return _prepare(capture, plan_path, freeze_path, exclusion_path, output, validator=validate_plan)
+
+
+def _prepare(capture, plan_path, freeze_path, exclusion_path, output, *, validator):
+    """Keep capture, freeze, geometry and raw-data checks identical across plan revisions."""
     capture, plan_path, freeze_path, output = map(
         Path, (capture, plan_path, freeze_path, output)
     )
@@ -24,7 +29,7 @@ def prepare(capture, plan_path, freeze_path, exclusion_path, output):
     plan = read_json(plan_path)
     frozen = read_json(freeze_path)
     server = read_json(capture.parent.parent / "server.json")
-    validate_plan(plan)
+    validator(plan)
     if frozen["schema"] != "m10-domain-capture-freeze-v1" or frozen["sources"].get(
         "profiles/" + plan_path.name
     ) != sha256_file(plan_path):

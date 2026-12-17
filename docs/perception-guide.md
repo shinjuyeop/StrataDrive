@@ -447,7 +447,8 @@ python3 docs/test-plan/evidence/m10_quality_v6/check-archive.py \
 RGB/instance640×384·모델 없는 자산/가시성 준비와 시야/기상/거리·train/validation 분리를 고정한다.
 `domain_plan_v1.py`·`domain_extension_v1.py`가 명시 pose를 만들고 `run_domain_server_v1.py`가
 같은180/900/30s budget으로 전용 서버를 실행한다. 원래 source와 실패도 snapshots에 보존한다.
-`prepare_domain_v1.py`·versioned extension extractor는 raw/pose/semantic/Rider를 재구성한다.
+기본 계획과 가림 확장 계획은 각각 `domain_plan_v1.py`와 `domain_extension_v1.py`의 검증을 거친다.
+[확장 진입점](../tests/integration/perception/prepare_domain_extension_v1.py)도 [공통 추출기](../tests/integration/perception/prepare_domain_v1.py)에서 원본 영상, 자세, 의미 마스크와 Rider를 재구성한다.
 
 `physical_ai.perception.domain_data_v1`은 작은 fragment도 양성으로 보존하고 기존 최소 품질
 지원 여부를 별도로 표시한다. PNG 원래 RGB와 mask area/box·COCO6category/native class를

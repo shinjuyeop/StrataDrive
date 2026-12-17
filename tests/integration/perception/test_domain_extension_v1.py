@@ -1,4 +1,9 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
+
+from prepare_domain_extension_v1 import prepare
 from domain_plan_v1 import build
 from domain_extension_v1 import build_extension, validate_plan
 
@@ -15,6 +20,27 @@ class DomainExtensionTests(unittest.TestCase):
             )
         )
         self.assertEqual(base, build())
+
+    def test_extractor_validates_extension_before_using_capture(self):
+        plan = build_extension()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            capture = root / "dataset" / "capture.json"
+            capture.parent.mkdir()
+            for file in (capture, root / "server.json"):
+                file.write_text("{}")
+            freeze = root / "freeze.json"
+            freeze.write_text('{"schema":"invalid"}')
+            source = root / "plan.json"
+            source.write_text(json.dumps(plan))
+            # A valid extension still has to pass the common source freeze.
+            with self.assertRaisesRegex(ValueError, "plan not bound"):
+                prepare(capture, source, freeze, None, root / "output")
+            plan["extension"] = "unknown"
+            source.write_text(json.dumps(plan))
+            with self.assertRaisesRegex(ValueError, "known extension schema"):
+                prepare(capture, source, freeze, None, root / "output")
+            self.assertFalse((root / "output").exists())
 
     def test_extension_rejects_changed_reference_and_road_pose(self):
         p = build_extension()
