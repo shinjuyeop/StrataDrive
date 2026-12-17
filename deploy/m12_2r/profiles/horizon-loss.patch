@@ -1,0 +1,31 @@
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -171,6 +171,7 @@
+         self.previous = None
+         self.first = None
+         self.gap = ()
++        self.lost = ()
+         self.following = 0
+
+     def observe(self, reply, pair):
+@@ -183,6 +184,12 @@
+             if self.previous and (not self.pairs or self.pairs[-1][0] != self.previous[0]):
+                 self.pairs.append(self.previous)
+             self.following = 3
++        # A missing RGB label may already have been corroborated by Depth.
++        # Save the first actual lost track and its source separately.
++        if self.previous and not self.lost and any(
++                t["reason"] == 4 and t["status"] == 2 and t["frame"] == self.previous[0]
++                for t in (reply.get("nx_metric") or {}).get("tracks", ())):
++            self.lost = (self.previous, item)
+         if not self.gap and self.following == 2 and not reply["detections"]:
+             self.gap = (self.previous, item)
+         if self.following:
+@@ -196,5 +203,7 @@
+         if self.first:
+             retained.add(self.first[0])
+         save_pairs(output / "first-gap", tuple(p for p in self.gap if p[0] not in retained))
++        retained.update(frame for frame, _ in self.gap)
++        save_pairs(output / "first-lost", tuple(p for p in self.lost if p[0] not in retained))
+         if self.first is not None and all(frame != self.first[0] for frame, _ in self.pairs):
+             save_pairs(output / "first-detection", (self.first,))

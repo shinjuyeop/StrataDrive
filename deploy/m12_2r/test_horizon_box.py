@@ -1,7 +1,9 @@
 """Original 2560 x 1536 samples only. No model inference or route qualification."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from audit_horizon_box import full_depth, samples
+from audit_horizon_box import first_gap, full_depth, samples
 
 
 class DepthBox(unittest.TestCase):
@@ -36,6 +38,17 @@ class DepthBox(unittest.TestCase):
         with self.assertRaises(ValueError):
             full_depth(b"invalid", self.box)
         self.assertFalse(full_depth(self.raw, [1325, 659, 1329, 663])["eligible"])
+
+    def test_label_gap_and_loss_are_distinct_without_raw_evidence(self):
+        packets = [dict(frame=i, source_ns=i*70000000, detections=[1] if i%2 else [],
+                        nx_metric=dict(tracks=[])) for i in range(1, 7)]
+        packets[3]["nx_metric"]["tracks"] = [dict(reason=4, status=2, frame=1)]
+        packets[5]["nx_metric"]["tracks"] = [dict(reason=4, status=2, frame=5)]
+        with TemporaryDirectory() as tmp:
+            self.assertEqual(first_gap(Path(tmp), packets)["frame"], 2)
+            loss = first_gap(Path(tmp), packets, lost=True)
+            self.assertEqual((loss["previous"], loss["frame"]), (5, 6))
+            self.assertNotIn("region", loss)
 
 
 if __name__ == "__main__":

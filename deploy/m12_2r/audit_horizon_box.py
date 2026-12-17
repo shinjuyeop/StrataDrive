@@ -39,9 +39,11 @@ def full_depth(raw, box, *, limit=1024):
                 eligible=grid < 20 and inside >= 20 and min(ranges) > 80)
 
 
-def first_gap(trial, packets):
+def first_gap(trial, packets, *, lost=False):
     match = next(((p, q) for p, q in zip(packets, packets[1:])
-                  if p["detections"] and not q["detections"]), None)
+                  if p["detections"] and not q["detections"] and
+                  (not lost or any(t["reason"] == 4 and t["status"] == 2 and t["frame"] == p["frame"]
+                                   for t in q["nx_metric"]["tracks"]))), None)
     if match is None:
         return None
     prev, current = match
@@ -84,7 +86,8 @@ def audit(trial):
     require((pair['width'], pair['height'], pair['fov_deg']) == (2560, 1536, 90)
             and pair['sampling'] == 'horizon-half-v1' and pair['source_ns'] == first['source_ns'],
             'Horizon camera')
-    result = dict(frame=frame, boxes=[], retained=False, gap=first_gap(trial, packets))
+    result = dict(frame=frame, boxes=[], retained=False, gap=first_gap(trial, packets),
+                  lost_gap=first_gap(trial, packets, lost=True))
     raw = None
     for folder in ('first-detection', 'detection-pairs', 'slowest-pairs'):
         path = trial/folder/f'{frame}-depth.bgra'
