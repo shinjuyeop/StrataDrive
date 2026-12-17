@@ -75,3 +75,24 @@ python3 deploy/m14_far_latency.py --foveated contrast "$raw_a" "$packed_a" "$pac
 추가 비교는 `benchmark`와 `compare` 각각의 바로 뒤에 같은 `--sampling quarter` 또는 `--sampling square`를 붙이고 결과 파일을 분리한다. 기본 세 조건과 10Hz 전송 시험은 그대로 유지한다.
 
 `first`는 원본 영상 쌍 목록에서 0부터 센 시작 위치다. 다섯 조건에서 각각 508, 512, 289, 625, 591을 사용했다. 원격 명령은 `python3 deploy/m14_far_latency.py --foveated worker "$runtime"`이다. 압축 시험에서만 양쪽의 `--foveated` 뒤에 각 장치의 `--zstd "$codec"`을 추가한다. 라이브러리는 [기존 전송 구현](m12_zstd.cpp)의 960×576 빌드를 쓴다.
+
+## 60km/h에서 첫 관측과 차종 일치까지의 간격
+
+깊이 보호가 시작된 노출부터 정지 차량과 급감속 선행차 각 30장의 압축 원본을 풀어 크기와 SHA-256을 다시 확인했다. 두 변환의 A·B 결과는 기존 보고서와 바이트 단위로 일치했다. 아래는 검출 상자가 대상과 IoU 0.30 이상으로 겹친 첫 **기록상 전달 시점**이다. 시간은 보호 노출을 기준으로 한 시뮬레이션 시간이다. NX에서 새로 측정한 처리 시간이 아니다.
+
+| 대상 | 첫 노출 거리 | 가로·세로 0.25 차량 위치 | 가로 0.15·세로 0.25 차량 위치 | 가로 0.15·세로 0.25 승용차 일치 |
+| --- | ---: | ---: | ---: | ---: |
+| 정지 차량 | 118.653m | +240ms | +40ms | +340ms, 113.727m |
+| 급감속 선행차 | 118.896m | +340ms | +40ms | +340ms, 114.475m |
+
+승용차·버스·트럭을 위치 비교에서만 묶었다. 원래 축소에서는 두 조건 모두 30장 안에 위치 일치가 없었다. 가로 0.15에서 위치는 첫 노출부터 일치했지만 두 조건에서 승용차 분류가 맞은 영상은 총 6/60이었다. 이 설정은 20km/h에서도 70장 중 16장을 놓쳐 기본값으로 채택하지 않았다.
+
+두 회차 모두 첫 쌍을 잃으면 기록상 다음 쌍의 전달 기회는 +140ms다. 이는 기록의 간격이다. [깊이 보호](m14-3-protection.md#적용-범위)도 같은 영상 쌍을 쓰므로 첫 쌍 상실 시 +40ms에 보호를 선택할 수 있다는 근거는 없다. 동시 상실 때의 실제 응답은 새 시험이 필요하다.
+
+```bash
+h=/e/stratadrive-m141lead/night/long/high
+export PYTHONPATH=.:deploy:tests/integration/carla:tests/integration/perception
+for t in quarter square; do
+    python3 deploy/m14_far_window.py "$h/sequence/warp/archive-b" "$h/angular/$t/b.json" --sampling "$t"
+done
+```
