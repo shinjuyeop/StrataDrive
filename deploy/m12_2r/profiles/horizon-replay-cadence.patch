@@ -1,0 +1,9 @@
+--- a/tests/integration/carla/m11_classical_replay.cpp
++++ b/tests/integration/carla/m11_classical_replay.cpp
+@@ -204,3 +204,5 @@
+         const bool reactive=active=="classical";
+-        const auto minimum_release=reactive?30'000'000ULL:0ULL;
++        // Match the live S01 gate for recorded reactive releases. Offline
++        // comparison never enables a publisher or a controller.
++        const auto minimum_release=(reactive || offline_s01)?30'000'000ULL:0ULL;
+         PlanGate gate(route,!active.empty(),active=="learned"?kInterleavedPeriodNs:minimum_release);

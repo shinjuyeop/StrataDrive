@@ -61,7 +61,8 @@ def inputs(run, metric, gap):
         yield q, data
 
 
-def compare(run, metric, planner, route, previous, check_expiry=False):
+def compare(run, metric, planner, route, previous, check_expiry=False, check_side_ground=False):
+    require(not (check_expiry and check_side_ground), 'choose one replay contract')
     records = []
     replayed = {}
 
@@ -72,6 +73,10 @@ def compare(run, metric, planner, route, previous, check_expiry=False):
         records.extend(inputs(run, model, gap))
 
     evidence = replay(run/'trial', metric, previous, after_gap=collect, observe=observe)
+    if check_side_ground:
+        require(evidence[0]['tracks'] == [3] and not evidence[1]['tracks'] and
+                all(r['status'] == r['reason'] == r['corridor'] == 0 for r in evidence),
+                'expected one unmeasured distant label and independent clear depth')
     lines = route.read_bytes()
     header, sep, points = lines.partition(b'\n')
     require(header == b'PROFILE M14-2-S01-WALL' and sep and points, 'expected S01 wall route')
@@ -86,6 +91,19 @@ def compare(run, metric, planner, route, previous, check_expiry=False):
         require(plan['release_ns'] == q['slot'] and plan['force'] == q['force'], 'planner input')
         scene = data['scene']
         tracks = scene['tracks']
+        if check_side_ground:
+            from live_planning import dispatch_expiry
+            require(not tracks and scene['status'] == scene['reason'] == 0 and
+                    scene['corridor'][0] == 0 and scene['corridor'][5] == scene['corridor'][6] > 0,
+                    'missing complete depth support')
+            end = dispatch_expiry(scene, q['slot'])
+            require(plan['candidate'] and plan['candidate']['expiry_ns'] == end ==
+                    min(q['scene_expiry'], q['slot'] + 80_000_000) and plan['reason'] == 0,
+                    'independent scene did not pass the original planning gate')
+            decisions.append(dict(frame=q['pose'][2], slot=q['slot'], previous_expiry=q['prior_offer_expiry_ns'],
+                                  fresh_expiry=end, scene_expiry=q['scene_expiry'],
+                                  clear_m=plan['limits'][4], stopping_m=plan['limits'][7]))
+            continue
         require(len(tracks) == 1 and tracks[0]['reason'] == 4, 'expected one lost track')
         expiry = tracks[0]['identity'][3]
         candidate = plan['candidate']
@@ -129,6 +147,9 @@ if __name__ == '__main__':
     for name in ('run', 'metric', 'planner', 'route'):
         parser.add_argument(name, type=Path)
     parser.add_argument('--previous', type=int, required=True)
-    parser.add_argument('--check-expiry', action='store_true',
-                        help='cross-check the isolated --authority profile against NX receipts')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--check-side-ground', action='store_true',
+                      help='check the --side-ground replay against the recorded reaction slots')
+    mode.add_argument('--check-expiry', action='store_true',
+                      help='cross-check the isolated --authority profile against NX receipts')
     print(json.dumps(compare(**vars(parser.parse_args())), indent=2, allow_nan=False))
