@@ -280,6 +280,7 @@ class PosePipelineTest(unittest.TestCase):
                     active_pose_ordered=True, active_pose_frame=15, dispatch_ns=90410000)
         result = joint_lookups([plan], frames)["concurrent"]
         self.assertEqual(result["overlapping"], 1)
+        self.assertEqual(result["advanced_at_dispatch"], 0)
         self.assertEqual(result["overlap_ms"]["max"], .05)
         self.assertEqual(result["decision_to_later_pose_end_ms"]["max"], .04)
         for wrong in (dict(joint_snapshot=False), dict(reactive_release=False),
@@ -292,6 +293,33 @@ class PosePipelineTest(unittest.TestCase):
                     observed=90404000)
         plan["active_reference"][5] = plan["native_decision"]
         self.assertEqual(joint_lookups([plan], frames)["concurrent"]["overlapping"], 0)
+
+    def test_concurrent_reader_advances_without_reanchoring_classical_plan(self):
+        records = (self.receipt + "snapshot,15,90210000,90290000,600,0,0,0\n" + self.sent +
+                   "receipt,16,97001000,97001000,97000000,0,0,0\n"
+                   "sent,16,97005000,97100000,97000000,97000000,60000000,97000000\n")
+        frames = self.inputs(records)
+        plan = dict(joint_snapshot=True, reactive_release=True, active_offered=True,
+                    latest_loc_frame=15, provider=90210000, native_metric_ack=[8, 500, True, 90200000],
+                    original_pose=[1, 2, 15, 600], slot=90210000, received=90291000,
+                    request_before_pose_ns=[90292000, 90295000], classical_input_ns=90310000,
+                    classical_ready=98000000, native_decision=98100000, observed=98200000,
+                    active_reference=[1, 15, 90000000, 90210000, 99000000, 98100000],
+                    active_pose_ordered=True, active_pose_frame=16, dispatch_ns=98300000)
+        audit = joint_lookups([plan], frames)
+        self.assertEqual(audit["concurrent"]["advanced_at_dispatch"], 1)
+        self.assertEqual(audit["lookup_to_decision_ms"]["max"], 7.89)
+        for edits in (dict(active_pose_frame=15), dict(active_pose_frame=17),
+                      dict(active_pose_ordered=False), dict(dispatch_ns=99000000),
+                      dict(latest_loc_frame=16)):
+            with self.assertRaises(ValueError):
+                joint_lookups([dict(plan, **edits)], frames)
+        with self.assertRaises(ValueError):
+            joint_lookups([dict(plan, active_pose_frame=17)], self.inputs(records.replace(",16,", ",17,")))
+        for invalid in (records.replace("97100000", "98400000"),
+                        records.replace("97000000", "90000000")):
+            with self.assertRaises(ValueError):
+                joint_lookups([plan], self.inputs(invalid))
 
     def test_m136f_active_root_uses_observation_time_not_later_event_logging(self):
         slot = 873560074338370

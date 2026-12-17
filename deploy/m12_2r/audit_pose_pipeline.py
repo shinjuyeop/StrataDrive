@@ -4,6 +4,7 @@ UDP times are user-space receive completions. A send or a successful join
 alone never grants control. Keep peer-clock uncertainty in the result.
 """
 import argparse
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
@@ -343,6 +344,8 @@ def joint_lookups(plans, frames):
     """The lookup itself must start the budget for a shared pose and plan."""
     lookup_to_decision, after_offer = [], []
     worker, concurrent, pose_start, after_decision = [], [], [], []
+    publications = None
+    advanced = 0
     attempts, late = 0, []
     for plan in plans:
         window = plan.get("request_before_pose_ns")
@@ -400,8 +403,28 @@ def joint_lookups(plans, frames):
             require(snap["end_ns"] <= plan["received"] <= begin <= end <= sent["begin_ns"] and
                     begin <= read <= ready <= decision and
                     max(sent["end_ns"], decision) <= plan["observed"] <= plan["dispatch_ns"] < ref[4] and
-                    plan["active_pose_ordered"] and plan["active_pose_frame"] == ref[1],
+                    plan["active_pose_ordered"],
                     "concurrent Classical publication order")
+            # finish_slot records the latest successful pose under the send lock.
+            # A non-blocking reader can advance it while the original plan runs.
+            # Bind that claim to independent send records, keeping the original
+            # lookup, decision budget and reference expiry checked above.
+            if publications is None:
+                publications = sorted((f["sent"]["end_ns"], n) for n, f in frames.items() if "sent" in f)
+            last = plan["active_pose_frame"]
+            anchor = bisect_left(publications, (sent["end_ns"], ref[1]))
+            stop = bisect_right(publications, plan["dispatch_ns"], key=lambda p: p[0])
+            require(anchor < stop and publications[stop-1][1] == last, "unbound dispatch pose")
+            previous = sent
+            for expected, (_, n) in enumerate(publications[anchor+1:stop], ref[1]+1):
+                later = frames[n]
+                receipt, offered = later.get("receipt"), later.get("sent")
+                require(n == expected and receipt and offered and
+                        previous["source_ns"] < receipt["source_ns"] == offered["source_ns"] and
+                        max(previous["end_ns"], receipt["end_ns"]) <= offered["begin_ns"] <=
+                        offered["end_ns"] <= plan["dispatch_ns"], "unordered dispatch successor")
+                previous = offered
+            advanced += last > ref[1]
             worker.append(ready-read)
             pose_start.append(sent["begin_ns"]-snap["end_ns"])
             concurrent.append(max(0, min(ready, sent["end_ns"])-max(read, sent["begin_ns"])))
@@ -415,6 +438,7 @@ def joint_lookups(plans, frames):
                       pose_offer_end_to_decision_ms=milliseconds(after_offer))
         if worker:
             result["concurrent"] = dict(requests=len(worker), overlapping=sum(t > 0 for t in concurrent),
+                                        advanced_at_dispatch=advanced,
                                         worker_ms=milliseconds(worker), overlap_ms=milliseconds(concurrent),
                                         lookup_end_to_pose_start_ms=milliseconds(pose_start),
                                         decision_to_later_pose_end_ms=milliseconds(after_decision))
