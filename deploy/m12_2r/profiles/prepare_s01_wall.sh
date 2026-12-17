@@ -2,7 +2,7 @@
 # The M14 S01 experiment uses the original M13 deployment workflow in its own tree.
 set -euo pipefail
 if [[ $# != 1 && $# != 2 ]]; then
-    echo "Usage: prepare_s01_wall.sh NEW_SOURCE_DIRECTORY [normal|fault|imu-tail|obstacle|focus|crossing|braking|braking-capture|braking-reserve|braking-preview|braking-focus|braking-adaptive|braking-closure|braking-wall|braking-trend|braking-zones]" >&2
+    echo "Usage: prepare_s01_wall.sh NEW_SOURCE_DIRECTORY [normal|fault|imu-tail|obstacle|focus|crossing|braking|braking-capture|braking-reserve|braking-preview|braking-focus|braking-adaptive|braking-closure|braking-wall|braking-trend|braking-zones|braking-return]" >&2
     exit 2
 fi
 patches=(s01-wall20)
@@ -13,7 +13,7 @@ case "${2:-normal}" in
     crossing|braking) patches+=(s01-obstacle s01-focus s01-actors "s01-$2") ;;
     braking-*)
         # Each successive experiment adds one change to its predecessor.
-        steps=(capture reserve preview focus adaptive closure wall trend zones)
+        steps=(capture reserve preview focus adaptive closure wall trend zones return)
         patches+=(s01-obstacle)
         case "$2" in
             braking-capture|braking-reserve|braking-preview) ;;

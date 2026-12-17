@@ -1,0 +1,120 @@
+--- a/central/world_model/metric_world_model.hpp
++++ b/central/world_model/metric_world_model.hpp
+@@ -129,6 +129,8 @@
+     Native2kReceiver perception_;
+     MetricPairIdentity pair_;
+     MetricScene scene_;
++    // Single-use evidence for an immediate class reversal. Never published.
++    std::optional<MetricTrack> before_change_;
+     std::array<History,kMaxDetections> histories_{};
+     // World endpoints for the solid panel and stepped base, respectively.
+     // Never substitute a depth match for a detector observation.
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -639,6 +639,7 @@
+     pair_=pair;
+     scene_={};
+     side_={};
++    before_change_.reset();
+     histories_={};
+     return true;
+ }
+@@ -648,6 +649,7 @@
+     histories_={};
+     scene_={};
+     side_={};
++    before_change_.reset();
+     scene_.reason=reason;
+ }
+
+@@ -691,6 +693,8 @@
+         // exposure and admission. It cannot constrain any new published
+         // snapshot or establish a second surface at admission.
+         depth_range(corridor_profile_)>25?snapshot(admission_ns):scene_;
++    const auto anchor=before_change_;
++    before_change_.reset();
+     const auto old_histories=histories_;
+     histories_={};
+     scene_={};
+@@ -759,12 +763,26 @@
+     if(corridor_profile_==MetricCorridorProfile::WideStraightFixture) {
+         const auto* prior=single_ranged_vehicle(previous);
+         const auto* next=single_ranged_vehicle(scene_);
++        // A single different class may also change the box aspect ratio.
++        // Require the two same-class endpoints to match directly while
++        // both measured velocities independently predict the new surface.
++        const auto returns_to_anchor=[&] {
++            if(!anchor || anchor->class_id!=next->class_id ||
++               anchor->source_ns>=prior->source_ns || next->source_ns>=anchor->expires_ns ||
++               next->source_ns-anchor->source_ns>maximum_observation_gap ||
++               !same_vehicle_surface(*anchor,*next,double(next->source_ns-anchor->source_ns)*1e-9))return false;
++            const auto dt=double(next->source_ns-prior->source_ns)*1e-9;
++            const auto dx=prior->surface_world_m.x+prior->velocity_world_mps.x*dt-next->surface_world_m.x;
++            const auto dy=prior->surface_world_m.y+prior->velocity_world_mps.y*dt-next->surface_world_m.y;
++            return std::hypot(dx,dy)<=.15;
++        };
+         if(prior && next && prior->class_id!=next->class_id && prior->track_id!=next->track_id &&
+            prior->status==TrackStatus::PositionVelocity && prior->observations>=3 &&
+            prior->velocity_world_mps.x>=.40 && next->observations==1 &&
+            next->source_ns>prior->source_ns && next->source_ns<prior->expires_ns &&
+            next->source_ns-prior->source_ns<=maximum_observation_gap &&
+-           same_vehicle_surface(*prior,*next,double(next->source_ns-prior->source_ns)*1e-9)) {
++           (same_vehicle_surface(*prior,*next,double(next->source_ns-prior->source_ns)*1e-9) ||
++            returns_to_anchor())) {
+             // Keep the new detection, class, ID and clock. Only measured
+             // positions from the same moving surface enter the motion fit.
+             const auto old=std::find_if(old_histories.begin(),old_histories.end(),
+@@ -778,6 +796,8 @@
+                     histories_[i]=merged;
+                     scene_.tracks[i]=vehicle;
+                     reclassified=prior;
++                    if(same_vehicle_surface(*prior,*next,double(next->source_ns-prior->source_ns)*1e-9))
++                        before_change_=*prior;
+                 }
+             }
+         }
+--- a/tests/unit/metric_world_model_test.cpp
++++ b/tests/unit/metric_world_model_test.cpp
+@@ -1000,6 +1000,42 @@
+     ASSERT_EQ(wrong_depth.count,2U);
+     EXPECT_EQ(wrong_depth.tracks[0].status,TrackStatus::PositionOnly);
+     EXPECT_EQ(wrong_depth.tracks[1].reason,TrackReason::Lost);
++}
++
++TEST_F(MetricWorld, ClassReversalNeedsTwoMatchingEndpointsAndFreshMotion) {
++    for(unsigned test=0;test<4;++test) {
++        SCOPED_TRACE(test);
++        MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
++        ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
++        const auto observe=[&](unsigned index,unsigned category,double bottom,double offset=0.) {
++            prepare(index);
++            pixels=background;
++            rgb.count=1;
++            rgb.detections[0]={category,.86,1200,660,1360,bottom};
++            paint(14.+double(index-140)*.036+offset,rgb.detections[0]);
++            EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
++            return straight.snapshot(now.source_ns);
++        };
++        observe(140,2,787);
++        observe(147,2,787);
++        observe(154,2,787);
++        const auto changed=observe(161,7,796);
++        ASSERT_EQ(changed.count,1U);
++        ASSERT_EQ(changed.tracks[0].observations,4U);
++        const unsigned index=test==1?170:168;
++        const auto last=observe(index,2,test==2?767:779,test==3?.4:0.);
++        if(!test) {
++            ASSERT_EQ(last.count,1U);
++            EXPECT_EQ(last.tracks[0].observations,5U);
++            EXPECT_EQ(last.tracks[0].status,TrackStatus::PositionVelocity);
++            EXPECT_EQ(last.tracks[0].class_id,2U);
++            EXPECT_EQ(last.tracks[0].source_ns,base+index*10*ms);
++            EXPECT_NE(last.tracks[0].track_id,changed.tracks[0].track_id);
++        } else {
++            ASSERT_EQ(last.count,2U);
++            EXPECT_EQ(last.tracks[1].reason,TrackReason::Lost);
++        }
++    }
+ }
+
+ TEST_F(MetricWorld, ANewDistantIdDoesNotReplaceProofAboutALostIdWhileFollowing) {
