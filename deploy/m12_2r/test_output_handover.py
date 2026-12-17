@@ -4,13 +4,31 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from audit_output_handover import compare_drain, host_stages, publications, release_drains
+from audit_output_handover import compare_drain, host_stages, publications, release_drains, wire_bounds
 from replay_active_repeat import compare
 
 
 class OutputHandoverTest(unittest.TestCase):
+    def test_wire_bounds_use_host_receive_clock_and_nonnegative_transit(self):
+        clock = Mock()
+        clock.bounds.return_value = (1400, 1450)
+        self.assertEqual(wire_bounds(clock, 1000, 250), dict(wire_lower=400, wire_upper=450))
+        clock.bounds.assert_called_once_with(250)
+        self.assertEqual(wire_bounds(clock, 1430, 251), dict(wire_lower=0, wire_upper=20))
+        self.assertEqual(wire_bounds(clock, 1450, 252), dict(wire_lower=0, wire_upper=0))
+
+    def test_wire_bounds_reject_inconsistent_or_unavailable_evidence(self):
+        clock = Mock()
+        for bounds in ((30, 39), (80, 79), (0, 60)):
+            clock.bounds.return_value = bounds
+            with self.subTest(bounds=bounds), self.assertRaisesRegex(ValueError, "wire interval"):
+                wire_bounds(clock, 40, 500)
+        clock.bounds.side_effect = ValueError("no certified exchange")
+        with self.assertRaisesRegex(ValueError, "no certified exchange"):
+            wire_bounds(clock, 40, 500)
+
     def test_latest_slot_can_finish_after_ingress(self):
         packets = ["a", "b", "c", "cmd", "p"]
         entry = (105, ["a", "b", "c", "p"], True)

@@ -120,9 +120,19 @@ def compare_drain(mark, history, current, epoch, counts, examples):
         counts["same_parent" if before == after else "changed_parent"] += 1
 
 
-def audit(run, focus=None):
+def wire_bounds(clock, sent_nx, wire_host):
+    """Bound the interval between wire records, including host and peer scheduling."""
+    low, high = clock.bounds(wire_host)
+    require(0 < sent_nx <= high and 0 < low <= high, "noncausal wire interval")
+    return dict(wire_lower=max(0, low - sent_nx), wire_upper=high - sent_nx)
+
+
+def audit(run, focus=None, *, wire_intervals=False):
     trial = run / "trial"
     binding = json.loads((trial / "result.json").read_text())["binding"]
+    if wire_intervals:
+        from clock_profile import Profile
+        clock = Profile(run)
     eager = json.loads((run / "nx/plant-1.command.json").read_text())["env"].get("STRATADRIVE_M12_EAGER_OUTPUTS", "0")
     flag = run / "eager-outputs.txt"
     require(eager in ("0", "1") and (not flag.exists() or flag.read_text().strip() == eager),
@@ -185,6 +195,8 @@ def audit(run, focus=None):
             timings["last_central_sdk_to_outputs"] = sent - max(stamps)
             timings["last_central_sdk_to_observation"] = obs - max(stamps)
         timings["command_to_outputs"] = sent - key[1]
+        if wire_intervals:
+            timings.update(wire_bounds(clock, sent, wire))
         for name, value in timings.items():
             samples[name].append(value)
         if focus == obs:
@@ -204,5 +216,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--focus", type=int, help="first complete Outputs observation on the NX clock")
+    parser.add_argument("--wire-bounds", action="store_true",
+                        help="include clock-certified NX to Host wire intervals for first complete batches")
     args = parser.parse_args()
-    print(json.dumps(audit(args.run, args.focus), indent=2))
+    print(json.dumps(audit(args.run, args.focus, wire_intervals=args.wire_bounds), indent=2))
