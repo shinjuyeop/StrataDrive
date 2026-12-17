@@ -61,6 +61,31 @@ class SideSurfaceAudit(unittest.TestCase):
             with self.subTest(source=source), self.assertRaisesRegex(ValueError, "PLAN"):
                 check_prefetched_plan(native)
 
+    def test_enclosed_divider_requires_full_history_and_strict_enclosure(self):
+        def detection(n, box):
+            stamp = 100 + (n - 1) * 70_000_000
+            track = dict(self.first, frame=14 + 7*n, source_ns=stamp, expires_ns=stamp+200_000_000,
+                         observations=n, box=box)
+            return dict(self.scene, frame=track["frame"], source_ns=stamp, detector_empty=False, tracks=[track])
+
+        a = detection(1, [20, 22, 60, 34])
+        b = detection(2, [21, 22, 61, 34])
+        c = detection(3, [15, 20, 62, 36])
+        lost = dict(c["tracks"][0], reason=12, status=2)
+        result = dict(self.scene, frame=42, source_ns=210000100, tracks=[lost])
+        check_strip(result, lost, c, b, a)
+        check_strip(dict(result, frame=49, source_ns=280000100), lost, result, c, b)
+        for bad in (None, dict(a, detector_empty=True), dict(a, tracks=[])):
+            with self.assertRaises(ValueError):
+                check_strip(result, lost, c, b, bad)
+        for box in ([15, 22, 62, 36], [17, 20, 60, 36], [21, 22, 61, 34]):
+            wrong = detection(3, box)
+            track = dict(lost, box=box)
+            with self.assertRaises(ValueError):
+                check_strip(dict(result, tracks=[track]), track, wrong, b, a)
+        with self.assertRaises(ValueError):
+            check_strip(result, dict(lost, reason=7), c, b, a)
+
     def test_two_detection_divider_needs_both_boxes_and_preserves_second(self):
         first = dict(self.scene, frame=21, source_ns=100, detector_empty=False, tracks=[self.first])
         second = dict(self.first, frame=28, source_ns=70000100, expires_ns=270000100, observations=2)

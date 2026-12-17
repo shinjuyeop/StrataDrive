@@ -1,0 +1,175 @@
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -367,3 +367,3 @@
+     const auto& box=track.image_box;
+-    if(track.class_id!=2 || (track.observations!=1 && track.observations!=2) || std::abs(pose.state[3])>.6 ||
++    if(track.class_id!=2 || (track.observations<1 || track.observations>3) || std::abs(pose.state[3])>.6 ||
+        box.x2-box.x1<8 || box.x2-box.x1>96 || box.y2-box.y1<4 || box.y2-box.y1>32 ||
+@@ -483,2 +483,18 @@
+
++// A growing detector box can move its centre along a stationary divider.
++// Recheck the same inner rays separately. Neither its endpoints nor those
++// of the outer box can drift laterally by more than the panel tolerance.
++bool common_divider(const SideStrip& line,const SideStrip& other,double span) {
++    const double dx=line[1].x-line[0].x,dy=line[1].y-line[0].y;
++    const double length=std::hypot(dx,dy);
++    if(!(length>span))return false;
++    double along[2]{};
++    for(unsigned i=0;i<2;++i) {
++        const double x=other[i].x-line[0].x,y=other[i].y-line[0].y;
++        if(!(std::abs(dx*y-dy*x)<=.08*length))return false;
++        along[i]=(dx*x+dy*y)/length;
++    }
++    return std::min(length,along[1])-std::max(0.,along[0])>span;
++}
++
+ // Two detections on one track require a solid panel AND a continuous
+@@ -640,3 +656,3 @@
+     scene_={};
+-    side_={};
++    side_={};inside_={};inner_.reset();
+     histories_={};
+@@ -649,3 +665,3 @@
+     scene_={};
+-    side_={};
++    side_={};inside_={};inner_.reset();
+     scene_.reason=reason;
+@@ -881,4 +897,5 @@
+         mark_duplicate_car_loss(scene_,previous);
+-    const auto original=side_;
+-    side_={};
++    const auto original=side_,inside=inside_;
++    const auto inner=inner_;
++    side_={};inside_={};inner_.reset();
+     if(camera_.revision==camera_contract(MetricCameraProfile::Nano960Shadow).revision &&
+@@ -907,3 +924,38 @@
+             pose.stamp.source_ns-t.source_ns<=maximum_observation_gap;
+-        if(t.observations==2 && scene_.count==1 && previous.count==1) {
++        if(t.observations==3 && previous.count==1 && scene_.count==1) {
++            const auto& old=previous.tracks[0];
++            const auto& box=old.image_box;
++            // Require a verified two-exposure divider, then strict enclosure
++            // on every edge. A repeated or shifted proposal cannot qualify.
++            const bool grows=detected && !previous.detector_empty && old.observations==2 &&
++                old.track_id==t.track_id && old.status==TrackStatus::PositionOnly &&
++                old.reason==TrackReason::NeedObservations && old.frame==previous.capture.frame &&
++                old.source_ns<t.source_ns && t.source_ns-old.source_ns<=maximum_observation_gap &&
++                a.x1<box.x1 && a.y1<box.y1 && a.x2>box.x2 && a.y2>box.y2;
++            if(grows || (lost && inner)) {
++                const auto& frozen=grows?old:*inner;
++                bool valid=true;
++                auto outer=original;
++                for(const auto profile:{SideProfile::Solid,SideProfile::Stepped}) {
++                    const auto i=static_cast<unsigned>(profile);
++                    const auto& anchor=grows?original[i]:inside[i];
++                    auto retained=side_strip(calibration_,depth,pose,frozen,profile);
++                    auto full=side_strip(calibration_,depth,pose,t,profile);
++                    const auto span=2*(t.half_length_m+t.sigma_position_m.x);
++                    if(!anchor || !retained || !full || !same_strip(*anchor,*retained) ||
++                       !common_divider(*retained,*full,span) || !common_divider(*full,*retained,span) ||
++                       (!grows && (!original[i] || !same_strip(*original[i],*full)))) {
++                        valid=false;
++                        break;
++                    }
++                    if(grows)outer[i]=full;
++                }
++                if(valid) {
++                    side_=outer;
++                    inside_=grows?original:inside;
++                    inner_=frozen;
++                    if(lost)t.reason=TrackReason::EnclosedSideDivider;
++                }
++            }
++        } else if(t.observations==2 && scene_.count==1 && previous.count==1) {
+             const auto& old=previous.tracks[0];
+--- a/central/world_model/metric_world_model.hpp
++++ b/central/world_model/metric_world_model.hpp
+@@ -51,3 +51,3 @@
+ enum class TrackReason { None, NeedObservations, DepthUnsupported, OutsideRange, Lost, GeometryDiscontinuity,
+-                         ContinuousSideSurface, ContinuousSideDivider, CoincidentVehicleLabel, DepthConfirmedLoss, DepthOutsideCorridor, DuplicateCarLoss };
++                         ContinuousSideSurface, ContinuousSideDivider, CoincidentVehicleLabel, DepthConfirmedLoss, DepthOutsideCorridor, DuplicateCarLoss, EnclosedSideDivider };
+ enum class MetricCorridorProfile { Standard, WideFlatFixture, WideStraightFixture, LongStraightFixture, Flat120Probe };
+@@ -138,3 +138,4 @@
+     // Never substitute a depth match for a detector observation.
+-    std::array<std::optional<std::array<MetricPoint,4>>,2> side_{};
++    std::array<std::optional<std::array<MetricPoint,4>>,2> side_{},inside_{};
++    std::optional<MetricTrack> inner_{};
+ };
+--- a/central/planning/classical_planner.cpp
++++ b/central/planning/classical_planner.cpp
+@@ -376,3 +376,4 @@
+             const bool divider=track.reason==TrackReason::ContinuousSideDivider;
+-            const bool side=track.reason==TrackReason::ContinuousSideSurface || divider;
++            const bool enclosed=track.reason==TrackReason::EnclosedSideDivider;
++            const bool side=track.reason==TrackReason::ContinuousSideSurface || divider || enclosed;
+             const bool stale=track.reason==TrackReason::Lost || track.reason==TrackReason::DepthConfirmedLoss || side ||
+@@ -433,3 +434,3 @@
+                    track.status==TrackStatus::Unavailable && track.class_id==2 &&
+-                   track.observations==(divider?2U:1U) &&
++                   track.observations==(enclosed?3U:divider?2U:1U) &&
+                    track.frame<scene.capture.frame && track.source_ns<scene.capture.source_ns &&
+--- a/tests/unit/metric_world_model_test.cpp
++++ b/tests/unit/metric_world_model_test.cpp
+@@ -494,2 +494,49 @@
+
++TEST_F(MetricSideStrip, ExpandedBoxKeepsBothDividerProofsAndTheOriginalExpiry) {
++    divider(.15,false);
++    const ImageDetection full{2,.62,224,232,280,250};
++    capture(140,&patch);
++    capture(147,&patch);
++    const auto last=capture(154,&full).tracks[0];
++    ASSERT_EQ(last.observations,3U);
++    for(unsigned index:{161U,168U}) {
++        const auto scene=capture(index);
++        ASSERT_TRUE(scene.detector_empty);
++        ASSERT_EQ(scene.count,1U);
++        const auto& t=scene.tracks[0];
++        EXPECT_EQ(t.reason,TrackReason::EnclosedSideDivider);
++        EXPECT_EQ(t.status,TrackStatus::Unavailable);
++        EXPECT_EQ(t.observations,3U);
++        EXPECT_EQ(t.frame,last.frame);
++        EXPECT_EQ(t.source_ns,last.source_ns);
++        EXPECT_EQ(t.expires_ns,last.expires_ns);
++    }
++    EXPECT_EQ(capture(175).count,0U);
++}
++
++TEST_F(MetricSideStrip, ExpandedBoxRejectsMissingDepthAndForegroundAcrossExposures) {
++    const ImageDetection full{2,.62,224,232,280,250};
++    for(unsigned damaged=0;damaged<4;++damaged) {
++        const unsigned n=140+damaged*70;
++        for(unsigned step=0;step<4;++step) {
++            wall(4.75);
++            divider(.15,false);
++            if(damaged==step)encode(pixel(step<2?260:225,241),step==3?4.:0.);
++            const auto scene=capture(n+step*7,step<2?&patch:step==2?&full:nullptr);
++            if(step==3) { EXPECT_EQ(scene.tracks[0].reason,TrackReason::Lost); }
++        }
++    }
++}
++
++TEST_F(MetricSideStrip, ShiftAndMovementDoNotProveAnExpandedDivider) {
++    const ImageDetection shifted{2,.62,224,232,277,250};
++    const ImageDetection full{2,.62,224,232,280,250};
++    divider(.15,false);
++    capture(140,&patch);capture(147,&patch);capture(154,&shifted);
++    EXPECT_EQ(capture(161).tracks[0].reason,TrackReason::Lost);
++    capture(210,&patch);capture(217,&patch);capture(224,&full);
++    wall(4.6);
++    EXPECT_EQ(capture(231).tracks[0].reason,TrackReason::Lost);
++}
++
+ TEST_F(MetricSideStrip, TwoBoxesNeedBothRaisedBaseAndSolidPanelUntilExpiry) {
+--- a/tests/integration/carla/m7_1f/classical_planner_test.cpp
++++ b/tests/integration/carla/m7_1f/classical_planner_test.cpp
+@@ -1129,2 +1129,10 @@
+     EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
++    track.reason=TrackReason::EnclosedSideDivider;
++    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::None);
++    EXPECT_EQ(supervisor.select(in,f.world),nullptr);
++    track.observations=2;
++    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
++    track.observations=3;track.class_id=0;
++    EXPECT_EQ(route.limits(in,f.world).reason,PlanReason::Coverage);
++    track.class_id=2;track.reason=TrackReason::ContinuousSideDivider;
+     track.observations=1;
