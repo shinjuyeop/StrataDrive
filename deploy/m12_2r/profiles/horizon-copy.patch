@@ -1,0 +1,74 @@
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -77,10 +77,8 @@
+
+
+ def camera_pixels(image):
+-    raw = bytes(image.raw_data)
+-    if len(raw) != 2560 * 1536 * 4:
+-        raise ValueError("shadow camera layout")
+-    return raw
++    from m14_camera_copy import copy_pixels
++    return copy_pixels(image.raw_data)
+
+
+ def camera_pair(rgb, depth, pool=None):
+--- a/tests/integration/carla/m7_1o_run.py
++++ b/tests/integration/carla/m7_1o_run.py
+@@ -364,6 +364,10 @@
+         report["native_source_snapshots"] = {}
+         sources = [Path(__file__).with_name(name) for name in NATIVE_PROBE_SOURCES]
+         if a.wall_native and os.environ.get("STRATADRIVE_M12_SHADOW_CONFIG"):
++            # The isolated probe imports from its frozen directory only.
++            # Require the camera module before any server is launched.
++            extension, = Path(__file__).parent.glob("m14_camera_copy.*.so")
++            sources.append(extension)
+             sources.extend((Path(__file__).with_name("m12_wall_shadow.py"),
+                             Path(__file__).with_name("m12_metric_capture.py"),root/"profiles/m11-localization-v1.json",
+                             root/"deploy/m14_sampling.py", root/"deploy/m12_1b_transport.py", root/"central/world_model/shadow_camera_input.py"))
+--- /dev/null
++++ b/tests/integration/carla/m14_camera_copy.c
+@@ -0,0 +1,43 @@
++#define PY_SSIZE_T_CLEAN
++#include <Python.h>
++#include <string.h>
++
++// Caller holds the exclusive, immutable CARLA exposure through this call.
++// Keep the buffer export alive until the destination is completely initialized.
++static PyObject *copy_pixels(PyObject *module, PyObject *owner) {
++    (void)module;
++    const Py_ssize_t size = 2560 * 1536 * 4;
++    Py_buffer view;
++    if (PyObject_GetBuffer(owner, &view, PyBUF_CONTIG_RO) < 0)
++        return NULL;
++    if (view.len != size || view.itemsize != 1 || !PyBuffer_IsContiguous(&view, 'C')) {
++        PyBuffer_Release(&view);
++        PyErr_SetString(PyExc_ValueError, "expected contiguous 2K CARLA BGRA");
++        return NULL;
++    }
++    PyObject *result = PyBytes_FromStringAndSize(NULL, size);
++    if (result) {
++        char *dst = PyBytes_AS_STRING(result);
++        Py_BEGIN_ALLOW_THREADS
++        memcpy(dst, view.buf, (size_t)size);
++        Py_END_ALLOW_THREADS
++    }
++    PyBuffer_Release(&view);
++    return result;
++}
++
++static PyMethodDef methods[] = {
++    {"copy_pixels", copy_pixels, METH_O, "Copy an unmodified 2K camera buffer into owned bytes."},
++    {NULL, NULL, 0, NULL}
++};
++
++static struct PyModuleDef definition = {
++    PyModuleDef_HEAD_INIT,
++    .m_name = "m14_camera_copy",
++    .m_size = -1,
++    .m_methods = methods
++};
++
++PyMODINIT_FUNC PyInit_m14_camera_copy(void) {
++    return PyModule_Create(&definition);
++}

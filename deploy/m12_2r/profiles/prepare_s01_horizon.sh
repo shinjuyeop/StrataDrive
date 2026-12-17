@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Isolated M14-2 experiment. A generated tree grants no driving qualification.
 set -euo pipefail
-steps=(reuse refresh early switch dense far range)
+steps=(reuse refresh early switch dense far range dual copy)
 case "${2:-}" in
-    ''|--closing|--reuse|--refresh|--early|--switch|--dense|--far|--range) ;;
+    ''|--closing|--reuse|--refresh|--early|--switch|--dense|--far|--range|--dual|--copy) ;;
     *) echo "Unknown Horizon profile" >&2; exit 2 ;;
 esac
 if [[ $# != 1 && $# != 2 ]]; then
-    echo "Usage: prepare_s01_horizon.sh NEW_SOURCE_DIRECTORY [--reuse|--refresh|--early|--switch|--dense|--far|--range|--closing]" >&2
+    echo "Usage: prepare_s01_horizon.sh NEW_SOURCE_DIRECTORY [--reuse|--refresh|--early|--switch|--dense|--far|--range|--dual|--copy|--closing]" >&2
     exit 2
 fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)

@@ -1,0 +1,136 @@
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -385,6 +385,31 @@
+                 sent=sent, retransmitted=repeated)
+
+
++def open_rgb(stack, args, reply):
++    # A second connection to the same fixture port carries only RGB.
++    # Echo a fresh token to bind it to this specific depth session.
++    token = reply.read(32)
++    if len(token) != 32:
++        raise EOFError("missing RGB channel token")
++    rgb = stack.enter_context(socket.create_connection(
++        (args.target, args.port), source_address=(args.bind, 0), timeout=15))
++    rgb.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
++    rgb.sendall(token)
++    return rgb
++
++
++def accept_rgb(stack, server, primary, host):
++    token = os.urandom(32)
++    primary.sendall(token)
++    secondary, peer = server.accept()
++    stack.enter_context(secondary)
++    secondary.settimeout(15)
++    stream = stack.enter_context(secondary.makefile("rb"))
++    if peer[0] != host or stream.read(32) != token:
++        raise ValueError("unmatched RGB connection")
++    return stream
++
++
+ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None, prefetch_stop=None):
+     rows = []
+     with ExitStack() as stack, socket.create_connection(
+@@ -412,8 +437,9 @@
+         def compress(encoder, mode, data):
+             return timed_compress(encoder, mode, data, scheduler) if timing else encoder.compress(mode, data)
+
+-        # At most one future exposure is prepared while NX owns the current
+-        # request. Only the sender accesses the socket and the metric barrier.
++        # At most one future RGB can be in flight. Only this thread
++        # publishes depth, the frozen physical barrier and Host admission.
++        rgb_conn = open_rgb(stack, args, reply)
+         ahead = None
+         if prefetch_stop is not None:
+             if not active:
+@@ -422,7 +448,7 @@
+             stack.callback(prefetch_stop.set)  # unblock the camera before joining
+         source = iter(pairs)
+
+-        def prepare():
++        def prepare(number):
+             item = next(source, None)
+             if item is None:
+                 return None
+@@ -433,22 +459,24 @@
+             start = now()
+             pending = pool.submit(compress, second, depth_mode(args.mode), distance)
+             rgb = compress(codec, args.mode, color)
+-            return item, start, rgb, now(), pending
++            done = now()
++            wire = rgb[0] if timing else rgb
++            digest = pair.jobs[0].result()[0]
++            begin = now()
++            rgb_conn.sendall(EXPOSURE.pack(HORIZON_RGB, number, item[1], item[2], len(wire), digest))
++            rgb_conn.sendall(wire)
++            return item, start, rgb, done, pending, begin, now()
+
+         baseline = image_link_info(conn)
+-        batch = prepare()
++        batch = prepare(1)
+         seq = 0
+         while batch is not None:
+             seq += 1
+-            (trial, frame, source_ns, pending_pair, local_capture), start, rgb, rgb_done, pending = batch
++            (trial, frame, source_ns, pending_pair, local_capture), start, rgb, rgb_done, pending, send_begin, rgb_sent = batch
+             if timing:
+                 rgb, rgb_cost = rgb
+             # The detector may start from verified RGB. Publishing the scene
+             # still requires both hashes and the matching physical barrier.
+-            rgb_sha = pending_pair.jobs[0].result()[0]
+-            send_begin = now()
+-            conn.sendall(EXPOSURE.pack(HORIZON_RGB, seq, frame, source_ns, len(rgb), rgb_sha))
+-            conn.sendall(rgb)
+             depth = pending.result()
+             if timing:
+                 depth, depth_cost = depth
+@@ -464,7 +492,7 @@
+             sent = now()
+             queued = image_link_info(conn)
+             # Both codecs are idle and the barrier for this frame is immutable.
+-            following = ahead.submit(prepare) if ahead else None
++            following = ahead.submit(prepare, seq+1)
+             msg = json.loads(reply.readline())
+             ack = now()
+             if (msg["seq"], msg["frame"], msg["source_ns"]) != (seq, frame, source_ns):
+@@ -499,6 +527,8 @@
+                 capture["host_ready_wait_ns"] = send_begin - rgb_done
+                 capture["host_first_send_ns"] = send_begin
+                 capture["host_depth_send_ns"] = ready
++            capture["rgb_sent_ns"] = rgb_sent
++            capture["rgb_link_at_ack"] = image_link_info(rgb_conn)
+             confirmed = image_link_info(conn)
+             capture["image_link"] = [baseline, queued, confirmed]
+             baseline = confirmed
+@@ -507,7 +537,8 @@
+                              host_send_start_ns=start, host_metric_barrier_ns=barrier_ns,
+                              send_ns=sent-send_begin, send_to_verified_ack_ns=ack-send_begin,
+                              start_to_ack_ns=ack-start, **capture, **msg))
+-            batch = following.result() if following else prepare()
++            batch = following.result()
++        rgb_conn.shutdown(socket.SHUT_WR)
+         conn.shutdown(socket.SHUT_WR)
+     args.output.write_text(json.dumps(rows, indent=2) + "\n")
+
+@@ -663,7 +694,8 @@
+             if active:
+                 conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+             expected = 1
+-            while header := stream.read(EXPOSURE.size):
++            colors = accept_rgb(stack, server, conn, args.target)
++            while header := colors.read(EXPOSURE.size):
+                 if not (halves and active and metric and live):
+                     raise ValueError("Horizon transport profile mismatch")
+                 _, seq, frame, source_ns, _, _ = EXPOSURE.unpack(header)
+@@ -672,8 +704,8 @@
+                 expected += 1
+                 start = now()
+                 if halves:
+-                    jobs = halves.read(stream, rgb_wire, rgb_size)
+-                elif stream.readinto(memoryview(rgb_wire)[:rgb_size]) != rgb_size:
++                    jobs = halves.read(colors, rgb_wire, rgb_size)
++                elif colors.readinto(memoryview(rgb_wire)[:rgb_size]) != rgb_size:
+                     raise EOFError("partial RGB")
+                 rgb_received = now()
+                 if not halves:
