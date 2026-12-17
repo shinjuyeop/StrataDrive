@@ -1,0 +1,102 @@
+--- a/simulation/runtime/rolling_execution_watch.hpp
++++ b/simulation/runtime/rolling_execution_watch.hpp
+@@ -37,2 +37,14 @@
+         if(!spool.ok())throw std::runtime_error("open rolling watchdog evidence");
++    }
++    // At shutdown only monitor checks released before quiescence belong
++    // to the record. Never schedule a control body, repeat a completed poll,
++    // or synthesize a missing release after its original deadline.
++    std::optional<std::uint64_t> closing_monitor_release(std::uint64_t now,
++                                                          std::uint64_t quiesced) const {
++        if(role!=9 || !quiesced || now<quiesced)return {};
++        auto due=origin+next*native_period;
++        if(now>=due && now-due>=native_deadline)
++            due=M4ReleaseGrid{due,native_period}.after(now-native_deadline);
++        if(due>=std::min(stop,quiesced))return {};
++        return due;
+     }
+--- a/simulation/runtime/native_execution_watch.hpp
++++ b/simulation/runtime/native_execution_watch.hpp
+@@ -153,3 +153,3 @@
+     std::filesystem::path spool_path_;
+-    std::atomic<bool> done_{false},ready_{false};std::atomic<int> setup_error_{0};
++    std::atomic<bool> ready_{false};std::atomic<int> setup_error_{0};
+     std::function<void(std::uint32_t)> protect_;
+@@ -197,4 +197,11 @@
+             auto release=M4ReleaseGrid{origin_,2000000}.after(runtime_support::now_ns());
+-            while(!done_.load()) {
+-                runtime_support::sleep_until(release);if(done_)break;
++            auto& closed=channel_.get().quiesced;
++            for(;;) {
++                if(!closed.load())runtime_support::sleep_until(release);
++                if(const auto cutoff=closed.load()) {
++                    if(!monitor_jobs_)break;
++                    const auto due=monitor_jobs_->closing_monitor_release(runtime_support::now_ns(),cutoff);
++                    if(!due)break;
++                    release=*due;
++                }
+                 const auto start=runtime_support::now_ns();const auto cpu=m4_cpu();
+@@ -269,3 +276,8 @@
+     }
+-    void stop(){if(!done_.exchange(true))channel_.get().quiesced=runtime_support::now_ns();if(monitor_thread_.joinable())monitor_thread_.join();}
++    void stop(){
++        // One timestamp is both the stop signal and the export boundary.
++        std::uint64_t open=0;
++        channel_.get().quiesced.compare_exchange_strong(open,runtime_support::now_ns());
++        if(monitor_thread_.joinable())monitor_thread_.join();
++    }
+     void write(const std::string& prefix) {
+--- a/tests/integration/carla/m7_1q/stream_evidence_test.cpp
++++ b/tests/integration/carla/m7_1q/stream_evidence_test.cpp
+@@ -113,2 +113,51 @@
+
++TEST(StreamEvidence, MonitorFinishesReleasedPollAtQuiescenceOnOriginalDeadline) {
++    using namespace stratadrive::simulation;
++    TemporaryFolder folder;
++    constexpr std::uint64_t first=100000000;
++    RollingJobs monitor(std::string(folder.path)+"/monitor",first,first+8*native_period,9);
++    auto prior=monitor.begin(first+1000,first);
++    ASSERT_TRUE(prior);
++    monitor.finish(prior,first+4000,3000);
++    const auto release=first+native_period;
++    // Rear monitor stopped 22,220 ns into an open slot in w14nm.
++    const auto stopped=release+22220, actual=stopped+57000;
++    EXPECT_FALSE(monitor.closing_monitor_release(actual,release));
++    EXPECT_FALSE(monitor.closing_monitor_release(actual,0));
++    EXPECT_FALSE(monitor.closing_monitor_release(stopped-1,stopped));
++    const auto next=monitor.closing_monitor_release(actual,stopped);
++    ASSERT_TRUE(next);
++    EXPECT_EQ(*next,release);
++    const auto job=monitor.begin(actual,*next);
++    ASSERT_TRUE(job);
++    EXPECT_EQ(*job,1U);
++    EXPECT_EQ(monitor.current.start_ns,actual);
++    EXPECT_EQ(monitor.current.deadline_ns,release+native_deadline);
++    monitor.finish(job,actual+3000,3000);
++    EXPECT_EQ(monitor.written,2U);
++    EXPECT_FALSE(monitor.closing_monitor_release(actual+3000,stopped));
++}
++
++TEST(StreamEvidence, ClosingMonitorSkipsExpiredSlotsAndCannotRunOwner) {
++    using namespace stratadrive::simulation;
++    TemporaryFolder folder;
++    constexpr std::uint64_t first=100000000;
++    const auto stop=first+2*native_period;
++    RollingJobs monitor(std::string(folder.path)+"/monitor",first,stop,9);
++    RollingJobs owner(std::string(folder.path)+"/owner",first,stop,1);
++    const auto now=first+native_deadline;
++    EXPECT_FALSE(owner.closing_monitor_release(first+1000,first+500));
++    EXPECT_FALSE(monitor.closing_monitor_release(now,first+native_period));
++    const auto next=monitor.closing_monitor_release(now,first+native_period+1);
++    ASSERT_TRUE(next);
++    EXPECT_EQ(*next,first+native_period);
++    const auto slot=monitor.begin(now,*next);
++    ASSERT_TRUE(slot);
++    EXPECT_EQ(*slot,1U);
++    monitor.finish(slot,now+2000,2000);
++    EXPECT_FALSE(monitor.closing_monitor_release(now+2000,stop+1));
++    EXPECT_EQ(monitor.miss(now+2000),first+native_deadline);
++    EXPECT_EQ(monitor.written,1U);
++}
++
+ TEST(StreamEvidence, MonitorPollCrossingReleaseKeepsSeparateChecksOnOriginalGrid) {
