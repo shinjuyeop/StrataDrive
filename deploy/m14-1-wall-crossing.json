@@ -1,0 +1,204 @@
+{
+  "session": "37DA7DE0-16D1-4AC1-8EE1-EA2603FD8BF9",
+  "function_passed": true,
+  "strict_passed": true,
+  "outcomes": {
+    "vehicle": "PASS",
+    "control": "PASS",
+    "timing": "PASS",
+    "normal_stop": "PASS",
+    "independent_protection": "NOT_EXERCISED",
+    "shutdown": "PASS",
+    "recording": "PASS",
+    "lifecycle": "PASS",
+    "endurance_300s": "NOT_TESTED"
+  },
+  "physics": {
+    "journal": "PASS",
+    "driving_status": "EXECUTED_REQUIRES_AUDIT",
+    "frames": 3691,
+    "normal": 3501,
+    "expired": 0,
+    "step_ms": 10.0,
+    "active_ratio": 1.0000299413739637,
+    "tick_interval_ms": {
+      "count": 3690,
+      "mean": 10.002243472357723,
+      "p50": 9.999046,
+      "p95": 10.039079,
+      "p99": 11.203574,
+      "maximum": 12.907261,
+      "over_limit": 1745,
+      "limit": 10.0
+    },
+    "apply_to_acquired_end_ms": {
+      "count": 3691,
+      "mean": 1.1479952920617718,
+      "p50": 1.151652,
+      "p95": 1.398266,
+      "p99": 1.546819,
+      "maximum": 5.41922,
+      "over_limit": 0,
+      "limit": 10.0
+    }
+  },
+  "active_frames": {
+    "native_selection_1": 1,
+    "protected_frames": 0,
+    "classical": 2743,
+    "classical_moving": 2706,
+    "stop_transition": 589,
+    "stop_positive_actual": 1
+  },
+  "speed_band_s": 14.610027271,
+  "skipped": 0,
+  "latency_ms": {
+    "capture_to_rgb_depth_callback": {
+      "samples": 527,
+      "p50": 22.405913,
+      "p95": 23.217147,
+      "max": 31.46435
+    },
+    "callback_to_transport": {
+      "samples": 527,
+      "p50": 0.423329,
+      "p95": 0.803301,
+      "max": 12.122427
+    },
+    "compression": {
+      "samples": 527,
+      "p50": 4.151243,
+      "p95": 5.057051,
+      "max": 11.024198
+    },
+    "transmit_and_host_barrier": {
+      "samples": 527,
+      "p50": 1.085497,
+      "p95": 1.461651,
+      "max": 20.396682
+    },
+    "nx_receive_and_restore": {
+      "samples": 527,
+      "p50": 14.598828,
+      "p95": 19.836883,
+      "max": 28.040331
+    },
+    "inference": {
+      "samples": 527,
+      "p50": 36.130942,
+      "p95": 39.175634,
+      "max": 43.700862
+    },
+    "native_metric": {
+      "samples": 527,
+      "p50": 3.812913,
+      "p95": 5.256072,
+      "max": 7.1404
+    },
+    "capture_to_host_ack": {
+      "samples": 527,
+      "p50": 80.786973,
+      "p95": 88.142145,
+      "max": 101.955694
+    },
+    "capture_to_metric_on_planned_frames": {
+      "samples": 411,
+      "p50": 80.159061,
+      "p95": 86.600145,
+      "max": 95.25142
+    },
+    "metric_to_decision": {
+      "samples": 411,
+      "p50": 4.157278,
+      "p95": 22.664286,
+      "max": 33.373397
+    },
+    "decision_to_first_request": {
+      "samples": 834,
+      "p50": 6.011108,
+      "p95": 9.656527,
+      "max": 24.440545
+    },
+    "capture_to_first_physical_apply": {
+      "samples": 834,
+      "p50": 118.963901,
+      "p95": 148.931392,
+      "max": 158.968953
+    }
+  },
+  "thermal": {
+    "cap_pct": 70,
+    "peak_c": 74.0,
+    "counter_delta": 0,
+    "restored_pct": 100
+  },
+  "sha256": {
+    "trial/target.json": "8e2ccb5ba9dfdc2839de8def0e415aa03bc9966c9fb17149945f15c3150d01a9",
+    "trial/result.json": "d636d4e55090d9426100d16cce6d967bd010f6ccc0f042c7f4f54e4b38246a9a",
+    "trial/trace.jsonl": "44ac748bc2ef0e4f768ce581dccfb2fa9a783329162dbadbed37d8a7443d3e88",
+    "trial/shadow-transport.json": "041f9e4df6d7b2167c50f4dad7340ee67fe7afc8f7ef227e2ee4f968ab6d3d80",
+    "nx/live-plan.jsonl": "3fb96fe4864217f23086ec619235bac7c719eef83148f1e625265a8928d2ac81",
+    "nx/central-1.events.csv": "d5fb0e878e86b4660a3860a87ee79aeb6ea574a2e8e4e2415c77b9927918a46a",
+    "nx/central-1.json": "b992ca609da76e2f920de4d6b2a4dc8a929d2b63efc9f8f6fd6af8ec95f5c68c",
+    "active-plan-audit.json": "bd293631c79e343e22a951cf1d43a982921e41d9f9c3b973fa8d831ff854648e",
+    "journal-audit.json": "77b2fc9a4dd2b1ddc2bb3445bcf4005c14f28d48e9681734a767c3e0a1ba0b63",
+    "integrated-audit.json": "ed9ff9498d3c7e63d0ce5e8f2d0a8e2ca7869c60ff4bd96eb04542bc69582e4f",
+    "stability.json": "a5c155874b0e3bd2841b313aa106846bbb4bd194a787cf4d2f7ede90869c8aa2",
+    "route-audit.json": "656de56749eb6f34e22398a3d396cb59178431e3fb25770fea6e7807de31a509",
+    "bounded-verdict.json": "66b92d7e19f187c6f2c5820e83a16691a9ff4b1641ef712f03f411ce7c82308a",
+    "runtime-verdict.json": "eb6a8424404bb70fd51ac05fcd1bbdba7ecc08429c2ba66432b79acd37c5d6f6"
+  },
+  "observation_to_brake": {
+    "plan": {
+      "frame": 3183,
+      "first_frame": 3183,
+      "observations": 1,
+      "range_m": 24.668479894052115,
+      "sequence": 878,
+      "capture_to_decision_ms": 87.796115,
+      "decision_to_dispatch_ms": 0.69017,
+      "decision_to_request_ms": 5.84275,
+      "decision_to_first_root_ms": 14.642125,
+      "first_frame_clearance_m": 23.56569467513009,
+      "capture_clearance_m": 23.56569467513009,
+      "decision_to_pressure_upper_ms": 61.395488
+    },
+    "geometry": {
+      "samples": 3691,
+      "brake": {
+        "frame": 3198,
+        "pressure_pa": 48000,
+        "decision_upper_ms": 61.395488
+      },
+      "min_clearance_m": 6.929233871358349,
+      "final_clearance_m": 6.930594050742798,
+      "max_offset_m": 0.0020102333070635002,
+      "max_speed_mps": 1.19921875,
+      "crossing": {
+        "entry_frame": 3139,
+        "exit_frame": 3463,
+        "request_frame": 3193,
+        "request_speed_mps": 1.1992186802194074,
+        "request_right_m": -1.288808711684387,
+        "final_right_m": 2.3901003760036645,
+        "occupied_samples": 324,
+        "min_clearance_m": 11.407179903726728
+      }
+    },
+    "control": {
+      "plans": {
+        "offered": 877,
+        "max_propulsion_n": 845.0704225352113,
+        "max_braking_n": 4225.352112676057,
+        "min_plan_reserve_ms": 56.111682
+      },
+      "target_frames": 1462,
+      "max_target_error_kmh": 0.1789018554687484,
+      "trigger_speed_kmh": 20.0332705078125,
+      "brake_response_upper_ms": 55.552738,
+      "standstill_upper_ms": 5745.577574,
+      "from_pre_request_sample_m": 16.13490435675664,
+      "from_post_request_sample_m": 16.079259740220877
+    }
+  }
+}
