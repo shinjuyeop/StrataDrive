@@ -1,10 +1,11 @@
+from copy import deepcopy
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
 from prepare_domain_extension_v1 import prepare
-from domain_plan_v1 import build
+from domain_plan_v1 import ASSETS, build
 from domain_extension_v1 import build_extension, validate_plan
 
 
@@ -42,15 +43,77 @@ class DomainExtensionTests(unittest.TestCase):
                 prepare(capture, source, freeze, None, root / "output")
             self.assertFalse((root / "output").exists())
 
-    def test_extension_rejects_changed_reference_and_road_pose(self):
+    def test_extension_rejects_changed_reference(self):
         p = build_extension()
         part = next(iter(p["partitions"].values()))
         part["cases"][1]["camera_pose"]["location"]["x"] += 0.1
         with self.assertRaises(ValueError):
             validate_plan(p)
+
+    def test_extension_rejects_changed_road_pose(self):
         p = build_extension()
         next(iter(p["partitions"].values()))["cases"][0]["actors"][0]["pose"][
             "location"
         ]["z"] += 0.1
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "extension pose/frustum"):
             validate_plan(p)
+
+    def test_each_occlusion_has_one_matching_reference(self):
+        for make_plan in (build, build_extension):
+            base = make_plan()
+            for change in ("duplicate", "weather", "variant_group"):
+                with self.subTest(plan=make_plan.__name__, change=change):
+                    plan = deepcopy(base)
+                    cases = plan["partitions"]["train-14"]["cases"]
+                    refs = [c for c in cases if c["stratum"] == "occluded_reference"]
+                    if change == "duplicate":
+                        # Keep case IDs and total count intact while losing a pair.
+                        refs[1].update(deepcopy(refs[0]), id=refs[1]["id"])
+                        reason = "one reference per occlusion"
+                    else:
+                        refs[0][change] = "CloudySunset" if change == "weather" else "other"
+                        reason = "occlusion metadata"
+                    with self.assertRaisesRegex(ValueError, reason):
+                        validate_plan(plan)
+
+    def test_extension_rejects_holdout_leakage_duplicates_and_malformed_references(self):
+        base = build_extension()
+
+        mutated = deepcopy(base)
+        mutated["quality_holdout_collected"] = True
+        with self.assertRaisesRegex(ValueError, "no quality holdout"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        mutated["partitions"]["validation-104"]["cases"][0]["actors"][0][
+            "blueprint"
+        ] = ASSETS["train"][0][0]
+        with self.assertRaisesRegex(ValueError, "split asset"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        mutated["partitions"]["train-14"]["cases"][0]["weather"] = "FoggyNight"
+        with self.assertRaisesRegex(ValueError, "weather"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        dup_id = mutated["partitions"]["train-14"]["cases"][0]["id"]
+        mutated["partitions"]["train-31"]["cases"][0]["id"] = dup_id
+        mutated["partitions"]["train-31"]["cases"][1]["reference_for"] = dup_id
+        with self.assertRaisesRegex(ValueError, "duplicate case"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        mutated["partitions"]["train-14"]["cases"][0]["actors"] = []
+        with self.assertRaisesRegex(ValueError, "person lateral extension"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        del mutated["partitions"]["train-14"]["cases"][1]["reference_for"]
+        with self.assertRaisesRegex(ValueError, "missing occlusion reference"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        mutated["partitions"]["train-14"]["cases"][1]["reference_for"] = "unknown"
+        with self.assertRaisesRegex(ValueError, "missing occlusion reference"):
+            validate_plan(mutated)

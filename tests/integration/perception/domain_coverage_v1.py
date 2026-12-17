@@ -3,7 +3,7 @@
 from collections import Counter
 from pathlib import Path
 from physical_ai.perception.dataset import read_json
-from domain_plan_v1 import WEATHER, ANGLES, DISTANCES
+from domain_plan_v1 import WEATHER, ANGLES, DISTANCES, occlusion_sources
 
 
 def assess(roots):
@@ -15,16 +15,31 @@ def assess(roots):
     negatives = Counter()
     missing = []
     rows = []
+    seen = set()
     for root in roots:
         frames = read_json(Path(root) / "support.json")["frames"]
-        lookup = {r["id"]: r for r in frames}
+        for frame in frames:
+            if frame["id"] in seen:
+                raise ValueError(f"duplicate support case: {frame['id']}")
+            seen.add(frame["id"])
+        sources = occlusion_sources(frames)
         for row in frames:
             if row["stratum"] == "occluded_reference":
-                original = lookup[row["reference_for"]]
-                target = next(a for a in original["actors"] if a["role"] == "target")
-                reference = next(a for a in row["actors"] if a["role"] == "target")
+                original = sources[row["reference_for"]]
+                target = next(
+                    (a for a in original["actors"] if a["role"] == "target"), None
+                )
+                reference = next(
+                    (a for a in row["actors"] if a["role"] == "target"), None
+                )
+                if target is None or reference is None:
+                    raise ValueError(f"missing occlusion target actor: {row['id']}")
                 a, b = target["object"], reference["object"]
-                ratio = a["visible_pixels"] / b["visible_pixels"] if a and b else None
+                ratio = (
+                    a["visible_pixels"] / b["visible_pixels"]
+                    if a and b and b["visible_pixels"] > 0
+                    else None
+                )
                 passed = bool(
                     target["qualified"]
                     and reference["qualified"]

@@ -157,6 +157,7 @@ class DomainRawTests(unittest.TestCase):
             path.write_text(json.dumps(cap))
             with self.assertRaisesRegex(ValueError, "settled pose"):
                 prepare(path, profile, freeze, exclusion, root / "bad-pose")
+            self.assertFalse((root / "bad-pose").exists())
             cap["scenes"][0]["actors"][0]["pose"]["location"]["x"] -= 0.03
             path.write_text(json.dumps(cap))
             old = json.loads((root / "prepared/data.json").read_text())["frames"][0][
@@ -165,3 +166,4 @@ class DomainRawTests(unittest.TestCase):
             exclusion.write_text(json.dumps(dict(rgb_sha256=[old])))
             with self.assertRaisesRegex(ValueError, "consumed"):
                 prepare(path, profile, freeze, exclusion, root / "bad-reuse")
+            self.assertFalse((root / "bad-reuse").exists())

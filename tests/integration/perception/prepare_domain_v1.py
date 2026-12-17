@@ -3,7 +3,9 @@
 from pathlib import Path
 from datetime import datetime
 import hashlib
+import shutil
 import sys
+import tempfile
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -100,155 +102,172 @@ def _prepare(capture, plan_path, freeze_path, exclusion_path, output, *, validat
         or cap["server_version"] != "294096e-dirty"
     ):
         raise ValueError("phase/SDK")
+    if exclusion_path is None:
+        raise ValueError("exclusion path required")
     prior = set(read_json(exclusion_path)["rgb_sha256"])
     seen = set()
     last = None
     frames = []
     support = []
     health = []
-    output.mkdir(parents=True, exist_ok=False)
-    (output / "rgb").mkdir()
-    for wanted, row, scene in zip(part["cases"], cap["frames"], cap["scenes"]):
-        if (
-            wanted["id"] != row["scene"]
-            or row["scene"] != scene["id"]
-            or row["frame"] != scene["frame"]
-        ):
-            raise ValueError("scene/frame lineage")
-        if last and (row["frame"] <= last[0] or row["source_ns"] <= last[1]):
-            raise ValueError("source ordering")
-        last = (row["frame"], row["source_ns"])
-        raw = {}
-        for stream in ("rgb", "instance"):
-            path = local_path(capture.parent, row[stream]["path"])
-            raw[stream] = path.read_bytes()
+    if output.exists():
+        raise FileExistsError(str(output))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{output.name}.", dir=output.parent))
+    try:
+        (staging / "rgb").mkdir()
+        for wanted, row, scene in zip(part["cases"], cap["frames"], cap["scenes"]):
             if (
-                sha256_file(path) != row[stream]["sha256"]
-                or len(raw[stream]) != 640 * 384 * 4
+                wanted["id"] != row["scene"]
+                or row["scene"] != scene["id"]
+                or row["frame"] != scene["frame"]
             ):
-                raise ValueError("raw pair hash/layout")
-        pixels = (
-            np.frombuffer(raw["rgb"], np.uint8)
-            .reshape(384, 640, 4)[:, :, [2, 1, 0]]
-            .copy()
-            .tobytes()
-        )
-        digest = hashlib.sha256(pixels).hexdigest()
-        if digest in prior or digest in seen:
-            raise ValueError("consumed or duplicate RGB")
-        seen.add(digest)
-        camera = CameraFrame(
-            FrameIdentity(
-                cap["epoch"], cap["clock_instance"], row["frame"], row["source_ns"]
-            ),
-            pixels,
-        )
-        health.append(image_health(camera))
-        check_pose(scene["camera_pose"], wanted["camera_pose"])
-        objects = visible_objects(raw["instance"])
-        by_id = {(o["class_id"], o["instance_id"]): o for o in objects}
-        if len(wanted["actors"]) != len(scene["actors"]):
-            raise ValueError("actor denominator")
-        planned = []
-        for n, (expected, actual) in enumerate(zip(wanted["actors"], scene["actors"])):
-            if (expected["class_id"], expected["blueprint"], expected["role"]) != (
-                actual["class_id"],
-                actual["blueprint"],
-                actual["role"],
-            ):
-                raise ValueError("actor identity")
-            check_pose(actual["pose"], expected["pose"])
-            check_pose(
-                actual["staging_requested_pose"], staging_pose(expected["pose"], n)
-            )
-            road = actual["road_readback"]
-            if (
-                road["projection_m"] > 2
-                or abs(road["clearance_error_m"]) > 0.15
-                or road["road_id"] != expected["road_node"]["road_id"]
-                or road["lane_id"] != expected["road_node"]["lane_id"]
-            ):
-                raise ValueError("actual road geometry")
-            for key, value in actual["requested_attributes"].items():
-                if actual["actor_attributes"][key].replace(" ", "") != value.replace(
-                    " ", ""
+                raise ValueError("scene/frame lineage")
+            if last and (row["frame"] <= last[0] or row["source_ns"] <= last[1]):
+                raise ValueError("source ordering")
+            last = (row["frame"], row["source_ns"])
+            raw = {}
+            for stream in ("rgb", "instance"):
+                path = local_path(capture.parent, row[stream]["path"])
+                raw[stream] = path.read_bytes()
+                if (
+                    sha256_file(path) != row[stream]["sha256"]
+                    or len(raw[stream]) != 640 * 384 * 4
                 ):
-                    raise ValueError("actor attribute readback")
-            ident = actual["actor_id"] % 65536
-            obj = by_id.get((expected["class_id"], ident))
-            rider = by_id.get((0, ident)) if expected["class_id"] in (1, 3) else None
-            planned.append(
+                    raise ValueError("raw pair hash/layout")
+            pixels = (
+                np.frombuffer(raw["rgb"], np.uint8)
+                .reshape(384, 640, 4)[:, :, [2, 1, 0]]
+                .copy()
+                .tobytes()
+            )
+            digest = hashlib.sha256(pixels).hexdigest()
+            if digest in prior or digest in seen:
+                raise ValueError("consumed or duplicate RGB")
+            seen.add(digest)
+            camera = CameraFrame(
+                FrameIdentity(
+                    cap["epoch"], cap["clock_instance"], row["frame"], row["source_ns"]
+                ),
+                pixels,
+            )
+            health.append(image_health(camera))
+            check_pose(scene["camera_pose"], wanted["camera_pose"])
+            objects = visible_objects(raw["instance"])
+            by_id = {(o["class_id"], o["instance_id"]): o for o in objects}
+            if len(wanted["actors"]) != len(scene["actors"]):
+                raise ValueError("actor denominator")
+            planned = []
+            seen_actors = set()
+            for n, (expected, actual) in enumerate(
+                zip(wanted["actors"], scene["actors"])
+            ):
+                if (expected["class_id"], expected["blueprint"], expected["role"]) != (
+                    actual["class_id"],
+                    actual["blueprint"],
+                    actual["role"],
+                ):
+                    raise ValueError("actor identity")
+                check_pose(actual["pose"], expected["pose"])
+                check_pose(
+                    actual["staging_requested_pose"], staging_pose(expected["pose"], n)
+                )
+                road = actual["road_readback"]
+                if (
+                    road["projection_m"] > 2
+                    or abs(road["clearance_error_m"]) > 0.15
+                    or road["road_id"] != expected["road_node"]["road_id"]
+                    or road["lane_id"] != expected["road_node"]["lane_id"]
+                ):
+                    raise ValueError("actual road geometry")
+                for key, value in actual["requested_attributes"].items():
+                    if actual["actor_attributes"][key].replace(" ", "") != value.replace(
+                        " ", ""
+                    ):
+                        raise ValueError("actor attribute readback")
+                ident = actual["actor_id"] % 65536
+                actor_key = (expected["class_id"], ident)
+                if actor_key in seen_actors:
+                    raise ValueError("duplicate actor instance id")
+                seen_actors.add(actor_key)
+                obj = by_id.get(actor_key)
+                rider = by_id.get((0, ident)) if expected["class_id"] in (1, 3) else None
+                planned.append(
+                    dict(
+                        blueprint=expected["blueprint"],
+                        class_id=expected["class_id"],
+                        role=expected["role"],
+                        instance_id=ident,
+                        object=obj,
+                        rider=rider,
+                        qualified=bool(obj and obj["quality_eligible"]),
+                        rider_qualified=bool(
+                            rider
+                            and rider["quality_eligible"]
+                            and 13 in rider["semantic_tags"]
+                        ),
+                    )
+                )
+            name = f"rgb/{wanted['id']}.rgb"
+            (staging / name).write_bytes(pixels)
+            metadata = {
+                k: wanted[k]
+                for k in (
+                    "id",
+                    "weather",
+                    "stratum",
+                    "target_class",
+                    "orientation_degrees",
+                    "variant_group",
+                )
+            }
+            if "reference_for" in wanted:
+                metadata["reference_for"] = wanted["reference_for"]
+            support.append(dict(**metadata, actors=planned))
+            frames.append(
                 dict(
-                    blueprint=expected["blueprint"],
-                    class_id=expected["class_id"],
-                    role=expected["role"],
-                    instance_id=ident,
-                    object=obj,
-                    rider=rider,
-                    qualified=bool(obj and obj["quality_eligible"]),
-                    rider_qualified=bool(
-                        rider
-                        and rider["quality_eligible"]
-                        and 13 in rider["semantic_tags"]
-                    ),
+                    scene=wanted["id"],
+                    rgb_path=name,
+                    rgb_sha256=digest,
+                    variant_group=wanted["variant_group"],
+                    objects=objects,
                 )
             )
-        name = f"rgb/{wanted['id']}.rgb"
-        (output / name).write_bytes(pixels)
-        metadata = {
-            k: wanted[k]
-            for k in (
-                "id",
-                "weather",
-                "stratum",
-                "target_class",
-                "orientation_degrees",
-                "variant_group",
-            )
-        }
-        if "reference_for" in wanted:
-            metadata["reference_for"] = wanted["reference_for"]
-        support.append(dict(**metadata, actors=planned))
-        frames.append(
-            dict(
-                scene=wanted["id"],
-                rgb_path=name,
-                rgb_sha256=digest,
-                variant_group=wanted["variant_group"],
-                objects=objects,
-            )
+        data = dict(
+            schema="m10-domain-prepared-v1",
+            split=part["split"],
+            partition=cap["partition"],
+            site=part["spawn_point_index"],
+            road_id=part["road_id"],
+            capture_sha256=sha256_file(capture),
+            plan_sha256=sha256_file(plan_path),
+            source_freeze_sha256=sha256_file(freeze_path),
+            frames=frames,
         )
-    data = dict(
-        schema="m10-domain-prepared-v1",
-        split=part["split"],
-        partition=cap["partition"],
-        site=part["spawn_point_index"],
-        road_id=part["road_id"],
-        capture_sha256=sha256_file(capture),
-        plan_sha256=sha256_file(plan_path),
-        source_freeze_sha256=sha256_file(freeze_path),
-        frames=frames,
-    )
-    write_json_new(output / "data.json", data)
-    write_json_new(output / "support.json", dict(frames=support))
-    report = dict(
-        status="PASS",
-        phase=plan["phase"],
-        frames=len(frames),
-        source_freeze_sha256=sha256_file(freeze_path),
-        capture_sha256=sha256_file(capture),
-        quality_supported_objects=sum(
-            o["quality_eligible"] for row in frames for o in row["objects"]
-        ),
-        small_fragments=sum(
-            not o["quality_eligible"] for row in frames for o in row["objects"]
-        ),
-        minimum_luma_std=min(h["luma_std"] for h in health),
-        rgb_sha256=sorted(seen),
-        scope="Raw/pose/labels reconstructed; coverage/export acceptance is separate; no model inference",
-    )
-    write_json_new(output / "reconstruction.json", report)
-    return report
+        write_json_new(staging / "data.json", data)
+        write_json_new(staging / "support.json", dict(frames=support))
+        report = dict(
+            status="PASS",
+            phase=plan["phase"],
+            frames=len(frames),
+            source_freeze_sha256=sha256_file(freeze_path),
+            capture_sha256=sha256_file(capture),
+            quality_supported_objects=sum(
+                o["quality_eligible"] for row in frames for o in row["objects"]
+            ),
+            small_fragments=sum(
+                not o["quality_eligible"] for row in frames for o in row["objects"]
+            ),
+            minimum_luma_std=min(h["luma_std"] for h in health),
+            rgb_sha256=sorted(seen),
+            scope="Raw/pose/labels reconstructed; coverage/export acceptance is separate; no model inference",
+        )
+        write_json_new(staging / "reconstruction.json", report)
+        staging.rename(output)
+        return report
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
 
 
 def preflight_gate(data):

@@ -1,7 +1,7 @@
 """Append-only model-free person occlusion variants; original1020 cases unchanged."""
 
 from copy import deepcopy
-from domain_plan_v1 import build, validate_plan as validate_base
+from domain_plan_v1 import WEATHER, build, validate_occlusion_geometry, validate_plan as validate_base
 from quality_geometry_v4 import camera_projection, road_pose
 from quality_benchmark import require
 
@@ -52,27 +52,55 @@ def validate_plan(plan):
         and plan["phase"] == "development-data",
         "known extension schema",
     )
+    require(
+        plan.get("reserved_future_holdout_site") == 127
+        and not plan.get("quality_holdout_collected"),
+        "no quality holdout",
+    )
+    for cls in (0, 1, 2, 3):
+        require(
+            not set(plan["assets"]["train"][str(cls)])
+            & set(plan["assets"]["validation"][str(cls)]),
+            "disjoint asset classes",
+        )
     base = build()
     require(
         set(plan["partitions"]) == set(base["partitions"]), "extension split/site set"
     )
+    seen = set()
     for run, part in plan["partitions"].items():
         require(
             part["spawn_point_index"] == base["partitions"][run]["spawn_point_index"]
             and part["split"] == base["partitions"][run]["split"]
+            and part["road_id"] == base["partitions"][run]["road_id"]
+            and part["spawn_point_index"] != 127
             and len(part["cases"]) == 12,
             "extension denominator/site",
         )
-        ids = {c["id"]: c for c in part["cases"]}
-        require(len(ids) == 12, "unique extension scenes")
+        allowed = plan["assets"][part["split"]]
         for c in part["cases"]:
+            require(c["id"] not in seen, "duplicate case")
+            seen.add(c["id"])
+            require(c["weather"] in WEATHER, "weather")
+            actors = c.get("actors")
             require(
-                c["target_class"] == 0
+                isinstance(actors, list)
+                and bool(actors)
+                and c["target_class"] == 0
                 and c["stratum"] in ("occluded", "occluded_reference")
-                and c["actors"][0]["right_m"] in (0.6, 0.85),
+                and actors[0]["right_m"] in (0.6, 0.85),
                 "person lateral extension only",
             )
-            for a in c["actors"]:
+            for a in actors:
+                require(
+                    a["blueprint"] != "vehicle.carlamotors.european_hgv",
+                    "incompatible asset denied",
+                )
+                cls_key = str(a["class_id"])
+                require(
+                    cls_key in allowed and a["blueprint"] in allowed[cls_key],
+                    "split asset assignment",
+                )
                 require(
                     a["pose"]
                     == road_pose(
@@ -86,12 +114,5 @@ def validate_plan(plan):
                     and a["camera_projection"]["in_frame"],
                     "extension pose/frustum",
                 )
-            if "reference_for" in c:
-                original = ids[c["reference_for"]]
-                require(
-                    c["camera_pose"] == original["camera_pose"]
-                    and c["actors"][0] == original["actors"][0]
-                    and len(c["actors"]) == 1,
-                    "exact unoccluded reference",
-                )
+        validate_occlusion_geometry(part["cases"])
     return plan

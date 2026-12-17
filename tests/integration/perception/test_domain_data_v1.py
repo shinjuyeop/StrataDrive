@@ -1,3 +1,4 @@
+from copy import deepcopy
 from pathlib import Path
 import hashlib
 import json
@@ -13,7 +14,8 @@ from physical_ai.perception.domain_data_v1 import (
     write_json_new,
 )
 from physical_ai.perception.contract import sha256_file
-from domain_plan_v1 import build, ASSETS
+from domain_coverage_v1 import assess
+from domain_plan_v1 import build, validate_plan, ASSETS
 
 
 class DomainDataTests(unittest.TestCase):
@@ -167,3 +169,118 @@ class DomainDataTests(unittest.TestCase):
             manifest.write_text(json.dumps(m))
             with self.assertRaisesRegex(ValueError, "visible mask"):
                 DomainDataset(root / "dataset", "train")
+
+    def test_validate_plan_rejects_actual_site_road_and_asset_split_leakage(self):
+        base = build()
+        mutated = deepcopy(base)
+        mutated["partitions"]["validation-104"]["spawn_point_index"] = 14
+        with self.assertRaisesRegex(ValueError, "site split"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        mutated["partitions"]["validation-104"]["split"] = "train"
+        with self.assertRaisesRegex(ValueError, "site split"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        mutated["partitions"]["validation-104"]["road_id"] = base["partitions"][
+            "train-14"
+        ]["road_id"]
+        with self.assertRaisesRegex(ValueError, "road split"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        mutated["partitions"]["train-14"]["road_id"] = 99999999
+        with self.assertRaisesRegex(ValueError, "road split"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        mutated["partitions"]["validation-104"]["cases"][0]["actors"][0][
+            "blueprint"
+        ] = ASSETS["train"][0][0]
+        with self.assertRaisesRegex(ValueError, "split asset"):
+            validate_plan(mutated)
+
+        mutated = deepcopy(base)
+        ref_case = next(
+            c
+            for c in mutated["partitions"]["validation-104"]["cases"]
+            if c["stratum"] == "occluded_reference"
+        )
+        del ref_case["reference_for"]
+        with self.assertRaisesRegex(ValueError, "missing occlusion reference"):
+            validate_plan(mutated)
+
+    def test_assess_handles_zero_reference_pixels_and_rejects_missing_reference(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            base_frames = [
+                dict(
+                    id="occ-0",
+                    weather="ClearNoon",
+                    stratum="occluded",
+                    target_class=0,
+                    orientation_degrees=15,
+                    variant_group="g",
+                    actors=[
+                        dict(
+                            blueprint=ASSETS["train"][0][0],
+                            class_id=0,
+                            role="target",
+                            qualified=True,
+                            rider_qualified=False,
+                            object=dict(visible_pixels=40),
+                        )
+                    ],
+                ),
+                dict(
+                    id="ref-0",
+                    weather="ClearNoon",
+                    stratum="occluded_reference",
+                    reference_for="occ-0",
+                    target_class=0,
+                    orientation_degrees=15,
+                    variant_group="g",
+                    actors=[
+                        dict(
+                            blueprint=ASSETS["train"][0][0],
+                            class_id=0,
+                            role="target",
+                            qualified=True,
+                            rider_qualified=False,
+                            object=dict(visible_pixels=0),
+                        )
+                    ],
+                ),
+            ]
+            (root / "support.json").write_text(json.dumps(dict(frames=base_frames)))
+            report = assess([root])
+            self.assertIsNone(report["occlusion_records"][0]["ratio"])
+            self.assertFalse(report["occlusion_records"][0]["qualified"])
+            with self.assertRaisesRegex(ValueError, "duplicate support case"):
+                assess([root, root])
+
+            for alteration in ("missing", "duplicate", "weather"):
+                with self.subTest(alteration=alteration):
+                    broken = deepcopy(base_frames)
+                    if alteration == "weather":
+                        broken[1]["weather"] = "CloudySunset"
+                    elif alteration == "duplicate":
+                        broken.append(dict(broken[1], id="ref-1"))
+                    else:
+                        broken.pop()
+                    (root / "support.json").write_text(json.dumps(dict(frames=broken)))
+                    with self.assertRaisesRegex(ValueError, "occlusion"):
+                        assess([root])
+
+            broken = deepcopy(base_frames)
+            broken[1]["reference_for"] = "nonexistent"
+            (root / "support.json").write_text(json.dumps(dict(frames=broken)))
+            with self.assertRaisesRegex(ValueError, "missing occlusion reference"):
+                assess([root])
+
+            broken = deepcopy(base_frames)
+            broken[1]["actors"] = []
+            (root / "support.json").write_text(json.dumps(dict(frames=broken)))
+            with self.assertRaisesRegex(ValueError, "missing occlusion target"):
+                assess([root])

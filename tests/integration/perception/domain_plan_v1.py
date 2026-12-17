@@ -237,6 +237,44 @@ def build(preflight=False):
     return plan
 
 
+def occlusion_sources(cases):
+    """Pair within a single run, including when reading exported support rows."""
+    sources = {c["id"]: c for c in cases if c["stratum"] == "occluded"}
+    matched = set()
+    for case in cases:
+        if case["stratum"] != "occluded_reference":
+            require("reference_for" not in case, "unexpected occlusion reference")
+            continue
+        ref = case.get("reference_for")
+        require(ref in sources, "missing occlusion reference")
+        require(ref not in matched, "one reference per occlusion")
+        matched.add(ref)
+        original = sources[ref]
+        require(
+            all(case[k] == original[k] for k in (
+                "weather", "target_class", "orientation_degrees", "variant_group"
+            )),
+            "occlusion metadata mismatch",
+        )
+    require(matched == sources.keys(), "one reference per occlusion")
+    return sources
+
+
+def validate_occlusion_geometry(cases):
+    sources = occlusion_sources(cases)
+    for case in cases:
+        if case["stratum"] == "occluded_reference":
+            original = sources[case["reference_for"]]
+            require(
+                len(original["actors"]) == 2
+                and original["actors"][0]["role"] == "target"
+                and original["actors"][1]["role"] == "occluder"
+                and case["camera_pose"] == original["camera_pose"]
+                and case["actors"] == original["actors"][:1],
+                "exact unoccluded reference",
+            )
+
+
 def validate_plan(plan):
     require(
         plan["schema"] == "m10-domain-data-plan-v1"
@@ -248,11 +286,26 @@ def validate_plan(plan):
         and not plan["quality_holdout_collected"],
         "no quality holdout",
     )
+    sites = SITES if plan["phase"] == "development-data" else {"preflight": 104}
+    require(set(plan["partitions"]) == set(sites), "site split")
+    roads = {
+        site["spawn_point_index"]: site["nodes"]["0"]["road_id"]
+        for site in read_json(SURVEY)["sites"]
+    }
     seen = set()
     for run, p in plan["partitions"].items():
         require(
             p["spawn_point_index"] != 127 and p["cases"],
             "reserved road and nonempty runs",
+        )
+        require(
+            p["spawn_point_index"] == sites[run] and p["split"] == run.split("-")[0],
+            "site split",
+        )
+        require(
+            p["spawn_point_index"] in roads
+            and p["road_id"] == roads[p["spawn_point_index"]],
+            "road split differs from surveyed site",
         )
         for c in p["cases"]:
             require(c["id"] not in seen, "duplicate case")
@@ -279,15 +332,27 @@ def validate_plan(plan):
                     and a["camera_projection"]["in_frame"],
                     "camera projection",
                 )
+        validate_occlusion_geometry(p["cases"])
     if plan["phase"] == "development-data":
         require(
-            set(plan["partitions"]) == set(SITES)
-            and all(len(p["cases"]) == 255 for p in plan["partitions"].values()),
+            all(len(p["cases"]) == 255 for p in plan["partitions"].values()),
             "frozen four-run denominator",
         )
-        train = set(SITES[k] for k in SITES if k.startswith("train"))
-        valid = {104}
-        require(not train & valid, "site split")
+        train_roads, valid_roads = set(), set()
+        for p in plan["partitions"].values():
+            if p["split"] == "train":
+                train_roads.add(p["road_id"])
+            else:
+                valid_roads.add(p["road_id"])
+            allowed = plan["assets"][p["split"]]
+            for c in p["cases"]:
+                for a in c["actors"]:
+                    cls_key = str(a["class_id"])
+                    require(
+                        cls_key in allowed and a["blueprint"] in allowed[cls_key],
+                        "split asset assignment",
+                    )
+        require(not train_roads & valid_roads, "road split")
         for cls in (0, 1, 2, 3):
             require(
                 not set(plan["assets"]["train"][str(cls)])
