@@ -1,0 +1,26 @@
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -48,4 +48,13 @@
+     def __init__(self, tap):
+         self.tap = tap
++        self.native_reader = None
++        library = os.environ.get("STRATADRIVE_M13_TAP_LIBRARY")
++        if library:
++            import ctypes
++            if not Path(library).is_absolute():
++                raise ValueError("expected absolute tap library path")
++            self.native_reader = ctypes.CDLL(library).m13_receive_tap
++            self.native_reader.argtypes = (ctypes.c_int, ctypes.c_int)
++            self.native_reader.restype = ctypes.c_int
+         self.reader, self.writer = socket.socketpair(type=socket.SOCK_SEQPACKET)
+         self.error = None
+@@ -59,4 +68,9 @@
+     def _receive(self):
+         try:
++            if self.native_reader is not None:
++                error = self.native_reader(self.tap.fileno(), self.writer.fileno())
++                if error:
++                    raise OSError(error, os.strerror(error))
++                return
+             while True:
+                 ready, _, _ = select.select((self.tap, self.writer), (), ())

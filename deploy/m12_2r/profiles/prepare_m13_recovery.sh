@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Dedicated low-speed SIL tree, separate from both the standard build and S01.
 set -euo pipefail
-if [[ $# != 1 ]]; then
-    echo 'Usage: prepare_m13_recovery.sh NEW_SOURCE_DIRECTORY' >&2
+if [[ $# != 1 && ( $# != 2 || $2 != --native-tap ) ]]; then
+    echo 'Usage: prepare_m13_recovery.sh NEW_SOURCE_DIRECTORY [--native-tap]' >&2
     exit 2
 fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -33,4 +33,8 @@ git -C "$repo" diff "$bearing^" "$bearing" -- central/world_model/metric_world_m
     >"$scratch/bearing.patch"
 (cd "$dest" && git apply --no-index "$scratch/bearing.patch" "$here/s01-zones.patch" \
     "$here/s01-poll.patch" "$here/m13-divider.patch")
+if [[ ${2:-} = --native-tap ]]; then
+    (cd "$dest" && git apply --no-index "$here/m13-tap.patch")
+    cp -- "$here/m13_tap_reader.cpp" "$dest/deploy/m12_2r/"
+fi
 printf '%s\n' "$dest"
