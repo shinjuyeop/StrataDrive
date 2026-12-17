@@ -1,6 +1,6 @@
 # 40km/h 직선의 분산 실시간 시험
 
-**미통과.** [동기식 기능 시험](m14-2-distributed.md)과 같은 Town06_Opt의 460m 직선에서 물리와 제어를 10ms마다 실행했다. [후속 시험](#실시간-갱신과-영상-변환-후속-시험)까지 포함한 최고 속도는 37.19km/h였다. 보호 전환 없이 40km/h 정속 10초와 정상 제동을 잇는 구간은 없었다.
+**미통과.** [동기식 기능 시험](m14-2-distributed.md)과 같은 Town06_Opt의 460m 직선에서 물리와 제어를 10ms마다 실행했다. [후속 시험](#실시간-갱신과-영상-변환-후속-시험)까지 포함한 최고 속도는 38.77km/h였다. 보호 전환 없이 40km/h 정속 10초와 정상 제동을 잇는 구간은 없었다.
 
 [실행별 수치와 해시](m14-2-horizon.json) · [원본 대조 도구](m12_2r/measure_horizon.py) · [속도별 시험 조건](../docs/test-plan/m14-speed-protocol.md)
 
@@ -149,6 +149,41 @@ w14oq와 w14or는 자세를 전달할 때 다음 조회를 미리 보냈다. 일
 w14os는 조회 순서를 원래대로 돌리고 차량 확인을 추가한 실행이다. 456번에서 정상 명령이 만료됐고, 정상 적용 1구간의 속도는 0km/h였다. 원거리 차량을 확인할 위치까지 도달하지 못했다. 375~445번 영상의 첫 전송 지연은 48.2ms에서 99.6ms로, 응답 확인은 127.7ms에서 167.9ms로 늘었다. 전체 1,142쌍에서 재전송은 0바이트였지만 수신 창 때문에 송신이 제한된 시간은 누적 1.159초였다. 이 누적값을 특정 프레임 하나의 지연 원인으로 볼 수 없다.
 
 여섯 회차에서 Host 최고 온도는 78~83°C였고 열 제한 카운터 증가량은 0이었다. 각 실행 후 CPU 상한 100% 복원과 엔진 지문, 외장 사본을 대조했다. 두 장치에서 차량 확인을 포함한 세계 모델 시험 36개가 각각 통과했다. 이 결과는 실시간 정속과 정차의 증거에 포함하지 않는다.
+
+### RGB와 깊이 전송 분리
+
+[세 회차의 수치와 원본 지문](m14-2-wall-dual.json)을 비교했다. 두 연결은 같은 상대 주소와 일회용 32바이트 값으로 짝지었다. 다음 RGB 한 장만 앞서 보낼 수 있다. 깊이는 직전 응답을 검증한 뒤 보냈다. 노출 번호와 시각, 원본 해시, 물리 적용과 계획의 기한은 그대로다. RGB 송신 누계에는 다음 영상이 포함될 수 있다.
+
+| 실행 | 변경 | 앞서 보낸 RGB / 1,142 | 촬영 → 확인 p95 | 촬영 → 첫 물리 적용 p95 | 결정 최대 | 정상 최고 속도 | 물리 누락 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| w14ot | 전송 분리 | 8 | 106.39ms | 149.10ms | 9.903ms | 38.77km/h | 0 |
+| w14ov | 복사 중 Host 인터프리터 잠금 해제 | 5 | 104.57ms | 149.10ms | 9.946ms | 32.82km/h | 1 |
+| w14ow | CARLA 허용 CPU에 6 추가 | 2 | 99.52ms | 158.96ms | 10.468ms | 25.41km/h | 0 |
+
+확인 지연은 모든 영상 쌍, 물리 적용 지연은 정상 명령과 연결한 표본만 사용했다. 각각 한 회차라서 속도 차이를 변경의 효과로 단정할 수 없다. w14ou는 격리 실행 디렉터리에 복사 모듈이 빠져 영상을 생성하지 못했다. 원본을 보존하고 모듈을 실행 전 소스 목록과 해시 검사에 포함했다.
+
+- w14ot에서 계획 755건 모두 10ms 이내였지만 2,917번에서 물리 구간 도중 명령이 만료됐다. 직전 2,916번 자세를 읽은 뒤 같은 번호의 IMU 콜백이 도착했다. Orin은 이전 IMU를 사용해 입력 나이를 23.37ms로 판정했다. 2,745번의 원거리 작은 후보와 2,752번의 누락 뒤에도 정상 적용이 이어졌다.
+- w14ov에서 영상 준비 CPU 시간 p95는 6.72ms에서 6.01ms로, Host 자세 수신 시작부터 송신 완료까지 p95는 2.23ms에서 1.36ms로 줄었다. 그러나 2,491번에서는 후자가 10.07ms였다. 마지막 계획이 직전 명령 만료보다 7.24ms 늦었다.
+- w14ow는 2,021번에 Orin이 보호로 전환했다. 늦은 결정 직전 PLAN 응답을 읽고 입력을 구성하는 데 8.436ms가 지났고, 이 중 해당 스레드의 CPU 시간은 0.903ms였다. 나머지 시간을 응답 해석 비용으로 간주할 수 없다.
+
+세 시험에서 Host 최고 온도는 각각 79, 84, 79°C였다. 논리 CPU 16개에서 시험 중 열 제한 횟수는 증가하지 않았다. w14os 종료와 w14ot 시작 사이 패키지 카운터가 32 증가해 장시간 열 안정성은 미확인이다. 시험마다 CPU 상한 100% 복원과 외장 사본, 엔진 파일을 확인했다.
+
+w14ot는 `--dual`, w14ov와 w14ow는 `--copy`로 소스를 생성한다. CARLA의 CPU 목록은 앞 두 회차에서 `0,1,3,5`, 마지막에 `0,1,3,5,6`이었다. 아래는 복사 모듈을 사용하는 Host 준비와 기록 대조 예다. 실행하는 Python과 같은 ABI의 헤더를 사용한다.
+
+```bash
+p=deploy/m12_2r
+bash "$p/profiles/prepare_s01_horizon.sh" "$new_source" --copy
+c="$new_source/tests/integration/carla"
+gcc -std=c11 -O3 -Wall -Wextra -Werror -fPIC -shared $(python3-config --includes) \
+  "$c/m14_camera_copy.c" -o "$c/m14_camera_copy$(python3-config --extension-suffix)"
+export PYTHONPATH="$new_source/deploy/m12_2r:$new_source/deploy/m12_2:$new_source/deploy:$c:$new_source/tests/integration/perception:$new_source/central/world_model:$new_source"
+python3 "$p/profiles/check_horizon_dual.py"
+python3 "$p/profiles/check_horizon_copy.py"
+root=/e/stratadrive-m141lead/night/long/high/horizon
+python3 "$p/measure_horizon.py" "$root"/w14o{t,v,w}
+python3 "$p/audit_horizon_link.py" "$root/w14ot/trial"
+python3 "$p/audit_active_boundary.py" "$root/w14ow" --controller
+```
 
 ### 후속 시험 재현
 

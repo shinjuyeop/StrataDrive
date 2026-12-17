@@ -1,0 +1,833 @@
+{
+  "w14ot": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 1000,
+      "available": 1065,
+      "ms": {
+        "callback": {
+          "p50": 31.5857,
+          "p95": 35.6818,
+          "max": 48.644
+        },
+        "first_send": {
+          "p50": 39.764,
+          "p95": 45.7193,
+          "max": 80.4012
+        },
+        "verified_ack": {
+          "p50": 95.1658,
+          "p95": 106.3866,
+          "max": 167.5351
+        },
+        "nx_restore_pair": {
+          "p50": 51.0895,
+          "p95": 55.1345,
+          "max": 84.5235
+        },
+        "nx_inference": {
+          "p50": 36.2644,
+          "p95": 40.8845,
+          "max": 51.7699
+        },
+        "nx_metric": {
+          "p50": 1.2199,
+          "p95": 2.0706,
+          "max": 4.241
+        }
+      }
+    },
+    "protected": 5296,
+    "skipped": 0,
+    "plans": 755,
+    "late": [],
+    "controller_requests": 2404,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 38.7703,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/pose-timing.csv": "578aa7049616a5349a457b881d43dd9bfc93fe6398757c838c7067c1906eabaf",
+      "trial/shadow-pairs.jsonl": "cedb2e3a59fb1d2d19e734606dd85d7d4c5fa9e2e8145a644321133ab91849c9",
+      "nx/pose-pipeline.csv": "b8cec667ec33768f4948e2252f5c94d4e07d47c4b9928ce148d5d25d916f1f6b",
+      "trial/native-first-boundary.csv": "a6a19293d727491ca9038064919336e964fbc20bc6f81be2db8e6acdb7c5ffb7",
+      "trial/result.json": "fcd00858fa896374a2b5788b2044bcc39322287b663c7b05703637d998192851",
+      "trial/shadow-observations.jsonl": "23ab05e209b42d322d5abdf0d65c841fa0e55b78c7a36b51164b4deb8042043f",
+      "trial/shadow-transport.json": "3a09e7cbce5801c72254b0ba90f38811de8debcce95f7ba4437bc82b6fe9ff87",
+      "nx/live-plan.jsonl": "2346135031357282fa1972ccc3138fba4b40ce15fe71cc70d1c2c22d45c00f07",
+      "active-plan-audit.json": "0b3d0576b1275c088d27c0cc0d4f6aabd253c8713a0ac3999491ff65550b52b3",
+      "stability.json": "97b0d2ec606f1bb161fb7e967269bd8ef44d6775704518b1afdd307db12ee37f",
+      "nx/central-1.events.csv": "8ef5c7df626834cec8259e46feabe6c6c325b848dc643cc78827842efa14e2cc",
+      "bounded-verdict.json": "971a9d1778edcf988600f07e7f72d9545cecb77fd29064b3eced7056fa3d37a0"
+    },
+    "prepare": {
+      "native": {
+        "samples": 356,
+        "p50": 1.334613,
+        "p95": 4.320874,
+        "max": 9.429876
+      },
+      "reused": {
+        "samples": 399,
+        "p50": 0.489939,
+        "p95": 1.496667,
+        "max": 4.483633
+      }
+    },
+    "slot_to_submit": {
+      "samples": 755,
+      "p50": 0.907812,
+      "p95": 3.58667,
+      "max": 9.429876
+    },
+    "small_gains": 24,
+    "max_decision_ms": 9.902791,
+    "terminal": {
+      "frame": 2917,
+      "reason": "CARLA_server_trip",
+      "wait": "native_command_expiry_within_interval",
+      "decision_minus_prior_expiry_ms": -48.737103
+    },
+    "thermal": {
+      "peak_c": 79.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 31.585658,
+        "p95": 35.681776,
+        "max": 48.643971
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 3.130254,
+        "p95": 7.485941,
+        "max": 33.13163
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.887569,
+        "p95": 15.915303,
+        "max": 39.117398
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 9.002286,
+        "p95": 12.372382,
+        "max": 51.593537
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 51.089501,
+        "p95": 55.134526,
+        "max": 84.52353
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 36.264404,
+        "p95": 40.884462,
+        "max": 51.769947
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.219888,
+        "p95": 2.070641,
+        "max": 4.240967
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 95.165772,
+        "p95": 106.386579,
+        "max": 167.535078
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 370,
+        "p50": 95.640514,
+        "p95": 105.894039,
+        "max": 113.4778
+      },
+      "metric_to_decision": {
+        "samples": 370,
+        "p50": 2.692811,
+        "p95": 11.027667,
+        "max": 21.612949
+      },
+      "decision_to_first_request": {
+        "samples": 716,
+        "p50": 5.314033,
+        "p95": 9.526105,
+        "max": 16.977374
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 715,
+        "p50": 129.005237,
+        "p95": 149.10476,
+        "max": 159.979887
+      }
+    },
+    "image_link": {
+      "pairs": 1142,
+      "overlap": 8,
+      "overlap_ms": {
+        "p50": 6.0373,
+        "p95": 33.006,
+        "max": 33.006
+      },
+      "rgb_submit_ms": {
+        "p50": 0.1753,
+        "p95": 0.2533,
+        "max": 7.9294
+      },
+      "depth_link": {
+        "pairs": 1142,
+        "totals": {
+          "sent": 1099622085,
+          "retransmitted": 0,
+          "busy_us": 38016000,
+          "window_us": 238000,
+          "buffer_us": 0
+        },
+        "with_retransmit": 0,
+        "busy_ms": {
+          "p50": 32.0,
+          "p95": 59.0,
+          "max": 81.0
+        },
+        "rtt_ms": {
+          "p50": 4.345,
+          "p95": 7.334,
+          "max": 12.671
+        },
+        "longest_busy": {
+          "frame": 3186,
+          "rtt_us": 7375,
+          "cwnd": 661,
+          "queued_bytes": 587628,
+          "sent": 1043843,
+          "retransmitted": 0,
+          "busy_us": 81000,
+          "window_us": 0,
+          "buffer_us": 0
+        }
+      },
+      "rgb_last": {
+        "at_ns": 501453875673080,
+        "rtt_us": 4023,
+        "cwnd": 467,
+        "not_sent": 0,
+        "busy_us": 7081000,
+        "window_us": 213000,
+        "buffer_us": 0,
+        "sent": 745976247,
+        "retransmitted": 576
+      }
+    },
+    "first": {
+      "frame": 1149,
+      "boxes": [
+        {
+          "label": 0,
+          "score": 0.627220630645752,
+          "box": [
+            1276.6550130644216,
+            637.6313290728147,
+            1289.1097833489414,
+            661.9612142101385
+          ],
+          "unique_samples": 36,
+          "full": {
+            "pixels": 350,
+            "interior": 276,
+            "nearest_m": 399.0672521384616,
+            "farthest_m": 609.6662569267544,
+            "eligible": false
+          }
+        }
+      ],
+      "retained": true,
+      "gap": {
+        "frame": 1156,
+        "previous": 1149,
+        "age_s": 0.06999999800000001,
+        "tracks": [],
+        "margin_px": 5,
+        "depth_sha256": "dcb9f06003887778b627f1d45186ac976633b0b770af429b3ef4ffd6681dcab8",
+        "region": {
+          "pixels": 840,
+          "interior": 840,
+          "nearest_m": 214.40976281336737,
+          "farthest_m": 683.1316367395336
+        }
+      },
+      "depth_sha256": "a9bd0356157e3e36fe3227d1ac36c649e2b06ba20556530e51a91608c314197e",
+      "reason": 0,
+      "track_reasons": [
+        3
+      ]
+    },
+    "prep_cpu_ms": {
+      "p50": 1.3515,
+      "p95": 6.7214,
+      "max": 7.7666
+    },
+    "prep_ms": {
+      "p50": 2.9905,
+      "p95": 7.3431,
+      "max": 14.3806
+    },
+    "poses": 8000,
+    "later_callbacks": 1,
+    "pose_start_to_send_ms": {
+      "p50": 0.923,
+      "p95": 2.2326,
+      "max": 12.8673
+    }
+  },
+  "w14ov": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 922,
+      "available": 994,
+      "ms": {
+        "callback": {
+          "p50": 32.3391,
+          "p95": 37.0285,
+          "max": 47.0063
+        },
+        "first_send": {
+          "p50": 40.1635,
+          "p95": 47.3299,
+          "max": 84.368
+        },
+        "verified_ack": {
+          "p50": 95.9364,
+          "p95": 104.5723,
+          "max": 144.3888
+        },
+        "nx_restore_pair": {
+          "p50": 50.6186,
+          "p95": 53.8772,
+          "max": 59.3667
+        },
+        "nx_inference": {
+          "p50": 35.6984,
+          "p95": 40.8823,
+          "max": 49.3657
+        },
+        "nx_metric": {
+          "p50": 1.2217,
+          "p95": 2.0011,
+          "max": 3.8903
+        }
+      }
+    },
+    "protected": 5709,
+    "skipped": 1,
+    "plans": 630,
+    "late": [],
+    "controller_requests": 2007,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 32.8195,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/pose-timing.csv": "bb8375dc7edb44c55493ebf331a8d9ab3bb34ee9c69fdf7efa4db84c0d4742f3",
+      "trial/shadow-pairs.jsonl": "dd91bc438c525b7fcdca213f1ce249044fe1ab63007b44a297578ef380d8006f",
+      "nx/pose-pipeline.csv": "9c164663f6ab41003f68042523879932f2e9c9189669e892c5494478b2536c02",
+      "trial/native-first-boundary.csv": "7230386b216684f3a205d0c28a26044bf46d2754fe76a94ec842985eddf1c53a",
+      "trial/result.json": "e30ba022aee0cfbd6100c403b34303bbbf77357713e11c9fb23cc18f7221a4d1",
+      "trial/shadow-observations.jsonl": "4997139f27751d1518a4a7a7fb0c9f964b8054b3a493007175b459ed45e34e34",
+      "trial/shadow-transport.json": "ff27c5143121bac5dad410bedb62dafab62bf0c07edeb0d0da77f7a121f44a21",
+      "nx/live-plan.jsonl": "02acc59cf45393e66942cff4c66dbec8835856bdd85d0ae3758be3db806671c5",
+      "active-plan-audit.json": "d1677ca1b8677e3c2be5586266bb29a027a1d48ba517fd32b8f065aac431d015",
+      "stability.json": "9efcbfb3ffccb6476316fd5b3498fe6542ef45921c6854ad0179942cc18ddd9e",
+      "nx/central-1.events.csv": "d0df6df6332b41e2d944a42934200dcd142720d6e57590b974f5ff7a2a3d3f4a",
+      "bounded-verdict.json": "bd256043f614f4f853c45abf14f0acd77137744631f9bdf0d9eaee4d25984dec"
+    },
+    "prepare": {
+      "native": {
+        "samples": 248,
+        "p50": 1.328308,
+        "p95": 4.190179,
+        "max": 8.634927
+      },
+      "reused": {
+        "samples": 382,
+        "p50": 0.49954,
+        "p95": 1.798342,
+        "max": 3.923992
+      }
+    },
+    "slot_to_submit": {
+      "samples": 630,
+      "p50": 0.832416,
+      "p95": 3.135737,
+      "max": 8.634927
+    },
+    "small_gains": 15,
+    "max_decision_ms": 9.946019,
+    "terminal": {
+      "frame": 2491,
+      "reason": "CARLA_server_trip",
+      "wait": "native_command_expiry_within_interval",
+      "decision_minus_prior_expiry_ms": 7.238967
+    },
+    "thermal": {
+      "peak_c": 84.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 32.339144,
+        "p95": 37.028498,
+        "max": 47.006341
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 2.001356,
+        "p95": 6.580834,
+        "max": 36.892014
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.85369,
+        "p95": 15.834651,
+        "max": 32.945802
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 9.159684,
+        "p95": 12.214081,
+        "max": 22.911043
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 50.618605,
+        "p95": 53.877228,
+        "max": 59.366689
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 35.698409,
+        "p95": 40.882293,
+        "max": 49.365694
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.22168,
+        "p95": 2.001101,
+        "max": 3.890263
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 95.936385,
+        "p95": 104.572329,
+        "max": 144.38879
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 311,
+        "p50": 96.76646,
+        "p95": 106.519698,
+        "max": 115.388592
+      },
+      "metric_to_decision": {
+        "samples": 311,
+        "p50": 2.660167,
+        "p95": 10.175916,
+        "max": 24.127658
+      },
+      "decision_to_first_request": {
+        "samples": 591,
+        "p50": 5.223787,
+        "p95": 9.176133,
+        "max": 16.258616
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 591,
+        "p50": 129.01531,
+        "p95": 149.097572,
+        "max": 159.132397
+      }
+    },
+    "image_link": {
+      "pairs": 1142,
+      "overlap": 5,
+      "overlap_ms": {
+        "p50": 6.7269,
+        "p95": 16.5418,
+        "max": 16.5418
+      },
+      "rgb_submit_ms": {
+        "p50": 0.1935,
+        "p95": 0.3141,
+        "max": 16.9935
+      },
+      "depth_link": {
+        "pairs": 1142,
+        "totals": {
+          "sent": 1050161524,
+          "retransmitted": 0,
+          "busy_us": 37444000,
+          "window_us": 9000,
+          "buffer_us": 0
+        },
+        "with_retransmit": 0,
+        "busy_ms": {
+          "p50": 31.0,
+          "p95": 62.0,
+          "max": 80.0
+        },
+        "rtt_ms": {
+          "p50": 4.127,
+          "p95": 7.865,
+          "max": 11.18
+        },
+        "longest_busy": {
+          "frame": 2669,
+          "rtt_us": 10142,
+          "cwnd": 605,
+          "queued_bytes": 625217,
+          "sent": 951112,
+          "retransmitted": 0,
+          "busy_us": 80000,
+          "window_us": 0,
+          "buffer_us": 0
+        }
+      },
+      "rgb_last": {
+        "at_ns": 501898461533995,
+        "rtt_us": 5276,
+        "cwnd": 521,
+        "not_sent": 0,
+        "busy_us": 7956000,
+        "window_us": 0,
+        "buffer_us": 0,
+        "sent": 860364897,
+        "retransmitted": 0
+      }
+    },
+    "first": {
+      "frame": 2669,
+      "boxes": [
+        {
+          "label": 0,
+          "score": 0.6045158505439758,
+          "box": [
+            1320.8657916275536,
+            652.483112570362,
+            1329.3074522670963,
+            665.7828248926829
+          ],
+          "unique_samples": 20,
+          "full": {
+            "pixels": 140,
+            "interior": 96,
+            "nearest_m": 132.60425760927626,
+            "farthest_m": 450.15148682906994,
+            "eligible": false
+          }
+        }
+      ],
+      "retained": true,
+      "gap": {
+        "frame": 2676,
+        "previous": 2669,
+        "age_s": 0.06999999800000001,
+        "tracks": [],
+        "margin_px": 5,
+        "depth_sha256": "ad5b42c2e24996d9b3dd0d81e76c90ca36976c31a7112364e0e293610f52d8ca",
+        "region": {
+          "pixels": 480,
+          "interior": 480,
+          "nearest_m": 106.35033773032916,
+          "farthest_m": 450.9368435624399
+        }
+      },
+      "depth_sha256": "f68b3e03f43e900ce98dbafefedeb0c02f7ffad5ff6c65d9960e67329eb3ffee",
+      "reason": 0,
+      "track_reasons": [
+        3
+      ]
+    },
+    "prep_cpu_ms": {
+      "p50": 1.3229,
+      "p95": 6.0107,
+      "max": 8.8518
+    },
+    "prep_ms": {
+      "p50": 1.8904,
+      "p95": 6.4951,
+      "max": 12.0684
+    },
+    "poses": 8000,
+    "later_callbacks": 0,
+    "pose_start_to_send_ms": {
+      "p50": 0.9071,
+      "p95": 1.3628,
+      "max": 10.0734
+    }
+  },
+  "w14ow": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 1095,
+      "available": 914,
+      "ms": {
+        "callback": {
+          "p50": 31.4514,
+          "p95": 34.6466,
+          "max": 51.7151
+        },
+        "first_send": {
+          "p50": 39.3025,
+          "p95": 43.3395,
+          "max": 88.8119
+        },
+        "verified_ack": {
+          "p50": 93.5879,
+          "p95": 99.5221,
+          "max": 143.544
+        },
+        "nx_restore_pair": {
+          "p50": 50.0641,
+          "p95": 53.0033,
+          "max": 57.1237
+        },
+        "nx_inference": {
+          "p50": 35.6015,
+          "p95": 39.1509,
+          "max": 47.0767
+        },
+        "nx_metric": {
+          "p50": 1.2101,
+          "p95": 2.0206,
+          "max": 3.5814
+        }
+      }
+    },
+    "protected": 6189,
+    "skipped": 0,
+    "plans": 509,
+    "late": [
+      {
+        "frame": 2019,
+        "scene": 2007,
+        "to_submit_ms": 9.990242,
+        "to_decision_ms": 10.467637
+      }
+    ],
+    "controller_requests": 1513,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 25.4074,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/pose-timing.csv": "50a01b5e40e403d2f04313329532b3eca7bdfe41669f9d849f4096a1a3838b52",
+      "trial/shadow-pairs.jsonl": "dc03e341fa7693e2302b2f5828ccc701ccfbcd1bd782c2894730945b9ecf1d7b",
+      "nx/pose-pipeline.csv": "c1b4b45c87e10eccb808f20b1d2aec5041933d2b25014c37df894d96dfe5435a",
+      "trial/native-first-boundary.csv": "e382330a933efe0377ae659ae244a407da17cb154e6b866418aaee8151d61a7a",
+      "trial/result.json": "8ec354ca0354540471f6ad5308e149f0ef7622e8c4fac1743f1aa6e5639a67f9",
+      "trial/shadow-observations.jsonl": "39d2e02bc37fede0643f2b5f93c0ad298387686964cf68e4cd65f48f44b4dc3d",
+      "trial/shadow-transport.json": "b729eed089fa3c7310307cf42708a46105a995ee470594b8a179f59e55437dc3",
+      "nx/live-plan.jsonl": "0262ec238399708fdc9169f82bfa04d8c8a14fd132acc5791a3ab1fe566bc6fc",
+      "active-plan-audit.json": "cccb894d408b1b967d02f46fe15d3d1e4af9259438b9d6d26503699ec5c9024b",
+      "stability.json": "684025df33211248d08ee9686568572fa9ab7ff70101a62e4937a9481cd3d1d3",
+      "nx/central-1.events.csv": "ee8b0e9156413dc7b01e7871ef323c3f877108178e4444771c719f470c87aed3",
+      "bounded-verdict.json": "385bad4d585d7afb463ccb210643d8ca60a3ca9e446e32f189e676e4d28e95ff"
+    },
+    "prepare": {
+      "native": {
+        "samples": 220,
+        "p50": 1.167789,
+        "p95": 4.273605,
+        "max": 9.990242
+      },
+      "reused": {
+        "samples": 289,
+        "p50": 0.468562,
+        "p95": 1.291634,
+        "max": 3.617644
+      }
+    },
+    "slot_to_submit": {
+      "samples": 509,
+      "p50": 0.755485,
+      "p95": 2.800812,
+      "max": 9.990242
+    },
+    "small_gains": 28,
+    "max_decision_ms": 10.467637,
+    "terminal": {
+      "frame": 2021,
+      "reason": "NX_authority",
+      "wait": "",
+      "decision_minus_prior_expiry_ms": -15.196761
+    },
+    "thermal": {
+      "peak_c": 79.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 31.45143,
+        "p95": 34.646604,
+        "max": 51.715142
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 1.747594,
+        "p95": 4.945898,
+        "max": 42.49357
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.718634,
+        "p95": 15.116281,
+        "max": 18.829758
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 8.969702,
+        "p95": 11.679696,
+        "max": 16.307567
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 50.064109,
+        "p95": 53.003326,
+        "max": 57.12371
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 35.601503,
+        "p95": 39.150856,
+        "max": 47.076666
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.210126,
+        "p95": 2.020622,
+        "max": 3.581354
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 93.587881,
+        "p95": 99.522087,
+        "max": 143.543955
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 242,
+        "p50": 93.490304,
+        "p95": 102.227417,
+        "max": 107.223037
+      },
+      "metric_to_decision": {
+        "samples": 242,
+        "p50": 2.730025,
+        "p95": 17.461955,
+        "max": 23.579311
+      },
+      "decision_to_first_request": {
+        "samples": 467,
+        "p50": 5.369327,
+        "p95": 9.477102,
+        "max": 23.74303
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 467,
+        "p50": 129.01603,
+        "p95": 158.956138,
+        "max": 179.594205
+      }
+    },
+    "image_link": {
+      "pairs": 1142,
+      "overlap": 2,
+      "overlap_ms": {
+        "p50": 3.0332,
+        "p95": 4.8951,
+        "max": 4.8951
+      },
+      "rgb_submit_ms": {
+        "p50": 0.1825,
+        "p95": 0.2616,
+        "max": 5.2903
+      },
+      "depth_link": {
+        "pairs": 1142,
+        "totals": {
+          "sent": 994584719,
+          "retransmitted": 0,
+          "busy_us": 37928000,
+          "window_us": 5000,
+          "buffer_us": 0
+        },
+        "with_retransmit": 0,
+        "busy_ms": {
+          "p50": 32.0,
+          "p95": 44.0,
+          "max": 77.0
+        },
+        "rtt_ms": {
+          "p50": 4.717,
+          "p95": 6.104,
+          "max": 10.987
+        },
+        "longest_busy": {
+          "frame": 4261,
+          "rtt_us": 8425,
+          "cwnd": 615,
+          "queued_bytes": 606266,
+          "sent": 867001,
+          "retransmitted": 0,
+          "busy_us": 77000,
+          "window_us": 0,
+          "buffer_us": 0
+        }
+      },
+      "rgb_last": {
+        "at_ns": 502300861432926,
+        "rtt_us": 4633,
+        "cwnd": 443,
+        "not_sent": 0,
+        "busy_us": 6903000,
+        "window_us": 0,
+        "buffer_us": 0,
+        "sent": 743258410,
+        "retransmitted": 0
+      }
+    },
+    "first": {
+      "frame": null,
+      "boxes": [],
+      "retained": false,
+      "track_reasons": []
+    },
+    "prep_cpu_ms": {
+      "p50": 1.2968,
+      "p95": 1.7669,
+      "max": 7.0931
+    },
+    "prep_ms": {
+      "p50": 1.6606,
+      "p95": 4.7948,
+      "max": 12.0456
+    },
+    "poses": 8000,
+    "later_callbacks": 0,
+    "pose_start_to_send_ms": {
+      "p50": 0.9023,
+      "p95": 1.3157,
+      "max": 6.3629
+    }
+  }
+}
