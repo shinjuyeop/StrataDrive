@@ -1,0 +1,130 @@
+--- a/physical_ai/perception/cuda_resize_2k_v1.cu
++++ b/physical_ai/perception/cuda_resize_2k_v1.cu
+@@ -30,7 +30,7 @@
+   int stride;
+   std::array<int, output> begin{}, count{};
+   std::vector<int> weights;
+-  explicit Axis(int input) {
++  Axis(int input, double step) {
+     const double scale = static_cast<double>(input) / output;
+     const double pivot = input==width ? width*.5 : height*.5 - width*.5*std::tan(5.*3.141592653589793/180.);
+     const double radius_bound = 3.*scale;
+@@ -41,9 +41,9 @@
+       const double offset = (xx + 0.5)*scale - pivot;
+       const double edge = offset<0 ? pivot : input-pivot;
+       const double t = offset/edge;
+-      const double q = (1.-central_step)*t*t;
+-      const double center = pivot + offset*(central_step+q);
+-      const double radius = std::max(1.,scale*(central_step+3.*q));
++      const double q = (1.-step)*t*t;
++      const double center = step==1. ? (xx+.5)*scale : pivot + offset*(step+q);
++      const double radius = std::max(1.,scale*(step+3.*q));
+       const double ss = 1.0/radius;
+       begin[xx] = std::max(0, static_cast<int>(center - radius + 0.5));
+       count[xx] = std::min(input, static_cast<int>(center + radius + 0.5)) - begin[xx];
+@@ -117,6 +117,7 @@
+   FlatAxis *horizontal=nullptr,*vertical=nullptr;
+   cudaStream_t stream=nullptr;cudaEvent_t done=nullptr;
+   bool failed=false;
++  int view=0;
+   ~Workspace() {
+     if(stream)cudaStreamSynchronize(stream);
+     if(done)cudaEventDestroy(done);
+@@ -134,20 +135,24 @@
+   CUDA_CHECK(cudaStreamCreateWithFlags(&w.stream,cudaStreamNonBlocking));
+   CUDA_CHECK(cudaEventCreateWithFlags(&w.done,cudaEventBlockingSync|cudaEventDisableTiming));
+   CUDA_CHECK(cudaMalloc(&w.source,source_bytes));CUDA_CHECK(cudaMalloc(&w.scratch,scratch_bytes));
+-  CUDA_CHECK(cudaMalloc(&w.result,result_bytes));CUDA_CHECK(cudaMalloc(&w.horizontal,sizeof(FlatAxis)));
+-  CUDA_CHECK(cudaMalloc(&w.vertical,sizeof(FlatAxis)));
++  CUDA_CHECK(cudaMalloc(&w.result,result_bytes));CUDA_CHECK(cudaMalloc(&w.horizontal,2*sizeof(FlatAxis)));
++  CUDA_CHECK(cudaMalloc(&w.vertical,2*sizeof(FlatAxis)));
+   CUDA_CHECK(cudaMallocHost(&w.host_source,source_bytes));CUDA_CHECK(cudaMallocHost(&w.host_result,result_bytes));
+-  const auto h=flatten(Axis(width)),v=flatten(Axis(height));
+-  CUDA_CHECK(cudaMemcpy(w.horizontal,&h,sizeof(h),cudaMemcpyHostToDevice));
+-  CUDA_CHECK(cudaMemcpy(w.vertical,&v,sizeof(v),cudaMemcpyHostToDevice));
++  // Both coefficient sets share the same persistent ORT input tensor.
++  for(int i=0;i<2;++i) {
++    const double step=i ? 1. : central_step;
++    const auto h=flatten(Axis(width,step)),v=flatten(Axis(height,step));
++    CUDA_CHECK(cudaMemcpy(w.horizontal+i,&h,sizeof(h),cudaMemcpyHostToDevice));
++    CUDA_CHECK(cudaMemcpy(w.vertical+i,&v,sizeof(v),cudaMemcpyHostToDevice));
++  }
+   return 0;
+ }
+ int resize(Workspace& w, const unsigned char* source) {
+   std::memcpy(w.host_source,source,source_bytes);
+   CUDA_CHECK(cudaMemcpyAsync(w.source,w.host_source,source_bytes,cudaMemcpyHostToDevice,w.stream));
+-  horizontal_pass<<<(output*height+255)/256,256,0,w.stream>>>(w.source,w.scratch,w.horizontal);
++  horizontal_pass<<<(output*height+255)/256,256,0,w.stream>>>(w.source,w.scratch,w.horizontal+w.view);
+   CUDA_CHECK(cudaGetLastError());
+-  vertical_pass<<<(output*output*3+255)/256,256,0,w.stream>>>(w.scratch,w.result,w.vertical);
++  vertical_pass<<<(output*output*3+255)/256,256,0,w.stream>>>(w.scratch,w.result,w.vertical+w.view);
+   CUDA_CHECK(cudaGetLastError());
+   return 0;
+ }
+@@ -204,3 +209,12 @@
+
+ // Fail closed on a mismatched detector resize library before accepting inputs.
+ extern "C" double strata_m14_step() noexcept {return central_step;}
++
++// Called only by the single inference owner between completed calls.
++extern "C" int strata_m14_select(void* handle, int view) noexcept {
++  if(!handle || (view!=0 && view!=1))return 10001;
++  auto& w=*static_cast<Workspace*>(handle);
++  if(w.failed)return 10003;
++  w.view=view;
++  return 0;
++}
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -37,6 +37,31 @@
+     horizon = 288 - 480 * math.tan(math.radians(5))
+     return [project(value, 576, horizon) if i % 2 else project(value, 960, 480)
+             for i, value in enumerate(box)]
++
++
++class PreviousWidth:
++    """Select one full-field transform before each inference, starting focused."""
++    def __init__(self, resize):
++        self.resize = resize
++        self.select = resize.library.strata_m14_select
++        self.select.argtypes = [c.c_void_p, c.c_int]
++        self.select.restype = c.c_int
++        self.uniform = False
++        self.apply(False)
++
++    def apply(self, uniform):
++        if self.select(self.resize.handle, int(uniform)):
++            raise RuntimeError("S01 view selection failed")
++        self.uniform = uniform
++
++    def finish(self, detections):
++        # The current image and its inverse map always use the same table.
++        step = 1. if self.uniform else .375
++        boxes = [[label, score, list(box) if self.uniform else restore_camera_box(box)]
++                 for label, score, box in detections]
++        cars = [b for label, score, b in boxes if label == 2 and score >= .60]
++        self.apply(len(cars) == 1 and cars[0][2] - cars[0][0] >= 43)
++        return step, boxes
+
+
+ def now():
+@@ -503,6 +528,7 @@
+             if not (step() == .375 and (args.width, args.height, args.size) == (960, 576, 640)
+                     and args.shadow_detections and not args.shadow_zoom):
+                 raise ValueError("invalid S01 camera projection")
++            sampling = PreviousWidth(detector.resize)
+             if args.warmup_samples:
+                 samples = json.loads((args.warmup_samples / "samples.json").read_text())
+                 if not samples:
+@@ -646,9 +672,8 @@
+                     if graph:
+                         result["cuda_graph"] = True
+                     if args.shadow_detections:
+-                        result["sampling_step"] = .375
+                         result["network_detections"] = detections
+-                        detections = [[k, score, restore_camera_box(box)] for k, score, box in detections]
++                        result["sampling_step"], detections = sampling.finish(detections)
+                         result.update(model_sha256=args.model_sha256, detections=detections,
+                                       rgb_sha256=rgb_sha.hex(), depth_sha256=depth_sha.hex())
+                 elif detector is not None:

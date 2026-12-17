@@ -1,0 +1,39 @@
+--- a/tests/integration/carla/m11_classical_replay.cpp
++++ b/tests/integration/carla/m11_classical_replay.cpp
+@@ -117,7 +117,8 @@
+ #ifndef STRATADRIVE_LEARNED_PLANNER_ORT
+         if(wall_s01)throw std::runtime_error("wall planner build required");
+ #endif
+-        const bool straight20=wall_s01 || (argc==3 && (line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR" ||
++        const bool offline=argc==3 && line=="PROFILE M14-1-S01-NANO-REPLAY";
++        const bool straight20=offline || wall_s01 || (argc==3 && (line=="PROFILE M14-1-S01" || line=="PROFILE M14-1-S01-CAR" ||
+                                         line=="PROFILE M14-1-S01-CROSSING" || line=="PROFILE M14-1-S01-FOLLOW" ||
+                                         line=="PROFILE M14-1-S01-BRAKING"));
+         const bool flat60=argc==3 && line=="PROFILE M14-3-FLAT";
+@@ -137,7 +138,7 @@
+         config.speed_cap_mps=std::stod(argv[2]);config.mass_kg=1696;config.closed_fixture_near_field=true;
+         const PlanningRoute route(points,config);
+         const ClassicalPlanner planner(route);
+-        const auto camera=wall_s01?MetricCameraProfile::Nano960Shadow:MetricCameraProfile::Reference2k;
++        const auto camera=(wall_s01 || offline)?MetricCameraProfile::Nano960Shadow:MetricCameraProfile::Reference2k;
+         const MetricWorldModel world(metric_calibration(camera),flat60?MetricCorridorProfile::Flat120Probe:
+             straight40?MetricCorridorProfile::LongStraightFixture:
+             straight20?MetricCorridorProfile::WideStraightFixture:
+@@ -147,7 +148,7 @@
+         const auto active=active_setting?std::string(active_setting):"";
+         if(flat60 && !active.empty())throw std::runtime_error("flat road functional only");
+         const bool reactive=active=="classical";
+-        const auto minimum_release=reactive?30'000'000ULL:0ULL;
++        const auto minimum_release=(reactive || offline)?30'000'000ULL:0ULL;
+         PlanGate gate(route,!active.empty(),active=="learned"?kInterleavedPeriodNs:minimum_release);
+         const auto* cruise_setting=std::getenv("STRATADRIVE_M13_REPLAY_CRUISE_MPS");
+         const double cruise=cruise_setting?std::stod(cruise_setting):0.;
+@@ -209,7 +210,7 @@
+             if(flags&2)in>>audit.capture_pose.emplace();
+             if(flags&4)in>>audit.force.emplace();
+             if(flags&8)in>>audit.scene.emplace();
+-            if(wall_s01 && audit.scene && audit.scene->revision!=camera_contract(camera).revision)
++            if((wall_s01 || offline) && audit.scene && audit.scene->revision!=camera_contract(camera).revision)
+                 throw std::runtime_error("S01 wall camera revision");
+ #ifdef STRATADRIVE_LEARNED_PLANNER_ORT
+             std::optional<LocalizationImu> imu;

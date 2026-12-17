@@ -2,7 +2,7 @@
 # The M14 S01 experiment uses the original M13 deployment workflow in its own tree.
 set -euo pipefail
 if [[ $# != 1 && $# != 2 ]]; then
-    echo "Usage: prepare_s01_wall.sh NEW_SOURCE_DIRECTORY [normal|fault|imu-tail|obstacle|focus|crossing|braking|braking-capture|braking-reserve|braking-preview|braking-focus]" >&2
+    echo "Usage: prepare_s01_wall.sh NEW_SOURCE_DIRECTORY [normal|fault|imu-tail|obstacle|focus|crossing|braking|braking-capture|braking-reserve|braking-preview|braking-focus|braking-adaptive|braking-closure|braking-wall]" >&2
     exit 2
 fi
 patches=(s01-wall20)
@@ -11,12 +11,15 @@ case "${2:-normal}" in
     obstacle) patches+=(s01-obstacle) ;;
     focus) patches+=(s01-obstacle s01-focus) ;;
     crossing|braking) patches+=(s01-obstacle s01-focus s01-actors "s01-$2") ;;
-    braking-capture|braking-reserve|braking-preview|braking-focus)
+    braking-capture|braking-reserve|braking-preview|braking-focus|braking-adaptive|braking-closure|braking-wall)
         patches+=(s01-obstacle)
-        if [[ $2 == braking-focus ]]; then patches+=(s01-focus); fi
+        if [[ $2 == braking-focus || $2 == braking-adaptive || $2 == braking-closure || $2 == braking-wall ]]; then patches+=(s01-focus); fi
         patches+=(s01-actors s01-braking s01-loss)
         if [[ $2 != braking-capture ]]; then patches+=(s01-reserve); fi
-        if [[ $2 == braking-preview || $2 == braking-focus ]]; then patches+=(s01-preview); fi
+        if [[ $2 == braking-preview || $2 == braking-focus || $2 == braking-adaptive || $2 == braking-closure || $2 == braking-wall ]]; then patches+=(s01-preview); fi
+        if [[ $2 == braking-adaptive || $2 == braking-closure || $2 == braking-wall ]]; then patches+=(s01-adaptive); fi
+        if [[ $2 == braking-closure || $2 == braking-wall ]]; then patches+=(s01-closure); fi
+        if [[ $2 == braking-wall ]]; then patches+=(s01-braking-wall); fi
         ;;
     fault) patches+=(s01-fault) ;;
     imu-tail) patches+=(s01-fault s01-imu-tail) ;;

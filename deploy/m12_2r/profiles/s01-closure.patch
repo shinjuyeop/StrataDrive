@@ -1,0 +1,112 @@
+--- a/central/planning/classical_planner.cpp
++++ b/central/planning/classical_planner.cpp
+@@ -259,6 +259,7 @@
+         v*v/(2*result.deceleration_mps2);
+     double closing_bound=0;
+     bool fixed_target=false;
++    bool closing_on_lead=false;
+     if((config_.straight20() || config_.extended40()) && !scene.count && corridor.status==CorridorStatus::UnassociatedObject) {
+         // The straight camera can see beyond the last supported ground
+         // cell on a bend. Never count those cells as drivable. For a
+@@ -473,6 +474,12 @@
+             rotate(track.velocity_world_mps.x,track.velocity_world_mps.y,-heading_[segment]).x:0;
+         result.lead_speed_mps=std::max(0.,raw_speed);
+         result.moving_lead=track.class_id!=0 && measured_velocity && track.observations>=4 && raw_speed>=.40;
++        // A positive lead speed alone does not imply sustainable following.
++        // Even the upper fitted speed must be below the closing speed.
++        const double upper=raw_speed+2*track.sigma_velocity_mps.x;
++        closing_on_lead=config_.straight20() && (track.class_id==2 || track.class_id==7) &&
++            measured_velocity && track.observations>=4 && raw_speed>=0. &&
++            upper<v-upper && track.unknown_speed_bound_mps==8.;
+         fixed_target=track.class_id==0 || (measured_velocity && raw_speed<.40 && track.observations>=4);
+         closing_bound=measured_velocity?std::max(0.,2*track.sigma_velocity_mps.x-raw_speed):
+             track.unknown_speed_bound_mps;
+@@ -484,6 +491,7 @@
+         result.lead_speed_mps=0;
+         result.moving_lead=false;
+         fixed_target=false;
++        closing_on_lead=false;
+     }
+     const double gap=std::min(result.clear_m,result.obstacle_gap_m-closing_bound*kReaction);
+     if(gap<kNormalReserve+result.stop_distance_m || !footprint_supported(in,{},0)) {
+@@ -497,8 +505,13 @@
+     const auto braking_margin=gap-kNormalReserve-result.stop_distance_m;
+     const bool handoff_due=config_.extended40() && !config_.bend40() &&
+         braking_margin<=v*(.20+kReaction);
++    // Reserve the current scene and response, then a complete stop if the
++    // next observation loses velocity. No forward travel credit for the lead.
++    constexpr double horizon=.20+kReaction;
++    const bool follow_stop=closing_on_lead && corridor.status==CorridorStatus::DetectedObject &&
++        gap<=kNormalReserve+.30+8.*horizon+2.*v*horizon+v*v/(2*result.deceleration_mps2);
+     result.stop=result.obstacle && v>.15 &&
+-        ((fixed_target && braking_margin<=v+.72) || handoff_due);
++        ((fixed_target && braking_margin<=v+.72) || handoff_due || follow_stop);
+     if(result.stop && result.deceleration_mps2<braking_limit-1e-6) {
+         result.reason=PlanReason::Force;return result;
+     }
+--- a/tests/integration/carla/m7_1f/classical_planner_test.cpp
++++ b/tests/integration/carla/m7_1f/classical_planner_test.cpp
+@@ -1278,6 +1278,63 @@
+     EXPECT_FALSE(valid->usable(now,f.current,f.force));
+ }
+
++TEST(ClassicalPlanner, ClosingOnSlowerLeadReservesNextObservation) {
++    const auto points=straight20_points();
++    PlannerRouteConfig config;
++    config.speed_cap_mps=20./3.6;
++    config.mass_kg=1696;
++    config.revision=PlannerRouteConfig::kStraight20Revision;
++    config.closed_fixture_near_field=true;
++    PlanningRoute route(points,config);
++    ClassicalPlanner planner(route);
++    Fixture f;
++    f.current.state={points[0].x_m,points[0].y_m,-.000341,3.,0};
++    f.capture.state=f.current.state;
++    f.capture.state[0]-=.12;
++    f.scene.corridor={CorridorStatus::DetectedObject,4.99,15.99,25,1.45,15.99,161,161};
++    f.scene.count=1;
++    auto& track=f.scene.tracks[0];
++    track.track_id=1;track.class_id=2;track.observations=4;track.status=TrackStatus::PositionVelocity;
++    track.source_ns=f.scene.capture.source_ns;track.frame=f.scene.capture.frame;track.expires_ns=f.scene.expires_ns;
++    track.surface_world_m={points[0].x_m+16.5,points[0].y_m};track.velocity_world_mps={3.,0};
++    track.sigma_position_m={.1,.1};track.sigma_velocity_mps={.1,.1};
++    track.half_length_m=2;track.half_width_m=1;track.unknown_speed_bound_mps=8;
++    track.image_box={2,.9,1100,600,1450,850};
++
++    track.velocity_world_mps={1.,0};
++    PlanReason why{};
++    auto plan=planner.plan(f.input,f.world,1,f.limits);
++    ASSERT_TRUE(plan);
++    ASSERT_TRUE(f.limits.moving_lead);
++    EXPECT_TRUE(plan->normal_stop);
++    EXPECT_TRUE(PlanGate(route).evaluate(*plan,f.input,f.world,why));
++    plan->normal_stop=false;
++    EXPECT_FALSE(PlanGate(route).evaluate(*plan,f.input,f.world,why));
++
++    // With a higher lead speed or uncertain closing, keep pacing instead.
++    track.velocity_world_mps={1.6,0};
++    plan=planner.plan(f.input,f.world,2,f.limits);
++    ASSERT_TRUE(plan);
++    EXPECT_FALSE(plan->normal_stop);
++    track.velocity_world_mps={1.,0};
++    track.sigma_velocity_mps.x=.4;
++    plan=planner.plan(f.input,f.world,3,f.limits);
++    ASSERT_TRUE(plan);
++    EXPECT_FALSE(plan->normal_stop);
++    track.sigma_velocity_mps.x=.1;
++    f.scene.corridor.clear_to_m=21.99;
++    f.scene.corridor.first_obstacle_m=21.99;
++    track.surface_world_m.x=points[0].x_m+22.5;
++    plan=planner.plan(f.input,f.world,4,f.limits);
++    ASSERT_TRUE(plan);
++    EXPECT_FALSE(plan->normal_stop);
++    f.scene.corridor.clear_to_m=7.99;
++    f.scene.corridor.first_obstacle_m=7.99;
++    track.surface_world_m.x=points[0].x_m+8.5;
++    EXPECT_FALSE(planner.plan(f.input,f.world,5,f.limits));
++    EXPECT_EQ(f.limits.reason,PlanReason::Clearance);
++}
++
+ TEST(ClassicalPlanner, MovingLeadPaceReservesDepthOnlyReaction) {
+     const auto points=straight20_points();
+     PlannerRouteConfig config;

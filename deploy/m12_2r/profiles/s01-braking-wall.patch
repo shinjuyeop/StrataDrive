@@ -1,0 +1,22 @@
+--- a/tools/carla/m7_nodrive/M7NoDrivePort.cpp
++++ b/tools/carla/m7_nodrive/M7NoDrivePort.cpp
+@@ -742,7 +742,7 @@
+           Lead.InitialMillimetresPerSecond > (M14Lead ? 5555U : 2000U) ||
+           !Number(*Spec, TEXT("final_mm_per_s"), Lead.FinalMillimetresPerSecond) ||
+           Lead.FinalMillimetresPerSecond >= Lead.InitialMillimetresPerSecond ||
+-          (WallLead && (Lead.First != 5080 || Lead.Last != 5440 ||
++          (WallLead && (Lead.First != 5190 || Lead.Last != 5550 ||
+               Lead.InitialMillimetresPerSecond != 3600 || Lead.FinalMillimetresPerSecond != 0)))
+         return Encode(Response(false, TEXT("lead_fixture_binding")));
+       auto* Fixture = Episode.FindCarlaActor(static_cast<uint32>(LeadId));
+--- a/tests/integration/carla/m7_wall_carla_probe.py
++++ b/tests/integration/carla/m7_wall_carla_probe.py
+@@ -131,7 +131,7 @@
+         obstacle=world.get_blueprint_library().find('vehicle.audi.a2')
+         location=spawn.transform(carla.Location(x=31.5, y=0.))
+         target=world.spawn_actor(obstacle,carla.Transform(location,carla.Rotation(yaw=spawn.rotation.yaw)))
+-        fixture=dict(fixture_lead=dict(actor=str(target.id),first_tick='5080',last_tick='5440',
++        fixture=dict(fixture_lead=dict(actor=str(target.id),first_tick='5190',last_tick='5550',
+                                        initial_mm_per_s='3600',final_mm_per_s='0'))
+         def box(vehicle):
+             bounds=vehicle.bounding_box

@@ -1,6 +1,6 @@
 # 20km/h 분산 실시간 선행차 시험
 
-**11회 모두 선행차가 감속하기 전에 보호 제동으로 전환했다.** 정속 대역에서 최장 11.81초를 기록했지만 이 시간은 앞차 속도에 맞춰 추종한 시간이 아니다. [동기식 추종](m14-1-follow.md)과 [감속 후 정차](m14-1-braking.md)는 별도로 판정했다.
+**14회 중 한 번 앞차의 감속에 대응했지만 정상 정차까지 이어진 실행은 없었다.** 정속 대역에서 최장 11.81초를 기록했지만 이 시간은 앞차 속도에 맞춰 추종한 시간이 아니다. [동기식 추종](m14-1-follow.md)과 [감속 후 정차](m14-1-braking.md)는 별도로 판정했다.
 
 [회차별 수치와 증거 지문](m14-1-wall-follow.json) · [정지 차량](m14-1-wall-obstacle.md) · [횡단 보행자](m14-1-wall-crossing.md)
 
@@ -85,6 +85,25 @@ python3 -m compare_follow_views "$zoom" "$zoom/actors/checkview/records" \
     --decoded "$zoom/actors/checkview/decode.jsonl" --metric "$metric" | cmp - deploy/m14-1-follow-views.json
 ```
 
+## 감속 중 정상 제동 판단
+
+[세 실행의 독립 물리 측정과 지문](m14-1-wall-closure.json)에는 첫 정상 구동을 기준으로 한 10초 구간, 보호 전 마지막 프레임과 장치별 시각 표본 수를 담았다. 앞차를 확인하기 전 자차의 20km/h 유지 시간은 추종 시간과 구분한다.
+
+| 실행 | 20km/h 유지 | 마지막 정상 프레임 | Orin 추론 p95 | 계획 결정 최대 | 물리 주기 누락 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| w14ln | 11.70초 | 5,620 | 39.56ms | 9.75ms | 0 |
+| w14lo | 11.75초 | 4,347 | 39.26ms | 6.69ms | 0 |
+| w14lp | 11.20초 | 4,355 | 39.92ms | 8.05ms | 1 |
+
+추론은 보호 전까지, 결정은 기록된 계획 전체에서 각각 Orin 내부 시각을 사용했다. 매회 900장에 한 번씩 추론했다. 이전 승용차 한 대의 복원 폭이 43픽셀 이상이면 다음 화면은 균일 축소, 그 외에는 중심 간격 0.375를 사용했다. 분리된 변환과 같은 결과인지 Orin에서 먼저 확인했다. 다섯 구간 120장 중 중심 변환 96장, 균일 축소 24장 모두 픽셀과 검출 결과가 같았다. 세 번 전환하면서도 CUDA 그래프의 입력 주소는 변하지 않았다.
+
+- w14ln에서 앞차가 감속한 지 0.26초 후 속도가 0.25m/s 이상 줄었다. 자차는 1.71초 후 같은 폭으로 감속했다. 10초 창에서 평균 절대 속도 오차 0.067m/s, 간격 오차 p95 1.96m였다. 마지막 20표본은 이미 앞차가 감속한 구간이다. 감속 시작 3.45초 뒤 앞차 속도 0.150m/s에서 보호로 전환했다. 최소 간격은 8.85m, 독립 정지 여유 최솟값은 4.21m였다.
+- [접근 속도를 고려한 제동](../docs/archive/design-decisions.md#adr-0200)을 추가했다. 저장한 원래 결정 100개를 재현하고 후보 필드와 거부 사유를 확인했다. 바꾼 계획기는 감속 시작 2.45초 후 자차 3.03m/s, 계획상 여유 거리 11.88m, 정지 필요 거리 5.61m에서 첫 정차를 선택했다. 그 뒤의 입력은 기존 제어에서 얻은 값이다. 폐루프 정차는 미검증이다.
+- w14lo는 4,333번 영상에서 승용차를 놓쳤다. 깊이로 표면을 확인했지만 세 번째 결정 시점에 이전 추적이 만료됐다. 감속 일정과 22표본이 겹쳤다.
+- w14lp는 [출발 준비 차이를 반영한 일정](../docs/test-plan/m14-speed-protocol.md#20kmh-분산-선행차의-출발-기준과-판정)에서 중첩이 0이었다. 4,346번과 4,353번에 연속으로 검출이 끊겨 추종 구간 중 보호로 바뀌었다. 양쪽의 시각 교환 827건은 일치했다. 보호 이후 Host에만 한 건이 더 남아 통합 판정 파일이 비었다. 이 회차의 장치 간 지연은 집계하지 않았다.
+
+매회 물리 6,300구간에서 만료 명령 적용은 없었다. Host 최고 온도는 순서대로 78, 78, 79°C였고 열 제한 횟수는 증가하지 않았다. 계획기와 감독기 시험은 Host 및 Orin에서 각각 33개를 통과했다.
+
 ## 재현
 
 ```bash
@@ -92,7 +111,7 @@ tmp=$(mktemp -d)
 bash deploy/m12_2r/profiles/prepare_s01_wall.sh "$tmp/focus" braking
 bash deploy/m12_2r/profiles/prepare_s01_wall.sh "$tmp/record" braking-capture
 # w14lk, w14ll, w14lm
-for profile in braking-reserve braking-preview braking-focus; do
+for profile in braking-reserve braking-preview braking-focus braking-adaptive braking-closure braking-wall; do
   bash deploy/m12_2r/profiles/prepare_s01_wall.sh "$tmp/$profile" "$profile"
 done
 ```
@@ -100,3 +119,19 @@ done
 첫 트리는 w14la의 중심 변환을, 두 번째 트리는 w14ld의 균일 축소와 기록기를 생성한다. 두 장치에서 같은 트리를 사용한다. [보행자 시험의 빌드와 실행 절차](m14-1-wall-crossing.md)를 따르되 차량 시나리오와 6,300구간을 사용한다. 균일 축소에는 기존 960→640 변환을 사용한다. 최초 추적 상실 시점까지 최대 24쌍을 메모리에 두고 종료할 때 `trial/loss-pairs`에 쓴다. 이 기록은 관측 공백을 채우거나 명령 유효기간을 바꾸지 않는다.
 
 [추종 제어의 적용 범위](../docs/archive/design-decisions.md#adr-0198)는 별도로 제한했다. 두 제어 변경 모두 Host와 Orin NX에서 각각 계획기와 감독기 시험 32개를 통과했다. 추가 변환과 약한 후보 확인은 외부 시험 트리에서만 실행했다. 다음 검증은 두 상자가 하나의 표면을 나타내는 경우와 실제 두 차량이 겹치는 경우를 구별해야 한다. 현재 깊이와 연속 측정이 뒷받침되지 않는 입력에서는 보호 조건을 유지한다.
+
+
+w14ln, w14lo, w14lp에는 순서대로 마지막 세 프로필을 사용했다. [CUDA 모듈 빌드](m14-1-wall-obstacle.md)는 각 트리의 소스를 사용한다. 분산 실행 결과 폴더를 `$RUN`으로 지정한다. 원래 일정에는 `--wall-prep`을 빼고, 물리 진단만 필요하면 `--diagnostics`를 추가한다.
+
+```bash
+export PYTHONPATH=.:deploy:deploy/m12_2r:tests/integration/carla:tests/integration/perception
+python3 deploy/m12_2r/audit_s01_follow.py "$RUN" --wall-prep
+```
+
+저장 입력 비교는 별도의 복사본에서 수행한다. `braking-adaptive`와 `braking-closure`의 소스에 각각 [재생 전용 패치](m12_2r/profiles/s01-follow-replay.patch)를 적용하고 `m11_classical_replay`를 빌드한다. 원래 Nano960 모델 설정과 30ms 계획 간격을 복원하는 용도다. 이 바이너리를 실시간 시험에 배치하지 않는다.
+
+```bash
+P="$tmp/braking-closure"
+export PYTHONPATH="$P:$P/deploy:$P/deploy/m12_2r:$P/tests/integration/carla:$PYTHONPATH"
+python3 deploy/m12_2r/profiles/replay_follow_planner.py "$W14LN" "$METRIC" "$BEFORE" "$AFTER" "$ROUTE"
+```

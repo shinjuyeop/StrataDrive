@@ -55,7 +55,7 @@ def references(path, terminal=None):
                 min_plan_reserve_ms=min_reserve / 1e6)
 
 
-def audit(run, *, terminal=None):
+def audit(run, *, terminal=None, braking_lead=False):
     active = json.loads((run / 'active-plan-audit.json').read_text())
     stable = json.loads((run / 'stability.json').read_text())
     gateway = json.loads((run / 'nx/central-1.json').read_text())
@@ -87,7 +87,9 @@ def audit(run, *, terminal=None):
                 stopped = position
     require(len(errors) == band['classical_frames'] == band['last_frame'] - band['first_frame'] + 1
             and max(errors) <= .05 and not band['learned_frames'], 'incorrect target band')
-    require(before and trigger and stopped and abs(trigger[1] - TARGET) * 3.6 <= 1,
+    require(before and trigger and stopped and
+            ((terminal and .15 < trigger[1] <= 3.6 + 1/3.6) if braking_lead
+             else abs(trigger[1] - TARGET) * 3.6 <= 1),
             'stop missing or approach speed outside the S01 band')
     return dict(plans=plans, target_frames=len(errors), max_target_error_kmh=max(errors) * 3.6,
                 trigger_speed_kmh=trigger[1] * 3.6, brake_response_upper_ms=stable['brake_45kpa_upper_ns'] / 1e6,

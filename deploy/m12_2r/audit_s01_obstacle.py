@@ -139,13 +139,15 @@ def check_walker(samples, origin, scene, binding, request, capture):
                 final_right_m=prev, occupied_samples=len(occupied))
 
 
-def car_geometry(run, terminal=None, *, crossing=False, capture=None):
+def car_geometry(run, terminal=None, *, crossing=False, capture=None, lead_log=None):
     """Project both bounding boxes onto the frozen route's initial tangent."""
     trial = run / 'trial'
     result = json.loads((trial/'result.json').read_text())
     scene = result['obstacle']
     ego, other = scene['ego'], scene['target']
-    station = 143.5 if crossing else 145.
+    following = lead_log is not None
+    require(not (crossing and following), 'mixed actor modes')
+    station = 31.5 if following else 143.5 if crossing else 145.
     blueprint = 'walker.pedestrian.0001' if crossing else 'vehicle.audi.a2'
     require(result['target_destroyed'] and 'target_cleanup_error' not in result and
             other['blueprint'] == blueprint and
@@ -187,7 +189,16 @@ def car_geometry(run, terminal=None, *, crossing=False, capture=None):
         dx, dy = direction
         displacement = math.dist(spawn, (matrix[0][3], matrix[1][3]))
         speed = math.hypot(*velocity[:2])
-        if crossing:
+        if following:
+            u, v = matrix[0][3]-spawn[0], matrix[1][3]-spawn[1]
+            actual = r['original_actual']['admitted_actual']
+            lead_log.append(dict(frame=frame, station=dx*u+dy*v, side=dx*v-dy*u,
+                                 forward=dx*velocity[0]+dy*velocity[1],
+                                 lateral=dx*velocity[1]-dy*velocity[0], target_speed=speed,
+                                 speed=state['body_forward_velocity_m_s'],
+                                 torque=actual['torque_nm'], normal=actual['normal'],
+                                 protection=actual['protection'], stop=actual['normal_stop']))
+        elif crossing:
             u, v = matrix[0][3]-spawn[0], matrix[1][3]-spawn[1]
             displacement = abs(dx*u+dy*v)
             require(displacement <= .10 and abs(dx*velocity[0]+dy*velocity[1]) <= .05,
@@ -213,6 +224,8 @@ def car_geometry(run, terminal=None, *, crossing=False, capture=None):
         gap = min(project(other, *matrix[:2])) - max(project(ego, ax, ay))
         require(math.isfinite(gap), 'invalid clearance')
         gaps[frame] = gap
+        if following:
+            lead_log[-1]['gap'] = gap
     require(len(gaps) == result['completed_physics'] == max(gaps)-min(gaps)+1, 'physical count')
     require(not terminal or pressure, 'no brake application')
     metrics = dict(samples=len(gaps), brake=pressure, min_clearance_m=min(gaps.values()), final_clearance_m=gaps[max(gaps)],
@@ -221,6 +234,8 @@ def car_geometry(run, terminal=None, *, crossing=False, capture=None):
         check = check_walker(walker, int(result["binding"]["frame"]), scene, result["binding"], request, capture)
         check["min_clearance_m"] = min(gaps[n] for n in range(check['entry_frame'], check['exit_frame']))
         metrics["crossing"] = check
+    if following and terminal:
+        metrics["request_frame"] = request
     return metrics, gaps
 
 
