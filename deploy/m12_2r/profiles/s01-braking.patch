@@ -1,0 +1,66 @@
+--- a/tests/integration/carla/m7_1o_run.py
++++ b/tests/integration/carla/m7_1o_run.py
+@@ -304,7 +304,7 @@
+         if a.wall_server_priority:
+             argv.append("-StrataM10IdleWait")
+     if a.wall_native:
+-        argv.append("-StrataM7WallNative")
++        argv.extend(["-StrataM7WallNative", "-StrataM14WallLead"])
+     if a.diagnostic_fault=="braking-timeout":argv.append("-StrataM9ExternalLoad")
+     if a.sampled_actual:argv.append("-StrataM9SampledActual")
+     if a.wall_step_ms==5:argv.append("-StrataM7Wall5ms")
+--- a/tests/integration/carla/m7_wall_carla_probe.py
++++ b/tests/integration/carla/m7_wall_carla_probe.py
+@@ -129,9 +129,10 @@
+         require(joint70 and route and shadow_config and a.warmup_ticks, 'straight obstacle scope')
+         # Scenario geometry is local to the CARLA fixture, never a planner input.
+         obstacle=world.get_blueprint_library().find('vehicle.audi.a2')
+-        location=spawn.transform(carla.Location(x=145., y=0.))
++        location=spawn.transform(carla.Location(x=31.5, y=0.))
+         target=world.spawn_actor(obstacle,carla.Transform(location,carla.Rotation(yaw=spawn.rotation.yaw)))
+-        target.apply_control(carla.VehicleControl(hand_brake=True))
++        fixture=dict(fixture_lead=dict(actor=str(target.id),first_tick='5080',last_tick='5440',
++                                       initial_mm_per_s='3600',final_mm_per_s='0'))
+         def box(vehicle):
+             bounds=vehicle.bounding_box
+             return dict(id=vehicle.id, blueprint=vehicle.type_id,
+@@ -144,7 +145,7 @@
+                 v=state.get_velocity()
+                 observations.append([snapshot.frame,transform.get_matrix(),[v.x,v.y,v.z]])
+         target_listener=world.on_tick(observe)
+-        report['obstacle']=dict(ego=box(actor),target=box(target),requested_forward_m=145.)
++        report['obstacle']=dict(ego=box(actor),target=box(target),requested_forward_m=31.5)
+         if shadow_config:
+             capture.attach(world,actor,carla,spawn,route)
+         if a.wall_live_view:
+@@ -163,7 +164,7 @@
+             report['pre_init_warmup']={'ticks':a.warmup_ticks,'control_writes':0,'native_session_started':False,'observations':warm}
+         if capture and not a.wall_live_view and not shadow_config:
+             capture.attach(world,actor,carla)
+-        binding=rpc('bind',actor=str(actor.id),application='1' if os.environ.get('STRATADRIVE_CARLA_PLANT')=='1' else '42',model_sha256=hashlib.sha256(a.model.read_bytes()).hexdigest())
++        binding=rpc('bind',actor=str(actor.id),application='1' if os.environ.get('STRATADRIVE_CARLA_PLANT')=='1' else '42',model_sha256=hashlib.sha256(a.model.read_bytes()).hexdigest(),**fixture)
+         require(binding['ok'],'bind');bound=True;session=binding['session'];run=binding['run'];report['binding']=binding
+         if a.m12_absolute_grid:require('wall_grid_skipped' in binding,'M12 absolute grid missing from server')
+         if os.environ.get('STRATADRIVE_CARLA_PLANT')=='1':
+--- a/deploy/m12_2r/run_integrated.sh
++++ b/deploy/m12_2r/run_integrated.sh
+@@ -9,7 +9,7 @@
+    ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 &&
+    ${STRATADRIVE_M12_STATIONARY_INIT_MS:-} = 2500 && ${STRATADRIVE_PLATEAU_MS:-} = 10000 &&
+    -z ${STRATADRIVE_M12_SENSOR_LOSS:-} && -z ${STRATADRIVE_CARLA_COMPONENT_FAULT:-} ]] || exit 2
+-[[ ${STRATADRIVE_WALL_TICKS:-} = 4800 && -z ${STRATADRIVE_WALL_FAULT:-} ]] || exit 2
++[[ ${STRATADRIVE_WALL_TICKS:-} = 6300 && -z ${STRATADRIVE_WALL_FAULT:-} ]] || exit 2
+ if (( $# != 4 )); then echo 'Usage: run_integrated.sh SSH_ALIAS NX_PROJECT NEW_HOST_OUTPUT NX_RUN_NAME' >&2; exit 2; fi
+ peer=$1 nx=$2 label=$4
+ export STRATADRIVE_M12_RECORDING=${STRATADRIVE_M12_RECORDING:-audit}
+--- a/deploy/m12_2r/run_ecus.sh
++++ b/deploy/m12_2r/run_ecus.sh
+@@ -9,7 +9,7 @@
+    ${STRATADRIVE_M12_HV_PROFILE:-} = m12-wall10-joint50-hv70-v1 &&
+    ${STRATADRIVE_M12_STATIONARY_INIT_MS:-} = 2500 && ${STRATADRIVE_PLATEAU_MS:-} = 10000 &&
+    -z ${STRATADRIVE_M12_SENSOR_LOSS:-} && -z ${STRATADRIVE_CARLA_COMPONENT_FAULT:-} ]] || exit 2
+-[[ ${STRATADRIVE_NATIVE_DURATION_MS:-} = 48000 && ${4:-} = normal ]] || exit 2
++[[ ${STRATADRIVE_NATIVE_DURATION_MS:-} = 63000 && ${4:-} = normal ]] || exit 2
+ if (( $# != 4 )); then
+     echo 'Usage: run_ecus.sh BUILD_DIR VSOMEIP_LIB NEW_OUTPUT CASE' >&2
+     exit 2

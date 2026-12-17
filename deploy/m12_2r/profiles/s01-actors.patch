@@ -1,0 +1,93 @@
+--- a/tools/carla/m7_nodrive/M7NoDrivePort.cpp
++++ b/tools/carla/m7_nodrive/M7NoDrivePort.cpp
+@@ -694,7 +694,16 @@
+     if (!Movement) return Encode(Response(false, TEXT("unsupported_actor")));
+     const bool ImmediateWalker = FParse::Param(FCommandLine::Get(), TEXT("StrataM11WalkerFixture"));
+     const bool Crossing = FParse::Param(FCommandLine::Get(), TEXT("StrataM14CrossingFixture"));
+-    const bool WalkerFixture = ImmediateWalker || Crossing;
++    const bool Wall = FParse::Param(FCommandLine::Get(), TEXT("StrataM7WallNative"));
++    const bool WallCrossing = FParse::Param(FCommandLine::Get(), TEXT("StrataM14WallCrossing"));
++    const bool WallLead = FParse::Param(FCommandLine::Get(), TEXT("StrataM14WallLead"));
++    // Keep external writes locked. Only the bound non-ego actor receives
++    // the predeclared test schedule on the server's existing physics grid.
++    if ((WallCrossing || WallLead) && (!Wall || Application != 1 || WallCrossing == WallLead ||
++        ImmediateWalker || Crossing || FParse::Param(FCommandLine::Get(), TEXT("StrataM13LeadFixture")) ||
++        FParse::Param(FCommandLine::Get(), TEXT("StrataM14LeadFixture"))))
++      return Encode(Response(false, TEXT("wall_fixture_scope")));
++    const bool WalkerFixture = ImmediateWalker || Crossing || WallCrossing;
+     const bool TimingFields = J->HasField(TEXT("fixture_walker_start")) || J->HasField(TEXT("fixture_walker_mm_per_s"));
+     const bool WalkerFields = TimingFields || J->HasField(TEXT("fixture_walker_actor")) ||
+         J->HasField(TEXT("fixture_walker_stop_after"));
+@@ -702,13 +711,13 @@
+     AWalkerController* WalkerController = nullptr;
+     if (WalkerFixture || WalkerFields) {
+       if (!WalkerFixture || (Crossing && ImmediateWalker) || !NativeFlag || StepNs() != 10000000 ||
+-          FParse::Param(FCommandLine::Get(), TEXT("StrataM7WallNative")) ||
++          Wall != WallCrossing ||
+           !Number(J, TEXT("fixture_walker_actor"), WalkerId) || WalkerId > MAX_uint32 || WalkerId == Id ||
+           !Number(J, TEXT("fixture_walker_stop_after"), WalkerStop) ||
+           (ImmediateWalker && (TimingFields || WalkerStop < 100 || WalkerStop > 1600)) ||
+-          (Crossing && (!Number(J, TEXT("fixture_walker_start"), WalkerStart) ||
++          ((Crossing || WallCrossing) && (!Number(J, TEXT("fixture_walker_start"), WalkerStart) ||
+               !Number(J, TEXT("fixture_walker_mm_per_s"), WalkerSpeed) ||
+-              WalkerStart != 2980 || WalkerStop != 3500 || WalkerSpeed != 1200)))
++              WalkerStart != (WallCrossing ? 2780U : 2980U) || WalkerStop != WalkerStart + 520 || WalkerSpeed != 1200)))
+         return Encode(Response(false, TEXT("walker_fixture_binding")));
+       auto* Fixture = Episode.FindCarlaActor(static_cast<uint32>(WalkerId));
+       auto* Walker = Fixture ? Cast<APawn>(Fixture->GetActor()) : nullptr;
+@@ -716,14 +725,14 @@
+       if (!WalkerController) return Encode(Response(false, TEXT("walker_fixture_actor")));
+     }
+     const bool LowSpeedLead = FParse::Param(FCommandLine::Get(), TEXT("StrataM13LeadFixture"));
+-    const bool M14Lead = FParse::Param(FCommandLine::Get(), TEXT("StrataM14LeadFixture"));
++    const bool M14Lead = WallLead || FParse::Param(FCommandLine::Get(), TEXT("StrataM14LeadFixture"));
+     LeadFixture Lead;
+     TSharedPtr<FJsonObject> LeadSolver;
+     uint64 LeadId = 0;
+     if (LowSpeedLead || M14Lead || J->HasField(TEXT("fixture_lead"))) {
+       const TSharedPtr<FJsonObject>* Spec = nullptr;
+       if (LowSpeedLead == M14Lead || WalkerFixture || !NativeFlag || StepNs() != 10000000 ||
+-          FParse::Param(FCommandLine::Get(), TEXT("StrataM7WallNative")) ||
++          Wall != WallLead ||
+           !J->TryGetObjectField(TEXT("fixture_lead"), Spec) || !Spec || !Spec->IsValid() ||
+           !Number(*Spec, TEXT("actor"), LeadId) || !LeadId || LeadId > MAX_uint32 || LeadId == Id ||
+           !Number(*Spec, TEXT("first_tick"), Lead.First) || Lead.First < 100 ||
+@@ -732,7 +741,9 @@
+           !Number(*Spec, TEXT("initial_mm_per_s"), Lead.InitialMillimetresPerSecond) ||
+           Lead.InitialMillimetresPerSecond > (M14Lead ? 5555U : 2000U) ||
+           !Number(*Spec, TEXT("final_mm_per_s"), Lead.FinalMillimetresPerSecond) ||
+-          Lead.FinalMillimetresPerSecond >= Lead.InitialMillimetresPerSecond)
++          Lead.FinalMillimetresPerSecond >= Lead.InitialMillimetresPerSecond ||
++          (WallLead && (Lead.First != 5080 || Lead.Last != 5440 ||
++              Lead.InitialMillimetresPerSecond != 3600 || Lead.FinalMillimetresPerSecond != 0)))
+         return Encode(Response(false, TEXT("lead_fixture_binding")));
+       auto* Fixture = Episode.FindCarlaActor(static_cast<uint32>(LeadId));
+       Lead.Actor = Fixture ? Cast<ACarlaWheeledVehicle>(Fixture->GetActor()) : nullptr;
+@@ -747,7 +758,7 @@
+     S.FixtureWalker = WalkerController;
+     S.FixtureWalkerStart = WalkerStart;
+     S.FixtureWalkerStopAfter = WalkerStop;
+-    if (Crossing) {
++    if (Crossing || WallCrossing) {
+       // Freeze the crossing direction at bind. No feedback from the driving ego.
+       S.CrossingControl.Direction = Actor->GetActorRightVector();
+       S.CrossingControl.Speed = float(WalkerSpeed) / 10.f; // UE cm/s
+@@ -854,7 +865,7 @@
+     auto R = Response(true, S.V1 ? TEXT("bound_virtual_v1_diagnostic") : TEXT("bound_zero_only"));
+     R->SetObjectField(TEXT("physics"), Physics());
+     if (WalkerStop) R->SetStringField(TEXT("fixture_walker_stop_after"), Dec(WalkerStop));
+-    if (Crossing) {
++    if (Crossing || WallCrossing) {
+       R->SetStringField(TEXT("fixture_walker_start"), Dec(WalkerStart));
+       R->SetStringField(TEXT("fixture_walker_mm_per_s"), Dec(WalkerSpeed));
+       R->SetStringField(TEXT("fixture_walker_actor"), Dec(WalkerId));
+@@ -1695,6 +1706,9 @@
+     if (!Lead) { Latch(TEXT("lead_fixture_lost")); return false; }
+     const auto Tick = Frame - S.BaseFrame;
+     const auto& Script = S.FixtureLead;
++    if (S.Wall && Tick == 1) {
++      Lead->ActivateVelocityControl(FVector(double(Script.InitialMillimetresPerSecond) / 10., 0., 0.));
++    }
+     if (Script.First <= Tick && Tick <= Script.Last) {
+       const double Fraction = double(Tick - Script.First) / double(Script.Last - Script.First);
+       const double CentimetresPerSecond = FMath::Lerp(double(Script.InitialMillimetresPerSecond),
