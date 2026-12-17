@@ -123,9 +123,20 @@ void AsyncLeafOwner::protect() noexcept {
     }
 }
 void AsyncLeafOwner::publish(const transport::Feedback& f) { if(!drop_actual && !link_.reports.push(transport::LeafReport{f})) protect(); }
+bool AsyncLeafOwner::expire_command(std::uint64_t now) {
+    if(!command_expiry_ns_ || now<command_expiry_ns_ || expiry_reported_) return false;
+    expiry_reported_=true;
+    if(!expiry_observation_ && accepted_command_) expiry_observation_=transport::LeafAuthorityObservation{
+        leaf_,epoch_,enable_,now,*accepted_command_,!faulted() && !link_.failed() && !link_.protection.pending(epoch_)};
+    if(input_events_.size()<input_events_.capacity()) input_events_.push_back({now,"command-expired",static_cast<std::size_t>(leaf_)+2,epoch_,command_source_ns_,command_expiry_ns_,command_expiry_ns_,0});
+    protect();
+    return true;
+}
 bool AsyncLeafOwner::receive(const transport::LeafRequest& r) {
     const auto now=now_ns();
     receive_begin_=now;
+    // A replacement may reach the receiver after the previous authority ended.
+    if(expire_command(now) || now>=r.deadline_ns) return false;
     if(r.command && (r.command->parent.epoch!=epoch_ || r.command->oldest_input_time_ns>now || now-r.command->oldest_input_time_ns>70000000 ||
         now>=r.command->expires_at_ns || r.deadline_ns>r.command->expires_at_ns || r.command->expires_at_ns>r.command->parent.expires_at_ns)) return false;
     if(leaf_==transport::Leaf::Steering) {
@@ -152,7 +163,8 @@ void AsyncLeafOwner::handle(const transport::LeafRequest& r) {
         if(input_events_.size()<input_events_.capacity()) input_events_.push_back({now_ns(),"old-epoch-rejected",static_cast<std::size_t>(leaf_)+2,r.epoch,r.sent_ns,r.deadline_ns,0,0});
         return;
     }
-    const auto now=now_ns(); bool ok=gate_.allows(epoch_) && !faulted() && r.sent_ns<=now && now<r.deadline_ns;
+    const auto now=now_ns();
+    bool ok=!expire_command(now) && gate_.allows(epoch_) && !faulted() && r.sent_ns<=now && now<r.deadline_ns;
     if(ok && r.operation==transport::LeafOperation::Frame) { ok=receive(r); if(ok && r.command) ++commands_; }
     if(ok && r.command) {
         command_expiry_ns_=r.command->expires_at_ns; command_source_ns_=fault_message(r).source; expiry_reported_=false;
@@ -245,8 +257,9 @@ void AsyncLeafOwner::runnable(const OwnerSensors& s,std::uint64_t now) {
     }
     const auto completed=now_ns(); const bool late=execution_deadline_ && completed>body_deadline_;
     if(execution_deadline_ && input_events_.size()<input_events_.capacity()) input_events_.push_back({completed,"control-completed",static_cast<std::size_t>(leaf_)+2,epoch_,body_release_,body_deadline_,now,late?1:0});
+    if(expire_command(completed)) return;
     if(faulted() || late) protect(); else output(now); // no late normal actuation publication
-    if(!faulted() && !late && gate_.allows(epoch_) && accepted_command_ && command_expiry_ns_>now)
+    if(!faulted() && !late && gate_.allows(epoch_) && accepted_command_ && command_expiry_ns_>completed)
         command_success_=transport::LeafAuthorityObservation{leaf_,epoch_,enable_,now,*accepted_command_,false};
 }
 void AsyncLeafOwner::service() noexcept {
@@ -267,17 +280,12 @@ void AsyncLeafOwner::service_impl() {
     const auto ingress_now=now_ns();
     if(early && started_ && s)
         std::get<vecu::DriveController>(actor_).observe_local(s->drive,ingress_now,s->nx_validated_ns);
-    if(command_expiry_ns_ && ingress_now>=command_expiry_ns_ && !expiry_reported_) {
-        expiry_reported_=true;
-        if(!expiry_observation_ && accepted_command_) expiry_observation_=transport::LeafAuthorityObservation{
-            leaf_,epoch_,enable_,ingress_now,*accepted_command_,!faulted() && !link_.failed() && !link_.protection.pending(epoch_)};
-        if(input_events_.size()<input_events_.capacity()) input_events_.push_back({ingress_now,"command-expired",static_cast<std::size_t>(leaf_)+2,epoch_,command_source_ns_,command_expiry_ns_,command_expiry_ns_,0});
-        protect(); // A fresh packet arriving after expiry cannot heal this epoch.
-    }
+    expire_command(ingress_now);
     if(link_.failed() || link_.protection.pending(epoch_)) protect();
     for(std::size_t i=0;i<transport::kBudget;++i) { const auto r=link_.work.pop(); if(!r) break; handle(*r); }
     if(!early) s=sensors_.read();
     const auto now=now_ns();
+    if(expire_command(now)) return;
     const bool motion=leaf_==transport::Leaf::Steering || leaf_==transport::Leaf::Brake || leaf_==transport::Leaf::Drive;
     auto period=leaf_==transport::Leaf::Bms?20000000ULL:10000000ULL;
     if(motion && config_.motion_release==MotionRelease::Wall5ms)period=5000000;

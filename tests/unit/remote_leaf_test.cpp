@@ -7,11 +7,21 @@ using namespace stratadrive;
 constexpr std::uint64_t kMs=1000000,kClock=99;
 struct RemoteLeafTest : ::testing::Test {
     simulation::m4_detail::Clock clock{false};transport::RunGate gate;transport::LeafLink link;
+    // Step only the leaf's clock at a service boundary, without wall-clock sleeps.
+    struct LeafClock : transport::Clock {
+        explicit LeafClock(simulation::m4_detail::Clock& source):source(source) {}
+        simulation::m4_detail::Clock& source;
+        unsigned advance_on_read=0;
+        std::uint64_t now_ns() noexcept override {
+            if(advance_on_read && --advance_on_read==0) ++source.logical;
+            return source.now_ns();
+        }
+    } leaf_clock{clock};
     std::array<runtime::LatestSnapshot<simulation::OwnerSensors>,session::kRoleCount> sensors;
     std::array<runtime::LatestSnapshot<simulation::OwnerActuation>,transport::kLeaves> outputs;
     simulation::BmsGateChannel bms;std::vector<simulation::M4Event> events;transport::Protection observer;
     simulation::m4_detail::PhysicalOwner physical{clock,gate,sensors,outputs,clock.now_ns(),events,observer,42};
-    simulation::AsyncLeafOwner actor{transport::Leaf::Steering,clock,gate,link,sensors[2],outputs[0],bms};
+    simulation::AsyncLeafOwner actor{transport::Leaf::Steering,leaf_clock,gate,link,sensors[2],outputs[0],bms};
     simulation::RemoteLeafEndpoint endpoint{session::Role::Steering,actor,gate,link,{kClock,kClock,0,0,true}};
     session::Plan plan{};std::uint32_t sequence{0};can::SteeringTxState tx{can::SteeringFrameKind::Command};
     void SetUp() override { physical.step();clock.logical+=kMs;physical.step(); }
@@ -42,14 +52,63 @@ struct RemoteLeafTest : ::testing::Test {
             const auto& body=std::get<transport::LeafReport>(report->payload);if(const auto* r=std::get_if<transport::LeafResult>(&body)) {found=true;EXPECT_TRUE(r->accepted);}
         }EXPECT_TRUE(found);
     }
-    transport::LeafRequest command() {
-        auto r=request(transport::LeafOperation::Frame);central::VehicleRequest root{plan.epoch,0,clock.logical,clock.logical+60*kMs,.2,.02,0,false};
+    transport::LeafRequest command(std::uint32_t seq=0) {
+        auto r=request(transport::LeafOperation::Frame);central::VehicleRequest root{plan.epoch,seq,clock.logical,clock.logical+60*kMs,.2,.02,0,false};
         r.command=central::CommandContext{root,clock.logical,clock.logical+30*kMs};
-        can::SteeringMessage m;m.kind=can::SteeringFrameKind::Command;m.epoch=plan.epoch;m.sequence=0;m.source_time_ns=clock.logical;
+        can::SteeringMessage m;m.kind=can::SteeringFrameKind::Command;m.epoch=plan.epoch;m.sequence=seq;m.source_time_ns=clock.logical;
         m.local_state=can::ActuatorLocalState::Normal;m.origin=can::ActuatorOrigin::NormalPath;m.angle_rad=.054;
         const auto frame=can::encode_steering_frame(m,tx);EXPECT_TRUE(frame);if(frame)r.frame=*frame;return r;
     }
+    void reach_last_authorized_tick() {
+        ready();arm();
+        auto r=command();
+        r.command->expires_at_ns=clock.logical+20*kMs+1;
+        ASSERT_FALSE(send(r,session::Role::FrontZone));endpoint.poll();
+        ASSERT_EQ(actor.received_commands(),1U);
+        for(unsigned i=0;i<19;++i) step(true);
+        clock.logical+=kMs;physical.step();
+        ASSERT_TRUE(gate.allows(plan.epoch));ASSERT_FALSE(actor.faulted());
+        ASSERT_TRUE(actor.command_success_observation());
+    }
+    void expect_expired_during_service(unsigned clock_read) {
+        ASSERT_NO_FATAL_FAILURE(reach_last_authorized_tick());
+        const auto previous=actor.command_success_observation()->observed_ns;
+        const auto expiry=clock.logical+1;
+        leaf_clock.advance_on_read=clock_read;
+        actor.service();
+        EXPECT_EQ(clock.logical,expiry);
+        EXPECT_TRUE(actor.faulted());EXPECT_FALSE(gate.allows(plan.epoch));
+        const auto out=outputs[0].read();ASSERT_TRUE(out && out->steering);
+        EXPECT_EQ(out->steering->mode,steering::ActuationMode::Hold);
+        EXPECT_EQ(actor.command_success_observation()->observed_ns,previous);
+        ASSERT_TRUE(actor.expiry_observation());
+        EXPECT_EQ(actor.expiry_observation()->observed_ns,expiry);
+        EXPECT_EQ(link.protection.selected.load(),plan.epoch);
+    }
 };
+TEST_F(RemoteLeafTest, OneNanosecondBeforeExpiryStillAllowsNormalOutput) {
+    ASSERT_NO_FATAL_FAILURE(reach_last_authorized_tick());actor.service();
+    const auto out=outputs[0].read();ASSERT_TRUE(out && out->steering);
+    EXPECT_EQ(out->steering->mode,steering::ActuationMode::Target);
+    EXPECT_EQ(actor.command_success_observation()->observed_ns,clock.logical);
+    EXPECT_FALSE(actor.expiry_observation());
+}
+TEST_F(RemoteLeafTest, ExpiryBetweenIngressAndControlProtectsInSameService) {
+    expect_expired_during_service(2);
+}
+TEST_F(RemoteLeafTest, ExpiryAtControlCompletionCannotPublishNormalOutput) {
+    expect_expired_during_service(3);
+}
+TEST_F(RemoteLeafTest, ReplacementAtExpiryCannotHideThePreviousAuthorityGap) {
+    ASSERT_NO_FATAL_FAILURE(reach_last_authorized_tick());
+    ASSERT_TRUE(link.work.push(command(1)));
+    leaf_clock.advance_on_read=3; // ingress and dequeue are timely, frame acceptance is not
+    actor.service();
+    EXPECT_TRUE(actor.faulted());EXPECT_FALSE(gate.allows(plan.epoch));
+    EXPECT_EQ(actor.received_commands(),1U);
+    ASSERT_TRUE(actor.expiry_observation());
+    EXPECT_EQ(actor.expiry_observation()->accepted.command->parent.sequence,0U);
+}
 TEST_F(RemoteLeafTest, LocalReleaseAndUnarmedCreditCannotApplyACommand) {
     ready();EXPECT_FALSE(endpoint.diagnostic_evidence().accepted);EXPECT_FALSE(endpoint.allowed());auto r=command();auto rejected=send(r,session::Role::FrontZone);ASSERT_TRUE(rejected);
     EXPECT_FALSE(std::get<transport::LeafResult>(std::get<transport::LeafReport>(rejected->payload)).accepted);

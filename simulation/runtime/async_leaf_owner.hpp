@@ -103,6 +103,7 @@ private:
     std::optional<std::uint64_t> protection_selected_;
     using Actor=std::variant<vecu::SteeringActuator,vecu::BrakeActuator,vecu::DriveController,vecu::BmsController,vecu::PowerController>;
     static Actor make_actor(transport::Leaf leaf,const LeafOwnerConfig& config);
+    bool expire_command(std::uint64_t now);
     void handle(const transport::LeafRequest& request);
     void publish(const transport::Feedback& feedback);
     bool receive(const transport::LeafRequest& request);
