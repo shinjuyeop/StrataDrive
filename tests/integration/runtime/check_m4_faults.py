@@ -195,10 +195,9 @@ def export(raw, output, timing):
     output.mkdir(parents=True,exist_ok=True)
     metadata=json.loads((raw/'metadata.json').read_text())
     if metadata['source_digest'] != BASE['fingerprint'](): raise ValueError('functional reuse source fingerprint differs')
-    counts={}; scenarios={}
+    mapping, counts = BASE['component_results'](raw, include_faults=True)
+    scenarios = {}
     for profile in PROFILES:
-        tests=BASE['junit'](raw/profile/'unit.xml'); counts[profile]=len(tests)
-        if any(v!='PASS' for v in tests.values()): raise ValueError('failed functional suite; original JUnit retained')
         for p in sorted((raw/profile/'faults').glob('*/*-fault.json')):
             data=json.loads(p.read_text()); name=p.parent.name
             if not data['passed'] or not data['model_preserved'] or not data['gate_latched'] or data['stopped_ack_violations']: raise ValueError(f'failed fault {profile}/{name}')
@@ -226,10 +225,6 @@ def export(raw, output, timing):
                 for metric in json.loads(p.read_text()): owners.append({**{k:trial[k] for k in ('profile','policy','loaded','case','repetition')},**metric})
         save_csv(output/'owner-timing.csv',owners)
         report['timing']={'metadata':tm,'counts':{v:sum(row['verdict']==v for row in rows) for v in ('PASS','FAIL','BLOCKED')},'requested':tm['planned_runs'],'recorded':len(rows),'not_run':tm['planned_runs']-len(rows)}
-    mapping=list(csv.DictReader((ROOT/'docs/test-plan/component-traceability.csv').open()))
-    for profile in PROFILES:
-        tests=BASE['junit'](raw/profile/'unit.xml')
-        for row in mapping: row[profile]=tests[row['test']]
     save_csv(output/'component_results.csv',mapping)
     (output/'results.json').write_text(json.dumps(report,indent=2)+'\n')
     plot(output)

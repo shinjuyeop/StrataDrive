@@ -47,9 +47,11 @@ Central↔BMS, BMS↔Drive의 application 직접 우회 경로는 만들지 않�
 내부 경계다. ECU의 상위 status 통신과 구분하며 Zone이 물리 센서 제어 loop를 대신하지 않는다.
 
 Battery/power model은 논리 plant, BMS는 controller다. M2 component 시험은 모델 센서와
-actual power를 명시적 fixture로 공급한다. M6/M7의 모델 배치/단일 energy owner/clock은
-TBD-07에 결정한다. 동일 에너지를 Host/Target에서 이중 적분하거나 actuator dynamics를
-중복 적용하지 않는다. 별도 보드 대신 기존 Target의 논리 ECU로 배포한다.
+actual power를 명시적 fixture로 공급한다. [M6 Host SIL](../test-plan/evidence/m6_physical_response/README.md)과
+[M7 이후의 CARLA](carla-plant-adapter.md#solver-work와-단일-ev)는 Host의 단일 물리 모델에서 구간 에너지를 정산한다.
+[Orin NX 분산 주행](../../deploy/m14-1-wall20.md)에서도 Host가 10ms 물리 구간을 진행한다.
+Rear의 BMS는 센서에서 전력 한도를 계산하고 Power는 전원 상태 전이를 제어한다.
+에너지 적분과 액추에이터 응답 계산은 각 구간에 한 번만 수행한다.
 
 ## Front/Rear 두 Zone — ZON-01
 

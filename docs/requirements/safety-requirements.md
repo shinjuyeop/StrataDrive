@@ -20,8 +20,10 @@ TBD-12/14의 Target·미결정 범위와 Host 구현을 구분하며 runtime/TC-
 
 Safety Supervisor는 trajectory의 freshness, finite values, range, feasibility와
 health/state를 검사한다. Classical Controller는 bounded vehicle-level command를 생성한다.
-Zone Controller는 age/integrity/mode/range와 actuator availability를 독립 검증하고,
-각 vECU는 자신의 command timeout, task watchdog와 actuator model을 담당한다.
+Zone Controller는 age/integrity/mode/range와 actuator availability를 독립 검증한다.
+각 vECU는 담당 입력의 시간 초과와 작업 실행을 감시하고 로컬 보호를 결정한다.
+Steering·Brake·Drive는 센서로 확인한 응답을 보고하고 BMS와 Power는 각각 전력 한도와 고전압 상태를 관리한다.
+[Host SIL의 물리 모델](../architecture/README.md#ecu와-물리-모델의-실행-경계)이 액추에이터, 배터리와 전원 회로를 진행한다.
 상위 검증 성공이 하위 검증 생략의 근거가 되지 않는다.
 
 모든 component는 INIT에서 시작한다. 요구 input/command/actual feedback의 validity,

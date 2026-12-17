@@ -1,5 +1,22 @@
 # 요구사항 추적성
 
+## M1–M14 구현과 검증 범위
+
+[구성요소 추적표](component-traceability.csv)에서 단계는 `C-M숫자`, 요구사항은 `SYS-*` 또는 `M14-*`로 찾는다. [시스템 요구사항](../requirements/system-requirements.md)의 공통 32개와 M14 전용 10개가 모두 연결돼 있다. 한 행은 특정 조건의 구현과 검증 근거를 가리킨다. 실패한 회차도 포함한다.
+
+| 단계 | 구현과 확인한 동작 | 해석할 때의 제한 |
+| --- | --- | --- |
+| M1–M2 | CAN 수신 거절 시 유효 시각 보존, 실제 전력·부하·손실을 분리한 배터리 정산 | [구성요소 시험](../archive/milestone-reviews.md#m2)과 전체 주행 에너지 수지는 따로 검증한다. |
+| M3–M5 | Steering 시간 계측, 비동기 소유자와 고장 격리, SOME/IP 양쪽 Zone 경로 | [M3 시간 예외](../archive/milestone-reviews.md#m3)와 [M4 실행 지연](evidence/m4_faults/README.md)은 Host 통신 성공으로 해소되지 않는다. |
+| M6–M8 | EV·액추에이터 물리 응답, CARLA 단일 적용 경로, 고정 곡선의 속도·횡오차·방향 오차 | [곡선 30km/h](evidence/m8_route/README.md)에서 측정한 heading p95는 해당 노선의 근거다. 전체 ODD와 실시간 판정에는 각각 별도 시험이 필요하다. |
+| M9–M11 | 고장·DTC·복구, 영상과 깊이 관측, 유효한 계획 선택과 대체 제어 | [진단](../project-status.md#m9-기능-범위-마감)과 [계획 기능 시험](m11-functional-protocol.md)은 명시된 입력, 시계와 운행 구간에 한정한다. |
+| M12–M13 | Orin NX의 8개 ECU 역할과 Host 물리 연결, 0.5m/s에서 5분 연속 제어 | Thor 독립 배치는 미확인이다. [5분 주행](../project-status.md#m13-저속-실시간-주행)에는 Classical 전환도 포함된다. 15분은 미통과, 30분은 미실행이다. |
+| M14 | 격리된 기능 SIL의 20·40·60km/h 정차와 실시간 20km/h 직선·입력 상실 | [추종과 감시](../../deploy/m14-1-wall-tracking.md)를 한 회차에서 충족하지 못했다. [40km/h 실시간](../../deploy/m14-2-horizon.md)은 보호로 전환했고 60km/h 실시간은 미수용이다. |
+
+저장소 루트에서 `python3 -m unittest discover -s tests/integration/runtime -p 'test_*.py'`로 ID 중복과 누락, 구현 파일과 심벌 표기, 근거 경로와 M14 실행 ID를 검사한다. 실제 동작과 수치 판정은 각 시험이 담당한다. 여러 값은 세미콜론으로 구분한다. 구현 경로와 `docs/`·`deploy/`로 시작하는 근거는 저장소 루트 기준이며 나머지 근거는 이 문서 옆 `evidence/` 기준이다.
+
+## NX 저속 Runtime과 Reference의 대응
+
 | RB1 적용 요구 | Reference 근거 | NX 저속 Runtime 근거 |
 | --- | --- | --- |
 | SYS-PERF-001·003 · SYS-SAFE-002·003 | 기존 ECU guard·NormalStop·독립 보호 시험 | 9개 watch 전체 분모, 실제 정차, 원래 lease/ACK, 대표 고장 반응 |

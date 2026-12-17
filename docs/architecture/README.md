@@ -155,7 +155,7 @@ vCAN은 application frame 계약용이다. 물리 CAN FD의 전기·arbitration�
 | ARCH-ZONE-REAR | Target: Rear gateway, local validation/monitor/protection | Central과 독립 command/status/session; Drive/BMS CAN; 전체 요구 재배분 금지 |
 | ARCH-VECU | Target: Steering / Brake / Drive software ECU | command 수용·task/state·목표/보호 판단·외부 sensor 기반 Actual 보고 |
 | ARCH-BMS | Target: 독립 논리 BMS vECU | battery 센서와 power 요청 → charge/discharge limits, power 실제 상태/health; 상위 보고는 Zone 경유 |
-| ARCH-EV-PLANT | SIL battery / power plant | 실제 model power → energy/SOC/voltage/current/temperature, power 응답; BMS controller와 분리; M6 Host는 persistent physical owner; M7 CARLA/Target 배치 TBD-07 |
+| ARCH-EV-PLANT | SIL battery / power plant | Host의 단일 물리 모델이 실제 전력으로 에너지와 SOC를 정산하고 전압·전류·온도를 계산한다. [CARLA 분산 SIL](../../deploy/m14-1-wall20.md)에서도 BMS 제어와 분리한다. Target 배치는 TBD-07에 따른다. |
 | ARCH-ADAPTER | Host: CARLA Plant Adapter; Target feedback bridge와 연결 | vECU actual feedback만 ego actuation 입력으로 변환; CARLA actuation의 단일 writer |
 | ARCH-DIAG | Target Central Vehicle Compute: Diagnostics Manager + Zone Controller/vECU local monitors | fault event 집계, DTC, state transition; local 반응은 Central Vehicle Compute 통신에 의존하지 않음 |
 

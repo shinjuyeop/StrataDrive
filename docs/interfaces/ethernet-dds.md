@@ -74,14 +74,13 @@ IF-HOST-ACTUATOR는 Leaf→담당 Zone→Central feedback bridge→Host Plant Ad
 Central bridge는 원천 actual을 집계/전달하며 값/validity/time을 command로 합성하지 않는다.
 Host는 actual stream별 loss를 <=100 ms에 검출하고 유효 actual set이 없으면 tick을 gate한다.
 IF-HOST-EV-STATUS도 BMS→Rear→Central bridge→Host 경로의 관측 정보이며 wheel actuation이 아니다.
-Protocol/serialization/source clock sync/skew/Host acknowledgement는 M5에 설계하고 M6/M7에
-검증한다(TBD-02/04/05/07). Battery/power physical sensor coupling과 상위 status 통신은 별개다.
+현재 Host의 직렬화와 응답은 [SOME/IP 어댑터](someip-rear-adapter.md), 분산 실행의 시계 차이와 기한은
+[Host–NX 시간 계약](../../deploy/m12-clock-contract.md)을 따른다. Battery/power 물리 센서 연결과 상위 status 통신은 별개다.
 
 ## Middleware decision criteria and timing
 
-M4에서 DDS와 Zenoh 후보를 같은 command/status/session 의미 계약·입력 부하·fault 조건으로
-비교하고 **M5 runtime 착수 전** middleware, ROS 2 integration 또는 direct API,
-구현체, isolation(Docker network vs netns/veth), Host bridge transport를 결정한다.
+[M5 Host 결정](../archive/design-decisions.md#adr-0062)은 vSomeIP 3.7.6을 지정된 기능 SIL에 채택했다.
+아래 항목은 DDS나 Zenoh를 다시 평가할 경우 적용할 비교 조건이다.
 판단 기준은 두 Jetson stack 호환성, dependency/학습 비용, discovery 재현성,
 QoS와 bounded queue/freshness 제어, tracing/clock 접근성, reconnect 시험 가능성이다.
 새 middleware 선택이 Central/Zone/vECU 책임을 바꾸는 이유가 되어서는 안 된다.
@@ -96,7 +95,7 @@ Transport가 제공하는 delivery/reconnect 기능도 receiver의 Epoch/freshne
 durability/ownership이다. Reliable delivery가 오래된 command의 적용을 정당화하지 않는다.
 DDS deadline/liveliness는 application freshness/timeout 검사를 대체하지 않는다.
 Application integrity 방식을 DDS에도 CRC로 할지 여부는 CAN의 정책을 무조건 복제하지
-않고 M5에 정한다. Sequence width/wrap/restart, schema compatibility, multicast/routing,
+않고 후보별로 명시한다. Sequence width/wrap/restart, schema compatibility, multicast/routing,
 queue backpressure도 함께 고정한다. Service를 추가하면 request/response correlation,
 idempotency/deadline/retry/partial failure 계약을 별도로 정의한다.
 

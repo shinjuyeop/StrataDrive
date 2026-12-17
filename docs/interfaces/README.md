@@ -50,22 +50,21 @@ CAN family ID는 양방향 그룹이며 command와 actual feedback은 별도의 
 | 계층 / 의미 필드 | 의미 / 단위 / 부호 | 책임 |
 | --- | --- | --- |
 | VehicleCommand.target_speed | validated continuous speed reference, m/s, 전진 nonnegative; ODD/보고서는 km/h 병기 | Central Controller가 생성; Planner의 구간 speed request와 구분 |
-| VehicleCommand.longitudinal_acceleration_demand | desired vehicle acceleration, m/s², 전진 가속 양수/감속 음수 | Central longitudinal PID의 bounded 출력; Central allocation이 torque/brake demand로 배분 |
+| VehicleCommand.longitudinal_acceleration_demand | desired vehicle acceleration, m/s², 전진 가속 양수/감속 음수 | Central [SpeedPI](../../central/longitudinal/speed_pi.cpp)의 제한된 출력; Central allocation이 torque/brake demand로 배분 |
 | VehicleCommand.target_curvature | ego 진행 경로 curvature, 1/m, 좌회전 양수 | Central이 steering wheel/actuator actual을 출력하지 않음 |
 | VehicleCommand.braking_demand | 무차원 [0,1], 0=제동 요구 없음, 1=설정된 최대 제동 요구 | 압력/정지 성능 자체가 아님; Central allocation이 actuator demand로 변환 |
 | VehicleCommand.standstill_hold | 명시적 정지 유지 요청 bool; in-process M4 fixture의 추가 의미 | 저속에서 마찰 hold demand 선택; 실제 정지/경사 유지 보장은 M6/M7 검증 |
-| Steering Command / Steering Actual | equivalent front road-wheel angle, rad, 좌회전 양수 | Central 배분·Zone 전달 demand / Steering vECU dynamics 후 actual |
-| Drive Command / Drive Actual | aggregate driven-wheel signed motor torque, N·m; 전진 구동 양수, 전진 회생 음수 | Central 배분·Zone 전달 demand / Drive vECU dynamics 후 actual; 후진 확장 제외 |
+| Steering Command / Steering Actual | equivalent front road-wheel angle, rad, 좌회전 양수 | Central 배분·Zone 전달 demand / Steering vECU가 보고한 측정 조향각 |
+| Drive Command / Drive Actual | aggregate driven-wheel signed motor torque, N·m; 전진 구동 양수, 전진 회생 음수 | Central 배분·Zone 전달 demand / Drive vECU가 보고한 측정 토크; 후진 확장 제외 |
 | Drive Actual regen capability | nonnegative 회생 토크 한계 N·m + 별도 validity/source freshness/제한 원인 | Drive가 산출하고 Central allocation이 배분에 사용; actual torque와 구분 |
-| Brake Command / Brake Actual | effective aggregate friction-brake pressure, Pa, nonnegative | Central 배분·Zone 전달 demand / Brake vECU dynamics 후 actual; caliper 상세 모델은 요구하지 않음 |
+| Brake Command / Brake Actual | effective aggregate friction-brake pressure, Pa, nonnegative | Central 배분·Zone 전달 demand / Brake vECU가 보고한 측정 압력; caliper 상세 모델은 요구하지 않음 |
 | 각 actual validity/state | actuator별 valid/unavailable 및 local state | 수신 성공만으로 actual health가 유효해지지 않음 |
 
 Ego/path 의미 frame은 x forward, y left, z up, yaw left-positive다. Path tracking 기준점은
-**ego rear-axle center**로 통일한다. CARLA-native 좌표/steer 부호와 rear-axle 위치 변환은
-Host adapter/state bridge에서 M6/M7에 검증한다(TBD-02/07). 단위 변환을 Controller에
-숨기지 않는다. Acceleration demand/curvature→torque/angle, normalized braking→pressure의 allocation,
-max pressure/torque/angle와 CARLA normalization 수치는 M2/M4/M6(TBD-02/03/06)이다.
-Target speed는 추종 기준이고 longitudinal acceleration demand는 Central PID의 제어 출력이다.
+**ego rear-axle center**로 통일한다. [Host 어댑터](carla-plant-adapter.md#좌표계와-센서)가 CARLA 좌표와 조향 부호, 후륜축 위치를 변환한다.
+[Central 배분기](../../central/control_allocation/control_allocation.cpp)는 가속도·곡률·제동 요구를 토크·조향각·압력으로 배분한다.
+차종별 적용 한계와 변환은 [V1 가상 EV 매핑](carla-plant-adapter.md#v1-가상-ev-mapping)에 따른다.
+Target speed는 추종 기준이고 longitudinal acceleration demand는 Central 속도 제어기의 출력이다.
 이를 분리해야 Zone에 speed controller의 책임이 암묵적으로 옮겨가지 않는다. Central allocation은
 vehicle acceleration demand를 구동/제동 물리량으로 배분하며 정상/보호 braking demand의
 충돌 우선순위는 M4(TBD-06)에 결정한다. 물리 의미를 고정하되 특정 차량의 calibration을

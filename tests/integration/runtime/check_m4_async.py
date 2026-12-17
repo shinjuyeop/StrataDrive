@@ -51,26 +51,49 @@ def junit(path):
     result = {}
     for case in cases:
         name = case.attrib["name"]
+        if name in result:
+            raise ValueError(f"duplicate test: {name}")
         result[name] = "FAIL" if case.find("failure") is not None or case.find("error") is not None else "NOT RUN" if case.find("skipped") is not None else "PASS"
     return result
 
 
-def export(raw, output, metadata):
-    output.mkdir(parents=True, exist_ok=True)
-    mapping = list(csv.DictReader((ROOT / "docs/test-plan/component-traceability.csv").open()))
-    results = {p: junit(raw / p / "unit.xml") for p in PROFILES}
-    for profile, tests in results.items():
+def component_results(raw, *, include_faults=False):
+    """Validate the complete suites, then export the requested M4 evidence only."""
+    groups = {"m4_async": 20}
+    if include_faults:
+        groups["m4_faults"] = 36
+    with (ROOT / "docs/test-plan/component-traceability.csv").open(newline="") as stream:
+        mapping = [row for row in csv.DictReader(stream)
+                   if row["evidence"].partition("/")[0] in groups]
+    # Fail closed if rows disappear or a duplicate replaces a required case.
+    required = {f"C-M4-{i:02d}" for i in range(1, groups["m4_async"] + 1)}
+    required.update(f"C-M4F-{i:02d}" for i in range(1, groups.get("m4_faults", 0) + 1))
+    if len(mapping) != len(required) or {row["id"] for row in mapping} != required:
+        raise ValueError("incomplete or unexpected M4 component mapping")
+    counts = {}
+    for profile in PROFILES:
+        tests = junit(raw / profile / "unit.xml")
+        counts[profile] = len(tests)
         if any(value != "PASS" for value in tests.values()):
             raise ValueError(f"{profile}: failed/unexecuted cases retained in {raw}")
+        for row in mapping:
+            name = row["test"]
+            if tests.get(name) != "PASS":
+                raise ValueError(f"missing successful test: {profile}/{name}")
+            if include_faults:
+                row[profile] = tests[name]
     for row in mapping:
-        for profile in PROFILES:
-            if results[profile].get(row["test"]) != "PASS":
-                raise ValueError(f"missing successful test: {profile}/{row['test']}")
         for entry in row["implementation"].split(";"):
             path, symbol = entry.split("#")
             if symbol not in (ROOT / path).read_text():
                 raise ValueError(f"stale implementation reference: {entry}")
-    report = {"metadata": metadata, "scope": "Host component; system requirements/TC results remain NOT RUN", "counts": {p: len(t) for p, t in results.items()}, "component_results": mapping, "scenarios": {}, "cli_durable_rejoin": {}}
+    return mapping, counts
+
+
+def export(raw, output, metadata):
+    output.mkdir(parents=True, exist_ok=True)
+    mapping, counts = component_results(raw)
+    report = {"metadata": metadata, "scope": "Host component; system requirements/TC results remain NOT RUN", "counts": counts, "component_results": mapping, "scenarios": {}, "cli_durable_rejoin": {}}
     for profile in PROFILES:
         startup = json.loads((raw / profile / "cli-rejoin/startup.json").read_text())
         scenario = json.loads((raw / profile / "cli-rejoin/logical-rejoin.json").read_text())
