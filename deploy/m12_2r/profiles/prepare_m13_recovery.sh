@@ -1,10 +1,24 @@
 #!/usr/bin/env bash
 # Dedicated low-speed SIL tree, separate from both the standard build and S01.
 set -euo pipefail
-if [[ $# != 1 && ( $# != 2 || $2 != --native-tap && $2 != --ordered-tap && $2 != --split-watch ) ]]; then
-    echo 'Usage: prepare_m13_recovery.sh NEW_SOURCE_DIRECTORY [--native-tap|--ordered-tap|--split-watch]' >&2
+usage() {
+    echo 'Usage: prepare_m13_recovery.sh NEW_SOURCE_DIRECTORY [--native-tap|--ordered-tap|--split-watch] [--image-link]' >&2
     exit 2
-fi
+}
+(( $# >= 1 )) || usage
+tap=
+link=
+for option in "${@:2}"; do
+    case $option in
+        --native-tap|--ordered-tap|--split-watch)
+            [[ -z $tap && -z $link ]] || usage
+            tap=$option ;;
+        --image-link)
+            [[ -z $link ]] || usage
+            link=$option ;;
+        *) usage ;;
+    esac
+done
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 dest=$(realpath -m -- "$1")
@@ -22,18 +36,21 @@ done
 merge_reviewed_control "$repo" "$dest" "$scratch"
 apply_reviewed_bearing "$repo" "$dest" "$scratch"
 (cd "$dest" && git apply --no-index "$here/s01-zones.patch" "$here/s01-poll.patch" "$here/m13-divider.patch")
-if [[ $# == 2 ]]; then
+if [[ -n $tap ]]; then
     (cd "$dest" && git apply --no-index "$here/m13-tap.patch")
     cp -- "$here/m13_tap_reader.cpp" "$dest/deploy/m12_2r/"
 fi
-if [[ ${2:-} = --ordered-tap || ${2:-} = --split-watch ]]; then
+if [[ $tap = --ordered-tap || $tap = --split-watch ]]; then
     (
         cd "$dest"
         git apply --no-index "$here/m13-ordered-tap.patch" "$here/m13-gnss-phase.patch"
         git apply --no-index "$here/m13-late-successor.patch"
     )
 fi
-if [[ ${2:-} = --split-watch ]]; then
+if [[ $tap = --split-watch ]]; then
     (cd "$dest" && git apply --no-index "$here/m13-split-watch.patch")
+fi
+if [[ -n $link ]]; then
+    (cd "$dest" && git apply --no-index "$here/s01-probe.patch")
 fi
 printf '%s\n' "$dest"

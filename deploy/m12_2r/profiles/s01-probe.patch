@@ -38,10 +38,11 @@
              # Both codecs are idle and the barrier for this frame is immutable.
              following = ahead.submit(prepare) if ahead else None
              msg = json.loads(reply.readline())
-@@ -458,6 +475,9 @@
+@@ -458,6 +475,10 @@
                      capture["host_hash"] = hashes
              if ahead:
                  capture["host_ready_wait_ns"] = send_begin - ready
++            capture["host_first_send_ns"] = send_begin
 +            confirmed = image_link_info(conn)
 +            capture["image_link"] = [baseline, queued, confirmed]
 +            baseline = confirmed
