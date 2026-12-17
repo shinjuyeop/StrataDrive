@@ -1,0 +1,187 @@
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -107,2 +107,57 @@
+
++// At 960 pixels the ordinary 9x9 grid can collapse to fewer than 20
++// distinct rays. Inspect the whole box instead. A hole, saturation or a
++// single nearer pixel defeats this proof. Do not infer any metric range.
++bool dense_far(const MetricCalibration& c,const DepthObservation& depth,const ImageDetection& box) {
++    if(c.revision!=camera_contract(MetricCameraProfile::Nano960Shadow).revision ||
++       (box.class_id!=2 && box.class_id!=5 && box.class_id!=7))return false;
++    const int left=int(box.x1),right=int(std::ceil(box.x2));
++    const int top=int(box.y1),bottom=int(std::ceil(box.y2));
++    const auto area=(right-left)*(bottom-top);
++    if(left<0 || top<0 || right>int(depth.width) || bottom>int(depth.height) ||
++       area<20 || area>4096)return false;
++    for(int row=top;row<bottom;++row)
++        for(int col=left;col<right;++col) {
++            const auto z=carla_axial_depth_m(depth.bgra+(row*depth.width+col)*4);
++            if(!(z>maximum_range && z<999.9))return false;
++            const auto hit=deproject_axial(c,{col+.5,row+.5},z);
++            if(std::hypot(hit.x-c.mount.x,hit.y-c.mount.y)<=maximum_range)return false;
++        }
++    return true;
++}
++
++// A second class on exactly the same unmeasured proposal supplies no
++// second range. Retain both raw labels. Never transfer motion or an ID.
++bool same_far_proposal(const MetricScene& scene) {
++    if(scene.count!=2 || scene.status!=MetricStatus::Observed ||
++       scene.corridor.status!=CorridorStatus::ClearObserved)return false;
++    const auto& a=scene.tracks[0];
++    const auto& b=scene.tracks[1];
++    for(const auto* t:{&a,&b})
++        if(t->observations || t->reason!=TrackReason::OutsideRange ||
++           t->frame!=scene.capture.frame || t->source_ns!=scene.capture.source_ns)return false;
++    const auto& x=a.image_box;
++    const auto& y=b.image_box;
++    return a.track_id!=b.track_id && a.class_id!=b.class_id &&
++           x.x1==y.x1 && x.x2==y.x2 && x.y1==y.y1 && x.y2==y.y2 &&
++           (a.class_id==2 || a.class_id==5 || a.class_id==7) &&
++           (b.class_id==2 || b.class_id==5 || b.class_id==7);
++}
++
++bool retained_far_proposal(const MetricCalibration& c,const DepthObservation& depth,
++                           const MetricTrack& old,const MetricScene& current) {
++    if(current.count!=1 || current.status!=MetricStatus::Observed ||
++       current.corridor.status!=CorridorStatus::ClearObserved)return false;
++    const auto& t=current.tracks[0];
++    if(t.track_id!=old.track_id || t.class_id!=old.class_id || t.observations ||
++       t.reason!=TrackReason::OutsideRange || t.frame!=current.capture.frame ||
++       t.source_ns!=current.capture.source_ns)return false;
++    const auto& a=old.image_box;
++    const auto& b=t.image_box;
++    const auto overlap=std::max(0.,std::min(a.x2,b.x2)-std::max(a.x1,b.x1))*
++                       std::max(0.,std::min(a.y2,b.y2)-std::max(a.y1,b.y1));
++    const auto area=(a.x2-a.x1)*(a.y2-a.y1)+(b.x2-b.x1)*(b.y2-b.y1)-overlap;
++    return area>0 && overlap>=.90*area && dense_far(c,depth,a) && dense_far(c,depth,b);
++}
++
+ // A distant label can drop below the RGB threshold before entering the
+@@ -712,2 +767,3 @@
+     column_.reset();
++    far_pair_=false;
+     before_change_.reset();
+@@ -723,2 +779,3 @@
+     column_.reset();
++    far_pair_=false;
+     before_change_.reset();
+@@ -797,2 +854,4 @@
+         if(!surface) {
++            if(!outside && corridor_profile_==MetricCorridorProfile::WideStraightFixture)
++                outside=dense_far(calibration_,depth,track.image_box);
+             track.reason=outside?TrackReason::OutsideRange:TrackReason::DepthUnsupported;
+@@ -928,2 +987,5 @@
+     // surface keeps the complete lost-object bound and its original expiry.
++    const bool prior_pair=far_pair_ && same_far_proposal(previous);
++    far_pair_=corridor_profile_==MetricCorridorProfile::WideStraightFixture &&
++        same_far_proposal(scene_) && dense_far(calibration_,depth,scene_.tracks[0].image_box);
+     const auto column=column_;
+@@ -967,2 +1029,6 @@
+         }
++        if(prior_pair && pose.stamp.source_ns>lost.source_ns &&
++           pose.stamp.source_ns-lost.source_ns<=maximum_observation_gap &&
++           admission_ns<lost.expires_ns && retained_far_proposal(calibration_,depth,previous.tracks[1-i],scene_))
++            continue;
+         if(column && previous.count==2 && tracks.count==1 &&
+--- a/central/world_model/metric_world_model.hpp
++++ b/central/world_model/metric_world_model.hpp
+@@ -138,2 +138,3 @@
+     std::optional<MetricPoint> column_;
++    bool far_pair_=false;
+     std::array<History,kMaxDetections> histories_{};
+--- a/tests/unit/metric_world_model_test.cpp
++++ b/tests/unit/metric_world_model_test.cpp
+@@ -1513,2 +1513,83 @@
+
++class FarClasses : public MetricWorld {
++protected:
++    static constexpr auto profile=MetricCameraProfile::Nano960Shadow;
++    MetricWorldModel wall{metric_calibration(profile),MetricCorridorProfile::WideStraightFixture,profile};
++    void SetUp() override {
++        MetricWorld::SetUp();
++        ASSERT_TRUE(wall.start_session({42,7,1,base,base},pair));
++    }
++
++    MetricScene view(unsigned tick,unsigned second=0,double shift=0.,double corner=35.,bool small=false) {
++        constexpr auto camera=camera_contract(profile);
++        prepare(tick);
++        rgb.width=depth.width=camera.width;rgb.height=depth.height=camera.height;
++        rgb.candidate=camera.candidate;rgb.model_hash=camera.model;
++        rgb.calibration_revision=depth.revision=camera.revision;
++        rgb.count=second?2:1;
++        rgb.detections[0]=small?ImageDetection{2,.72,510,246,521,252}:
++            ImageDetection{2,.74,464,249,495,277};
++        if(second)rgb.detections[1]={second,.67,464+shift,249,495+shift,277};
++        const auto c=metric_calibration(profile);
++        depth.bytes=std::size_t(camera.width)*camera.height*4;
++        std::vector<std::uint8_t> image(depth.bytes);
++        depth.bgra=image.data();
++        for(unsigned v=0;v<camera.height;++v) {
++            const double slope=std::sin(c.pitch_rad)+std::cos(c.pitch_rad)*(c.cy-v-.5)/c.fy;
++            const auto ground=slope<0?(c.ground_z_m-c.mount.z)/slope:1000.;
++            for(unsigned u=0;u<camera.width;++u) {
++                const double z=u>=460 && u<525 && v>=245 && v<277?std::min(ground,35.):ground;
++                encode(image.data()+(v*camera.width+u)*4,z);
++            }
++        }
++        encode(image.data()+((small?246:249)*camera.width+(small?510:464))*4,corner);
++        EXPECT_TRUE(wall.ingest(rgb,pair,depth,now,loc));
++        return wall.snapshot(now.source_ns);
++    }
++};
++
++TEST_F(FarClasses, RetireOnlyTheSecondClassWithFreshFarRays) {
++    const auto a=view(140,5);
++    ASSERT_EQ(a.count,2U);
++    const auto b=view(147);
++    ASSERT_EQ(b.count,1U);
++    EXPECT_EQ(b.tracks[0].track_id,a.tracks[0].track_id);
++    EXPECT_EQ(b.tracks[0].reason,TrackReason::OutsideRange);
++    EXPECT_EQ(b.tracks[0].observations,0U);
++}
++TEST_F(FarClasses, OnePixelShiftIsNotTheSameProposal) {
++    const auto a=view(140,5,1);
++    const auto b=view(147);
++    ASSERT_EQ(b.count,2U);
++    EXPECT_EQ(b.tracks[1].reason,TrackReason::Lost);
++    EXPECT_EQ(b.tracks[1].expires_ns,a.tracks[1].expires_ns);
++}
++TEST_F(FarClasses, NearCornerOnEitherExposureRetainsLoss) {
++    view(140,5,0,12);
++    EXPECT_EQ(view(147).count,2U);
++    view(175,5);
++    EXPECT_EQ(view(182,0,0,12).count,2U);
++}
++TEST_F(FarClasses, MissingPixelsDoNotClearASecondClass) {
++    view(140,5);
++    EXPECT_EQ(view(147,0,0,0).count,2U);
++    view(175,5,0,1000);
++    EXPECT_EQ(view(182).count,2U);
++}
++TEST_F(FarClasses, AdjacentVehicleAndOtherClassRemainSeparate) {
++    view(140,5,33);
++    EXPECT_EQ(view(147).count,2U);
++    view(175,1);
++    EXPECT_EQ(view(182).count,2U);
++}
++TEST_F(FarClasses, TinyProposalNeedsEveryPixel) {
++    EXPECT_EQ(view(140,0,0,35,true).tracks[0].reason,TrackReason::OutsideRange);
++    for(unsigned i=0;i<3;++i) {
++        const auto bad=view(147+i*7,0,0,std::array{0.,12.,1000.}[i],true);
++        ASSERT_EQ(bad.count,1U);
++        EXPECT_EQ(bad.tracks[0].reason,TrackReason::DepthUnsupported);
++        EXPECT_EQ(bad.status,MetricStatus::Incomplete);
++    }
++}
++
+ class RoadsideColumn : public MetricWorld {
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -172,3 +172,5 @@
+         hits = track.get('observations', 0)
+-        if (scene.get('status') == 1 and hits >= 4) or (
++        if (scene.get('status') == 1 and (hits >= 4 or track.get('reason') == 2)) or (
++                not hits and track.get('reason') == 4 and track.get('frame') == scene.get('frame', 0) - 7 and
++                len(track.get('box', ())) == 4 and track['box'][0] < .56 * 960 and track['box'][2] > .44 * 960) or (
+                 hits > 0 and track.get('reason') == 4 and track.get('frame') == scene.get('frame', 0) - 7):
