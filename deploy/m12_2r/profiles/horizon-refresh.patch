@@ -1,0 +1,46 @@
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -403,6 +403,12 @@
+ def explicitly_unavailable(data):
+     pose, scene = data["pose"], data["scene"]
+     return bool((pose and pose["status"] != 1) or (scene and scene["status"] == 2))
++
++
++def improves_expiry(slot, scene_end, last_expiry):
++    # A sub-tick gain can still cover the next full physical interval.
++    # Keep the original capture expiry and the 80 ms plan bound.
++    return min(slot + 80_000_000, scene_end) > last_expiry
+
+
+ def covers_classical_slot(data):
+@@ -1209,8 +1215,7 @@
+                     offer_pose(deferred_pose)
+                     continue
+                 if not explicitly_unavailable(data) and scene["stamp"][2] == last_scene:
+-                    candidate_expiry = min(slot + 80_000_000, scene["times"][1])
+-                    if candidate_expiry - last_expiry < 10_000_000:
++                    if not improves_expiry(slot, scene["times"][1], last_expiry):
+                         offer_pose(deferred_pose)
+                         continue
+                 last_attempt = slot
+--- a/tests/integration/carla/m7_1o_run.py
++++ b/tests/integration/carla/m7_1o_run.py
+@@ -446,7 +446,17 @@
+             report["argv"] = server.args
+         else:
+             with (a.runtime/"server.log").open("w") as log:
+-                server = subprocess.Popen(argv, env=server_env, stdout=log, stderr=subprocess.STDOUT,
++                # This optional limit belongs only to the newly launched UE process.
++                # Preserve the same binary and arguments in the evidence.
++                cpus = server_env.get("STRATADRIVE_M14_SERVER_CPUS")
++                command = argv
++                if cpus:
++                    mask = {int(x) for x in cpus.split(",")}
++                    if not (a.wall_native and mask <= os.sched_getaffinity(0)):
++                        raise ValueError("invalid server processor selection")
++                    report["server_cpus"] = sorted(mask)
++                    command = ["taskset", "-c", cpus, *argv]
++                server = subprocess.Popen(command, env=server_env, stdout=log, stderr=subprocess.STDOUT,
+                                           start_new_session=True,preexec_fn=allow_owned_debugger if a.shutdown_diagnostic else None)
+         report["pid"] = server.pid
+         deadline = time.monotonic()+a.route_startup_seconds

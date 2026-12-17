@@ -1,0 +1,102 @@
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -188,6 +188,16 @@
+
+     def save(self, output):
+         save_pairs(output / "detection-pairs", self.pairs)
++
++
++def prepare_horizon_rgb(image, maps):
++    """Prepare pixels only. Publication still requires a matched depth image."""
++    import cv2
++    begin = time.monotonic_ns()
++    original = camera_pixels(image)
++    pixels = np.frombuffer(original, np.uint8).reshape(1536, 2560, 4)
++    color = cv2.remap(pixels, *maps, interpolation=cv2.INTER_LINEAR).tobytes()
++    return original, color, begin, time.monotonic_ns()
+
+
+ class WallShadow:
+@@ -227,6 +237,8 @@
+         self.last_pair = None
+         self.identity = None
+         self.worker = None
++        self.early_pool = None
++        self.inflight = threading.BoundedSemaphore(1)
+         self.metric = None
+         self.ticks = {}
+         self.world = self.tick_callback = None
+@@ -304,6 +316,7 @@
+         )
+         if self.config.get("live_planner"):
+             self.metric.stream_poses(self.identity, self.config)
++        self.early_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="horizon-rgb")
+         self.worker = threading.Thread(target=self.collect, name="wall-shadow")
+         self.worker.start()
+
+@@ -318,7 +331,17 @@
+             if kind in sides:
+                 self.errors.append("duplicate " + kind)
+                 return
+-            sides[kind] = (image, stamp)
++            # If an earlier frame is still in flight, leave the work to the
++            # paired reader. An incomplete pair can never queue more tasks.
++            task = None
++            if kind == "rgb" and self.early_pool and self.inflight.acquire(blocking=False):
++                try:
++                    task = self.early_pool.submit(prepare_horizon_rgb, image, self.maps)
++                except Exception:
++                    self.inflight.release()
++                    raise
++                task.add_done_callback(lambda _: self.inflight.release())
++            sides[kind] = (image, stamp, task)
+             if len(sides) == 2:
+                 del self.pending[frame]
+                 try:
+@@ -388,8 +411,8 @@
+             for sides in iter(take, None):
+                 if timing:
+                     preparation = ThreadTiming(host_scheduler)
+-                rgb, rwall = sides["rgb"]
+-                depth, dwall = sides["depth"]
++                rgb, rwall, rgb_job = sides["rgb"]
++                depth, dwall, _ = sides["depth"]
+
+                 def identity(image):
+                     return (
+@@ -406,12 +429,11 @@
+                 previous = rgb.frame
+                 source = simulation_ns(rgb.timestamp)
+                 if overlap:
+-                    import cv2
+-                    original_color = camera_pixels(rgb)
++                    distance = camera_pixels(depth)
++                    original_color, color, begin, end = (rgb_job.result() if rgb_job is not None
++                                                         else prepare_horizon_rgb(rgb, self.maps))
+                     original_hash = hash_pool.submit(hashlib.sha256, original_color)
+-                    color = cv2.remap(np.frombuffer(original_color, np.uint8).reshape(1536, 2560, 4),
+-                                      *self.maps, interpolation=cv2.INTER_LINEAR).tobytes()
+-                    pixels = (color, camera_pixels(depth))
++                    pixels = (color, distance)
+                 else:
+                     raise ValueError("Horizon requires paired input hashes")
+                 with self.lock:
+@@ -426,6 +448,7 @@
+                     height=rgb.height,
+                     fov_deg=rgb.fov,
+                     tick_observed_ns=tick[1] if tick and tick[0] == source else None,
++                    rgb_preparation=[rwall, dwall, begin, end, rgb_job is not None],
+                     first_callback_ns=min(rwall, dwall),
+                     pair_callback_ns=max(rwall, dwall),
+                 )
+@@ -600,6 +623,10 @@
+                 except Full:
+                     continue
+             self.worker.join()
++        with self.lock:
++            pool, self.early_pool = self.early_pool, None
++        if pool:
++            pool.shutdown(wait=True, cancel_futures=True)
+
+     def destroy(self):
+         if self.metric:

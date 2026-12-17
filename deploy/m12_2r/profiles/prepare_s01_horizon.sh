@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Isolated M14-2 experiment. A generated tree grants no driving qualification.
 set -euo pipefail
-if [[ $# != 1 && ! ( $# == 2 && ( $2 == --reuse || $2 == --closing ) ) ]]; then
-    echo "Usage: prepare_s01_horizon.sh NEW_SOURCE_DIRECTORY [--reuse|--closing]" >&2
+if [[ $# != 1 && ! ( $# == 2 && ( $2 == --early || $2 == --refresh || $2 == --reuse || $2 == --closing ) ) ]]; then
+    echo "Usage: prepare_s01_horizon.sh NEW_SOURCE_DIRECTORY [--reuse|--refresh|--early|--closing]" >&2
     exit 2
 fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -19,7 +19,15 @@ git -C "$repo" show b9fe6f3b562ae6776a061c1fe2ee7524df93109c:deploy/m14_sampling
     git apply --no-index --check "$here/s01-horizon40.patch"
     git apply --no-index "$here/s01-horizon40.patch"
     case "${2:-}" in
-        --reuse) git apply --no-index "$here/horizon-lookup.patch" ;;
+        --reuse|--refresh|--early)
+            git apply --no-index "$here/horizon-lookup.patch"
+            if [[ $2 != --reuse ]]; then
+                git apply --no-index "$here/horizon-refresh.patch"
+            fi
+            if [[ $2 == --early ]]; then
+                git apply --no-index "$here/horizon-early.patch"
+            fi
+            ;;
         --closing) git apply --no-index "$here/horizon-closing.patch" ;;
     esac
     bash -n deploy/m12_2r/run_integrated.sh
