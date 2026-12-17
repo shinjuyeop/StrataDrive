@@ -213,6 +213,14 @@ Classical과 Learned는 각각 순서 상태를 보유한 `PlanGate`를 거친�
 NormalStop 중 정차 root 갱신은 새 계획 admission에도 수행하며 원래 계획 기한을 적용한다.
 [M11-5 구현·시험 근거](../test-plan/evidence/m11_supervisor_v1/README.md)
 
+계획을 선택하거나 제어력을 배분할 때 최신 장면이 정차를 요구하면 아직 유효 시간이
+남은 Classical·Learned 순항 계획도 거부한다. 추종 목표 속도는 0이다. 새로 검증한
+정상 정차 계획이 있으면 선택하고 유효한 후보가 없으면 독립 보호를 요청한다.
+[정차 요구가 바뀌는 반례](../../tests/integration/carla/m7_1f/classical_planner_test.cpp)의
+`RecheckStopWhileAnEarlierCruiseIsStillFresh`는 1.5m/s 주행 중 새 정지 장애물을
+관측하는 경우를 다룬다. `89cfaf3f`에서 이 반례를 포함한 34건을 Host와 Orin NX에서
+각각 확인했다. 이 변경은 이전 실시간 시험에 사용한 격리 빌드에 포함되지 않았다.
+
 두 후보를 같은 규칙으로 검사한다. Planner/MLOps는 Supervisor의 판단과 운행 권한을 쓸 수 없다.
 
 1. session/clock/identity, ordering, schema/model revision, 모든 필드의 finite/range,
