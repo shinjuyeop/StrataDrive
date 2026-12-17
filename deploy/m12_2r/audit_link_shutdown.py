@@ -89,7 +89,8 @@ def check_tail(decisions, acquisitions, start, last, selected):
                 samples=len(decisions), last_source=source)
 
 
-def audit(root, expected):
+def physical_receipts(root, expected):
+    """Check the original link interruption and complete physical journal."""
     require(manifest(root) == expected, "evidence differs from Host manifest")
     trial = root / "trial"
     result = json.loads((trial / "result.json").read_text())
@@ -136,7 +137,12 @@ def audit(root, expected):
                 acquisitions[frame] = (source, min(wheel, int(root_row["admitted_lower"])), coils)
             previous = source
         require(sleeping == 1 and pressure >= 1e6 and coils & 7 == 0, "no final physical hold")
-    tail = check_tail(rows(trial / "native-terminal-power.csv"), acquisitions, start, last, selected)
+    return binding, acquisitions, start, last, selected, latest
+
+
+def audit(root, expected):
+    binding, acquisitions, start, last, selected, latest = physical_receipts(root, expected)
+    tail = check_tail(rows(root / "trial/native-terminal-power.csv"), acquisitions, start, last, selected)
     return dict(scope="post-run Host evidence only", observer=platform.machine(), run=binding["run"],
                 last_plant_actual=latest, injected=start, original_end_ack=False,
                 live_power_verified=False, shutdown=tail, sha256=expected)

@@ -2,14 +2,16 @@
 # Layer the reviewed control fixes onto the frozen S01 wall scenario.
 # Keep the legacy profiles reproducible, including the old width predictor.
 set -euo pipefail
-if [[ $# -lt 1 || $# -gt 2 || ! ${2:-steady} =~ ^(steady|pair|field|post|poll|far)$ ]]; then
-    echo "Usage: prepare_s01_control.sh NEW_SOURCE_DIRECTORY [steady|pair|field|post|poll|far]" >&2
+if [[ $# -lt 1 || $# -gt 2 || ! ${2:-steady} =~ ^(steady|pair|field|post|poll|far|observer)$ ]]; then
+    echo "Usage: prepare_s01_control.sh NEW_SOURCE_DIRECTORY [steady|pair|field|post|poll|far|observer]" >&2
     exit 2
 fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 dest=$(realpath -m -- "$1")
-bash "$here/prepare_s01_wall.sh" "$dest" braking-scale >/dev/null
+scenario=braking-scale
+if [[ ${2:-steady} = observer ]]; then scenario=fault; fi
+bash "$here/prepare_s01_wall.sh" "$dest" "$scenario" >/dev/null
 before=5ca8e63deea73e9bebba7ad6e1799c7c2344befc
 reviewed=4d3e80d2680efea940ae9d76917154022559a3b4
 scratch=$(mktemp -d)
@@ -49,6 +51,15 @@ if original != (scratch / "before").read_text():
     raise ValueError("unaccounted profile modifications")
 target.write_text(reviewed)
 PY
+if [[ ${2:-steady} = observer ]]; then
+    # The legacy fault profile stages the new Port but predates its lead solver.
+    for file in tools/carla/m7_nodrive/M7NoDriveMovement.{cpp,h}; do
+        git -C "$repo" show "$reviewed:$file" >"$dest/$file"
+    done
+    (cd "$dest" && git apply --no-index "$here/s01-observer.patch")
+    printf '%s\n' "$dest"
+    exit 0
+fi
 for step in steady pair field post poll far; do
     if [[ $step = post ]]; then
         # Use the same camera-width correction as the base build.

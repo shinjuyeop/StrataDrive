@@ -1,0 +1,108 @@
+--- a/tests/integration/carla/m7_1g/remote_wall_plant.cpp
++++ b/tests/integration/carla/m7_1g/remote_wall_plant.cpp
+@@ -10,2 +10,5 @@
+ #include <cstdio>
++#include <cstring>
++#include <sys/socket.h>
++#include <sys/un.h>
+ #include <fcntl.h>
+@@ -542,2 +545,34 @@
+     decisions.reserve(expected_frames*2+100);
++    // An independent observer can only receive evidence. A full or lost
++    // datagram queue cannot stall the Plant or change its terminal policy.
++    const char* observer=std::getenv("STRATADRIVE_S01_POWER_OBSERVER");
++    sockaddr_un destination{};
++    int witness=-1;
++    if(observer && *observer && std::strlen(observer)<sizeof(destination.sun_path)) {
++        destination.sun_family=AF_UNIX;
++        std::memcpy(destination.sun_path,observer,std::strlen(observer)+1);
++        witness=socket(AF_UNIX,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
++    }
++    std::vector<TerminalDecision> measurements;
++    measurements.reserve(expected_frames);
++    std::uint64_t report_sequence=0;
++    auto observe_power=[&](const TerminalDecision* sample,Time durable) {
++        if(witness<0)return;
++        char row[512];
++        auto U=[](std::uint64_t v) { return static_cast<unsigned long long>(v); };
++        const auto count=std::snprintf(row,sizeof(row),
++            "%s,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%d,%d,%.17g,%.17g,%d,%llu,%llu,%c\n",
++            run.c_str(),U(h.session),U(h.actor),
++            U(h.generation),U(h.application),
++            U(++report_sequence),U(sample?sample->tick:0),
++            U(sample?sample->frame:link.last_frame),
++            U(sample?sample->source:0),U(sample?sample->dependency:0),
++            sample?int(sample->phase):-1,sample?int(sample->blocked):-1,
++            sample?sample->current.value_or(-1.):-1.,sample?sample->bus.value_or(-1.):-1.,
++            sample?sample->contacts:-1,U(durable),U(now()),
++            !sample?'F':sample->tick?'D':'M');
++        if(count>0 && std::size_t(count)<sizeof(row))
++            (void)sendto(witness,row,std::size_t(count),MSG_DONTWAIT|MSG_NOSIGNAL,
++                         reinterpret_cast<const sockaddr*>(&destination),sizeof(destination));
++    };
+     const char* timing_env=std::getenv("STRATADRIVE_M12_SUPPLY_TIMING");
+@@ -583,3 +618,22 @@
+         };
+-        while (!done || pending_final_actual()) {
++        // After link loss, GET may see the last physical settlement before
++        // or after its final power tick. Finish that measurement exactly
++        // once. Waiting for STOP must not advance the actuator model on
++        // a wheel sample for which no further physical interval exists.
++        const auto final_power_due = [&] {
++            return !connected && frames.load()==expected_frames &&
++                   (decisions.empty() || decisions.back().frame!=link.last_frame);
++        };
++        const auto final_power_off = [&] {
++            if(connected || frames.load()!=expected_frames || decisions.empty())return false;
++            const auto& last=decisions.back();
++            return last.frame==link.last_frame && last.phase==vecu::PowerPhase::Off &&
++                   !last.blocked && last.contacts==0 && last.bus && *last.bus<=30.;
++        };
++        while (!done || pending_final_actual() || final_power_due()) {
++            if(final_power_off()) {
++                demand(now()-initial<horizon,"remote Plant trial horizon");
++                std::this_thread::sleep_for(std::chrono::microseconds(500));
++                continue;
++            }
+             const Time begin = trace_supply ? now() : 0;
+@@ -658,2 +712,4 @@
+                         contacts?int(contacts->positive)+2*int(contacts->negative)+4*int(contacts->precharge):-1});
++                    observe_power(&decisions.back(),0);
++                    if(final_power_off())break;
+                 }
+@@ -692,2 +748,12 @@
+                     throw std::runtime_error(plant.error());
++                // Report each committed sensor once, even when the 10 ms
++                // controller polls twice before a new receipt, or skips one.
++                if(const auto& power=plant.terminal_observation(); power && measurements.size()<expected_frames) {
++                    const auto& contacts=power->contactors;
++                    measurements.push_back({0,power->identity.sequence,power->identity.source_time_ns,
++                        power->input_time_ns,vecu::PowerPhase::Inspect,false,
++                        power->pack_current_a,power->bus_voltage_v,
++                        contacts?int(contacts->positive)+2*int(contacts->negative)+4*int(contacts->precharge):-1});
++                    observe_power(&measurements.back(),0);
++                }
+                 pose_feed.publish(h,r);
+@@ -835,2 +901,6 @@
+     journal.finish();
++    if(witness>=0) {
++        observe_power(nullptr,journal.durable_frame());
++        close(witness);
++    }
+     __atomic_store_n(&ext.durable_frame, journal.durable_frame(), __ATOMIC_RELEASE);
+@@ -872,2 +942,15 @@
+     }
++    if(!measurements.empty()) {
++        std::ofstream log(prefix+"-terminal-samples.csv");
++        log<<"frame,source,dependency,current_a,bus_v,contact_bits\n"<<std::setprecision(17);
++        for(const auto& d:measurements) {
++            log<<d.frame<<','<<d.source<<','<<d.dependency<<',';
++            if(d.current)log<<*d.current;
++            log<<',';
++            if(d.bus)log<<*d.bus;
++            log<<','<<d.contacts<<'\n';
++        }
++        log.close();
++        demand(bool(log),"terminal measurement evidence write");
++    }
+     if(!decisions.empty()) {
