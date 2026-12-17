@@ -1,0 +1,47 @@
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -68,5 +68,8 @@
+         vehicles = [b for label, score, b in boxes if label in (2, 7) and score >= .60]
+-        keep = (self.wider and not cars and len(vehicles) == 1
+-                and vehicles[0][2] - vehicles[0][0] >= 39
+-                and vehicles[0][0] <= 480 <= vehicles[0][2])
++        # A second disjoint proposal at the image edge must not flip the
++        # centre scale. Keep all labels and the full field at both scales.
++        centre = [b for b in vehicles if b[0] <= 480 <= b[2]]
++        keep = (self.wider and len(centre) == 1 and centre[0][2] - centre[0][0] >= 39
++                and all(b is centre[0] or b[2] < centre[0][0] or b[0] > centre[0][2]
++                        for b in vehicles))
+         self.apply(wide or keep)
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -165,2 +165,15 @@
+
++def lost_measurement(scene):
++    # A scene can remain Observed while a single ranged object disappears.
++    # Keep the original window for offline analysis even for a one-hit track.
++    for track in scene.get('tracks', ()):
++        if track.get('status') != 2:
++            continue
++        hits = track.get('observations', 0)
++        if (scene.get('status') == 1 and hits >= 4) or (
++                hits > 0 and track.get('reason') == 4 and track.get('frame') == scene.get('frame', 0) - 7):
++            return True
++    return False
++
++
+ class DetectionEvidence:
+@@ -213,2 +226,3 @@
+         self.lost = {}
++        self.after_loss = 0
+         self.detection_evidence = DetectionEvidence(config.get("retain_detection_pairs", 0))
+@@ -540,5 +554,7 @@
+                             scene = reply.get('nx_metric') or {}
+-                            if scene.get('status') == 1 and any(
+-                                    t.get('status') == 2 and t.get('observations', 0) >= 4
+-                                    for t in scene.get('tracks', [])):
++                            if self.after_loss:
++                                self.lost.setdefault(reply['frame'], pair)
++                                self.after_loss -= 1
++                            if len(self.lost) < 24 and lost_measurement(scene):
++                                self.after_loss = 2
+                                 for n, entry in reversed(self.recent):

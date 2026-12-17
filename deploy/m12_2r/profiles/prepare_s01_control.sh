@@ -2,8 +2,8 @@
 # Layer the reviewed control fixes onto the frozen S01 wall scenario.
 # Keep the legacy profiles reproducible, including the old width predictor.
 set -euo pipefail
-if [[ $# -lt 1 || $# -gt 2 || ! ${2:-steady} =~ ^(steady|pair)$ ]]; then
-    echo "Usage: prepare_s01_control.sh NEW_SOURCE_DIRECTORY [steady|pair]" >&2
+if [[ $# -lt 1 || $# -gt 2 || ! ${2:-steady} =~ ^(steady|pair|field)$ ]]; then
+    echo "Usage: prepare_s01_control.sh NEW_SOURCE_DIRECTORY [steady|pair|field]" >&2
     exit 2
 fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -51,8 +51,12 @@ target.write_text(reviewed)
 PY
 (cd "$dest" && git apply --no-index --check "$here/s01-steady.patch" &&
     git apply --no-index "$here/s01-steady.patch")
-if [[ ${2:-steady} = pair ]]; then
+if [[ ${2:-steady} != steady ]]; then
     (cd "$dest" && git apply --no-index --check "$here/s01-pair.patch" &&
         git apply --no-index "$here/s01-pair.patch")
+fi
+if [[ ${2:-steady} = field ]]; then
+    (cd "$dest" && git apply --no-index --check "$here/s01-field.patch" &&
+        git apply --no-index "$here/s01-field.patch")
 fi
 printf '%s\n' "$dest"
