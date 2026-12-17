@@ -2,12 +2,14 @@
 # The M14 S01 experiment uses the original M13 deployment workflow in its own tree.
 set -euo pipefail
 if [[ $# != 1 && $# != 2 ]]; then
-    echo "Usage: prepare_s01_wall.sh NEW_SOURCE_DIRECTORY [normal|fault|imu-tail]" >&2
+    echo "Usage: prepare_s01_wall.sh NEW_SOURCE_DIRECTORY [normal|fault|imu-tail|obstacle|focus]" >&2
     exit 2
 fi
 patches=(s01-wall20)
 case "${2:-normal}" in
     normal) ;;
+    obstacle) patches+=(s01-obstacle) ;;
+    focus) patches+=(s01-obstacle s01-focus) ;;
     fault) patches+=(s01-fault) ;;
     imu-tail) patches+=(s01-fault s01-imu-tail) ;;
     *) exit 2 ;;

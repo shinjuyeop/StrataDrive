@@ -1,0 +1,92 @@
+--- a/physical_ai/perception/cuda_resize_2k_v1.cu
++++ b/physical_ai/perception/cuda_resize_2k_v1.cu
+@@ -20,7 +20,11 @@
+ #endif
+ constexpr int width = STRATA_CAMERA_WIDTH, height = STRATA_CAMERA_HEIGHT;
+ constexpr int output = STRATA_MODEL_SIZE, precision = 22;
+-constexpr int max_input = std::max(width, height);
++static_assert(width==960 && height==576 && output==640);
++constexpr double central_step = .375;
++static_assert(central_step > 0 && central_step <= 1);
++// The cubic derivative is bounded by 3 in both axes.
++constexpr int max_input = 3 * std::max(width, height);
+ constexpr int max_stride = 2 * std::max(1, (max_input + output - 1) / output) + 1;
+ struct Axis {
+   int stride;
+@@ -28,12 +32,19 @@
+   std::vector<int> weights;
+   explicit Axis(int input) {
+     const double scale = static_cast<double>(input) / output;
+-    const double radius = std::max(1.0, scale);
+-    stride = static_cast<int>(std::ceil(radius)) * 2 + 1;
++    const double pivot = input==width ? width*.5 : height*.5 - width*.5*std::tan(5.*3.141592653589793/180.);
++    const double radius_bound = 3.*scale;
++    stride = static_cast<int>(std::ceil(radius_bound)) * 2 + 1;
+     weights.resize(output * stride);
+     std::vector<double> coefficients(stride);
+     for (int xx = 0; xx < output; ++xx) {
+-      const double center = (xx + 0.5) * scale, ss = 1.0 / radius;
++      const double offset = (xx + 0.5)*scale - pivot;
++      const double edge = offset<0 ? pivot : input-pivot;
++      const double t = offset/edge;
++      const double q = (1.-central_step)*t*t;
++      const double center = pivot + offset*(central_step+q);
++      const double radius = std::max(1.,scale*(central_step+3.*q));
++      const double ss = 1.0/radius;
+       begin[xx] = std::max(0, static_cast<int>(center - radius + 0.5));
+       count[xx] = std::min(input, static_cast<int>(center + radius + 0.5)) - begin[xx];
+       double total = 0;
+@@ -190,3 +201,6 @@
+   *output_tensor = w.tensor;
+   return 0;
+ }
++
++// Fail closed on a mismatched detector resize library before accepting inputs.
++extern "C" double strata_m14_step() noexcept {return central_step;}
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -21,6 +21,22 @@
+ ACTIVE_METRIC = 6
+ ACTIVE_RGB_HALVES = 7
+ FIRST_LENGTH = struct.Struct("!I")
++
++
++def restore_camera_box(box):
++    """Undo the separable CUDA sampling map in original 960-pixel camera coordinates."""
++    import math
++    if not (len(box) == 4 and 0 <= box[0] < box[2] <= 960 and 0 <= box[1] < box[3] <= 576):
++        raise ValueError("invalid detector box")
++
++    def project(value, length, center):
++        offset = value - center
++        edge = center if offset < 0 else length - center
++        return center + offset * (.375 + .625 * (offset / edge)**2)
++
++    horizon = 288 - 480 * math.tan(math.radians(5))
++    return [project(value, 576, horizon) if i % 2 else project(value, 960, 480)
++            for i, value in enumerate(box)]
+
+
+ def now():
+@@ -482,6 +498,11 @@
+             if args.engine:
+                 raise ValueError("the candidate receiver uses CUDA ORT")
+             detector = ProfileDetector(args, stack)
++            step = detector.resize.library.strata_m14_step
++            step.restype = c.c_double
++            if not (step() == .375 and (args.width, args.height, args.size) == (960, 576, 640)
++                    and args.shadow_detections and not args.shadow_zoom):
++                raise ValueError("invalid S01 camera projection")
+             if args.warmup_samples:
+                 samples = json.loads((args.warmup_samples / "samples.json").read_text())
+                 if not samples:
+@@ -625,6 +646,9 @@
+                     if graph:
+                         result["cuda_graph"] = True
+                     if args.shadow_detections:
++                        result["sampling_step"] = .375
++                        result["network_detections"] = detections
++                        detections = [[k, score, restore_camera_box(box)] for k, score, box in detections]
+                         result.update(model_sha256=args.model_sha256, detections=detections,
+                                       rgb_sha256=rgb_sha.hex(), depth_sha256=depth_sha.hex())
+                 elif detector is not None:

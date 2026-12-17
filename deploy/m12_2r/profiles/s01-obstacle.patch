@@ -1,0 +1,323 @@
+--- a/deploy/m12_2r/active_plan.hpp
++++ b/deploy/m12_2r/active_plan.hpp
+@@ -37,7 +37,7 @@
+ // Private, same-Host ABI. The planner owns the validated trajectory. Central
+ // checks the reference against its current original pose, force and session.
+ struct ActivePlanPacket {
+-    enum : std::uint64_t { Pose = 1, Plan = 2, Invalidate = 3 };
++    enum : std::uint64_t { Pose = 1, Plan = 2, Invalidate = 3, NormalStop = 4 };
+     std::uint64_t kind, epoch, frame, source, release, expiry, decision,
+         sequence, model, scene_source, scene_expiry, force_source, imu, wheel, gnss;
+     double x, y, yaw, goal_x, goal_y, target, minimum_deceleration;
+@@ -51,6 +51,7 @@
+     double target, remaining;
+     std::uint64_t scene_expiry = 0;
+     double minimum_deceleration = 0;
++    bool normal_stop = false;
+ };
+
+ enum class ActiveRejection {
+@@ -153,7 +154,14 @@
+             invalid_ = true;
+             return true;
+         }
+-        if (p.kind != ActivePlanPacket::Plan || !p.sequence || p.release <= plan_.release ||
++        const bool stop = p.kind == ActivePlanPacket::NormalStop;
++        // A stop cannot be cancelled by another drive packet in this epoch.
++        if (plan_.kind == ActivePlanPacket::NormalStop && !stop) return false;
++        if (stop && (scope_ != ActiveScope::Straight20Classical || p.target != 0 ||
++                     p.model || learned_enabled || p.decision < p.release ||
++                     p.decision-p.release > 10*ms || p.sequence <= plan_.sequence ||
++                     p.expiry != std::min(p.release+80*ms,p.scene_expiry))) return false;
++        if ((!stop && p.kind != ActivePlanPacket::Plan) || !p.sequence || p.release <= plan_.release ||
+             !p.frame || !p.source || p.source > p.release || !p.scene_source ||
+             p.scene_source > p.source || p.scene_expiry < p.scene_source ||
+             p.scene_expiry-p.scene_source != 200*ms || !p.force_source || p.force_source > p.release ||
+@@ -210,12 +218,14 @@
+             std::abs(std::remainder(pose->yaw-plan.yaw,6.28318530717958647692))>.06+.25*age)
+             return reject(ActiveRejection::Anchor);
+         const auto dx=plan.goal_x-pose->x,dy=plan.goal_y-pose->y;
+-        if (std::cos(pose->yaw)*dx+std::sin(pose->yaw)*dy <= central::PurePursuit::kMinimumGoalM)
++        // A terminal request never drives lateral pursuit. Its endpoint may be behind the axle.
++        if (plan.kind != ActivePlanPacket::NormalStop &&
++            std::cos(pose->yaw)*dx+std::sin(pose->yaw)*dy <= central::PurePursuit::kMinimumGoalM)
+             return reject(ActiveRejection::Goal);
+         if (reason) *reason=ActiveRejection::None;
+         return ActiveReference{{epoch_,pose->frame,pose->source,pose->x,pose->y,pose->yaw},
+             {plan.goal_x,plan.goal_y},expiry,plan.sequence,plan.model,plan.target,std::hypot(dx,dy),
+-            plan.scene_expiry,plan.minimum_deceleration};
++            plan.scene_expiry,plan.minimum_deceleration,plan.kind==ActivePlanPacket::NormalStop};
+     }
+ };
+
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -224,6 +224,19 @@
+             and ref[8:11] == [scene["stamp"][3], scene["times"][1], force[2]]
+             and ref[4] == min(ref[9], slot + 80_000_000)):
+         raise ValueError("invalid early Active decision")
++
++
++def terminal_reference(message, slot, data):
++    """Only the full, accepted Classical audit may end driving normally."""
++    stop = message.get("stop_reference")
++    candidate = message["classical_audit"]["candidate"]
++    if not (message.get("active_stop") is True and not message.get("active_reference")
++            and message.get("replay_selection", [])[:1] == [1] and candidate["normal_stop"] == 1
++            and stop and len(stop) == 18 and stop[6] == candidate["sequence"]
++            and stop[4] == candidate["expiry_ns"] and stop[16] == 0):
++        raise ValueError("invalid terminal Classical decision")
++    validate_dispatch(dict(message, active_reference=stop), slot, data)
++    return stop
+
+
+ def verify_dispatch(message, audit):
+@@ -880,11 +893,20 @@
+                 and emitted < min(scene["times"][1], force[3], slot + 50_000_000)
+             )
+             reference = learned.get("active_reference")
++            terminal = None
++            if active == "classical" and learned.get("active_stop") and not early and usable:
++                terminal = terminal_reference(learned, slot, data)
+             dispatch_check = None
++            stop_sent = False
+             with pose_lock:
+                 # Capture the frame observed at dispatch, even if the reader
+                 # publishes another pose while the full audit is in transit.
+                 offered = False
++                if terminal and publish_pose(data["pose"]):
++                    payload = ACTIVE.pack(4, *terminal[:11], 0, 0, 0, *terminal[11:])
++                    end = min(terminal[4], scene["times"][1], force[3], slot + 50_000_000)
++                    stop_sent, dispatch_check, submitted = self.send_reference(ack, end, payload, offer)
++                    offered = stop_sent
+                 if active and reference and usable and publish_pose(data["pose"]):
+                     # Use the same socket to publish a pose at least as recent as
+                     # the plan anchor before exporting the dependent plan.
+@@ -896,7 +918,7 @@
+                         offered = offer(payload)
+                     if offered:
+                         last_scene, last_expiry = scene["stamp"][2], reference[4]
+-                elif active and (learned.get("active_stop") or (selection and selection[0] == 3)):
++                elif active and not stop_sent and (learned.get("active_stop") or (selection and selection[0] == 3)):
+                     offered = offer(ACTIVE.pack(3, packet[1], 0, 0, 0, 0,
+                                                 learned["decision_ns"], *([0] * 8), *([0.] * 7)))
+                 last_classical_dispatch = reference[6] if offered and reference and not reference[7] else 0
+@@ -989,6 +1011,8 @@
+                 timely_selection=selection if usable else None,
+                 authority="controller-candidate" if active else "shadow",
+                 active_reference=reference,
++                stop_reference=terminal,
++                stop_sent=stop_sent,
+                 active_offered=offered,
+                 active_pose_ordered=bool(offered and reference and pose_at_dispatch >= reference[1]),
+                 active_pose_frame=pose_at_dispatch if active else None,
+--- a/tests/integration/carla/m11_classical_replay.cpp
++++ b/tests/integration/carla/m11_classical_replay.cpp
+@@ -336,17 +336,18 @@
+                     // diagnostic payload. Keep the same bytes in the complete audit.
+                     std::ostringstream reference;
+                     reference<<std::setprecision(17);
+-                    if(!active.empty() && selected && !selected->candidate().normal_stop) {
++                    if(!active.empty() && selected && (wall_s01 || !selected->candidate().normal_stop)) {
+                         const auto& p=selected->candidate();
+                         const auto goal=selected->goal_world();
+                         const PlanningInput input{decision,*pose,*scene,*audit.capture_pose,*force};
+                         const auto limits=route.limits(input,world);
+-                        reference<<",\"active_reference\":["<<p.anchor.epoch<<','<<p.anchor.frame
++                        reference<<(p.normal_stop?",\"active_stop\":true,\"stop_reference\":[":",\"active_reference\":[")
++                            <<p.anchor.epoch<<','<<p.anchor.frame
+                             <<','<<p.anchor.source_ns<<','<<p.release_ns<<','<<p.expires_ns<<','<<decision
+                             <<','<<p.sequence<<','<<p.model_revision<<','<<p.capture.source_ns<<','<<scene->expires_ns
+                             <<','<<p.force_source_ns<<','<<p.anchor_state[0]<<','<<p.anchor_state[1]<<','<<p.anchor_state[2]
+                             <<','<<goal.x_m<<','<<goal.y_m
+-                            <<','<<selected->tracking_speed_at(decision,config.speed_cap_mps,limits)
++                            <<','<<(p.normal_stop?0.:selected->tracking_speed_at(decision,config.speed_cap_mps,limits))
+                             <<','<<selected->limits().deceleration_mps2<<']';
+                     } else if(!active.empty() && selected) {
+                         reference<<",\"active_stop\":true";
+--- a/tests/integration/carla/m7_1f/active_plan_test.cpp
++++ b/tests/integration/carla/m7_1f/active_plan_test.cpp
+@@ -127,6 +127,48 @@
+     }
+     EXPECT_LT(*out.acceleration_mps2,0.);
+     EXPECT_LT(out.integral,1.4*.05);
++}
++
++TEST(WallActivePlan, TerminalPlanHasNoPursuitOrRenewedDriveAndCannotOverrideProtection) {
++    m12::ActivePlanState s(m12::ActiveScope::Straight20Classical);
++    s.start_epoch(42);
++    auto p=plan();
++    p.kind=m12::ActivePlanPacket::NormalStop;
++    p.goal_x=0;
++    ASSERT_FALSE(s.ingest(p,1011*ms,false));
++    p.target=0;
++    ASSERT_FALSE(s.ingest(p,1011*ms,true));
++    auto bad=p;
++    ++bad.decision;
++    EXPECT_FALSE(s.ingest(bad,1011*ms,false));
++    bad=p;
++    --bad.expiry;
++    EXPECT_FALSE(s.ingest(bad,1011*ms,false));
++    bad=p;
++    bad.model=4302;
++    EXPECT_FALSE(s.ingest(bad,1011*ms,false));
++    m12::ActivePlanState legacy;
++    legacy.start_epoch(42);
++    EXPECT_FALSE(legacy.ingest(p,1011*ms,false));
++    ASSERT_TRUE(s.ingest(p,1011*ms,false));
++    EXPECT_FALSE(s.select(1011*ms,1011*ms,200,995*ms,force()));
++    ASSERT_TRUE(s.ingest(position(200,995*ms),1011*ms,false));
++    const auto a=s.select(1011*ms,1011*ms,200,995*ms,force());
++    ASSERT_TRUE(a);
++    EXPECT_TRUE(a->normal_stop);
++    EXPECT_EQ(a->expiry,1055*ms+1);
++    auto unavailable=force();
++    unavailable.expires_ns=1011*ms;
++    EXPECT_FALSE(s.select(1011*ms,1011*ms,200,995*ms,unavailable));
++    EXPECT_FALSE(s.select(1016*ms,1016*ms,200,995*ms,force()));
++    auto next=plan();
++    next.sequence++;
++    next.release+=ms;
++    next.decision+=ms;
++    EXPECT_FALSE(s.ingest(next,1012*ms,false));
++    next.kind=m12::ActivePlanPacket::Invalidate;
++    EXPECT_TRUE(s.ingest(next,1012*ms,false));
++    EXPECT_FALSE(s.select(1012*ms,1012*ms,200,995*ms,force()));
+ }
+
+ TEST(WallActivePlan, ClosedStraight20BindsClassicalSpeedAndActualPoseInterval) {
+--- a/tests/integration/carla/m7_wall_carla_probe.py
++++ b/tests/integration/carla/m7_wall_carla_probe.py
+@@ -65,6 +65,7 @@
+     captured=0
+     rows=[];events=ArrayFile(a.output/'events.json') if streaming else []
+     waits=ArrayFile(a.output/'native-waits.json') if streaming else []
++    target=target_listener=None
+     process=actor=world=original=None;bound=False;session=run=None
+     signal_directory = None
+     shadow_config=os.environ.get('STRATADRIVE_M12_SHADOW_CONFIG')
+@@ -125,6 +126,25 @@
+             world.set_weather(carla.WeatherParameters.ClearNoon)
+             report['prebind_route_cameras']=prepare_route_cameras(world,carla,route)
+         actor=world.spawn_actor(bp,spawn);world.set_weather(carla.WeatherParameters.ClearNoon)
++        require(joint70 and route and shadow_config and a.warmup_ticks, 'straight obstacle scope')
++        # Scenario geometry is local to the CARLA fixture, never a planner input.
++        obstacle=world.get_blueprint_library().find('vehicle.audi.a2')
++        location=spawn.transform(carla.Location(x=145., y=0.))
++        target=world.spawn_actor(obstacle,carla.Transform(location,carla.Rotation(yaw=spawn.rotation.yaw)))
++        target.apply_control(carla.VehicleControl(hand_brake=True))
++        def box(vehicle):
++            bounds=vehicle.bounding_box
++            return dict(id=vehicle.id, blueprint=vehicle.type_id,
++                        vertices=[[p.x,p.y,p.z] for p in bounds.get_local_vertices()])
++        observations=[]
++        def observe(snapshot):
++            state=snapshot.find(target.id)
++            if state:
++                transform=state.get_transform()
++                v=state.get_velocity()
++                observations.append([snapshot.frame,transform.get_matrix(),[v.x,v.y,v.z]])
++        target_listener=world.on_tick(observe)
++        report['obstacle']=dict(ego=box(actor),target=box(target),requested_forward_m=145.)
+         if shadow_config:
+             capture.attach(world,actor,carla,spawn,route)
+         if a.wall_live_view:
+@@ -357,6 +377,13 @@
+                 capture.destroy()
+             except Exception:report['camera_cleanup_error']=traceback.format_exc()
+             (a.output/'sensors.json').write_text(json.dumps(capture.snapshot(),indent=2)+'\n')
++        if target is not None:
++            try:
++                if target_listener is not None:
++                    world.remove_on_tick(target_listener)
++                report['target_destroyed']=target.destroy()
++                (a.output/'target.json').write_text(json.dumps(observations))
++            except Exception:report['target_cleanup_error']=traceback.format_exc()
+         if world and original and not bound:
+             if actor:actor.destroy()
+             world.apply_settings(original)
+--- a/tests/integration/someip/front_adapter.cpp
++++ b/tests/integration/someip/front_adapter.cpp
+@@ -682,7 +682,23 @@
+                             if(!held && !wait_for_input) late_observation=t;
+                         }
+                     }
+-                    if(held) {
++                    if(ai && ai->normal_stop && !held && !wait_for_input) {
++                        // Consume the terminal decision without issuing one last drive root.
++                        const auto at=now();
++                        if(!controller100 || !active_started || !allowed || protected_ns ||
++                           core.decision().fault!=central::CoordinatorFault::None ||
++                           !drive_actual || !drive_actual->wheel_speed ||
++                           drive_actual->wheel_speed->source_time_ns>at ||
++                           at-drive_actual->wheel_speed->source_time_ns>30*kMs ||
++                           at>=active_root_expiry || at>=ai->expiry || ai->expiry-at<10*kMs) {
++                            fail("carla-ai-stop-authority");return;
++                        }
++                        stop_requested=true;
++                        port.next_controller_release(0);
++                        stop_started=at;
++                        event("carla-ai-stop",7,ai->sequence,ai->expiry);
++                        event("normal-stop-requested",7);
++                    } else if(held) {
+                         if(!speed.hold_release(speed_slot) || (pursuit && (!active_plan || pursuit->last_pose()) && !pursuit->hold_release(speed_slot))) {
+                             fail("carla-controller-hold");return;
+                         }
+@@ -806,7 +822,7 @@
+                             event("carla-target-held",7,in_speed_band_since,speed_slot);
+                         }
+                     }
+-                    if(!wait_for_input) {
++                    if(!wait_for_input && !stop_requested) {
+                         speed_slot+=speed.period_ns();
+                         port.next_controller_release(speed_slot);
+                     }
+@@ -1252,7 +1268,7 @@
+                 if(!remote && owners->port.completed_batches()>=10 && owners->pending.empty() && (!three_enabled() || owners->observed_normal_response()))signals.mark(folder/"control-established");
+                 if(!remote && test=="central-rejoin" && generation=="2" && owners->armed_ns && owners->release_acks==255 && owners->port.completed_batches()>=10 && !rejoined){signals.mark(folder/"central-2-rejoined");rejoined=true;}
+                 const bool healthy_case=test=="normal" || test=="late" || test=="invalid" || (test=="restart-live" && rejoined) || (test=="central-rejoin" && generation=="2");
+-                if(!remote && healthy_case && !(sensor_loss && owners->protected_ns) && !service_mode && !service_startup_requested && owners->armed_ns && now()-owners->armed_ns>=service_hold_ns() && (owners->proof ? owners->cruise_observed : (!owners->watch || now()-ready_ns>=run_duration())) && (!energy_enabled() || now()-owners->armed_ns>=5000*kMs) && owners->pending.empty()) {
++                if(!remote && healthy_case && !(sensor_loss && owners->protected_ns) && !service_mode && !service_startup_requested && owners->armed_ns && now()-owners->armed_ns>=service_hold_ns() && (owners->proof ? (owners->cruise_observed && !owners->active_plan) : (!owners->watch || now()-ready_ns>=run_duration())) && (!energy_enabled() || now()-owners->armed_ns>=5000*kMs) && owners->pending.empty()) {
+                     check(owners->release_acks==255 && owners->port.completed_batches()>=10 && owners->accepted_results>=20 && owners->actual_count>=20,"normal real control coverage");
+                     check(!owners->protected_ns && owners->core.decision().fault==central::CoordinatorFault::None,"normal control fault");
+                     if(test=="invalid")check(invalid_sent && owners->diagnostic_rejected==2,"invalid replay evidence");
+--- a/tests/integration/carla/m7_1o_run.py
++++ b/tests/integration/carla/m7_1o_run.py
+@@ -446,7 +446,16 @@
+             report["argv"] = server.args
+         else:
+             with (a.runtime/"server.log").open("w") as log:
+-                server = subprocess.Popen(argv, env=server_env, stdout=log, stderr=subprocess.STDOUT,
++                # Limit cold loading to one physical core on this Host. Do not
++                # alter another process, a reused world or an active simulation.
++                startup_mask = os.environ.get('STRATADRIVE_M14_LOAD_CPUS')
++                command = argv
++                if startup_mask:
++                    loading = {int(x) for x in startup_mask.split(',')}
++                    if not a.wall_native or not loading <= os.sched_getaffinity(0):
++                        raise ValueError('invalid loading CPUs')
++                    command = ['taskset', '-c', startup_mask, *argv]
++                server = subprocess.Popen(command, env=server_env, stdout=log, stderr=subprocess.STDOUT,
+                                           start_new_session=True,preexec_fn=allow_owned_debugger if a.shutdown_diagnostic else None)
+         report["pid"] = server.pid
+         deadline = time.monotonic()+a.route_startup_seconds
+@@ -523,6 +532,19 @@
+             report["world_readiness"] = json.loads(readiness.read_text())
+         if ready.returncode:
+             raise RuntimeError("world snapshot not ready within startup deadline")
++        if previous_episode is None and startup_mask:
++            run = {int(x) for x in os.environ['STRATADRIVE_M14_RUN_CPUS'].split(',')}
++            if not run <= os.sched_getaffinity(0) or server.poll() is not None:
++                raise RuntimeError('invalid UE runtime CPUs')
++            for tid in sorted(Path(f'/proc/{server.pid}/task').iterdir(), key=lambda p:int(p.name)):
++                try:
++                    if os.sched_getaffinity(int(tid.name)) == loading:
++                        os.sched_setaffinity(int(tid.name), run)
++                except ProcessLookupError:
++                    continue
++            if os.sched_getaffinity(server.pid) != run:
++                raise RuntimeError('UE thread affinity')
++            report['server_cpus'] = dict(loading=sorted(loading), driving=sorted(run))
+         report['startup_wall_seconds'] = time.monotonic()-loading_started
+         if loading_slot:
+             loading_slot.close()
