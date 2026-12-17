@@ -30,6 +30,8 @@ struct BmsReceiveResult {
     BmsQualities quality{BmsFieldQuality::NotApplicable, BmsFieldQuality::NotApplicable,
                          BmsFieldQuality::NotApplicable};
     BmsReceiveIssue issue{BmsReceiveIssue::None};
+    // At least one usable group advanced. Envelope acceptance alone is insufficient.
+    bool usable_rx_advanced{false};
 };
 struct BmsAcceptedSample { BmsMessage message; std::uint64_t received_time_ns; };
 struct BmsCurrentSample { BmsMessage message; BmsQualities quality; };

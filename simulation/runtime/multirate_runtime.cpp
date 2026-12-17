@@ -22,6 +22,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <type_traits>
 
 namespace stratadrive::simulation {
 namespace {
@@ -166,7 +167,11 @@ bool timely(const Task& task, std::size_t job) { return now_ns()<=task.schedule.
 template<class Result> std::uint64_t accepted(const Result& result, std::size_t stream, Job& row,
         std::array<std::atomic<std::uint64_t>,kReceiveStreams>& valid_rx) {
     if(result.decision==can::ActuatorReceiveDecision::Accepted) {
-        const auto time=now_ns(); valid_rx[stream].store(time,std::memory_order_release); row.accepted|=1U<<stream; return time;
+        row.accepted|=1U<<stream; // envelope evidence, separate from the independent RX timer
+        if constexpr (std::is_same_v<Result,can::BmsReceiveResult>) {
+            if(!result.usable_rx_advanced) return 0;
+        }
+        const auto time=now_ns(); valid_rx[stream].store(time,std::memory_order_release); return time;
     } else ++row.rejected;
     return 0;
 }

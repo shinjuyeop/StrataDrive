@@ -100,7 +100,9 @@ flag 0/InputsInvalid다. Charge/Discharge validity는 독립이며 하나를 다
 BMS CausalSequence는 **로컬 모델 입력 batch**이며 느린 BmsBatteryState CAN sequence가
 아니다. InputTimeNs는 계산에 실제 사용한 모든 dependency의 가장 오래된 원천 시각이다.
 관측 frame 10 Hz와 별개로 첫 SIL의 battery/model sampling·한계 산출을 50 Hz로 계획한다.
-새 계산 시각으로 old sensor input을 fresh하게 만들지 않는다.
+같은 batch를 새 Sequence와 SourceTimeNs로 재전송해도 각 한계의 마지막 유효 수신
+시각은 갱신하지 않는다. 첫 유효 수신 후 같은 입력만 반복되는 경우 70ms까지의 입력
+나이 제한과 80ms 수신 타임아웃을 독립적으로 적용한다.
 
 DriveBatteryLimits는 원래 BmsPowerLimits의 의미 field, Sequence/Epoch/Source/Input time과
 origin/state/causal identity를 그대로 전달한다. CAN ID/Data ID/CRC와 독립 transport counter만
@@ -195,6 +197,9 @@ Central 요청의 `BmsParentContext{epoch, sequence, source_time_ns, expires_at_
 수신 CAN 값만으로 context를 만들지 않는다. Parent와 wire의 Epoch/causal/source/deadline을
 대조하며 같은 parent sequence의 원천 시각 변경·만료 연장과 parent rollback을 거부한다.
 Explicit KeepOff/LocalProtection Shutdown/주행 Inhibit는 non-driving 경로로 구분한다.
+Inhibit는 즉시 구동 허가를 철회한다. 이후 같은 epoch의 AllowNormal을 검사할 때는
+Inhibit 이전에 마지막으로 승인한 전원 상태의 순번, 원천 시각과 입력 시각을 기준으로
+역행 여부를 판단한다.
 
 Envelope의 Accepted와 항목의 Usable은 다르다. SOC/electrical pair/temperature,
 charge/discharge limit, power lifecycle/physical-input group을 각각 검사한다.
@@ -202,6 +207,8 @@ Unknown/invalid/stale 항목은 usable view에서 제거하며 이전 정상 값
 다른 정상 항목이나 새 envelope가 끊긴 항목의 last-usable RX를 갱신하지 못한다.
 관측 group의 cached acquisition과 power physical-input의 cached model batch는 재발행으로
 healthy RX가 갱신되지 않는다. Critical group timeout은 80 ms에서 latched다.
+M3의 독립 수신 감시는 한 항목 이상에서 유효 수신 시각이 갱신될 때만 해당 BMS
+스트림 타이머를 갱신한다. 항목별 타임아웃은 수신기가 각각 계속 감시한다.
 관측은 group별 unavailable을 표시하고 envelope 자체의 300 ms timeout은 새 trusted Epoch로 재시작한다.
 `last_accepted()`는 raw 진단 기록이며 제어 소비자는 시각을 넣어 `current_sample(now_ns)`를 조회한다.
 `bms_power_is_ready`는 physical readiness 판단 보조이고 normal torque 허가는 아니다.

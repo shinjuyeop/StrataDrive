@@ -280,6 +280,38 @@ TEST(BmsReceiver, DependencyAgeIsIndependentOfFreshCalculationAndExpiresAtBounda
     EXPECT_EQ(repeat.quality[0], BmsFieldQuality::Stale); EXPECT_EQ(receiver.last_usable_rx_time_ns(0), kStart+70*kMs);
     EXPECT_EQ(receiver.last_accepted()->message.source_time_ns, kStart+72*kMs);
 }
+TEST(BmsReceiver, RepeatedLimitBatchDoesNotRenewEitherGroupUnderNewEnvelopes) {
+    for (const auto kind : {BmsFrameKind::PowerLimits, BmsFrameKind::DriveBatteryLimits}) {
+        BmsReceiver receiver(config(kind)); ASSERT_TRUE(receiver.start_session(1, kStart));
+        auto message = sample(kind); BmsTxState tx{kind};
+        ASSERT_TRUE(receiver.receive(encode(message, tx), kStart).usable_rx_advanced);
+        for (auto ms : {20U, 40U, 60U, 70U}) {
+            advance(message, ms);
+            const auto result = receiver.receive(encode(message, tx), message.source_time_ns);
+            EXPECT_EQ(result.decision, ActuatorReceiveDecision::Accepted);
+            EXPECT_EQ(result.quality[0], BmsFieldQuality::Usable);
+            EXPECT_EQ(result.quality[1], BmsFieldQuality::Usable);
+            EXPECT_FALSE(result.usable_rx_advanced);
+        }
+        EXPECT_EQ(receiver.last_usable_rx_time_ns(0), kStart);
+        EXPECT_EQ(receiver.last_usable_rx_time_ns(1), kStart);
+        const auto stale = receiver.current_sample(kStart + 71*kMs); ASSERT_TRUE(stale);
+        EXPECT_EQ(stale->quality[0], BmsFieldQuality::Stale);
+        EXPECT_EQ(receiver.poll(kStart + 80*kMs - 1), ActuatorReceiverHealth::Receiving);
+        EXPECT_EQ(receiver.poll(kStart + 80*kMs), ActuatorReceiverHealth::Timeout);
+    }
+}
+TEST(BmsReceiver, EmptyLimitsEnvelopeCannotFeedTheIndependentReceiveWatch) {
+    BmsReceiver receiver(config(BmsFrameKind::DriveBatteryLimits)); ASSERT_TRUE(receiver.start_session(1, kStart));
+    auto message = sample(BmsFrameKind::DriveBatteryLimits); BmsTxState tx{message.kind};
+    message.content = BmsPowerLimits{};
+    const auto result = receiver.receive(encode(message, tx), kStart);
+    EXPECT_EQ(result.decision, ActuatorReceiveDecision::Accepted);
+    EXPECT_FALSE(result.usable_rx_advanced);
+    EXPECT_FALSE(receiver.last_usable_rx_time_ns(0));
+    EXPECT_FALSE(receiver.last_usable_rx_time_ns(1));
+    EXPECT_EQ(receiver.poll(kStart+80*kMs), ActuatorReceiverHealth::Timeout);
+}
 TEST(BmsReceiver, MissingChargeLimitCannotHideBehindFreshDischargeAndLateDataCannotRecover) {
     BmsReceiver receiver(config(BmsFrameKind::PowerLimits)); ASSERT_TRUE(receiver.start_session(1, kStart));
     auto message = sample(BmsFrameKind::PowerLimits); BmsTxState tx{message.kind}; ASSERT_EQ(receiver.receive(encode(message, tx), kStart).decision, ActuatorReceiveDecision::Accepted);
@@ -288,6 +320,7 @@ TEST(BmsReceiver, MissingChargeLimitCannotHideBehindFreshDischargeAndLateDataCan
         advance(message, ms); ++message.causal_sequence; limits.input_time_ns = message.source_time_ns;
         const auto result = receiver.receive(encode(message, tx), message.source_time_ns);
         EXPECT_EQ(result.quality[0], BmsFieldQuality::Unavailable); EXPECT_EQ(result.quality[1], BmsFieldQuality::Usable);
+        EXPECT_TRUE(result.usable_rx_advanced);
         EXPECT_FALSE(std::get<BmsPowerLimits>(receiver.current_sample(message.source_time_ns)->message.content).charge_power_w);
     }
     EXPECT_EQ(receiver.last_usable_rx_time_ns(0), kStart); EXPECT_EQ(receiver.last_usable_rx_time_ns(1), kStart+60*kMs);
@@ -369,6 +402,25 @@ TEST(BmsReceiver, ExplicitInhibitRevokesGrantAndUnknownDoesNotUseOldPermission) 
     advance(message, 20); message.content = BmsDriveGrant{};
     EXPECT_EQ(receiver.receive(encode(message, tx), message.source_time_ns).quality[0], BmsFieldQuality::Unavailable);
     EXPECT_EQ(receiver.last_usable_rx_time_ns(0), kStart+10*kMs); EXPECT_FALSE(bms_permission_allows_normal(*receiver.current_sample(message.source_time_ns)));
+}
+TEST(BmsReceiver, InhibitCannotEraseTheLastAuthorizedPowerStatusIdentity) {
+    BmsReceiver receiver(config(BmsFrameKind::DrivePermission)); ASSERT_TRUE(receiver.start_session(1, kStart));
+    auto message = sample(BmsFrameKind::DrivePermission); BmsTxState tx{message.kind}; const auto root = parent();
+    auto grant = std::get<BmsDriveGrant>(message.content);
+    ASSERT_EQ(receiver.receive(encode(message, tx), kStart, &root).quality[0], BmsFieldQuality::Usable);
+    advance(message, 10); message.origin = ActuatorOrigin::LocalProtection;
+    message.content = BmsDriveGrant{BmsDrivePermission::Inhibit, 0, 0, 0, kStart+80*kMs};
+    ASSERT_EQ(receiver.receive(encode(message, tx), message.source_time_ns).quality[0], BmsFieldQuality::Usable);
+    advance(message, 20); message.origin = ActuatorOrigin::NormalPath;
+    --grant.power_status_sequence; message.content = grant;
+    EXPECT_EQ(receiver.receive(encode(message, tx), message.source_time_ns, &root).quality[0], BmsFieldQuality::Invalid);
+    EXPECT_EQ(receiver.last_usable_rx_time_ns(0), kStart+10*kMs);
+    const auto revoked = receiver.current_sample(message.source_time_ns); ASSERT_TRUE(revoked);
+    EXPECT_FALSE(bms_permission_allows_normal(*revoked));
+    advance(message, 30); grant.power_status_sequence += 2;
+    grant.power_status_source_time_ns = grant.input_time_ns = message.source_time_ns;
+    message.content = grant;
+    EXPECT_EQ(receiver.receive(encode(message, tx), message.source_time_ns, &root).quality[0], BmsFieldQuality::Usable);
 }
 TEST(BmsReceiver, PermissionExpiryBoundaryClosesUseBeforeReceiveTimeout) {
     BmsReceiver receiver(config(BmsFrameKind::DrivePermission)); ASSERT_TRUE(receiver.start_session(1, kStart));

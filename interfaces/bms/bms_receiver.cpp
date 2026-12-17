@@ -173,6 +173,9 @@ BmsFieldQuality BmsReceiver::classify(std::size_t group, const BmsMessage& messa
 bool BmsReceiver::progresses(const BmsMessage& message, std::size_t group) const {
     if (!group_cursor_[group]) return true;
     const auto& previous = *group_cursor_[group];
+    if (std::holds_alternative<BmsPowerLimits>(message.content)) {
+        return message.causal_sequence > previous.causal_sequence;
+    }
     if (const auto* value = std::get_if<BmsPowerStatus>(&message.content); value && group == 1) {
         return value->input_sequence > std::get<BmsPowerStatus>(previous.content).input_sequence;
     }
@@ -250,8 +253,14 @@ BmsReceiveResult BmsReceiver::receive(const BmsFrame& frame, std::uint64_t now_n
         }
         output.quality[group] = quality;
         if (quality == BmsFieldQuality::Usable) {
-            if (progresses(*message, group)) last_usable_rx_[group] = now_ns;
-            group_cursor_[group] = *message;
+            if (progresses(*message, group)) {
+                last_usable_rx_[group] = now_ns;
+                output.usable_rx_advanced = true;
+            }
+            // Inhibit revokes the current permission immediately, but carries no
+            // power identity that could replace the last AllowNormal watermark.
+            const auto* grant = std::get_if<BmsDriveGrant>(&message->content);
+            if (!grant || grant->permission == BmsDrivePermission::AllowNormal) group_cursor_[group] = *message;
         } else remove_group(usable, group);
     }
     if (groups(message->kind) == 1 && expiry(*message) != 0 && now_ns >= expiry(*message)) output.issue = BmsReceiveIssue::Expired;
