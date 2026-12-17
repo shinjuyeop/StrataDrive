@@ -161,6 +161,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     plans = list(rows(args.plans))
     report = analyze(plans)
+    if any("native_phases" in row for row in plans):
+        from horizon_native import summarize
+        report["native"] = summarize(plans)
     if args.camera_trial:
         report["detector_feed"] = camera_windows(plans, args.camera_trial)
     if args.pose_pipeline:

@@ -1,0 +1,10 @@
+--- a/deploy/m12_1c_perception.py
++++ b/deploy/m12_1c_perception.py
+@@ -44,5 +44,6 @@
+             raise ValueError('CUDA graph requires the fixed CUDA ORT binding profile')
+         self.image_health = args.image_health
+-        cv2.setNumThreads(4)
++        # Keep the independent integrity check, limit its OpenCV worker count.
++        cv2.setNumThreads(1)
+         if args.mode != 'pillow':
+             if args.library is None or args.library_sha256 is None:

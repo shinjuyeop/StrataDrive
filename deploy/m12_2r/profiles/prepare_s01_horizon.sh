@@ -3,17 +3,17 @@
 set -euo pipefail
 steps=(reuse refresh early switch dense far range dual copy history loss fringe authority)
 case "${2:-}" in
-    ''|--closing|--reuse|--refresh|--early|--switch|--dense|--far|--range|--dual|--copy|--history|--loss|--fringe|--authority|--control|--drain|--handoff) ;;
+    ''|--closing|--reuse|--refresh|--early|--switch|--dense|--far|--range|--dual|--copy|--history|--loss|--fringe|--authority|--control|--drain|--handoff|--native-timing|--serial-health) ;;
     *) echo "Unknown Horizon profile" >&2; exit 2 ;;
 esac
 if [[ $# != 1 && $# != 2 ]]; then
-    echo "Usage: prepare_s01_horizon.sh NEW_SOURCE_DIRECTORY [--reuse|--refresh|--early|--switch|--dense|--far|--range|--dual|--copy|--history|--loss|--fringe|--authority|--control|--drain|--handoff|--closing]" >&2
+    echo "Usage: prepare_s01_horizon.sh NEW_SOURCE_DIRECTORY [--reuse|--refresh|--early|--switch|--dense|--far|--range|--dual|--copy|--history|--loss|--fringe|--authority|--control|--drain|--handoff|--native-timing|--serial-health|--closing]" >&2
     exit 2
 fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 dest=$(realpath -m -- "$1")
-if [[ ${2:-} = --control || ${2:-} = --drain || ${2:-} = --handoff ]]; then
+if [[ ${2:-} = --control || ${2:-} = --drain || ${2:-} = --handoff || ${2:-} = --native-timing || ${2:-} = --serial-health ]]; then
     [[ ! -e $dest && ! -L $dest ]]
     source "$here/reviewed_control.sh"
     scratch=$(mktemp -d)
@@ -27,12 +27,11 @@ if [[ ${2:-} = --control || ${2:-} = --drain || ${2:-} = --handoff ]]; then
         # Horizon already has native snapshot reuse and its own timing fields.
         git apply --no-index --exclude=deploy/m12_2r/live_planning.py "$here/s01-poll.patch"
         git apply --no-index "$here/horizon-poll.patch" "$here/horizon-gap-replay.patch"
-        if [[ $2 = --drain || $2 = --handoff ]]; then
-            git apply --no-index "$here/horizon-drain.patch"
-        fi
-        if [[ $2 = --handoff ]]; then
-            git apply --no-index "$here/horizon-handoff.patch"
-        fi
+        for variant in drain handoff native-timing serial-health; do
+            [[ $2 != --control ]] || break
+            git apply --no-index "$here/horizon-$variant.patch"
+            if [[ $2 = "--$variant" ]]; then break; fi
+        done
     )
     printf '%s\n' "$dest"
     exit 0

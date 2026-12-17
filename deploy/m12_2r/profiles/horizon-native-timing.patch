@@ -1,0 +1,92 @@
+--- a/tests/integration/carla/m11_classical_replay.cpp
++++ b/tests/integration/carla/m11_classical_replay.cpp
+@@ -102,2 +102,56 @@
+ }
++#include <time.h>
++#include <unistd.h>
++#include <fcntl.h>
++#include <sys/resource.h>
++#include <cstdio>
++struct PlannerTrace {
++    struct Sample { std::uint64_t wall,cpu; };
++    Sample marks[6]{};
++    unsigned long long arrived{},queued{};
++    int fd=-1;
++    int core{},finish_core{};
++    long voluntary{},preempted{};
++    struct rusage ru{};
++    static unsigned long long ns(clockid_t id) {
++        timespec t{};
++        if(clock_gettime(id,&t))throw std::runtime_error("planner clock");
++        return t.tv_sec*1000000000ULL+t.tv_nsec;
++    }
++    void mark(unsigned i){
++        marks[i]={ns(CLOCK_MONOTONIC),ns(CLOCK_THREAD_CPUTIME_ID)};
++    }
++    unsigned long long queue(){
++        char data[160]{};
++        unsigned long long cpu{},delay{};
++        if(fd<0)fd=open("/proc/thread-self/schedstat",O_RDONLY|O_CLOEXEC);
++        if(fd<0 || pread(fd,data,sizeof(data)-1,0)<=0 ||
++           std::sscanf(data,"%llu%llu",&cpu,&delay)!=2)throw std::runtime_error("planner schedstat");
++        return delay;
++    }
++    void begin(){
++        mark(0);
++        core=sched_getcpu();
++        arrived=queue();
++        if(getrusage(RUSAGE_THREAD,&ru))throw std::runtime_error("planner rusage");
++        mark(1);
++    }
++    void finish(){
++        struct rusage after{};
++        const auto done=queue();
++        if(getrusage(RUSAGE_THREAD,&after) || done<arrived)
++            throw std::runtime_error("planner accounting");
++        queued=done-arrived;
++        voluntary=after.ru_nvcsw-ru.ru_nvcsw;
++        preempted=after.ru_nivcsw-ru.ru_nivcsw;
++        finish_core=sched_getcpu();
++    }
++    void write(std::ostream& out){
++        out<<",\"native_phases\":[";
++        for(const auto& m:marks) out<<m.wall<<','<<m.cpu<<',';
++        out<<queued<<','<<voluntary<<','<<preempted
++           <<','<<core<<','<<finish_core<<']';
++    }
++    ~PlannerTrace(){if(fd>=0)close(fd);}
++};
+ int main(int argc,char** argv) {
+@@ -200,2 +254,3 @@
+         std::cout<<std::setprecision(17);
++        PlannerTrace trace_phases;
+         while(std::getline(std::cin,line)) {
+@@ -203,2 +258,3 @@
+             const auto input_received=live && reactive?wall():0;
++            trace_phases.begin();
+ #endif
+@@ -232,4 +288,6 @@
+                 begin=stamp();
++                trace_phases.mark(2);
+                 audit.candidate=planner.plan(data,world,++seq,audit.limits);
+                 planned=stamp();
++                trace_phases.mark(3);
+                 audit.reason=audit.limits.reason;
+@@ -239,2 +297,3 @@
+                 } else checked=planned;
++                trace_phases.mark(4);
+                 for(std::size_t i=0;i<audit.scene->count;++i)
+@@ -250,2 +309,3 @@
+                 const auto classical_ready=live?wall():audit.release_ns+kPlanSlotNs;
++                trace_phases.mark(5); trace_phases.finish();
+                 const bool inject=inject_once && flags==15 && imu && pose->valid_at(audit.release_ns) &&
+@@ -406,2 +466,3 @@
+                     }
++                    if(flags==15)trace_phases.write(std::cout);
+                     std::cout<<reference.str();
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -982,2 +982,3 @@
+                 classical_input_ns=learned.get("classical_input_ns"),
++                native_phases=learned.get("native_phases"),
+                 received=received,
