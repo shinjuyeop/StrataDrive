@@ -62,7 +62,7 @@
 
 | 용도 | 실행 |
 | --- | --- |
-| Host 개발·회귀 | `cmake --preset host-test`, `cmake --build build/host-test`, `ctest --test-dir build/host-test --output-on-failure`. GoogleTest 1.11.0을 사용한다. |
+| Host 개발·회귀 | `cmake --preset host-test`, `cmake --build build/host-test`, `ctest --test-dir build/host-test --output-on-failure`. GoogleTest 1.11.0을 사용한다. [M14 Python 회귀](m14-results.md#회귀-시험과-재현)에는 별도 대상 `m14_route_probe`가 필요하다. |
 | Host CARLA와 재생 | `cmake --preset host-sil -DSTRATADRIVE_LEARNED_PLANNER_ORT=ON -DSTRATADRIVE_ORT_ROOT="$STRATADRIVE_ORT_ROOT"` 후 `cmake --build build/host-sil --target m7_wheel_shadow m11_classical_replay m11_learned_infer`를 실행한다. 이 경로는 GoogleTest 없이 빌드한다. ORT를 끄면 Classical과 기존 fixture를 빌드할 수 있다. |
 | ARM64 core | `cmake --preset arm64-core` 후 `cmake --build build/arm64-core --target stratadrive_runtime`. GCC cross compiler의 Linux core 라이브러리 빌드다. `STRATADRIVE_TARGET_SYSROOT`로 실제 Target sysroot를 지정할 수 있다. |
 | SOME/IP Host 실행 | `-DSTRATADRIVE_SOMEIP_PILOT=ON -Dvsomeip3_DIR=<vSomeIP 3.7.6 config>`. 예로 `someip_front_adapter`를 빌드한다. 현재 파일은 Host 시험 구성을 포함한다. |

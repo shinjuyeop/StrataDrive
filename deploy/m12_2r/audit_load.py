@@ -8,7 +8,7 @@ import re
 from audit_wall import distribution, require
 
 
-def resource_peaks(path):
+def resource_peaks(path, *, include_means=False):
     ram = []
     gpu = []
     power = []
@@ -30,9 +30,13 @@ def resource_peaks(path):
             if sample:
                 out.append(float(sample[1]))
     require(all((ram, gpu, power, tj, cpu, frequencies)), "incomplete tegrastats")
-    return dict(samples=len(gpu), max_ram_mb=max(ram), max_gpu_percent=max(gpu), max_tj_c=max(tj),
-                peak_board_w=max(power)/1000, mean_board_w=sum(power)/len(power)/1000,
-                peak_mean_cpu_percent=max(cpu), min_cpu_mhz=min(frequencies), max_cpu_mhz=max(frequencies))
+    result = dict(samples=len(gpu), max_ram_mb=max(ram), max_gpu_percent=max(gpu), max_tj_c=max(tj),
+                  peak_board_w=max(power)/1000, mean_board_w=sum(power)/len(power)/1000,
+                  peak_mean_cpu_percent=max(cpu), min_cpu_mhz=min(frequencies), max_cpu_mhz=max(frequencies))
+    if include_means:
+        require(len(cpu) == len(gpu) == len(power) == len(tj), "partial board samples")
+        result.update(mean_cpu_percent=sum(cpu)/len(cpu), mean_gpu_percent=sum(gpu)/len(gpu))
+    return result
 
 
 def audit(gpu, ecu, observer):

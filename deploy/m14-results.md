@@ -51,11 +51,35 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [w14z 직선](m14-1-wall20.md) | 33 | 48.0% | 41.0% | 13.54W | 465 | 0.750MB | 62.61ms |
 | [w14lq 추종](m14-1-wall-tracking.md) | 59 | 44.3% | 46.6% | 13.73W | 841 | 0.754MB | 65.24ms |
+| [w14lr 추적 상실](m14-1-wall-tracking.md) | 30 | 43.0% | 43.1% | 13.58W | 900 | 0.765MB | 62.42ms |
 | [w14ok 속도 확대](m14-2-horizon.md#실시간-갱신과-영상-변환-후속-시험) | 15 | 46.1% | 42.0% | 13.60W | 1,142 | 1.556MB | 67.08ms |
+| [w14ox 최고 39.29km/h](m14-2-horizon.md#자세-이력-복사와-실행-대기) | 29 | 50.9% | 50.2% | 13.85W | 1,142 | 1.561MB | 64.72ms |
 
 - `nx/tegrastats.log`에서 각 행의 8개 코어 사용률 평균, `GR3D_FREQ` 사용률과 `VDD_IN` 첫 전력값을 표본별로 평균했다. 짧은 표본은 순간 경합과 장시간 열 안정성을 판정하기에 부족하다.
 - `trial/shadow-transport.json`에서 `rgb_bytes + depth_bytes`를 10⁶으로 나눴다. 응답은 `start_to_ack_ns`를 정렬해 올림(0.95 × 쌍 수) 번째 값을 사용했다. 전송 준비 이전과 응답 이후의 계획·물리 적용 시간은 별도다. 보호 전환 뒤 영상도 포함하므로 두 기록의 측정 구간은 다를 수 있다.
-- 70ms마다 1.556MB를 보내면 영상만 약 178Mb/s가 필요하다. 이 계산은 평균 페이로드 기준이다. 전송량만으로 복원 시간이나 제어 기한 충족을 판단할 수 없다.
+- 평균 영상 페이로드를 70ms 주기로 환산하면 직선은 약 86Mb/s, 2K의 `w14ox`는 약 178Mb/s다. 헤더·재전송은 제외했다. 다섯 회차 모두 GPU 표본 최댓값은 99%였다. NX의 최고 RAM 사용량은 2,897MB, 최고 온도는 62.34°C, 최대 입력 전력은 14.43W였다. 평균만으로 추론 중 여유나 보드 용량 부족을 단정할 수 없다.
+
+### Host와 제어 주기
+
+| 회차 | CARLA CPU p95 / RSS 최대 | 열 제한 증가 | 기록 큐 최대 / 용량 | 요청 → 적용 상한 p95 | 물리 간격 p95 / 최대 | 10ms 초과 / 전체 간격 | 물리 누락 | 소유자 4ms 미충족 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| w14z | 0.78코어 / 4,324MiB | 31 | 10 / 512 | 6.95ms | 10.045 / 12.279ms | 1,610 / 3,253 | 0 | 0 |
+| w14lq | 0.83코어 / 4,243MiB | 0 | 9 / 512 | 15.27ms | 10.039 / 12.267ms | 2,789 / 5,884 | 0 | 5 |
+| w14lr | 0.81코어 / 4,241MiB | 0 | 10 / 512 | 14.97ms | 10.030 / 11.852ms | 2,946 / 6,299 | 0 | 0 |
+| w14ok | 1.17코어 / 4,651MiB | 0 | 10 / 512 | 15.71ms | 10.030 / 20.955ms | 3,677 / 7,999 | 2 | 0 |
+| w14ox | 1.18코어 / 4,590MiB | 0 | 10 / 512 | 15.38ms | 10.043 / 18.669ms | 3,693 / 7,999 | 2 | 0 |
+
+- CPU는 Host의 `UE4Editor` 프로세스만 집계해 100%를 한 코어로 환산했다. 별도 Plant 프로세스는 각 회차의 CPU p95가 0.09~0.11코어였다. 열 제한은 각 CPU에서 읽은 패키지 누적 횟수의 끝값과 시작값 차이 중 최댓값이다. 같은 패키지의 카운터를 합산하지 않는다. Host GPU와 메모리 대역폭은 여기서 측정하지 않았다.
+- Host 물리 기록기의 대기열은 이 다섯 회차에서 512건 중 최대 10건이었다. [다른 회차](m14-2-horizon.md#기록-지연과-추적-상실)에서는 쓰기 한 번에 653ms가 걸려 큐가 가득 찼다. 장시간 시험에는 디스크 지연과 열 제한을 함께 기록한다.
+- 요청부터 적용까지는 기존 `root_to_apply_upper_ms`다. 비동기 영상 처리·회신 p95를 더해서 촬영부터 적용까지의 지연을 추정하지 않는다. `w14ox`의 실제 촬영부터 첫 적용까지 p95는 158.88ms였다.
+- `w14z`는 1,610개 간격이 10ms를 넘었지만 물리 누락은 없었다. `w14lq`는 물리 누락이 없어도 Zone 소유자 5건을 검증하지 못했다. [주기별 판정](../docs/requirements/timing-requirements.md#실행-주기와-판정-구분)은 같은 회차의 원본을 사용한다.
+
+외부에 보관한 원본이 있으면 저장소 루트에서 다음과 같이 재집계한다. `ROOT`는 각 시험 디렉터리를 포함하는 상위 경로다. 이 도구는 기존 판정을 변경하지 않는다.
+
+```bash
+ROOT=/e/stratadrive-m141lead/night/long/high
+python3 deploy/m12_2r/wall_resources.py "$ROOT"/{s01wall/w14z,s01wall/obstacle/zoom/w14lq,s01wall/obstacle/zoom/w14lr,horizon/w14ok,horizon/w14ox}
+```
 
 ## 회귀 시험과 재현
 
@@ -63,20 +87,29 @@
 | --- | ---: | --- |
 | Host 기본 빌드 CTest | 1,866/1,866 | 단일 작업으로 실행한 전체 회귀 시험 |
 | Host CARLA M14 Python | 136/136 | 속도·노선·관측·판정과 기록 재생 |
-| Host 분산 실행 Python | 286/286 | 명령 경로, 시간, 보호, 종료와 감사 도구 |
+| Host 분산 실행 Python | 294/294 | 명령 경로, 시간, 보호, 종료와 감사 도구 |
+| M4 결과 추출·요구사항 추적 | 5/5 | 보관된 시험 목록, 누락·중복·실패 처리, 현재 추적표 |
+| M10 기본·확장 데이터 준비 | 10/10 | 원본 재구성과 계획별 검증 |
 | [20km/h 장애물 프로필](m14-1-wall-obstacle.md#재현) | 장치별 92/92 | Host와 Orin NX에서 각 아키텍처용으로 빌드한 관련 검사 |
 | [40km/h 계측 프로필](m14-2-horizon.md#조회-재사용-재현) | 장치별 64/64 | 조회·깊이 복원, Classical과 Learned 시간 기록 |
 | [40km/h 추적 상실 프로필](m14-2-horizon.md#추적-상실-때-계획의-유효-시간) | 장치별 69/69 | 원본 깊이, 정지 여유와 계획 만료 상한 |
 
-기본 빌드의 전체 회귀 시험 후에는 격리한 프로필과 Python 도구를 변경해 해당 검사를 다시 수행했다. 프로필별 검사는 중복되므로 합산하지 않는다. Orin 전체 회귀와 [M13 장시간 운행](../docs/project-status.md#m13-저속-실시간-주행)은 별도로 추적한다.
+2026-12-17에 별도 복제본에서 기본 Host 빌드, EV 정상 시나리오와 위 Python 네 묶음을 재검증했다. [빌드 선택](README.md#빌드-선택)의 `host-sil`에서는 ORT를 끄고 `m7_wheel_shadow`와 `m11_classical_replay`를 빌드했다. `arm64-core`의 `stratadrive_runtime`은 교차 빌드와 AArch64 산출물까지 확인했다.
+
+`m14_route_probe`는 기본 빌드 대상에서 빠져 있어 따로 빌드하지 않으면 경로 시험 5개가 건너뛰어진다. 표의 프로필별 결과는 해당 시점에 각 장치에서 기록한 수치다. 프로필별 검사는 중복되므로 합산하지 않는다. Orin 전체 회귀와 [M13 장시간 운행](../docs/project-status.md#m13-저속-실시간-주행)은 별도로 추적한다.
 
 [Host 개발 환경](README.md)을 준비한 뒤 저장소 루트에서 실행한다. 각 주행의 원본 입력과 장치별 조건은 위 개별 보고서의 재현 절차를 따른다.
 
 ```bash
 cmake --preset host-test
-cmake --build build/host-test --parallel 1
+cmake --build build/host-test --parallel 2
+cmake --build build/host-test --target m14_route_probe --parallel 1
+./build/host-test/actuator_demo ev-power normal
 ctest --test-dir build/host-test --output-on-failure -j 1
 export PYTHONPATH="$PWD:$PWD/deploy:$PWD/tests/integration/carla:$PWD/tests/integration/perception:$PWD/deploy/m12_2r:$PWD/deploy/m12_2"
-python3 -m unittest discover -s tests/integration/carla -p 'test_m14*.py' -q
+python3 -m unittest discover -s tests/integration/runtime -p 'test_*.py' -q
+python3 -m unittest discover -s tests/integration/perception -p 'test_domain*_v1.py' -q
+test -x build/host-test/tests/integration/carla/m7_1f/m14_route_probe &&
+  python3 -m unittest discover -s tests/integration/carla -p 'test_m14*.py' -q
 python3 -m unittest discover -s deploy/m12_2r -p 'test_*.py' -q
 ```
