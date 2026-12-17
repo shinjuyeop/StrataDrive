@@ -30,7 +30,7 @@ Jetson Orin NX에서 영상 인지, 주행 계획, 차량 제어와 가상 ECU�
 
 ## 실시간 주행 중 계획이 늦어지면
 
-[0.5m/s 곡선 주행 기록](docs/media/carla/README.md#실시간-주행-중-계획-전환)에서 학습 기반 계획(Learned)이 늦어지자 유효한 규칙 기반 계획(Classical)이 제어를 이어받았습니다. 약 123ms 뒤 Learned로 복귀했습니다. 두 계획에 공통으로 필요한 입력을 잃으면 보호 정차로 전환합니다.
+[0.5m/s 곡선 주행 기록](docs/media/carla/README.md#실시간-주행-중-계획-전환)에서 학습 기반 계획(Learned)이 늦어지자 유효한 규칙 기반 계획(Classical)이 제어를 이어받았습니다. 약 123ms 뒤 Learned로 복귀했습니다. [계획 복귀와 보호 정차 비교](docs/media/carla/README.md#계획-복귀와-보호-정차-비교)에서 두 상황의 속도 변화를 볼 수 있습니다.
 
 ## 시작하기
 

@@ -31,6 +31,20 @@ Town06_Opt의 서로 다른 네 주행에서 10Hz로 기록한 영상을 시뮬�
 
 [선행차가 보이는 전방 영상](lead-3141.png)은 [w14ld의 3141번 프레임](../../../deploy/m14-1-wall-follow.md)이다. 검출 누락 시점의 960×576 BGRA를 원래 해상도에서 PNG로 변환했다.
 
+## 계획 복귀와 보호 정차 비교
+
+| 곡선 주행 · Town04 | 선행차 추종 · Town06 |
+| --- | --- |
+| ![w14c 3932번 전방 카메라, 가드레일을 따라 왼쪽으로 굽은 도로](town04-3932.png) | ![w14lw 4371번 전방 카메라, 검출 결과가 비어도 원본에는 앞차가 보인다](s01-4371.png) |
+| [w14c](../../../deploy/m14-learned-refresh.md) · 3932번, 연속 제어 중 | [w14lw](../../../deploy/m14-1-wall-tracking.md#20kmh-후속-실시간-sil) · 4371번, 앞차 검출 0건 |
+
+![위는 Learned로 복귀한 110ms, 아래는 정상 권한이 사라진 후 약 2.3초 만에 멈춘 과정](wall-transitions.svg)
+
+- **w14c**는 목표 속도 근처에서 30.070초 동안 제어가 이어졌다. 3,008개 물리 표본 중 2,997개에 Learned 4302가 적용됐다. 나머지 11개는 Classical이 담당했다. 위 그래프에서 0은 5551번 전환 시점이다. 5562번에 Learned로 복귀하기까지 109.986ms 동안 속도는 약 0.506m/s였다. 카메라 화면은 같은 회차의 앞선 장면이다.
+- **w14lw**는 4364번에서 여러 상자가 겹쳤고 4371번에서 검출이 사라졌다. 4378번에 두 상자가 다시 나타났지만 정상 권한을 유지하지 못했다. 아래 그래프의 0은 4381번 적용 뒤 기록한 권한 상실 시각이다. 2.304초 후부터 마지막까지 전방 속도의 절댓값은 0.05m/s 이하였다. 정상 정차 시험은 실패했다.
+
+각 그래프는 서로 다른 회차의 Host 실제 경과 시간과 물리 영수증의 전방 속도를 사용한다. 두 그래프의 시간축과 속도축이 다르다. 주황색은 위에서 Classical 적용 구간, 아래에서 권한 상실부터 정지 기준 도달까지를 표시한다. 두 PNG는 보존한 RGB 원본 한 장씩을 추출했다.
+
 ## 60km/h에서 정상 제동과 카메라 상실 비교
 
 [제동 시작 뒤 속도와 이동 거리](braking60.svg)는 OpenDriveMap에서 시드 11로 측정한 두 실행을 비교한다. 첫 정지 표본에서 차체가 다시 움직일 수 있어 60ms 이상 정지가 유지된 첫 구간을 표시했다. [측정값과 재현 방법](../../../deploy/m14-3-straight60.md)
@@ -110,6 +124,7 @@ Town04_Opt에서 Host와 Jetson Orin NX를 연결한 0.5m/s 시험 `m1324i`의 �
 out=$(mktemp -d)
 python3 tools/carla/encode_s01.py "$PED_F" "$CAR_C" "$BRAKE_A" "$LOSS_A" "$out/s01-demo.mp4"
 ffmpeg -i "$out/s01-demo.mp4" -t 10 -vf 'fps=8,scale=720:-2:flags=area' -loop 0 -c:v libwebp -quality 58 "$out/s01-preview.webp"
+python3 tools/carla/export_wall_pair.py /e/stratadrive-m141lead/night/long/high "$out"
 python3 tools/carla/encode_follow.py "$W14LQ" "$out/wall20-follow.mp4"
 ```
 
