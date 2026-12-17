@@ -27,6 +27,10 @@ if [[ ${2:-} = --native-tap || ${2:-} = --ordered-tap ]]; then
     cp -- "$here/m13_tap_reader.cpp" "$dest/deploy/m12_2r/"
 fi
 if [[ ${2:-} = --ordered-tap ]]; then
-    (cd "$dest" && git apply --no-index "$here/m13-ordered-tap.patch" "$here/m13-gnss-phase.patch")
+    (
+        cd "$dest"
+        git apply --no-index "$here/m13-ordered-tap.patch" "$here/m13-gnss-phase.patch"
+        git apply --no-index "$here/m13-late-successor.patch"
+    )
 fi
 printf '%s\n' "$dest"

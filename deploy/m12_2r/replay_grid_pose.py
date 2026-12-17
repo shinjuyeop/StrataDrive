@@ -64,8 +64,7 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
                     for key in ("raw_scene", "raw_scene_times", "native_metric_ack")),
                 "changed scene or wrong missing input")
     if unchanged:
-        require(before.get("grid_successor") == n - 1 and
-                all(r["capture_pose"] == r["scene"] and
+        require(all(r["capture_pose"] == r["scene"] and
                     all(r[key] == current[key] for key in
                         ("raw_scene", "raw_scene_times", "native_metric_ack", "scene_expiry"))
                     for r in original), "unbound deferred pose or changed scene evidence")
@@ -170,7 +169,14 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
         require(previous and project_live_pose(missed, frames, epoch, before["slot"]) is None,
                 "receipt does not explain empty slot")
     else:
-        previous = (epoch, before["slot"], n - 2, before["scene"][2], before.get("grid_successor"))
+        carry = before.get("grid_successor")
+        if ordered_tap and carry is None:
+            from live_planning import late_successor
+            carry = late_successor(before["pose"], before["latest_loc_frame"], frames, before["slot"],
+                                   (n - 1, sent), before["received"])
+        if unchanged:
+            require(carry == n - 1, "unbound deferred pose")
+        previous = (epoch, before["slot"], n - 2, before["scene"][2], carry)
     options = {}
     if ordered_tap:
         options = dict(reference=before.get("active_reference") if before.get("active_offered") else None,

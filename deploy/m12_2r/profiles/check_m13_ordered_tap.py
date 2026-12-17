@@ -5,7 +5,7 @@ import unittest
 from types import SimpleNamespace
 
 from audit_pose_pipeline import prior_receipt_pair
-from live_planning import PendingPoses, ordered_grid_pose, project_live_pose
+from live_planning import PendingPoses, late_successor, ordered_grid_pose, project_live_pose
 from m12_metric_capture import MetricSensors
 
 
@@ -50,6 +50,29 @@ class OrderedTap(unittest.TestCase):
                 self.assertIs(ordered_grid_pose(**dict(self.args, **change)), self.current)
         self.frames[11] = (*self.frames[11][:-1], t - 9_999_999)
         self.assertIs(ordered_grid_pose(**self.args), self.current)
+
+    def test_valid_older_pose_does_not_hide_late_physical_receipt(self):
+        t = self.slot - 10_000_000
+        pose = [1, 95, 10, t - 12_000_000]
+        sent = (11, t + 400_000)
+        self.frames[11] = (*self.frames[11][:-1], t + 200_000)
+        carry = late_successor(pose, 11, self.frames, t, sent, t + 410_000)
+        self.assertEqual(carry, 11)
+        self.assertIsNone(late_successor(pose, 11, self.frames, t, sent, sent[1] - 1))
+        self.assertIsNone(late_successor(pose, 12, self.frames, t, sent, t + 410_000))
+        self.assertIsNone(late_successor(pose, 11, self.frames, t, (11, t + 100_000), t + 410_000))
+        self.assertIsNone(late_successor(pose, 11, self.frames, t + 200_000, sent, t + 410_000))
+        prior = dict(pose=pose, latest_loc_frame=11, slot=t, received=t + 410_000)
+        first = dict(receipt=dict(source_ns=self.frames[11][0], end_ns=t + 200_000), sent=dict(end_ns=sent[1]))
+        second = dict(receipt=dict(end_ns=self.frames[12][5]))
+        plan = dict(pose=[1, 95, 11, self.frames[11][0]])
+        self.assertTrue(prior_receipt_pair(prior, plan, first, second))
+        for change in (dict(received=sent[1] - 1), dict(latest_loc_frame=10), dict(grid_successor=12)):
+            self.assertFalse(prior_receipt_pair(dict(prior, **change), plan, first, second))
+        options = dict(self.args, previous=(1, t, 10, 5, carry), reference=None, request=None,
+                       arrival=(12, self.slot - 600_000, sent))
+        self.assertEqual(ordered_grid_pose(**options)[0]["pose"]["stamp"][2], 11)
+        self.assertIs(ordered_grid_pose(**dict(options, now=self.slot + 8_000_000)), self.current)
 
     def test_audit_binds_offer_ack_and_both_original_receipts(self):
         ref, ack = self.args["reference"], self.args["ack"]

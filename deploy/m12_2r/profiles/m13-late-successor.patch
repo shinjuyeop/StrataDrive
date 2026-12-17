@@ -1,0 +1,58 @@
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -496,6 +496,18 @@
+             scene["stamp"] != [epoch, owner[6], *ack[:2]] or not scene.get("times")):
+         return None
+     return LateGridPose(epoch, slot, publication, tuple(pose["stamp"]), tuple(ack), tuple(scene["times"]))
++
++
++def late_successor(pose, latest, frames, slot, publication, received):
++    """A just-published successor missed the cutoff, even if a prior pose was valid."""
++    if not pose or not publication:
++        return None
++    frame, sent = publication
++    receipt = frames.get(frame)
++    if (frame == latest == pose[2] + 1 and receipt and
++            pose[3] < receipt[0] <= slot < receipt[5] <= sent <= received):
++        return frame
++    return None
+-
++
+-
++
+ def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, publication, now, *,
+@@ -1223,8 +1235,14 @@
+                 previous, previous_ack = snap, ack
+             scene = data["scene"]
+             if grid_pose:
+-                previous_grid = ((packet[1], slot, data["pose"]["stamp"][2], scene["stamp"][2], grid_successor)
+-                                 if data["pose"] and scene and imu else None)
++                previous_grid = None
++                if data["pose"] and scene and imu:
++                    stamp = data["pose"]["stamp"]
++                    # fixed_snapshot can also defer a localization when the physical
++                    # receipt finishes after release. Carry only its frame number.
++                    carry = grid_successor or late_successor(
++                        stamp, next(reversed(snap[1])), frames, slot, last_publication, received)
++                    previous_grid = (packet[1], slot, stamp[2], scene["stamp"][2], carry)
+                 if not data["pose"] and not scene and snap is admitted:
+                     previous_grid = late_grid_pose(snap, frames, packet[1], slot, ack, last_publication, received)
+             if active == "classical":
+--- a/deploy/m12_2r/audit_pose_pipeline.py
++++ b/deploy/m12_2r/audit_pose_pipeline.py
+@@ -257,6 +257,15 @@
+     req = plan.get("controller_request")
+     old = evidence.get("receipt")
+     ack = plan.get("native_metric_ack")
++    if old and old["end_ns"] > prior["slot"]:
++        # An already valid older pose can conceal a late Plant receipt.
++        # The previous slot must have seen the complete publication before
++        # its lookup, without using that late input for control.
++        return (prior.get("grid_successor") is None and plan.get("pose") and prior.get("pose") and
++                prior.get("latest_loc_frame") == plan["pose"][2] and
++                old["end_ns"] < later["receipt"]["end_ns"] and
++                prior["pose"][3] < old["source_ns"] <= prior["slot"] and
++                old["end_ns"] <= evidence["sent"]["end_ns"] <= prior["received"])
+     return (old and old["end_ns"] <= prior["slot"] < later["receipt"]["end_ns"] and
+             prior.get("grid_successor") is None and prior.get("scene") == plan["scene"] and
+             prior.get("native_metric_ack") == ack and ack and ack[2] and ack[3] <= prior["slot"] and
