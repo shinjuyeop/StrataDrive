@@ -314,3 +314,38 @@ PYTHONPATH=deploy:tests/integration/carla:. python3 -m unittest discover -s depl
 PYTHONPATH=tests/integration/carla:. python3 -m unittest test_m13_spool_export
 PYTHONPATH=. build/m10-perception/cuda-venv/bin/python -m unittest discover -s tests/integration/perception
 ```
+
+## 30ms Actual 검증을 분리한 운영 후보
+
+2026-12-17 Orin NX의 보존 운영 빌드에서 39/42를 재현했다. 같은 시험에서 정상 명령의 유효 기간 50ms를 바퀴와 액추에이터의 입력 나이에도 적용했다. 10ms 물리 구간 끝에서 31.494218ms가 한 번 승인됐다. **새 격리 후보만** 적용 구간과 준비 시간을 모두 포함해 Actual과 바퀴를 30ms로 제한한다. 기존 명령 만료와 보호 입력의 한계는 유지한다.
+
+[격리 패치](m12_2r/profiles/joint-actual30.patch)를 적용한 별도 빌드에서 Host와 Orin NX 각각 **44/44**를 확인했다. 두 장치의 아래 계수도 일치했다. 이 후보로 실시간 주행을 수행하지 않았으며 기존 운영본의 판정은 바뀌지 않는다.
+
+| 확인 항목 | 결과 |
+| --- | --- |
+| 5ms / 10ms 승인 횟수 | 800 / 364 |
+| 5ms / 10ms 정상 제어 | 639 / 288 |
+| 5ms Structured / Recovery 정상 표본 | 688 / 3,440 |
+| 즉시 처리에서 좁은 준비 시간으로 추가 승인된 건수 | 두 모드 모두 0 |
+| 10ms에서 늦은 입력을 수신기 복사본으로 검사한 추가 승인 | Structured 345, Recovery 1,035 |
+
+- 30ms 제한만 적용한 중간 빌드는 초과 표본을 거부했지만 여전히 39/42였다. 원래 10ms 시험은 정상 제어 0회와 진행 실패를 기대했다. 운영 명령과 수신 조건에서는 정상 제어가 가능했다. 운영 후보의 별도 시험에서는 4초 입력 동안 마지막 100ms까지 진행하고 정상 승인 200회를 넘으며 모든 표본의 나이를 지켜야 한다. 기존 5ms 절대 주기와 10ms의 비주기 시험을 구별한다.
+- 5ms 표본에서는 넓은 준비 시간으로도 모두 승인됐다. 원래 시각의 승인 수와 준비 시간별 차이를 따로 기록했다. 새 10ms 검사는 실제 관측의 시각·원본 만료·수신 이력을 바꾸지 않고 수신기 복사본에서만 늦은 시각을 비교한다. 넓은 준비 시간이 거부되고 좁은 준비 시간과 최종 적용이 모두 통과해야 추가 승인으로 센다. 실주행에서 대기 시간이 단축됐다는 뜻은 아니다.
+
+외장 원본은 `/e/stratadrive-m141lead/night/long/high/grid`에 있다. `arm/baseline`은 기존 실패, `arm/limits`는 30ms만 적용한 중간 결과다. 최종 비교는 `arm/host-result`, `arm/host.xml`, `arm/portable.result`에 있다. 원본 2,007개 파일 지문을 확인한 뒤 복제본에서만 재현한다.
+
+```bash
+grid=/e/stratadrive-m141lead/night/long/high/grid
+work=$(mktemp -d)
+patch="$PWD/deploy/m12_2r/profiles/joint-actual30.patch"
+mkdir "$work/src"
+(cd "$grid/src" && sha256sum --check --quiet ../source.sha &&
+    cut -c67- ../source.sha | tar -cf - --no-recursion -T -) | tar -C "$work/src" -xf -
+(cd "$work/src" && sha256sum --check --quiet "$grid/source.sha" && git apply --no-index "$patch")
+cmake -S "$work/src" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+  -DSTRATADRIVE_M7_FUNCTIONAL_TESTS=ON -DSTRATADRIVE_M7_CONTRACT_TESTS=ON
+cmake --build "$work/build" --parallel 2 --target m7_native_admission_test
+"$work/build/tests/integration/carla/m7_1q/m7_native_admission_test" --gtest_output=xml:"$work/actual.xml"
+```
+
+Orin의 별도 빌드는 `grid/arm/build`의 의존성 구성을 사용했다. 수정한 시험 소스와 입구 검사의 SHA-256은 양쪽에서 각각 `9d5221f8…`, `ee643e81…`로 일치했다.

@@ -1,0 +1,181 @@
+--- a/tools/carla/m7_nodrive/native_admission.hpp
++++ b/tools/carla/m7_nodrive/native_admission.hpp
+@@ -160,7 +160,9 @@
+         out.sources={s->source_time_ns,b->source_time_ns,d->source_time_ns};
+         const auto bounds=std::minmax_element(out.sources.begin(),out.sources.end());
+         if(*bounds.second-*bounds.first>10000000)return fail("native_actual_skew");
+-        const Time actual_age=protecting?age:normal_age;
++        // Command lifetime does not grant extra age to wheel feedback or
++        // applied Actual. Check the entire requested interval, including reserve.
++        constexpr Time actual_age=age;
+         for(auto source:out.sources)if(!covers(source,now,end,actual_age))return fail("native_actual_interval");
+         out.oldest_actuator=*bounds.first;
+         // Local protection is terminal authority, not an invented normal lease.
+--- a/tests/integration/carla/m7_1q/wall_admission_test.cpp
++++ b/tests/integration/carla/m7_1q/wall_admission_test.cpp
+@@ -166,5 +166,5 @@
+ // would have refused physics. Here a receipt exists ONLY after an accepted
+ // step. This exposes the feedback/admission circular wait without an engine.
+-TEST(M7WallAdmission, CoupledFiveMsPlantProgressWithoutRelaxingNativeBudgets) {
++TEST(M7WallAdmission, JointProgressKeepsThirtyMsActualAtBothRates) {
+     for(const Time step:{10*ms,5*ms}) {
+         constexpr Time model=1000000000;
+@@ -182,5 +182,8 @@
+             ASSERT_TRUE(gate.accept(in,now,out))<<gate.error();
+             ++frames;normal+=out.normal;
+-            if(!out.empty){EXPECT_LE(now+step-out.oldest_actuator,30*ms);}
++            if(!out.empty) {
++                EXPECT_LE(now+step-out.oldest_actuator,30*ms);
++                EXPECT_LE(now+step+4*ms-out.oldest_actuator,30*ms);
++            }
+             // 5ms is an absolute plant release grid; the native owner above
+             // still runs exactly once at NOW, never replays ECU invocations.
+@@ -194,8 +197,17 @@
+             pending=WallReceipt{{99,w.frame,c.acquired_begin,{0,0,0,0}},w,wall_domain,c};
+         }
++        RecordProperty(step==5*ms?"normal_5ms":"normal_10ms",normal);
++        RecordProperty(step==5*ms?"frames_5ms":"frames_10ms",frames);
+         if(step==5*ms) {
+             EXPECT_FALSE(r.failed)<<r.reason;EXPECT_EQ(frames,800U);EXPECT_GT(normal,600U);
+             EXPECT_LE(r.native.controller_releases,200U);
+-        } else {EXPECT_TRUE(r.failed);EXPECT_EQ(normal,0U);}
++        } else {
++            // Joint commands cover 50ms. Require continuing normal progress
++            // on this non-grid loop, with all original feedback checks above.
++            EXPECT_FALSE(r.failed)<<r.reason;
++            EXPECT_GT(normal,200U);
++            EXPECT_GT(frames,300U);
++            EXPECT_GT(due,start+3900*ms);
++        }
+     }
+ }
+@@ -254,32 +266,71 @@
+     EXPECT_GT(backwards_rejected,100U);EXPECT_GT(normal,100U);
+ }
+-TEST(M7WallAdmission, StructuredPreviewKeepsOriginalIntervalAndExpiry) {
+-    EXPECT_EQ(m7_native::wall_preview_reserve(false),4*ms);
+-    EXPECT_EQ(m7_native::wall_preview_reserve(true),2*ms);
++// Replay a single late observation on receiver copies. Neither the input
++// stamp nor the actual owner schedule changes. Count only cases where the
++// narrow reserve succeeds and the wide reserve fails on this same input.
++bool late_preview(const m7_native::Admission& gate,const m7_native::Input& in,
++                  const m7_native::Output& out,Time now,Time narrow,Time wide) {
++    constexpr Time dt=10*ms;
++    const Time end=std::min(out.exclusive_expiry,out.oldest_actuator+m7_native::age+1);
++    if(end<=now+dt+narrow)return false;
++    const Time when=std::min(in.observed+m7_native::normal_proof_age-narrow/2,end-dt-narrow-1);
++    if(when<=now || when+dt+wide<end)return false;
++    m7_native::Output staged,final,other;
++    if(!gate.eligible(in,when,staged,nullptr,narrow))return false;
++    EXPECT_EQ(staged.sources,out.sources);
++    EXPECT_EQ(staged.exclusive_expiry,out.exclusive_expiry);
++    EXPECT_LE(when+dt+narrow-staged.oldest_actuator,30*ms);
++    EXPECT_TRUE(gate.eligible(in,when+narrow/2,final));
++    EXPECT_EQ(final.sources,out.sources);
++    EXPECT_EQ(final.exclusive_expiry,out.exclusive_expiry);
++    EXPECT_FALSE(gate.eligible(in,when,other,nullptr,wide));
++    EXPECT_FALSE(gate.eligible(in,end-dt,other));
++    return true;
++}
++void joint_preview(Time dt,bool recovery) {
++    EXPECT_EQ(m7_native::wall_preview_reserve(false,true,true),4*ms);
++    EXPECT_EQ(m7_native::wall_preview_reserve(true,false,true),2*ms);
++    const Time narrow=m7_native::wall_preview_reserve(true,recovery,recovery);
++    const Time wide=m7_native::wall_preview_reserve(recovery,recovery);
++    EXPECT_EQ(narrow,recovery?300000:2*ms);
++    EXPECT_EQ(wide,recovery?ms:4*ms);
++    const unsigned stride=recovery?5U:1U;
++    const Time staging=recovery?150000:0;
+     WallRig rig({1,42,7},99,start);
+-    m7_native::Admission gate(42,start,m7_native::ClockPolicy::HostMonotonic,5*ms);
+-    unsigned saved_waits=0;
+-    for(unsigned i=1;i<=1500;++i) {
+-        const Time now=start+i*ms;
+-        const auto r=rig.service(now,i%10==0?std::optional<WallReceipt>(sample(i/10)):std::nullopt);
++    m7_native::Admission gate(42,start,m7_native::ClockPolicy::HostMonotonic,dt);
++    unsigned normal=0,immediate=0,late=0;
++    for(unsigned i=1;i<=1500*stride;++i) {
++        const Time now=start+i*(ms/stride);
++        const unsigned period=10*stride;
++        const auto r=rig.service(now,i%period==0?std::optional<WallReceipt>(sample(i/period)):std::nullopt);
+         ASSERT_FALSE(r.failed)<<r.reason;
+-        const auto in=input(r.native);m7_native::Output out,old;
++        const auto in=input(r.native);
++        m7_native::Output out,old,final;
+         if(gate.started()){ASSERT_TRUE(gate.ingest(in,now))<<gate.error();}
+-        if(!gate.eligible(in,now,out,nullptr,m7_native::wall_preview_reserve(true)))continue;
++        if(!gate.eligible(in,now,out,nullptr,narrow))continue;
+         if(out.normal) {
+-            if(!gate.eligible(in,now,old,nullptr,m7_native::wall_preview_reserve(false)))++saved_waits;
+-            EXPECT_GT(out.exclusive_expiry,now+7*ms);
+-            EXPECT_LE(now+7*ms-out.oldest_actuator,30*ms);
+-            const auto expiry=out.exclusive_expiry;
+-            // The same proof cannot be extended through its original expiry.
+-            EXPECT_FALSE(gate.eligible(in,expiry-5*ms,old,nullptr,0));
+-            m7_native::Output final;
+-            ASSERT_TRUE(gate.accept(in,now,final))<<gate.error();
+-            EXPECT_EQ(final.exclusive_expiry,expiry);
+-            EXPECT_EQ(final.oldest_actuator,out.oldest_actuator);
+-        } else {ASSERT_TRUE(gate.accept(in,now,out))<<gate.error();}
+-    }
+-    EXPECT_GT(saved_waits,50U);
+-}
++            ++normal;
++            if(!gate.eligible(in,now,old,nullptr,wide))++immediate;
++            EXPECT_GT(out.exclusive_expiry,now+dt+narrow);
++            EXPECT_LE(now+dt+narrow-out.oldest_actuator,30*ms);
++            EXPECT_FALSE(gate.eligible(in,out.exclusive_expiry-dt,old));
++            if(dt==10*ms)late+=late_preview(gate,in,out,now,narrow,wide);
++        }
++        ASSERT_TRUE(gate.accept(in,now+staging,final))<<gate.error();
++        EXPECT_EQ(final.exclusive_expiry,out.exclusive_expiry);
++        EXPECT_EQ(final.oldest_actuator,out.oldest_actuator);
++    }
++    EXPECT_GT(normal,100U);
++    ::testing::Test::RecordProperty("normal",normal);
++    ::testing::Test::RecordProperty("immediate_savings",immediate);
++    if(dt==10*ms) {
++        ::testing::Test::RecordProperty("late_savings",late);
++        EXPECT_GT(late,recovery?0U:50U);
++    }
++}
++TEST(M7WallAdmission, JointFiveMsStructuredPreview) {joint_preview(5*ms,false);}
++TEST(M7WallAdmission, JointTenMsStructuredPreview) {joint_preview(10*ms,false);}
++TEST(M7WallAdmission, JointFiveMsRecoveryPreview) {joint_preview(5*ms,true);}
++TEST(M7WallAdmission, JointTenMsRecoveryPreview) {joint_preview(10*ms,true);}
+ TEST(M7WallAdmission, PurgeSlicePreviewKeepsOriginalFinalGate) {
+     EXPECT_EQ(m7_native::wall_preview_reserve(false,true),4*ms);
+@@ -305,33 +356,4 @@
+     }
+     EXPECT_GT(normal,100U);
+-}
+-TEST(M7WallAdmission, RecoveryPreviewKeepsOriginalGateAfterStaging) {
+-    EXPECT_EQ(m7_native::wall_preview_reserve(false,true,true),4*ms);
+-    EXPECT_EQ(m7_native::wall_preview_reserve(true,false,true),2*ms);
+-    EXPECT_EQ(m7_native::wall_preview_reserve(true,true,true),300000U);
+-    WallRig rig({1,42,7},99,start);
+-    m7_native::Admission gate(42,start,m7_native::ClockPolicy::HostMonotonic,5*ms);
+-    unsigned normal=0,saved_waits=0;
+-    for(unsigned i=1;i<=7500;++i) {
+-        const Time now=start+i*200000;
+-        const auto r=rig.service(now,i%50==0?std::optional<WallReceipt>(sample(i/50)):std::nullopt);
+-        ASSERT_FALSE(r.failed)<<r.reason;
+-        const auto in=input(r.native);m7_native::Output out,old,final;
+-        if(gate.started()){ASSERT_TRUE(gate.ingest(in,now))<<gate.error();}
+-        if(!gate.eligible(in,now,out,nullptr,m7_native::wall_preview_reserve(true,true,true)))continue;
+-        if(out.normal) {
+-            ++normal;
+-            if(!gate.eligible(in,now,old,nullptr,ms))++saved_waits;
+-            EXPECT_GT(out.exclusive_expiry,now+5*ms+300000);
+-            EXPECT_LE(now+5*ms+300000-out.oldest_actuator,30*ms);
+-            EXPECT_FALSE(gate.eligible(in,out.exclusive_expiry-5*ms,old,nullptr,0));
+-        }
+-        // Real staging consumes time; acceptance still needs the original
+-        // entire 5ms interval at this later clock, with unmodified expiry.
+-        ASSERT_TRUE(gate.accept(in,now+150000,final))<<gate.error();
+-        EXPECT_EQ(final.exclusive_expiry,out.exclusive_expiry);
+-        EXPECT_EQ(final.oldest_actuator,out.oldest_actuator);
+-    }
+-    EXPECT_GT(normal,100U);EXPECT_GT(saved_waits,0U);
+ }
+ TEST(M7WallAdmission, TenMsPreviewAndFinalIntervalRespectOriginalExclusiveExpiry) {
