@@ -1,0 +1,177 @@
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -235,2 +235,46 @@
+
++// A vehicle proposal can straddle a lamp post against a distant background.
++// Require every in-range pixel inside the box to belong to one vertical
++// column, also isolated above and below the box. Check the ORIGINAL world
++// coordinates in both exposures. This never clears a corridor depth cell.
++std::optional<MetricPoint> side_column(const MetricCalibration& c,const DepthObservation& depth,
++                                       const LocalizationSnapshot& pose,const MetricTrack& side) {
++    const auto& b=side.image_box;
++    if(c.revision!=camera_contract(MetricCameraProfile::Nano960Shadow).revision ||
++       side.class_id!=2 || side.status!=TrackStatus::PositionOnly || side.observations!=1 ||
++       side.reason!=TrackReason::NeedObservations || overlaps_corridor_bearing(b,c.revision) ||
++       b.x2-b.x1<3*(b.y2-b.y1) || (b.x1>1 && b.x2<depth.width-1))return {};
++    const auto centre=rotate({side.surface_world_m.x-pose.state[0],side.surface_world_m.y-pose.state[1]},
++                             -pose.state[2]);
++    if(!(std::abs(centre.y)>4 && centre.x>c.mount.x+minimum_range && centre.x<c.mount.x+maximum_range))
++        return {};
++    const auto top=project_to_image(c,{centre.x,centre.y,c.ground_z_m+3.60});
++    const auto bottom=project_to_image(c,{centre.x,centre.y,c.ground_z_m+.90});
++    if(!top || !bottom || !(top->v>=0 && top->v<b.y1 && bottom->v>b.y2 && bottom->v<depth.height))
++        return {};
++    const int left=int(std::floor(b.x1)),right=int(std::ceil(b.x2));
++    const int first=int(std::floor(b.y1)),last=int(std::ceil(b.y2));
++    if(left<0 || right>int(depth.width) || right-left>int(depth.width/4))return {};
++    double x=0,y=0;
++    unsigned n=0;
++    int prior_left=left,prior_right=right;
++    for(int row=int(top->v);row<=int(bottom->v);++row) {
++        int lo=right,hi=left;
++        const bool inside=row>=first && row<last;
++        for(int col=left;col<right;++col) {
++            const auto axial=carla_axial_depth_m(depth.bgra+(row*depth.width+col)*4);
++            if(axial<=0 || (inside && axial>=999.9))return {};
++            if(axial>(inside?maximum_range:centre.x-c.mount.x+1.))continue;
++            const auto p=deproject_axial(c,{col+.5,row+.5},axial);
++            if(std::hypot(p.x-centre.x,p.y-centre.y)>.20 || (lo!=right && col!=hi))return {};
++            lo=std::min(lo,col);hi=col+1;
++            if(inside) {x+=p.x;y+=p.y;++n;}
++        }
++        if(lo<=left || hi>=right || hi-lo<3 || lo>=prior_right || hi<=prior_left)return {};
++        prior_left=lo;prior_right=hi;
++    }
++    if(!n)return {};
++    return world_point({x/n,y/n,0},pose);
++}
++
+ bool same_vehicle_surface(const MetricTrack& reference,const MetricTrack& other,double dt) noexcept {
+@@ -667,2 +711,3 @@
+     side_={};
++    column_.reset();
+     before_change_.reset();
+@@ -677,2 +722,3 @@
+     side_={};
++    column_.reset();
+     before_change_.reset();
+@@ -879,2 +925,18 @@
+     }
++    // Check a one-hit side proposal only while the same independently
++    // measured lead continues. A new ID, missing depth or a second near
++    // surface keeps the complete lost-object bound and its original expiry.
++    const auto column=column_;
++    column_.reset();
++    const auto following=[](const MetricScene& s,const MetricTrack& t) {
++        return s.status==MetricStatus::Observed && s.corridor.status==CorridorStatus::DetectedObject &&
++            t.class_id==2 && t.status==TrackStatus::PositionVelocity && t.observations>=4 &&
++            t.source_ns==s.capture.source_ns && t.frame==s.capture.frame &&
++            overlaps_corridor_bearing(t.image_box,s.revision) && t.velocity_world_mps.x>=.40;
++    };
++    if(corridor_profile_==MetricCorridorProfile::WideStraightFixture && scene_.count==2) {
++        for(unsigned i=0;i<2;++i)
++            if(following(scene_,scene_.tracks[1-i]))
++                column_=side_column(calibration_,depth,pose,scene_.tracks[i]);
++    }
+     unsigned side_checks=0;
+@@ -905,2 +967,10 @@
+         }
++        if(column && previous.count==2 && tracks.count==1 &&
++           lost.frame==previous.capture.frame && lost.source_ns==previous.capture.source_ns &&
++           pose.stamp.source_ns>lost.source_ns && pose.stamp.source_ns-lost.source_ns<=maximum_observation_gap &&
++           admission_ns<lost.expires_ns && following(previous,previous.tracks[1-i]) &&
++           following(scene_,scene_.tracks[0]) && previous.tracks[1-i].track_id==scene_.tracks[0].track_id) {
++            const auto current=side_column(calibration_,depth,pose,lost);
++            if(current && std::hypot(column->x-current->x,column->y-current->y)<=.05)continue;
++        }
+         bool depth_only=false;
+--- a/central/world_model/metric_world_model.hpp
++++ b/central/world_model/metric_world_model.hpp
+@@ -137,2 +137,3 @@
+     std::optional<MetricTrack> before_change_;
++    std::optional<MetricPoint> column_;
+     std::array<History,kMaxDetections> histories_{};
+--- a/tests/unit/metric_world_model_test.cpp
++++ b/tests/unit/metric_world_model_test.cpp
+@@ -1513,2 +1513,81 @@
+
++class RoadsideColumn : public MetricWorld {
++protected:
++    enum class Variant { Post, Gap, Second, Blob, OffAxis, Short, Person, Shift, LeadLost, Stale };
++    static constexpr auto profile=MetricCameraProfile::Nano960Shadow;
++    MetricWorldModel wall{metric_calibration(profile),MetricCorridorProfile::WideStraightFixture,profile};
++
++    MetricScene scene(unsigned tick,bool side,Variant variant=Variant::Post) {
++        prepare(tick);
++        constexpr auto camera=camera_contract(profile);
++        const auto c=metric_calibration(profile);
++        rgb.width=depth.width=camera.width;rgb.height=depth.height=camera.height;
++        rgb.candidate=camera.candidate;rgb.model_hash=camera.model;
++        rgb.calibration_revision=depth.revision=camera.revision;
++        rgb.count=variant==Variant::LeadLost?0:1;
++        rgb.detections[0]={2,.9,450,247,510,305};
++        if(side)rgb.detections[rgb.count++]={variant==Variant::Person?0U:2U,.8,820,224,960,250};
++        depth.bytes=std::size_t(camera.width)*camera.height*4;
++        std::vector<std::uint8_t> image(depth.bytes);
++        depth.bgra=image.data();
++        for(unsigned v=0;v<camera.height;++v) {
++            const double t=(c.cy-v-.5)/c.fy;
++            const double slope=std::sin(c.pitch_rad)+std::cos(c.pitch_rad)*t;
++            const double ground=slope<0?(c.ground_z_m-c.mount.z)/slope:1000.;
++            const double pole=5.5/(std::cos(c.pitch_rad)-std::sin(c.pitch_rad)*t);
++            for(unsigned u=0;u<camera.width;++u) {
++                double z=ground;
++                if(u>=450 && u<510 && v>=247 && v<305)
++                    z=std::min(z,14.+double(tick-140)*.036);
++                if(u>=820 && v>=224 && v<250)z=60.;
++                const auto y=pole*(u+.5-c.cx)/c.fx;
++                if(std::abs(y-(variant==Variant::Shift?4.80:4.72))<.11 &&
++                   (variant!=Variant::Short || v>=200))z=pole;
++                if(u==835 && v==240 && variant==Variant::Gap)z=0;
++                if(u<845 && u>=825 && v>=218 && v<272 && variant==Variant::Second)z=8.;
++                if(u>=850 && u<944 && v>=225 && v<298 && variant==Variant::Blob)z=pole;
++                if(u==870 && v==304 && variant==Variant::OffAxis)z=4.5;
++                encode(image.data()+(v*camera.width+u)*4,z);
++            }
++        }
++        if(variant==Variant::Stale)now.source_ns+=100*ms;
++        EXPECT_TRUE(wall.ingest(rgb,pair,depth,now,loc));
++        return wall.snapshot(now.source_ns);
++    }
++    void verify(Variant prior,Variant loss,bool proven) {
++        ASSERT_TRUE(wall.start_session({42,7,1,base,base},pair));
++        for(unsigned i=140;i<168;i+=7)scene(i,false);
++        const auto a=scene(168,true,prior);
++        ASSERT_EQ(a.count,2U);
++        ASSERT_EQ(a.tracks[1].observations,1U);
++        ASSERT_EQ(a.tracks[0].status,TrackStatus::PositionVelocity);
++        const auto b=scene(175,false,loss);
++        const auto* end=b.tracks.data()+b.count;
++        const auto* t=std::find_if(b.tracks.data(),end,[&](const auto& t){return t.track_id==a.tracks[1].track_id;});
++        if(proven) {
++            EXPECT_EQ(b.count,1U);EXPECT_EQ(t,end);
++            EXPECT_EQ(b.tracks[0].track_id,a.tracks[0].track_id);
++            EXPECT_EQ(b.corridor.status,CorridorStatus::DetectedObject);
++        } else if(loss==Variant::Stale) {
++            EXPECT_GT(b.capture.source_ns+140*ms,a.tracks[1].expires_ns);
++            EXPECT_EQ(t,end);
++        } else {
++            ASSERT_NE(t,end);
++            EXPECT_EQ(t->reason,TrackReason::Lost);
++            EXPECT_EQ(t->expires_ns,a.tracks[1].expires_ns);
++        }
++    }
++};
++TEST_F(RoadsideColumn, TwoVerticalSurfacesAtOneWorldPosition) { verify(Variant::Post,Variant::Post,true); }
++TEST_F(RoadsideColumn, PreviousHole) { verify(Variant::Gap,Variant::Post,false); }
++TEST_F(RoadsideColumn, CurrentHole) { verify(Variant::Post,Variant::Gap,false); }
++TEST_F(RoadsideColumn, CarBehindPost) { verify(Variant::Post,Variant::Second,false); }
++TEST_F(RoadsideColumn, WideObject) { verify(Variant::Blob,Variant::Post,false); }
++TEST_F(RoadsideColumn, NearSurfaceBelowBox) { verify(Variant::Post,Variant::OffAxis,false); }
++TEST_F(RoadsideColumn, NoVerticalSupport) { verify(Variant::Post,Variant::Short,false); }
++TEST_F(RoadsideColumn, Person) { verify(Variant::Person,Variant::Post,false); }
++TEST_F(RoadsideColumn, MovingSurface) { verify(Variant::Post,Variant::Shift,false); }
++TEST_F(RoadsideColumn, NoLead) { verify(Variant::Post,Variant::LeadLost,false); }
++TEST_F(RoadsideColumn, OriginalExpiry) { verify(Variant::Post,Variant::Stale,false); }
++
+ TEST_F(MetricWorld, NanoShadowRequiresItsOwnModelCalibrationAndRegisteredDepthLayout) {

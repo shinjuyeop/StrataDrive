@@ -39,6 +39,13 @@ repo=$(git -C "$here" rev-parse --show-toplevel)
 dest=$(realpath -m -- "$1")
 [[ ! -e $dest && ! -L $dest ]]
 bash "$here/prepare_operating.sh" "$dest" >/dev/null
+# prepare_operating copies the current camera geometry and planner. Keep
+# the pre-review profiles stable. The post profile explicitly adds the
+# matching camera-width change to both the planner and the metric model.
+for source in central/world_model/metric_world_model.{cpp,hpp} central/planning/classical_planner.cpp \
+    tests/integration/carla/m7_1f/classical_planner_test.cpp; do
+    git -C "$repo" show "4d3e80d2680efea940ae9d76917154022559a3b4:$source" >"$dest/$source"
+done
 # The frozen movement predates the M14 lead solver called by the newer
 # port. Use its matching implementation when rebuilding the actor module.
 if [[ ${2:-} == crossing || ${2:-} == braking* ]]; then
