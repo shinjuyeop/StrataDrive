@@ -1,0 +1,19 @@
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -48,3 +48,2 @@
+         self.select.restype = c.c_int
+-        self.last_wider_score = None
+         self.wider = False
+@@ -64,9 +63,5 @@
+         wide = len(cars) == 1 and cars[0][1][2] - cars[0][1][0] >= 39
+-        # Only compare consecutive observations under the same transform.
+-        # The prediction selects a view. It never confirms a track.
+-        score = cars[0][0] if self.wider and len(cars) == 1 else None
+-        fading = (score is not None and self.last_wider_score is not None
+-                  and 2 * score - self.last_wider_score < .60)
+-        self.last_wider_score = score
+-        self.apply(wide and not fading)
++        # Keep the view supported by the measured box. A predicted dip
++        # in class score is not evidence that the object shrank.
++        self.apply(wide)
+         return step, boxes
