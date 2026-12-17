@@ -1,0 +1,31 @@
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -544,7 +544,12 @@
+             return current
+     elif publication[1] <= slot:
+         if published[1] <= previous[1]:
+-            return current
++            # Both releases saw a fresh pose before their own cutoff. The
++            # previous release explicitly queued this one behind an earlier
++            # observation. Do not discard it merely because it was early.
++            if (previous[4:] != (n - 1,) or n - 1 not in frames or
++                    not frames[n - 1][5] <= published[1] <= previous[1] < frames[n][5]):
++                return current
+         if previous[4:] != (n - 1,):
+             # The physical input reached the prior slot but its pose did not.
+             # Only order a pair of consecutive, already published localizations
+--- a/deploy/m12_2r/audit_pose_pipeline.py
++++ b/deploy/m12_2r/audit_pose_pipeline.py
+@@ -334,7 +334,11 @@
+                     (plan["slot"] < later["sent"]["end_ns"] or
+                      (prior["slot"] < published["end_ns"] and
+                       (prior.get("grid_successor") == pose[2] or
+-                       prior_receipt_pair(prior, plan, frames[pose[2]], later)))) and
++                       prior_receipt_pair(prior, plan, frames[pose[2]], later))) or
++                     (prior.get("grid_successor") == pose[2] and
++                      frames[pose[2]].get("receipt") and
++                      frames[pose[2]]["receipt"]["end_ns"] <= published["end_ns"] <=
++                      prior["slot"] < later["receipt"]["end_ns"])) and
+                     published["end_ns"] <= later["udp"]["begin_ns"] <= later["sent"]["begin_ns"] and
+                     later["sent"]["source_ns"] == later["receipt"]["source_ns"] and
+                     later["receipt"]["end_ns"] <= plan["slot"] and

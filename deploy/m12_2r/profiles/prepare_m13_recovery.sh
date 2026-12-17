@@ -2,17 +2,21 @@
 # Dedicated low-speed SIL tree, separate from both the standard build and S01.
 set -euo pipefail
 usage() {
-    echo 'Usage: prepare_m13_recovery.sh NEW_SOURCE_DIRECTORY [--native-tap|--ordered-tap|--split-watch] [--image-link]' >&2
+    echo 'Usage: prepare_m13_recovery.sh NEW_SOURCE_DIRECTORY [--native-tap|--ordered-tap|--split-watch] [--queued-pose] [--image-link]' >&2
     exit 2
 }
 (( $# >= 1 )) || usage
 tap=
 link=
+queued=
 for option in "${@:2}"; do
     case $option in
         --native-tap|--ordered-tap|--split-watch)
             [[ -z $tap && -z $link ]] || usage
             tap=$option ;;
+        --queued-pose)
+            [[ ( $tap = --ordered-tap || $tap = --split-watch ) && -z $queued && -z $link ]] || usage
+            queued=$option ;;
         --image-link)
             [[ -z $link ]] || usage
             link=$option ;;
@@ -45,6 +49,9 @@ if [[ $tap = --ordered-tap || $tap = --split-watch ]]; then
         cd "$dest"
         git apply --no-index "$here/m13-ordered-tap.patch" "$here/m13-gnss-phase.patch"
         git apply --no-index "$here/m13-late-successor.patch"
+        if [[ -n $queued ]]; then
+            git apply --no-index "$here/m13-queued-pose.patch"
+        fi
     )
 fi
 if [[ $tap = --split-watch ]]; then
