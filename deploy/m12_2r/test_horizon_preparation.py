@@ -12,6 +12,31 @@ def record(joint, *, slot=100, cached=False):
 
 
 class ClassicalPreparation(unittest.TestCase):
+    def test_history_isolates_decode_and_clips_process_collections(self):
+        row = record(True)
+        row["classical_preparation"].update(decoded=[176, 43], collections=[[80, 105, 1], [200, 228, 0]])
+        cached = record(False, slot=500, cached=True)
+        cached["classical_preparation"]["collections"] = []
+        result = analyze([row, cached])
+        stats = result["history_ms"]
+        self.assertEqual(result["during_gc"], 1)
+        self.assertEqual(stats["gc_overlap"]["max"], .000025)
+        self.assertEqual(stats["decode_elapsed"]["samples"], 1)
+        self.assertEqual(stats["decode_elapsed"]["max"], .000006)
+        self.assertEqual(stats["after_decode_cpu"]["max"], .000005)
+
+    def test_history_rejects_wrong_clock_and_unrelated_collections(self):
+        for decoded, events in [([181, 44], []), ([176, 49], []), ([176, 44], [[0, 30, 1]]),
+                                ([176, 44], [[115, 120, 1], [116, 125, 0]])]:
+            row = record(True)
+            row["classical_preparation"].update(decoded=decoded, collections=events)
+            with self.assertRaises(ValueError):
+                analyze([row])
+        row = record(False, cached=True)
+        row["classical_preparation"]["collections"] = []
+        with self.assertRaises(ValueError):
+            analyze([row, record(False, slot=500)])
+
     def test_joint_lookup_counts_from_release_and_missing_runqueue_is_unknown(self):
         first = record(True)
         second = record(False, slot=500, cached=True)

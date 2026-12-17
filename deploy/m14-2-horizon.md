@@ -1,6 +1,6 @@
 # 40km/h 직선의 분산 실시간 시험
 
-**미통과.** [동기식 기능 시험](m14-2-distributed.md)과 같은 Town06_Opt의 460m 직선에서 물리와 제어를 10ms마다 실행했다. [후속 시험](#실시간-갱신과-영상-변환-후속-시험)까지 포함한 최고 속도는 38.77km/h였다. 보호 전환 없이 40km/h 정속 10초와 정상 제동을 잇는 구간은 없었다.
+**미통과.** [동기식 기능 시험](m14-2-distributed.md)과 같은 Town06_Opt의 460m 직선에서 물리와 제어를 10ms마다 실행했다. [후속 시험](#실시간-갱신과-영상-변환-후속-시험)까지 포함한 최고 속도는 39.29km/h였다. 보호 전환 없이 40km/h 정속 10초와 정상 제동을 잇는 구간은 없었다.
 
 [실행별 수치와 해시](m14-2-horizon.json) · [원본 대조 도구](m12_2r/measure_horizon.py) · [속도별 시험 조건](../docs/test-plan/m14-speed-protocol.md)
 
@@ -183,6 +183,30 @@ root=/e/stratadrive-m141lead/night/long/high/horizon
 python3 "$p/measure_horizon.py" "$root"/w14o{t,v,w}
 python3 "$p/audit_horizon_link.py" "$root/w14ot/trial"
 python3 "$p/audit_active_boundary.py" "$root/w14ow" --controller
+```
+
+### 자세 이력 복사와 실행 대기
+
+[w14ox 실측값과 지문](m14-2-wall-history.json)에서 정상 최고 속도는 39.29km/h, 물리 주기 누락은 2회였다. 계획 804건의 최대 결정 시간은 8.335ms였다. 정상 명령에 연결한 영상부터 첫 물리 적용까지 p95는 158.88ms였다. 직전 계획이 만료되기 전에 보호 전환을 결정했다.
+
+`--history`는 중복 입력을 건너뛴 뒤 연속된 번호만 받는 기존 조건을 이용한다. 최근 512개 자세 표본을 일반 사전에 보관하고 가장 오래된 번호를 제거한다. 이전 조회 결과에는 이후 입력이 반영되지 않는다. 조회 시작 시점과 명령 유효기간은 동일하다.
+
+| 조건 | 실제 PLAN 응답 수 | 읽기 완료 → 입력 구성 경과 p95 | 같은 구간 스레드 CPU p95 |
+| --- | ---: | ---: | ---: |
+| w14ov | 248 | 1.629ms | 0.801ms |
+| w14ow | 220 | 1.593ms | 0.668ms |
+| w14ox | 327 | 0.738ms | 0.378ms |
+
+w14ox는 w14ov와 같은 CPU 배치를 쓰고 Orin에서 `STRATADRIVE_M13_READER_SCHEDSTAT=1`을 켰다. 계획 제출 전 준비 중 CPU 배정 대기는 p95 1.257ms, 최대 3.508ms였다. 이 구간과 겹친 가비지 수집 기록은 없었다. 이 측정으로 이전 회차의 중단 원인을 확정할 수 없다.
+
+3,002번에서 80m 밖으로 분류한 보행자 후보 하나가 3,009번에 사라졌다. 주행 통로에는 장애물이 없었지만 후보를 둘러싼 전체 영역이 측정 범위 밖이라는 확인을 얻지 못했다. 계획기는 관측 범위 부족으로 두 번 거절했고 Orin이 3,019번에 보호로 전환했다. 첫 검출 누락과 최근 영상만 보관해 이 두 영상은 남지 않았다. 다음에는 실제 추적 상실이 처음 나타난 쌍을 보존해야 한다.
+
+재현은 위 복사 모듈 준비 절차에서 `--copy`를 `--history`로 바꾸고 CPU 목록을 `0,1,3,5`로 설정한다. 모듈 해시까지 대조하려면 상대 경로 `src-history`에서 컴파일할 때 GCC에 `-ffile-prefix-map=src-history=src-copy`를 추가한다. `check_horizon_history.py`는 두 장치에서 실행한다.
+
+```bash
+python3 "$p/profiles/check_horizon_history.py"
+python3 "$p/audit_horizon_preparation.py" "$root/w14ox/nx/live-plan.jsonl"
+python3 "$p/measure_horizon.py" "$root/w14ox"
 ```
 
 ### 후속 시험 재현

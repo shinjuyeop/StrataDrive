@@ -1,0 +1,129 @@
+--- a/deploy/m12_2r/nx_metric_shadow.py
++++ b/deploy/m12_2r/nx_metric_shadow.py
+@@ -7,7 +7,6 @@
+ import subprocess
+ import threading
+ import time
+-from collections import OrderedDict
+ from contextlib import ExitStack
+
+
+@@ -38,7 +37,7 @@
+         else:
+             self.process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+         self.lock = threading.RLock()
+-        self.samples = OrderedDict()
++        self.samples = {}
+         self.owner = None
+         self.last_pose = 0
+         self.last_source = None
+@@ -162,7 +161,8 @@
+                 self.last_pose = number
+                 self.samples[number] = (stamp, imu)
+                 if len(self.samples) > 512:
+-                    self.samples.popitem(last=False)
++                    # The stream is strictly consecutive after overlap filtering.
++                    del self.samples[number - 512]
+                 self.line(
+                     "LOC",
+                     owner[1],
+@@ -238,7 +238,10 @@
+             trace.mark("plan_read")
+         if not reply:
+             raise RuntimeError("missing native NX PLAN")
+-        return json.loads(reply), dict(self.samples), self.owner
++        payload = json.loads(reply)
++        if trace:
++            trace.decoded = (time.monotonic_ns(), time.thread_time_ns())
++        return payload, self.samples.copy(), self.owner
+
+     def still_current(self, snapshot):
+         # A writer may already be processing the next scene. Decline sharing
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -1,5 +1,6 @@
+ """Join NX wall releases, original Plant receipts and native M11 planning."""
+-from collections import OrderedDict
++from collections import OrderedDict, deque
++import gc
+ from concurrent.futures import ThreadPoolExecutor
+ from contextlib import ExitStack
+ import csv
+@@ -573,9 +574,30 @@
+     return None
+
+
++class CollectionTrace:
++    """Bounded process-wide collection intervals on the NX monotonic clock."""
++    def __init__(self, stack):
++        self.start = None
++        self.completed = deque(maxlen=64)
++        gc.callbacks.append(self)
++        stack.callback(gc.callbacks.remove, self)
++
++    def __call__(self, phase, info):
++        if phase == "start":
++            self.start = time.monotonic_ns()
++        elif phase == "stop" and self.start is not None:
++            self.completed.append((self.start, time.monotonic_ns(), info["generation"]))
++            self.start = None
++
++    def during(self, start, end):
++        return [r for r in self.completed.copy() if r[0] < end and start < r[1]]
++
++
+ class PreparationTiming:
+     """Only the planning reader writes these samples, before issuing native input."""
+-    def __init__(self, scheduler):
++    def __init__(self, scheduler, collections=None):
++        self.collections = collections
++        self.decoded = None
+         self.scheduler = scheduler
+         self.samples = {}
+         self.mark("begin")
+@@ -590,6 +612,10 @@
+         end = scheduler_wait(self.scheduler)
+         self.mark("end")
+         result = dict(samples=self.samples)
++        if self.decoded is not None:
++            result["decoded"] = self.decoded
++        if self.collections is not None:
++            result["collections"] = self.collections.during(self.samples["begin"][0], self.samples["end"][0])
+         if self.wait is not None and end is not None and end >= self.wait:
+             result["runqueue_ns"] = end-self.wait
+         return result
+@@ -859,6 +885,7 @@
+             stack.callback(replies.close)
+         if timing and (replies or active == "classical"):
+             scheduler = reader_scheduler(stack)
++        collections = CollectionTrace(stack) if timing and active == "classical" else None
+
+         def finish_slot(slot, packet, data, snap, ack, metric_event, pose_event, retry,
+                         shared, request_window, received, prior_expiry, controller_request, native_submit,
+@@ -1074,7 +1101,7 @@
+                 # A shared Classical release starts before this first PLAN.
+                 # Discard these samples if a different input wins the join.
+                 if joint and timing:
+-                    joint_trace = PreparationTiming(scheduler)
++                    joint_trace = PreparationTiming(scheduler, collections)
+                     joint_trace.mark("joined")
+                     joint_trace.mark("lookup")
+                 snapshot = self.metric.snapshot(pose_query=pose_query, trace=joint_trace)
+@@ -1108,7 +1135,7 @@
+                     except BlockingIOError:
+                         break
+             received = time.monotonic_ns()
+-            trace = PreparationTiming(scheduler) if replies and packet and timing else None
++            trace = PreparationTiming(scheduler, collections) if replies and packet and timing else None
+             retry = bool(retry_at and received >= retry_at)
+             if active == "classical" and (metric_event or pose_event or retry or deferred_pose):
+                 packet = last_force_packet
+@@ -1144,7 +1171,7 @@
+             if shared:
+                 trace = joint_trace
+             elif active == "classical" and timing:
+-                trace = PreparationTiming(scheduler)
++                trace = PreparationTiming(scheduler, collections)
+                 trace.mark("joined")
+             if trace and not shared:
+                 trace.mark("lookup")
