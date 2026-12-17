@@ -1,0 +1,65 @@
+--- a/physical_ai/perception/cuda_resize_2k_v1.cu
++++ b/physical_ai/perception/cuda_resize_2k_v1.cu
+@@ -140,7 +140,7 @@
+   CUDA_CHECK(cudaMallocHost(&w.host_source,source_bytes));CUDA_CHECK(cudaMallocHost(&w.host_result,result_bytes));
+   // Both coefficient sets share the same persistent ORT input tensor.
+   for(int i=0;i<2;++i) {
+-    const double step=i ? 1. : central_step;
++    const double step=i ? .5 : central_step;
+     const auto h=flatten(Axis(width,step)),v=flatten(Axis(height,step));
+     CUDA_CHECK(cudaMemcpy(w.horizontal+i,&h,sizeof(h),cudaMemcpyHostToDevice));
+     CUDA_CHECK(cudaMemcpy(w.vertical+i,&v,sizeof(v),cudaMemcpyHostToDevice));
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -24,5 +24,5 @@
+
+
+-def restore_camera_box(box):
++def restore_camera_box(box, step=.375):
+     """Undo the separable CUDA sampling map in original 960-pixel camera coordinates."""
+     import math
+@@ -33,5 +33,5 @@
+         offset = value - center
+         edge = center if offset < 0 else length - center
+-        return center + offset * (.375 + .625 * (offset / edge)**2)
++        return center + offset * (step + (1. - step) * (offset / edge)**2)
+
+     horizon = 288 - 480 * math.tan(math.radians(5))
+@@ -47,17 +47,17 @@
+         self.select.argtypes = [c.c_void_p, c.c_int]
+         self.select.restype = c.c_int
+-        self.last_uniform_score = None
+-        self.uniform = False
++        self.last_wider_score = None
++        self.wider = False
+         self.apply(False)
+
+-    def apply(self, uniform):
+-        if self.select(self.resize.handle, int(uniform)):
++    def apply(self, wider):
++        if self.select(self.resize.handle, int(wider)):
+             raise RuntimeError("S01 view selection failed")
+-        self.uniform = uniform
++        self.wider = wider
+
+     def finish(self, detections):
+         # The current image and its inverse map always use the same table.
+-        step = 1. if self.uniform else .375
+-        boxes = [[label, score, list(box) if self.uniform else restore_camera_box(box)]
++        step = .5 if self.wider else .375
++        boxes = [[label, score, restore_camera_box(box, step)]
+                  for label, score, box in detections]
+         cars = [(score, b) for label, score, b in boxes if label == 2 and score >= .60]
+@@ -65,8 +65,8 @@
+         # Only compare consecutive observations under the same transform.
+         # The prediction selects a view. It never confirms a track.
+-        score = cars[0][0] if self.uniform and len(cars) == 1 else None
+-        fading = (score is not None and self.last_uniform_score is not None
+-                  and 2 * score - self.last_uniform_score < .60)
+-        self.last_uniform_score = score
++        score = cars[0][0] if self.wider and len(cars) == 1 else None
++        fading = (score is not None and self.last_wider_score is not None
++                  and 2 * score - self.last_wider_score < .60)
++        self.last_wider_score = score
+         self.apply(wide and not fading)
+         return step, boxes

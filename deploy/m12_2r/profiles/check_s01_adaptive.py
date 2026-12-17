@@ -13,7 +13,8 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check(runtime, library, digest, fixed, fixed_digest, archive, folders, *, trend=False):
+def check(runtime, library, digest, fixed, fixed_digest, archive, folders, *, trend=False,
+          mild=None, mild_digest=None, width=43):
     import numpy as np
     from m14_camera_views import detector_config
     from m12_1c_perception import ProfileDetector, CudaResize
@@ -27,12 +28,16 @@ def check(runtime, library, digest, fixed, fixed_digest, archive, folders, *, tr
     paths = {(p.parent.name, int(p.name.split('-')[0])): p
              for folder in folders for p in folder.glob('*/*-rgb.bgra')}
     require(prior and paths.keys() == prior.keys(), 'missing window or extra frame')
-    counts = dict(native=0, plain=0, switches=0, runs=0)
+    require((mild is None) == (mild_digest is None), 'supply both mild library and hash')
+    wide = 'mild' if mild else 'plain'
+    counts = dict(native=0, switches=0, runs=0)
+    counts[wide] = 0
     if trend:
         counts['predictions'] = 0
     with ExitStack() as stack:
         references = {}
-        for name, source, sha in [('plain', cfg.library, cfg.library_sha256), ('native', fixed, fixed_digest)]:
+        wide_source = (wide, mild, mild_digest) if mild else (wide, cfg.library, cfg.library_sha256)
+        for name, source, sha in [wide_source, ('native', fixed, fixed_digest)]:
             references[name] = CudaResize(source, sha, dimensions=(960, 576, 640))
             stack.callback(references[name].close)
         cfg.library, cfg.library_sha256, cfg.cuda_graph = library, digest, True
@@ -40,13 +45,14 @@ def check(runtime, library, digest, fixed, fixed_digest, archive, folders, *, tr
         pointer = previous_run = None
         for key in sorted(prior):
             run, frame = key
-            if run != previous_run:
+            if run != previous_run or (mild and frame - previous_frame not in (6, 7)):
                 selector = PreviousWidth(worker.resize)
                 require(selector.select(worker.resize.handle, 2) != 0, 'invalid transform accepted')
                 expected = 'native'
                 last_score = None
                 counts['runs'] += 1
                 previous_run = run
+            previous_frame = frame
             raw = paths[key].read_bytes()
             row = prior[key]
             require(hashlib.sha256(raw).hexdigest() == row['sha'], 'image hash mismatch')
@@ -57,19 +63,31 @@ def check(runtime, library, digest, fixed, fixed_digest, archive, folders, *, tr
                 pointer = worker.image_ptr
             require(pointer and pointer == worker.image_ptr, 'CUDA graph input changed')
             step, boxes = selector.finish(detections)
-            require(step == (1. if expected == 'plain' else .375), 'wrong inverse transform')
+            require(step == {'plain': 1., 'mild': .5, 'native': .375}[expected], 'wrong inverse transform')
             require(len(detections) == len(row[expected]) and all(
                 lab == ref[0] and score == ref[1] and list(box) == ref[2]
                 for (lab, score, box), ref in zip(detections, row[expected], strict=True)),
                 f'detector drift {key}')
-            restored = [[c, s, b if expected == 'plain' else restore_camera_box(b)] for c, s, b in row[expected]]
+            def restore(box):
+                if expected == 'mild':
+                    from math import radians, tan
+                    center = 288 - 480 * tan(radians(5))
+                    def inverse(x, length, pivot):
+                        offset = x - pivot
+                        edge = pivot if offset < 0 else length - pivot
+                        return pivot + offset * (.5 + .5 * (offset / edge)**2)
+                    return [inverse(x, 576, center) if i % 2 else inverse(x, 960, 480)
+                            for i, x in enumerate(box)]
+                return box if expected == 'plain' else restore_camera_box(box)
+
+            restored = [[c, s, restore(b)] for c, s, b in row[expected]]
             require(boxes == restored, 'box mismatch')
             counts[expected] += 1
             cars = [b for c, s, b in restored if c == 2 and s >= .60]
-            next_view = 'plain' if len(cars) == 1 and cars[0][2] - cars[0][0] >= 43 else 'native'
+            next_view = wide if len(cars) == 1 and cars[0][2] - cars[0][0] >= width else 'native'
             if trend:
                 scores = [s for c, s, _ in restored if c == 2 and s >= .60]
-                current = scores[0] if expected == 'plain' and len(scores) == 1 else None
+                current = scores[0] if expected == wide and len(scores) == 1 else None
                 if current is not None and last_score is not None and current - last_score < .60 - current:
                     next_view = 'native'
                     counts['predictions'] += 1
@@ -85,5 +103,8 @@ if __name__ == '__main__':
     for name in ('runtime', 'library', 'digest', 'fixed', 'fixed_digest', 'archive'):
         parser.add_argument(name, type=str if 'digest' in name else Path)
     parser.add_argument('--trend', action='store_true')
+    parser.add_argument('--mild', type=Path)
+    parser.add_argument('--mild-digest')
+    parser.add_argument('--width', type=int, default=43, choices=(39, 43))
     parser.add_argument('folders', type=Path, nargs='+')
     print(json.dumps(check(**vars(parser.parse_args())), sort_keys=True))

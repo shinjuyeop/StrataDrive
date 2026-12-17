@@ -1,0 +1,372 @@
+{
+  "reversal_diagnostic": {
+    "run": "3E028953-77F6-4E21-9505-BB488AA691DD",
+    "lead": 98,
+    "physical_iou": [
+      0.8222663932079483,
+      0.8687389458458148,
+      0.7484325521214514
+    ],
+    "frames": [
+      3090,
+      3097,
+      3104
+    ],
+    "classes": [
+      2,
+      7,
+      2
+    ],
+    "iou_ab_bc_ac": [
+      0.9328685934456872,
+      0.8634243116136671,
+      0.925558345173228
+    ],
+    "residual_m_ab_bc_ac": [
+      0.03711182315715436,
+      0.026851094903929718,
+      0.05195511531943226
+    ],
+    "direct_return": false,
+    "observed_return_count": 1
+  },
+  "attempts": {
+    "w14ls": {
+      "run": "CAFA24C7-6AB7-4D90-ABAA-F2873A6379D7",
+      "profile": "braking-return",
+      "simulation_s": 63.0,
+      "physical_elapsed_first_to_last_s": 63.026660983,
+      "launch_and_archive_s": 227.283603648,
+      "max_temp_c": 77.0,
+      "throttle_delta": 0,
+      "physical": 6300,
+      "normal": 2550,
+      "skipped": 3,
+      "expired": 1,
+      "first_boundary": {
+        "at_ns": "512083655807038",
+        "last_frame": "2836",
+        "predicate": "CARLA_server_trip"
+      },
+      "active_audit_error": "P05 physical interval or parent",
+      "function": null,
+      "strict": null,
+      "active_pairs": 376,
+      "total_pairs": 900,
+      "camera_start_to_ack_p95_max_ms": [
+        63.469259,
+        72.071015
+      ],
+      "inference_p95_max_ms": [
+        39.549935,
+        42.654343
+      ],
+      "metric_p95_max_ms": [
+        5.169254,
+        6.920138
+      ],
+      "zones": {
+        "front": {
+          "records": 13212,
+          "missing": [],
+          "overdue": 0,
+          "late_start_ns": []
+        },
+        "rear": {
+          "records": 13220,
+          "missing": [],
+          "overdue": 0,
+          "late_start_ns": []
+        }
+      },
+      "sha256": {
+        "trial/result.json": "22b67907559813eb42c8bd95b02a3cafe6eb2516a4240bb0a49065c2741ebe40",
+        "trial/native-first-boundary.csv": "dfe13fec0a239efe8d6f241149812fe21034591e7712bc532bbe6bc7ad7baf11",
+        "trial/shadow-transport.json": "b7b1c68fde5812acbfdb4cbac6ffcf2f765d8e0623ce785056bab7ddd367f852",
+        "nx/live-plan.jsonl": "995288be3146dba1a6e0f2eea94347eb2e98f79caee8d397fb80b10b010e4774",
+        "active-plan-audit.json": "aea9b2cce00cbf4722282d8375cdab69c8859ecc1215de2ccef8bb975d93e48c",
+        "journal-audit.json": "a4cca4bb9ff358154ddca2778e497a3b52b6ec962b8b6d282a094e05cf735a98",
+        "trial/native-receipt-timing.csv": "c060659065f76620c067e8a30067f2f6e3d571c7ed60c36d32b89ce008fdf023",
+        "nx/central-1.events.csv": "1f550fff5d866a7962eae07bd41405076c00bd280f103410a45e0c5313a6c350",
+        "nx/front-1.native.watch.csv": "d05f487c80aa96c97942ff5ff8ad7207421f13a7459f22f722d912178879fa70",
+        "nx/front-1.native.wake.csv": "f79561ebf7492fd49aa07580baf2536e6f99c14a7f53098d2d4af67dd30125bf",
+        "nx/rear-1.native.watch.csv": "9769493732d522e0ee979a80a4e8c96d05edee316ba35d01f02aa82985fd3e48",
+        "nx/rear-1.native.wake.csv": "f79561ebf7492fd49aa07580baf2536e6f99c14a7f53098d2d4af67dd30125bf"
+      }
+    },
+    "w14lt": {
+      "run": "30217D00-5D6B-4846-AAAE-7771AE8B9064",
+      "profile": "braking-return",
+      "simulation_s": 63.0,
+      "physical_elapsed_first_to_last_s": 62.996791563,
+      "launch_and_archive_s": 260.808666683,
+      "max_temp_c": 79.0,
+      "throttle_delta": 0,
+      "physical": 6300,
+      "normal": 3602,
+      "skipped": 0,
+      "expired": 0,
+      "first_boundary": {
+        "at_ns": "512403758204363",
+        "last_frame": "3887",
+        "predicate": "NX_authority"
+      },
+      "active_audit_error": null,
+      "function": false,
+      "strict": false,
+      "active_pairs": 526,
+      "total_pairs": 900,
+      "camera_start_to_ack_p95_max_ms": [
+        63.590646,
+        72.406962
+      ],
+      "inference_p95_max_ms": [
+        39.104927,
+        42.511522
+      ],
+      "metric_p95_max_ms": [
+        5.266315,
+        7.966002
+      ],
+      "zones": {
+        "front": {
+          "records": 18450,
+          "missing": [],
+          "overdue": 0,
+          "late_start_ns": []
+        },
+        "rear": {
+          "records": 18466,
+          "missing": [],
+          "overdue": 0,
+          "late_start_ns": [
+            {
+              "slot": 13782,
+              "start": 3197959,
+              "end": 3262218
+            }
+          ]
+        }
+      },
+      "sha256": {
+        "trial/result.json": "626fcfe147648898854b07c0b368b7e59a0f413ae908369f7b8d63262264a4d5",
+        "trial/native-first-boundary.csv": "c81d2340314d62de363ec5be7141c44c2bdef42cd1a046de7d7e2e910ee6c60e",
+        "trial/shadow-transport.json": "fe85488888a676e92fb359ed459ba94588396a2624dbeeb6f6a18c4f6a1eee5e",
+        "nx/live-plan.jsonl": "ed3c022052bf46ae44fc9c8dc1742d5c0c47aa5fa1a933c1a4a761485945cf8a",
+        "active-plan-audit.json": "900c61559ac1673f92ff8d5bd20e60284ad5abf099f307232648632e0b626be2",
+        "bounded-verdict.json": "79c47ebbdde44d19b251b89c7457b6e662fdf39468733f43fa32ddd9d883b914",
+        "journal-audit.json": "519f59f1e1ce2627c8e169964dbbc9b3e56b8ad9523cfd7770001c3edb238bd5",
+        "trial/native-receipt-timing.csv": "40e313a5f825289ca9c51088dec934119ed5b0b3eb48b5c0424b5e2356912f44",
+        "nx/central-1.events.csv": "73670df2814fa08f9a716601d540f41c26a4533c51baec971169fce6288b4898",
+        "nx/front-1.native.watch.csv": "83bbaa6ab99e538842fb1255398145416d655f6112c84e765dbbff93f573c5ed",
+        "nx/front-1.native.wake.csv": "f79561ebf7492fd49aa07580baf2536e6f99c14a7f53098d2d4af67dd30125bf",
+        "nx/rear-1.native.watch.csv": "6207f804b0d8c034f8bbae453c1abcd7f005c765c722702f26d0c9d5d0aa9d8c",
+        "nx/rear-1.native.wake.csv": "f6a092b62b566dc9de52e17e63ecca591f347afc93b85f4aab0ed6cac2251e5a"
+      }
+    },
+    "w14lu": {
+      "run": "CA0176A5-CBEB-47FB-9192-046E2BB190BA",
+      "profile": "braking-mid",
+      "simulation_s": 63.0,
+      "physical_elapsed_first_to_last_s": 62.99702361199999,
+      "launch_and_archive_s": 369.190164445,
+      "max_temp_c": 78.0,
+      "throttle_delta": 0,
+      "physical": 6300,
+      "normal": 3125,
+      "skipped": 0,
+      "expired": 0,
+      "first_boundary": {
+        "at_ns": "513007380581433",
+        "last_frame": "3407",
+        "predicate": "CARLA_server_trip"
+      },
+      "active_audit_error": null,
+      "function": false,
+      "strict": false,
+      "active_pairs": 458,
+      "total_pairs": 900,
+      "camera_start_to_ack_p95_max_ms": [
+        68.215361,
+        110.30036
+      ],
+      "inference_p95_max_ms": [
+        39.406538,
+        42.216087
+      ],
+      "metric_p95_max_ms": [
+        5.650329,
+        7.5104
+      ],
+      "zones": {
+        "front": {
+          "records": 16063,
+          "missing": [],
+          "overdue": 0,
+          "late_start_ns": []
+        },
+        "rear": {
+          "records": 16072,
+          "missing": [],
+          "overdue": 0,
+          "late_start_ns": []
+        }
+      },
+      "sha256": {
+        "trial/result.json": "fa3724f6a559396627af8f2ea8ebe8f259db9c63dc4284788c76d9a4152a71ec",
+        "trial/native-first-boundary.csv": "630774122f4407f98c337a51b04bf9bb740b94cd96d3391bf3611532ebd951f3",
+        "trial/shadow-transport.json": "4479a727b049f9d5b8cece3b3e7c12769315e3003d7054bbc1cbe511e2b50902",
+        "nx/live-plan.jsonl": "bb762979e21b98b7924a751ed8dad2b2cff416567593bcd6d635600870738949",
+        "active-plan-audit.json": "7c90c35df3821903d944ae289e860a89270a2ba5ea4677242725766bd73c979e",
+        "bounded-verdict.json": "1f78b21e044efbbb92ee9dd1b74b66e110674980fa5e9b4698347a40bfaa44ad",
+        "journal-audit.json": "cfd252e13cd246cfe3650775824345dcf1c696acb4b885faa35817dceb50b679",
+        "trial/native-receipt-timing.csv": "34dc1cd7752f291f6fa7858fc45e52d4e0eee682c6e4c2b842d8b4f44933182d",
+        "nx/central-1.events.csv": "1c96026cad7a3d7a030a8a1f283e94e0f349c3e9853f3438b2ee9731d3e652a1",
+        "nx/front-1.native.watch.csv": "cea69f10b28d0736385e26de28441c8d148acfdb54196b879ea268a08c4c7535",
+        "nx/front-1.native.wake.csv": "f79561ebf7492fd49aa07580baf2536e6f99c14a7f53098d2d4af67dd30125bf",
+        "nx/rear-1.native.watch.csv": "bed0fca956dbb6037cee750dad180dddbb72ba1761f3e51f1ce55ee79e3f1065",
+        "nx/rear-1.native.wake.csv": "f79561ebf7492fd49aa07580baf2536e6f99c14a7f53098d2d4af67dd30125bf"
+      }
+    },
+    "w14lv": {
+      "run": "846B4617-03D1-4135-B2E8-3167035F52E5",
+      "profile": "braking-probe",
+      "simulation_s": 63.0,
+      "physical_elapsed_first_to_last_s": 62.996898669000004,
+      "launch_and_archive_s": 243.655602646,
+      "max_temp_c": 78.0,
+      "throttle_delta": 0,
+      "physical": 6300,
+      "normal": 3003,
+      "skipped": 0,
+      "expired": 0,
+      "first_boundary": {
+        "at_ns": "513369134857105",
+        "last_frame": "3287",
+        "predicate": "NX_authority"
+      },
+      "active_audit_error": null,
+      "function": false,
+      "strict": false,
+      "active_pairs": 441,
+      "total_pairs": 900,
+      "camera_start_to_ack_p95_max_ms": [
+        64.601104,
+        96.859856
+      ],
+      "inference_p95_max_ms": [
+        39.398026,
+        42.89368
+      ],
+      "metric_p95_max_ms": [
+        5.971398,
+        10.471666
+      ],
+      "zones": {
+        "front": {
+          "records": 15452,
+          "missing": [],
+          "overdue": 0,
+          "late_start_ns": []
+        },
+        "rear": {
+          "records": 15468,
+          "missing": [],
+          "overdue": 0,
+          "late_start_ns": []
+        }
+      },
+      "active_tcp_delta": {
+        "sent": 369882826,
+        "retransmitted": 0,
+        "buffer_us": 0,
+        "window_us": 236000
+      },
+      "sha256": {
+        "trial/result.json": "18dcb7a127eb7b1e105550c6eaa5d41a37c3d6746225f11fda7f9b7906a736e5",
+        "trial/native-first-boundary.csv": "45f505cb47bce18248e10946a47d3d009dcb6602ace08abb71df0bb87a0377bd",
+        "trial/shadow-transport.json": "0e65601e3f2427634d50aa7134664dc324c3cf482f230257a9b0f13bbed9a512",
+        "nx/live-plan.jsonl": "15e532473c22a528bdec49fc81d9557e58dca2bcc89f57603eb5c5bc2a42a501",
+        "active-plan-audit.json": "c24d5ac11dc2a2f63af208b822e86ab0c68dddf9516d0a51a8e9693075d54a6c",
+        "bounded-verdict.json": "4764acad76908ffc6c31b46bdfb14193c116247beb74b9338adce2383b7a6e27",
+        "journal-audit.json": "1145a2a8c06b6025ad2c7e8189407dc6874520d70f5be0e2853678090b7ca32e",
+        "trial/native-receipt-timing.csv": "ebc1c807eb8a1a06b8f5e39eae8a97ca3aef7b0cb2c2b2419bb181a05207a75f",
+        "nx/central-1.events.csv": "b559759fae44b85ec102cf8b6c230f97b7bbe755a9fc59733d416cfb8a00b3a4",
+        "nx/front-1.native.watch.csv": "ad18184a5639aca18986e72e7c3e26b0ea9f09b6c16a304ecca5ff9cdc340df1",
+        "nx/front-1.native.wake.csv": "f79561ebf7492fd49aa07580baf2536e6f99c14a7f53098d2d4af67dd30125bf",
+        "nx/rear-1.native.watch.csv": "97c9460abf83946b9d6b44b13cdb9a3b43953a8b8c0c889c23428906597c268f",
+        "nx/rear-1.native.wake.csv": "f79561ebf7492fd49aa07580baf2536e6f99c14a7f53098d2d4af67dd30125bf"
+      }
+    },
+    "w14lw": {
+      "run": "CA2EA38C-BCD4-4EE7-AB46-CCF23234F4FB",
+      "profile": "braking-scale",
+      "simulation_s": 63.0,
+      "physical_elapsed_first_to_last_s": 62.99692719,
+      "launch_and_archive_s": 281.873037329,
+      "max_temp_c": 79.0,
+      "throttle_delta": 0,
+      "physical": 6300,
+      "normal": 4095,
+      "skipped": 0,
+      "expired": 0,
+      "first_boundary": {
+        "at_ns": "513822579181308",
+        "last_frame": "4381",
+        "predicate": "NX_authority"
+      },
+      "active_audit_error": null,
+      "function": false,
+      "strict": false,
+      "active_pairs": 597,
+      "total_pairs": 900,
+      "camera_start_to_ack_p95_max_ms": [
+        64.469958,
+        69.032117
+      ],
+      "inference_p95_max_ms": [
+        39.257861,
+        42.883984
+      ],
+      "metric_p95_max_ms": [
+        5.400399,
+        7.718953
+      ],
+      "zones": {
+        "front": {
+          "records": 20918,
+          "missing": [],
+          "overdue": 0,
+          "late_start_ns": []
+        },
+        "rear": {
+          "records": 20934,
+          "missing": [],
+          "overdue": 0,
+          "late_start_ns": []
+        }
+      },
+      "active_tcp_delta": {
+        "sent": 450456738,
+        "retransmitted": 0,
+        "buffer_us": 0,
+        "window_us": 0
+      },
+      "sha256": {
+        "trial/result.json": "dea557a620db4b0269c11005f73ba69ac0a5cd6c348efa47c4c6ba48db375b6c",
+        "trial/native-first-boundary.csv": "74a9792d6caf778784065af3a7f060d7794801ce454cb8f02f47cc2f62901204",
+        "trial/shadow-transport.json": "dd9d2d64b4095fa967a637d9a6f836a8e26d5be17bf72bc542d06bbd379daa8f",
+        "nx/live-plan.jsonl": "7c6fc86e55b59ded721d588fc3d0d57d717619ca8c7c71ea1bf99f773318d1df",
+        "active-plan-audit.json": "8da856e1afcb43448c3bd2adbd88f3ce3e6527a0060e229f656859a3fc7a53fa",
+        "bounded-verdict.json": "cd88eb9dc67ebeda34036a8a1dd28fde1110c5d114888a9a0d2819a074a7918c",
+        "journal-audit.json": "939b8f3380eb71f9e6d5493818012a9c2ce08a4d8f3b3b463da1ebd15b496766",
+        "trial/native-receipt-timing.csv": "8a2ab00f899efcffbdc96ccbd8f2901d4e905262b355ebfea752821e10401668",
+        "nx/central-1.events.csv": "33036e8fa18f5ccb83e3b44dc2b35d18a3fd88e5856bdf485e58e32d22c61d58",
+        "nx/front-1.native.watch.csv": "6c547798d7979e87716b0e7810da5703f3b9dcbd8c75815306f6c409d484c935",
+        "nx/front-1.native.wake.csv": "f79561ebf7492fd49aa07580baf2536e6f99c14a7f53098d2d4af67dd30125bf",
+        "nx/rear-1.native.watch.csv": "29dbe44588fb1cae2f7b296ef72b916106973e0b5f74370102453a16d7d8d5f2",
+        "nx/rear-1.native.wake.csv": "f79561ebf7492fd49aa07580baf2536e6f99c14a7f53098d2d4af67dd30125bf"
+      }
+    }
+  }
+}

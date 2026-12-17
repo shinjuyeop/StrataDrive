@@ -1,0 +1,11 @@
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -61,7 +61,7 @@
+         boxes = [[label, score, restore_camera_box(box, step)]
+                  for label, score, box in detections]
+         cars = [(score, b) for label, score, b in boxes if label == 2 and score >= .60]
+-        wide = len(cars) == 1 and cars[0][1][2] - cars[0][1][0] >= 43
++        wide = len(cars) == 1 and cars[0][1][2] - cars[0][1][0] >= 39
+         # Only compare consecutive observations under the same transform.
+         # The prediction selects a view. It never confirms a track.
+         score = cars[0][0] if self.wider and len(cars) == 1 else None

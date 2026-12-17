@@ -242,7 +242,7 @@ def car_geometry(run, terminal=None, *, crossing=False, capture=None, lead_log=N
         ax = (1-2*(b*b+c*c), 2*(q*b-w*c), 2*(q*c+w*b), x)
         ay = (2*(q*b+w*c), 1-2*(q*q+c*c), 2*(b*c-w*q), y)
 
-        if following and terminal:
+        if following:
             az = (2*(q*c-w*b), 2*(b*c+w*q), 1-2*(q*q+b*b), z)
             lead_log[-1].update(body=(ax, ay, az), target=matrix)
 

@@ -1,0 +1,50 @@
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -344,6 +344,21 @@
+     send_pairs(args, archive(args.trials, args.frames, args.width, args.height))
+
+
++def image_link_info(conn):
++    # Offsets from the Linux tcp_info ABI. Do not interpret a short reply
++    # as zero retransmissions or zero receiver-window pressure.
++    data = conn.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 216)
++    if len(data) < 216:
++        raise ValueError("short Linux TCP_INFO")
++    busy, window, buffer = struct.unpack_from("=QQQ", data, 168)
++    sent, repeated = struct.unpack_from("=QQ", data, 200)
++    return dict(at_ns=now(), rtt_us=struct.unpack_from("=I", data, 68)[0],
++                cwnd=struct.unpack_from("=I", data, 80)[0],
++                not_sent=struct.unpack_from("=I", data, 144)[0],
++                busy_us=busy, window_us=window, buffer_us=buffer,
++                sent=sent, retransmitted=repeated)
++
++
+ def send_pairs(args, pairs, on_reply=None, *, metric_barrier=None, prefetch_stop=None):
+     rows = []
+     with ExitStack() as stack, socket.create_connection(
+@@ -406,6 +421,7 @@
+                 item = (*item[:3], completed, item[4])
+             return item, start, rgb, rgb_done, depth, ready, hashes
+
++        baseline = image_link_info(conn)
+         batch = prepare()
+         seq = 0
+         while batch is not None:
+@@ -424,6 +440,7 @@
+                 send_metric_barrier(conn, metric_barrier)
+                 barrier_ns = now() - barrier_start
+             sent = now()
++            queued = image_link_info(conn)
+             # Both codecs are idle and the barrier for this frame is immutable.
+             following = ahead.submit(prepare) if ahead else None
+             msg = json.loads(reply.readline())
+@@ -458,6 +475,9 @@
+                     capture["host_hash"] = hashes
+             if ahead:
+                 capture["host_ready_wait_ns"] = send_begin - ready
++            confirmed = image_link_info(conn)
++            capture["image_link"] = [baseline, queued, confirmed]
++            baseline = confirmed
+             rows.append(dict(trial=trial, mode=args.mode, rgb_bytes=len(rgb),
+                              depth_bytes=len(depth), compress_ns=[rgb_done-start, ready-rgb_done],
+                              host_send_start_ns=start, host_metric_barrier_ns=barrier_ns,
