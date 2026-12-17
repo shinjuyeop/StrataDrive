@@ -19,7 +19,7 @@ def rows(path):
             yield json.loads(line)
 
 
-def references(path):
+def references(path, terminal=None):
     """Check the actual preview sent to Central, including the vehicle force conversion."""
     count = 0
     propulsion = braking = previous = 0
@@ -28,8 +28,12 @@ def references(path):
         if not row.get('active_offered'):
             continue
         ref, candidate = row['active_reference'], row['classical']
+        if row.get('stop_sent'):
+            require(terminal and terminal == row['stop_reference'] and not ref and
+                    candidate and candidate['normal_stop'], 'unexpected terminal plan')
+            ref = terminal
         force = row['force']
-        require(candidate and not candidate['normal_stop'] and not row['classical_reason'] and
+        require(candidate and bool(candidate['normal_stop']) == bool(row.get('stop_sent')) and not row['classical_reason'] and
                 candidate['route_revision'] == 1401 and ref[7] == 0 and
                 candidate['sequence'] == ref[6] > previous and
                 candidate['expiry_ns'] == ref[4] and force[2] == ref[10],
@@ -45,13 +49,13 @@ def references(path):
         reserve = ref[4] - row['native_decision']
         min_reserve = reserve if min_reserve is None else min(reserve, min_reserve)
         previous = ref[6]
-        count += 1
+        count += int(not row.get('stop_sent'))
     require(count and min_reserve > 0, 'no live plans')
     return dict(offered=count, max_propulsion_n=propulsion, max_braking_n=braking,
                 min_plan_reserve_ms=min_reserve / 1e6)
 
 
-def audit(run):
+def audit(run, *, terminal=None):
     active = json.loads((run / 'active-plan-audit.json').read_text())
     stable = json.loads((run / 'stability.json').read_text())
     gateway = json.loads((run / 'nx/central-1.json').read_text())
@@ -59,7 +63,7 @@ def audit(run):
     require(stable['passed'] and active['mode'] == 'classical' and active['plateau_verified']
             and active['control']['passed'] and active['control']['target_band_s'] >= 10
             and gateway['normal_stop_complete'] > start > 0, 'missing normal controlled cruise or stop')
-    plans = references(run / 'nx/live-plan.jsonl')
+    plans = references(run / 'nx/live-plan.jsonl', terminal)
     require(plans['offered'] == active['references_offered'], 'unmatched plan count')
     band = active['control']['band']
     errors = []
