@@ -316,6 +316,9 @@ if(TARGET actuator_socketcan)
     add_executable(zone_gateway_vcan_test tests/integration/can/zone_gateway_test.cpp)
     target_link_libraries(zone_gateway_vcan_test PRIVATE zone_socketcan_gateway rear_power_control front_startup_control steering_receiver brake_receiver drive_receiver GTest::gtest_main)
     stratadrive_quality(zone_gateway_vcan_test)
+    add_executable(control_boundary_vcan_test tests/integration/can/control_boundary_vcan.cpp)
+    target_link_libraries(control_boundary_vcan_test PRIVATE remote_leaf_endpoint actuator_socketcan bms_receiver GTest::gtest_main)
+    stratadrive_quality(control_boundary_vcan_test)
 endif()
 stratadrive_unit_test(pure_pursuit_test
     SOURCES tests/unit/pure_pursuit_test.cpp
