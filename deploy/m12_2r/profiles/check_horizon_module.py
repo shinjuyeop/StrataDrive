@@ -19,6 +19,33 @@ def digest(path):
     return h.hexdigest()
 
 
+# Release records are emitted in one stderr write. UE can append the newline
+# of its warning after that write. Never join fragments or infer a timestamp.
+UE_WARNING = re.compile(
+    rb"\[\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}:\d{3}\]\[ *\d+\]"
+    rb"Log[A-Za-z0-9_]+: Warning: [^\r\n]+"
+)
+EVENT = re.compile(rb"(rgb|depth) (\d+) (\d+(?: \d+){4})")
+
+
+def capture_frames(log):
+    records = {"rgb": {}, "depth": {}}
+    for raw in log.split(b"\n"):
+        prefix, marker, event = raw.removesuffix(b"\r").partition(b"M12_CAPTURE ")
+        if not marker:
+            continue
+        require(not prefix or UE_WARNING.fullmatch(prefix), "unrecognized capture prefix")
+        match = EVENT.fullmatch(event)
+        require(match, "malformed camera record")
+        role = match[1].decode()
+        frame = int(match[2])
+        stamps = list(map(int, match[3].split()))
+        require(stamps[0] > 0 and stamps == sorted(stamps), "invalid camera clocks")
+        require(frame not in records[role], f"duplicate {role} capture")
+        records[role][frame] = bool(prefix)
+    return records
+
+
 def verify(module, run=None):
     meta = json.loads((module / "manifest.json").read_bytes())
     require(meta["schema"] == "m10-endurance-build-v1", "unexpected module manifest")
@@ -52,12 +79,14 @@ def verify(module, run=None):
     frames = {json.loads(line)["frame"] for line in pairs.splitlines()}
     require(frames and len(frames) == len(pairs.splitlines()), "missing or duplicate trial frames")
     captures = {}
-    for role in sensors:
-        events = re.findall(rb"^M12_CAPTURE " + role.encode() + rb" (\d+)(?: \d+){5}\r?$", log, re.M)
-        seen = set(map(int, events))
-        require(seen and len(seen) == len(events), f"missing or duplicate {role} captures")
+    for role, records in capture_frames(log).items():
+        require(records, f"missing {role} captures")
+        seen = set(records)
         captures[role] = dict(observed=len(seen), matched=len(frames & seen),
                               unmatched_frames=sorted(frames - seen))
+        interleaved = sorted(frame for frame in seen if records[frame])
+        if interleaved:
+            captures[role]["interleaved_frames"] = interleaved
     # Extra pre-drive captures are expected. Report incomplete evidence even
     # when the run failed for an independent reason.
     result.update(captures=captures, pairs=len(frames), log_sha256=hashlib.sha256(log).hexdigest(),
