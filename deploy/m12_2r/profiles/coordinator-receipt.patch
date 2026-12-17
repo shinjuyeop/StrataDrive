@@ -1,0 +1,15 @@
+--- a/tests/integration/someip/front_adapter.cpp
++++ b/tests/integration/someip/front_adapter.cpp
+@@ -752,6 +752,11 @@
+-                        const auto received=core.receive_vehicle(result->request,t,result->input);
++                        // Lifecycle processing can advance the coordinator in this turn.
++                        // Sample receipt after that work. Keep the original request and input.
++                        const auto receipt=now();
++                        const auto received=core.receive_vehicle(result->request,receipt,result->input);
+                         if(received!=central::CoordinatorReceive::Accepted) {
+                             diagnose();
++                            if(received==central::CoordinatorReceive::Latched)event_first_fault();
++                            event("speed-receipt",7,t,receipt);
+                             event("speed-parent-validity",7,result->input.source_time_ns,result->input.expires_at_ns);
+                             event("speed-receive-reason",7,static_cast<unsigned>(received),t);
+                             fail("carla-speed-coordinator");return;
