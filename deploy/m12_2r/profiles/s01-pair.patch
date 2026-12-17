@@ -1,0 +1,148 @@
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -260,2 +260,28 @@
+
++// Two class scores can describe exactly the same detector proposal. This
++// narrower condition is for transferring measured motion, not for removing
++// either observation or for combining merely overlapping vehicles.
++struct VehiclePair {
++    const MetricTrack* car=nullptr;
++    const MetricTrack* truck=nullptr;
++};
++VehiclePair identical_proposal(const MetricScene& scene) noexcept {
++    if(scene.count!=2 || scene.status!=MetricStatus::Observed ||
++       scene.corridor.status!=CorridorStatus::DetectedObject)return {};
++    const auto car=scene.tracks[0].class_id==2?0U:1U;
++    const auto& a=scene.tracks[car];
++    const auto& b=scene.tracks[1-car];
++    if(a.class_id!=2 || b.class_id!=7 || a.track_id==b.track_id)return {};
++    for(const auto* t:{&a,&b}) {
++        if(!t->observations || t->status==TrackStatus::Unavailable ||
++           t->source_ns!=scene.capture.source_ns || t->frame!=scene.capture.frame)return {};
++    }
++    const auto& x=a.image_box;
++    const auto& y=b.image_box;
++    if(x.x1!=y.x1 || x.x2!=y.x2 || x.y1!=y.y1 || x.y2!=y.y2 ||
++       a.range_m!=b.range_m || a.surface_world_m.x!=b.surface_world_m.x ||
++       a.surface_world_m.y!=b.surface_world_m.y)return {};
++    return {&a,&b};
++}
++
+ // D-FINE can place both a car and a truck label on one visible surface.
+@@ -765,2 +791,16 @@
+         const auto* next=single_ranged_vehicle(scene_);
++        // Keep the track ID of the surviving truck. Its first measurement
++        // duplicated the car at the same exposure, so never append it twice.
++        const auto pair=identical_proposal(previous);
++        const bool continuing_twin=pair.truck && next && next->class_id==7 &&
++            pair.truck->reason==TrackReason::CoincidentVehicleLabel && pair.truck->observations==1 &&
++            next->track_id==pair.truck->track_id && next->observations==2;
++        if(continuing_twin)prior=pair.car;
++        // On return, both scores must again belong to one proposal. The
++        // original truck ID still has to support a current motion fit.
++        const auto current_pair=identical_proposal(scene_);
++        if(prior && prior->class_id==7 && current_pair.truck &&
++           current_pair.truck->track_id==prior->track_id &&
++           current_pair.truck->status==TrackStatus::PositionVelocity)
++            next=current_pair.car;
+         // A single different class may also change the box aspect ratio.
+@@ -780,3 +820,3 @@
+            prior->status==TrackStatus::PositionVelocity && prior->observations>=3 &&
+-           prior->velocity_world_mps.x>=.40 && next->observations==1 &&
++           prior->velocity_world_mps.x>=.40 && (next->observations==1 || continuing_twin) &&
+            next->source_ns>prior->source_ns && next->source_ns<prior->expires_ns &&
+--- a/tests/unit/metric_world_model_test.cpp
++++ b/tests/unit/metric_world_model_test.cpp
+@@ -1096,2 +1096,79 @@
+
++class VehicleTwin : public VehicleReturn {
++protected:
++    void SetUp() override {
++        MetricWorld::SetUp();
++        ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
++        for(auto i:{140U,147U,154U,161U})observe(i,2,787);
++    }
++    MetricScene both(unsigned index,double shift=0.,bool reverse=false) {
++        prepare(index);
++        pixels=background;
++        rgb.count=2;
++        rgb.detections[reverse?1:0]={2,.65,1200,660,1360,787};
++        rgb.detections[reverse?0:1]={7,.66,1200+shift,660,1360+shift,787};
++        paint(14.+double(index-140)*.036,rgb.detections[reverse?1:0]);
++        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
++        return straight.snapshot(now.source_ns);
++    }
++};
++
++TEST_F(VehicleTwin, SurvivingLabelUsesOneSamplePerExposureAndKeepsItsOwnClock) {
++    const auto twins=both(168);
++    ASSERT_EQ(twins.count,2U);
++    ASSERT_EQ(twins.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
++    const auto single=observe(175,7,787);
++    ASSERT_EQ(single.count,1U);
++    const auto& truck=single.tracks[0];
++    EXPECT_EQ(truck.track_id,twins.tracks[1].track_id);
++    EXPECT_EQ(truck.class_id,7U);
++    EXPECT_EQ(truck.observations,5U);
++    EXPECT_EQ(truck.status,TrackStatus::PositionVelocity);
++    EXPECT_EQ(truck.source_ns,base+1750*ms);
++    EXPECT_EQ(truck.expires_ns,base+1950*ms);
++    const auto again=both(182,0.,true);
++    ASSERT_EQ(again.count,2U);
++    EXPECT_EQ(again.tracks[0].track_id,truck.track_id);
++    EXPECT_EQ(again.tracks[0].reason,TrackReason::CoincidentVehicleLabel);
++    EXPECT_EQ(again.tracks[1].class_id,2U);
++    EXPECT_EQ(again.tracks[1].status,TrackStatus::PositionVelocity);
++    EXPECT_EQ(again.tracks[1].observations,5U);
++    EXPECT_NE(again.tracks[0].track_id,again.tracks[1].track_id);
++    EXPECT_EQ(again.tracks[1].expires_ns,base+2020*ms);
++}
++
++TEST_F(VehicleTwin, EvenOnePixelShiftCannotTransferTheOtherVehiclesFit) {
++    both(168,1.);
++    const auto single=observe(175,7,787);
++    ASSERT_EQ(single.count,2U);
++    EXPECT_EQ(single.tracks[0].status,TrackStatus::PositionOnly);
++    EXPECT_EQ(single.tracks[1].reason,TrackReason::Lost);
++}
++
++TEST_F(VehicleTwin, NewDepthBreaksTheCommonSurface) {
++    both(168);
++    const auto single=observe(175,7,787,.4);
++    ASSERT_EQ(single.count,2U);
++    EXPECT_EQ(single.tracks[0].status,TrackStatus::PositionOnly);
++    EXPECT_EQ(single.tracks[1].reason,TrackReason::Lost);
++}
++
++TEST_F(VehicleTwin, StaleOrMissingMeasurementCannotCarryVelocity) {
++    both(168);
++    const auto stale=observe(189,7,787);
++    ASSERT_GE(stale.count,1U);
++    EXPECT_NE(stale.tracks[0].status,TrackStatus::PositionVelocity);
++}
++
++TEST_F(VehicleTwin, TwoRangedVehiclesOnReturnStayIndependent) {
++    both(168);
++    observe(175,7,787);
++    const auto different=observe(182,2,787,0.,true);
++    ASSERT_GE(different.count,2U);
++    EXPECT_EQ(different.tracks[0].status,TrackStatus::PositionOnly);
++    EXPECT_EQ(different.tracks[1].status,TrackStatus::PositionOnly);
++    EXPECT_NE(different.tracks[0].track_id,different.tracks[1].track_id);
++    EXPECT_GT(different.tracks[0].range_m,different.tracks[1].range_m+2.);
++}
++
+ TEST_F(MetricWorld, ANewDistantIdDoesNotReplaceProofAboutALostIdWhileFollowing) {
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -65,3 +65,9 @@
+         # in class score is not evidence that the object shrank.
+-        self.apply(wide)
++        # A single truck proposal can be the same measured lead after a
++        # class change. Keep its view only. No track or clock is inferred.
++        vehicles = [b for label, score, b in boxes if label in (2, 7) and score >= .60]
++        keep = (self.wider and not cars and len(vehicles) == 1
++                and vehicles[0][2] - vehicles[0][0] >= 39
++                and vehicles[0][0] <= 480 <= vehicles[0][2])
++        self.apply(wide or keep)
+         return step, boxes
