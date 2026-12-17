@@ -443,7 +443,7 @@ PlanningLimits PlanningRoute::limits(const PlanningInput& in,const MetricWorldMo
             } else if(stale || track.reason==TrackReason::DepthUnsupported ||
                       track.reason==TrackReason::GeometryDiscontinuity) {
                 // Without range, use the image bearing around the corridor axis.
-                could_block=overlaps_corridor_bearing(track.image_box);
+                could_block=overlaps_corridor_bearing(track.image_box,scene.revision);
             }
             if(could_block) {result.reason=PlanReason::Coverage;return result;}
             continue;

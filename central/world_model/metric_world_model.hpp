@@ -68,8 +68,12 @@ struct MetricTrack {
 };
 
 // Without a measured distance the planner uses this central image band.
-inline bool overlaps_corridor_bearing(const ImageDetection& box) noexcept {
-    return box.x1<.56*kNative2kWidth && box.x2>.44*kNative2kWidth;
+inline bool overlaps_corridor_bearing(const ImageDetection& box,std::uint32_t revision) noexcept {
+    constexpr auto reference=camera_contract(MetricCameraProfile::Reference2k);
+    constexpr auto shadow=camera_contract(MetricCameraProfile::Nano960Shadow);
+    if(revision!=reference.revision && revision!=shadow.revision)return true;
+    const double width=revision==shadow.revision?shadow.width:reference.width;
+    return box.x1<.56*width && box.x2>.44*width;
 }
 
 struct MetricCorridor {

@@ -72,6 +72,25 @@ struct Fixture {
         scene.corridor={CorridorStatus::ClearObserved,4.99,24.99,25,1.25,{},100,100};
     }
 };
+TEST(ClassicalPlanner, UnrangedLossUsesTheSceneCameraBearing) {
+    Fixture f;
+    f.scene.count=1;
+    auto& lost=f.scene.tracks[0];
+    lost.track_id=1;lost.class_id=2;
+    lost.status=TrackStatus::Unavailable;lost.reason=TrackReason::Lost;
+    lost.frame=f.scene.capture.frame-7;lost.source_ns=f.scene.capture.source_ns-70000000;
+    lost.expires_ns=lost.source_ns+200000000;
+    for(auto profile:{MetricCameraProfile::Nano960Shadow,MetricCameraProfile::Reference2k}) {
+        const auto camera=camera_contract(profile);
+        f.scene.revision=camera.revision;
+        const double width=camera.width;
+        lost.image_box={2,.9,.47*width,220,.53*width,240};
+        EXPECT_EQ(f.route.limits(f.input,f.world).reason,PlanReason::Coverage) << width;
+        lost.image_box={2,.9,.72*width,220,.86*width,240};
+        EXPECT_EQ(f.route.limits(f.input,f.world).reason,PlanReason::None) << width;
+    }
+}
+
 TEST(ClassicalPlanner, CurvedLaneBoundsSpeedAndRequiresObservedStoppingFootprint) {
     std::vector<RoutePoint> points;
     for(unsigned i=0;i<=560;++i) {

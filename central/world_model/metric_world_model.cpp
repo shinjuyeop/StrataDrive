@@ -805,7 +805,7 @@ void MetricWorldModel::fuse(const DepthObservation& depth,const LocalizationSnap
                 continue;
             }
             if(following && old.reason==TrackReason::OutsideRange &&
-               !overlaps_corridor_bearing(old.image_box))continue;
+               !overlaps_corridor_bearing(old.image_box,previous.revision))continue;
             // A second label on the same tracked lead is retained as Lost
             // and checked again by mark_coincident_vehicle. It cannot use
             // the far-depth scan or veto a check on an unrelated far box.
