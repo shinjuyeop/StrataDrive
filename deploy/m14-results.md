@@ -39,4 +39,27 @@
 
 [20km/h 실시간 정지 차량 시험](m14-1-wall-obstacle.md)에서는 수평선 중심 변환을 적용한 실행에서 4회 관측 후 정상 제동을 요청했다. 최소 간격은 6.15m, 판단부터 45kPa까지는 최대 94.81ms였다. Host CPU의 열 제한이 관측돼 장시간 부하 검증은 남았다.
 
-[40km/h 실시간 SIL](m14-2-horizon.md)에서는 2K 영상 전송을 개선했지만 계획과 제어를 지속하지 못했다. 다음 과제는 입력 결합 대기와 명령 갱신을 분리해 줄인 뒤 정상 주행과 입력 상실을 다시 검증하는 것이다. 그 전까지 60km/h 실시간 확대는 보류한다. [Learned 갱신 시험](m14-learned-refresh.md)은 별도의 저속 과제다.
+[40km/h 실시간 SIL](m14-2-horizon.md)에서는 2K 영상 전송을 개선했지만 계획과 제어를 지속하지 못했다. 마지막 회차에서 계획 입력 제출까지 10.259ms, 결정까지 11.098ms가 걸렸다. [저장 입력 4,800건 재생](m14-2-horizon.md#영상-준비와-계획-입력의-경합)에서는 결정 기한 10ms를 넘긴 사례가 없었다. CPU 고정과 프로세스 분리는 채택하지 않았다. 그 전까지 60km/h 실시간 확대는 보류한다. [Learned 갱신 시험](m14-learned-refresh.md)은 별도의 저속 과제다.
+
+## 회귀 시험과 재현
+
+| 검사 범위 | 결과 | 확인한 내용 |
+| --- | ---: | --- |
+| Host 기본 빌드 CTest | 1,866/1,866 | 단일 작업으로 실행한 전체 회귀 시험 |
+| Host CARLA M14 Python | 136/136 | 속도·노선·관측·판정과 기록 재생 |
+| Host 분산 실행 Python | 264/264 | 명령 경로, 시간, 보호, 종료와 감사 도구 |
+| [20km/h 장애물 프로필](m14-1-wall-obstacle.md#재현) | 장치별 92/92 | Host와 Orin NX에서 각 아키텍처용으로 빌드한 관련 검사 |
+| [40km/h 계측 프로필](m14-2-horizon.md#조회-재사용-재현) | 장치별 64/64 | 조회·깊이 복원, Classical과 Learned 시간 기록 |
+
+기본 빌드의 전체 회귀 시험 후에는 격리한 프로필과 Python 도구를 변경해 해당 검사를 다시 수행했다. 프로필별 검사는 중복되므로 합산하지 않는다. Orin 전체 회귀와 [M13 장시간 운행](../docs/project-status.md#m13-저속-실시간-주행)은 별도로 추적한다.
+
+[Host 개발 환경](README.md)을 준비한 뒤 저장소 루트에서 실행한다. 각 주행의 원본 입력과 장치별 조건은 위 개별 보고서의 재현 절차를 따른다.
+
+```bash
+cmake --preset host-test
+cmake --build build/host-test --parallel 1
+ctest --test-dir build/host-test --output-on-failure -j 1
+export PYTHONPATH="$PWD:$PWD/deploy:$PWD/tests/integration/carla:$PWD/tests/integration/perception:$PWD/deploy/m12_2r:$PWD/deploy/m12_2"
+python3 -m unittest discover -s tests/integration/carla -p 'test_m14*.py' -q
+python3 -m unittest discover -s deploy/m12_2r -p 'test_*.py' -q
+```
