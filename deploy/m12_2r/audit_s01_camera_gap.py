@@ -1,4 +1,4 @@
-"""Reconcile an S01 miss with its two neighbours, without changing authority."""
+"""Reconcile consecutive S01 misses with both neighbours, without changing authority."""
 import argparse
 import csv
 import hashlib
@@ -41,22 +41,31 @@ def authority(plans, run_id, scene, receipt_ns):
     return deadline, max(ends)
 
 
-def audit(run, miss):
+def gap_packets(trial, miss, count):
+    require(count >= 1, "expected a positive miss count")
+    frames = range(miss - 7, miss + 7 * (count + 1), 7)
+    packets = [p for p in json.loads((trial / "shadow-transport.json").read_bytes())
+               if frames[0] <= p["frame"] <= frames[-1]]
+    require(len(packets) == count + 2 and all(p["frame"] == frame for p, frame in zip(packets, frames)),
+            "broken S01 cadence")
+    require(packets[0]["detections"] and packets[-1]["detections"], "gap not bracketed by detections")
+    for empty in packets[1:-1]:
+        require(not empty["detections"] and empty["nx_metric"]["detector_empty"], "not consecutive misses")
+        for kind in ("rgb", "depth"):
+            raw = (trial / "loss-pairs" / f"{empty['frame']}-{kind}.bgra").read_bytes()
+            require(len(raw) == 960*576*4 and hashlib.sha256(raw).hexdigest() == empty[kind+"_sha256"],
+                    "capture digest mismatch")
+    return packets
+
+
+def audit(run, miss, *, count=1):
     trial = run / "trial"
     meta = json.loads((trial / "result.json").read_bytes())
     target = meta["obstacle"]["target"]
     require(str(target["id"]) == meta["binding"]["fixture_lead_actor"], "wrong lead")
-    frames = [miss - 7, miss, miss + 7]
-    packets = [p for p in json.loads((trial / "shadow-transport.json").read_bytes())
-               if frames[0] <= p["frame"] <= frames[-1]]
-    require([p["frame"] for p in packets] == frames, "broken S01 cadence")
-    previous, empty, following = packets
-    require(previous["detections"] and not empty["detections"] and
-            empty["nx_metric"]["detector_empty"] and following["detections"], "not a single miss")
-    for kind in ("rgb", "depth"):
-        raw = (trial / "loss-pairs" / f"{miss}-{kind}.bgra").read_bytes()
-        require(len(raw) == 960*576*4 and hashlib.sha256(raw).hexdigest() == empty[kind+"_sha256"],
-                "capture digest mismatch")
+    packets = gap_packets(trial, miss, count)
+    frames = [p["frame"] for p in packets]
+    previous, following = packets[0], packets[-1]
 
     # Compare only NX monotonic times. Simulation supplies the duration.
     sources = receipts(run / "nx/pose-pipeline.csv", frames)
@@ -95,5 +104,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("miss", type=int)
+    parser.add_argument("--count", type=int, default=1, help="consecutive empty observations starting at miss")
     args = parser.parse_args()
-    print(json.dumps(audit(args.run, args.miss), allow_nan=False, indent=2))
+    print(json.dumps(audit(args.run, args.miss, count=args.count), allow_nan=False, indent=2))
