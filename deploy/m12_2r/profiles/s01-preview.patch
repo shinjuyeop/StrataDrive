@@ -1,0 +1,56 @@
+--- a/central/safety/plan_gate.cpp
++++ b/central/safety/plan_gate.cpp
+@@ -120,11 +120,15 @@
+     if(!std::isfinite(requested_speed) || requested_speed<0 || now<plan_.release_ns ||
+        now>=plan_.expires_ns || plan_.normal_stop)return 0;
+     const auto scheduled=std::min(requested_speed,speed_at(now));
+-    // The 0.2 s point limits the speed error to 0.30 m/s even when the
+-    // turn is approaching too fast. Use a half-second approved braking
+-    // preview, only to reduce a Classical request on this approach.
+-    if(plan_.route_revision==PlannerRouteConfig::kBend40Revision && plan_.kind==PlannerKind::Classical &&
+-       live.reason==PlanReason::None && !live.stop && limits_.speed_cap_mps<plan_.trajectory[0].v_mps) {
++    // The 0.2 s speed is at most 0.2 m/s below the anchor on S01.
++    // A falling, approved half-second preview may only lower the request.
++    const bool bend=plan_.route_revision==PlannerRouteConfig::kBend40Revision &&
++        limits_.speed_cap_mps<plan_.trajectory[0].v_mps;
++    const bool following=plan_.route_revision==PlannerRouteConfig::kStraight20Revision &&
++        limits_.moving_lead && live.moving_lead && limits_.obstacle && live.obstacle &&
++        plan_.target_speed_mps<plan_.trajectory[0].v_mps;
++    if((bend || following) && plan_.kind==PlannerKind::Classical &&
++       live.reason==PlanReason::None && !live.stop) {
+         constexpr std::size_t braking_knot=5;
+         const auto& point=plan_.trajectory[braking_knot];
+         if(magnitude(point)+1<=std::min(live.clear_m,live.obstacle_gap_m))
+--- a/tests/integration/carla/m7_1f/classical_planner_test.cpp
++++ b/tests/integration/carla/m7_1f/classical_planner_test.cpp
+@@ -1310,6 +1310,20 @@
+     ASSERT_TRUE(f.limits.moving_lead);
+     EXPECT_FALSE(plan->normal_stop);
+     EXPECT_LT(plan->target_speed_mps,4.8);
++    PlanReason why{};
++    auto gate=PlanGate(route).evaluate(*plan,f.input,f.world,why);
++    ASSERT_TRUE(gate);
++    const auto at=f.input.now_ns;
++    const auto requested=route.config().speed_cap_mps;
++    EXPECT_LT(gate->tracking_speed_at(at,requested,f.limits),gate->speed_at(at));
++    EXPECT_DOUBLE_EQ(gate->tracking_speed_at(at,2.,f.limits),2.);
++    auto stale=f.limits;
++    stale.moving_lead=false;
++    EXPECT_DOUBLE_EQ(gate->tracking_speed_at(at,requested,stale),gate->speed_at(at));
++    auto blocked=f.limits;
++    blocked.obstacle_gap_m=1.;
++    EXPECT_DOUBLE_EQ(gate->tracking_speed_at(at,requested,blocked),gate->speed_at(at));
++    EXPECT_DOUBLE_EQ(gate->tracking_speed_at(plan->expires_ns,requested,f.limits),0.);
+     // A reported obstacle beyond the corridor limit is not coverage.
+     f.scene.corridor.clear_to_m=25.99;
+     f.scene.corridor.first_obstacle_m=25.99;
+@@ -1323,6 +1337,9 @@
+     plan=planner.plan(f.input,f.world,3,f.limits);
+     ASSERT_TRUE(plan);
+     EXPECT_GT(plan->target_speed_mps,4.8);
++    const auto faster=PlanGate(route).evaluate(*plan,f.input,f.world,why);
++    ASSERT_TRUE(faster);
++    EXPECT_DOUBLE_EQ(faster->tracking_speed_at(at,requested,f.limits),faster->speed_at(at));
+ }
+
+ TEST(ClassicalPlanner, Straight20PacesOnlyConfirmedLeadsAndKeepsBrakingClearance) {

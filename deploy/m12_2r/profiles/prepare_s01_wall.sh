@@ -2,7 +2,7 @@
 # The M14 S01 experiment uses the original M13 deployment workflow in its own tree.
 set -euo pipefail
 if [[ $# != 1 && $# != 2 ]]; then
-    echo "Usage: prepare_s01_wall.sh NEW_SOURCE_DIRECTORY [normal|fault|imu-tail|obstacle|focus|crossing|braking|braking-capture]" >&2
+    echo "Usage: prepare_s01_wall.sh NEW_SOURCE_DIRECTORY [normal|fault|imu-tail|obstacle|focus|crossing|braking|braking-capture|braking-reserve|braking-preview|braking-focus]" >&2
     exit 2
 fi
 patches=(s01-wall20)
@@ -11,7 +11,13 @@ case "${2:-normal}" in
     obstacle) patches+=(s01-obstacle) ;;
     focus) patches+=(s01-obstacle s01-focus) ;;
     crossing|braking) patches+=(s01-obstacle s01-focus s01-actors "s01-$2") ;;
-    braking-capture) patches+=(s01-obstacle s01-actors s01-braking s01-loss) ;;
+    braking-capture|braking-reserve|braking-preview|braking-focus)
+        patches+=(s01-obstacle)
+        if [[ $2 == braking-focus ]]; then patches+=(s01-focus); fi
+        patches+=(s01-actors s01-braking s01-loss)
+        if [[ $2 != braking-capture ]]; then patches+=(s01-reserve); fi
+        if [[ $2 == braking-preview || $2 == braking-focus ]]; then patches+=(s01-preview); fi
+        ;;
     fault) patches+=(s01-fault) ;;
     imu-tail) patches+=(s01-fault s01-imu-tail) ;;
     *) exit 2 ;;
@@ -23,7 +29,7 @@ dest=$(realpath -m -- "$1")
 bash "$here/prepare_operating.sh" "$dest" >/dev/null
 # The frozen movement predates the M14 lead solver called by the newer
 # port. Use its matching implementation when rebuilding the actor module.
-if [[ ${2:-} == crossing || ${2:-} == braking || ${2:-} == braking-capture ]]; then
+if [[ ${2:-} == crossing || ${2:-} == braking* ]]; then
     for source in tools/carla/m7_nodrive/M7NoDriveMovement.{cpp,h}; do
         git -C "$repo" show "e961fbdad29faa0fa077de8fc22032b10ca893fe:$source" >"$dest/$source"
     done
