@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Dedicated low-speed SIL tree, separate from both the standard build and S01.
 set -euo pipefail
-if [[ $# != 1 && ( $# != 2 || $2 != --native-tap ) ]]; then
-    echo 'Usage: prepare_m13_recovery.sh NEW_SOURCE_DIRECTORY [--native-tap]' >&2
+if [[ $# != 1 && ( $# != 2 || $2 != --native-tap && $2 != --ordered-tap ) ]]; then
+    echo 'Usage: prepare_m13_recovery.sh NEW_SOURCE_DIRECTORY [--native-tap|--ordered-tap]' >&2
     exit 2
 fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -22,8 +22,11 @@ done
 merge_reviewed_control "$repo" "$dest" "$scratch"
 apply_reviewed_bearing "$repo" "$dest" "$scratch"
 (cd "$dest" && git apply --no-index "$here/s01-zones.patch" "$here/s01-poll.patch" "$here/m13-divider.patch")
-if [[ ${2:-} = --native-tap ]]; then
+if [[ ${2:-} = --native-tap || ${2:-} = --ordered-tap ]]; then
     (cd "$dest" && git apply --no-index "$here/m13-tap.patch")
     cp -- "$here/m13_tap_reader.cpp" "$dest/deploy/m12_2r/"
+fi
+if [[ ${2:-} = --ordered-tap ]]; then
+    (cd "$dest" && git apply --no-index "$here/m13-ordered-tap.patch" "$here/m13-gnss-phase.patch")
 fi
 printf '%s\n' "$dest"

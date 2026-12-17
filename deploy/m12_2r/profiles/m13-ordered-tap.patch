@@ -1,0 +1,87 @@
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -501,7 +501,8 @@
+ def ordered_grid_pose(current, pending, frames, epoch, slot, previous, arrival, publication, now, *,
+-                      pair_frame=None, ack=None):
++                      pair_frame=None, ack=None, reference=None, request=None):
+     """Preserve a single intervening pose across adjacent plan slots.
+-
++
+-    Both publications can finish before release when the previous slot
+-    just deferred the first one. The Controller still gets both poses.
++    The Controller still gets both poses. If a physical receipt arrived before
++    the previous slot and localization finished later, require the matching
++    Controller request before using the intervening pose for history.
+     """
+@@ -532,6 +533,18 @@
+     elif publication[1] <= slot:
+-        # Do not switch an ordinary slot to an older pose. Only finish the
+-        # preceding slot's explicit deferral when both arrived in this interval.
+-        if previous[4:] != (n - 1,) or published[1] <= previous[1]:
++        if published[1] <= previous[1]:
+             return current
++        if previous[4:] != (n - 1,):
++            # The physical input reached the prior slot but its pose did not.
++            # Only order a pair of consecutive, already published localizations
++            # for the first check after an acknowledged Learned offer. No wait,
++            # receipt replacement, scene substitution or new Controller lease.
++            receipt = frames.get(n - 1)
++            if not (previous[4:] == (None,) and previous[3] == stamp[2] and
++                    receipt and receipt[5] <= previous[1] < frames[n][5] and
++                    ack and ack[2] and ack[3] <= previous[1] and list(ack[:2]) == stamp[2:] and
++                    reference and request and reference[0] == epoch and reference[1] == n - 2 and
++                    reference[3] == previous[1] and reference[7] and
++                    tuple(reference[6:8]) == tuple(request[:2]) and
++                    min(request[2], reference[4]) > slot + 3 * PLAN_SLOT_NS):
++                return current
+     if (identity != owner or n - 1 not in samples or original[n - 1] != samples[n - 1] or
+@@ -784,2 +797,3 @@
+         last_attempt = last_scene = last_expiry = last_classical_dispatch = 0
++        grid_reference = None
+         retry_at = 0
+@@ -879,3 +893,3 @@
+                         pair_frame, preparation, release_times, priority, grid_successor):
+-            nonlocal last_scene, last_expiry, last_classical_dispatch
++            nonlocal last_scene, last_expiry, last_classical_dispatch, grid_reference
+             if active:
+@@ -922,2 +936,3 @@
+                 last_classical_dispatch = reference[6] if offered and reference and not reference[7] else 0
++                grid_reference = reference if grid_pose and offered else None
+                 if dispatch_check is None:
+@@ -1182,3 +1197,4 @@
+                 chosen = ordered_grid_pose(admitted, pending, frames, packet[1], slot, previous_grid,
+-                                           arrival, last_publication, time.monotonic_ns(), pair_frame=pair_frame, ack=ack)
++                                           arrival, last_publication, time.monotonic_ns(), pair_frame=pair_frame, ack=ack,
++                                           reference=grid_reference, request=controller_request)
+                 if chosen is not admitted:
+--- a/deploy/m12_2r/audit_pose_pipeline.py
++++ b/deploy/m12_2r/audit_pose_pipeline.py
+@@ -251,4 +251,19 @@
+             "unbound ordered pose after late receipt")
++
++
++def prior_receipt_pair(prior, plan, evidence, later):
++    """Check both original physical receipts and the actual Controller request."""
++    ref = prior.get("active_reference")
++    req = plan.get("controller_request")
++    old = evidence.get("receipt")
++    ack = plan.get("native_metric_ack")
++    return (old and old["end_ns"] <= prior["slot"] < later["receipt"]["end_ns"] and
++            prior.get("grid_successor") is None and prior.get("scene") == plan["scene"] and
++            prior.get("native_metric_ack") == ack and ack and ack[2] and ack[3] <= prior["slot"] and
++            ack[:2] == plan["raw_scene"][2:] and prior["active_offered"] and ref and req and
++            ref[0] == plan["epoch"] and ref[1] == prior["pose"][2] and ref[3] == prior["slot"] and
++            ref[7] and ref[6:8] == req[:2] and ref[4] == plan["prior_offer_expiry_ns"] and
++            min(req[2], ref[4]) > plan["slot"] + 30_000_000)
+-
++
+-
++
+ def fixed_slot_receipts(plans, frames):
+@@ -310,3 +325,5 @@
+                     (plan["slot"] < later["sent"]["end_ns"] or
+-                     (prior.get("grid_successor") == pose[2] and prior["slot"] < published["end_ns"])) and
++                     (prior["slot"] < published["end_ns"] and
++                      (prior.get("grid_successor") == pose[2] or
++                       prior_receipt_pair(prior, plan, frames[pose[2]], later)))) and
+                     published["end_ns"] <= later["udp"]["begin_ns"] <= later["sent"]["begin_ns"] and

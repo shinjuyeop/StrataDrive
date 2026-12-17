@@ -1,0 +1,11 @@
+--- a/tests/integration/carla/m12_metric_capture.py
++++ b/tests/integration/carla/m12_metric_capture.py
+@@ -296,3 +296,7 @@
+                 return
+-            if kind == "gnss" and self.gnss_phase is None:
++            # At 20 Hz the observed phase can shift one tick in a long run.
++            # Follow only actual newer callbacks. Never predict a measurement
++            # or extend the wait bound for an absent one.
++            if kind == "gnss" and (self.gnss_phase is None or
++                                   (self.gnss_hz == 20 and sample.frame > self.gnss_phase)):
+                 self.gnss_phase = sample.frame

@@ -18,13 +18,24 @@ from live_planning import (PLAN_SLOT_NS, PendingPoses, admitted_snapshot, late_g
 from nx_metric_shadow import NativeMetricShadow
 
 
-def replay(run, sequence, executable, classical=None, route=None):
+def replay(run, sequence, executable, classical=None, route=None, *, ordered_tap=False):
     nx, trial = run / "nx", run / "trial"
-    binding = json.loads((trial / "result.json").read_text())["binding"]
-    return replay_inputs(nx, trial, binding, sequence, executable, classical, route)
+    if ordered_tap and not (trial / "result.json").exists():
+        # A Host post-processing failure can leave an incomplete events array.
+        # Only read the complete binding at its start, never infer an exit.
+        with (trial / "events.json").open() as stream:
+            line = stream.readline()
+        require(line.startswith("["), "missing initial binding")
+        event, end = json.JSONDecoder().raw_decode(line, 1)
+        require(event["op"] == "bind" and event["response"]["ok"] and
+                line[end:].strip() in (",", "]"), "unverified initial binding")
+        binding = event["response"]
+    else:
+        binding = json.loads((trial / "result.json").read_text())["binding"]
+    return replay_inputs(nx, trial, binding, sequence, executable, classical, route, ordered_tap=ordered_tap)
 
 
-def replay_inputs(nx, trial, binding, sequence, executable, classical=None, route=None):
+def replay_inputs(nx, trial, binding, sequence, executable, classical=None, route=None, *, ordered_tap=False):
     owner, session = binding["run"], int(binding["session"])
     actor, epoch = int(binding["actor"]), int(binding["application"])
     events, _, _ = stages(nx / "pose-pipeline.csv")
@@ -102,6 +113,7 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
     if classical:
         wanted.add(n - 2)
         wanted.update(r["scene"][2] for r in original if r["scene"])
+    excluded_fixes = []
     metric = NativeMetricShadow(executable)
     try:
         for meta in rows(trial / "localization-sensors.jsonl"):
@@ -111,6 +123,14 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
                 j, stamp = sample[:2]
                 if j <= metric.last_pose:
                     continue
+                if ordered_tap and sample[3] is not None and j in frames and "sent" in events[j]:
+                    # Direct publication can precede a fix present at the later camera barrier.
+                    # Retain only a fix used by the original published pose.
+                    last_fix = events[j]["sent"]["gnss_ns"]
+                    if last_fix != frames[j][0]:
+                        require(0 < last_fix < frames[j][0], "unexpected GNSS source")
+                        sample = [*sample[:3], None, sample[4]]
+                        excluded_fixes.append(j)
                 metric.push(dict(meta, poses=[sample]))
                 if j in wanted:
                     snap = metric.snapshot()
@@ -151,9 +171,13 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
                 "receipt does not explain empty slot")
     else:
         previous = (epoch, before["slot"], n - 2, before["scene"][2], before.get("grid_successor"))
+    options = {}
+    if ordered_tap:
+        options = dict(reference=before.get("active_reference") if before.get("active_offered") else None,
+                       request=current.get("controller_request"))
     chosen = ordered_grid_pose(context, pending, frames, epoch, slot, previous,
                                (n, udp, (n - 1, sent)), (n, published), current["received"],
-                               pair_frame=current.get("pair_input_frame"), ack=ack)
+                               pair_frame=current.get("pair_input_frame"), ack=ack, **options)
     pose = project_live_pose(chosen, frames, epoch, slot)
     require(pose and pose["stamp"][2] == n - 1, "no intervening pose eligible")
     changed = dict(current, pose=pose["stamp"], original_pose=chosen[0]["pose"]["stamp"],
@@ -165,6 +189,8 @@ def replay_inputs(nx, trial, binding, sequence, executable, classical=None, rout
                 successor_publication_after_slot_ns=published - slot,
                 imu_margin_at_recorded_decision_ns=pose["sources"][0] + 20_000_000 - current["native_decision"],
                 input_audit=audit, scope="localization_and_input_selection_only")
+    if ordered_tap:
+        result["excluded_camera_fix_frames"] = excluded_fixes
     if "pair_input_frame" in current:
         result["pair_input_frame"] = current["pair_input_frame"]
     if boundary:
@@ -251,8 +277,11 @@ if __name__ == "__main__":
     parser.add_argument("--metric-executable", type=Path, required=True)
     parser.add_argument("--classical-executable", type=Path, help="non-ORT m11_classical_replay")
     parser.add_argument("--route", type=Path)
+    parser.add_argument("--ordered-tap", action="store_true",
+                        help="join fixes to the direct pose stream and use the isolated --ordered-tap profile")
     args = parser.parse_args()
     if bool(args.route) != bool(args.classical_executable):
         parser.error("--classical-executable and --route must be specified together")
     print(json.dumps(replay(args.run, args.sequence, args.metric_executable,
-                            args.classical_executable, args.route), indent=2, allow_nan=False))
+                            args.classical_executable, args.route, ordered_tap=args.ordered_tap),
+                     indent=2, allow_nan=False))
