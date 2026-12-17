@@ -233,6 +233,42 @@ python3 "$p/profiles/replay_horizon_gap.py" "$root/w14rb/trial" "$metric" --prev
 python3 "$p/measure_horizon.py" "$root"/w14{oz,rb}
 ```
 
+### 추적 상실 때 계획의 유효 시간
+
+[원본과 판정 결과](m14-2-wall-margin.json) · [설계 결정](../docs/archive/design-decisions.md#adr-0199)
+
+**정지 거리가 충분해도 기존 명령을 갱신할 수 없는 경우가 있었다.** w14rb의 2,959번과 2,966번 노출을 두 장치에서 다시 계산했다. 후보는 한 번도 유효 거리에서 위치가 확인되지 않은 보행자 한 명이다. 원래 상자 안쪽은 모두 관측 한계 밖이었고, 이동 가능 영역의 가장자리에서만 가까운 표면을 관측했다. 가장 가까운 표면은 카메라 기준 약 79.55m, 차량 좌표계의 전방 82.48m에 있었다. 추적은 상실 상태로 두고 그 위치에서 관측 통로를 끝냈다.
+
+원래 두 계획 모두 관측 범위 부족으로 거부됐다. 아래는 같은 수신 시각, 위치 센서, 가용 힘과 노선을 사용한 격리 프로필 `--fringe`의 결과다. 남은 거리는 자차 앞부분, 관측 이후 이동과 보행자의 접근 가능 거리를 반영한 값이다. 정지 소요 거리 외에 최소 1m가 필요하다.
+
+| 자세 번호 | 남은 거리 | 정지 소요 거리 | 추적 잔여 시간 | Host와 Orin의 독립 검사 |
+| --- | ---: | ---: | ---: | --- |
+| 2,975 | 53.13m | 43.61m | 34.486ms | 승인 |
+| 2,978 | 53.18m | 43.75m | 4.360ms | 기한 부족으로 거부 |
+
+처음에는 장면과 계획의 만료만 적용해 두 후보가 모두 승인됐다. 추적 정보까지 사용하므로 계획기와 독립 검사기 양쪽에서 원래 추적 만료를 추가로 적용했다. 첫 계획 만료도 기존 명령과 같아 **연속 제어 시간은 늘지 않는다.** 원래 추적보다 1ns 긴 계획을 거부하는 검사까지 두 장치에서 각각 69개를 통과했다. 재생에는 실제 명령 전달과 물리 적용이 포함되지 않는다.
+
+**실시간 주행 w14rc**는 추적 만료 상한 추가 전의 시험이다. 해당 후보가 등장하기 전에 13.68km/h에서 보호로 전환했다. 계획 279건의 결정 시간은 최대 6.515ms, 물리 주기 누락은 1회였다. 직전 장면 만료를 기준으로 Orin에서 1,283번 거리 계산이 9.103ms 전에 끝났고, 1,295번 자세와 결합한 계획은 4.119ms 뒤에 시작해 6.695ms 뒤에 결정됐다. 1,294번 이후에 기존 권한으로 물리 구간을 마칠 수 없었다. 거리 계산 종료에서 계획 시작까지의 13.222ms 전체를 CPU 계산 시간으로 해석할 수 없다.
+
+기록 대기열은 최대 10건, 쓰기 최대 0.123ms였다. Host는 최고 79°C였고 시험 중 16개 논리 CPU의 열 제한 횟수는 증가하지 않았다. 다만 w14rb 종료와 이번 시험 시작 사이 패키지 카운터가 3 늘어 장시간 열 안정성은 확인하지 못했다. 원본 사본을 대조하고 CPU 상한 100% 복원과 엔진 파일을 확인했다.
+
+저장된 w14rb 로그가 있는 `root`와 비어 있는 작업 경로 `work`를 지정하면 아래 순서로 재생할 수 있다. 별도 재생 패치는 같은 2K 카메라 규격의 오프라인 진입점만 추가한다.
+
+```bash
+p="$PWD/deploy/m12_2r/profiles"
+src="$work/src"
+bash "$p/prepare_s01_horizon.sh" "$src" --fringe
+(cd "$src" && git apply --no-index "$p/horizon-gap-replay.patch")
+cmake -G Ninja -S "$src" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+    -DSTRATADRIVE_M7_FUNCTIONAL_TESTS=ON -DSTRATADRIVE_M7_CONTRACT_TESTS=ON
+cmake --build "$work/build" --parallel 2 --target m11_metric_replay m11_classical_replay m7_functional_test metric_world_model_test
+ctest --test-dir "$work/build" -R 'MetricWorld|ClassicalPlanner|PlanSupervisor' --output-on-failure
+b="$work/build/tests/integration/carla/m7_1f"
+PYTHONPATH="$src:$src/deploy:$src/deploy/m12_2r:$src/tests/integration/carla:$PWD/tests/integration/perception" \
+    python3 "$p/replay_gap_planner.py" "$root/w14rb" "$b/m11_metric_replay" \
+    "$b/m11_classical_replay" "$root/w14rb-route.txt" --previous 2959
+```
+
 ### 후속 시험 재현
 
 기존 빌드에서 `--reuse`를 w14oi에, `--refresh`를 w14oj~w14ol에, `--early`를 w14om에 사용했다. w14oi에는 별도로 실행 서버의 CPU 배치를 지정했다. `--refresh`와 `--early`는 `STRATADRIVE_M14_SERVER_CPUS=0,1,3,5`를 사용한다. w14oi·w14oj에서만 Orin의 `STRATADRIVE_M13_READER_SCHEDSTAT=1`을 켜고, 다섯 회차 모두 계획과 원본 시간 계측을 유지했다. 촬영 주기는 w14ol만 물리 6구간, 나머지는 7구간이다.

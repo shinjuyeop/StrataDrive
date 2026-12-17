@@ -1,0 +1,248 @@
+{
+  "w14rc": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 885,
+      "available": 807,
+      "ms": {
+        "callback": {
+          "p50": 33.2909,
+          "p95": 35.4181,
+          "max": 41.7077
+        },
+        "first_send": {
+          "p50": 42.2632,
+          "p95": 45.7281,
+          "max": 70.5412
+        },
+        "verified_ack": {
+          "p50": 96.7825,
+          "p95": 103.5184,
+          "max": 152.2101
+        },
+        "nx_restore_pair": {
+          "p50": 50.4066,
+          "p95": 54.295,
+          "max": 78.9783
+        },
+        "nx_inference": {
+          "p50": 35.5325,
+          "p95": 38.7677,
+          "max": 48.7066
+        },
+        "nx_metric": {
+          "p50": 1.1639,
+          "p95": 1.5473,
+          "max": 3.9016
+        }
+      }
+    },
+    "protected": 6906,
+    "skipped": 1,
+    "plans": 279,
+    "late": [],
+    "controller_requests": 822,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 13.681,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "9a7878f911369deccbc3fb41c0b1b089d6cb7edad01eed16042854948bd408d9",
+      "trial/shadow-pairs.jsonl": "5c24fd63c48acb4fce727e44053e2357f0adf36af884e1698c69a819cb16f20c",
+      "trial/shadow-observations.jsonl": "a9582a90f7b65cef2218c0f440ca70068bf6f5b17945736da62eace458ede109",
+      "trial/shadow-transport.json": "86a41deb5312a23ccf32632d9189d1a97ca3758956d8db7e511e0953167289b0",
+      "nx/live-plan.jsonl": "71e2ae5519b930437f0674d9681913ef7247774b9090df25999a61d2345f0603",
+      "active-plan-audit.json": "847ce6757f81f6ba950aadb4268b706352aedaa4c6d99ab5beab0d0fe8dc534b",
+      "stability.json": "8dd207412630dadd8191983c046845181ff7302245348dd8c846b07c3f109992",
+      "trial/native-wire.bin.writer.json": "20ff7515f071fd30f068813885a86127d3c5f127f6ae4b9d190c487515b0efaa",
+      "trial/native.stderr": "129fb62a9de07b787f12babcf1abfb0eaa98e80102bd6c34ed73032322f75c1b",
+      "bounded-verdict.json": "418cb7e9e8fbc596c5c739bfb941113a4e8433978480b822cc619ea8ea238599",
+      "nx/pose-pipeline.csv": "dbb7a834c3d326aa7aa61f76c9f67145369ed11871381f7df953dbe8722b8be4",
+      "trial/native-wire-reservation.json": "0c3b61e3789ac994d456784967fa2e4add0aced2a8438827f0e9f069b96295c3",
+      "trial/native-first-boundary.csv": "eeef4e00b1b17107a98195def6e76a68baa6ffcce75a5fa9c07f512edebd997a"
+    },
+    "writer": {
+      "records_formatted": 30363,
+      "bytes_formatted": 72985179,
+      "first_enqueue_ns": 504997046778996,
+      "last_enqueue_ns": 505008205028572,
+      "queue_capacity": 512,
+      "highwater": 10,
+      "max_pickup_ns": 1594066,
+      "max_write_ns": 123412,
+      "max_write_begin_ns": 505001164474830,
+      "max_pickup_enqueue_ns": 504997243600009,
+      "first_refusal_ns": 0,
+      "refusal_phase": "unobserved",
+      "refusal_interval_start_ns": 0,
+      "refusal_interval_end_ns": 0,
+      "drained": true
+    },
+    "reserve": {
+      "requested_bytes": 655360000,
+      "allocated_bytes": 655360000,
+      "logical_bytes": 0,
+      "begin_ns": 504996907046682,
+      "end_ns": 504997019786688
+    },
+    "candidate": {
+      "frame": null,
+      "boxes": [],
+      "retained": false,
+      "track_reasons": []
+    },
+    "prep": {
+      "samples": 279,
+      "p50": 0.863457,
+      "p95": 3.106616,
+      "max": 5.524628
+    },
+    "max_decision_ms": 6.51465,
+    "thermal": {
+      "peak_c": 79.0,
+      "delta": 0,
+      "restored": 100
+    },
+    "boundary": [
+      {
+        "at_ns": "505008122703362",
+        "last_frame": "1294",
+        "predicate": "CARLA_server_trip"
+      }
+    ],
+    "last_join": {
+      "frame": 1283,
+      "pose": 1295,
+      "prior_expiry_ns": 1122935028563977,
+      "metric_end_ns": 1122935019460719,
+      "slot_ns": 1122935032682859,
+      "decision_ns": 1122935035259406,
+      "ack": [
+        1283,
+        13224183523,
+        true,
+        1122935019460719
+      ]
+    },
+    "profile": "fringe before cap, no PersonMargin encountered"
+  },
+  "w14rb_replay": {
+    "host": {
+      "scene": [
+        {
+          "frame": 2959,
+          "depth_sha256": "5a3535d11432cd73715af932f83418be7f6ef7027b9227f9716899c1416f0a89",
+          "status": 0,
+          "corridor": 0,
+          "reason": 0,
+          "tracks": [
+            3
+          ]
+        },
+        {
+          "frame": 2966,
+          "depth_sha256": "b3f7e736c33dc407995b1e8544d0680aa6466050b966ea88c7920ec29f279155",
+          "status": 1,
+          "corridor": 2,
+          "reason": 11,
+          "tracks": [
+            4
+          ]
+        }
+      ],
+      "route_sha256": "47ab2daa0e207cfbfc3ff91f97874985c5a0d7bb3e50417afefebb48cac8328b",
+      "releases": [
+        {
+          "pose": 2975,
+          "slot": 1122124314629206,
+          "live_reason": 6,
+          "prior_offer_expiry_ns": 1122124349115450,
+          "frontier_m": 82.47548782164695,
+          "track_expiry_ns": 1122124349115450,
+          "remaining_ns": 34486244,
+          "reason": 0,
+          "accepted": true,
+          "candidate_expiry_ns": 1122124349115450,
+          "clear_m": 53.131712309987066,
+          "stopping_m": 43.60722786888115
+        },
+        {
+          "pose": 2978,
+          "slot": 1122124344755868,
+          "live_reason": 6,
+          "prior_offer_expiry_ns": 1122124349115450,
+          "frontier_m": 82.47548782164695,
+          "track_expiry_ns": 1122124349115450,
+          "remaining_ns": 4359582,
+          "reason": 2,
+          "accepted": false,
+          "candidate_expiry_ns": 1122124349115450,
+          "clear_m": 53.18481778628268,
+          "stopping_m": 43.749745071411155
+        }
+      ]
+    },
+    "orin": {
+      "scene": [
+        {
+          "frame": 2959,
+          "depth_sha256": "5a3535d11432cd73715af932f83418be7f6ef7027b9227f9716899c1416f0a89",
+          "status": 0,
+          "corridor": 0,
+          "reason": 0,
+          "tracks": [
+            3
+          ]
+        },
+        {
+          "frame": 2966,
+          "depth_sha256": "b3f7e736c33dc407995b1e8544d0680aa6466050b966ea88c7920ec29f279155",
+          "status": 1,
+          "corridor": 2,
+          "reason": 11,
+          "tracks": [
+            4
+          ]
+        }
+      ],
+      "route_sha256": "47ab2daa0e207cfbfc3ff91f97874985c5a0d7bb3e50417afefebb48cac8328b",
+      "releases": [
+        {
+          "pose": 2975,
+          "slot": 1122124314629206,
+          "live_reason": 6,
+          "prior_offer_expiry_ns": 1122124349115450,
+          "frontier_m": 82.47548782164695,
+          "track_expiry_ns": 1122124349115450,
+          "remaining_ns": 34486244,
+          "reason": 0,
+          "accepted": true,
+          "candidate_expiry_ns": 1122124349115450,
+          "clear_m": 53.131712309987066,
+          "stopping_m": 43.60722786888115
+        },
+        {
+          "pose": 2978,
+          "slot": 1122124344755868,
+          "live_reason": 6,
+          "prior_offer_expiry_ns": 1122124349115450,
+          "frontier_m": 82.47548782164695,
+          "track_expiry_ns": 1122124349115450,
+          "remaining_ns": 4359582,
+          "reason": 2,
+          "accepted": false,
+          "candidate_expiry_ns": 1122124349115450,
+          "clear_m": 53.18481778628267,
+          "stopping_m": 43.749745071411155
+        }
+      ]
+    },
+    "sha256": {
+      "nx/pose-pipeline.csv": "80868b86a09889ca0fb2902d1238c5dd85bf6e6d992f9547e4001c64b10ac97c",
+      "nx/live-plan.jsonl": "9d8d7d47c12f391bdbd8cdbc6204562eeee9bb26c8e88bc31e7f54aad279936b",
+      "trial/shadow-pairs.jsonl": "cb99763a3d89e3dd704875c81ab5d1c510a3d41089a759ae1829100212ebc6f8",
+      "trial/localization-sensors.jsonl": "c547873a47280abad1adc2e15939c978fe25e31e860bcac58c29105c88abcefa",
+      "trial/shadow-transport.json": "bd4222c22684892f11d6d753dea23f10842adb1487083353d6b676eb5a79aac5"
+    }
+  }
+}

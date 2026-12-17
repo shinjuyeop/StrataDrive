@@ -1,0 +1,281 @@
+--- a/central/world_model/metric_world_model.hpp
++++ b/central/world_model/metric_world_model.hpp
+@@ -46,7 +46,7 @@
+
+ enum class MetricStatus { Observed, Incomplete, Unavailable };
+ enum class MetricReason { None, Session, PairIdentity, DepthLayout, BadTime, Perception,
+-    CapturePose, Expired, MissingDepth, CorridorSupport, UnassociatedObstacle };
++    CapturePose, Expired, MissingDepth, CorridorSupport, UnassociatedObstacle, PersonMargin };
+ enum class TrackStatus { PositionOnly, PositionVelocity, Unavailable };
+ enum class TrackReason { None, NeedObservations, DepthUnsupported, OutsideRange, Lost, GeometryDiscontinuity,
+                          ContinuousSideSurface, ContinuousSideDivider, CoincidentVehicleLabel, DepthConfirmedLoss, DepthOutsideCorridor, DuplicateCarLoss };
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -168,6 +168,38 @@
+         }
+     }
+     return true;
++}
++
++// A pixel inside the measurement horizon can never prove free space.
++// Keep a lost person as lost. If only the motion margin is in range,
++// use the closest current forward coordinate as a hard stopping frontier.
++std::optional<double> person_margin(const MetricCalibration& c,const DepthObservation& depth,
++                                    const MetricTrack& lost) {
++    const auto age=depth.stamp.source_ns-lost.source_ns;
++    if(!age || age>maximum_observation_gap || lost.observations || lost.class_id!=0 ||
++       lost.unknown_speed_bound_mps!=3. || lost.status!=TrackStatus::Unavailable)return {};
++    // Account for approach over the entire gap, including ego travel.
++    const auto dt=double(age)*1e-9;
++    const auto near=long_range-(44./3.6+lost.unknown_speed_bound_mps)*dt;
++    const auto& b=lost.image_box;
++    const int pad=int(std::ceil(c.fx*lost.unknown_speed_bound_mps*dt/near))+1;
++    const int left=int(b.x1)-pad,top=int(b.y1)-pad;
++    const int right=int(std::ceil(b.x2))+pad,bottom=int(std::ceil(b.y2))+pad;
++    if(left<0 || top<0 || right>int(depth.width) || bottom>int(depth.height) ||
++       (right-left)*(bottom-top)>32768)return {};
++    double frontier=c.mount.x+long_range;
++    for(int v=top;v<bottom;++v) {
++        for(int u=left;u<right;++u) {
++            const auto z=carla_axial_depth_m(depth.bgra+(v*depth.width+u)*4);
++            if(!(z>0 && z<999.9))return {};
++            const auto point=deproject_axial(c,{u+.5,v+.5},z);
++            if(point.x>c.mount.x+long_range)continue;
++            if(u>=int(b.x1) && u<int(std::ceil(b.x2)) &&
++               v>=int(b.y1) && v<int(std::ceil(b.y2)))return {};
++            frontier=std::min(frontier,point.x);
++        }
++    }
++    return frontier;
+ }
+
+ // In the isolated long straight there is no lateral ingress. Check the
+@@ -842,6 +874,7 @@
+         }
+         if(!following && retained!=tracks.count)recheck=nullptr;
+     }
++    bool bounded_person=false;
+     unsigned side_checks=0;
+     for(std::size_t i=0;i<previous.count && scene_.count<scene_.tracks.size();++i) {
+         if(&previous.tracks[i]==reclassified)continue;
+@@ -880,6 +913,24 @@
+            scene_.detector_empty && scene_.status==MetricStatus::Observed &&
+            scene_.corridor.status==CorridorStatus::ClearObserved &&
+            still_distant(calibration_,depth,lost,false,nullptr,long_range))continue;
++        const bool initial=previous.status==MetricStatus::Observed &&
++            previous.corridor.status==CorridorStatus::ClearObserved &&
++            lost.frame==previous.capture.frame && lost.source_ns==previous.capture.source_ns &&
++            lost.reason==TrackReason::OutsideRange;
++        const bool continuing=previous.status==MetricStatus::Incomplete &&
++            previous.reason==MetricReason::PersonMargin && lost.reason==TrackReason::Lost;
++        if(corridor_profile_==MetricCorridorProfile::LongStraightFixture && previous.count==1 &&
++           (initial || continuing) && scene_.detector_empty && scene_.status==MetricStatus::Observed &&
++           scene_.corridor.status==CorridorStatus::ClearObserved) {
++            auto& c=scene_.corridor;
++            const auto front=person_margin(calibration_,depth,lost);
++            if(front && *front>=c.near_blind_m && *front<=c.clear_to_m) {
++                c.status=CorridorStatus::UnassociatedObject;
++                c.clear_to_m=*front;
++                c.first_obstacle_m=*front;
++                bounded_person=true;
++            }
++        }
+         bool depth_only=false;
+         if(recheck==&previous.tracks[i]) {
+             const bool lone_vehicle=previous.count==1 && scene_.detector_empty && vehicle(lost);
+@@ -984,7 +1035,8 @@
+     if(scene_.corridor.status==CorridorStatus::UnassociatedObject ||
+        scene_.corridor.status==CorridorStatus::InsufficientSupport) {
+         scene_.status=MetricStatus::Incomplete;
+-        scene_.reason=scene_.corridor.status==CorridorStatus::UnassociatedObject?
++        scene_.reason=bounded_person?MetricReason::PersonMargin:
++            scene_.corridor.status==CorridorStatus::UnassociatedObject?
+             MetricReason::UnassociatedObstacle:MetricReason::CorridorSupport;
+     }
+ }
+--- a/central/planning/classical_planner.cpp
++++ b/central/planning/classical_planner.cpp
+@@ -288,8 +288,28 @@
+             result.reason=PlanReason::Clearance;return result;
+         }
+     }
++    const bool margin=scene.reason==MetricReason::PersonMargin;
++    if(margin) {
++        const auto& t=scene.tracks[0];
++        if(config_.revision!=PlannerRouteConfig::kStraight40Revision || scene.count!=1 ||
++           scene.status!=MetricStatus::Incomplete || t.status!=TrackStatus::Unavailable ||
++           t.class_id!=0 || t.observations || t.reason!=TrackReason::Lost ||
++           t.frame>=scene.capture.frame || t.source_ns>=scene.capture.source_ns ||
++           scene.capture.source_ns-t.source_ns>150000000 || t.unknown_speed_bound_mps!=3. ||
++           t.expires_ns-t.source_ns!=200000000 || in.now_ns>=t.expires_ns ||
++           corridor.status!=CorridorStatus::UnassociatedObject || !corridor.first_obstacle_m ||
++           *corridor.first_obstacle_m!=corridor.clear_to_m) {
++            result.reason=PlanReason::Coverage;return result;
++        }
++        // No forward motion credit. Bound approach through the full lifetime,
++        // reaction and braking time and charge ego motion for any remaining age.
++        const auto braking=v/result.deceleration_mps2;
++        const auto closing=t.unknown_speed_bound_mps*(.20+kReaction+braking);
++        result.clear_m-=.15+closing+v*(.20-age);
++    }
+     for(std::size_t i=0;i<scene.count;++i) {
+         const auto& track=scene.tracks[i];
++        if(margin)continue;
+         if(track.reason==TrackReason::DuplicateCarLoss) {
+             const auto& car=scene.tracks[0];
+             if(config_.revision!=PlannerRouteConfig::kStraight40Revision ||
+@@ -513,6 +533,8 @@
+     PlanCandidate out;
+     out.sequence=sequence;out.release_ns=in.now_ns;
+     out.expires_ns=std::min(in.now_ns+kPlanLifetimeNs,in.scene.expires_ns);
++    if(in.scene.reason==MetricReason::PersonMargin)
++        out.expires_ns=std::min(out.expires_ns,in.scene.tracks[0].expires_ns);
+     out.anchor=in.pose.stamp;out.anchor_state=in.pose.state;out.capture=in.scene.capture;
+     out.pair=in.scene.pair;out.route_revision=route_.config().revision;out.calibration_revision=in.scene.revision;
+     out.force_sequence=in.force.sequence;out.force_source_ns=in.force.source_ns;
+--- a/tests/unit/metric_world_model_test.cpp
++++ b/tests/unit/metric_world_model_test.cpp
+@@ -310,6 +310,60 @@
+         observe(label,0.,1);
+         observe(label,1000.,1);
+     }
++}
++
++TEST_F(MetricWorld, PersonMarginKeepsLostIdentityAndLimitsAvailableDistance) {
++    const ImageDetection box{0,.7,1324.86,658.02,1333.66,672.41};
++    const auto observe=[&](int u,double edge,bool bounded) {
++        MetricWorldModel model({},MetricCorridorProfile::LongStraightFixture);
++        EXPECT_TRUE(model.start_session({42,7,1,base,base},pair));
++        const unsigned start=std::max(next+10,140U);
++        prepare(start);
++        pixels=background;
++        for(int y=650;y<681;++y)
++            for(int x=1316;x<1342;++x)
++                encode(pixels.data()+4*(y*kNative2kWidth+x),120.);
++        rgb.count=1;
++        rgb.detections[0]=box;
++        EXPECT_TRUE(model.ingest(rgb,pair,depth,now,loc));
++        const auto first=model.snapshot(now.source_ns);
++        ASSERT_EQ(first.tracks[0].reason,TrackReason::OutsideRange);
++        prepare(start+7);
++        for(int y=650;y<681;++y)
++            for(int x=1316;x<1342;++x)
++                encode(pixels.data()+4*(y*kNative2kWidth+x),120.);
++        encode(pixels.data()+4*(662*kNative2kWidth+u),edge);
++        ASSERT_TRUE(model.ingest(rgb,pair,depth,now,loc));
++        const auto current=model.snapshot(now.source_ns);
++        ASSERT_EQ(current.count,1U);
++        const auto& lost=current.tracks[0];
++        EXPECT_EQ(lost.reason,TrackReason::Lost);
++        EXPECT_EQ(lost.status,TrackStatus::Unavailable);
++        EXPECT_EQ(lost.source_ns,first.tracks[0].source_ns);
++        EXPECT_EQ(lost.expires_ns,first.tracks[0].expires_ns);
++        EXPECT_EQ(lost.observations,0U);
++        EXPECT_EQ(current.reason==MetricReason::PersonMargin,bounded);
++        if(!bounded)return;
++        ASSERT_TRUE(current.corridor.first_obstacle_m);
++        EXPECT_EQ(current.status,MetricStatus::Incomplete);
++        EXPECT_EQ(current.corridor.status,CorridorStatus::UnassociatedObject);
++        EXPECT_EQ(current.corridor.clear_to_m,*current.corridor.first_obstacle_m);
++        EXPECT_LT(current.corridor.clear_to_m,current.corridor.far_limit_m);
++        prepare(start+14);
++        for(int y=648;y<684;++y)
++            for(int x=1313;x<1346;++x)
++                encode(pixels.data()+4*(y*kNative2kWidth+x),120.);
++        encode(pixels.data()+4*(662*kNative2kWidth+1319),0.);
++        ASSERT_TRUE(model.ingest(rgb,pair,depth,now,loc));
++        const auto missing=model.snapshot(now.source_ns);
++        EXPECT_NE(missing.reason,MetricReason::PersonMargin);
++        ASSERT_EQ(missing.count,1U);
++        EXPECT_EQ(missing.tracks[0].reason,TrackReason::Lost);
++    };
++    observe(1319,78.,true);
++    observe(1325,78.,false);
++    observe(1319,0.,false);
++    observe(1319,1000.,false);
+ }
+
+ TEST_F(MetricWorld, DistantPersonRequiresFreshDepthOverTheMotionMargin) {
+--- a/tests/integration/carla/m7_1f/classical_planner_test.cpp
++++ b/tests/integration/carla/m7_1f/classical_planner_test.cpp
+@@ -269,6 +269,64 @@
+     f.capture.state[0]=950.-v*.04;
+     EXPECT_FALSE(planner.plan(f.input,f.world,5,f.limits));
+     EXPECT_EQ(f.limits.reason,PlanReason::Clearance);
++}
++
++TEST(ClassicalPlanner, LostPersonMarginChargesApproachUntilStandstill) {
++    std::vector<RoutePoint> points;
++    for(unsigned i=0;i<=920;++i) {
++        const double t=double(i)/920;
++        points.push_back({133.5158233642578+459.99998474121094*t,-251.5711669921875-.15692138671875*t});
++    }
++    PlannerRouteConfig config;
++    config.mass_kg=1696;
++    config.speed_cap_mps=40./3.6;
++    config.closed_fixture_near_field=true;
++    config.revision=PlannerRouteConfig::kStraight40Revision;
++    const PlanningRoute route(points,config);
++    const ClassicalPlanner planner(route);
++    Fixture f;
++    f.current.state={points[40].x_m,points[40].y_m,-.000341,11.,0};
++    f.capture.state=f.current.state;
++    f.capture.state[0]-=.44;
++    auto& c=f.scene.corridor;
++    c={CorridorStatus::UnassociatedObject,4.9886322021484375,82.,82.98863220214844,1.65,82.,702,702};
++    f.force.braking_n=4225;
++    f.scene.status=MetricStatus::Incomplete;
++    f.scene.reason=MetricReason::PersonMargin;
++    f.scene.count=1;
++    auto& t=f.scene.tracks[0];
++    t.status=TrackStatus::Unavailable;
++    t.reason=TrackReason::Lost;
++    t.class_id=0;
++    t.frame=f.scene.capture.frame-1;
++    t.source_ns=f.scene.capture.source_ns-100000000;
++    t.expires_ns=t.source_ns+200000000;
++    t.unknown_speed_bound_mps=3.;
++    auto plan=planner.plan(f.input,f.world,1,f.limits);
++    ASSERT_TRUE(plan);
++    EXPECT_LT(f.limits.clear_m,82.-config.front_m-3.*(.2+.25+11./1.5));
++    EXPECT_TRUE(f.limits.obstacle);
++    EXPECT_FALSE(f.limits.moving_lead);
++    PlanReason why{};
++    EXPECT_TRUE(PlanGate(route).evaluate(*plan,f.input,f.world,why));
++    EXPECT_EQ(plan->expires_ns,t.expires_ns);
++    ++plan->expires_ns;
++    EXPECT_FALSE(PlanGate(route).evaluate(*plan,f.input,f.world,why));
++    EXPECT_EQ(why,PlanReason::Deadline);
++    c.clear_to_m=70.;
++    c.first_obstacle_m=c.clear_to_m;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    EXPECT_EQ(f.limits.reason,PlanReason::Clearance);
++    c.clear_to_m=82.;
++    c.first_obstacle_m=c.clear_to_m;
++    t.observations=1;
++    EXPECT_FALSE(planner.plan(f.input,f.world,3,f.limits));
++    t.observations=0;
++    t.class_id=2;
++    EXPECT_FALSE(planner.plan(f.input,f.world,4,f.limits));
++    t.class_id=0;
++    t.expires_ns=now;
++    EXPECT_FALSE(planner.plan(f.input,f.world,5,f.limits));
+ }
+
+ TEST(ClassicalPlanner, ExtendedStraightNeedsObservedStoppingDistanceAndOriginalRoute) {
+--- a/central/safety/plan_gate.cpp
++++ b/central/safety/plan_gate.cpp
+@@ -29,7 +29,12 @@
+        (p.kind==PlannerKind::Classical?p.model_revision!=0:p.kind!=PlannerKind::Learned || !p.model_revision) ||
+        p.force_sequence!=in.force.sequence || p.force_source_ns!=in.force.source_ns)return std::nullopt;
+     reason=PlanReason::Deadline;
+-    if(p.release_ns!=in.now_ns || p.expires_ns!=std::min(p.release_ns+kPlanLifetimeNs,in.scene.expires_ns) ||
++    auto expiry=std::min(p.release_ns+kPlanLifetimeNs,in.scene.expires_ns);
++    if(in.scene.reason==MetricReason::PersonMargin) {
++        if(in.scene.count!=1)return std::nullopt;
++        expiry=std::min(expiry,in.scene.tracks[0].expires_ns);
++    }
++    if(p.release_ns!=in.now_ns || p.expires_ns!=expiry ||
+        p.expires_ns<=in.now_ns || p.expires_ns-in.now_ns<kPlanSlotNs)return std::nullopt;
+     const auto limits=route_.limits(in,world);
+     reason=limits.reason;
