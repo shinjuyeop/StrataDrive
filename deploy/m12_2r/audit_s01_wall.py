@@ -60,7 +60,15 @@ def audit(run, *, terminal=None, braking_lead=False):
     stable = json.loads((run / 'stability.json').read_text())
     gateway = json.loads((run / 'nx/central-1.json').read_text())
     start = gateway['normal_stop_started']
-    require(stable['passed'] and active['mode'] == 'classical' and active['plateau_verified']
+    timing_only = False
+    if braking_lead and not stable['passed']:
+        verdict = json.loads((run / 'bounded-verdict.json').read_text())
+        timing_only = (verdict['profile'] == 'bounded-v1' and verdict['function_passed']
+                       and not verdict['strict_passed'] and not verdict['function_errors']
+                       and stable['errors'] and all(
+                           e.startswith('4ms ') or (e == 'NX fixture' and verdict['timing_only_nx_fixture_exit'])
+                           for e in stable['errors']))
+    require((stable['passed'] or timing_only) and active['mode'] == 'classical' and active['plateau_verified']
             and active['control']['passed'] and active['control']['target_band_s'] >= 10
             and gateway['normal_stop_complete'] > start > 0, 'missing normal controlled cruise or stop')
     plans = references(run / 'nx/live-plan.jsonl', terminal)

@@ -6,6 +6,20 @@ from pathlib import Path
 from audit_s01_wall import rows, require
 
 
+def confirmed_history(frames, exposures, frame, minimum):
+    """Match consecutive camera exposures, including a full five-sample fit."""
+    window = frames[-minimum:]
+    if (len(window) != minimum or window[-1] != frame or
+            any(n not in exposures for n in window) or
+            any(b <= a for a, b in zip(window, window[1:]))):
+        return False
+    tracks = [exposures[n] for n in window]
+    return (all(1 <= t['observations'] <= 5 for t in tracks) and
+            all(b['observations'] == min(5, a['observations']+1) and
+                0 < b['source_ns']-a['source_ns'] <= 150_000_000
+                for a, b in zip(tracks, tracks[1:])))
+
+
 def decision(run, *, crossing=False):
     with (run / 'nx/central-1.events.csv').open() as stream:
         events = [r for r in csv.DictReader(stream) if r['event'] in
@@ -67,9 +81,8 @@ def decision(run, *, crossing=False):
                     and track['status'] in (0, 1) and track['observations'] > 0 and
                     2 <= track['range_m'] <= 25 and track['source_ns'] == sample['source_ns']):
                 exposures[n] = track
-    require(len(exposures) >= minimum and max(exposures) == f and
-            [t['observations'] for t in list(exposures.values())[-minimum:]] ==
-            list(range(target['observations']-minimum+1, target['observations']+1)) and
+    frames = [sample['frame'] for sample in samples if sample['frame'] <= f]
+    require(len(frames) == len(set(frames)) and confirmed_history(frames, exposures, f, minimum) and
             2 <= target['range_m'] <= 25, 'unconfirmed stop target')
     return ref, dict(frame=f, first_frame=min(exposures), observations=target['observations'],
                      range_m=target['range_m'], sequence=seq,
@@ -162,7 +175,7 @@ def car_geometry(run, terminal=None, *, crossing=False, capture=None, lead_log=N
             leases = {int(e['value'])+50_000_001: int(e['value']) for e in csv.DictReader(stream)
                       if e['event'] == 'stop-root-issued' and int(e['epoch']) == terminal[0]}
         start = json.loads((run/'nx/central-1.json').read_text())['normal_stop_started']
-    pressure = request = None
+    pressure = request = first_pressure = None
     walker = {}
     direction = spawn = None
     gaps = {}
@@ -176,9 +189,20 @@ def car_geometry(run, terminal=None, *, crossing=False, capture=None, lead_log=N
                 request = frame
             actual = r['original_actual']['admitted_actual']
             if actual['pressure_pa'] >= 45_000:
-                pressure_parent(r, leases, terminal[0])
-                pressure = dict(frame=frame, pressure_pa=actual['pressure_pa'],
-                                decision_upper_ms=(int(r['nx_apply_latest_ns'])-terminal[5])/1e6)
+                latest = int(r['nx_apply_latest_ns'])
+                upper = (latest - terminal[5])/1e6
+                if first_pressure is None:
+                    first_pressure = upper
+                # A braking lead can already be under PI braking. Pressure
+                # definitely before the first stop root cannot be its effect.
+                # At the first possible application require all three parents.
+                if not following or latest >= min(leases.values()):
+                    pressure_parent(r, leases, terminal[0])
+                    pressure = dict(frame=frame, pressure_pa=actual['pressure_pa'],
+                                    decision_upper_ms=upper)
+                else:
+                    require(actual['normal'] and not actual['protection'] and
+                            not r['wall_authority_expired_during_physics'], 'invalid existing brake')
         matrix, velocity = by_frame[frame]
         state = r['physics']
         x, y, z = state['body_world_position_m']
@@ -218,6 +242,10 @@ def car_geometry(run, terminal=None, *, crossing=False, capture=None, lead_log=N
         ax = (1-2*(b*b+c*c), 2*(q*b-w*c), 2*(q*c+w*b), x)
         ay = (2*(q*b+w*c), 1-2*(q*q+c*c), 2*(b*c-w*q), y)
 
+        if following and terminal:
+            az = (2*(q*c-w*b), 2*(b*c+w*q), 1-2*(q*q+b*b), z)
+            lead_log[-1].update(body=(ax, ay, az), target=matrix)
+
         def project(box, mx, my):
             return [sum((dx*u+dy*v)*k for u, v, k in zip(mx, my, [*p, 1])) for p in box['vertices']]
 
@@ -236,6 +264,7 @@ def car_geometry(run, terminal=None, *, crossing=False, capture=None, lead_log=N
         metrics["crossing"] = check
     if following and terminal:
         metrics["request_frame"] = request
+        metrics["first_pressure_upper_ms"] = first_pressure
     return metrics, gaps
 
 

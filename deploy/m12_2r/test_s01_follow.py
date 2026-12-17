@@ -20,12 +20,19 @@ class FollowTest(unittest.TestCase):
         self.assertTrue(m['follow_passed'])
         self.assertEqual(m['window']['samples'], 1000)
         report = dict(origin=100, motion=m, geometry=dict(min_clearance_m=3, request_frame=5500,
+                      first_pressure_upper_ms=110,
                       brake=dict(frame=5510, decision_upper_ms=110)))
         plan = dict(frame=5480, decision_to_request_ms=10)
         control = dict(brake_response_upper_ms=100)
         check_stop(report, plan, control)
         for bad in (dict(frame=5290), dict(frame=5501), dict(decision_to_request_ms=11)):
             self.assertRaises(ValueError, check_stop, report, {**plan, **bad}, control)
+        report['geometry']['brake']['decision_upper_ms'] = 120
+        check_stop(report, plan, control)
+        for late in (109, 231):
+            report['geometry']['brake']['decision_upper_ms'] = late
+            self.assertRaises(ValueError, check_stop, report, plan, control)
+        report['geometry']['brake']['decision_upper_ms'] = 110
         m['min_margin_m'] = -.01
         self.assertRaises(ValueError, check_stop, report, plan, control)
 

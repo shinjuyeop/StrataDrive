@@ -13,7 +13,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check(runtime, library, digest, fixed, fixed_digest, archive, folders):
+def check(runtime, library, digest, fixed, fixed_digest, archive, folders, *, trend=False):
     import numpy as np
     from m14_camera_views import detector_config
     from m12_1c_perception import ProfileDetector, CudaResize
@@ -28,6 +28,8 @@ def check(runtime, library, digest, fixed, fixed_digest, archive, folders):
              for folder in folders for p in folder.glob('*/*-rgb.bgra')}
     require(prior and paths.keys() == prior.keys(), 'missing window or extra frame')
     counts = dict(native=0, plain=0, switches=0, runs=0)
+    if trend:
+        counts['predictions'] = 0
     with ExitStack() as stack:
         references = {}
         for name, source, sha in [('plain', cfg.library, cfg.library_sha256), ('native', fixed, fixed_digest)]:
@@ -42,6 +44,7 @@ def check(runtime, library, digest, fixed, fixed_digest, archive, folders):
                 selector = PreviousWidth(worker.resize)
                 require(selector.select(worker.resize.handle, 2) != 0, 'invalid transform accepted')
                 expected = 'native'
+                last_score = None
                 counts['runs'] += 1
                 previous_run = run
             raw = paths[key].read_bytes()
@@ -64,6 +67,13 @@ def check(runtime, library, digest, fixed, fixed_digest, archive, folders):
             counts[expected] += 1
             cars = [b for c, s, b in restored if c == 2 and s >= .60]
             next_view = 'plain' if len(cars) == 1 and cars[0][2] - cars[0][0] >= 43 else 'native'
+            if trend:
+                scores = [s for c, s, _ in restored if c == 2 and s >= .60]
+                current = scores[0] if expected == 'plain' and len(scores) == 1 else None
+                if current is not None and last_score is not None and current - last_score < .60 - current:
+                    next_view = 'native'
+                    counts['predictions'] += 1
+                last_score = current
             counts['switches'] += int(next_view != expected)
             expected = next_view
     require(all(counts.values()), 'incomplete transformation coverage')
@@ -74,5 +84,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('runtime', 'library', 'digest', 'fixed', 'fixed_digest', 'archive'):
         parser.add_argument(name, type=str if 'digest' in name else Path)
+    parser.add_argument('--trend', action='store_true')
     parser.add_argument('folders', type=Path, nargs='+')
     print(json.dumps(check(**vars(parser.parse_args())), sort_keys=True))

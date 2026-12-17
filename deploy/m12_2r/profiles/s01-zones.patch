@@ -1,0 +1,48 @@
+--- a/tests/integration/someip/front_adapter.cpp
++++ b/tests/integration/someip/front_adapter.cpp
+@@ -1309,9 +1309,12 @@
+                 if(!remote && test=="close-full" && injected && t-injected_ns>=250*kMs){pass=owners->protected_ns && owners->diagnostic_pending.empty();break;}
+                 iteration.finish();
+                 if(owners->watch) {
+-                    const bool stationary_front = remote && owners->zi==0 && owners->proof.stationary(owners->epoch);
+-                    const auto window = stationary_front ? simulation::OwnerStartWindow::UntilDeadline
+-                                                         : simulation::OwnerStartWindow::Period;
++                    // An IO turn can return after the next 2 ms release.
++                    // Service each pending Zone job once, on its original
++                    // release and 4 ms deadline. Never backdate execution.
++                    const auto window = remote && owners->proof
++                        ? simulation::OwnerStartWindow::UntilDeadline
++                        : simulation::OwnerStartWindow::Period;
+                     requested_wake=owners->watch->next_wake(now(),window);
+                 }
+                 else net.wait_for_ingress(std::chrono::microseconds(1000));
+--- a/tests/integration/carla/m7_1q/stream_evidence_test.cpp
++++ b/tests/integration/carla/m7_1q/stream_evidence_test.cpp
+@@ -111,4 +111,27 @@
+     }
+ }
+
++TEST(StreamEvidence, LateZoneTurnRunsBothDistinctBodiesOnOriginalGrid) {
++    using namespace stratadrive::simulation;
++    TemporaryFolder folder;
++    constexpr std::uint64_t release = 1126491212644537ULL;
++    for (std::size_t owner : {0U, 1U}) {
++        RollingJobs jobs(std::string(folder.path) + "/" + std::to_string(owner),
++                         release, release + 4*native_period, owner);
++        auto now = release + native_period + 900000;
++        for (std::size_t i = 0; i < 2; ++i) {
++            const auto wake = jobs.next_wake(now, now + 200000, OwnerStartWindow::UntilDeadline);
++            ASSERT_EQ(wake, release + i*native_period);
++            const auto slot = jobs.begin(now, wake);
++            ASSERT_TRUE(slot);
++            EXPECT_EQ(*slot, i);
++            EXPECT_FALSE(jobs.begin(now, wake));
++            now += 100000;
++            jobs.finish(slot, now, 50000);
++        }
++        EXPECT_EQ(jobs.miss(release + native_deadline + native_period), 0U);
++        EXPECT_EQ(jobs.next_wake(now, now+200000, OwnerStartWindow::UntilDeadline), now+200000);
++    }
+ }
++
++}

@@ -1,6 +1,24 @@
 import unittest
 
-from audit_s01_obstacle import check_walker
+from audit_s01_obstacle import check_walker, confirmed_history
+
+
+class ObservationTest(unittest.TestCase):
+    def test_history_saturates_without_skipping_an_exposure(self):
+        frames = [100, 107, 114, 121, 128]
+        for counts, accepted in [([1, 2, 3, 4], True), ([3, 4, 5, 5], True),
+                                 ([5, 5, 5, 5], True), ([2, 2, 3, 4], False),
+                                 ([4, 5, 5, 6], False), ([5, 5, 1, 2], False)]:
+            with self.subTest(counts=counts):
+                obs = {n: dict(observations=k, source_ns=n*10_000_000)
+                       for n, k in zip(frames[-4:], counts, strict=True)}
+                self.assertEqual(confirmed_history(frames, obs, 128, 4), accepted)
+                obs[128]['source_ns'] += 100_000_000
+                self.assertFalse(confirmed_history(frames, obs, 128, 4))
+        obs = {n: dict(observations=5, source_ns=n*10_000_000) for n in frames if n != 114}
+        self.assertFalse(confirmed_history(frames, obs, 128, 4))
+        self.assertTrue(confirmed_history(frames, obs, 128, 1))
+
 
 
 class CrossingTest(unittest.TestCase):
