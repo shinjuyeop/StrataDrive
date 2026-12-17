@@ -1,0 +1,34 @@
+--- a/tools/carla/m7_nodrive/native_admission.hpp
++++ b/tools/carla/m7_nodrive/native_admission.hpp
+@@ -43,10 +43,18 @@
+ // Keep room for staging under the prior authority. Every subsequent pump
+ // must ingest the latest proof and recheck eligibility, even at the cutoff.
+-inline bool wait_for_matching_parents(const Output& out,Time due,Time now,Time cutoff,Time reserve) {
++inline bool wait_for_matching_parents(const Output& out,Time due,Time now,Time cutoff,Time reserve,
++                                      Time at_release=0,Time observed=0) {
+     constexpr Time window=2500000;
+     const auto& ids=out.parent_sequences;
+-    return out.normal && !out.protection && !out.normal_stop &&
+-        (ids[0]!=ids[1] || ids[1]!=ids[2]) &&
+-        now>=due && now-due<window && cutoff>now && cutoff-now>reserve;
++    if(!out.normal || out.protection || out.normal_stop ||
++       (ids[0]==ids[1] && ids[1]==ids[2]) ||
++       now<due || now>=cutoff || cutoff-now<=reserve)return false;
++    if(now-due<window)return true;
++    // Continue only while a fresh proof has advanced since the first due pump,
++    // and the three actuators straddle exactly one request boundary. Keep
++    // staging room inside both the current release and the prior live grant.
++    const auto bounds=std::minmax_element(ids.begin(),ids.end());
++    return at_release!=0 && observed>at_release && *bounds.first!=0 &&
++        *bounds.second-*bounds.first==1 && reserve<step && now-due<step-reserve;
+ }
+ inline bool same(const Packet& a,const Packet& b) {
+--- a/tools/carla/m7_nodrive/M7NoDrivePort.cpp
++++ b/tools/carla/m7_nodrive/M7NoDrivePort.cpp
+@@ -1601,5 +1601,5 @@
+     return PumpWaiting(PumpReason::Ineligible,Why.c_str());}
+   if(command_handover && S.ActiveCommandHandover &&
+-     wait_for_matching_parents(Actual,S.NextDue,Now,handover_cutoff,reserve))
++     wait_for_matching_parents(Actual,S.NextDue,Now,handover_cutoff,reserve,S.FirstDueObserved,Native.observed))
+     return PumpWaiting(PumpReason::Ineligible,"await_matching_command_parents");
+   if(S.ProfilePath){S.ActivePath.mark(PathPhase::Admitted);S.ActivePath.proof_observed=Native.observed;++S.ActivePath.admission_attempts;}

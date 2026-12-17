@@ -2,13 +2,15 @@
 # Dedicated low-speed SIL tree, separate from both the standard build and S01.
 set -euo pipefail
 usage() {
-    echo 'Usage: prepare_m13_recovery.sh NEW_SOURCE_DIRECTORY [--native-tap|--ordered-tap|--split-watch] [--queued-pose] [--image-link]' >&2
+    echo 'Usage: prepare_m13_recovery.sh NEW_SOURCE_DIRECTORY [--native-tap|--ordered-tap|--split-watch] [--queued-pose] [--image-link] [--live-cohort] [--paired-export]' >&2
     exit 2
 }
 (( $# >= 1 )) || usage
 tap=
 link=
 queued=
+cohort=
+paired=
 for option in "${@:2}"; do
     case $option in
         --native-tap|--ordered-tap|--split-watch)
@@ -20,6 +22,12 @@ for option in "${@:2}"; do
         --image-link)
             [[ -z $link ]] || usage
             link=$option ;;
+        --live-cohort)
+            [[ -z $cohort ]] || usage
+            cohort=$option ;;
+        --paired-export)
+            [[ -z $paired ]] || usage
+            paired=$option ;;
         *) usage ;;
     esac
 done
@@ -59,5 +67,11 @@ if [[ $tap = --split-watch ]]; then
 fi
 if [[ -n $link ]]; then
     (cd "$dest" && git apply --no-index "$here/s01-probe.patch")
+fi
+if [[ -n $cohort ]]; then
+    (cd "$dest" && git apply --no-index "$here/m13-live-cohort.patch")
+fi
+if [[ -n $paired ]]; then
+    (cd "$dest" && git apply --no-index "$here/m13-paired-export.patch")
 fi
 printf '%s\n' "$dest"

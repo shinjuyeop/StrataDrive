@@ -1,0 +1,85 @@
+--- a/tests/integration/carla/m13_spool_export.py
++++ b/tests/integration/carla/m13_spool_export.py
+@@ -87,5 +87,5 @@
+
+
+-def export(folder, binding, total, ingress_count, durable_frame, raw_example, ingress_example, write_trace, write_ingress):
++def _entries(folder, binding, total, ingress_count, durable_frame, ingress_example, write_ingress):
+     for raw in records(folder, "ingress", ingress_count, INGRESS_SIZE):
+         write_ingress(dict(ingress_example, ingress=decode_ingress(raw)))
+@@ -100,11 +100,47 @@
+         if previous_frame is not None and (frame, ticket) != (previous_frame + 1, previous_ticket + 1):
+             raise ValueError("discontinuous physical receipt")
+-        solver = decode_solver(solver_bytes, frame, ticket)
+-        if receipt.pop("rear_means_from_solver", None) is not None:
+-            receipt["solver_work"]["rear_mean_rad_s"] = [sum(row["after_rad_s"][2:]) / 2 for row in solver]
+-        write_trace(dict(index=index, frame=frame - 1, physics=previous, receipt=receipt, settlement=settlement,
+-                         raw_solver=dict(raw_example, trace={"steps": solver}, ticket=str(ticket), trace_frame=str(frame)),
+-                         storage_committed=frame <= durable_frame))
++        # Validate the complete ordered chain in one place, before dispatch.
++        yield (index, frame, ticket, previous, receipt, settlement, solver_bytes, frame <= durable_frame)
+         previous, previous_frame, previous_ticket = receipt["physics"], frame, ticket
+     if previous_frame != durable_frame:
+         raise ValueError("export did not reach the independently confirmed durable final frame")
++
++
++def _entry(item, raw_example):
++    index, frame, ticket, previous, receipt, settlement, solver_bytes, committed = item
++    solver = decode_solver(solver_bytes, frame, ticket)
++    if receipt.pop("rear_means_from_solver", None) is not None:
++        receipt["solver_work"]["rear_mean_rad_s"] = [sum(row["after_rad_s"][2:]) / 2 for row in solver]
++    return dict(index=index, frame=frame - 1, physics=previous, receipt=receipt, settlement=settlement,
++                raw_solver=dict(raw_example, trace={"steps": solver}, ticket=str(ticket), trace_frame=str(frame)),
++                storage_committed=committed)
++
++
++def export(folder, binding, total, ingress_count, durable_frame, raw_example, ingress_example, write_trace, write_ingress):
++    for item in _entries(folder, binding, total, ingress_count, durable_frame, ingress_example, write_ingress):
++        write_trace(_entry(item, raw_example))
++
++
++def _encode(item, template):
++    return json.dumps(_entry(item, template), separators=(",", ":")) + "\n"
++
++
++def export_lines(folder, binding, total, ingress_count, durable_frame, raw_example, ingress_example,
++                 write_line, write_ingress):
++    """Encode only after drain. Bounded lookahead and one ordered writer."""
++    from collections import deque
++    from concurrent.futures import ProcessPoolExecutor
++    import multiprocessing
++
++    # Keep trace's insertion order without sending the sample's 320 steps for every receipt.
++    template = dict(raw_example, trace=None)
++    entries = _entries(folder, binding, total, ingress_count, durable_frame, ingress_example, write_ingress)
++    pending = deque()
++    # Spawn avoids inheriting the live client's sockets, locks and CARLA threads.
++    with ProcessPoolExecutor(max_workers=2, mp_context=multiprocessing.get_context("spawn")) as pool:
++        for item in entries:
++            pending.append(pool.submit(_encode, item, template))
++            if len(pending) == 8:
++                write_line(pending.popleft().result())
++        while pending:
++            write_line(pending.popleft().result())
+--- a/tests/integration/carla/m7_wall_carla_probe.py
++++ b/tests/integration/carla/m7_wall_carla_probe.py
+@@ -307,5 +307,5 @@
+                         durable=protected_export_frame(binding,final,count,last)
+                 if durable:
+-                    from m13_spool_export import export
++                    from m13_spool_export import export_lines
+                     require(last['ok'] and last['storage_committed'] and int(last['receipt']['frame'])==durable,
+                             'engine confirmed durable final physical frame')
+@@ -313,9 +313,9 @@
+                     ingress_example=rpc('wall_ingress',index='0') if ingress_count else {}
+                     require(raw['ok'] and (not ingress_count or ingress_example['ok']), 'sealed evidence format')
+-                    def append_trace(entry):
++                    def append_trace(line):
+                         nonlocal captured
+-                        trace_file.write(json.dumps(entry,separators=(',',':'))+'\n')
++                        trace_file.write(line)
+                         captured+=1
+-                    export(Path(os.environ['STRATADRIVE_M12_EVIDENCE_DIR']),binding,count,ingress_count,
++                    export_lines(Path(os.environ['STRATADRIVE_M12_EVIDENCE_DIR']),binding,count,ingress_count,
+                            durable,raw,ingress_example,append_trace,ingress.append)
+                     report['physical_export']='sealed-ordered-spool' if sealed else 'protected-ordered-spool'
