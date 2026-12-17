@@ -28,6 +28,23 @@ ROOT=pilot.ROOT
 HERE=Path(__file__).resolve()
 CASES=('normal','late','ready-timeout','invalid','delay','command-loss','result-loss','status-loss','lease-loss','overflow','close-full','restart-live','central-rejoin','central-stop','owner-pause','monitor-overrun','model-delay','socketcan-crc','socketcan-bus-loss','leaf-stop')
 
+def decode_watch_channel(data):
+    """Read NativeWatchShared, optionally followed by two ExecutionContinuity records."""
+    header = struct.Struct('<QQQQIIQQ')
+    shared_size = header.size + 2 * 10000 * 8  # finished and detected timestamps
+    progress = struct.Struct('<4Q')
+    if len(data) not in (shared_size, shared_size + progress.size):
+        return None
+    keys = ('generation', 'enable', 'stop', 'quiesced', 'epoch', 'fault_epoch',
+            'fault_ns', 'fault_deadline')
+    record = dict(zip(keys, header.unpack_from(data)))
+    if len(data) > shared_size:
+        keys = ('owner_completed_ns', 'owner_gap_deadline_ns',
+                'monitor_completed_ns', 'monitor_gap_deadline_ns')
+        record.update(zip(keys, progress.unpack_from(data, shared_size)))
+    return record
+
+
 def config(role,generation=1,three=False):
     if not 1<=generation<=16:raise ValueError('Host test transport identity generation must be in 1..16; no client-ID reuse')
     c=pilot.config(role)
@@ -262,9 +279,9 @@ def inside(folder,binary,case):
             if not path.exists():continue
             before=time.monotonic_ns();data=path.read_bytes();after=time.monotonic_ns()
             (folder/f'{label}-{role}.watch.bin').write_bytes(data)
-            if len(data)==160056:
-                values=struct.unpack_from('<QQQQIIQQ',data)
-                records[role]=dict(zip(('generation','enable','stop','quiesced','epoch','fault_epoch','fault_ns','fault_deadline'),values),snapshot_begin=before,snapshot_end=after)
+            record = decode_watch_channel(data)
+            if record is not None:
+                records[role] = dict(record, snapshot_begin=before, snapshot_end=after)
         pilot.save(folder/f'{label}-watch-channels.json',records)
     def snapshot(role,p):
         record={'pid':p.pid,'netns':os.readlink(f'/proc/{p.pid}/ns/net'),'threads':[],'rtprio':list(resource.prlimit(p.pid,resource.RLIMIT_RTPRIO))}

@@ -12,6 +12,10 @@ from pathlib import Path
 
 
 HEADER = struct.Struct('<QQQQIIQQ')
+# Sent over stdin to the NX. Accept only the two native_execution_watch.hpp
+# mappings, which share the same header and 10,000 finished/detected pairs.
+SHARED_SIZE = HEADER.size + 2 * 10000 * 8
+WATCH_SIZES = (SHARED_SIZE, SHARED_SIZE + struct.calcsize('<4Q'))
 EVENT = re.compile(r'\[(\d+)\]\s+\S+\s+(\d+)\.(\d+):\s+(\w+):')
 INSTANCES = Path('/sys/kernel/tracing/instances')
 
@@ -44,7 +48,7 @@ def wait_for_owners(run, deadline, include_plant=False, include_zone_owners=Fals
                 task = Path('/proc') / str(pid)
                 # The fixture's sil-io is on a private tmpfs in the process mount namespace.
                 watch = task / 'root' / run.relative_to('/') / 'sil-io' / channel
-                if watch.stat().st_size == 160056:
+                if watch.stat().st_size in WATCH_SIZES:
                     owners[role] = (pid, watch)
         except (FileNotFoundError, json.JSONDecodeError):
             pass
