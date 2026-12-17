@@ -57,6 +57,41 @@ w14oh의 1316번 자세는 먼저 도착한 센서 정보로 한 차례 조회�
 
 별도의 공유 메모리 검사에서 잘못된 영상 식별자를 거부한 뒤에도 복원 식별자가 남는 경우를 재현했다. 수정한 옵션은 예외와 거부를 포함해 매 시도 후 식별자를 지운다. 잘못된 해시·순번·프레임·시각과 재사용 시도를 거부했다. 기본 복사 방식용 시험을 그대로 실행하면 깊이 입력 방식이 달라 한 건이 실패한다. 해당 검사를 실제 4분할 복원 방식으로 대체한 41개와 프로필 자체 5개 검사를 양쪽에서 통과했다.
 
+## 영상 준비와 계획 입력의 경합
+
+w14oh에서 다음 영상 1311의 입력 준비는 285번째 계획 시점으로부터 0.245~0.298ms 뒤 시작해 11.940ms 걸렸다. 이때 사용한 장면은 1304였다. 1311의 검출·깊이 결합 결과는 해당 결정 후에 도착했다.
+
+Orin의 같은 단조 시계에서 RGB 준비 완료를 입력 준비 시작의 하한으로 잡았다. 추론 종료 기록에서 추론 내부의 총 소요 시간을 뺀 값이 상한이다. 이 범위 어느 시점을 시작으로 잡아도 계획 시점부터 네이티브 제출까지의 구간과 겹치면 중첩으로 분류했다.
+
+| w14oh 입력 준비 | 계획 수 | 제출 p50 | 제출 p95 | 제출 최대 |
+| --- | ---: | ---: | ---: | ---: |
+| 중첩 | 76 | 2.076ms | 4.782ms | 10.259ms |
+| 분리 | 209 | 1.080ms | 2.906ms | 7.573ms |
+| 경계 불확실 | 1 | 2.002ms | 2.002ms | 2.002ms |
+
+제출 시간이 길수록 중첩으로 분류될 가능성도 커진다. 이 차이만으로 영상 처리가 지연의 원인이라고 판단할 수 없다. [원본 6회와 재생 결과](m14-2-contention.json)에 회차별 분포와 비교에 쓴 영상의 해시를 남겼다.
+
+### Orin 단독 재생
+
+[별도의 계획 입력](m14-obstacle-replay.md)에서 정지 차량과 급감속 선행차를 각각 50ms 간격으로 60회 재생했다. 같은 장치에서 w14oh에 남긴 여섯 쌍을 순환하며 70ms마다 960×576 RGB 검출과 2K 깊이 복원·무결성 확인을 43회 수행했다. 매회 추론 10번을 먼저 실행했다. 표의 결정 지연은 재생 예정 시각부터 네이티브 결정까지다.
+
+| 비교 | 실행 설정 | 결정 p95 | 결정 최대 | 같은 묶음의 기본값보다 최대 지연이 큰 횟수 |
+| --- | --- | ---: | ---: | ---: |
+| 동시 지정 | 기본 | 1.825ms | 2.217ms | — |
+| 동시 지정 | 아래 세 변경을 모두 적용 | 3.195ms | 6.203ms | 10/12 |
+| 개별 지정 | 기본 | 1.830ms | 2.126ms | — |
+| 개별 지정 | 카메라에서 CPU 3 제외 | 1.806ms | 2.228ms | 3/8 |
+| 개별 지정 | 네이티브 계획기를 CPU 2, 7로 제한 | 1.837ms | 4.914ms | 7/8 |
+| 개별 지정 | 입력 스레드를 CPU 3으로 제한 | 1.830ms | 4.369ms | 6/8 |
+| 프로세스 | 같은 Python 프로세스의 스레드 | 1.848ms | 2.569ms | — |
+| 프로세스 | 영상 처리만 별도 프로세스 | 1.870ms | 5.754ms | 6/12 |
+
+기본값은 CPU 0~7을 모두 허용한다. 동시 지정과 프로세스 비교는 영상의 첫 예정 시각을 첫 계획보다 0.25ms 뒤, 2.5ms 앞, 2.5ms 뒤로 바꾸며 각 경우에 두 실행 순서를 모두 사용했다. 개별 지정은 0.25ms 뒤로 고정하고 조건별 순서를 균형 있게 교대했다.
+
+80회, 계획 4,800건에서 10ms 기한 초과는 없었고 각 실행에서 주행 59회와 마지막 정차 선택이 일치했다. 영상 처리 3,440건의 검출 결과는 같은 프레임끼리 같았다. 코어를 동시에 지정하면 제출부터 수신까지 p95가 0.922ms에서 2.348ms로 늘었다. 프로세스를 분리해도 일관된 개선은 없었다. **기본 배치를 유지한다.**
+
+두 입력은 독립적으로 재생했다. 검출 결과를 계획에 연결하지 않았고 실제 전송, RGB 복원, 위치·장면 결합, ECU 부하와 물리 반영은 포함하지 않았다. 원래의 제출 지연을 재현하지 못해 실시간 판정은 그대로다. 다음 주행은 냉각 문제를 해결한 뒤 조회 잠금 대기와 스레드 CPU 시간을 함께 기록한다.
+
 ## 재현
 
 아래의 독립 소스 트리는 w14of 기준이다. 기존 20km/h 프로필과 기본 빌드에 영향을 주지 않는다. 두 장치의 92개 회귀 검사를 통과했으며 세 가지 잘못된 설정과 압축 입력 손상, 잘린 영상, 잘못된 순서 및 프레임을 별도로 시험했다.
@@ -90,3 +125,25 @@ python3 "$work/driver/benchmark_horizon_lookup.py" "$trial" "$metric" --trace "$
 ```
 
 두 장치의 원본 출력과 요약을 한 곳에 모아 `python3 deploy/m12_2r/compare_horizon_lookup.py host nx`로 비교한다. 재생 도구는 생성한 프로필의 `nx_metric_shadow`를 사용해야 한다. 지연은 실행할 때마다 달라진다.
+
+### 경합 비교 재현
+
+Orin에서 위 조회 재사용 트리와 4분할 코덱을 사용한다. `objects` 아래에 [장애물 재생 절차](m14-obstacle-replay.md#재현)의 `improved/double-car40-c`, `improved/double-rapid-h`와 `--closing` 빌드의 `m11_classical_replay`를 둔다. `runtime`은 D-FINE Nano 640 모델과 960→640 CUDA 전처리 라이브러리가 있는 디렉터리이고 `manifest`는 모델 4302의 `native.manifest`다. `folder`에는 원본 `w14oh/trial`의 두 보존 디렉터리에서 프레임별 `*-rgb.bgra`, `*-depth.bgra`를 모은다. 실행 환경은 CUDA 그래프를 지원하는 Orin용 Python이다.
+
+```bash
+export PYTHONPATH="$work/lookup:$work/lookup/deploy:$work/lookup/deploy/m12_2r:$work/lookup/tests/integration/carla:$PWD:$PWD/deploy:$PWD/tests/integration/carla:$PWD/tests/integration/perception"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python3 -c 'import json; print(json.dumps(json.load(open("deploy/m14-2-contention.json"))["images"]))' > "$folder/images.json"
+for mode in paired individual process
+do
+    python3 deploy/m12_2r/benchmark_horizon_contention.py "$mode" --folder "$folder" \
+        --runtime "$runtime" --codec "$work/zstd-q.so" --objects "$objects" \
+        --manifest "$manifest" > "$folder/$mode.jsonl" || break
+done
+```
+
+원본 로그가 있는 Host에서 아래와 같이 판정한다. 새로 측정한 경우 `$root/overlap`을 새 결과와 영상이 있는 경로로 바꾸고 출력만 확인한다. `--live`를 생략하면 저장한 주행 로그 없이 재생 결과만 점검한다.
+
+```bash
+PYTHONPATH=deploy python3 deploy/m12_2r/compare_horizon_contention.py "$root/overlap" --live "$root" | cmp - deploy/m14-2-contention.json
+```
