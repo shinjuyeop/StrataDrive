@@ -2,8 +2,8 @@
 # Layer the reviewed control fixes onto the frozen S01 wall scenario.
 # Keep the legacy profiles reproducible, including the old width predictor.
 set -euo pipefail
-if [[ $# -lt 1 || $# -gt 2 || ! ${2:-steady} =~ ^(steady|pair|field|post)$ ]]; then
-    echo "Usage: prepare_s01_control.sh NEW_SOURCE_DIRECTORY [steady|pair|field|post]" >&2
+if [[ $# -lt 1 || $# -gt 2 || ! ${2:-steady} =~ ^(steady|pair|field|post|poll)$ ]]; then
+    echo "Usage: prepare_s01_control.sh NEW_SOURCE_DIRECTORY [steady|pair|field|post|poll]" >&2
     exit 2
 fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -55,11 +55,11 @@ if [[ ${2:-steady} != steady ]]; then
     (cd "$dest" && git apply --no-index --check "$here/s01-pair.patch" &&
         git apply --no-index "$here/s01-pair.patch")
 fi
-if [[ ${2:-steady} = field || ${2:-steady} = post ]]; then
+if [[ ${2:-steady} = field || ${2:-steady} = post || ${2:-steady} = poll ]]; then
     (cd "$dest" && git apply --no-index --check "$here/s01-field.patch" &&
         git apply --no-index "$here/s01-field.patch")
 fi
-if [[ ${2:-steady} = post ]]; then
+if [[ ${2:-steady} = post || ${2:-steady} = poll ]]; then
     # Apply the same camera-width fix as the base build, keeping older
     # profiles byte-reproducible. No working tree changes are inputs.
     bearing=b2f54343bb43290f12dc80ad12d2dac4ddd503e1
@@ -69,5 +69,9 @@ if [[ ${2:-steady} = post ]]; then
     (cd "$dest" && git apply --no-index "$scratch/bearing.patch" &&
         git apply --no-index --check "$here/s01-post.patch" &&
         git apply --no-index "$here/s01-post.patch")
+fi
+if [[ ${2:-steady} = poll ]]; then
+    (cd "$dest" && git apply --no-index --check "$here/s01-poll.patch" &&
+        git apply --no-index "$here/s01-poll.patch")
 fi
 printf '%s\n' "$dest"

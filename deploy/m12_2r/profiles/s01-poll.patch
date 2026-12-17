@@ -1,0 +1,164 @@
+--- a/simulation/runtime/native_execution_watch.hpp
++++ b/simulation/runtime/native_execution_watch.hpp
+@@ -224,3 +224,3 @@
+                 if (bounded && job) bounded->monitor_progress.finish(end, bounded->shared.enable.load(), monitor_continuity_ns);
+-                release=M4ReleaseGrid{origin_,2000000}.after(end);
++                release=monitor_jobs_ && job?monitor_wake(release,end):M4ReleaseGrid{origin_,native_period}.after(end);
+             }
+--- a/simulation/runtime/rolling_execution_watch.hpp
++++ b/simulation/runtime/rolling_execution_watch.hpp
+@@ -17,2 +17,11 @@
+ enum class OwnerStartWindow { Period, UntilDeadline };
++// Keep the next unfinished 2 ms monitor release while there is time
++// to perform its poll. After a long stall omit every expired slot from
++// execution. RollingJobs still exports those holes with zero timestamps.
++inline std::uint64_t monitor_wake(std::uint64_t previous,std::uint64_t end) {
++    if(end<previous)throw std::invalid_argument("monitor end before release");
++    const auto first=M4ReleaseGrid{previous,native_period}.after(previous);
++    if(end<=first || end-first<native_deadline)return first;
++    return M4ReleaseGrid{previous,native_period}.after(end-native_deadline);
++}
+ struct RollingJobs {
+--- a/tests/integration/carla/m7_1q/stream_evidence_test.cpp
++++ b/tests/integration/carla/m7_1q/stream_evidence_test.cpp
+@@ -113,2 +113,46 @@
+
++TEST(StreamEvidence, MonitorPollCrossingReleaseKeepsSeparateChecksOnOriginalGrid) {
++    using namespace stratadrive::simulation;
++    TemporaryFolder folder;
++    constexpr std::uint64_t first=100000000;
++    RollingJobs monitor(std::string(folder.path)+"/monitor",first,first+8*native_period,9);
++    // Recorded turn spanning the next release by 5481 ns. Neither
++    // the completed first poll nor a timestamp can stand in for poll two.
++    const auto end=first+native_period+5481;
++    const auto a=monitor.begin(end-3616,first);
++    ASSERT_TRUE(a);
++    monitor.finish(a,end,3968);
++    const auto next=monitor_wake(first,end);
++    EXPECT_EQ(next,first+native_period);
++    auto b=monitor.begin(end+9000,next);
++    ASSERT_TRUE(b);
++    EXPECT_EQ(*b,1U);
++    EXPECT_EQ(monitor.current.release_ns,next);
++    EXPECT_EQ(monitor.current.start_ns,end+9000);
++    EXPECT_EQ(monitor.current.deadline_ns,next+native_deadline);
++    monitor.finish(b,end+12000,2800);
++    EXPECT_FALSE(monitor.begin(end+14000,next));
++    EXPECT_EQ(monitor.miss(next+native_deadline),0U);
++    EXPECT_EQ(monitor_wake(next,end+12000),first+2*native_period);
++}
++
++TEST(StreamEvidence, ExpiredMonitorPollCannotBeReplayedOrImputed) {
++    using namespace stratadrive::simulation;
++    TemporaryFolder folder;
++    constexpr std::uint64_t first=100000000;
++    RollingJobs monitor(std::string(folder.path)+"/monitor",first,first+12*native_period,9);
++    monitor.finish(monitor.begin(first+5000,first),first+7000,2000);
++    const auto boundary=first+native_period+native_deadline;
++    EXPECT_EQ(monitor_wake(first,boundary-1),first+native_period);
++    const auto next=monitor_wake(first,boundary);
++    EXPECT_EQ(next,first+2*native_period);
++    auto slot=monitor.begin(boundary+1000,next);
++    ASSERT_TRUE(slot);
++    EXPECT_EQ(*slot,2U);
++    monitor.finish(slot,boundary+2000,1000);
++    EXPECT_EQ(monitor.miss(boundary+2000),boundary);
++    EXPECT_EQ(monitor_wake(first,first+8*native_period),first+7*native_period);
++    EXPECT_THROW(monitor_wake(first,first-1),std::invalid_argument);
++}
++
+ TEST(StreamEvidence, LateZoneTurnRunsBothDistinctBodiesOnOriginalGrid) {
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -621,2 +621,8 @@
+
++    def available(self, active, packet):
++        # Learned retains the fixed release barrier. Classical joins are
++        # reactive: never queue a new request behind an outstanding audit.
++        self.join(wait=active == "learned" and packet is not None)
++        return self.pending is None
++
+     def close(self):
+@@ -862,3 +868,3 @@
+
+-        replies = PlannerReplies() if active == "learned" else None
++        replies = PlannerReplies() if active else None
+         scheduler = None
+@@ -866,3 +872,3 @@
+             stack.callback(replies.close)
+-            if timing:
++            if timing and active == "learned":
+                 scheduler = reader_scheduler(stack)
+@@ -1020,3 +1026,3 @@
+             )
+-            if replies:
++            if active == "learned":
+                 record.update(learned_sequence=learned["sequence"],
+@@ -1118,3 +1124,3 @@
+             received = time.monotonic_ns()
+-            trace = PreparationTiming(scheduler) if replies and packet and timing else None
++            trace = PreparationTiming(scheduler) if active == "learned" and packet and timing else None
+             retry = bool(retry_at and received >= retry_at)
+@@ -1122,6 +1128,8 @@
+                 packet = last_force_packet
+-            if replies:
+-                # No backpressure on pose-only wakes. A subsequent decision
+-                # must see the previous dispatch and any audit failure.
+-                replies.join(wait=packet is not None)
++            if replies and not replies.available(active, packet):
++                # A pose belongs to the Controller even while the planner
++                # is busy. Rejoin current inputs on the next wake.
++                if deferred_pose:
++                    offer_pose(deferred_pose)
++                continue
+             if packet is None:
+@@ -1167,3 +1175,6 @@
+                 if not snap:
+-                    snap = self.metric.snapshot(reuse=active == "learned", trace=trace)
++                    # Reuse only an unchanged native view under the metric
++                    # lock. Every push invalidates it. Project the original
++                    # timestamps and enforce the current ACK again on send.
++                    snap = self.metric.snapshot(reuse=bool(active), trace=trace)
+             if trace:
+--- a/deploy/m12_2r/test_live_planning.py
++++ b/deploy/m12_2r/test_live_planning.py
+@@ -5,2 +5,39 @@
+
++class ClassicalReplyTest(unittest.TestCase):
++    def test_busy_native_reply_never_blocks_pose_or_enqueues_old_slot(self):
++        import threading
++        from live_planning import PlannerReplies
++        consumed, gate = [], threading.Event()
++        replies = PlannerReplies()
++        def reply():
++            if not gate.wait(2):
++                self.fail("reader blocked by the previous Classical reply")
++            consumed.append("audit")
++        try:
++            replies.submit(reply)
++            self.assertFalse(replies.available("classical", (1, 2)))
++            self.assertFalse(replies.available("classical", None))
++            with self.assertRaises(RuntimeError):
++                replies.submit(reply)
++            consumed.append("pose")
++            gate.set()
++            replies.join()
++            self.assertTrue(replies.available("classical", (1, 3)))
++            self.assertEqual(consumed, ["pose", "audit"])
++        finally:
++            gate.set()
++            replies.close()
++
++    def test_failed_reply_prevents_next_submission(self):
++        from live_planning import PlannerReplies
++        replies = PlannerReplies()
++        try:
++            replies.submit(lambda: 1 / 0)
++            self.assertIsInstance(replies.pending.exception(timeout=2), ZeroDivisionError)
++            with self.assertRaises(ZeroDivisionError):
++                replies.available("classical", (1, 2))
++        finally:
++            replies.close()
++
++
+ class WallPlanInputs(unittest.TestCase):
