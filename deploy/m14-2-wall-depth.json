@@ -1,0 +1,1290 @@
+{
+  "w14on": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 987,
+      "available": 1038,
+      "ms": {
+        "callback": {
+          "p50": 32.3576,
+          "p95": 35.7662,
+          "max": 55.3933
+        },
+        "first_send": {
+          "p50": 40.193,
+          "p95": 45.0693,
+          "max": 96.1863
+        },
+        "verified_ack": {
+          "p50": 95.4992,
+          "p95": 103.4059,
+          "max": 153.7341
+        },
+        "nx_restore_pair": {
+          "p50": 51.1907,
+          "p95": 54.0933,
+          "max": 62.5333
+        },
+        "nx_inference": {
+          "p50": 36.3059,
+          "p95": 40.9273,
+          "max": 52.7646
+        },
+        "nx_metric": {
+          "p50": 1.2164,
+          "p95": 1.9916,
+          "max": 4.2356
+        }
+      }
+    },
+    "protected": 5458,
+    "skipped": 0,
+    "plans": 706,
+    "late": [],
+    "controller_requests": 2256,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 36.6757,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "3051b50c3eefe19a9731aea655171dd5fa5051fb2ce8f7a1ca4f9ffcbc5808b7",
+      "trial/shadow-pairs.jsonl": "4fa02868cd09c0d338462bef35595428fb65525567fa51237d6cd50b76f97d82",
+      "trial/shadow-observations.jsonl": "7daf4182fd4c8761b968ab2c1ecb7a9cca0677a3cbe9877668cdf27379627157",
+      "trial/shadow-transport.json": "c27fa1e512b21833f8da210a34fe1436fda4ec39a2ea465ad252182d9217d4ac",
+      "nx/live-plan.jsonl": "e2bf2a990b36601e8dc3b8274c7851639bee6c18163de2f8e6f32f2aae808eb3",
+      "active-plan-audit.json": "c5f5c835ec0cc7895e910bd441505bcf9124fe89c357fa74f4e088f86ec789ae",
+      "stability.json": "e135598351ab10c5bc16856b4b5111a288f6dab3667d47024e29e52bec3c9f5f",
+      "trial/native-first-boundary.csv": "b40999c0235b8f0a81856a9cfc8a080e2a22bad2d1301216c08cb0143a88a126",
+      "nx/central-1.events.csv": "47299dd066fd464e33aa77d6fa820b3614cd91d9b77e1eb1d57181ed54ba60dc",
+      "bounded-verdict.json": "01a3b47bed4e164a65df834b7e03b05962809fbf2bbb0eef1ad60474f8172f05"
+    },
+    "prepare": {
+      "native": {
+        "samples": 319,
+        "p50": 1.207372,
+        "p95": 3.631973,
+        "max": 7.541141
+      },
+      "reused": {
+        "samples": 387,
+        "p50": 0.503986,
+        "p95": 2.030987,
+        "max": 4.886931
+      }
+    },
+    "slot_to_submit": {
+      "samples": 706,
+      "p50": 0.918786,
+      "p95": 2.841481,
+      "max": 7.541141
+    },
+    "small_gains": 19,
+    "max_decision_ms": 9.662211,
+    "terminal": {
+      "frame": 2740,
+      "reason": "NX_authority",
+      "wait": "",
+      "decision_minus_prior_expiry_ms": 2.716526
+    },
+    "thermal": {
+      "peak_c": 78.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 32.357555,
+        "p95": 35.766219,
+        "max": 55.393336
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 2.239149,
+        "p95": 5.45351,
+        "max": 34.9973
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.841155,
+        "p95": 15.558212,
+        "max": 24.557562
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 9.081457,
+        "p95": 11.906721,
+        "max": 16.771199
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 51.190686,
+        "p95": 54.093286,
+        "max": 62.533306
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 36.30591,
+        "p95": 40.927265,
+        "max": 52.764564
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.216396,
+        "p95": 1.991625,
+        "max": 4.235611
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 95.499167,
+        "p95": 103.405872,
+        "max": 153.734067
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 346,
+        "p50": 95.997164,
+        "p95": 105.617993,
+        "max": 112.381204
+      },
+      "metric_to_decision": {
+        "samples": 346,
+        "p50": 2.448858,
+        "p95": 8.970122,
+        "max": 19.40481
+      },
+      "decision_to_first_request": {
+        "samples": 664,
+        "p50": 6.269894,
+        "p95": 9.953518,
+        "max": 21.749599
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 664,
+        "p50": 129.040974,
+        "p95": 149.095315,
+        "max": 159.374432
+      }
+    },
+    "first_detection": {
+      "frame": 2730,
+      "boxes": [
+        {
+          "label": 0,
+          "score": 0.6651105880737305,
+          "box": [
+            1324.8649943783325,
+            658.0174190034983,
+            1333.658660397267,
+            672.4023491023659
+          ],
+          "unique_samples": 15
+        }
+      ],
+      "retained": false,
+      "gap": {
+        "frame": 2772,
+        "previous": 2765,
+        "age_s": 0.06999999800000001,
+        "tracks": [
+          4
+        ]
+      },
+      "reason": 8,
+      "track_reasons": [
+        2
+      ]
+    }
+  },
+  "w14oo": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 948,
+      "available": 1043,
+      "ms": {
+        "callback": {
+          "p50": 32.0727,
+          "p95": 36.9686,
+          "max": 84.6822
+        },
+        "first_send": {
+          "p50": 39.8842,
+          "p95": 46.4623,
+          "max": 111.8054
+        },
+        "verified_ack": {
+          "p50": 95.3589,
+          "p95": 105.7581,
+          "max": 175.2948
+        },
+        "nx_restore_pair": {
+          "p50": 51.3668,
+          "p95": 54.6696,
+          "max": 63.2998
+        },
+        "nx_inference": {
+          "p50": 36.0667,
+          "p95": 40.748,
+          "max": 51.0646
+        },
+        "nx_metric": {
+          "p50": 1.2052,
+          "p95": 2.0073,
+          "max": 3.6979
+        }
+      }
+    },
+    "protected": 5422,
+    "skipped": 5,
+    "plans": 711,
+    "late": [],
+    "controller_requests": 2277,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 37.1908,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "dba1aaabf21364ddca569638087984b57647c4172c00b5f0e85fd6dc7dd8dfe5",
+      "trial/shadow-pairs.jsonl": "f91e2c9066fd8001f8d8a9f41becc78c1578396880d6063dd005fbbb4c6095e1",
+      "trial/shadow-observations.jsonl": "bed8a8a0fe6f912a83414c085c4071ff055a63530a6a19d783a4932ce9ce328b",
+      "trial/shadow-transport.json": "ae61e2fabfc1d6deddc9bba77d56338e4e74ddbef8555366cbbd0351003b51e2",
+      "nx/live-plan.jsonl": "427bdc86b494eac2cb148bf3d7177662c59179c84b5692ef6ce1976cd02e7c2a",
+      "active-plan-audit.json": "bed73b163875ccdb11b2a9d6da766484e00d18920c1e6a3d91178b94142238e7",
+      "stability.json": "497cfc5d3b40cab9a8e68983ad9ac93f72327b54cd829b51e55acf32a46f2a5b",
+      "trial/native-first-boundary.csv": "c20c5ed84c382989ff3ef076124d6bceff88689452bee573bbb120f2002e166a",
+      "nx/central-1.events.csv": "2e38c17b019ccccfe0b9ee1da13e4a7b66a0d8d58d612157c3e9d694389ca393",
+      "bounded-verdict.json": "241c5e3d6a85b007cf21a0f89f844d580fc3154c735c4677ce8c57f545cf158d"
+    },
+    "prepare": {
+      "native": {
+        "samples": 348,
+        "p50": 1.33573,
+        "p95": 4.099192,
+        "max": 7.344785
+      },
+      "reused": {
+        "samples": 363,
+        "p50": 0.516564,
+        "p95": 1.746977,
+        "max": 5.845402
+      }
+    },
+    "slot_to_submit": {
+      "samples": 711,
+      "p50": 0.941795,
+      "p95": 3.355517,
+      "max": 7.344785
+    },
+    "small_gains": 14,
+    "max_decision_ms": 8.60592,
+    "terminal": {
+      "frame": 2782,
+      "reason": "NX_authority",
+      "wait": "",
+      "decision_minus_prior_expiry_ms": 10.335765
+    },
+    "thermal": {
+      "peak_c": 83.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 32.072713,
+        "p95": 36.968574,
+        "max": 84.682242
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 2.430572,
+        "p95": 6.411168,
+        "max": 42.064314
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.981534,
+        "p95": 15.574333,
+        "max": 31.912392
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 9.075546,
+        "p95": 11.851165,
+        "max": 16.087962
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 51.366843,
+        "p95": 54.669559,
+        "max": 63.299798
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 36.066689,
+        "p95": 40.748046,
+        "max": 51.064558
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.205165,
+        "p95": 2.007307,
+        "max": 3.697865
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 95.358903,
+        "p95": 105.75814,
+        "max": 175.294835
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 350,
+        "p50": 96.809689,
+        "p95": 107.092492,
+        "max": 113.304466
+      },
+      "metric_to_decision": {
+        "samples": 350,
+        "p50": 2.796616,
+        "p95": 9.282298,
+        "max": 17.879802
+      },
+      "decision_to_first_request": {
+        "samples": 668,
+        "p50": 5.70066,
+        "p95": 9.62711,
+        "max": 17.194784
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 668,
+        "p50": 128.979828,
+        "p95": 149.081277,
+        "max": 159.081139
+      }
+    },
+    "first_detection": {
+      "frame": 2736,
+      "boxes": [
+        {
+          "label": 0,
+          "score": 0.6392514705657959,
+          "box": [
+            1324.6753840782064,
+            658.8667071449592,
+            1332.9900187176277,
+            672.2562895478849
+          ],
+          "unique_samples": 15,
+          "full": {
+            "pixels": 135,
+            "interior": 91,
+            "nearest_m": 123.12173894705678,
+            "farthest_m": 440.19296159837955,
+            "eligible": true
+          }
+        }
+      ],
+      "retained": true,
+      "gap": {
+        "frame": 2771,
+        "previous": 2764,
+        "age_s": 0.06999999900000001,
+        "tracks": [
+          4
+        ]
+      },
+      "depth_sha256": "a6d3f434d857608b8be39cc2ef4ec09e6cf9c1e5e519d203d214076e5d69d1f0",
+      "reason": 0,
+      "track_reasons": [
+        3
+      ]
+    }
+  },
+  "w14op": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 1052,
+      "available": 910,
+      "ms": {
+        "callback": {
+          "p50": 32.2283,
+          "p95": 35.9738,
+          "max": 58.5437
+        },
+        "first_send": {
+          "p50": 39.9322,
+          "p95": 43.8928,
+          "max": 74.1998
+        },
+        "verified_ack": {
+          "p50": 94.7762,
+          "p95": 101.2491,
+          "max": 139.4414
+        },
+        "nx_restore_pair": {
+          "p50": 50.0799,
+          "p95": 53.3184,
+          "max": 61.3251
+        },
+        "nx_inference": {
+          "p50": 35.7597,
+          "p95": 40.1465,
+          "max": 47.4022
+        },
+        "nx_metric": {
+          "p50": 1.2021,
+          "p95": 1.9528,
+          "max": 3.9928
+        }
+      }
+    },
+    "protected": 6210,
+    "skipped": 0,
+    "plans": 489,
+    "late": [
+      {
+        "frame": 1989,
+        "scene": 1977,
+        "to_submit_ms": 9.833328,
+        "to_decision_ms": 10.659887
+      }
+    ],
+    "controller_requests": 1506,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 25.0592,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "33e2cddcdf1eb2a583472af67d2bc2f7c638e0b7d0d495922cb56b3d1f52a413",
+      "trial/shadow-pairs.jsonl": "6a5b8e8ff2f9daf5e692f498ee95eed0a6398dd32d049c461e4242e6fe6b1a88",
+      "trial/shadow-observations.jsonl": "88bb1345896f0907898130fbb632d2292018adec6d0961ded230225c8eb5f9b0",
+      "trial/shadow-transport.json": "337785cbb6bf7a8765cf70920ffb395d9e35d01591326bdf3dfe2e36c41a44e4",
+      "nx/live-plan.jsonl": "d0a5d8297c918ee7682fce98513445f10ac7f45d3778b4a56982fa60e5872586",
+      "active-plan-audit.json": "21eb762bb623c7a0ab8d5ba08775d5b78e939f00f88c0d7e962adcd797011f47",
+      "stability.json": "069262df3861bd4c9260b85e2f59c4188257f12e6b5d9e9aff9a47d2c09a3f3e",
+      "trial/native-first-boundary.csv": "17b90160f8a4233c3b03e0b05c56017e05744c56761f865d80c7ef861dd54422",
+      "nx/central-1.events.csv": "5514c069e147a96ecee39c86ebe233e3f488845bdb57479d90547c9649b01213",
+      "bounded-verdict.json": "1807d6d3b990269550da7abb2483c48d814195501fa7c3275fa1fb9c3dcc3168"
+    },
+    "prepare": {
+      "reused": {
+        "samples": 253,
+        "p50": 0.498642,
+        "p95": 1.565883,
+        "max": 5.189666
+      },
+      "native": {
+        "samples": 236,
+        "p50": 1.354963,
+        "p95": 5.140225,
+        "max": 9.833328
+      }
+    },
+    "slot_to_submit": {
+      "samples": 489,
+      "p50": 0.922531,
+      "p95": 3.505123,
+      "max": 9.833328
+    },
+    "small_gains": 11,
+    "max_decision_ms": 10.659887,
+    "terminal": {
+      "frame": 1991,
+      "reason": "NX_authority",
+      "wait": "",
+      "decision_minus_prior_expiry_ms": -16.679678
+    },
+    "thermal": {
+      "peak_c": 80.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 32.22833,
+        "p95": 35.973845,
+        "max": 58.543663
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 1.789671,
+        "p95": 4.457805,
+        "max": 36.241305
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.803689,
+        "p95": 15.747192,
+        "max": 20.299063
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 9.040724,
+        "p95": 11.985802,
+        "max": 15.798462
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 50.079922,
+        "p95": 53.318445,
+        "max": 61.325112
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 35.759707,
+        "p95": 40.146527,
+        "max": 47.402191
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.202125,
+        "p95": 1.952842,
+        "max": 3.99279
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 94.77623,
+        "p95": 101.249084,
+        "max": 139.441364
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 239,
+        "p50": 96.025338,
+        "p95": 102.756686,
+        "max": 108.525203
+      },
+      "metric_to_decision": {
+        "samples": 239,
+        "p50": 2.677636,
+        "p95": 9.078196,
+        "max": 20.868685
+      },
+      "decision_to_first_request": {
+        "samples": 449,
+        "p50": 5.190563,
+        "p95": 9.198328,
+        "max": 16.51569
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 449,
+        "p50": 129.04719,
+        "p95": 149.067354,
+        "max": 169.084768
+      }
+    },
+    "first_detection": {
+      "frame": null,
+      "boxes": [],
+      "retained": false,
+      "track_reasons": []
+    }
+  },
+  "w14oq": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 987,
+      "available": 858,
+      "ms": {
+        "callback": {
+          "p50": 32.8275,
+          "p95": 36.9835,
+          "max": 48.1251
+        },
+        "first_send": {
+          "p50": 40.4153,
+          "p95": 45.9319,
+          "max": 177.5467
+        },
+        "verified_ack": {
+          "p50": 95.6885,
+          "p95": 103.5215,
+          "max": 247.4172
+        },
+        "nx_restore_pair": {
+          "p50": 50.7644,
+          "p95": 54.0471,
+          "max": 91.5108
+        },
+        "nx_inference": {
+          "p50": 35.9359,
+          "p95": 39.5913,
+          "max": 47.7263
+        },
+        "nx_metric": {
+          "p50": 1.6576,
+          "p95": 2.4112,
+          "max": 5.8562
+        }
+      }
+    },
+    "protected": 6514,
+    "skipped": 2,
+    "plans": 398,
+    "late": [],
+    "controller_requests": 1217,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 20.2174,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "a96e6715017b240a2e27af2b0ecc33387d843358c17a9273335d031ab7cce758",
+      "trial/shadow-pairs.jsonl": "3ac08820815b8bbc5229f2c224565d12e9a1abb081485d28d66c108af3dd4703",
+      "trial/shadow-observations.jsonl": "e748b6d9eb58c8fd9c3dec04b233c09805e3b724fe226eeb46bbe4dba04f2d1e",
+      "trial/shadow-transport.json": "bc7d32baa17cd43872662cea30046bf1c624cc5a67c7145c297645c90438d67f",
+      "nx/live-plan.jsonl": "8cd49496b21ad307c6d7571a2b3d3e02c6dca4911d0ef9ce2df7989b659a68b6",
+      "active-plan-audit.json": "76d6afb4c7c276f77ee436d8b9d0a583a4fef34d580fcfa0c195abaeb59e82af",
+      "stability.json": "f986ee489a1d7157b20a856c33f838fdd660f08b0e587e3779aabd96d45f387f",
+      "trial/native-first-boundary.csv": "17c21d741289c51d22fa8d53c1aed374adc87568e6a89670c563a83005c00bf0",
+      "nx/central-1.events.csv": "a5fc82a28185a2cdae10132d1ba97cd764f8d601695090b2aef4d68665868b57",
+      "bounded-verdict.json": "e3e1c02695b954e87c5efb2a7cec1cf0fbeacbe2eb2e6da3bc3781f902bf2d13"
+    },
+    "prepare": {
+      "prefetched": {
+        "samples": 91,
+        "p50": 0.38891,
+        "p95": 1.026918,
+        "max": 1.400244
+      },
+      "reused": {
+        "samples": 177,
+        "p50": 0.5557,
+        "p95": 1.734689,
+        "max": 5.103199
+      },
+      "pose": {
+        "samples": 130,
+        "p50": 1.28936,
+        "p95": 3.717355,
+        "max": 5.233988
+      }
+    },
+    "slot_to_submit": {
+      "samples": 398,
+      "p50": 0.672281,
+      "p95": 2.545568,
+      "max": 5.233988
+    },
+    "small_gains": 9,
+    "max_decision_ms": 7.847686,
+    "terminal": {
+      "frame": 1690,
+      "reason": "CARLA_server_trip",
+      "wait": "native_command_expiry_within_interval",
+      "decision_minus_prior_expiry_ms": 4.949748
+    },
+    "thermal": {
+      "peak_c": 80.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 32.827483,
+        "p95": 36.983457,
+        "max": 48.125119
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 1.729016,
+        "p95": 4.619461,
+        "max": 73.720342
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.91984,
+        "p95": 16.240594,
+        "max": 96.06852
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 9.139304,
+        "p95": 12.19458,
+        "max": 16.926409
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 50.764368,
+        "p95": 54.047115,
+        "max": 91.510792
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 35.935876,
+        "p95": 39.591309,
+        "max": 47.726302
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.65763,
+        "p95": 2.411195,
+        "max": 5.856188
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 95.688532,
+        "p95": 103.521466,
+        "max": 247.417214
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 196,
+        "p50": 96.557658,
+        "p95": 105.606207,
+        "max": 123.463269
+      },
+      "metric_to_decision": {
+        "samples": 196,
+        "p50": 1.987434,
+        "p95": 8.275286,
+        "max": 18.887236
+      },
+      "decision_to_first_request": {
+        "samples": 358,
+        "p50": 5.504783,
+        "p95": 9.755822,
+        "max": 18.277869
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 358,
+        "p50": 128.983555,
+        "p95": 149.062955,
+        "max": 159.49238
+      }
+    },
+    "first_detection": {
+      "frame": null,
+      "boxes": [],
+      "retained": false,
+      "track_reasons": []
+    },
+    "timing_comparable": false
+  },
+  "w14or": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 915,
+      "available": 790,
+      "ms": {
+        "callback": {
+          "p50": 32.7005,
+          "p95": 36.1204,
+          "max": 51.9792
+        },
+        "first_send": {
+          "p50": 41.2837,
+          "p95": 45.9224,
+          "max": 91.6664
+        },
+        "verified_ack": {
+          "p50": 96.3464,
+          "p95": 106.4206,
+          "max": 159.216
+        },
+        "nx_restore_pair": {
+          "p50": 50.4496,
+          "p95": 53.2548,
+          "max": 59.9097
+        },
+        "nx_inference": {
+          "p50": 35.4539,
+          "p95": 38.1123,
+          "max": 45.6765
+        },
+        "nx_metric": {
+          "p50": 1.6395,
+          "p95": 2.222,
+          "max": 4.8939
+        }
+      }
+    },
+    "protected": 7082,
+    "skipped": 0,
+    "plans": 233,
+    "late": [],
+    "controller_requests": 656,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 10.7492,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "3c0b10464b6c30d25b94797b53d3ac4b6ef0b69879458ac1df8812fe44c535f7",
+      "trial/shadow-pairs.jsonl": "956cce14b4770b82af18adb308a4fa08302b43eda39931091b6d242ba99bb8fc",
+      "trial/shadow-observations.jsonl": "b9b5c7c91bf09bcd022b4dfb2bcbb2af891564db68136e1ff83e115cffff6a58",
+      "trial/shadow-transport.json": "facb2cbd79e75a5d72bf10cc645853521b3e9830ef46157995d0112619b89661",
+      "nx/live-plan.jsonl": "53912790844c836d195747e71175809a39588b349d60ed9bd94dbf4ac672282a",
+      "active-plan-audit.json": "af63b4ab543302005c859baa318396f5e2b0893296fe45c6624c35290d585f85",
+      "stability.json": "d8039435f0ce86061a49ff84956d6bfd6b8a061d41c84897eba4adabbc0fae92",
+      "trial/native-first-boundary.csv": "5389408422df018755493685b43842c90c599f1be0af7dc1f74a08528d5cf9ab",
+      "nx/central-1.events.csv": "ef65610313663b3a4dffdae71732f86ce73214dc2e2eedced990b72f48bfd227",
+      "bounded-verdict.json": "7a02c65cf6f9b1aa28121d1c742fa2985d09f1380911ecbc86e4da914078a73c"
+    },
+    "prepare": {
+      "prefetched": {
+        "samples": 54,
+        "p50": 0.391857,
+        "p95": 1.03582,
+        "max": 1.295991
+      },
+      "reused": {
+        "samples": 110,
+        "p50": 0.570488,
+        "p95": 1.901618,
+        "max": 3.270091
+      },
+      "pose": {
+        "samples": 69,
+        "p50": 1.241845,
+        "p95": 4.077582,
+        "max": 5.549837
+      }
+    },
+    "slot_to_submit": {
+      "samples": 233,
+      "p50": 0.638587,
+      "p95": 2.352933,
+      "max": 5.549837
+    },
+    "small_gains": 4,
+    "max_decision_ms": 7.270295,
+    "terminal": {
+      "frame": 1125,
+      "reason": "NX_authority",
+      "wait": "",
+      "decision_minus_prior_expiry_ms": -2.726259
+    },
+    "thermal": {
+      "peak_c": 79.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 32.700513,
+        "p95": 36.120392,
+        "max": 51.979158
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 2.431892,
+        "p95": 7.159752,
+        "max": 37.21341
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 13.169596,
+        "p95": 15.755804,
+        "max": 32.123784
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 8.937316,
+        "p95": 11.715821,
+        "max": 16.319245
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 50.44963,
+        "p95": 53.254809,
+        "max": 59.909697
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 35.453878,
+        "p95": 38.112347,
+        "max": 45.676478
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.639461,
+        "p95": 2.222015,
+        "max": 4.893873
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 96.34644,
+        "p95": 106.420593,
+        "max": 159.215956
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 114,
+        "p50": 97.075841,
+        "p95": 107.409582,
+        "max": 109.521359
+      },
+      "metric_to_decision": {
+        "samples": 114,
+        "p50": 1.906289,
+        "p95": 5.536524,
+        "max": 13.225013
+      },
+      "decision_to_first_request": {
+        "samples": 193,
+        "p50": 5.937949,
+        "p95": 9.639196,
+        "max": 45.477111
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 193,
+        "p50": 138.796869,
+        "p95": 149.13974,
+        "max": 179.534715
+      }
+    },
+    "first_detection": {
+      "frame": 1108,
+      "boxes": [
+        {
+          "label": 2,
+          "score": 0.6156356334686279,
+          "box": [
+            1304.380223839483,
+            658.4665070814722,
+            1314.1109578480505,
+            664.2069677481802
+          ],
+          "unique_samples": 12,
+          "full": {
+            "pixels": 77,
+            "interior": 45,
+            "nearest_m": 230.69415691224873,
+            "farthest_m": 547.5151264355549,
+            "eligible": true
+          }
+        }
+      ],
+      "retained": true,
+      "gap": {
+        "frame": 1115,
+        "previous": 1108,
+        "age_s": 0.06999999900000001,
+        "tracks": [
+          4
+        ],
+        "margin_px": 10,
+        "depth_sha256": "1e8d3a60c122b59e1cdf8aa5667a2ec1c7e81cef0ddf813cc4b671185dab22c8",
+        "region": {
+          "pixels": 837,
+          "interior": 837,
+          "nearest_m": 115.17135227335129,
+          "farthest_m": 551.5821706361958
+        }
+      },
+      "depth_sha256": "a90d84ed556ddb9a321118b72916c9cf38c794c55c46a0b75e40c2ef60e1b624",
+      "reason": 0,
+      "track_reasons": [
+        3
+      ]
+    },
+    "timing_comparable": false,
+    "image_socket": {
+      "pairs": 1142,
+      "totals": {
+        "sent": 1813425353,
+        "retransmitted": 0,
+        "busy_us": 34218000,
+        "window_us": 0,
+        "buffer_us": 0
+      },
+      "with_retransmit": 0,
+      "busy_ms": {
+        "p50": 29.0,
+        "p95": 39.0,
+        "max": 75.0
+      },
+      "rtt_ms": {
+        "p50": 4.852,
+        "p95": 6.568,
+        "max": 11.529
+      },
+      "longest_busy": {
+        "frame": 961,
+        "rtt_us": 9632,
+        "cwnd": 542,
+        "queued_bytes": 456153,
+        "sent": 1647446,
+        "retransmitted": 0,
+        "busy_us": 75000,
+        "window_us": 0,
+        "buffer_us": 0
+      }
+    },
+    "replay": {
+      "real": [
+        {
+          "frame": 1108,
+          "depth_sha256": "a90d84ed556ddb9a321118b72916c9cf38c794c55c46a0b75e40c2ef60e1b624",
+          "status": 1,
+          "corridor": 0,
+          "reason": 8,
+          "tracks": [
+            2
+          ]
+        },
+        {
+          "frame": 1115,
+          "depth_sha256": "1e8d3a60c122b59e1cdf8aa5667a2ec1c7e81cef0ddf813cc4b671185dab22c8",
+          "status": 0,
+          "corridor": 0,
+          "reason": 0,
+          "tracks": [
+            4
+          ]
+        }
+      ],
+      "far": [
+        {
+          "frame": 1108,
+          "depth_sha256": "a90d84ed556ddb9a321118b72916c9cf38c794c55c46a0b75e40c2ef60e1b624",
+          "status": 0,
+          "corridor": 0,
+          "reason": 0,
+          "tracks": [
+            3
+          ]
+        },
+        {
+          "frame": 1115,
+          "depth_sha256": "1e8d3a60c122b59e1cdf8aa5667a2ec1c7e81cef0ddf813cc4b671185dab22c8",
+          "status": 0,
+          "corridor": 0,
+          "reason": 0,
+          "tracks": [
+            4
+          ]
+        }
+      ],
+      "range": [
+        {
+          "frame": 1108,
+          "depth_sha256": "a90d84ed556ddb9a321118b72916c9cf38c794c55c46a0b75e40c2ef60e1b624",
+          "status": 0,
+          "corridor": 0,
+          "reason": 0,
+          "tracks": [
+            3
+          ]
+        },
+        {
+          "frame": 1115,
+          "depth_sha256": "1e8d3a60c122b59e1cdf8aa5667a2ec1c7e81cef0ddf813cc4b671185dab22c8",
+          "status": 0,
+          "corridor": 0,
+          "reason": 0,
+          "tracks": []
+        }
+      ]
+    }
+  },
+  "w14os": {
+    "transport": {
+      "pairs": 1142,
+      "fresh": 1035,
+      "available": 727,
+      "ms": {
+        "callback": {
+          "p50": 33.4615,
+          "p95": 36.2093,
+          "max": 55.2307
+        },
+        "first_send": {
+          "p50": 41.4819,
+          "p95": 45.7891,
+          "max": 150.6558
+        },
+        "verified_ack": {
+          "p50": 95.4375,
+          "p95": 101.595,
+          "max": 220.448
+        },
+        "nx_restore_pair": {
+          "p50": 50.7126,
+          "p95": 53.6859,
+          "max": 80.3201
+        },
+        "nx_inference": {
+          "p50": 35.3964,
+          "p95": 36.8969,
+          "max": 40.8807
+        },
+        "nx_metric": {
+          "p50": 1.1487,
+          "p95": 1.5551,
+          "max": 2.5218
+        }
+      }
+    },
+    "protected": 7746,
+    "skipped": 1,
+    "plans": 28,
+    "late": [],
+    "controller_requests": 1,
+    "target_band_s": 0.0,
+    "peak_active_kmh": 0.0,
+    "plateau": false,
+    "stable": false,
+    "sha256": {
+      "trial/result.json": "148939034815fe34a662dc7fdfdb010d11e3d3e23d3cfdf2e6e4b62adf4bede9",
+      "trial/shadow-pairs.jsonl": "e82aac1bda2c63ba7f6affd3cea870381da066bfecfafe7df4ee3af3904205d0",
+      "trial/shadow-observations.jsonl": "e1f2e6cb5507f984f12dfd5d8b057f951dbf5a991cd11137806229b28e34e7eb",
+      "trial/shadow-transport.json": "8ac2dcbffdcc26f203023756681d50e80ac447505bb1fc04dfc7d1fe3dc4bb2a",
+      "nx/live-plan.jsonl": "c43ca770bb6188085dc59db3e15fe0dee842f26f0547c3128f0b65326e19d1af",
+      "active-plan-audit.json": "f414083f4dc0b9576e280f66201b68fe65004d35187295e0d55757c5b367b4ba",
+      "stability.json": "b5ebb9e62793d24dd06b5fae367cceaec6900b8f5a76999544bd0a51e376fad9",
+      "trial/native-first-boundary.csv": "8202976d5447417517c70ac6f076cd213baa6ddad63d9dcf75a4323728318860",
+      "nx/central-1.events.csv": "cb9e791df006882686f1b9d2aae5d06efed9820f1304ed4cbf79f845b564e9d4",
+      "bounded-verdict.json": "dc48cf55cdc1db891646742964890416f4dcc8392e7439e3695d521e762a5b98"
+    },
+    "prepare": {
+      "native": {
+        "samples": 17,
+        "p50": 0.975496,
+        "p95": 3.737273,
+        "max": 3.737273
+      },
+      "reused": {
+        "samples": 11,
+        "p50": 0.469555,
+        "p95": 1.693349,
+        "max": 1.693349
+      }
+    },
+    "slot_to_submit": {
+      "samples": 28,
+      "p50": 0.810401,
+      "p95": 2.047444,
+      "max": 3.737273
+    },
+    "small_gains": 4,
+    "max_decision_ms": 4.367314,
+    "terminal": {
+      "frame": 456,
+      "reason": "CARLA_server_trip",
+      "wait": "native_command_expiry_within_interval",
+      "decision_minus_prior_expiry_ms": 41.192538
+    },
+    "thermal": {
+      "peak_c": 78.0,
+      "counter_delta": 0,
+      "max_perf_pct": 70,
+      "restored_pct": 100
+    },
+    "latency_ms": {
+      "capture_to_rgb_depth_callback": {
+        "samples": 1142,
+        "p50": 33.461478,
+        "p95": 36.209321,
+        "max": 55.230738
+      },
+      "callback_to_transport": {
+        "samples": 1142,
+        "p50": 1.962234,
+        "p95": 4.889463,
+        "max": 69.963668
+      },
+      "compression": {
+        "samples": 1142,
+        "p50": 12.842021,
+        "p95": 15.805896,
+        "max": 64.486103
+      },
+      "transmit_and_host_barrier": {
+        "samples": 1142,
+        "p50": 8.935013,
+        "p95": 11.400475,
+        "max": 47.391471
+      },
+      "nx_receive_and_restore": {
+        "samples": 1142,
+        "p50": 50.712642,
+        "p95": 53.685867,
+        "max": 80.320136
+      },
+      "inference": {
+        "samples": 1142,
+        "p50": 35.396352,
+        "p95": 36.896863,
+        "max": 40.880738
+      },
+      "native_metric": {
+        "samples": 1142,
+        "p50": 1.148655,
+        "p95": 1.555135,
+        "max": 2.521798
+      },
+      "capture_to_host_ack": {
+        "samples": 1142,
+        "p50": 95.437536,
+        "p95": 101.594987,
+        "max": 220.447981
+      },
+      "capture_to_metric_on_planned_frames": {
+        "samples": 19,
+        "p50": 127.727563,
+        "p95": 169.407191,
+        "max": 169.407191
+      },
+      "metric_to_decision": {
+        "samples": 19,
+        "p50": 1.977873,
+        "p95": 12.253716,
+        "max": 12.253716
+      },
+      "decision_to_first_request": {
+        "samples": 1,
+        "p50": 3.197762,
+        "p95": 3.197762,
+        "max": 3.197762
+      },
+      "capture_to_first_physical_apply": {
+        "samples": 1,
+        "p50": 179.53556,
+        "p95": 179.53556,
+        "max": 179.53556
+      }
+    },
+    "first_detection": {
+      "frame": null,
+      "boxes": [],
+      "retained": false,
+      "track_reasons": []
+    },
+    "image_socket": {
+      "pairs": 1142,
+      "totals": {
+        "sent": 1591595626,
+        "retransmitted": 0,
+        "busy_us": 33635000,
+        "window_us": 1159000,
+        "buffer_us": 0
+      },
+      "with_retransmit": 0,
+      "busy_ms": {
+        "p50": 28.0,
+        "p95": 37.0,
+        "max": 84.0
+      },
+      "rtt_ms": {
+        "p50": 4.503,
+        "p95": 5.502,
+        "max": 10.843
+      },
+      "longest_busy": {
+        "frame": 207,
+        "rtt_us": 4390,
+        "cwnd": 54,
+        "queued_bytes": 293602,
+        "sent": 1393302,
+        "retransmitted": 0,
+        "busy_us": 84000,
+        "window_us": 50000,
+        "buffer_us": 0
+      }
+    }
+  }
+}
