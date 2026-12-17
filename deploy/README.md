@@ -8,7 +8,7 @@
 
 | 범위 | 보고서 |
 | --- | --- |
-| 20km/h 실시간 분산 시험 | [정속 제어와 정상 제동, IMU·통신 상실](m14-1-wall20.md) · [정지 차량](m14-1-wall-obstacle.md) · [횡단 보행자](m14-1-wall-crossing.md) |
+| 20km/h 실시간 분산 시험 | [정속 제어와 정상 제동, IMU·통신 상실](m14-1-wall20.md) · [독립 전원 확인](m14-1-link-power.md) · [정지 차량](m14-1-wall-obstacle.md) · [횡단 보행자](m14-1-wall-crossing.md) |
 | 20km/h 실시간 선행차 | [초기 추적 상실](m14-1-wall-follow.md) · [추종과 정상 정차, 감시 기록 누락](m14-1-wall-tracking.md) · [제어 경계와 엄격 판정 통과](m14-1-wall-control.md) · [기록 재생](../docs/media/carla/README.md#20kmh-분산-실시간-주행) |
 | 40km/h 기능 시험 | [40·60km/h 전방 요청 미전달](m14-command-loss.md) · [직선 주행과 정상·보호 제동](m14-2-straight40.md) · [정지 차량, 급감속과 곡선](m14-2-interactions.md) · [Host와 Orin NX의 제어 교환](m14-2-distributed.md) |
 | 60km/h 기능 시험 | [단독 주행과 입력 상실](m14-3-straight60.md) · [정지 차량과 급감속 선행차 보호](m14-3-protection.md) · [Host와 Orin NX의 제어 대기](m14-3-distributed.md) · [장거리 깊이 처리 시간](m14-3-depth-scan.md) · [독립 직선과 장거리 영상 한계](m14-3-visibility.md) · [가속 중 위치 추정과 보호 전환](m14-3-localization.md) |
