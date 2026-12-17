@@ -84,6 +84,27 @@ class DdsLifecycleBookkeepingTest(unittest.TestCase):
         module=runpy.run_path(str(RUNNER),run_name='diagnostic')
         self.assertEqual(module['lifetime_result']('{invalid\n[]\nnull\n'),{})
 
+    def test_empty_and_truncated_event_csv_are_rejected_by_operating_evidence_check(self):
+        with patch.object(sys,'path',[str(RUNNER.parent),*sys.path]):
+            module=runpy.run_path(str(RUNNER.parent/'check_dds_operating_profile.py'),run_name='diagnostic')
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            for role,cpu in (('central',1),('zone',2)):
+                prefix=f'{role}-42'
+                (folder/f'{prefix}.reader-qos.csv').write_text('read,matches\n1,1\n')
+                (folder/f'{prefix}.writer-qos.csv').write_text('read,matches\n1,1\n')
+                for phase in ('matched','closing'):
+                    (folder/f'{prefix}.{phase}.threads.csv').write_text(f'policy,priority,affinity\n0,0,{cpu};\n')
+                (folder/f'{prefix}.reader-status.csv').write_text('rejected_rc,lost_rc\n0,0\n')
+                (folder/f'{prefix}.csv').write_text('event,accepted,time_ns,deadline_ns,inner_expiry_ns\nreceive,1,10,20,20\n')
+            detail={'functional':'PASS','control_gate_open':False,'processes':[
+                {'role':r,'epoch':42,'exit':0,'summary':{'functional':True,'control_gate_open':False}} for r in ('central','zone')]}
+            self.assertEqual(module['evidence_errors'](folder,{'case':'normal','config':'D'},detail),[])
+            (folder/'central-42.csv').write_text('event,accepted,time_ns,deadline_ns,inner_expiry_ns\n')
+            self.assertTrue(any('empty event trace' in e for e in module['evidence_errors'](folder,{'case':'normal','config':'D'},detail)))
+            (folder/'central-42.csv').write_text('event,accepted,time_ns,deadline_ns,inner_expiry_ns\nreceive,1\n')
+            self.assertTrue(any('truncated event row' in e for e in module['evidence_errors'](folder,{'case':'normal','config':'D'},detail)))
+
     def test_real_process_build_failure_retains_every_planned_case(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp=Path(tmp);compiler=tmp/'gcc';compiler.write_text('#!/bin/sh\necho deliberate compiler failure\nexit 7\n');compiler.chmod(0o755)

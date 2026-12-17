@@ -52,7 +52,8 @@ def checked_result(folder, result, code=0, error=''):
         try:text=path.read_text(errors='replace')
         except OSError as missing:issues.append(f'missing/unreadable {role}.stderr: {missing}');continue
         if any(marker in text for marker in ('WARNING: ThreadSanitizer','FATAL: ThreadSanitizer',
-                'ERROR: AddressSanitizer','ERROR: LeakSanitizer','UndefinedBehaviorSanitizer','runtime error:')):
+                'ERROR: AddressSanitizer','AddressSanitizer:DEADLYSIGNAL','ERROR: LeakSanitizer',
+                'UndefinedBehaviorSanitizer','runtime error:')):
             issues.append(f'sanitizer diagnostic in {role}.stderr')
     return {**result,'verdict':'FAIL' if issues else 'PASS','runner_exit':code,
             'diagnostic_errors':list(dict.fromkeys(issues))}
@@ -120,19 +121,20 @@ def child(folder, binary, condition):
             for stream in streams:stream.close()
         (folder/'events.json').write_text(json.dumps(times,indent=2)+'\n')
         summaries={role:json.loads((folder/(role+'.json')).read_text()) for role in ('central','zone')}
-        rows=list(csv.DictReader((folder/'zone.csv').open()));seen=set();bad=0
+        with (folder/'zone.csv').open() as stream:rows=list(csv.DictReader(stream))
+        seen=set();bad=0
         for r in rows:
             if r['event']!='receive' or r['accepted']!='1':continue
             identity=(r['epoch'],r['sequence'])
             if r['epoch']!='42' or identity in seen or not (int(r['source_ns'])<=int(r['time_ns'])<int(r['expiry_ns'])) or int(r['time_ns'])-int(r['source_ns'])>30_000_000:bad+=1
             seen.add(identity)
-        echoes=list(csv.DictReader((folder/'central.csv').open()))
+        with (folder/'central.csv').open() as stream:echoes=list(csv.DictReader(stream))
         expired_echoes=sum(r['event']=='echo' and (int(r['time_ns'])>=int(r['expiry_ns']) or int(r['time_ns'])-int(r['source_ns'])>30_000_000) for r in echoes)
         c,z=summaries['central'],summaries['zone'];thread_ok=all(x['tasks'] and all(t['affinity']==[1] and t['policy']==0 and t['priority']==0 for t in x['tasks']) for x in setup)
         ok=thread_ok and codes==[0,0] and bad==0 and c['echo_mismatch']==0 and all(x['cpu']==1 and x['affinity_count']==1 and x['cpu1']==1 and x['policy']==0 for x in (c,z))
-        if condition in ('normal','loaded'):ok=ok and z['accepted']==100 and z['rejected']==3 and c['received']==103 and not(c['channel_failures']+z['channel_failures'])
+        if condition in ('normal','loaded'):ok=ok and z['accepted']==100 and z['rejected']==3 and c['received']==103 and expired_echoes==1 and not(c['channel_failures']+z['channel_failures'])
         elif condition=='overflow':ok=ok and c['channel_failures']+z['channel_failures']>0
-        else:ok=ok and (z['accepted']<100 or c['received']<103 or z['rejected']>3 or expired_echoes>1)
+        else:ok=ok and z['accepted']>0 and c['received']>0 and (z['accepted']<100 or c['received']<103 or z['rejected']>3 or expired_echoes>1)
         if load:
             data=json.loads((folder/'load.json').read_text());ok=ok and data['affinity']==[1] and data['policy']==0 and data['priority']==0 and data['cpu_ns']>100_000_000
         result={'verdict':'PASS' if ok else 'FAIL','invalid_accepted':bad,'expired_echoes':expired_echoes,'codes':codes,**summaries}

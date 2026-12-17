@@ -189,11 +189,11 @@ def main():
                     except OSError as error:code=127;(folder/'launch-error.txt').write_text(str(error))
                 logs=[folder/'run.log',*folder.glob('*.stderr')];text='\n'.join(f.read_text(errors='replace') for f in logs)
                 warnings=text.count('WARNING: ThreadSanitizer')
-                bad=any(x in text for x in ('WARNING: ThreadSanitizer','FATAL: ThreadSanitizer','ERROR: AddressSanitizer','ERROR: LeakSanitizer','runtime error:'))
+                bad=any(x in text for x in ('WARNING: ThreadSanitizer','FATAL: ThreadSanitizer','ERROR: AddressSanitizer','AddressSanitizer:DEADLYSIGNAL','ERROR: LeakSanitizer','UndefinedBehaviorSanitizer','runtime error:'))
                 detail=json.loads((folder/'result.json').read_text()) if (folder/'result.json').exists() else {}
                 if case in ('bucket','whc'):
                     detail=lifetime_result((folder/'run.log').read_text())
-                    functional='PASS' if detail.get('free_held')==0 and detail.get('last_access_ns',1)<=detail.get('scope_end_ns',0)<=detail.get('free_ns',0) else 'FAIL'
+                    functional='PASS' if detail.get('free_held')==0 and 0<detail.get('last_access_ns',0)<=detail.get('scope_end_ns',0)<=detail.get('free_ns',0) else 'FAIL'
                 else:functional=detail.get('functional','FAIL')
                 row={'profile':profile,'case':case,'exit':code,'functional':functional,'tsan_warnings':warnings,'sanitizer_clean':not bad,'verdict':'PASS' if code==0 and not bad and functional=='PASS' else 'FAIL','result':detail}
                 row['sanitizer_verdict']=('FAIL' if bad else 'NOT APPLICABLE' if not san else
