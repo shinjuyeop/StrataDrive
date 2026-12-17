@@ -61,13 +61,17 @@ def inputs(run, metric, gap):
         yield q, data
 
 
-def compare(run, metric, planner, route, previous):
+def compare(run, metric, planner, route, previous, check_expiry=False):
     records = []
+    replayed = {}
+
+    def observe(scene):
+        replayed[scene['frame']] = dict(nx_metric=scene)
 
     def collect(model, gap):
         records.extend(inputs(run, model, gap))
 
-    evidence = replay(run/'trial', metric, previous, after_gap=collect)
+    evidence = replay(run/'trial', metric, previous, after_gap=collect, observe=observe)
     lines = route.read_bytes()
     header, sep, points = lines.partition(b'\n')
     require(header == b'PROFILE M14-2-S01-WALL' and sep and points, 'expected S01 wall route')
@@ -95,6 +99,28 @@ def compare(run, metric, planner, route, previous):
                               accepted=bool(candidate and plan['reason'] == 0),
                               candidate_expiry_ns=candidate['expiry_ns'] if candidate else None,
                               clear_m=plan['limits'][4], stopping_m=plan['limits'][7]))
+        if check_expiry:
+            from audit_active_plan import person_expiry
+            from live_planning import dispatch_expiry
+            release = q['slot']
+            verdict = replayed[scene['stamp'][2]]['nx_metric']
+            require(verdict['reason'] == scene['reason'] == 11, 'expected PersonMargin replay')
+            checks = (lambda: dispatch_expiry(scene, release),
+                      lambda: person_expiry(run, replayed, verdict, scene['stamp'][3], release))
+            for name, check in zip(('dispatch', 'audit'), checks):
+                if release + 10_000_000 >= expiry:
+                    require(not decisions[-1]['accepted'], 'accepted stale margin')
+                    try:
+                        check()
+                    except ValueError:
+                        decisions[-1][name] = 'rejected'
+                    else:
+                        raise ValueError('uncovered release passed expiry check')
+                else:
+                    end = check()
+                    require(decisions[-1]['accepted'] and candidate['expiry_ns'] == end <= expiry,
+                            'native, dispatch and receipt expiry disagree')
+                    decisions[-1][name] = end
     return dict(scene=evidence, route_sha256=hashlib.sha256(lines).hexdigest(), releases=decisions)
 
 
@@ -103,4 +129,6 @@ if __name__ == '__main__':
     for name in ('run', 'metric', 'planner', 'route'):
         parser.add_argument(name, type=Path)
     parser.add_argument('--previous', type=int, required=True)
+    parser.add_argument('--check-expiry', action='store_true',
+                        help='cross-check the isolated --authority profile against NX receipts')
     print(json.dumps(compare(**vars(parser.parse_args())), indent=2, allow_nan=False))

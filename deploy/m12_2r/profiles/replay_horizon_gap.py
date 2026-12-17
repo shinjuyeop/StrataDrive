@@ -7,7 +7,7 @@ from pathlib import Path
 from nx_metric_shadow import NativeMetricShadow
 
 
-def replay(trial, executable, previous=None, *, after_gap=None):
+def replay(trial, executable, previous=None, *, after_gap=None, observe=None):
     packets = json.loads((trial/'shadow-transport.json').read_bytes())
     index = next((i for i, p in enumerate(packets)
                   if p['detections'] and previous in (None, p['frame'])), None)
@@ -41,6 +41,8 @@ def replay(trial, executable, previous=None, *, after_gap=None):
                 scene = metric.ingest(meta, packet, pixels, overlapping=True)
                 if not scene['accepted'] or (scene['frame'], scene['source_ns']) != (frame, meta['source_ns']):
                     raise ValueError('scene identity')
+                if observe is not None:
+                    observe(scene)
                 result.append(dict(frame=frame, depth_sha256=pair['depth_sha256'], status=scene['status'],
                                    corridor=scene['corridor']['status'], reason=scene['reason'],
                                    tracks=[t['reason'] for t in scene['tracks']]))

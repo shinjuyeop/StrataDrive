@@ -364,3 +364,28 @@ done
 ```bash
 PYTHONPATH=deploy python3 deploy/m12_2r/compare_horizon_contention.py "$root/overlap" --live "$root" | cmp - deploy/m14-2-contention.json
 ```
+
+## 원래 추적 만료와 Host 물리 누락의 분리 검증
+
+2026-12-17에 두 원본을 별도로 재생했다. 40km/h 기능 결과는 유지한다. 실시간 SIL은 미수용이며 새 주행은 없었다.
+
+- w14rb에서 기존 조기 발행 검사와 사후 감사는 장면 만료와 80ms 중 이른 값만 기대했다. 보행자 추적을 잃은 뒤의 제한적 통과 후보는 그보다 이른 **마지막 실제 관측의 만료**도 지켜야 한다. 격리한 `--authority`는 송신부가 추적 원본을 사용하고 감사기는 직전 검출과 NX 물리 수신 기록에서 독립적으로 만료를 계산한다. 동일 관측 ID, 분류, 상실 사유, 단일 객체, 나이와 10ms 전체 구간을 확인한다. Learned에는 적용하지 않는다.
+- 노출 2959→2966에서 자세 2975는 34.486ms가 남았다. 네이티브 계획·발행 검사·수신 원본 감사가 모두 NX 시각 1122124349115450ns에서 끝났다. 자세 2978은 4.360ms만 남아 셋 모두 거부했다. 이는 두 입력의 재생 결과다. 새로운 관측 없이 다음 슬롯의 정상 권한을 확보할 수 없다.
+- w14ox의 물리 기록은 프레임이 연속됐지만 1082와 2293 다음 예약 간격이 각각 20ms였다. 아래 수치는 직전 Host 예약 기준 실제 경과 ms다. 두 구간 모두 적용 중 만료는 없었고, 후속 3019 부근의 인식 상실과 시점이 다르다.
+
+| 프레임 | 첫 처리 | 선택 | 적용 | 물리 종료 | 획득 종료 | 인코딩 시작~끝 | 발행 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1082 | 0.003 | 9.852 | 9.990 | 11.157 | 11.327 | 11.456~11.884 | 11.888 |
+| 2293 | 0.002 | 8.359 | 8.484 | 9.488 | 9.641 | 9.754~10.160 | 10.164 |
+
+두 경우 모두 첫 처리와 최종 선택 사이가 길었다. 첫 회차는 물리 처리 중, 둘째는 인코딩 중에 다음 예약에 도달했다. 반면 20km/h w14ls의 2837은 적용 0.119ms, 물리 종료 29.634ms, 발행 30.185ms로 3회 누락과 적용 중 만료가 함께 발생했다. 누락 위치만으로 추론 경합이 원인이라고 단정할 수 없다.
+
+위 재생 명령의 새 작업 폴더에서 `--fringe` 대신 `--authority`를 지정하고 아래를 실행한다. 이번 검증은 보존한 fringe 소스에 두 Python 모듈 패치만 적용하고 같은 C++ 실행 파일을 사용했다. 결과는 외장 `night/long/high/horizon/authority/{confirm,gaps,s01}.json`에 있다.
+
+```bash
+export PYTHONPATH="$src:$src/deploy:$src/deploy/m12_2r:$src/tests/integration/carla:$src/tests/integration/perception"
+python3 "$p/check_horizon_authority.py"
+python3 "$p/replay_gap_planner.py" "$root/w14rb" "$b/m11_metric_replay" \
+    "$b/m11_classical_replay" "$root/w14rb-route.txt" --previous 2959 --check-expiry
+python3 deploy/m12_2r/wall_release_gaps.py "$root/w14ox"
+```
