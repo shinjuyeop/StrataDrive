@@ -53,7 +53,8 @@ def junit(path):
         name = case.attrib["name"]
         if name in result:
             raise ValueError(f"duplicate test: {name}")
-        result[name] = "FAIL" if case.find("failure") is not None or case.find("error") is not None else "NOT RUN" if case.find("skipped") is not None else "PASS"
+        result[name] = ("FAIL" if case.find("failure") is not None or case.find("error") is not None else
+                        "NOT RUN" if case.find("skipped") is not None or case.get("status") == "notrun" else "PASS")
     return result
 
 
@@ -109,12 +110,14 @@ def export(raw, output, metadata):
                 if not (1_200_000_000 <= data["first_fault_ns"] <= data["all_protected_ns"] <= 1_300_000_000):
                     raise ValueError(f"wrong injection/protection interval: {profile}/{name}")
             report["scenarios"][f"{profile}/{name}"] = {"test": test, **data}
-        rows = list(csv.DictReader((raw / "normal" / f"{name}.csv").open()))
+        with (raw / "normal" / f"{name}.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        if not rows:
+            raise ValueError(f"empty scenario trace: {name}")
         # Original integer source timestamps and values are copied verbatim.
         keep = set(range(0, len(rows), 2)) | {len(rows)-1}
         for ns in (1_200_000_000, 2_300_000_000, report["scenarios"][f"normal/{name}"]["first_fault_ns"]):
-            if rows:
-                keep.add(min(range(len(rows)), key=lambda i: abs(float(rows[i]["elapsed_ms"]) - ns/1e6)))
+            keep.add(min(range(len(rows)), key=lambda i: abs(float(rows[i]["elapsed_ms"]) - ns/1e6)))
         with (output / f"{name}.csv").open("w") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0])); writer.writeheader()
             writer.writerows(rows[i] for i in sorted(keep))
@@ -129,7 +132,8 @@ def plot(output):
     import matplotlib.pyplot as plt
     matplotlib.rcParams["svg.fonttype"] = "none"
     for name in ("logical-normal", "logical-feedback-loss", "logical-rejoin"):
-        rows = list(csv.DictReader((output / f"{name}.csv").open()))
+        with (output / f"{name}.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
         x = [float(r["elapsed_ms"])/1000 for r in rows]
         fig, axes = plt.subplots(3, 1, sharex=True, figsize=(7.2, 5.4), constrained_layout=True)
         for ax, field, label in zip(axes, ("angle_rad", "pressure_pa", "torque_nm"), ("Angle [rad]", "Pressure [MPa]", "Torque [Nm]")):

@@ -2,6 +2,7 @@
 """Offline campaign analysis in a new directory; never alter collected originals."""
 import argparse
 import csv
+import errno
 import json
 import os
 from pathlib import Path
@@ -36,8 +37,13 @@ def read_csv(path):
 def copy_input(source, target):
     # Trace is large and is only opened read-only by the analyzer. All potentially
     # regenerated CSV/JSONs must be copied, not hard-linked to collected originals.
-    if str(source).endswith("/kernel.trace"):
-        os.link(source, target)
+    if Path(source).name == "kernel.trace":
+        try:
+            os.link(source, target)
+        except OSError as error:
+            if error.errno != errno.EXDEV:
+                raise
+            shutil.copy2(source, target)
     else:
         shutil.copy2(source, target)
     return target

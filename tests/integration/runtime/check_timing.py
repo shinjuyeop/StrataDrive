@@ -248,6 +248,7 @@ def owner_cycle_metrics(runs, period_ns):
         for row in (r for r in run if not r["ran"]):
             position = bisect_left(slots, row["slot"])
             previous = executed[position - 1] if position else None
+            require(position < len(executed), "owner did not reach monitoring tail")
             following = executed[position]  # Valid traces always complete the last slot.
             location = ("inside_previous_body" if previous and row["release_ns"] <= previous["end_ns"] else
                         "before_requested_wake" if row["release_ns"] < following["wake_target_ns"] else "after_requested_wake")
@@ -453,6 +454,8 @@ def analyze_multirate(directory, metadata):
             require(row["deadline_ns"] == row["release_ns"] + task["deadline_ns"], "deadline inferred from period")
             if not row["ran"] or row["end_ns"] > row["deadline_ns"]:
                 require(row["detected_ns"] >= row["deadline_ns"], "independent monitor omitted missed work")
+            if row["detected_ns"]:
+                require(row["detected_ns"] >= row["deadline_ns"], "early deadline fault")
             if row["ran"]:
                 require(row["start_ns"] <= row["phase_ns"] <= row["end_ns"], "invalid phase clock")
                 require(0 <= row["ecu_elapsed_ns"] <= row["end_ns"] - row["start_ns"], "physics/injection included as ECU cost")
@@ -475,7 +478,7 @@ def analyze_multirate(directory, metadata):
         require(all(r["physics_end_ns"] >= r["physics_begin_ns"] >= r["time_ns"] for r in physical), "invalid physics cost")
         require(all(r["kernel_drops"] == 0 for r in raw), "unreported kernel continuity loss")
         require({r["stream"] for r in raw if r["crc_ok"]} == set(range(len(metadata["streams"]))), "stream never arrived intact")
-        require(max(abs(r["balance_j"]) for r in physical) <= .00072, "EV energy conservation failed")
+        require(all(math.isfinite(r["balance_j"]) and abs(r["balance_j"]) <= .00072 for r in physical), "EV energy conservation failed")
     else:
         require(not physical and not watches and not raw, "minimal mode recorded detailed buffers")
     if metadata["schema"] >= 5:
@@ -500,7 +503,7 @@ def analyze_multirate(directory, metadata):
     require(any(r["state"] == 2 and not r["inhibit"] for r in rows["bms"]), "BMS never passed fresh release dwell")
     require(any(r["state"] == 7 for r in rows["power"]), "power never reached measured READY")
     final = metadata["final_physical"]
-    require(final and 0 < final["soc"] < .5 and abs(final["balance_j"]) <= .00072, "missing actual energy flow")
+    require(final and math.isfinite(final["soc"]) and 0 < final["soc"] < .5 and math.isfinite(final["balance_j"]) and abs(final["balance_j"]) <= .00072, "missing actual energy flow")
     owner_observations = observe_owner_cycles(directory, metadata, rows["rx"]) if metadata["schema"] >= 4 else None
     if owner_observations and metadata["detailed_trace"]:
         monitor_cycles = [r for r in multirate_rows(directory / OWNER_CYCLE_FILES["monitor"]) if r["ran"]]
@@ -550,8 +553,11 @@ def analyze_multirate(directory, metadata):
         require(0 <= detection - injected["deadline_ns"] <= 10_000_000, "deadline monitor late")
         require(metrics[name]["skipped_jobs"] > 0 and not injected["reported"], "late job hidden/published")
         require(all(m["missed_jobs"] == 0 for other, m in metrics.items() if other != name), "unrelated task missed deadline")
-        action = metadata["floor_applied_ns"] if name == "brake" else metadata["zero_applied_ns"]
-        require(detection <= action < end and action - detection <= 10_000_000, "independent action waited for task")
+        actions = ([metadata["floor_applied_ns"], metadata["zero_applied_ns"]] if name == "rx" else
+                   [metadata["floor_applied_ns"] if name == "brake" else metadata["zero_applied_ns"]])
+        for applied in actions:
+            require(detection <= applied < end and applied - detection <= 10_000_000, "independent action waited for task")
+        action = max(actions)
         if physical:
             require(sum(begin < r["time_ns"] < end for r in physical) >= 20, "plant paused with ECU")
             require(any(begin < r["time_ns"] < end for r in watches), "monitor paused with ECU")
@@ -562,10 +568,12 @@ def analyze_multirate(directory, metadata):
     elif scenario == "rx-corrupt":
         require(all(m["missed_jobs"] == 0 for m in metrics.values()), "corrupt RX confused with task stall")
         require(all(value is not None for value in latencies.values()), "CRC traffic refreshed valid RX")
+        require(metadata["zero_applied_ns"] > 0 and metadata["floor_applied_ns"] > 0, "corrupt RX omitted independent protection")
         require(raw and any(not r["crc_ok"] and r["time_ns"] > min(s["detected_ns"] for s in metadata["streams"]) for r in raw), "raw corrupt traffic did not continue after detection")
     elif scenario == "feedback-replay":
         require(all(m["missed_jobs"] == 0 for m in metrics.values()), "replayed feedback confused with task stall")
         require(latencies["drive_actual"] is not None and all(v is None for k, v in latencies.items() if k != "drive_actual"), "Actual loss was not independent")
+        require(metadata["zero_applied_ns"] > 0, "replayed feedback omitted independent zero override")
         repeated = [tx for tx in transmitted if tx["replayed"]]
         require(bool(repeated), "no Actual replay injection")
         first = repeated[0]["begin_ns"]
@@ -692,7 +700,13 @@ def cpu_load_worker(cpu, stop, connection):
         limit = enable + 15_000_000_000
         while not stop.is_set() and time.monotonic_ns() < limit:
             release = enable + next_job * period
-            if stop.wait(max(0, release - time.monotonic_ns()) / 1e9):
+            while not stop.is_set():
+                remaining = release - time.monotonic_ns()
+                if remaining <= 0:
+                    break
+                if stop.wait(remaining / 1e9):
+                    break
+            if stop.is_set() or time.monotonic_ns() >= limit:
                 break
             now = time.monotonic_ns()
             selected = (now - enable) // period
@@ -861,7 +875,8 @@ def placement_comparison(reports, require_controls=False):
                             for name in ("brake", "drive", "bms", "power", "rx")} if complete else {},
                 "owner_excluded_from_statistics": [{"label": r["label"], "reason": r.get("owner_observation_error", "no whole-cycle trace in this schema")}
                                                    for r in selected if r not in owner_complete],
-                "by_owner": {name: owner_cycle_metrics([multirate_rows(Path(r["directory"]) / filename) for r in owner_complete], 2_000_000)
+                "by_owner": {name: owner_cycle_metrics([multirate_rows(Path(r["directory"]) / filename) for r in owner_complete],
+                                                       owner_complete[0].get("metadata", {}).get("owner_cycles", {}).get("period_ns", 2_000_000))
                              for name, filename in OWNER_CYCLE_FILES.items()} if owner_complete else {},
                 "rx_owner_correlation": {"missed_jobs": sum(r["owner_cycles"]["rx_correlation"]["rx_missed_jobs"] for r in owner_complete),
                                          "both_skipped_same_slot": sum(r["owner_cycles"]["rx_correlation"]["both_owners_skipped_same_slot"] for r in owner_complete)},

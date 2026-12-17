@@ -226,6 +226,78 @@ class KernelAnalysisTest(unittest.TestCase):
         self.assertEqual(row["coverage"], "INVALID")
         self.assertEqual(row["timer_chain"], "UNTRUSTED")
 
+    def test_nested_same_family_irq_intervals_are_not_missed_by_overlap(self):
+        intervals = analysis.Intervals([(10, 100), (20, 40), (50, 60)])
+        self.assertEqual(intervals.overlap(45, 70), [(45, 70), (50, 60)])
+        self.assertEqual(analysis.union_length(intervals.overlap(45, 70)), 25)
+        lines = [
+            event(999999000, "tracing_mark_write", "SD_M4_CLOCK_begin", 80, 2),
+            event(1002600000, "sched_switch", "prev_comm=idle prev_pid=0 prev_prio=120 prev_state=R ==> next_comm=actor next_pid=42 next_prio=120"),
+            event(1002650000, "irq_handler_entry", "irq=1 name=outer", 42),
+            event(1002660000, "irq_handler_entry", "irq=2 name=inner1", 42),
+            event(1002680000, "irq_handler_exit", "irq=2 ret=handled", 42),
+            event(1002800000, "irq_handler_entry", "irq=3 name=inner2", 42),
+            event(1002850000, "irq_handler_exit", "irq=3 ret=handled", 42),
+            event(1003500000, "irq_handler_exit", "irq=1 ret=handled", 42),
+            event(1004000000, "sched_switch", "prev_comm=actor prev_pid=42 prev_prio=120 prev_state=S ==> next_comm=idle next_pid=0 next_prio=120", 42),
+            event(1005000000, "tracing_mark_write", "SD_M4_CLOCK_end", 80, 2),
+        ]
+        job = {**JOB, "start_ns": "1002700000", "end_ns": "1003400000"}
+        row = analysis.job_metrics(job, 42, self.data(lines), True)
+        self.assertEqual(row["irq_overlap_ns"], 700000)
+
+    def test_unmatched_leading_irq_exit_marks_overlapping_job_incomplete_irq(self):
+        lines = [
+            event(999999000, "tracing_mark_write", "SD_M4_CLOCK_begin", 80, 2),
+            event(1002600000, "sched_switch", "prev_comm=idle prev_pid=0 prev_prio=120 prev_state=R ==> next_comm=actor next_pid=42 next_prio=120"),
+            event(1002800000, "irq_handler_exit", "irq=1 ret=handled", 42),
+            event(1004000000, "sched_switch", "prev_comm=actor prev_pid=42 prev_prio=120 prev_state=S ==> next_comm=idle next_pid=0 next_prio=120", 42),
+            event(1005000000, "tracing_mark_write", "SD_M4_CLOCK_end", 80, 2),
+        ]
+        row = analysis.job_metrics(JOB, 42, self.data(lines), True)
+        self.assertEqual(row["coverage"], "INCOMPLETE IRQ")
+
+    def test_inverted_or_unclosed_job_timestamps_are_rejected(self):
+        data = self.data()
+        inverted = analysis.job_metrics({**JOB, "start_ns": "1002700500", "end_ns": "1002700000"}, 42, data, True)
+        self.assertEqual(inverted["coverage"], "INVALID")
+        unclosed = analysis.job_metrics({**JOB, "end_ns": "0"}, 42, data, True)
+        self.assertEqual(unclosed["body_wall_ns"], "")
+
+    def test_miss_window_export_tolerates_non_utf8_trace_bytes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder/"run/result").mkdir(parents=True)
+            threads = [dict(owner=i, tid=100+i, cpu=0, policy=0, priority=0, affinity=[0], setup_error=0) for i in range(10)]
+            (folder/"trial.json").write_text(json.dumps(dict(case="normal", verdict="FAIL", setup_control=True,
+                load_control=True, grid_control=True, growth_control=True, jobs=12110)))
+            (folder/"source.json").write_text(json.dumps(dict(stable=True, binary_sha256="a", source_digest="b")))
+            (folder/"worker-identity.json").write_text(json.dumps(dict(uid=1000, euid=1000, cap_eff="0")))
+            (folder/"run/result/wall-normal.json").write_text(json.dumps(dict(reason="miss", first_active_ns=1,
+                deadline_misses=1, skipped_opportunities=0, guards_enabled=True, transport_trace_enabled=False,
+                duration_ns=2540000000, threads=threads)))
+            (folder/"run/result/wall-normal-execution.csv").write_text(
+                "owner,slot,release_ns,deadline_ns,start_ns,end_ns,cpu_ns,detected_ns,requested_wake_ns\n"
+                "0,0,1002000000,1006000000,1002700000,1006500000,100000,1006500000,1002000000\n")
+            (folder/"trace-integrity.json").write_text(json.dumps(self.integrity()))
+            raw_trace = b"# \xff non-utf8 comment\n" + "".join(trace_lines()).encode()
+            (folder/"kernel.trace").write_bytes(raw_trace)
+            summary = analysis.analyze_trial(folder)
+            self.assertIn("window_at_row_cap", summary)
+            self.assertTrue((folder/"first-miss-kernel.csv").is_file())
+
+    def test_copy_input_falls_back_to_copy_on_cross_device_link(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            src = root/"kernel.trace"
+            dst = root/"out/kernel.trace"
+            dst.parent.mkdir()
+            src.write_bytes(b"trace-bytes")
+            with patch.object(campaign_analysis.os, "link", side_effect=OSError(errno.EXDEV, "cross-device")):
+                result = campaign_analysis.copy_input(src, dst)
+            self.assertEqual(result, dst)
+            self.assertEqual(dst.read_bytes(), b"trace-bytes")
+
 
 class CollectorSafetyTest(unittest.TestCase):
     def test_verified_limit_is_set_only_in_child_before_dropping_all_credentials(self):

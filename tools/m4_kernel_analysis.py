@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Correlate trace_clock=mono events with actual M4 TIDs; never infer missing edges."""
 import argparse
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 import csv
 import json
 from pathlib import Path
@@ -78,15 +78,22 @@ class Intervals:
     def __init__(self, rows):
         self.rows = sorted(rows)
         self.starts = [r[0] for r in self.rows]
+        self.prefix_max_end = []
+        if self.rows:
+            best = self.rows[0][1]
+            for row in self.rows:
+                if row[1] > best:
+                    best = row[1]
+                self.prefix_max_end.append(best)
 
     def overlap(self, left, right):
-        # These per-TID/per-IRQ-family rows do not overlap within their own family.
-        index = max(0, bisect_right(self.starts, left)-1)
+        if left >= right or not self.rows:
+            return []
+        end = bisect_left(self.starts, right)
+        index = bisect_right(self.prefix_max_end, left, 0, end)
         result = []
-        for index in range(index, len(self.rows)):
-            row = self.rows[index]
-            if row[0] >= right:
-                break
+        for i in range(index, end):
+            row = self.rows[i]
             if row[1] > left:
                 result.append((max(left, row[0]), min(right, row[1]), *row[2:]))
         return result
@@ -96,7 +103,7 @@ def collect(trace, tids):
     timers, clocks, callbacks = {}, {}, {}
     cycles = {tid: [] for tid in tids}
     running, off, run_rows, off_rows = {}, {}, {t: [] for t in tids}, {t: [] for t in tids}
-    irq_stack, irq_rows = {}, {}
+    irq_stack, irq_rows, early_irq_exit = {}, {}, []
     switch_ins, marker_times = {t: [] for t in tids}, {}
     parsed = unknown = 0
     unknown_examples, event_counts = [], {}
@@ -175,6 +182,8 @@ def collect(trace, tids):
                     if stack:
                         left = stack.pop()
                         irq_rows.setdefault((cpu, family), []).append((left, ns))
+                    else:
+                        early_irq_exit.append((cpu, ns))
     for tid, (left, cpu) in running.items():
         run_rows[tid].append((left, latest, cpu))
     for tid, (left, state) in off.items():
@@ -193,7 +202,8 @@ def collect(trace, tids):
                 markers=marker_times, parsed=parsed, unknown_lines=unknown,
                 unknown_examples=unknown_examples, event_counts=event_counts,
                 unclosed_callbacks=len(callbacks), unclosed_irq=sum(map(len, irq_stack.values())),
-                open_irq=[(cpu, left) for (cpu, _), stack in irq_stack.items() for left in stack])
+                open_irq=[(cpu, left) for (cpu, _), stack in irq_stack.items() for left in stack],
+                early_irq_exit=early_irq_exit)
 
 
 def integrity_errors(integrity, data):
@@ -233,9 +243,12 @@ def job_metrics(job, tid, data, valid):
            "callback_ns": "", "wake_ns": "", "switch_ns": "", "soft_minus_requested_ns": "",
            "callback_minus_soft_ns": "", "callback_minus_hard_ns": "", "wake_minus_callback_ns": "",
            "switch_minus_wake_ns": "", "body_minus_switch_ns": "",
-           "body_wall_ns": end-begin if begin else "", "scheduled_ns": "", "off_cpu_ns": "",
+           "body_wall_ns": end-begin if begin and end else "", "scheduled_ns": "", "off_cpu_ns": "",
            "runnable_off_cpu_ns": "", "blocked_ns": "", "irq_overlap_ns": ""}
     if not begin or not end:
+        return row
+    if end < begin:
+        row["coverage"] = "INVALID"
         return row
     run = data["runs"][tid].overlap(begin, end)
     off = data["off"][tid].overlap(begin, end)
@@ -249,7 +262,8 @@ def job_metrics(job, tid, data, valid):
             if irq_cpu == cpu:
                 irq += [(a, b) for a, b in intervals.overlap(l, r)]
     row["irq_overlap_ns"] = union_length(irq)  # union avoids double-counting nested IRQ/softirq/vector events.
-    if any(cpu == open_cpu and left < right for _, right, cpu in run for open_cpu, left in data["open_irq"]):
+    if (any(cpu == open_cpu and left < right for _, right, cpu in run for open_cpu, left in data["open_irq"]) or
+            any(cpu == exit_cpu and left < exit_ns for left, _, cpu in run for exit_cpu, exit_ns in data.get("early_irq_exit", ()))):
         row["coverage"] = "INCOMPLETE IRQ"
     if abs(row["scheduled_ns"]+row["off_cpu_ns"]-(end-begin)) > 2*RESOLUTION_NS:
         row["coverage"] = "INCOMPLETE SCHEDULER"
@@ -329,7 +343,7 @@ def analyze_trial(folder):
     if misses:
         earliest = min(int(r["deadline_ns"]) for r in misses)
         window = []
-        with (folder/"kernel.trace").open() as stream:
+        with (folder/"kernel.trace").open(errors="replace") as stream:
             for line in stream:
                 event = parse(line)
                 if event and earliest-4000000 <= event["ns"] <= earliest+10000000:

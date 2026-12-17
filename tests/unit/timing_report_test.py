@@ -684,6 +684,83 @@ class TimingReportTest(unittest.TestCase):
             self.assertEqual(compared["full_runs"], ["shared-full-1"])
             self.assertEqual(compared["full_excluded_runs"], [])
 
+    def test_owner_cycle_metrics_rejects_missing_terminal_slot_without_index_error(self):
+        _, rows = self.owner_fixture()
+        self.skip_cycle(rows, 3)
+        with self.assertRaisesRegex(AssertionError, "monitoring tail"):
+            report.owner_cycle_metrics([rows], 10)
+
+    def _multirate_fixture(self, directory, scenario="normal"):
+        t0 = 1_000_000_000
+        periods = {"brake": 10_000_000, "drive": 10_000_000, "bms": 20_000_000, "power": 10_000_000, "rx": 2_000_000}
+        tasks = [dict(name=n, jobs=2, first_release_ns=t0, period_ns=p, deadline_ns=min(p, 5_000_000))
+                 for n, p in periods.items()]
+        for t in tasks:
+            name, period, dline = t["name"], t["period_ns"], t["deadline_ns"]
+            rows = []
+            for i in range(2):
+                rel = t0 + i * period
+                row = dict(job=i, release_ns=rel, deadline_ns=rel + dline,
+                           start_ns=rel + 100_000, phase_ns=rel + 200_000, end_ns=rel + 400_000,
+                           ecu_elapsed_ns=100_000, ran=1, detected_ns=0, input_source_ns=rel + 200_000,
+                           report_source_ns=rel + 200_000, value_valid=1, reported=1, raw_frames=1,
+                           fault=0, active=1, selected=100.0, state=2 if name == "bms" else 7,
+                           inhibit=0 if (scenario == "normal" or i == 0) else 1,
+                           injection_begin_ns=0, injection_end_ns=0, input_torque_nm=10.0)
+                rows.append(row)
+            header = list(rows[0])
+            (directory / f"{name}-jobs.csv").write_text(
+                ",".join(header) + "\n" + "\n".join(",".join(str(r[k]) for k in header) for r in rows) + "\n")
+        streams = [dict(name=n, health=2 if scenario == "rx-corrupt" else 1,
+                        last_valid_ns=t0, detected_ns=t0 + 90_000_000 if scenario == "rx-corrupt" else 0)
+                   for n in ("brake", "drive", "limits", "permission", "request", "drive_actual")]
+        (directory / "physical.csv").write_text(
+            "time_ns,brake_source_ns,torque_source_ns,physics_begin_ns,physics_end_ns,balance_j,torque_nm,pressure_pa,independent_floor,positive,negative\n"
+            f"{t0},{t0},{t0},{t0+10},{t0+20},0.0,250.0,1300000.0,0,1,1\n"
+            f"{t0+10_000_000},{t0+10_000_000},{t0+10_000_000},{t0+10_000_010},{t0+10_000_020},0.0,250.0,1300000.0,0,1,1\n")
+        (directory / "monitor.csv").write_text(f"time_ns,stream_fault_mask\n{t0},0\n")
+        (directory / "can-rx.csv").write_text(
+            "time_ns,stream,crc_ok,kernel_drops\n"
+            + "\n".join(f"{t0+i},{i},1,0" for i in range(6)) + "\n"
+            + (f"{t0+95_000_000},0,0,0\n" if scenario == "rx-corrupt" else ""))
+        (directory / "actual-tx.csv").write_text("")
+        (directory / "actual-rx.csv").write_text("")
+        return dict(schema=2, clock="CLOCK_MONOTONIC", aborted=False, monitor_clock_error=False,
+                    trace_drops=0, expired_outputs=0, rx_budget=8, detailed_trace=True,
+                    enable_ns=t0, monitor_ended_ns=t0 + 200_000_000, scenario=scenario,
+                    tasks=tasks, streams=streams, floor_applied_ns=0, zero_applied_ns=0,
+                    final_physical=dict(soc=0.4, balance_j=0.0, pressure_pa=1300000.0, torque_nm=250.0))
+
+    def test_multirate_rejects_nan_energy_balance_and_early_detection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            metadata = self._multirate_fixture(directory, "normal")
+            self.assertEqual(report.analyze_multirate(directory, metadata)["verdict"], "PASS")
+            phys = (directory / "physical.csv").read_text().splitlines()
+            phys[-1] = phys[-1].replace(",0.0,250.0,", ",nan,250.0,")
+            (directory / "physical.csv").write_text("\n".join(phys) + "\n")
+            with self.assertRaisesRegex(AssertionError, "energy conservation"):
+                report.analyze_multirate(directory, metadata)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            metadata = self._multirate_fixture(directory, "normal")
+            rows = (directory / "brake-jobs.csv").read_text().splitlines()
+            cols = rows[0].split(",")
+            vals = rows[1].split(",")
+            vals[cols.index("detected_ns")] = str(int(vals[cols.index("deadline_ns")]) - 1)
+            rows[1] = ",".join(vals)
+            (directory / "brake-jobs.csv").write_text("\n".join(rows) + "\n")
+            with self.assertRaisesRegex(AssertionError, "early deadline"):
+                report.analyze_multirate(directory, metadata)
+
+    def test_multirate_rx_corrupt_requires_independent_protection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            metadata = self._multirate_fixture(directory, "rx-corrupt")
+            with self.assertRaisesRegex(AssertionError, "independent protection"):
+                report.analyze_multirate(directory, metadata)
+
 
 if __name__ == "__main__":
     unittest.main()

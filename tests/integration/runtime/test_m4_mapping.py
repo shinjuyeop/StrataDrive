@@ -64,3 +64,12 @@ class MappingTests(unittest.TestCase):
             for faults in (True, False):
                 with self.assertRaisesRegex(ValueError, "failed/unexecuted"):
                     component_results(self.raw, include_faults=faults)
+
+    def test_notrun_status_attribute_blocks_both_exports(self):
+        path = self.raw / "normal/unit.xml"
+        suite = ET.parse(path)
+        ET.SubElement(suite.getroot(), "testcase", name="Other.Disabled", status="notrun")
+        suite.write(path)
+        for faults in (True, False):
+            with self.assertRaisesRegex(ValueError, "failed/unexecuted"):
+                component_results(self.raw, include_faults=faults)
