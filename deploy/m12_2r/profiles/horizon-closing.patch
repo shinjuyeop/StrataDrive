@@ -1,0 +1,81 @@
+--- a/central/planning/classical_planner.cpp
++++ b/central/planning/classical_planner.cpp
+@@ -2,6 +2,7 @@
+
+ #include <algorithm>
+ #include <cmath>
++#include <limits>
+ #include <stdexcept>
+ #include <utility>
+
+@@ -259,6 +260,7 @@
+     result.stop_distance_m=v*(kReaction+age)+
+         v*v/(2*result.deceleration_mps2);
+     double closing_bound=0;
++    double fallback_gap=std::numeric_limits<double>::infinity();
+     bool fixed_target=false;
+     if((config_.straight20() || config_.extended40()) && !scene.count && corridor.status==CorridorStatus::UnassociatedObject) {
+         // The straight camera can see beyond the last supported ground
+@@ -468,10 +470,19 @@
+         // World Model's longitudinal coordinate is the near visible surface,
+         // not a centroid. A residual reserve covers surface-to-bumper offset.
+         const double gap=p.x-config_.front_m-sigma-(track.class_id==0?.15:.30);
++        const double raw_speed=measured_velocity?
++            rotate(track.velocity_world_mps.x,track.velocity_world_mps.y,-heading_[segment]).x:0;
++        if(config_.revision==PlannerRouteConfig::kStraight40Revision && track.class_id!=0 &&
++           measured_velocity && raw_speed>0 && raw_speed<v) {
++            // A closing lead can lose its velocity estimate at the next
++            // exposure. Remove forward extrapolation and charge the same
++            // age and response allowance as for a position-only track.
++            // Keep this bound for every in-lane surface, even with aliases.
++            fallback_gap=std::min(fallback_gap,
++                gap-raw_speed*age-track.unknown_speed_bound_mps*(age+kReaction));
++        }
+         if(result.obstacle && gap>=result.obstacle_gap_m)continue;
+         result.obstacle=true;result.obstacle_gap_m=gap;result.uncertainty_m=sigma;
+-        const double raw_speed=measured_velocity?
+-            rotate(track.velocity_world_mps.x,track.velocity_world_mps.y,-heading_[segment]).x:0;
+         result.lead_speed_mps=std::max(0.,raw_speed);
+         result.moving_lead=track.class_id!=0 && measured_velocity && track.observations>=4 && raw_speed>=.40;
+         fixed_target=track.class_id==0 || (measured_velocity && raw_speed<.40 && track.observations>=4);
+@@ -496,8 +507,11 @@
+     // another observation lifetime and brake reaction for the handoff.
+     // Do not credit any forward travel of the obstacle.
+     const auto braking_margin=gap-kNormalReserve-result.stop_distance_m;
++    // The fallback can only request an earlier stop. Never use it to
++    // admit a plan which failed the measured clearance or force guard.
++    const auto fallback_margin=fallback_gap-kNormalReserve-result.stop_distance_m;
+     const bool handoff_due=config_.extended40() && !config_.bend40() &&
+-        braking_margin<=v*(.20+kReaction);
++        std::min(braking_margin,fallback_margin)<=v*(.20+kReaction);
+     result.stop=result.obstacle && v>.15 &&
+         ((fixed_target && braking_margin<=v+.72) || handoff_due);
+     if(result.stop && result.deceleration_mps2<braking_limit-1e-6) {
+--- a/tests/integration/carla/m7_1f/classical_planner_test.cpp
++++ b/tests/integration/carla/m7_1f/classical_planner_test.cpp
+@@ -375,7 +375,24 @@
+     ASSERT_TRUE(distant);
+     ASSERT_TRUE(f.limits.moving_lead);
+     EXPECT_FALSE(distant->normal_stop);
+-    lost.surface_world_m.x-=10.;
++    // A single moving label must retain room to stop when its
++    // measured velocity disappears. A receding lead adds no such cost.
++    const auto old_margin=f.current.state[3]*(.20+.25);
++    const auto half_loss=.5*lost.unknown_speed_bound_mps*(.04+.25);
++    const auto new_gap=1.+f.limits.stop_distance_m+old_margin+half_loss;
++    lost.surface_world_m.x-=f.limits.obstacle_gap_m-new_gap;
++    const auto single=planner.plan(f.input,f.world,4,f.limits);
++    ASSERT_TRUE(single);
++    EXPECT_GT(f.limits.obstacle_gap_m-1.-f.limits.stop_distance_m,old_margin);
++    EXPECT_TRUE(single->normal_stop);
++    EXPECT_TRUE(PlanGate(route).evaluate(*single,f.input,f.world,reason));
++    const auto measured_speed=lost.velocity_world_mps.x;
++    lost.velocity_world_mps.x=12.;
++    const auto receding=planner.plan(f.input,f.world,4,f.limits);
++    ASSERT_TRUE(receding);
++    EXPECT_FALSE(receding->normal_stop);
++    lost.velocity_world_mps.x=measured_speed;
++    lost.surface_world_m.x=f.current.state[0]+53.;
+     const auto closing=planner.plan(f.input,f.world,4,f.limits);
+     ASSERT_TRUE(closing);
+     ASSERT_TRUE(f.limits.moving_lead);
