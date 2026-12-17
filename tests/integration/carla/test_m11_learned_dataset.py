@@ -4,9 +4,22 @@ import unittest
 import numpy as np
 
 from physical_ai.learned_planner.dataset import History, SHAPES, boxes_touch, normalization, overlap
+from physical_ai.learned_planner.shadow import dispositions
 
 
 class LearnedDatasetTest(unittest.TestCase):
+    def test_history_only_slots_are_counted_without_scoring_inference(self):
+        rows = [dict(status=code) for code in (0, 11, 9, 10, 11, 4)]
+        counts, eligible = dispositions(rows)
+        self.assertEqual(counts, dict(warmup=1, sampled=2, gate_rejected=1, accepted=1, timeout=1))
+        self.assertEqual(eligible, 3)
+        self.assertEqual(dispositions([dict(status=11)])[1], 0)
+
+    def test_bad_native_status_cannot_alias_a_known_disposition(self):
+        for code in (-1, 12, True, 10.0):
+            with self.subTest(code=code), self.assertRaisesRegex(ValueError, 'learned status'):
+                dispositions([dict(status=code)])
+
     def test_sat_counts_boundary_contact_only_with_correct_timeline(self):
         ego = np.zeros((2,2))
         forward = np.array([[1.,0.],[1.,0.]])

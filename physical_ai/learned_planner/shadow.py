@@ -12,12 +12,22 @@ from audit_m11_classical import Route, replay_input
 from evidence_io import json_rows, read_json
 
 from .dataset import History, SHAPES, features, sha256
-from .parity import cpu_session, vector
-from .train import write
 
+# Numeric order follows LearnedStatus in central/planning/learned_planner.hpp.
 STATUSES = ('warmup','input','identity','expired','timeout','unavailable','shape','numeric',
-            'exception','gate_rejected','accepted')
+            'exception','gate_rejected','accepted','sampled')
 REASONS = ('none','input','identity','deadline','route','force','coverage','clearance','shape','dynamics')
+
+
+def dispositions(rows):
+    counts = Counter()
+    for row in rows:
+        code = row.get('status')
+        if type(code) is not int or not 0 <= code < len(STATUSES):
+            raise ValueError(f'invalid learned status: {code!r}')
+        counts[STATUSES[code]] += 1
+    # Interleaved Sampled slots only append history and never request inference.
+    return counts, len(rows) - counts['warmup'] - counts['sampled']
 
 
 def original(trial):
@@ -38,6 +48,8 @@ def timing(wall):
 
 
 def audit(trial, model, binary=None):
+    from .parity import cpu_session, vector
+
     route, trace, sensors, releases = original(trial)
     case = read_json(trial/'metric-config.json')['case']
     if binary:
@@ -46,12 +58,15 @@ def audit(trial, model, binary=None):
         rows = [row['native']['learned_shadow'] for row in trace if row['native'].get('learned_shadow')]
     if not rows:
         raise ValueError(f'no native results for {trial}')
+    row_index = {row['release_ns']: row for row in rows}
+    if len(row_index) != len(rows) or not row_index.keys() <= releases.keys():
+        raise ValueError('duplicate or unmatched shadow release')
+    status, denominator = dispositions(rows)
     session = cpu_session(model/'planner.onnx')
     history = History()
-    status, gates, samples = Counter(), Counter(), []
+    gates, samples = Counter(), []
     input_max = output_max = 0.
     checked_rows = checked_outputs = 0
-    row_index = {row['release_ns']: row for row in rows}
     imu = {ns: row['acceleration_ue_mps2'][0] for ns, row in sensors.items()}
     for release in releases.values():
         row = features(release, route, imu)
@@ -59,7 +74,6 @@ def audit(trial, model, binary=None):
         record = row_index.get(release['release_ns'])
         if record is None:
             continue
-        status[STATUSES[record['status']]] += 1
         if record['status']==9:
             gates[REASONS[record['gate_reason']]] += 1
         if row and record.get('row'):
@@ -99,7 +113,6 @@ def audit(trial, model, binary=None):
     if any(authority not in authorities for authority in controller):
         raise ValueError('controller lineage outside classical releases')
     accepted = status['accepted']
-    denominator = len(rows)-status['warmup']
     discarded = [row['native']['learned_discarded_completion'] for row in trace
                  if row['native'].get('learned_discarded_completion')]
     return dict(case=case, source=str(trial), discarded_after_cutoff=discarded, mode='recorded-source-replay' if binary else 'actual-carla',
@@ -140,13 +153,13 @@ def inject(trial, binary, run):
     results = {}
     for case,(mode,expected) in cases.items():
         rows = offline(trial,binary,run/'native.manifest',mode,sources,releases)
-        status = Counter(STATUSES[row['status']] for row in rows)
+        status, _ = dispositions(rows)
         if not status[expected] or status['accepted'] or status['warmup']!=11:
             raise ValueError(f'{case} did not reject: {status}')
         results[case] = dict(status)
     with tempfile.TemporaryDirectory(prefix='m11-unavailable-') as directory:
         rows = offline(trial,binary,Path(directory)/'missing.manifest','nominal',sources,releases)
-        status = Counter(STATUSES[row['status']] for row in rows)
+        status, _ = dispositions(rows)
         if not status['unavailable'] or status['accepted'] or status['warmup']!=11:
             raise ValueError('missing artifact was accepted')
         results['missing_model_worker'] = dict(status)
@@ -154,6 +167,8 @@ def inject(trial, binary, run):
 
 
 def main():
+    from .train import write
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run',type=Path)
     parser.add_argument('output',type=Path)
