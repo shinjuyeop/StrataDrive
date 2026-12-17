@@ -5,6 +5,12 @@ recorded request markers. No production profile or CARLA SDK is imported.
 """
 import math
 from audit_m7_1q_native import check
+from m8_route_oracle import sample_trajectory
+
+
+def check_speed_samples(samples):
+    # Check before filtering windows or clamping overspeed: both can hide NaN.
+    check(all(math.isfinite(t) and math.isfinite(v) for t,v in samples),'finite speed samples')
 
 
 class Reference:
@@ -45,6 +51,7 @@ class Reference:
         return [(self.ramp+5.,self.ramp+15.,30.),(slow+11,slow+21,20.)],(stop+10,stop+12)
 
     def metrics(self,samples,plateau_n,stop_n):
+        check_speed_samples(samples)
         windows,stop=self.windows();plateaus=[]
         for begin,end,speed in windows:
             values=[abs(v*3.6-speed) for t,v in samples if begin<=t<end]
@@ -59,10 +66,7 @@ class Reference:
             max_tracking_error_kmh=max(abs(v-self.target(t))*3.6 for t,v in samples if t>=0))
 
     def route_metrics(self,states,origin,completion,body):
-        reached=next(((i,ns,q) for i,ns,q in states if ns>=origin and q['progress_m']>=completion),None)
-        check(reached is not None,'completion marker reached')
-        sampled=[(i,ns,q) for i,ns,q in states if i%5==0 and ns>=origin and i<=reached[0]]
-        check(sampled and all(b[0]-a[0]==5 for a,b in zip(sampled,sampled[1:])),'complete 20Hz trajectory')
+        reached,sampled=sample_trajectory(states,origin,completion)
         plateaus,_=self.windows();counts=[]
         for index,(begin,end,_) in enumerate(plateaus):
             values=[q['route_curvature'] for _,ns,q in sampled if begin<=(ns-origin)*1e-9<end]

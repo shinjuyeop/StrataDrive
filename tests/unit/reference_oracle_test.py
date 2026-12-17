@@ -10,8 +10,9 @@ DIRECTORY=Path(__file__).resolve().parents[1]/'integration/carla'
 sys.path.insert(0,str(DIRECTORY))
 from m8_route_contract import load_route
 from m8_reference_oracle import Reference
-from audit_m8_route import target
-from m8_route_oracle import RouteOracle
+from audit_m8_route import metrics as route_speed_metrics, target
+from audit_m8_speed import metrics as speed_metrics
+from m8_route_oracle import RouteOracle, route_metrics
 
 
 class ReferenceOracleTest(unittest.TestCase):
@@ -81,6 +82,33 @@ class ReferenceOracleTest(unittest.TestCase):
     def test_s01_preserves_s02_timeline(self):
         r=Reference('S01')
         for i in range(-100,6001):self.assertAlmostEqual(r.target(i*.01),target(i*.01),places=12)
+
+    def test_nonfinite_time_and_speed_cannot_hide_in_maxima(self):
+        samples=[(t,target(t)) for t in range(60)]
+        for measure,args in ((Reference('S01').metrics,(10,2)),
+                             (route_speed_metrics,(10,2)),(speed_metrics,())):
+            measure(samples,*args)
+            for bad in (float('nan'),float('inf'),float('-inf')):
+                for index,row in ((30,(30,bad)),(3,(bad,0.)),(59,(59,bad))):
+                    with self.subTest(measure=measure,bad=bad,index=index):
+                        changed=samples.copy()
+                        changed[index]=row
+                        with self.assertRaisesRegex(ValueError,'finite speed samples'):
+                            measure(changed,*args)
+
+    def test_nonfinite_geometry_cannot_hide_in_percentiles(self):
+        for measure,curve,args in ((Reference('S01').route_metrics,0.,([],)),
+                                   (route_metrics,.002,())):
+            states=[(i,i*10_000_000,dict(progress_m=i/10,cross_track_m=0.,
+                     heading_error_rad=0.,route_curvature=curve)) for i in range(3601)]
+            measure(states,0,360,*args)
+            for field in states[5][2]:
+                with self.subTest(measure=measure,field=field):
+                    original=states[5][2][field]
+                    states[5][2][field]=float('nan')
+                    with self.assertRaisesRegex(ValueError,'finite route'):
+                        measure(states,0,360,*args)
+                    states[5][2][field]=original
 
     def test_missing_markers_or_overlapping_windows_rejected(self):
         r=Reference('S03')

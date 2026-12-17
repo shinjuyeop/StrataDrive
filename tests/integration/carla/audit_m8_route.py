@@ -4,7 +4,7 @@ import argparse
 import json
 import hashlib
 from m8_route_contract import load_route
-from m8_reference_oracle import Reference
+from m8_reference_oracle import Reference, check_speed_samples
 from m8_route_oracle import RouteOracle, rear_pose, pursuit, route_metrics
 import math
 from pathlib import Path
@@ -21,6 +21,7 @@ def target(t):
 
 
 def metrics(samples,plateau_n,stop_n):
+    check_speed_samples(samples)
     plateau=[abs(v-30/3.6)*3.6 for t,v in samples if 25<=t<35]
     stopped=[abs(v)*3.6 for t,v in samples if 57<=t<59]
     over=[max(0.,(v-target(t))/target(t))*100 for t,v in samples if target(t)>0]

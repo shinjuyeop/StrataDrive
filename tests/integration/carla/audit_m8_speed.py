@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 from audit_m7_1q_native import check, wire, frame
+from m8_reference_oracle import check_speed_samples
 from evidence_io import json_rows
 
 
@@ -17,6 +18,7 @@ def target(seconds):
 
 
 def metrics(samples):
+    check_speed_samples(samples)
     plateau=[abs(speed-10/3.6)*3.6 for t,speed in samples if 15<=t<20]
     stopped=[abs(speed)*3.6 for t,speed in samples if 35<=t<38]
     overspeed=[max(0.,(speed-target(t))/target(t))*100 for t,speed in samples if target(t)>0]

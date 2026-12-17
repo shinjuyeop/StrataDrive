@@ -57,11 +57,19 @@ def pursuit(route,p,speed,angle,progress):
     return expected,selected,max(progress,q['progress_m'])
 
 
-def route_metrics(states,origin,completion):
+def sample_trajectory(states,origin,completion):
+    fields=('progress_m','route_curvature','cross_track_m','heading_error_rad')
+    check(all(math.isfinite(ns) and all(math.isfinite(q[k]) for k in fields)
+              for _,ns,q in states),'finite route samples')
     reached=next(((i,ns,q) for i,ns,q in states if ns>=origin and q['progress_m']>=completion),None)
     check(reached is not None,'completion marker reached')
     sampled=[(i,ns,q) for i,ns,q in states if i%5==0 and ns>=origin and i<=reached[0]]
     check(sampled and all(b[0]-a[0]==5 for a,b in zip(sampled,sampled[1:])),'complete 20Hz trajectory')
+    return reached,sampled
+
+
+def route_metrics(states,origin,completion):
+    reached,sampled=sample_trajectory(states,origin,completion)
     plateau=[q for _,ns,q in sampled if 25<=(ns-origin)*1e-9<35]
     check(len(plateau)==200 and min(q['route_curvature'] for q in plateau)>=.001,'10s curved plateau')
     rank=math.ceil(.95*len(sampled))-1
