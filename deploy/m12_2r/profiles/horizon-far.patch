@@ -1,0 +1,118 @@
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -132,12 +132,15 @@
+ // part of the motion margin, but cannot explain a near hit in the old box.
+ // No track prediction, no obstacle removal from the depth corridor.
+ bool still_distant(const MetricCalibration& c,const DepthObservation& depth,const MetricTrack& track,
+-                   bool lone_vehicle,const MetricTrack* lead) {
++                   bool lone_vehicle,const MetricTrack* lead,double limit=maximum_range) {
+     const auto age=depth.stamp.source_ns-track.source_ns;
+     if(!age || age>maximum_observation_gap || track.observations || track.reason!=TrackReason::OutsideRange ||
+        (track.class_id!=0 && track.class_id!=2 && track.class_id!=7))return false;
+     const auto& b=track.image_box;
+-    const int pad=static_cast<int>(std::ceil(c.fx*track.unknown_speed_bound_mps*double(age)*1e-9/maximum_range));
++    // For 80 m include an extra pixel around the projected motion
++    // envelope for discretization. No cropping at the camera boundary.
++    const int pad=static_cast<int>(std::ceil(c.fx*track.unknown_speed_bound_mps*double(age)*1e-9/limit))
++        +(limit==long_range?1:0);
+     // The isolated flat straight has no vertical ingress. For a single
+     // disappearing road vehicle allow 0.4 m of apparent vertical motion
+     // per 100 ms (including suspension and perspective). Keep the full
+@@ -155,7 +158,7 @@
+             if(!(axial>0 && axial<999.9))return false;
+             const auto p=deproject_axial(c,{u+.5,v+.5},axial);
+             const double range=std::hypot(p.x-c.mount.x,p.y-c.mount.y);
+-            if(range>maximum_range)continue;
++            if(range>limit)continue;
+             // The expanded region can intersect a second, still tracked car.
+             // Require both pixel ownership and the measured depth envelope.
+             if(!lead || (u>=int(b.x1) && u<int(std::ceil(b.x2)) &&
+@@ -865,6 +868,17 @@
+             bool still_far=false;
+             if(!measure(calibration_,depth,box,still_far,true) && still_far)continue;
+         }
++        // A lone label with no in-range history may flicker near the
++        // horizon. Never use this check for a measured person, a new
++        // detection, or a blocked or incomplete depth corridor.
++        if(corridor_profile_==MetricCorridorProfile::LongStraightFixture &&
++           previous.count==1 && previous.status==MetricStatus::Observed &&
++           previous.corridor.status==CorridorStatus::ClearObserved &&
++           lost.class_id==0 && lost.frame==previous.capture.frame &&
++           lost.source_ns==previous.capture.source_ns && lost.unknown_speed_bound_mps==3. &&
++           scene_.detector_empty && scene_.status==MetricStatus::Observed &&
++           scene_.corridor.status==CorridorStatus::ClearObserved &&
++           still_distant(calibration_,depth,lost,false,nullptr,long_range))continue;
+         bool depth_only=false;
+         if(recheck==&previous.tracks[i]) {
+             const bool lone_vehicle=previous.count==1 && scene_.detector_empty && vehicle(lost);
+--- a/tests/unit/metric_world_model_test.cpp
++++ b/tests/unit/metric_world_model_test.cpp
+@@ -277,6 +277,39 @@
+     // Removing a foreground pixel cannot fill an unobserved road.
+     std::fill(pixels.begin(),pixels.end(),255);
+     EXPECT_NE(ingest_at(160).status,CorridorStatus::ClearObserved);
++}
++
++TEST_F(MetricWorld, DistantPersonRequiresFreshDepthOverTheMotionMargin) {
++    const ImageDetection box{0,.7,1324.86,658.02,1333.66,672.41};
++    const auto observe=[&](double edge,unsigned count) {
++        MetricWorldModel model({},MetricCorridorProfile::LongStraightFixture);
++        EXPECT_TRUE(model.start_session({42,7,1,base,base},pair));
++        const unsigned start=std::max(next+10,140U);
++        prepare(start);
++        pixels=background;
++        for(int y=650;y<681;++y)
++            for(int x=1316;x<1342;++x)
++                encode(pixels.data()+4*(y*kNative2kWidth+x),120.);
++        rgb.count=1;
++        rgb.detections[0]=box;
++        EXPECT_TRUE(model.ingest(rgb,pair,depth,now,loc));
++        const auto first=model.snapshot(now.source_ns);
++        ASSERT_EQ(first.tracks[0].reason,TrackReason::OutsideRange);
++        prepare(start+7);
++        for(int y=650;y<681;++y)
++            for(int x=1316;x<1342;++x)
++                encode(pixels.data()+4*(y*kNative2kWidth+x),120.);
++        // Five pixels outside the left edge after 70 ms.
++        encode(pixels.data()+4*(662*kNative2kWidth+1319),edge);
++        ASSERT_TRUE(model.ingest(rgb,pair,depth,now,loc));
++        const auto current=model.snapshot(now.source_ns);
++        EXPECT_EQ(current.count,count);
++        if(count){EXPECT_EQ(current.tracks[0].reason,TrackReason::Lost);}
++    };
++    observe(110.,0);
++    observe(79.,1);
++    observe(0.,1);
++    observe(1000.,1);
+ }
+
+ TEST_F(MetricWorld, SmallLongRangeLabelRequiresEveryDepthPixelBeyondHorizon) {
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -172,6 +172,7 @@
+         self.pairs = deque(maxlen=limit)
+         self.previous = None
+         self.first = None
++        self.gap = ()
+         self.following = 0
+
+     def observe(self, reply, pair):
+@@ -184,6 +185,8 @@
+             if self.previous and (not self.pairs or self.pairs[-1][0] != self.previous[0]):
+                 self.pairs.append(self.previous)
+             self.following = 3
++        if not self.gap and self.following == 2 and not reply["detections"]:
++            self.gap = (self.previous, item)
+         if self.following:
+             self.pairs.append(item)
+             self.following -= 1
+@@ -191,5 +194,9 @@
+
+     def save(self, output):
+         save_pairs(output / "detection-pairs", self.pairs)
++        retained = {frame for frame, _ in self.pairs}
++        if self.first:
++            retained.add(self.first[0])
++        save_pairs(output / "first-gap", tuple(p for p in self.gap if p[0] not in retained))
+         if self.first is not None and all(frame != self.first[0] for frame, _ in self.pairs):
+             save_pairs(output / "first-detection", (self.first,))

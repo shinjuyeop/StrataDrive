@@ -1,0 +1,94 @@
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -102,6 +102,27 @@
+         begin=end;
+     }
+     outside=total>=20 && (require_all_far?far==total:4*far>=3*total);
++    // In the 80 m fixture a small image box may give fewer than 20
++    // distinct grid samples. Certify distance only with the complete box.
++    // No estimate of position or velocity can come from this path.
++    if(limit==long_range && !require_all_far && total<20 && far==total) {
++        const int left=int(box.x1),top=int(box.y1);
++        const int right=int(std::ceil(box.x2)),bottom=int(std::ceil(box.y2));
++        if(left<0 || top<0 || right>int(depth.width) || bottom>int(depth.height) ||
++           (right-left)*(bottom-top)>1024 ||
++           (int(std::floor(box.x2))-int(std::ceil(box.x1)))*
++           (int(std::floor(box.y2))-int(std::ceil(box.y1)))<20)return std::nullopt;
++        for(int v=top;v<bottom;++v) {
++            for(int u=left;u<right;++u) {
++                const auto axial=carla_axial_depth_m(depth.bgra+(v*depth.width+u)*4);
++                if(!(axial>0 && axial<999.9))return std::nullopt;
++                const auto p=deproject_axial(calibration,{u+.5,v+.5},axial);
++                if(!(std::hypot(p.x-calibration.mount.x,p.y-calibration.mount.y)>limit))
++                    return std::nullopt;
++            }
++        }
++        outside=true;
++    }
+     return std::nullopt;
+ }
+
+--- a/tests/unit/metric_world_model_test.cpp
++++ b/tests/unit/metric_world_model_test.cpp
+@@ -277,6 +277,33 @@
+     // Removing a foreground pixel cannot fill an unobserved road.
+     std::fill(pixels.begin(),pixels.end(),255);
+     EXPECT_NE(ingest_at(160).status,CorridorStatus::ClearObserved);
++}
++
++TEST_F(MetricWorld, SmallLongRangeLabelRequiresEveryDepthPixelBeyondHorizon) {
++    const auto check=[&](unsigned index,double edge,ImageDetection box) {
++        MetricWorldModel model({},MetricCorridorProfile::LongStraightFixture);
++        if(!model.start_session({42,7,1,base,base},pair))ADD_FAILURE();
++        prepare(index);
++        pixels=background;
++        for(int y=658;y<673;++y)
++            for(int x=1324;x<1334;++x)
++                encode(pixels.data()+4*(y*kNative2kWidth+x),110.);
++        encode(pixels.data()+4*(658*kNative2kWidth+1324),edge);
++        rgb.count=1;
++        rgb.detections[0]=box;
++        EXPECT_TRUE(model.ingest(rgb,pair,depth,now,loc));
++        const auto scene=model.snapshot(now.source_ns);
++        EXPECT_EQ(scene.count,1U);
++        EXPECT_EQ(scene.tracks[0].status,TrackStatus::Unavailable);
++        EXPECT_EQ(scene.tracks[0].observations,0U);
++        return scene.tracks[0].reason;
++    };
++    const ImageDetection tiny{0,.7,1324.86,658.02,1333.66,672.41};
++    EXPECT_EQ(check(140,110.,tiny),TrackReason::OutsideRange);
++    for(auto value:{0.,45.,79.,1000.}) {
++        EXPECT_EQ(check(next+10,value,tiny),TrackReason::DepthUnsupported);
++    }
++    EXPECT_EQ(check(next+10,110.,{0,.7,1324.86,658.02,1327.8,663.5}),TrackReason::DepthUnsupported);
+ }
+
+ TEST_F(MetricWorld, Flat120MeasuresDistantBoxesWithoutChangingLongStraight) {
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -171,6 +171,7 @@
+             raise ValueError("retain_detection_pairs must be an integer in 0..16")
+         self.pairs = deque(maxlen=limit)
+         self.previous = None
++        self.first = None
+         self.following = 0
+
+     def observe(self, reply, pair):
+@@ -178,6 +179,8 @@
+             return
+         item = (reply["frame"], pair)
+         if reply["detections"]:
++            if self.first is None:
++                self.first = item
+             if self.previous and (not self.pairs or self.pairs[-1][0] != self.previous[0]):
+                 self.pairs.append(self.previous)
+             self.following = 3
+@@ -188,6 +191,8 @@
+
+     def save(self, output):
+         save_pairs(output / "detection-pairs", self.pairs)
++        if self.first is not None and all(frame != self.first[0] for frame, _ in self.pairs):
++            save_pairs(output / "first-detection", (self.first,))
+
+
+ def prepare_horizon_rgb(image, maps):

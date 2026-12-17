@@ -1,0 +1,12 @@
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -541,6 +541,9 @@
+     size = args.width * args.height * 4
+     limit = BYTES + 100_000
+     with ExitStack() as stack:
++        import sys
++        stack.callback(sys.setswitchinterval, sys.getswitchinterval())
++        sys.setswitchinterval(.001)
+         rgb = stack.enter_context(Codec(args.library, size))
+         depth_codec = Path(os.environ["STRATADRIVE_M14_DEPTH_CODEC"])
+         if candidate:
