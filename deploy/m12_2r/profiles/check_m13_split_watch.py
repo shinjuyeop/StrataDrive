@@ -12,11 +12,12 @@ PROBE = r"""
 #include "simulation/runtime/native_execution_watch.hpp"
 #include <iostream>
 
-int main() {
+int main(int argc, char**) {
     using namespace stratadrive::simulation;
     static_assert(native_period == 2000000 && native_deadline == 4000000);
     static_assert(monitor_continuity_ns == 8000000);
-    if (native_control_continuity_limit() != 20000000) return 1;
+    static_assert(control_continuity_ns == 10000000);
+    if (native_control_continuity_limit() != (argc == 1 ? 20000000 : control_continuity_ns)) return 1;
     for (unsigned role=0; role<9; ++role) std::cout << m13_monitor_cpu(role) << ' ';
     try { (void)m13_monitor_cpu(9); return 2; }
     catch (const std::out_of_range&) {}
@@ -48,7 +49,7 @@ int main() {
 """
 
 
-def compiled_layout(source):
+def compiled_layout(source, *, horizon40=False):
     with tempfile.TemporaryDirectory() as tmp:
         binary = Path(tmp) / "check-watch"
         subprocess.run(["c++", "-std=c++17", "-pthread", "-I", str(source),
@@ -57,7 +58,21 @@ def compiled_layout(source):
         env = dict(os.environ, STRATADRIVE_CARLA_STREAM="1", STRATADRIVE_M12_TIMING_PROFILE="bounded-v1",
                    STRATADRIVE_CARLA_PLANT="1", STRATADRIVE_TARGET_MPS="0.5",
                    STRATADRIVE_BOUNDED_CLOCK="1", STRATADRIVE_M13_EXECUTION="service-v2")
-        return list(map(int, subprocess.check_output([str(binary)], env=env, text=True).split()))
+        if horizon40:
+            env.update(STRATADRIVE_TARGET_MPS="11.11111111111111",
+                       STRATADRIVE_M12_ROUTE="straight", STRATADRIVE_M13_WALL_ACTIVE="classical")
+        layout = subprocess.check_output([str(binary)], env=env, text=True)
+        # A different route, controller or timing contract must not inherit an
+        # experimental owner limit. Check both independent latches at 10/8 ms.
+        outside = dict(STRATADRIVE_TARGET_MPS="1", STRATADRIVE_BOUNDED_CLOCK="0",
+                       STRATADRIVE_M13_EXECUTION="default", STRATADRIVE_CARLA_PLANT="0")
+        if horizon40:
+            outside.update(STRATADRIVE_M12_ROUTE="endurance", STRATADRIVE_M13_WALL_ACTIVE="learned")
+        for name, value in outside.items():
+            other = subprocess.check_output([str(binary), "default"], env={**env, name: value}, text=True)
+            if other != layout:
+                raise ValueError(f"watch layout changed with {name}")
+        return list(map(int, layout.split()))
 
 
 class WatchPlacementTest(unittest.TestCase):
@@ -83,8 +98,11 @@ class WatchPlacementTest(unittest.TestCase):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="tree built by prepare_m13_recovery.sh --split-watch")
-    root = parser.parse_args().source.resolve()
+    parser.add_argument("source", type=Path, help="isolated source tree with m13-split-watch.patch applied")
+    parser.add_argument("--horizon40", action="store_true", help="check the 40 km/h straight Classical profile")
+    args = parser.parse_args()
+    root = args.source.resolve()
+    sys.path.insert(0, str(root / "deploy/m12_2r"))
     sys.path.insert(0, str(root / "tests/integration/someip"))
-    layout = compiled_layout(root)
+    layout = compiled_layout(root, horizon40=args.horizon40)
     unittest.main(argv=[sys.argv[0]])
