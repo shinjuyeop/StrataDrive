@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 from m14_obstacle_replay import require
+import horizon_feed
 
 
 def orders(mode):
@@ -169,27 +170,13 @@ def live_windows(root, images):
                     ),
                     "unmatched live image",
                 )
-        bounds = []
-        for row in frames:
-            prep, model, decode, total = row["inference_stages_ns"]
-            first = row["nx_begin_ns"] + row["rx_to_rgb_ready_ns"]
-            last = row["nx_inference_end_ns"] - total
-            require(
-                0 < first <= last
-                and 0 < min(prep, model, decode)
-                and prep + model + decode == total,
-                "invalid inference bounds",
-            )
-            bounds.append((first, last, prep, row["frame"]))
+        bounds = horizon_feed.bounds(frames)
         groups = dict(overlap=[], uncertain=[], separate=[])
         missed = []
         for plan in map(json.loads, checked("nx/live-plan.jsonl").splitlines()):
             t, s, d = (plan[k] for k in ("slot", "native_submit_ns", "native_decision"))
             require(t < s <= d, "invalid live decision order")
-            # Intersection with [t,s) for every possible start, some, or none.
-            possible = [(a, b, f, k) for a, b, f, k in bounds if a < s and t < b + f]
-            certain = [(a, b, f, k) for a, b, f, k in possible if b < s and t < a + f]
-            key = "overlap" if certain else "uncertain" if possible else "separate"
+            key, possible = horizon_feed.classify(bounds, t, s)
             groups[key].append(s - t)
             if d - t > 10_000_000:
                 missed.append(

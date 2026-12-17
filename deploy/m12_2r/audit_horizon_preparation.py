@@ -7,6 +7,7 @@ from pathlib import Path
 from audit_active_plan import milliseconds, rows
 from audit_integrated import require
 from audit_learned_worker import preparation_timing, reader_distribution
+import horizon_feed
 
 
 def history_timing(trace):
@@ -110,13 +111,58 @@ def final_join(plans, pipeline):
                 no_overlap=ready > latest and current >= end)
 
 
+def decision_windows(plans, frames, run):
+    """Measure delivery and native work separately, without inferring CPU causality."""
+    windows = horizon_feed.bounds(frames)
+    sources = {row["frame"]: row["source_ns"] for row in frames}
+    require(windows and len(sources) == len(windows) and plans, "missing or duplicate exposure")
+    groups = {stage: dict(overlap=[], uncertain=[], separate=[])
+              for stage in ("prepare", "deliver", "compute", "select")}
+    late = []
+    previous = 0
+    for plan in plans:
+        times = [plan[k] for k in ("slot", "native_submit_ns", "classical_input_ns",
+                                   "classical_ready", "native_decision")]
+        require(all(type(t) is int for t in times) and previous < times[0] and times == sorted(times),
+                "invalid Classical input order")
+        previous = times[0]
+        scene = plan["raw_scene"]
+        require(run and plan["run"] == run and isinstance(scene, list) and len(scene) == 4 and
+                all(type(t) is int and t > 0 for t in scene) and scene[0] == plan["epoch"] and
+                scene[3] == sources.get(scene[2]), "unbound Classical scene")
+        stages = {}
+        for key, begin, end in zip(groups, times[:-1], times[1:], strict=True):
+            kind, possible = horizon_feed.classify(windows, begin, end)
+            groups[key][kind].append(end - begin)
+            stages[key] = dict(ns=end-begin, relation=kind, possible_frames=[w[3] for w in possible])
+        if times[-1] - times[0] > 10_000_000:
+            late.append(dict(slot=times[0], scene=scene[2], pose=plan["latest_loc_frame"],
+                             decision_ns=times[-1], stages=stages))
+    return dict(stage_ms={key: {k: milliseconds(v) for k, v in partition.items()}
+                          for key, partition in groups.items()}, late=late)
+
+
+def camera_windows(plans, trial):
+    from measure_horizon import join, lines
+
+    pairs = list(lines(trial / "shadow-pairs.jsonl"))
+    frames = json.loads((trial / "shadow-transport.json").read_bytes())
+    join(pairs, lines(trial / "shadow-observations.jsonl"), frames)
+    runs = {pair["run"] for pair in pairs}
+    require(len(runs) == 1, "mixed camera sessions")
+    return decision_windows(plans, frames, runs.pop())
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plans", type=Path)
+    parser.add_argument("--camera-trial", type=Path, help="partition decision stages by NX detector input timing")
     parser.add_argument("--pose-pipeline", type=Path, help="check the final scene transition against NX IMU timing")
     args = parser.parse_args()
     plans = list(rows(args.plans))
     report = analyze(plans)
+    if args.camera_trial:
+        report["detector_feed"] = camera_windows(plans, args.camera_trial)
     if args.pose_pipeline:
         with args.pose_pipeline.open() as pipeline:
             report["final_join"] = final_join(plans, csv.DictReader(pipeline))

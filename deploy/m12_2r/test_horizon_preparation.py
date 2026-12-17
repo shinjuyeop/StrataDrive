@@ -1,5 +1,6 @@
 import unittest
-from audit_horizon_preparation import analyze, final_join
+from audit_horizon_preparation import analyze, decision_windows, final_join
+import horizon_feed
 
 
 def record(joint, *, slot=100, cached=False):
@@ -12,6 +13,41 @@ def record(joint, *, slot=100, cached=False):
 
 
 class ClassicalPreparation(unittest.TestCase):
+    def test_half_open_detector_bounds_and_uncertain_start(self):
+        window = [(100, 105, 10, 77)]
+        for start, end, expected in ((90, 100, "separate"), (100, 105, "uncertain"),
+                                     (105, 106, "overlap"), (109, 112, "overlap"),
+                                     (110, 111, "uncertain"), (115, 118, "separate"),
+                                     (106, 106, "separate")):
+            self.assertEqual(horizon_feed.classify(window, start, end)[0], expected)
+        with self.assertRaises(ValueError):
+            horizon_feed.classify(window, 105, 104)
+
+    def test_next_image_can_overlap_native_work_after_submission(self):
+        frame = dict(frame=20, source_ns=19, nx_begin_ns=6, rx_to_rgb_ready_ns=4,
+                     nx_inference_end_ns=41, inference_stages_ns=[10, 15, 1, 26])
+        successor = dict(frame, frame=27, source_ns=29, nx_begin_ns=106, nx_inference_end_ns=141)
+        plan = dict(run="A", epoch=1, raw_scene=[1, 2, 20, 19], latest_loc_frame=29,
+                    slot=100, native_submit_ns=105, classical_input_ns=110,
+                    classical_ready=125, native_decision=10_000_101)
+        def audit(p, images=(frame, successor)):
+            return decision_windows([p], images, "A")
+
+        result = audit(plan)
+        self.assertEqual(result["stage_ms"]["deliver"]["separate"]["samples"], 1)
+        self.assertEqual(result["late"][0]["stages"]["compute"],
+                         dict(ns=15, relation="overlap", possible_frames=[27]))
+        self.assertFalse(audit(dict(plan, native_decision=10_000_100))["late"])
+        for edits in (dict(run="B"), dict(epoch=2), dict(raw_scene=[1, 2, 20, 18]),
+                      dict(raw_scene=[1, 2, 19, None]), dict(raw_scene=[1]),
+                      dict(classical_input_ns=104), dict(classical_ready=109)):
+            with self.assertRaises(ValueError):
+                audit(dict(plan, **edits))
+        for invalid in (frame, dict(successor, nx_inference_end_ns=105),
+                        dict(successor, inference_stages_ns=[10, 15, 1, 27])):
+            with self.assertRaises(ValueError):
+                audit(plan, [frame, invalid])
+
     def test_history_isolates_decode_and_clips_process_collections(self):
         row = record(True)
         row["classical_preparation"].update(decoded=[176, 43], collections=[[80, 105, 1], [200, 228, 0]])
