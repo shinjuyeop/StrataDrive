@@ -1,0 +1,832 @@
+{
+  "base": "4d3e80d2680efea940ae9d76917154022559a3b4",
+  "profile_commit": "6a1054f4",
+  "root": "/e/stratadrive-m141lead/night-4d3e80d2",
+  "latency_tuple": [
+    "count",
+    "p95_ms",
+    "max_ms"
+  ],
+  "runs": [
+    {
+      "run": "w14na",
+      "binding": "B9E05DEE-7500-4C1F-8B57-63B3D7E2B02C",
+      "physical": 6300,
+      "sim_seconds": 62.999998592,
+      "first_last_s": 62.996893682,
+      "total_s": 363.01,
+      "rtf": 0.9998905710806187,
+      "peak_kmh": 20.072753173828126,
+      "skipped": 0,
+      "expired": 0,
+      "protected": 2058,
+      "first": {
+        "at_ns": "520272868199890",
+        "last_frame": "4444",
+        "predicate": "NX_authority"
+      },
+      "function": false,
+      "bounded": false,
+      "strict": false,
+      "strict_errors": [
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "S01 brake pressure response",
+        "S01 shutdown after hold",
+        "S01 standstill",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv"
+      ],
+      "latency_ms": {
+        "ack_ms": [
+          606,
+          64.799892,
+          74.891423
+        ],
+        "inference_ms": [
+          606,
+          39.669202,
+          44.798135
+        ],
+        "nx_metric_ms": [
+          606,
+          5.644281,
+          8.1318
+        ],
+        "offer": [
+          1214,
+          3.98553,
+          7.97557
+        ],
+        "root_upper": {
+          "count": 4159,
+          "min": 2.911864,
+          "max": 16.129155,
+          "p5": 3.835641,
+          "p50": 5.792556,
+          "p95": 15.705201,
+          "p99": 15.922858
+        },
+        "apply": {
+          "count": 4159,
+          "min": 0.047701,
+          "max": 0.093977,
+          "p5": 0.049865,
+          "p50": 0.052152,
+          "p95": 0.064608,
+          "p99": 0.073412
+        }
+      },
+      "thermal_C": {
+        "host": 76.0,
+        "throttle": 0,
+        "orin": 59.25
+      },
+      "hashes": {
+        "trial/target.json": "53d576a648f830272352dfbfafce8d09923d20d5100f12e076006a08012a9b52",
+        "trial/result.json": "f3323cd5675af55949a7ba0db685547494d2ebad45a4613d975fbd71821834e7",
+        "trial/shadow-transport.json": "de15b4f8cd4528ac4b469f0860fa5c064e47893cf3d71dc0a5f8956e52674da9",
+        "nx/live-plan.jsonl": "0027c0eece4f822916d8e5c5ec81afa34bf2860b75173760b3d64ebe84ffdff8",
+        "active-plan-audit.json": "63a9a0609eb71dc0540760687690b29aa158582c366a2bf775ac53fca2bd37fe",
+        "bounded-verdict.json": "aa9cc7b33596cdaa3a40c99f2bba65d64033b4d070f22093c5bb1a49ecfb2076",
+        "runtime-verdict.json": "fb1414fecea8d6a77cc393f1ece9ca8568fff6e0ea62dcdbbe0c453fd0a2a34f",
+        "journal-audit.json": "3aaf7b2e47645991c992d2746c756f8a362c7ebf8bd44aafcdea3dd231a9f0d7"
+      },
+      "profile": "steady",
+      "path": "N02/live/w14na",
+      "manifests": {
+        "source.sha": "2f3fdbdc1eb1c94b3ac30fd91aedc8fbbdb6f6e60d73ff7b91a6ce4ceb10387d",
+        "build.sha": "82fd1226e1d6c9bd5ffe3644696580df85b95566e5436345c4d14ad9e6193364",
+        "host.sha": "5f3fe956eab6fc84fe0560b7d4b3964498c329229a8d7a8de2826da4315052bf",
+        "nxpin.sha": "07eb9f0b92e8cf8a6c72a64c7e22b877837aabe5505abec7e1fae9f03d6652a8"
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      }
+    },
+    {
+      "run": "w14nb",
+      "binding": "B145EA0E-B5E9-4C35-8538-31A4A84BC740",
+      "physical": 6300,
+      "sim_seconds": 62.999998592,
+      "first_last_s": 62.996928947,
+      "total_s": 301.205,
+      "rtf": 0.9998900113526831,
+      "peak_kmh": 20.0730146484375,
+      "skipped": 0,
+      "expired": 0,
+      "protected": 1365,
+      "first": {
+        "at_ns": "520980764768271",
+        "last_frame": "5134",
+        "predicate": "NX_authority"
+      },
+      "function": false,
+      "bounded": false,
+      "strict": false,
+      "strict_errors": [
+        "4ms front-1.native.watch.csv",
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "S01 brake pressure response",
+        "S01 shutdown after hold",
+        "S01 standstill",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv"
+      ],
+      "latency_ms": {
+        "ack_ms": [
+          705,
+          63.335919,
+          72.001416
+        ],
+        "inference_ms": [
+          705,
+          38.953605,
+          43.985993
+        ],
+        "nx_metric_ms": [
+          705,
+          5.611606,
+          8.911852
+        ],
+        "offer": [
+          1445,
+          3.92727,
+          6.80072
+        ],
+        "root_upper": {
+          "count": 4851,
+          "min": 3.016961,
+          "max": 15.990424,
+          "p5": 3.884981,
+          "p50": 5.459894,
+          "p95": 15.227442,
+          "p99": 15.697101
+        },
+        "apply": {
+          "count": 4851,
+          "min": 0.048577,
+          "max": 0.090108,
+          "p5": 0.050505,
+          "p50": 0.053036,
+          "p95": 0.060996,
+          "p99": 0.067792
+        }
+      },
+      "thermal_C": {
+        "host": 76.0,
+        "throttle": 0,
+        "orin": 60.687
+      },
+      "hashes": {
+        "trial/target.json": "d2ee2f748ca41ed64048e0e0970d139f2d5f43791251ce879df4f41e17faffdf",
+        "trial/result.json": "5cc1a2a2ca98a583843084f89dfd9d72ae1f51220b3ce5930d66b8d1d38520a8",
+        "trial/shadow-transport.json": "0b5561055a8f2835179e0c357fda07092fe149dab0ce278981a11ea08831c515",
+        "nx/live-plan.jsonl": "6738d0d9873ab8a9e59dcd405bf84b016176080280f21016277f01c6f127528f",
+        "active-plan-audit.json": "4b0c55a2e0151c9076494fdd3c37109bd7c1250c7c277acc1b12800bd6662141",
+        "bounded-verdict.json": "f3a778ac6e76193b03106c2fde422daffc7ee0e4f2d645940a6ba6596f1d3712",
+        "runtime-verdict.json": "bee254f18bed4be88aa0d828bc6055d5a0af70ec08353ec51b401fdd1823ac49",
+        "journal-audit.json": "1acc8695210e746ebc6563719764325093af26ba7da5b2eaba0bf39abf5bd3cc"
+      },
+      "profile": "pair",
+      "path": "N04/w14nb",
+      "manifests": {
+        "source.sha": "8424c02cd774abd7454c53e200fb8d827c4ee15345820f038943741cb1e2e3ea",
+        "build.sha": "2c5fea5bbf264aa9acb9a661aa7b2ac95e132ef2fc8392914e6cc5aa6b1f38c3",
+        "host.sha": "2531b0e2ba11bebaab076908a89dc6fbb9ed6fa4f06a6056eca3e639e6987d3e",
+        "nxpin.sha": "3dbceaafea5e080dd99da9d02147f274eda2307e3be28b33c97e74d9a9bd4c82"
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      }
+    },
+    {
+      "run": "w14nc",
+      "binding": "289FE73A-99A4-4399-B482-6957200C7B47",
+      "physical": 6300,
+      "sim_seconds": 62.999998592,
+      "first_last_s": 62.996872309,
+      "total_s": 305.198,
+      "rtf": 0.9998909103143043,
+      "peak_kmh": 20.07295751953125,
+      "skipped": 0,
+      "expired": 0,
+      "protected": 1358,
+      "first": {
+        "at_ns": "521443807759828",
+        "last_frame": "5141",
+        "predicate": "NX_authority"
+      },
+      "function": false,
+      "bounded": false,
+      "strict": false,
+      "strict_errors": [
+        "4ms front-1-brake.watch.csv",
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "S01 brake pressure response",
+        "S01 shutdown after hold",
+        "S01 standstill",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch slots rear-1-bms.watch.csv",
+        "watch slots rear-1-drive.watch.csv",
+        "watch slots rear-1-power.watch.csv",
+        "watch slots rear-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv",
+        "watch span rear-1.native.watch.csv"
+      ],
+      "latency_ms": {
+        "ack_ms": [
+          706,
+          64.143644,
+          69.226807
+        ],
+        "inference_ms": [
+          706,
+          38.91194,
+          44.639949
+        ],
+        "nx_metric_ms": [
+          706,
+          5.540343,
+          7.558395
+        ],
+        "offer": [
+          1451,
+          3.98048,
+          8.70678
+        ],
+        "root_upper": {
+          "count": 4860,
+          "min": 2.63225,
+          "max": 16.23089,
+          "p5": 3.754113,
+          "p50": 5.787303,
+          "p95": 14.493428,
+          "p99": 15.924692
+        },
+        "apply": {
+          "count": 4860,
+          "min": 0.047915,
+          "max": 0.092118,
+          "p5": 0.049743,
+          "p50": 0.052159,
+          "p95": 0.06024,
+          "p99": 0.073206
+        }
+      },
+      "thermal_C": {
+        "host": 76.0,
+        "throttle": 0,
+        "orin": 60.593
+      },
+      "hashes": {
+        "trial/target.json": "d2ee2f748ca41ed64048e0e0970d139f2d5f43791251ce879df4f41e17faffdf",
+        "trial/result.json": "2c738267d4b1b99d83b0d63990ae4fbed11034e938d3df6c983dd94612ca88cd",
+        "trial/shadow-transport.json": "b51460b3d85b5b49af8d7cd144cd2e6cca90c8a587ad466d6f82e8c6ef451655",
+        "nx/live-plan.jsonl": "2e353ff0075c923d056f28e3bae450b942289dbcf70c8b53a5416b16cc68bb2a",
+        "active-plan-audit.json": "2fdd239e7d1b939a983c0a108ca1bed44b1c01f0ab8e34597e10a65e0c073e8c",
+        "bounded-verdict.json": "fc58dfb44758515ac798b68692b5fa50941f3a0597b07efcda44fd406e98ca88",
+        "runtime-verdict.json": "ff8c6c500dfc8f061d11857697783ab8e3dc611b6c15ab8c99321d1df52bb88d",
+        "journal-audit.json": "057241740a4f765ff83aa0e41c81f4bf12d9f495a7cd783cb2b5864b88b09a3c"
+      },
+      "profile": "field",
+      "path": "N05/w14nc",
+      "manifests": {
+        "source.sha": "b03fce084fd9bb123db414652a5f0b47a33c78832c62e7392de5a33c2f82bd2e",
+        "build.sha": "2c5fea5bbf264aa9acb9a661aa7b2ac95e132ef2fc8392914e6cc5aa6b1f38c3",
+        "host.sha": "6fc85b4bdb6b9706033fd46cf338ccefe6f6516f95cbe7082daf6f820f04807e",
+        "nxpin.sha": "3dbceaafea5e080dd99da9d02147f274eda2307e3be28b33c97e74d9a9bd4c82"
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      }
+    },
+    {
+      "run": "w14nd",
+      "binding": "F063F29F-6560-4AE7-98D3-FC99BEAC53C2",
+      "physical": 6300,
+      "sim_seconds": 62.999998592,
+      "first_last_s": 62.996911206,
+      "total_s": 162.846,
+      "rtf": 0.9998902929386903,
+      "peak_kmh": 14.7586376953125,
+      "skipped": 0,
+      "expired": 0,
+      "protected": 5143,
+      "first": {
+        "at_ns": "522475276996428",
+        "last_frame": "1357",
+        "predicate": "CARLA_server_trip"
+      },
+      "function": false,
+      "bounded": false,
+      "strict": false,
+      "strict_errors": [
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "S01 brake pressure response",
+        "S01 shutdown after hold",
+        "S01 standstill",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv"
+      ],
+      "latency_ms": {
+        "ack_ms": [
+          165,
+          64.321708,
+          68.010579
+        ],
+        "inference_ms": [
+          165,
+          38.646423,
+          43.564365
+        ],
+        "nx_metric_ms": [
+          165,
+          5.433001,
+          6.057344
+        ],
+        "offer": [
+          307,
+          3.58775,
+          8.90174
+        ],
+        "root_upper": {
+          "count": 1074,
+          "min": 2.921877,
+          "max": 15.88268,
+          "p5": 3.816308,
+          "p50": 5.601919,
+          "p95": 12.050563,
+          "p99": 15.684264
+        },
+        "apply": {
+          "count": 1074,
+          "min": 0.048463,
+          "max": 0.09069,
+          "p5": 0.049732,
+          "p50": 0.052724,
+          "p95": 0.061238,
+          "p99": 0.077933
+        }
+      },
+      "thermal_C": {
+        "host": 76.0,
+        "throttle": 0,
+        "orin": 57.5
+      },
+      "hashes": {
+        "trial/target.json": "7274b3308b74ec7fb9c32ce0a713d730e4080215065bed9c41559131fd82c684",
+        "trial/result.json": "c20af02a1858ef4e800696be443686096af3a86c5af9d6713c0fc435ddafa8f3",
+        "trial/shadow-transport.json": "5ffc0d73f08f42f3543ed616b473488b3c52d03a2002230a2b3a5951b95d8534",
+        "nx/live-plan.jsonl": "53e63927844b36b9bfccbc5ea2e874d50bf701fc03541f0a84e4ad9dd94c4f7a",
+        "active-plan-audit.json": "6db06a80f4ced6306c737c4e594da9cf925a9c33b413f7efd599c8069771e2a3",
+        "bounded-verdict.json": "7d4625e8d192632babe52a435ad23fb3b14b96dc09e4a1eac6b7354ce8606024",
+        "runtime-verdict.json": "96e7ac0b78e6049b9e9372fca01574811c9d4fd9f73755bbc0a49085cb671782",
+        "journal-audit.json": "73eb350064db36211e331aff73dc6770cbe5cbb099edb2812976ac227942f7e7"
+      },
+      "profile": "post",
+      "path": "N06/w14nd",
+      "manifests": {
+        "source.sha": "db69804bd8b1456d56154b1cea74d56b2cff9cb5979023d7f962147c0083bcbb",
+        "build.sha": "195392434e1ced5b73b87788d8cc51118ae9519007b2ef16285708c6be78a8cc",
+        "host.sha": "31652d65dd3481779395cbe45cd6b3067aaa734ab9bbf4f9b7e138b2b4464942",
+        "nxpin.sha": "f03c15471ecf1383a926e1c47dc364a69a5f0b0cd98a292c4ab4fafadb2f72c1"
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      },
+      "command_gap": {
+        "run": "F063F29F-6560-4AE7-98D3-FC99BEAC53C2",
+        "first_protected": 1358,
+        "due_host_ns": 522475273483031,
+        "cap_host_ns": 522475276910819,
+        "last_check_host_ns": 522475276869369,
+        "span_ns": 12000000,
+        "preview_margin_ns": -4982063,
+        "applied": {
+          "causal": true,
+          "root": 1059,
+          "root_ns": 1140402166156752,
+          "command_sequences": [
+            1072,
+            1072,
+            1072
+          ],
+          "expiry_ns": 1140402195129958,
+          "output": 20460,
+          "observed_ns": 1140402180403455,
+          "sent_ns": 1140402180430784,
+          "host_ns": 522475262744223
+        },
+        "rejected": {
+          "causal": true,
+          "root": 1059,
+          "root_ns": 1140402166156752,
+          "command_sequences": [
+            1074,
+            1074,
+            1074
+          ],
+          "expiry_ns": 1140402202120796,
+          "output": 20484,
+          "observed_ns": 1140402193602472,
+          "sent_ns": 1140402193630345,
+          "host_ns": 522475275985060
+        },
+        "successor": {
+          "causal": true,
+          "root": 1060,
+          "root_ns": 1140402197946281,
+          "command_sequences": [
+            1075,
+            1075,
+            1075
+          ],
+          "expiry_ns": 1140402232298714,
+          "output": 20496,
+          "observed_ns": 1140402200415332,
+          "sent_ns": 1140402200462438,
+          "host_ns": 522475282895258
+        },
+        "noncausal_outputs": [
+          20481,
+          20482
+        ],
+        "root_interval_ns": 31789529,
+        "successor_after_cap_ns": 5984439
+      }
+    },
+    {
+      "run": "w14ne",
+      "binding": "768E318B-EC38-4D75-8E22-E443FD5D4CC8",
+      "physical": 6300,
+      "sim_seconds": 62.999998592,
+      "first_last_s": 62.996765267,
+      "total_s": 221.111,
+      "rtf": 0.9998926092955515,
+      "peak_kmh": 20.0730146484375,
+      "skipped": 0,
+      "expired": 0,
+      "protected": 3696,
+      "first": {
+        "at_ns": "523129119864578",
+        "last_frame": "2803",
+        "predicate": "NX_authority"
+      },
+      "function": false,
+      "bounded": false,
+      "strict": false,
+      "strict_errors": [
+        "CARLA/NX exit",
+        "Host Plant exit",
+        "NX fixture",
+        "NormalStop",
+        "S01 brake pressure response",
+        "S01 shutdown after hold",
+        "S01 standstill",
+        "clean engine process exit",
+        "closed client session identity",
+        "gap after first normal command",
+        "matching final settlement and EndAck",
+        "plateau and terminal hold",
+        "released game thread schedule",
+        "unexpected Host protection",
+        "watch slots central-1.native.watch.csv",
+        "watch slots front-1-brake.watch.csv",
+        "watch slots front-1-steering.watch.csv",
+        "watch slots front-1.native.watch.csv",
+        "watch slots rear-1.native.watch.csv",
+        "watch span central-1.native.watch.csv",
+        "watch span front-1-brake.watch.csv",
+        "watch span front-1-steering.watch.csv",
+        "watch span front-1.native.watch.csv",
+        "watch span rear-1-bms.watch.csv",
+        "watch span rear-1-drive.watch.csv",
+        "watch span rear-1-power.watch.csv",
+        "watch span rear-1.native.watch.csv"
+      ],
+      "latency_ms": {
+        "ack_ms": [
+          372,
+          63.122446,
+          67.661124
+        ],
+        "inference_ms": [
+          372,
+          38.930641,
+          40.800503
+        ],
+        "nx_metric_ms": [
+          372,
+          5.204322,
+          9.496932
+        ],
+        "offer": [
+          764,
+          3.6177,
+          11.06701
+        ],
+        "root_upper": {
+          "count": 2519,
+          "min": 2.823626,
+          "max": 15.740277,
+          "p5": 3.972341,
+          "p50": 5.418254,
+          "p95": 15.261113,
+          "p99": 15.51173
+        },
+        "apply": {
+          "count": 2519,
+          "min": 0.049304,
+          "max": 0.10503,
+          "p5": 0.05349,
+          "p50": 0.057002,
+          "p95": 0.06647,
+          "p99": 0.072438
+        }
+      },
+      "thermal_C": {
+        "host": 76.0,
+        "throttle": 0,
+        "orin": 60.406
+      },
+      "hashes": {
+        "trial/target.json": "d2ee2f748ca41ed64048e0e0970d139f2d5f43791251ce879df4f41e17faffdf",
+        "trial/result.json": "25db94485454195f5de019e52ac9ada79e82fae96f3084937b25e86f71e46e89",
+        "trial/shadow-transport.json": "4a72a4dd8e0b41418b17c2064ac1484ec020e3adc3ce103cc4f4238babf5e525",
+        "nx/live-plan.jsonl": "21ef1203e8334385a2dcd924d24bf440f6c309253f2ec527629ad13ddb8b082e",
+        "active-plan-audit.json": "daf74929000922f759d7548262842627607ad5b9135918a2bb42c865ca27364e",
+        "bounded-verdict.json": "8c6976d7c72b7b2b8871e4a4e78faa92a7b1d16ed367f974dcc8c98a4009cb66",
+        "runtime-verdict.json": "67fb0c7d14a052b897718ef723b63315191f8b3358203e3a037782900cf34ed3",
+        "journal-audit.json": "e9c6072ee99308d417a88c0a6ccce40f2d72ea1e141862ac55c7412de264940d"
+      },
+      "profile": "poll",
+      "path": "N07/w14ne",
+      "manifests": {
+        "source.sha": "4cfbd4a616e68054850d212149a69f3a4ed4aa68503ebe88c13956525d9f9fae",
+        "build.sha": "5d88154e81453b0a1578cc8af5e3faa64f94fec781c6d327af17c9800ff667ab",
+        "host.sha": "ae18f6be187b96dbc959d9d162f5e827fad0be512d442871c7e74e6e7647f263",
+        "nxpin.sha": "e25de0f8be02b36defb050a647d18daa4d7c73621fb1fb842cf87c2b88a57024"
+      },
+      "exits": {
+        "carla": 1,
+        "nx": 0
+      }
+    },
+    {
+      "run": "w14nf",
+      "binding": "54084689-20AF-41A6-87D2-9D49E8FCE656",
+      "physical": 5872,
+      "sim_seconds": 58.719998687,
+      "first_last_s": 58.717197877,
+      "total_s": 348.188,
+      "rtf": 0.9998774145010279,
+      "peak_kmh": 20.072955322265624,
+      "skipped": 0,
+      "expired": 0,
+      "protected": 0,
+      "first": null,
+      "function": true,
+      "bounded": true,
+      "strict": true,
+      "strict_errors": [],
+      "latency_ms": {
+        "ack_ms": [
+          839,
+          63.887437,
+          74.576922
+        ],
+        "inference_ms": [
+          839,
+          39.285635,
+          42.161391
+        ],
+        "nx_metric_ms": [
+          839,
+          5.221956,
+          8.141553
+        ],
+        "offer": [
+          1608,
+          4.07052,
+          10.11408
+        ],
+        "root_upper": {
+          "count": 5681,
+          "min": 2.748266,
+          "max": 16.596417,
+          "p5": 3.863535,
+          "p50": 5.704219,
+          "p95": 12.649944,
+          "p99": 15.83608
+        },
+        "apply": {
+          "count": 5681,
+          "min": 0.047543,
+          "max": 0.089027,
+          "p5": 0.04938,
+          "p50": 0.052211,
+          "p95": 0.06001,
+          "p99": 0.074597
+        }
+      },
+      "thermal_C": {
+        "host": 77.0,
+        "throttle": 0,
+        "orin": 62.812
+      },
+      "hashes": {
+        "trial/target.json": "725d3ceb91bf25aa26b2683da1ba297c0f67600b40ebd2d5157fde548062713e",
+        "trial/result.json": "32b0ba5cb723c6c494e3e0db91e738cd85d1233ded2171f7cc872b666b7b5e8c",
+        "trial/shadow-transport.json": "32785a9cc26bdea425725be3badc6b328bef7d6d7f3d8ce46a00c0cf3512a87f",
+        "nx/live-plan.jsonl": "4f40076a79d8917ee8a7b40c966d97893dd659803299025a02f970a3814303f8",
+        "active-plan-audit.json": "f068ba345e70a14a3733c05478e26984f387ace7b40cef70e5f034ae9e8f4928",
+        "bounded-verdict.json": "81cadce3c38701eb2c04ff7a1c16dc8112d2f34e4a44daeef8dc5c016be62206",
+        "runtime-verdict.json": "2b8453826e079cb4018b01ad1c04d3faf0e3ae450d97d2935fcc769e5bc1d89d",
+        "journal-audit.json": "3b493b695e8733400786c7fac4711424fe0e1826b3ee19f9479ce72a6e59224a",
+        "trial/native-end.csv": "1057295911d5a417ada29c3512b8175f01b1192efed117e33e9bccd3420c9286",
+        "stability.json": "938d8eae5d336ba707ef31e654f0384deccdc9e14f56bc4d26823f82b37c7cdf"
+      },
+      "profile": "far",
+      "path": "N09/w14nf",
+      "manifests": {
+        "source.sha": "1749ecb8c53f4f6edfe6db01da619d5baa625cb5d852cd3c939c15d47d79fd98",
+        "build.sha": "c87feaed53f047ea85a7f3fb09922f78d31ce4a1036f30559adc7647cb4a6587",
+        "host.sha": "de737122e23f83f740a90b6de7cf144162995e32af3d353a5f48458e6ca56f91",
+        "nxpin.sha": "b782768fcb23342ac084c0ee0597d758bcc61eab97ebd192c53666db79ac955b"
+      },
+      "exits": {
+        "carla": 0,
+        "nx": 0
+      },
+      "follow": {
+        "origin": 207,
+        "geometry": {
+          "samples": 5872,
+          "brake": {
+            "frame": 5676,
+            "pressure_pa": 342000,
+            "decision_upper_ms": 25.391781
+          },
+          "min_clearance_m": 8.345295928367534,
+          "final_clearance_m": 8.346634392610042,
+          "max_speed_mps": 3.6013636300156255,
+          "request_frame": 5675,
+          "first_pressure_upper_ms": 15.408739,
+          "max_displacement_m": 193.24282334580099
+        },
+        "motion": {
+          "first_tick": 5190,
+          "last_tick": 5550,
+          "launch": 475,
+          "first_frame": 4309,
+          "last_frame": 5308,
+          "active": true,
+          "window": {
+            "samples": 1000,
+            "speed_mae_mps": 0.024268794573529526,
+            "mean_speed_mps": 3.6238730267333983,
+            "gap_p95_m": 15.224952262411989,
+            "gap_error_p95_m": 1.2663775013251115,
+            "gap_change_m": -0.2607222072058448,
+            "passed": true
+          },
+          "deceleration_overlap_ticks": 0,
+          "follow_passed": true,
+          "max_position_error_m": 0.059951088958598575,
+          "min_margin_m": 4.146001554947734,
+          "lead_drop_tick": 5216,
+          "ego_drop_tick": 5339,
+          "onset_gap_m": 14.986997460782277,
+          "gap_at_lead_stop_m": 10.291225213737619
+        },
+        "projection": {
+          "follow_exposures": 143,
+          "follow_ids": [
+            43
+          ],
+          "min_follow_iou": 0.6548636950497752,
+          "stop_iou": 0.7676672748877785
+        },
+        "plan": {
+          "frame": 5665,
+          "first_frame": 2858,
+          "observations": 5,
+          "range_m": 13.012104761824277,
+          "sequence": 1609,
+          "capture_to_decision_ms": 83.432509,
+          "decision_to_dispatch_ms": 0.891618,
+          "decision_to_request_ms": 10.102075,
+          "decision_to_first_root_ms": 18.898022
+        },
+        "control": {
+          "plans": {
+            "offered": 1608,
+            "max_propulsion_n": 845.0704225352113,
+            "max_braking_n": 4225.352112676057,
+            "min_plan_reserve_ms": 55.695628
+          },
+          "target_frames": 1177,
+          "max_target_error_kmh": 0.17792626953124788,
+          "trigger_speed_kmh": 9.848578491210937,
+          "brake_response_upper_ms": 5.306664,
+          "standstill_upper_ms": 2845.39461,
+          "from_pre_request_sample_m": 3.9074828495910974,
+          "from_post_request_sample_m": 3.88013892588689
+        },
+        "function": true,
+        "bounded": true,
+        "strict": true,
+        "strict_errors": []
+      },
+      "end": {
+        "frame": "6079",
+        "durable": "6079",
+        "count": "5872",
+        "sent_ns": "523807841056453",
+        "ack_ns": "523807841579109"
+      },
+      "binaries": {
+        "plugin2/libUE4Editor-Carla.so": "7cdd053ae025098cc2c1724343110fb0e917687343ab4a431720233fa0648d57",
+        "host/tests/integration/carla/m7_1f/m11_metric_replay": "bc273f9c4ca314d76fffe2ac9631669b2625fe0c19a09a785a12f2008ec5e47c",
+        "host/tests/integration/carla/m7_1f/m11_classical_replay": "9897d94335e8ed90a05ef62701f016dd817512d5e65291a71206b3ee935bd97d",
+        "host/tests/integration/carla/m7_1g/m12_remote_wall_plant": "97586a0df49ca66ac79fa6881426d2b373657d64b50cd8f440cd5951295a91b5",
+        "gpu/mid.so": "9a181e55f66304e3dc53056252a88961db8d595358701e81c308c7f3acd942d4",
+        "../m12-1c-063e98dd/models/dfine-n-640.onnx": "ae8e94afe206a7323a9472a4d0be2fe4adf4b3c70e04d99d5dd3bab286c2a863",
+        "build-far/tests/integration/someip/someip_front_adapter": "30ead87e329e3a18241101d129fb19f4d733efa0f9e8e281c91e4f534b70a502",
+        "build-far/tests/integration/carla/m7_1f/m11_metric_replay": "a36e4d62f548e2d9417a028d7bc329bb2496d23e6bfe14cba0bfd9d45fae901b",
+        "build-far/tests/integration/carla/m7_1f/m11_classical_replay": "00eac6c5ce13bc9842138284b3625a5040da4c5ffb3f80a00ccd752829fc0625"
+      }
+    }
+  ]
+}
