@@ -4,7 +4,11 @@ CARLA와 Jetson Orin NX를 연결해 **자율주행 소프트웨어의 판단이
 
 [시작하기](#시작하기) · [시스템 구성](docs/architecture/README.md) · [검증](docs/project-status.md) · [문서](docs/README.md)
 
-[![CARLA 전방 카메라 확대 화면. 보행자를 감지한 차량이 20km/h에서 감속해 정차한다. 네 가지 제동 상황 해설로 이동](docs/media/carla/s01-preview.webp)](docs/media/carla/README.md#네-가지-제동-상황)
+<p align="center">
+  <a href="docs/media/carla/README.md#네-가지-제동-상황">
+    <img src="docs/media/carla/s01-preview.webp" width="720" alt="CARLA 전방 카메라 확대 화면. 보행자를 감지한 차량이 20km/h에서 감속해 정차한다. 네 가지 제동 상황 해설로 이동">
+  </a>
+</p>
 
 보행자가 차로에 들어오자 20km/h로 달리던 차가 **6.2초 만에 멈췄습니다**. Host PC에서 실행한 기능 시험의 전방 화면을 확대했습니다. 시간은 시뮬레이션 기준입니다.
 
