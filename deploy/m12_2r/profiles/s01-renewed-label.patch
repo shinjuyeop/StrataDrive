@@ -1,0 +1,91 @@
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -383,6 +383,21 @@
+     return {&a,&b};
+ }
+
++// A fresh score may have coexisted with an older, still live loss.
++// Keep the original limits there. At the next exposure snapshot() has
++// removed expired records. Recheck the exact pair and both motion fits.
++bool renewed_label_loss(const MetricScene& previous,const MetricTrack& car,
++                        const MetricTrack& lost) noexcept {
++    const auto pair=identical_proposal(previous);
++    if(!pair.truck || pair.truck->track_id!=lost.track_id ||
++       pair.truck->status!=TrackStatus::PositionOnly || pair.truck->observations!=1 ||
++       pair.truck->reason!=TrackReason::NeedObservations ||
++       pair.truck->source_ns!=lost.source_ns || pair.truck->expires_ns!=lost.expires_ns ||
++       lost.source_ns>=car.source_ns || car.source_ns>=lost.expires_ns ||
++       pair.car!=measured_lead(previous) || pair.car->track_id!=car.track_id)return false;
++    return same_vehicle_surface(*pair.car,car,double(car.source_ns-lost.source_ns)*1e-9);
++}
++
+ // D-FINE can place both a car and a truck label on one visible surface.
+ // Keep both observations. A disappeared truck label is redundant only if
+ // the same measured car also explained it at the preceding exposure.
+@@ -434,9 +449,11 @@
+         if(truck.reason!=TrackReason::Lost || truck.frame!=previous.capture.frame ||
+            !std::any_of(previous.tracks.begin(),end,[&](const MetricTrack& t){
+                return t.track_id==car.track_id && t.frame==truck.frame;
+-           }) || !std::any_of(previous.tracks.begin(),end,[&](const MetricTrack& t){
+-               return t.track_id==truck.track_id && t.reason==TrackReason::CoincidentVehicleLabel;
+            }))return;
++        const bool coincident=std::any_of(previous.tracks.begin(),end,[&](const MetricTrack& t){
++            return t.track_id==truck.track_id && t.reason==TrackReason::CoincidentVehicleLabel;
++        });
++        if(!coincident && (long_straight || !renewed_label_loss(previous,car,truck)))return;
+     } else if(truck.status==TrackStatus::Unavailable)return;
+     if(same_vehicle_surface(car,truck,-double(age)*1e-9))
+         truck.reason=TrackReason::CoincidentVehicleLabel;
+--- a/tests/unit/metric_world_model_test.cpp
++++ b/tests/unit/metric_world_model_test.cpp
+@@ -1316,6 +1316,50 @@
+     observe(220,16.88,0,false);
+     ASSERT_EQ(observe(230,17.24,0,true).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+     EXPECT_EQ(observe(240,18.15,0,false).tracks[1].reason,TrackReason::Lost);
++}
++
++TEST_F(MetricWorld, RenewedTruckLabelKeepsBothClocksAndNeedsTheSameMeasuredCar) {
++    MetricWorldModel straight({},MetricCorridorProfile::WideStraightFixture);
++    ASSERT_TRUE(straight.start_session({42,7,1,base,base},pair));
++    const ImageDetection car_box{2,.86,1200,660,1360,787};
++    const auto observe=[&](unsigned index,bool twin,double shift=0.,double jump=0.) {
++        prepare(index);
++        pixels=background;
++        paint(14.+.036*(index-140)+jump,car_box);
++        rgb.count=twin?2:1;
++        rgb.detections[0]=car_box;
++        rgb.detections[1]={7,.65,1200+shift,660,1360+shift,787};
++        EXPECT_TRUE(straight.ingest(rgb,pair,depth,now,loc));
++        return straight.snapshot(now.source_ns);
++    };
++    observe(140,false);observe(147,false);observe(154,false);
++    const auto original=observe(161,true);
++    ASSERT_EQ(original.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
++    ASSERT_EQ(observe(168,false).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
++    const auto renewed=observe(175,true);
++    ASSERT_EQ(renewed.count,3U);
++    EXPECT_NE(renewed.tracks[1].track_id,original.tracks[1].track_id);
++    EXPECT_EQ(renewed.tracks[1].reason,TrackReason::NeedObservations);
++    EXPECT_EQ(renewed.tracks[1].status,TrackStatus::PositionOnly);
++    EXPECT_EQ(renewed.tracks[1].observations,1U);
++    EXPECT_EQ(renewed.tracks[2].reason,TrackReason::Lost);
++    EXPECT_EQ(renewed.tracks[2].expires_ns,original.tracks[1].expires_ns);
++    const auto next=observe(182,false);
++    ASSERT_EQ(next.count,2U);
++    EXPECT_EQ(next.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
++    EXPECT_EQ(next.tracks[1].status,TrackStatus::Unavailable);
++    EXPECT_EQ(next.tracks[1].expires_ns,renewed.tracks[1].expires_ns);
++    // A one-pixel change cannot establish an identical proposal.
++    const auto shifted=observe(189,true,1.);
++    ASSERT_EQ(shifted.count,3U);
++    EXPECT_NE(shifted.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
++    EXPECT_EQ(observe(196,false).tracks[1].reason,TrackReason::Lost);
++    observe(203,false);observe(210,false);
++    ASSERT_EQ(observe(217,true).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
++    observe(224,false);
++    const auto changed=observe(231,true,0.,.60);
++    EXPECT_NE(changed.tracks[1].reason,TrackReason::CoincidentVehicleLabel);
++    EXPECT_NE(observe(238,false).tracks[1].reason,TrackReason::CoincidentVehicleLabel);
+ }
+
+ TEST_F(MetricWorld, LongStraightUsesOnlyLabelsStillAliveWhenDepthIsAdmitted) {
