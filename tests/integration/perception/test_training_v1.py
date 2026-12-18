@@ -4,13 +4,13 @@ import json
 import hashlib
 import tempfile
 import unittest
+from unittest.mock import patch
 import numpy as np
 from physical_ai.perception.contract import sha256_file
 from physical_ai.perception.training_v1 import (
     pack_sample,
     decode_six,
     check_freeze,
-    ROOT,
 )
 from physical_ai.perception.yolox import postprocess
 from train_domain_v1 import score_records
@@ -129,13 +129,15 @@ class TrainingV1Tests(unittest.TestCase):
                 score_records(data, records)
 
     def test_prelaunch_source_drift_rejected(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "physical_ai.perception.training_v1.ROOT", Path(directory)
+        ):
             source = Path(directory) / "source.py"
             source.write_text("before\n")
             freeze = Path(directory) / "freeze.json"
             freeze.write_text(
                 json.dumps(
-                    dict(sources={str(source.relative_to(ROOT)): sha256_file(source)})
+                    dict(sources={source.name: sha256_file(source)})
                 )
             )
             check_freeze(freeze)

@@ -1,14 +1,11 @@
 """Native resize ABI boundaries and full-frame exact Pillow/tensor comparisons."""
 
-import hashlib
-import os
-from pathlib import Path
-import subprocess
-import tempfile
 import unittest
 
 import numpy as np
 from PIL import Image
+
+from native_resize_fixture import resize_fixture
 
 from physical_ai.perception.async_native_v1 import BgraPacket
 from physical_ai.perception.contract import FrameIdentity
@@ -19,36 +16,7 @@ from physical_ai.perception.native_preprocess_v1 import prepare_packet
 class NativeKernelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory(prefix="strata-native-resize-test-")
-        cls.addClassCleanup(cls.temp.cleanup)
-        library = Path(cls.temp.name) / "resize.so"
-        source = (
-            Path(__file__).resolve().parents[3]
-            / "physical_ai/perception/native_resize_v1.cpp"
-        )
-        subprocess.run(
-            [
-                "g++",
-                "-std=c++17",
-                "-O3",
-                "-fPIC",
-                "-shared",
-                "-fopenmp",
-                "-ffp-contract=off",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                str(source),
-                "-o",
-                str(library),
-            ],
-            check=True,
-        )
-        # Set before this library's first parallel region; tests never enable GPU.
-        os.environ["OMP_WAIT_POLICY"] = "PASSIVE"
-        cls.resize = NativeResize(
-            library, hashlib.sha256(library.read_bytes()).hexdigest()
-        )
+        cls.resize = resize_fixture(cls, NativeResize, "native_resize_v1.cpp")
 
     def compare(self, raw):
         expected = np.asarray(
