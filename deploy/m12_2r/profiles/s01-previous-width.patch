@@ -1,0 +1,69 @@
+--- a/physical_ai/perception/cuda_resize_2k_v1.cu
++++ b/physical_ai/perception/cuda_resize_2k_v1.cu
+@@ -136,10 +136,10 @@
+   CUDA_CHECK(cudaEventCreateWithFlags(&w.done,cudaEventBlockingSync|cudaEventDisableTiming));
+   CUDA_CHECK(cudaMalloc(&w.source,source_bytes));CUDA_CHECK(cudaMalloc(&w.scratch,scratch_bytes));
+-  CUDA_CHECK(cudaMalloc(&w.result,result_bytes));CUDA_CHECK(cudaMalloc(&w.horizontal,2*sizeof(FlatAxis)));
+-  CUDA_CHECK(cudaMalloc(&w.vertical,2*sizeof(FlatAxis)));
++  CUDA_CHECK(cudaMalloc(&w.result,result_bytes));CUDA_CHECK(cudaMalloc(&w.horizontal,3*sizeof(FlatAxis)));
++  CUDA_CHECK(cudaMalloc(&w.vertical,3*sizeof(FlatAxis)));
+   CUDA_CHECK(cudaMallocHost(&w.host_source,source_bytes));CUDA_CHECK(cudaMallocHost(&w.host_result,result_bytes));
+-  // Both coefficient sets share the same persistent ORT input tensor.
+-  for(int i=0;i<2;++i) {
+-    const double step=i ? .5 : central_step;
++  // All coefficient sets share the same persistent ORT input tensor.
++  for(int i=0;i<3;++i) {
++    const double step=i==2 ? .5625 : (i ? .5 : central_step);
+     const auto h=flatten(Axis(width,step)),v=flatten(Axis(height,step));
+     CUDA_CHECK(cudaMemcpy(w.horizontal+i,&h,sizeof(h),cudaMemcpyHostToDevice));
+@@ -213,5 +213,5 @@
+ // Called only by the single inference owner between completed calls.
+ extern "C" int strata_m14_select(void* handle, int view) noexcept {
+-  if(!handle || (view!=0 && view!=1))return 10001;
++  if(!handle || (view<0 || view>2))return 10001;
+   auto& w=*static_cast<Workspace*>(handle);
+   if(w.failed)return 10003;
+--- a/deploy/m12_1b_transport.py
++++ b/deploy/m12_1b_transport.py
+@@ -47,15 +47,14 @@
+         self.select.argtypes = [c.c_void_p, c.c_int]
+         self.select.restype = c.c_int
+-        self.wider = False
+-        self.apply(False)
+-
+-    def apply(self, wider):
+-        if self.select(self.resize.handle, int(wider)):
++        self.apply(0)
++
++    def apply(self, view):
++        if self.select(self.resize.handle, view):
+             raise RuntimeError("S01 view selection failed")
+-        self.wider = wider
++        self.view = view
+
+     def finish(self, detections):
+         # The current image and its inverse map always use the same table.
+-        step = .5 if self.wider else .375
++        step = (.375, .5, .5625)[self.view]
+         boxes = [[label, score, restore_camera_box(box, step)]
+                  for label, score, box in detections]
+@@ -70,7 +69,17 @@
+         # centre scale. Keep all labels and the full field at both scales.
+         centre = [b for b in vehicles if b[0] <= 480 <= b[2]]
+-        keep = (self.wider and len(centre) == 1 and centre[0][2] - centre[0][0] >= 39
++        keep = (self.view != 0 and len(centre) == 1 and centre[0][2] - centre[0][0] >= 39
+                 and all(b is centre[0] or b[2] < centre[0][0] or b[0] > centre[0][2]
+                         for b in vehicles))
+-        self.apply(wide or keep)
++        # Only an identical central proposal carrying both class labels
++        # can switch to the third full-field transform. Leave both labels
++        # on the wire. No grouping, tracking, or suppressed detection.
++        duplicate = (len(boxes) == 2 and len(vehicles) == 2 and
++                     {label for label, _, _ in boxes} == {2, 7} and vehicles[0] == vehicles[1])
++        isolated = len(boxes) == len(vehicles) == 1
++        # Preserve the original 39 camera pixels at step .5, equivalent
++        # to 52 detector samples, even when using the next wider view.
++        eligible = (centre and (centre[0][2] - centre[0][0]) * 640 >= 52 * 960 * .5625)
++        retain = self.view == 2 and isolated
++        self.apply(2 if eligible and (duplicate or retain) else int(wide or keep))
+         return step, boxes
