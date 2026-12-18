@@ -1,0 +1,54 @@
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -19,6 +19,41 @@
+ from m12_1b_transport import CameraScheduler, PendingCameraPair, ThreadTiming, send_pairs
+ from m12_metric_capture import simulation_ns
+ from shadow_camera_input import metric_scene_available, observe
++
++
++class ObservationWriter:
++    """Queue one immutable audit line after matching, before the next image ACK."""
++
++    def __init__(self, sink, output=None):
++        self.output = output
++        self.count = 0
++        self.peak = (0, 0, 0)
++        self.sink = sink
++        self.pending = None
++        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="camera-observation")
++
++    def _write(self, line):
++        begin = time.monotonic_ns()
++        if self.sink.write(line) != len(line):
++            raise OSError("short camera observation write")
++        self.count += 1
++        duration = time.monotonic_ns() - begin
++        if duration > self.peak[0]:
++            self.peak = duration, self.count, begin
++
++    def write(self, line):
++        if self.pending is not None:
++            self.pending.result()
++        self.pending = self.pool.submit(self._write, line)
++
++    def close(self):
++        self.pool.shutdown(wait=True)
++        if self.pending is not None:
++            self.pending.result()
++        if self.output is not None:
++            with self.output.open("x") as log:
++                json.dump(dict(records=self.count, peak_ns=self.peak[0],
++                               sequence=self.peak[1], begin_ns=self.peak[2]), log)
+
+
+ def camera_tick_seconds(period_frames):
+@@ -444,7 +479,8 @@
+             with (
+                 ExitStack() as stack,
+                 (self.output / "shadow-pairs.jsonl").open("x") as evidence,
+-                (self.output / "shadow-observations.jsonl").open("x") as sink,
++                (self.output / "shadow-observations.jsonl").open("x") as journal,
++                closing(ObservationWriter(journal, self.output / "observation-writer.json")) as sink,
+             ):
+                 host_scheduler = None
+                 if os.environ.get("STRATADRIVE_M13_HOST_CAMERA_SCHEDSTAT") == "1":
