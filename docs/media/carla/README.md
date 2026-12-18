@@ -1,6 +1,14 @@
 # CARLA 주행 화면과 실측 자료
 
-주행 판단을 볼 때는 [시뮬레이션 시간 영상](#네-가지-제동-상황), 명령이 실제 시간 안에 적용됐는지 확인할 때는 [분산 실시간 기록](#20kmh-분산-실시간-주행)을 선택한다. [저속 계획 전환](#실시간-주행-중-계획-전환)과 [30km/h 외부 카메라 영상](#30kmh에서-정상-정차)도 볼 수 있다.
+| 먼저 볼 장면 | 확인할 내용 |
+| --- | --- |
+| [전방 카메라 · 36.5초](s01-demo.mp4?raw=1) | [보행자, 차량, 카메라 입력 상실](#네-가지-제동-상황)에서 검출과 제동의 관계 |
+| [외부 카메라 · 60초](stop30.mp4?raw=1) | [30km/h에서 감속과 정차, 전원 차단](#30kmh에서-정상-정차) |
+| [두 차량의 속도와 간격](#20kmh-분산-실시간-주행) | 실시간 추종과 제동에 성공한 회차와 [감시 누락이 있었던 회차](#감시-기록이-빠진-비교-영상) |
+| [저속 계획 전환](#실시간-주행-중-계획-전환) | Learned 응답이 늦어졌을 때 Classical이 제어를 이어받는 과정 |
+| [보호 제동](#권한-상실-뒤-보호-제동) | 명령 권한을 잃은 시점부터 차량이 정지할 때까지의 이동량 |
+
+첫 두 영상은 시뮬레이션 시계로 재생한다. 분산 실시간 시험의 대상은 Host PC와 Jetson Orin NX다. 각 자료의 실행 ID로 [시험 보고서](../../../deploy/README.md)와 대조할 수 있다.
 
 ## 네 가지 제동 상황
 
@@ -19,11 +27,26 @@ Town06_Opt의 서로 다른 네 주행에서 10Hz로 기록한 영상을 시뮬�
 
 ## 20km/h 분산 실시간 주행
 
+[`w14nf`의 측정값과 판정](../../../deploy/m14-1-wall-control.md) · [표시 표본 CSV](w14nf.csv) · [그래프 재현](#추종-그래프-재현)
+
+자차는 최고 20.073km/h까지 가속했다가 선행차의 속도인 12.96km/h에 맞춰 감속했다. 파란 영역은 4,309~5,308번 물리 프레임의 **10초 추종 구간**이다. 주황 세로선에서 앞차가 감속하기 시작했다. 두 차량이 정지한 뒤의 간격은 8.347m였다.
+
+![w14nf에서 자차와 앞차의 속도, 10초 추종 구간과 앞차 감속, 최종 간격 8.347m](w14nf.svg)
+
+| 정상 정차 요청 직전 · 5,672번 | 정지 유지 중 · 6,064번 |
+| --- | --- |
+| ![빨간 선행차가 차로 중앙에서 감속하는 장면](w14nf-5672.png) | ![같은 선행차 뒤에 정지한 전방 영상](w14nf-6064.png) |
+| 자차 9.91km/h · 간격 11.95m | 자차 0km/h · 간격 8.35m |
+
+두 화면은 이 회차에서 저장된 960×576 전방 RGB다. 간격은 차체 외곽을 진행 방향에 투영해 구했다. 이 시험은 `far` 구성에서 정상 정차와 4ms 감시, 종료 확인을 모두 통과했다. [후속 두 회차](../../../deploy/m14-1-wall-control.md#화각-변경-후-추종과-중복-표식)는 보호로 전환했다.
+
+### 감시 기록이 빠진 비교 영상
+
 [선행차 추종 기록 재생 · MP4 21.6초](wall20-follow.mp4?raw=1) · [속도와 차간 거리](wall20-follow.svg) · [주행 및 감시 판정](../../../deploy/m14-1-wall-tracking.md)
 
-![w14lq에서 앞차와 자차의 속력, 10초 추종 구간, 제동 시점, 최소 차간 거리](wall20-follow.svg)
-
 `w14lq`에서 앞차를 10초간 추종하고 최소 8.45m를 남기며 정차했다. Zone 감시 기록 5건이 빠져 엄격한 실시간 판정에 실패했다. 영상은 첫 구동 토크 이후 34.62초부터 물리 기록을 1배속으로 재생한다. 카메라는 일부 구간만 남아 있어 가장 최근에 저장한 화면을 유지한다. 화면 아래에 촬영 프레임과 현재 시점까지의 시간 차를 표시했다.
+
+### 다른 실시간 시험
 
 [정지 차량 앞 정상 제동](wall20-obstacle.svg)은 [w14cb](../../../deploy/m14-1-wall-obstacle.md)의 각 물리 표본을 사용한다. 위쪽 흰 점 네 개는 같은 차량의 거리 관측, 세로선은 정차 요청 직후 첫 적용 시각이다. 간격은 두 차량 외곽을 직선 진행 방향에 투영한 값이다. 그래프는 접근·제동 시점에서 10ms, 그 밖의 구간에서 약 80ms 간격으로 표시한다.
 
@@ -51,10 +74,10 @@ Town06_Opt의 서로 다른 네 주행에서 10Hz로 기록한 영상을 시뮬�
 
 [20km/h 목표 추종](../../../deploy/m14-1-wall-control.md)의 `w14st`와 [40km/h 목표 직선](../../../deploy/m14-2-horizon.md)의 `w14su`는 모두 정상 정차에 실패했다. 각 회차에서 Host가 NX 권한 상실을 기록한 시각을 0으로 두었다. 속도는 종방향 속도의 절댓값이며 이동량은 마지막 정상 표본에 대한 후륜축의 평면 변위다. 점은 속도가 0.05m/s 이하로 내려가 기록 끝까지 유지된 첫 표본이다. 장애물까지의 여유 거리와 구분한다.
 
-저장소 루트에서 두 회차의 원본을 지정하면 [그래프 생성기](../../../deploy/m12_2r/plot_wall_protection.py)가 세션과 원본 SHA-256을 포함한 SVG를 재현한다.
+`RUNS`에 외부 원본의 상위 디렉터리를 지정하면 [그래프 생성기](../../../deploy/m12_2r/plot_wall_protection.py)가 세션과 원본 SHA-256을 포함한 SVG를 재현한다.
 
 ```bash
-S=/e/stratadrive-m141lead/second-02e46d5d
+S="$RUNS/second-02e46d5d"
 python3 deploy/m12_2r/plot_wall_protection.py "$S/S67/w14st" "$S/S33/w14su" | cmp - docs/media/carla/wall-protection.svg
 ```
 
@@ -129,15 +152,34 @@ Town04_Opt에서 Host와 Jetson Orin NX를 연결한 0.5m/s 시험 `m1324i`의 �
 
 [실제 계획 적용 검증 코드](../../../deploy/m12_2r/audit_active_plan.py) · [실행 원본 보관 정책](../../test-plan/artifact-storage.md)
 
+## 추종 그래프 재현
+
+[생성 도구](../../../tools/carla/export_follow.py)는 기본 실행 시 [선별한 표본](w14nf.csv)과 [시험 요약](../../../deploy/m14-1-wall-control.json)을 읽는다. Python 3.10 이상과 저장소만 있으면 아래 명령으로 SVG를 다시 만들 수 있다.
+
+```sh
+out=$(mktemp -d)
+python3 tools/carla/export_follow.py "$out/chart"
+cmp "$out/chart/w14nf.svg" docs/media/carla/w14nf.svg
+```
+
+CSV는 첫 구동 토크 프레임부터 100ms마다 표본을 추리고, 평가 경계·감속·정차 요청·최소 간격·화면·종료 프레임을 포함한다. 가로축은 물리 프레임 차이에 10ms를 곱한 값이다. 실제 경과 시간과 4ms 기한 판정은 양쪽 실행 기록으로 별도 검증했다.
+
+외부 원본이 있으면 `W14NF`를 `trial/`의 상위 디렉터리로 지정하고 FFmpeg를 준비한다. 원본 SHA-256과 차체 간격을 대조하고, 카메라 입력과 전송 기록의 해시가 일치하는 두 화면을 추출한다. CSV만으로 제어와 감시의 통과 여부를 다시 판정할 수는 없다.
+
+```sh
+python3 tools/carla/export_follow.py "$out/original" --run "$W14NF"
+cmp "$out/original/w14nf.csv" docs/media/carla/w14nf.csv
+```
+
 ## 영상 재생성
 
-저장소에 있는 영상은 바로 볼 수 있다. 다시 인코딩하려면 해당 시험의 외부 원본과 Python 3.10 이상, DejaVu Sans, FFmpeg(libass, librsvg, libx264, libwebp)가 필요하다. 아래 변수에는 표에 적힌 실행의 `trial` 디렉토리를 지정한다. 출력은 새 디렉토리에 쓴다.
+저장소에 있는 영상은 바로 볼 수 있다. 다시 인코딩하려면 해당 시험의 외부 원본과 Python 3.10 이상, DejaVu Sans, FFmpeg(libass, librsvg, libx264, libwebp)가 필요하다. `PED_F`, `CAR_C`, `BRAKE_A`, `LOSS_A`와 `W14LQ`에는 해당 실행의 `trial` 디렉터리를 지정한다. `RUNS`는 외부 원본 상위 디렉터리다. 출력은 새 디렉토리에 쓴다.
 
 ```sh
 out=$(mktemp -d)
 python3 tools/carla/encode_s01.py "$PED_F" "$CAR_C" "$BRAKE_A" "$LOSS_A" "$out/s01-demo.mp4"
 ffmpeg -i "$out/s01-demo.mp4" -t 10 -vf 'fps=8,scale=720:-2:flags=area' -loop 0 -c:v libwebp -quality 58 "$out/s01-preview.webp"
-python3 tools/carla/export_wall_pair.py /e/stratadrive-m141lead/night/long/high "$out"
+python3 tools/carla/export_wall_pair.py "$RUNS/night/long/high" "$out"
 python3 tools/carla/encode_follow.py "$W14LQ" "$out/wall20-follow.mp4"
 ```
 
