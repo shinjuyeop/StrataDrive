@@ -69,3 +69,47 @@
 기존 조향 결과는 커밋 `84723451`에서 얻었다. 변경 후 주행은 시드 11과 29를 사용하고 `python3 tests/integration/carla/audit_m14_dynamics.py "$RUN/audit" --hold`로 정지 위치를 비교한다.
 
 급감속은 같은 절차에서 [선행차 프로필](../profiles/m14-braking60-v1.json)과 `flat-60-braking`을 사용한다. [시험 조건](../docs/test-plan/m14-speed-protocol.md#60kmh로-접근-중-선행차가-급감속하는-경우)에 따라 `depth_veto.lead_braking`에서 노출 당시 선행차가 이동 중이었는지 확인한다. Orin 검사는 동일 입력의 계획 재생으로 한정했다. 이 두 주행에서 차체 간격은 제어에 사용하지 않았다.
+
+## 기존 60km/h 원본의 독립 재검사
+
+`02e46d5d`에서 분리한 빌드에 `89cfaf3f`의 정차 요구 검사를 반영했다. 이 빌드로 다음 네 회차의 계획 입력과 물리 평가 표본을 다시 만들었다. 각 회차는 8,000주기, 시뮬레이션 약 80초다. 계획 입력과 평가 표본은 보관된 파일과 바이트 단위로 같았고, 재생한 계획과 감사 결과도 모두 일치했다. 각 사건에 가장 가까운 노출과 앞뒤 세 쌍씩의 원본 RGB·깊이 지문을 추가 대조했다.
+
+| 원본 | 계획 수 | 감지 시 km/h | 사건→감지 ms | 감지→제동 응답 ms | 보호 정지 거리 m | 제동 예산 여유 m |
+|---|---:|---:|---:|---:|---:|---:|
+| `sixty-loss` 카메라 상실 | 1,159 | 59.379 | 52.001 | 207.999 | 81.253 | 13.227 |
+| `sixty-command` 명령 상실 | 1,173 | 59.386 | 1.000 | 206.999 | 81.286 | 13.215 |
+| `sixty-veto` 정지 차량 | 1,207 | 59.400 | 40.001 | 209.999 | 81.272 | 13.272 |
+| `sixty-moving` 급감속 | 1,139 | 59.371 | 40.001 | 209.999 | 81.198 | 13.257 |
+
+제동 예산에서 속도 적분 거리를 뺀 값을 마지막 열에 표시했다. 정지 차량과 급감속 차량의 실제 최종 간격은 각각 35.716m와 36.619m였다. 전방 깊이 원본을 605장과 571장 검사했다. 보호를 유발한 노출의 가시 거리는 118.653m와 118.898m였고, 두 경우 모두 RGB 일치가 없었다. 최초 장애물 깊이 하한은 118m였다. 이번 대조로 두 장면의 RGB 추적이 확보되지는 않았다.
+
+카메라 누락은 6,130·6,140·6,150번 세 장면이고, 이후 197쌍의 입력이 돌아왔다. 별도 명령 상실 회차에서 누락 명령은 두 건이었다. 단독 카메라 상실과 장애물 노출은 서로 다른 시험이다. 장애물 접근 중 RGB·깊이 동시 상실의 전체 대응은 미검증이다. 모든 반응 시간은 물리 시계 기준이다. 40km/h 실시간 선행 조건이 남아 있어 60km/h 실시간 시험은 실행하지 않았다.
+
+```bash
+export R=$PWD L=/e/stratadrive-m141lead
+export S=$L/second-02e46d5d
+cd "$S/S69"
+sha256sum -c --quiet input.sha model.sha
+s=$S/S12/fullsrc
+export PYTHONPATH="$PWD/try2:$s:$s/deploy:$s/deploy/m12_2r:$s/tests/integration/carla:$s/tests/integration/perception:$s/central/world_model"
+for id in sixty-loss sixty-command sixty-veto sixty-moving; do
+    (cd "$L/$id" && sha256sum -c --quiet "$S/S69/try2/$id.sha")
+    python3 verify.py "$L/$id" "try2/$id"
+done
+```
+
+전체 재계산은 `audit3`의 `audit_m11_classical.py` 명령에 새 출력 경로를 지정한다. 분리된 재생기와 모델 지문은 `input.sha`, `model.sha`에 남겼다.
+
+### 장애물 회차에서 공동 장면을 잃은 경우
+
+[계획 단계 반례](../tests/integration/carla/audit_m14_scene_loss.py)는 자세·구동력·계획 시각을 고정하고 같은 회차의 원래 계획 입력 전체를 먼저 숫자 단위로 대조한다. 정지 차량 1,207건과 급감속 1,139건에서 RGB와 깊이를 함께 사용하는 장면을 제거하면 각각 전부 입력 부족으로 거부됐다. 같은 회차에서 가장 최근에 만료된 장면과 그 촬영 자세를 넣으면 각각 1,204건과 1,136건 모두 기한 초과로 거부됐다. 처음 세 계획에는 앞서 만료된 장면이 없었다.
+
+장애물 최초 노출 때 두 원본 모두 직전 계획의 남은 기한이 약 72ms, 직전 장면은 약 100ms였다. 장면 기한까지 60km/h로 계속 이동한다고 가정해 1.667m를 기존 16.036m 여유에서 추가로 빼면 14.369m가 남는다. 이 계산은 입력 상실을 가정한 거리 검토다. 새 계획의 거부 이후 실제 보호 전환·감속·정지의 증거로 사용하지 않는다.
+
+```bash
+cd "$R"
+for id in sixty-veto sixty-moving; do
+    python3 tests/integration/carla/audit_m14_scene_loss.py "$L/$id" \
+        --native-replay "$S/S69/host/tests/integration/carla/m7_1f/m11_classical_replay"
+done
+```
