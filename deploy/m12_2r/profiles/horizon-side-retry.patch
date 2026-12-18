@@ -1,0 +1,76 @@
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -431,6 +431,23 @@
+     # A sub-tick gain can still cover the next full physical interval.
+     # Keep the original capture expiry and the 80 ms plan bound.
+     return min(slot + 80_000_000, scene_end) > last_expiry
++
++
++def expiring_side_retry(scene, slot, prior_expiry):
++    """A redundant clear-side retry must cover the native decision window."""
++    if (scene["status"] != 0 or scene["reason"] != 0 or len(scene["tracks"]) != 1 or
++            prior_expiry < slot + 2 * PLAN_SLOT_NS):
++        return False
++    corridor = scene["corridor"]
++    if not (corridor[0] == 0 and corridor[5] == corridor[6] > 0 and corridor[7] is None):
++        return False
++    track, = scene["tracks"]
++    ident, frame, source, end = track["identity"]
++    capture = scene["stamp"][3]
++    return (track["status"] == 2 and track["reason"] == 10 and track["class"] in (1, 2, 3, 7)
++            and ident > 0 and 0 < frame < scene["stamp"][2] and 0 < source < capture <= slot
++            and capture - source <= 150_000_000 and end - source == 200_000_000
++            and scene["times"][1] - capture == 200_000_000 and end <= slot + PLAN_SLOT_NS)
+
+
+ def covers_classical_slot(data):
+@@ -1272,7 +1289,11 @@
+                     offer_pose(deferred_pose)
+                     continue
+                 if not explicitly_unavailable(data) and scene["stamp"][2] == last_scene:
+-                    if not improves_expiry(slot, scene["times"][1], last_expiry):
++                    # The same accepted clear scene cannot support another
++                    # independent check across the side track's expiry. Keep
++                    # the previous offer untouched and rejoin on new input.
++                    if (not improves_expiry(slot, scene["times"][1], last_expiry) or
++                            (last_classical_dispatch and expiring_side_retry(scene, slot, last_expiry))):
+                         offer_pose(deferred_pose)
+                         continue
+                 last_attempt = slot
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -172,6 +172,7 @@
+         self.first = None
+         self.gap = ()
+         self.lost = ()
++        self.outside = ()
+         self.following = 0
+
+     def observe(self, reply, pair):
+@@ -186,10 +187,14 @@
+             self.following = 3
+         # A missing RGB label may already have been corroborated by Depth.
+         # Save the first actual lost track and its source separately.
+-        if self.previous and not self.lost and any(
+-                t["reason"] == 4 and t["status"] == 2 and t["frame"] == self.previous[0]
+-                for t in (reply.get("nx_metric") or {}).get("tracks", ())):
+-            self.lost = (self.previous, item)
++        if self.previous and not (self.lost and self.outside):
++            for track in (reply.get("nx_metric") or {}).get("tracks", ()):
++                if track["status"] != 2 or track["frame"] != self.previous[0]:
++                    continue
++                if track["reason"] == 4 and not self.lost:
++                    self.lost = (self.previous, item)
++                if track["reason"] == 10 and not self.outside:
++                    self.outside = (self.previous, item)
+         if not self.gap and self.following == 2 and not reply["detections"]:
+             self.gap = (self.previous, item)
+         if self.following:
+@@ -205,5 +210,7 @@
+         save_pairs(output / "first-gap", tuple(p for p in self.gap if p[0] not in retained))
+         retained.update(frame for frame, _ in self.gap)
+         save_pairs(output / "first-lost", tuple(p for p in self.lost if p[0] not in retained))
++        retained.update(frame for frame, _ in self.lost)
++        save_pairs(output / "first-outside", tuple(p for p in self.outside if p[0] not in retained))
+         if self.first is not None and all(frame != self.first[0] for frame, _ in self.pairs):
+             save_pairs(output / "first-detection", (self.first,))

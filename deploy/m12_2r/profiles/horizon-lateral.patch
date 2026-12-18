@@ -1,0 +1,498 @@
+--- a/central/planning/classical_planner.cpp
++++ b/central/planning/classical_planner.cpp
+@@ -341,6 +341,38 @@
+             continue;
+         }
+         if(track.reason==TrackReason::DepthOutsideCorridor) {
++            if(config_.revision==PlannerRouteConfig::kStraight40Revision &&
++               (track.class_id==1 || track.class_id==3) && scene.count==1 &&
++               scene.status==MetricStatus::Observed && track.status==TrackStatus::Unavailable &&
++               track.track_id && track.image_box.x1>=0 && track.image_box.x2<=kNative2kWidth &&
++               track.image_box.y1>=0 && track.image_box.y2<=kNative2kHeight &&
++               track.image_box.x1<track.image_box.x2 && track.image_box.y1<track.image_box.y2 &&
++               track.observations>=1 && track.observations<=5 &&
++               track.half_length_m==1.2 && track.half_width_m==.55 &&
++               track.unknown_speed_bound_mps==6. && track.frame<scene.capture.frame &&
++               track.source_ns<scene.capture.source_ns && scene.capture.source_ns-track.source_ns<=150000000 &&
++               in.now_ns<track.expires_ns && track.expires_ns-track.source_ns==200000000 &&
++               track.sigma_position_m.x>0 && track.sigma_position_m.y>0 &&
++               scene.expires_ns>scene.capture.source_ns && scene.expires_ns-scene.capture.source_ns==200000000 &&
++               corridor.status==CorridorStatus::ClearObserved && !corridor.first_obstacle_m &&
++               corridor.total_ground_cells && corridor.supported_ground_cells==corridor.total_ground_cells &&
++               result.clear_m>=result.stop_distance_m+kNormalReserve) {
++                // No velocity credit. Even on this closed straight, bound a
++                // turn of the whole footprint and approach until the latest
++                // possible reaction to the current image.
++                const auto p=rotate(track.surface_world_m.x-pose.state[0],track.surface_world_m.y-pose.state[1],
++                                    -heading_[segment]);
++                const auto motion=track.unknown_speed_bound_mps*
++                    (seconds(scene.expires_ns-track.source_ns)+kReaction);
++                const auto radius=std::hypot(track.half_length_m,track.half_width_m)+motion;
++                const auto outer=corridor.half_width_m+radius+2*track.sigma_position_m.y;
++                const auto lateral=p.y+projection.cross_m;
++                const auto nearest=p.x-config_.front_m-radius-2*track.sigma_position_m.x;
++                if(std::isfinite(lateral) && std::isfinite(nearest) &&
++                   nearest>=result.stop_distance_m+kNormalReserve &&
++                   ((lateral>outer && track.image_box.x2<kNative2kWidth/2) || (lateral< -outer && track.image_box.x1>kNative2kWidth/2)))
++                    continue;
++            }
+             if(config_.extended40() && track.status==TrackStatus::Unavailable &&
+                (track.class_id==2 || track.class_id==7) && track.frame<scene.capture.frame &&
+                track.source_ns<scene.capture.source_ns && scene.capture.source_ns-track.source_ns<=150000000 &&
+--- a/central/world_model/metric_world_model.cpp
++++ b/central/world_model/metric_world_model.cpp
+@@ -191,6 +191,7 @@
+         if(!(axial>0 && axial<999.9))return CameraPoint{};
+         return deproject_axial(c,{u+.5,v+.5},axial);
+     };
++    double closest_body=1000.,closest_side=1000.;
+     int first=bottom;
+     for(int v=top;v<bottom;++v) {
+         for(int u=left;u<right;++u) {
+@@ -199,6 +200,7 @@
+             if(!(point.x>0 && x>0))return {};
+             // Charge the entire maximum approach even away from the old box.
+             if(v<body_end && !(x>long_range+approach))return {};
++            if(v<body_end)closest_body=std::min(closest_body,x);
+             if(x<=long_range)first=std::min(first,v);
+         }
+     }
+@@ -206,6 +208,7 @@
+     // Require a transverse strip spanning both sides of the 80 m boundary,
+     // with one extra row beyond the motion margin. Reject a vertical face,
+     // the edge of another object, holes, or an unresolved step.
++    bool shallow=true;
+     double low=1.,high=-1.,previous=1000.;
+     for(int v=body_end;v<=bottom;++v) {
+         double nearest=1000.,farthest=0.;
+@@ -213,7 +216,9 @@
+             const auto p=read(u,v);
+             const auto x=p.x-c.mount.x;
+             const auto height=p.z-c.ground_z_m-plane.height(x);
+-            if(!(x>(v==bottom?long_range-2*approach:long_range-approach) && std::abs(p.y)>lateral &&
++            if(x<=(v==bottom?long_range-2*approach:long_range-approach))shallow=false;
++            closest_side=std::min(closest_side,std::abs(p.y));
++            if(!(x>0 && std::abs(p.y)>lateral &&
+                  height>=-.15 && height<min_obstacle_height_m-.02))return {};
+             nearest=std::min(nearest,x);
+             farthest=std::max(farthest,x);
+@@ -222,6 +227,31 @@
+         }
+         if(farthest-nearest>.30 || previous-farthest<1. || high-low>.02)return {};
+         previous=nearest;
++    }
++    if(!shallow) {
++        // At the horizon one row of ground can span several metres.
++        // For this second proof, charge the body for an entire lifetime,
++        // reaction and full length. No near point may enter its rectangle.
++        // Keep the low strip outside the lateral sweep plus registration.
++        constexpr double horizon=.20+.25;
++        if(!(closest_body>long_range+2*track.half_length_m+
++               (44./3.6+track.unknown_speed_bound_mps)*horizon &&
++             closest_side>lateral+.30 && first>=body_end+2))return {};
++        // For a plane, inverse axial depth is affine in image row.
++        // Anchor each column in two out-of-range rows and independently
++        // predict every later ray, including the row beyond motion padding.
++        const auto axial=[&](int u,int v) {
++            return carla_axial_depth_m(depth.bgra+4*(v*depth.width+u));
++        };
++        for(int u=left;u<right;++u) {
++            const double origin=1./axial(u,body_end);
++            const double slope=1./axial(u,body_end+1)-origin;
++            if(!(slope>0))return {};
++            for(int v=body_end+2;v<=bottom;++v) {
++                const auto prediction=1./(origin+slope*(v-body_end));
++                if(!(std::abs(prediction-axial(u,v))<=.30))return {};
++            }
++        }
+     }
+     return (high+low)*.5;
+ }
+@@ -262,10 +292,59 @@
+ // original vehicle box plus motion padding at full resolution in current
+ // depth. All returns must remain on the same side outside the measured
+ // corridor. This neither clears a cell nor extends the old observation.
++// A distant unmeasured car label can have much closer scenery below
++// its box. Require independent clearance in BOTH full depth exposures
++// on the closed straight. Never transfer this to a measured track.
++bool distant_side_car(const MetricCalibration& c,const DepthObservation& depth,
++                      const MetricTrack& track,const MetricCorridor& corridor) {
++    if(track.class_id!=2 || track.image_box.class_id!=2 || track.observations ||
++       track.status!=TrackStatus::Unavailable || track.reason!=TrackReason::OutsideRange ||
++       track.unknown_speed_bound_mps!=8. || track.half_width_m!=1.2 || track.half_length_m!=2.7 ||
++       corridor.status!=CorridorStatus::ClearObserved || corridor.first_obstacle_m ||
++       !corridor.total_ground_cells || corridor.supported_ground_cells!=corridor.total_ground_cells)
++        return false;
++    const auto& b=track.image_box;
++    const int side=b.x1>c.cx?1:b.x2<c.cx?-1:0;
++    // Use the maximum exposure gap on both images, even if the actual
++    // gap was shorter. Reject clipping and never skip or subsample rays.
++    const int pad=int(std::ceil(c.fx*track.unknown_speed_bound_mps*
++        (maximum_observation_gap*1e-9)/long_range))+1;
++    const int left=int(b.x1)-pad,right=int(std::ceil(b.x2))+pad;
++    const int top=int(b.y1)-pad,body_end=int(std::ceil(b.y2)),bottom=body_end+pad;
++    if(!side || left<0 || right>int(depth.width) || top<0 || bottom>int(depth.height) ||
++       (right-left)*(bottom-top)>32768)return false;
++    // Reserve a full width, registration error and lateral motion over
++    // the scene lifetime and reaction. Require the whole upper rectangle
++    // to remain beyond the horizon after longitudinal approach as well.
++    constexpr double horizon=.20+.25;
++    const double lateral=corridor.half_width_m+2*track.half_width_m+.30+
++        track.unknown_speed_bound_mps*horizon;
++    const double distant=long_range+2*track.half_length_m+
++        (44./3.6+track.unknown_speed_bound_mps)*horizon;
++    for(int row=top;row<bottom;++row) {
++        for(int col=left;col<right;++col) {
++            const auto axial=carla_axial_depth_m(depth.bgra+(row*depth.width+col)*4);
++            if(!(axial>0 && axial<999.9))return false;
++            const auto p=deproject_axial(c,{col+.5,row+.5},axial);
++            if(!(-side*p.y>lateral && (row>=body_end || p.x-c.mount.x>distant)))return false;
++        }
++    }
++    return true;
++}
++
+ bool vehicle_outside_straight(const MetricCalibration& c,const DepthObservation& depth,
+-                              const MetricTrack& lost,const MetricCorridor& corridor) {
+-    if((lost.class_id!=2 && lost.class_id!=7) || depth.stamp.source_ns<=lost.source_ns ||
+-       depth.stamp.source_ns>=lost.expires_ns || lost.unknown_speed_bound_mps!=8. ||
++                              const MetricTrack& lost,const MetricCorridor& corridor,bool consistent) {
++    const bool vehicle=(lost.class_id==2 || lost.class_id==7) && lost.unknown_speed_bound_mps==8.;
++    // Require a measured position and a fully observed straight.
++    // Keep the existing 8 m/s motion pad for the current depth scan.
++    const bool cycle=(lost.class_id==1 || lost.class_id==3) && consistent &&
++        lost.image_box.class_id==lost.class_id &&
++        lost.status==TrackStatus::PositionOnly && lost.reason==TrackReason::NeedObservations &&
++        lost.half_length_m==1.2 && lost.half_width_m==.55 && lost.unknown_speed_bound_mps==6. &&
++        corridor.status==CorridorStatus::ClearObserved && !corridor.first_obstacle_m &&
++        corridor.supported_ground_cells==corridor.total_ground_cells;
++    if((!vehicle && !cycle) || depth.stamp.source_ns<=lost.source_ns ||
++       depth.stamp.source_ns>=lost.expires_ns ||
+        (corridor.status!=CorridorStatus::ClearObserved && corridor.status!=CorridorStatus::DetectedObject) ||
+        (lost.reason!=TrackReason::OutsideRange && lost.reason!=TrackReason::None &&
+         lost.reason!=TrackReason::NeedObservations))return false;
+@@ -753,6 +832,7 @@
+     scene_={};
+     side_={};
+     side_ground_={};
++    distant_side_car_=false;
+     histories_={};
+     return true;
+ }
+@@ -763,6 +843,7 @@
+     scene_={};
+     side_={};
+     side_ground_={};
++    distant_side_car_=false;
+     scene_.reason=reason;
+ }
+
+@@ -806,8 +887,10 @@
+         // exposure and admission. It cannot constrain any new published
+         // snapshot or establish a second surface at admission.
+         depth_range(corridor_profile_)>25?snapshot(admission_ns):scene_;
++    const bool old_side_car=distant_side_car_;
+     const auto old_ground=side_ground_;
+     side_ground_={};
++    distant_side_car_=false;
+     const auto old_histories=histories_;
+     histories_={};
+     scene_={};
+@@ -878,6 +961,7 @@
+         scene_.corridor.supported_ground_cells==scene_.corridor.total_ground_cells;
+     if(clear_straight && scene_.count==1) {
+         const auto& t=scene_.tracks[0];
++        distant_side_car_=distant_side_car(calibration_,depth,t,scene_.corridor);
+         if(t.class_id==0 && t.reason==TrackReason::OutsideRange && !t.observations &&
+            t.unknown_speed_bound_mps==3. && t.status==TrackStatus::Unavailable) {
+             for(unsigned pad=2;pad<side_ground_.size();++pad)
+@@ -945,6 +1029,26 @@
+         }
+         if(!following && retained!=tracks.count)recheck=nullptr;
+     }
++    // Short position-only tracks need the same bound as first sightings.
++    // Check the measured history by identity. Never credit a velocity fit
++    // or relax the speed bound by the association tolerance.
++    const auto short_cycle=[&](const MetricTrack& t) {
++        if(t.observations==1)return true;
++        if(!t.track_id || t.observations<2 || !scene_.detector_empty || previous.count!=1 ||
++           previous.status!=MetricStatus::Observed || !clear_straight)return false;
++        const auto h=std::find_if(old_histories.begin(),old_histories.end(),
++            [&](const History& r){return r.id==t.track_id;});
++        if(h==old_histories.end() || h->size!=t.observations || h->size>h->samples.size() ||
++           h->samples[h->size-1].ns!=t.source_ns ||
++           t.source_ns-h->samples[0].ns>maximum_observation_gap)return false;
++        for(unsigned j=1;j<h->size;++j) {
++            const auto& a=h->samples[j-1];
++            const auto& b=h->samples[j];
++            if(b.ns<=a.ns || !(std::hypot(a.point.x-b.point.x,a.point.y-b.point.y)<=
++                t.unknown_speed_bound_mps*double(b.ns-a.ns)*1e-9))return false;
++        }
++        return true;
++    };
+     bool bounded_person=false;
+     unsigned side_checks=0;
+     for(std::size_t i=0;i<previous.count && scene_.count<scene_.tracks.size();++i) {
+@@ -988,6 +1092,10 @@
+             previous.corridor.status==CorridorStatus::ClearObserved &&
+             lost.frame==previous.capture.frame && lost.source_ns==previous.capture.source_ns &&
+             lost.reason==TrackReason::OutsideRange;
++        if(initial && old_side_car && clear_straight && previous.count==1 && scene_.detector_empty &&
++           pose.stamp.source_ns>lost.source_ns && pose.stamp.source_ns-lost.source_ns<=maximum_observation_gap &&
++           pose.stamp.source_ns<lost.expires_ns &&
++           distant_side_car(calibration_,depth,lost,scene_.corridor))continue;
+         if(initial && clear_straight && previous.count==1 && scene_.detector_empty &&
+            lost.class_id==0 && !lost.observations && lost.unknown_speed_bound_mps==3. &&
+            lost.status==TrackStatus::Unavailable && pose.stamp.source_ns>lost.source_ns &&
+@@ -1040,7 +1148,8 @@
+         }
+         const bool outside=corridor_profile_==MetricCorridorProfile::LongStraightFixture &&
+             lost.frame==previous.capture.frame && side_checks++<2 &&
+-            vehicle_outside_straight(calibration_,depth,lost,scene_.corridor);
++            vehicle_outside_straight(calibration_,depth,lost,scene_.corridor,
++                (lost.class_id==1 || lost.class_id==3) && short_cycle(lost));
+         lost.status=TrackStatus::Unavailable;
+         lost.reason=outside?TrackReason::DepthOutsideCorridor:
+             depth_only?TrackReason::DepthConfirmedLoss:TrackReason::Lost;
+--- a/central/world_model/metric_world_model.hpp
++++ b/central/world_model/metric_world_model.hpp
+@@ -136,6 +136,7 @@
+     // Indexed by full motion margin in pixels, never by frame or route position.
+     // At 3 m/s over 150 ms the 2K projection needs at most nine pixels.
+     std::array<std::optional<double>,10> side_ground_{};
++    bool distant_side_car_=false;
+     std::array<History,kMaxDetections> histories_{};
+     // World endpoints for the solid panel and stepped base, respectively.
+     // Never substitute a depth match for a detector observation.
+--- a/tests/integration/carla/m7_1f/classical_planner_test.cpp
++++ b/tests/integration/carla/m7_1f/classical_planner_test.cpp
+@@ -403,6 +403,63 @@
+     f.scene.count=1;
+     auto& lost=f.scene.tracks[0];
+     lost.reason=TrackReason::Lost;lost.status=TrackStatus::Unavailable;
++    // An isolated side cycle needs current depth evidence and the entire
++    // footprint and motion allowance must stay outside the corridor.
++    const auto saved=lost;
++    lost.track_id=1;
++    lost.frame=109;
++    lost.source_ns=now-110000000;
++    lost.expires_ns=now+90000000;
++    lost.sigma_position_m={.46,.72};
++    lost.class_id=3;
++    lost.observations=1;
++    lost.half_length_m=1.2;
++    lost.half_width_m=.55;
++    lost.unknown_speed_bound_mps=6.;
++    lost.reason=TrackReason::DepthOutsideCorridor;
++    lost.image_box={3,.9,1440,657,1470,676};
++    lost.surface_world_m={f.current.state[0]+68.,f.current.state[1]-8.};
++    ASSERT_TRUE(planner.plan(f.input,f.world,2,f.limits));
++    lost.image_box.x1=lost.image_box.x2;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost.image_box={1,.9,1440,657,1470,676};
++    lost.class_id=1;
++    ASSERT_TRUE(planner.plan(f.input,f.world,2,f.limits));
++    const auto cycle=lost;
++    lost.observations=3;
++    ASSERT_TRUE(planner.plan(f.input,f.world,2,f.limits));
++    lost.surface_world_m.y+=2.;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost=cycle;
++    lost.observations=0;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost.observations=6;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost=cycle;
++    lost.surface_world_m.y+=2.;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost=cycle;
++    lost.surface_world_m.x-=30.;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost=cycle;
++    lost.image_box.x1=1200;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost=cycle;
++    lost.expires_ns++;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost=cycle;
++    lost.sigma_position_m.y=1.5;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost=cycle;
++    lost.expires_ns=now;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost=cycle;
++    lost.unknown_speed_bound_mps=5.;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost=cycle;
++    lost.reason=TrackReason::Lost;
++    EXPECT_FALSE(planner.plan(f.input,f.world,2,f.limits));
++    lost=saved;
+     lost.observations=4;lost.class_id=7;lost.track_id=1;
+     lost.source_ns=now-140000000;lost.frame=106;lost.expires_ns=now+60000000;
+     lost.half_width_m=1.4;lost.half_length_m=6.5;lost.unknown_speed_bound_mps=8.;
+--- a/tests/unit/metric_world_model_test.cpp
++++ b/tests/unit/metric_world_model_test.cpp
+@@ -82,6 +82,65 @@
+     std::vector<std::uint8_t> pixels=background;
+ };
+
++TEST_F(MetricWorld, SideCycleNeedsCurrentDepthAndRetainsOldIdentity) {
++    MetricWorldModel extended({},MetricCorridorProfile::LongStraightFixture);
++    ASSERT_TRUE(extended.start_session({42,7,1,base,base},pair));
++    const auto observe=[&](unsigned tick,bool visible,double test_depth) {
++        pixels=background;
++        prepare(tick);
++        paint(69.,{3,.9,1410,638,1510,696});
++        if(visible) {rgb.count=1;rgb.detections[0]={3,.9,1440,657,1470,676};}
++        if(test_depth>=0)encode(pixels.data()+(655*kNative2kWidth+1430)*4,test_depth);
++        EXPECT_TRUE(extended.ingest(rgb,pair,depth,now,loc));
++        return extended.snapshot(now.source_ns).tracks[0];
++    };
++    const auto first=observe(140,true,-1);
++    ASSERT_EQ(first.observations,1u);
++    const auto lost=observe(147,false,-1);
++    EXPECT_EQ(lost.reason,TrackReason::DepthOutsideCorridor);
++    EXPECT_EQ(lost.status,TrackStatus::Unavailable);
++    EXPECT_EQ(lost.source_ns,first.source_ns);
++    EXPECT_EQ(lost.frame,first.frame);
++    EXPECT_EQ(lost.track_id,first.track_id);
++    EXPECT_EQ(lost.expires_ns,first.expires_ns);
++    EXPECT_EQ(observe(154,false,-1).reason,TrackReason::Lost);
++    observe(180,true,-1);
++    EXPECT_EQ(observe(187,false,0.).reason,TrackReason::Lost);
++    observe(210,true,-1);
++    EXPECT_EQ(observe(217,false,8.).reason,TrackReason::Lost);
++}
++
++TEST_F(MetricWorld, SideCycleHistoryRequiresBoundedMotionAndFreshDepth) {
++    const auto scenario=[&](unsigned count,double jump,double hole,bool allowed) {
++        MetricWorldModel model({},MetricCorridorProfile::LongStraightFixture);
++        ASSERT_TRUE(model.start_session({42,7,1,base,base},pair));
++        const auto start=std::max(next+10,140U);
++        for(unsigned i=0;i<=count;++i) {
++            pixels=background;
++            prepare(start+7*i);
++            paint(69.+(i?jump:0.),{3,.9,1410,638,1510,696});
++            if(i<count) {rgb.count=1;rgb.detections[0]={3,.9,1440,657,1470,676};}
++            if(i==count && hole>=0)encode(pixels.data()+(655*kNative2kWidth+1430)*4,hole);
++            ASSERT_TRUE(model.ingest(rgb,pair,depth,now,loc));
++            const auto current=model.snapshot(now.source_ns);
++            ASSERT_EQ(current.count,1u);
++            const auto& track=current.tracks[0];
++            if(i==count) {
++                EXPECT_EQ(track.observations,count);
++                EXPECT_EQ(track.status,TrackStatus::Unavailable);
++                EXPECT_EQ(track.reason,allowed?TrackReason::DepthOutsideCorridor:TrackReason::Lost);
++                EXPECT_EQ(track.expires_ns-track.source_ns,200000000u);
++            }
++        }
++    };
++    scenario(2,.15,-1.,true);
++    scenario(3,.15,-1.,true);
++    scenario(3,.6,-1.,false);
++    scenario(3,.15,0.,false);
++    scenario(3,.15,8.,false);
++    scenario(4,.15,-1.,false);
++}
++
+ TEST_F(MetricWorld, LostSideVehicleNeedsEveryPaddedDepthPixelAndKeepsItsExpiry) {
+     MetricWorldModel extended({},MetricCorridorProfile::LongStraightFixture);
+     ASSERT_TRUE(extended.start_session({42,7,1,base,base},pair));
+@@ -277,6 +336,46 @@
+     // Removing a foreground pixel cannot fill an unobserved road.
+     std::fill(pixels.begin(),pixels.end(),255);
+     EXPECT_NE(ingest_at(160).status,CorridorStatus::ClearObserved);
++}
++
++TEST_F(MetricWorld, DistantCarNeedsFullLateralSeparationOnBothExposures) {
++    const auto check=[&](unsigned label,int change,int x,int y,double value,bool dismiss) {
++        MetricWorldModel model({},MetricCorridorProfile::LongStraightFixture);
++        ASSERT_TRUE(model.start_session({42,7,1,base,base},pair));
++        const auto start=std::max(next+10,140U);
++        for(int view=0;view<2;++view) {
++            pixels=background;
++            prepare(start+7*view);
++            if(!view) {
++                rgb.count=1;
++                rgb.detections[0]={label,.75,1610.,651.,1640.,664.};
++            }
++            for(int v=630;v<685;++v)for(int u=1589;u<1661;++u)
++                encode(pixels.data()+4*(v*kNative2kWidth+u),v<664?135.:42.);
++            if(change==view)encode(pixels.data()+4*(y*kNative2kWidth+x),value);
++            ASSERT_TRUE(model.ingest(rgb,pair,depth,now,loc));
++            const auto s=model.snapshot(now.source_ns);
++            if(!view) {
++                ASSERT_EQ(s.count,1u);
++                ASSERT_EQ(s.tracks[0].reason,TrackReason::OutsideRange);
++                ASSERT_EQ(s.tracks[0].observations,0u);
++            } else {
++                EXPECT_EQ(s.count,dismiss?0U:1U);
++                if(s.count) {
++                    EXPECT_EQ(s.tracks[0].frame,start+1);
++                    EXPECT_EQ(s.tracks[0].expires_ns,base+start*10*ms+200*ms);
++                }
++            }
++        }
++    };
++    check(2,-1,0,0,0,true);
++    for(int view:{0,1}) {
++        check(2,view,1589,630,0.,false);
++        check(2,view,1660,684,1000.,false);
++        check(2,view,1589,684,30.,false);
++        check(2,view,1589,650,90.,false);
++    }
++    check(7,-1,0,0,0,false);
+ }
+
+ TEST_F(MetricWorld, DistantVehiclesNeedTheirLargerMotionMargin) {
+@@ -315,11 +414,11 @@
+ TEST_F(MetricWorld, DistantPersonNeedsContinuousLowSideGroundOnBothExposures) {
+     const MetricCalibration camera;
+     const auto observe=[&](int shift,int bad_frame,double bad_depth,int bad_row,int bad_col,
+-                           double raised,unsigned interval) {
++                           double raised,unsigned interval,double lower=676.3,double body=120.) {
+         MetricWorldModel model(camera,MetricCorridorProfile::LongStraightFixture);
+         ASSERT_TRUE(model.start_session({42,7,1,base,base},pair));
+         const unsigned start=std::max(next+10,140U);
+-        const ImageDetection box{0,.72,1337.4+shift,660.,1349.4+shift,676.3};
++        const ImageDetection box{0,.72,1337.4+shift,660.,1349.4+shift,lower};
+         const auto expose=[&](unsigned tick,int phase) {
+             prepare(tick);
+             pixels=background;
+@@ -327,7 +426,7 @@
+                 const double dz=std::sin(camera.pitch_rad)+
+                     std::cos(camera.pitch_rad)*(camera.cy-v-.5)/camera.fy;
+                 const double z=.141+(phase?raised:0.);
+-                const double axial=v<677?120.:(camera.ground_z_m+z-camera.mount.z)/dz;
++                const double axial=v<std::ceil(lower)?body:(camera.ground_z_m+z-camera.mount.z)/dz;
+                 for(int u=1318+shift;u<1365+shift;++u)
+                     encode(pixels.data()+4*(v*kNative2kWidth+u),axial);
+             }
+@@ -342,7 +441,7 @@
+         ASSERT_EQ(first.tracks[0].reason,TrackReason::OutsideRange);
+         expose(start+interval,1);
+         const auto current=model.snapshot(now.source_ns);
+-        if(shift>=0 && bad_frame<0 && !raised && interval==7) {
++        if(body==120. && shift>=0 && bad_frame<0 && !raised && interval==7) {
+             EXPECT_EQ(current.count,0U);
+             EXPECT_EQ(current.status,MetricStatus::Observed);
+             EXPECT_EQ(current.corridor.status,CorridorStatus::ClearObserved);
+@@ -371,6 +470,18 @@
+     }
+     observe(0,-1,0.,0,0,.12,7);
+     observe(0,-1,0.,0,0,-.021,7);
++    // A further row can put the ground beyond the motion-distance
++    // heuristic. The independent plane check covers both observations.
++    observe(0,-1,0.,0,0,0.,7,677.3);
++    observe(21,-1,0.,0,0,0.,7,677.3);
++    observe(-18,-1,0.,0,0,0.,7,677.3);
++    observe(0,-1,0.,0,0,0.,7,677.3,85.);
++    for(int phase:{0,1}) {
++        observe(0,phase,0.,683,1332,0.,7,677.3);
++        observe(0,phase,1000.,683,1354,0.,7,677.3);
++        observe(0,phase,73.,680,1339,0.,7,677.3);
++        observe(0,phase,78.,672,1337,0.,7,677.3);
++    }
+ }
+
+ TEST_F(MetricWorld, PersonMarginKeepsLostIdentityAndLimitsAvailableDistance) {
