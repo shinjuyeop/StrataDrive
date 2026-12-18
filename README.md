@@ -6,7 +6,7 @@ CARLA와 Jetson Orin NX를 연결해 **자율주행 소프트웨어의 판단이
 
 <p align="center">
   <a href="docs/media/carla/README.md#네-가지-제동-상황">
-    <img src="docs/media/carla/s01-preview.webp" width="720" alt="CARLA 전방 카메라 확대 화면. 보행자를 감지한 차량이 20km/h에서 감속해 정차한다. 네 가지 제동 상황 해설로 이동">
+    <img src="docs/media/carla/s01-preview.webp" width="640" alt="CARLA 전방 카메라 확대 화면. 보행자를 감지한 차량이 20km/h에서 감속해 정차한다. 네 가지 제동 상황 해설로 이동">
   </a>
 </p>
 
