@@ -1,8 +1,8 @@
-# Native4K 비동기 인지 경계
+# 비동기 카메라 인지와 제어 경계
 
-2026-11-11. [사용자 합의와 사전 기준](../test-plan/perception-async-native-v1-protocol.md)에 따라
-영상 인지와 차량 상태 수신·제어를 독립 실행한다. ROS 2/Gazebo는 이 구조의 설명 예시이며,
-현재 프로젝트의 SOME/IP·Central–Zone–Leaf·Actual 반환 경로를 유지한다.
+[4K 입력](../../physical_ai/perception/async_native_v1.py)과 [2K 입력](../../physical_ai/perception/async_native_2k_v1.py)은 [공통 처리 코드](../../physical_ai/perception/native_mailbox.py)에서 대기 프레임 교체, 만료 검사, 완료 기록을 관리한다. 두 경로는 영상 크기와 결과 타입을 각각 검사한다. [교차 입력 시험](../../tests/integration/perception/test_async_native_v1.py)은 다른 해상도에서 생성된 결과를 발행하지 않는지 확인한다.
+
+아래는 [4K 사전 시험 기준](../test-plan/perception-async-native-v1-protocol.md)이다. 영상 인지와 차량 상태 수신·제어를 분리하고 SOME/IP의 Central–Zone–Leaf 명령 경로와 실제 응답 반환 경로를 유지한다.
 
 ## 실행과 데이터 소유권
 

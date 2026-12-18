@@ -336,5 +336,44 @@ class AsyncNativeTests(unittest.TestCase):
         self.assertTrue(self.worker.start_session(2, 20_000_000))
 
 
+class NativeProfileIsolationTests(unittest.TestCase):
+    def test_each_worker_accepts_only_its_profile_packets_and_results(self):
+        from physical_ai.perception import async_native_2k_v1 as small
+        from physical_ai.perception import async_native_v1 as large
+        from physical_ai.perception import async_native_trace_2k_v1 as small_trace
+        from physical_ai.perception import async_native_trace_v1 as large_trace
+
+        for profile, trace, other in ((small, small_trace, large), (large, large_trace, small)):
+            for owner in (profile.AsyncNativePerception, trace.TracedNativePerception):
+                with self.subTest(owner=owner.__module__):
+                    clock = CameraClock(77)
+                    clock.update(1, 10_000_000)
+                    backend = Backend()
+                    backend.release.set()
+                    worker = owner(backend, clock, lambda: 1_000_000_000)
+                    try:
+                        self.assertTrue(worker.start_session(1, 10_000_000))
+                        self.assertFalse(worker.offer(1, .01, other.WIDTH, other.HEIGHT,
+                                                      bytes(other.WIDTH * other.HEIGHT * 4)))
+                        raw = bytes(profile.WIDTH * profile.HEIGHT * 4)
+                        for frame, result_type in enumerate((other.NativeResult, profile.NativeResult), 2):
+                            self.assertTrue(worker.observe_tick(frame, frame * 10_000_000))
+                            backend.transform = lambda packet, cls=result_type: cls(packet.identity)
+                            self.assertTrue(worker.offer(frame, frame / 100, profile.WIDTH, profile.HEIGHT, raw))
+                            self.assertTrue(worker.drain())
+                            self.assertIs(type(backend.calls[-1]), profile.BgraPacket)
+                            if frame == 2:
+                                self.assertIsNone(worker.snapshot())
+                            else:
+                                self.assertIs(type(worker.snapshot()), profile.NativeResult)
+                        counts = worker.status()["counters"]
+                        self.assertEqual((counts["rejected"], counts["errors"], counts["published"]), (1, 1, 1))
+                        if owner is trace.TracedNativePerception:
+                            rows = worker.decision_trace()["rows"]
+                            self.assertEqual([r["outcome"] for r in rows], ["errors", "published"])
+                    finally:
+                        self.assertTrue(worker.close())
+
+
 if __name__ == "__main__":
     unittest.main()
