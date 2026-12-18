@@ -1,0 +1,77 @@
+--- a/deploy/m12_2r/live_planning.py
++++ b/deploy/m12_2r/live_planning.py
+@@ -499,4 +499,10 @@
+
+
++class PendingReceipt(NamedTuple):
++    """The ordered tap had not delivered the next receipt at the prior lookup."""
++    frame: int
++    lookup: int
++
++
+ def late_successor(pose, latest, frames, slot, publication, received):
+     """A just-published successor missed the cutoff, even if a prior pose was valid."""
+@@ -505,4 +511,8 @@
+     frame, sent = publication
+     receipt = frames.get(frame)
++    if (frame == pose[2] and latest in (frame, frame + 1) and frame + 1 not in frames and
++            receipt and pose[3] == receipt[0] and receipt[5] <= sent <= slot <= received):
++        # No input or time credit. Check both publications at the next release.
++        return PendingReceipt(frame + 1, received)
+     if (frame == latest == pose[2] + 1 and receipt and
+             pose[3] < receipt[0] <= slot < receipt[5] <= sent <= received):
+@@ -551,5 +561,16 @@
+                     not frames[n - 1][5] <= published[1] <= previous[1] < frames[n][5]):
+                 return current
+-        if previous[4:] != (n - 1,):
++        if len(previous) == 5 and isinstance(previous[4], PendingReceipt):
++            # Two receipts arrived in this interval. The prior lookup could
++            # not use the first one, even if its localization was already visible.
++            marker = previous[4]
++            receipt = frames.get(n - 1)
++            if not (marker.frame == n - 1 and receipt and previous[3] == stamp[2] and
++                    receipt[0] <= previous[1] < frames[n][0] and
++                    previous[1] < receipt[5] <= published[1] < frames[n][5] and
++                    previous[1] <= marker.lookup < published[1] and
++                    ack and ack[2] and ack[3] <= previous[1] and list(ack[:2]) == stamp[2:]):
++                return current
++        elif previous[4:] != (n - 1,):
+             # The physical input reached the prior slot but its pose did not.
+             # Only order a pair of consecutive, already published localizations
+@@ -1245,5 +1266,5 @@
+                     stamp = data["pose"]["stamp"]
+                     # fixed_snapshot can also defer a localization when the physical
+-                    # receipt finishes after release. Carry only its frame number.
++                    # receipt finishes after release. Keep only ordering evidence.
+                     carry = grid_successor or late_successor(
+                         stamp, next(reversed(snap[1])), frames, slot, last_publication, received)
+--- a/deploy/m12_2r/audit_pose_pipeline.py
++++ b/deploy/m12_2r/audit_pose_pipeline.py
+@@ -260,11 +260,23 @@
+     if old and old["end_ns"] > prior["slot"]:
+         # An already valid older pose can conceal a late Plant receipt.
+-        # The previous slot must have seen the complete publication before
+-        # its lookup, without using that late input for control.
++        # Either the preceding lookup saw the publication, or the tap
++        # delivered its receipt only after that lookup. Bind the latter
++        # case to the exact dequeue and unchanged scene evidence.
++        taken = evidence.get("tap_dequeue")
++        sent = evidence.get("sent", {}).get("end_ns")
++        if not sent:
++            return False
++        deferred = (taken and old["end_ns"] <= taken["end_ns"] <= sent and
++                    prior["received"] < taken["end_ns"] and sent < later["receipt"]["end_ns"] and
++                    prior["slot"] < later["receipt"]["source_ns"] and
++                    prior.get("scene") == plan.get("scene") and ack and ack[2] and
++                    prior.get("native_metric_ack") == ack and ack[3] <= prior["slot"] and
++                    ack[:2] == plan["raw_scene"][2:])
+         return (prior.get("grid_successor") is None and plan.get("pose") and prior.get("pose") and
+-                prior.get("latest_loc_frame") == plan["pose"][2] and
++                (prior.get("latest_loc_frame") == plan["pose"][2] or
++                 (deferred and prior.get("latest_loc_frame") == prior["pose"][2])) and
+                 old["end_ns"] < later["receipt"]["end_ns"] and
+                 prior["pose"][3] < old["source_ns"] <= prior["slot"] and
+-                old["end_ns"] <= evidence["sent"]["end_ns"] <= prior["received"])
++                (old["end_ns"] <= sent <= prior["received"] or bool(deferred)))
+     return (old and old["end_ns"] <= prior["slot"] < later["receipt"]["end_ns"] and
+             prior.get("grid_successor") is None and prior.get("scene") == plan["scene"] and
