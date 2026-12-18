@@ -3,6 +3,7 @@ build/
 cmake-build-*/
 .cache/
 .ruff_cache/
+.pytest_cache/
 __pycache__/
 *.py[cod]
 .venv/
@@ -56,11 +57,25 @@ benchmark/results/raw/
 /docs/test-plan/evidence/**/raw-*.tgz
 /docs/test-plan/evidence/**/raw-*.zip
 /docs/test-plan/evidence/**/raw-*.7z
-# Full V2 metadata remains local; bounded-review.tar.gz preserves review windows.
-/docs/test-plan/evidence/m10_owner_wait_v2/*/retained-metadata.tar.gz
-/docs/test-plan/evidence/m10_owner_gc_v2/*/retained-metadata.tar.gz
+# Keep large retained metadata local only for these experiment families.
 /docs/test-plan/evidence/m10_admission_window_v1/*/retained-metadata.tar.gz
 /docs/test-plan/evidence/m10_admission_window_v2/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_asset_cache_v1/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_gc_owner3_v1/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_gc_owner4_v1/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_gc_recovery_v1/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_gc_recovery_v2/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_gc_recovery_v3/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_hv50_cache_v1/**/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_hv50_cache_v2/**/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_owner_gc_v2/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_owner_wait_v2/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_packaged_renderer_v1/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_parallel_gc_v1/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_purge_slice_v1/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_service_half_v1/**/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_visual_tags_v1/*/retained-metadata.tar.gz
+/docs/test-plan/evidence/m10_visual_tags_v2/*/retained-metadata.tar.gz
 /docs/test-plan/evidence/**/experiment*.tar
 /docs/test-plan/evidence/**/experiment*.tar.gz
 /docs/test-plan/evidence/**/experiment*.tgz
@@ -100,26 +115,6 @@ models/longitudinal/*
 !models/longitudinal/model_v2.py
 !models/longitudinal/model_v3.py
 !models/longitudinal/mil.py
-
-/docs/test-plan/evidence/m10_parallel_gc_v1/*/retained-metadata.tar.gz
-/docs/test-plan/evidence/m10_purge_slice_v1/*/retained-metadata.tar.gz
-
-/docs/test-plan/evidence/m10_gc_owner3_v1/*/retained-metadata.tar.gz
-
-/docs/test-plan/evidence/m10_gc_recovery_v1/*/retained-metadata.tar.gz
-/docs/test-plan/evidence/m10_gc_recovery_v2/*/retained-metadata.tar.gz
-/docs/test-plan/evidence/m10_gc_recovery_v3/*/retained-metadata.tar.gz
-/docs/test-plan/evidence/m10_gc_owner4_v1/*/retained-metadata.tar.gz
-/docs/test-plan/evidence/m10_visual_tags_v1/*/retained-metadata.tar.gz
-/docs/test-plan/evidence/m10_visual_tags_v2/*/retained-metadata.tar.gz
-/docs/test-plan/evidence/m10_packaged_renderer_v1/*/retained-metadata.tar.gz
-/docs/test-plan/evidence/m10_asset_cache_v1/*/retained-metadata.tar.gz
-
-/docs/test-plan/evidence/m10_hv50_cache_v1/**/retained-metadata.tar.gz
-
-/docs/test-plan/evidence/m10_hv50_cache_v2/**/retained-metadata.tar.gz
-
-/docs/test-plan/evidence/m10_service_half_v1/**/retained-metadata.tar.gz
 
 # Original paired quality exposures are retained locally with both hashes in the capture manifest.
 /docs/test-plan/evidence/m10_fresh_quality_2k_v1/runs/**/dataset/rgb/*.bgra.z

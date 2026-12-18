@@ -88,6 +88,24 @@ def cap():
     return Path("/sys/devices/system/cpu/intel_pstate/max_perf_pct").read_text().strip()
 
 
+def capture_spool_root(override):
+    if override is None and (ROOT / ".git").exists():
+        config = subprocess.run(
+            ["git", "config", "--local", "--get", "stratadrive.captureSpoolRoot"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        if config.returncode != 1:  # An unset key is the only expected non-zero exit.
+            config.check_returncode()
+            override = Path(config.stdout.rstrip("\n"))
+    if override is None:
+        override = Path("/tmp")
+    if not override.is_absolute() or not override.is_dir():
+        raise ValueError(f"capture spool root must be an existing absolute directory: {override}")
+    return override.resolve()
+
+
 def freeze(
     work,
     indices=None,
@@ -216,11 +234,13 @@ def launch(
     pedestrian_stop=False,
     wall_rejoin=False,
     continuous_stop=False,
+    *,
+    spool_root=None,
 ):
-    work.mkdir(parents=True, exist_ok=False)
-    spool = Path("/tmp") / ("stratadrive-" + work.name)
-    if spool.exists():
+    spool = capture_spool_root(spool_root) / ("stratadrive-" + work.name)
+    if spool.exists() or spool.is_symlink():
         raise FileExistsError(spool)
+    work.mkdir(parents=True, exist_ok=False)
     cache_declaration = json.loads((BASE / "cache-manifest.json").read_text())
     cache = Path(cache_declaration["cache"])
     if load(cache)["entries"] != cache_declaration["entries"]:
@@ -430,6 +450,11 @@ def launch(
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("name", help="new attempt name under build/")
+    p.add_argument(
+        "--spool-root",
+        type=Path,
+        help="existing absolute directory for raw captures (overrides stratadrive.captureSpoolRoot)",
+    )
     p.add_argument("--quality-views", nargs="+", type=int)
     p.add_argument("--fitted-views", action="store_true")
     p.add_argument("--reuse-view-outputs", action="store_true")
@@ -478,4 +503,5 @@ if __name__ == "__main__":
         args.pedestrian_stop,
         args.wall_rejoin,
         args.continuous_stop,
+        spool_root=args.spool_root,
     )

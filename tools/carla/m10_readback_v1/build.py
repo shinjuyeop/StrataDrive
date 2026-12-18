@@ -42,9 +42,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for n in ("engine", "source", "output"):
         p.add_argument("--" + n, type=Path, required=True)
+    p.add_argument("--source-v2", action="store_true",
+                   help="build the source-comparison variant supporting both 2K and 4K")
     p.add_argument("--install", action="store_true")
     p.add_argument("--restore", action="store_true")
     a = p.parse_args()
+    if a.source_v2 and (a.install or a.restore):
+        p.error("--source-v2 selects the build input only. Install and restore use the output manifest.")
     if a.install and a.restore:
         p.error("choose install or restore")
     engine, source, out = (
@@ -104,7 +108,9 @@ def main():
     out.mkdir(parents=True)
     shutil.copy2(module, backup)
     own = Path(__file__).resolve().parent
-    shutil.copy2(own / "readback.inc", out / "readback.inc")
+    variant = own.parent / "m10_readback_source_v2" if a.source_v2 else own
+    readback = variant / "readback.inc"
+    shutil.copy2(readback, out / "readback.inc")
     generated = out / camera.name
     text = once(
         camera.read_text(),
@@ -172,7 +178,7 @@ def main():
         original_response,
         compiler,
         own / "build.py",
-        own / "readback.inc",
+        readback,
     ]
     inputs += [Path(x) for x in re.findall(r'#include "([^"]+)"', unity.read_text())]
     inputs += [

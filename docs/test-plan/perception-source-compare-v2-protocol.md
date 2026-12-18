@@ -7,7 +7,12 @@ can be inferred. Preserve both original reports, source621 and all100 received R
 source-2k-02 V1 is NOT RUN because its module has the same known incompatibility.
 This is a new implementation revision, not a retry under V1 or a changed verdict.
 
-Preserve all621 parent files. tools/carla/m10_readback_source_v2/readback.inc changes
+Use the [shared builder](../../tools/carla/m10_readback_v1/build.py) with
+`--source-v2 --engine "$UE4" --source "$CARLA" --output "$OUT"` for a new build.
+This replaces the duplicate `m10_readback_source_v2/build.py` command. Omit
+`--source-v2` for the original 4K build and for manifest-based install or restore.
+
+Preserve all 621 parent files. [The V2 readback code](../../tools/carla/m10_readback_source_v2/readback.inc) changes
 only the explicit dimension guard from3840×2304 to the set {3840×2304,2560×1536}.
 Allocation, original frame/time, stream ownership, query/poll, buffer copy, task and
 resource caps remain byte-identical. Build in isolation from the pinned original

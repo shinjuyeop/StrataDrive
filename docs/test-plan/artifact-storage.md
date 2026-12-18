@@ -49,6 +49,16 @@ Pointer는 원본 백업이 아니다. 실제 원본이 없는 66개는 전체 r
 ## 새 산출물과 재현 방법
 
 새 실행은 기존처럼 무시되는 `build/`, `datasets/`, `data/` 또는 별도 로컬 저장소에 기록한다.
+M10 quality shadow의 대용량 실시간 캡처는 StrataDrive 저장소에서 다음처럼 별도 디스크에 지정한다.
+보관 디렉터리를 먼저 준비한 뒤 저장소 루트에서 실행한다.
+
+```sh
+git config --local stratadrive.captureSpoolRoot /mnt/capture/stratadrive-live-spools
+```
+
+실행별로 `tools/m10_quality_shadow_trial.py NAME --spool-root /절대/경로`를 사용해 지정할 수도 있다.
+지정한 디렉터리가 없으면 실행 전에 오류가 나며, 저장 경로 설정이 없는 호스트는 `/tmp`를 사용한다.
+
 원본 BGRA/RGB, evidence의 raw/experiment/run 압축과 dataset camera 디렉터리는 `.gitignore`로 막고,
 해당 생성 파일의 LFS 지정은 `.gitattributes`에서 제거한다. `git add -f`로 이 규칙을 우회하지 않는다.
 새 결과를 공개할 때는 설정·명령·seed·환경·요약·실패 기록·대표 패널과 원본 해시를 선별한다.
