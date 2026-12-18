@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import resource
-import signal
 import socket
 import subprocess
 import time

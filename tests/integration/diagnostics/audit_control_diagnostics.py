@@ -62,11 +62,11 @@ def event(payload):
     native, severity, model, before, after = (r.uint(4) for _ in range(5))
     profile, requirements, interfaces = (r.uint(8) for _ in range(3))
     enable = r.stamp()
-    source, command, lease = r.source(), r.source(), r.source()
+    source, command, _lease = r.source(), r.source(), r.source()
     times = [r.stamp() for _ in range(8)]
-    expected, roles = r.uint(4), r.uint(4)
+    _expected, roles = r.uint(4), r.uint(4)
     unknown, unmapped = r.boolean(), r.boolean()
-    measured, low, high = r.real(), r.real(), r.real()
+    measured, _low, _high = r.real(), r.real(), r.real()
     require(r.pos == len(payload), 'event trailing bytes')
     return dict(event_sequence=identity[2], kind=kind, code=code, component=component, monitor=monitor,
                 subject=subject, native_reason=native, epoch=epoch, occurrence_sequence=occurrence[4],

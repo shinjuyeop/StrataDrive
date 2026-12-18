@@ -75,11 +75,12 @@ def evaluate(trial, *, extended=False):
         raise ValueError('unsupported calibration')
     errors = []
     count = 0
+    previous = None
     for pair, image in zip(json_rows(trial/'metric-pairs.jsonl'), json_rows(trial/'metric-gt.jsonl'), strict=True):
         frame = pair['frame']
         if (image['frame'] != frame or pair['rgb']['frame'] != frame or pair['depth']['frame'] != frame
                 or pair['depth']['source_ns'] != pair['source_ns'] or pair['rgb']['source_ns'] != pair['source_ns']
-                or (count and frame != previous+10) or image['rgb_pose'] != image['depth_pose']):
+                or (previous is not None and frame != previous+10) or image['rgb_pose'] != image['depth_pose']):
             raise ValueError('unsynchronized evidence')
         previous = frame
         count += 1

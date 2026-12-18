@@ -5,7 +5,6 @@ from pathlib import Path
 import select
 import socket
 import subprocess
-import time
 
 
 def main(a):

@@ -4,7 +4,6 @@ from contextlib import contextmanager, ExitStack
 import gzip
 import hashlib
 import json
-import math
 from pathlib import Path
 import queue
 import signal

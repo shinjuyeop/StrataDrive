@@ -7,7 +7,7 @@ import math
 import time
 from pathlib import Path
 
-from bounded_clock import Bridge, ClockError, LIMIT, SECOND, spread
+from bounded_clock import Bridge, ClockError, LIMIT, SECOND
 from clock_acceptance import affine_holdout, audit
 
 MS = 1_000_000

@@ -2,7 +2,6 @@
 An intended protection is not substituted for successful normal cycle coverage.
 """
 import csv
-import json
 import math
 from pathlib import Path
 

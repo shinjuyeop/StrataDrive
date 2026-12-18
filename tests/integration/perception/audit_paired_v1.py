@@ -1,6 +1,5 @@
 """Rejoin original physics, actor scenes, renderer readbacks and diagnostic outputs."""
 import argparse
-from dataclasses import asdict
 import hashlib
 import json
 from pathlib import Path

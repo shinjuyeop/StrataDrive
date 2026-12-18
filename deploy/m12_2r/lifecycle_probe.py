@@ -205,7 +205,7 @@ def supervise(args):
                                        'Unhandled Exception:' in line))
     report['rss_peak_kib'] = max((s['rss_kib'] for s in samples), default=None)
     (args.output/'resources.json').write_text(json.dumps(samples)+'\n')
-    report['map_loaded'] = any(f'Took ' in line and f'LoadMap(/Game/Carla/Maps/{args.map})' in line
+    report['map_loaded'] = any('Took ' in line and f'LoadMap(/Game/Carla/Maps/{args.map})' in line
                                for line in lines)
     client_closed = report.get('client_exit') == 0 and 'client_exit_seen_ns' in report
     report['passed'] = (report['server_exit'] == 0 and report['map_loaded'] and

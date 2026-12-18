@@ -22,7 +22,7 @@ def main():
     p.add_argument('--compact-work',action='store_true')
     p.add_argument('--simulation-time',action='store_true',help='explicit simulation-time acceptance; wall real-time gate stays open')
     p.add_argument('--cases',nargs='+',choices=tuple(dict.fromkeys(CASES+SIMULATION_CASES)))
-    a=p.parse_args();root=Path(__file__).resolve().parents[3];here=Path(__file__).resolve().parent
+    a=p.parse_args();here=Path(__file__).resolve().parent
     if a.cases is None:a.cases=list(SIMULATION_CASES if a.simulation_time else CASES)
     if any(name in ('continuous','continuous-cameras','native-stall') for name in a.cases) and not a.simulation_time:
         p.error('continuous/liveness cases require explicit simulation-time profile')

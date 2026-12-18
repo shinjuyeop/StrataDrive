@@ -1,6 +1,5 @@
 import importlib.util
 import json
-import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -27,7 +26,7 @@ class AssetCacheTests(unittest.TestCase):
         self.original_stat=self.asset.stat();self.original=self.asset.read_bytes()
 
     def test_round_trip_restores_same_inode_bytes_and_mode(self):
-        plan=cache.stage(self.inventory,self.target)
+        cache.stage(self.inventory,self.target)
         self.assertFalse(self.asset.is_symlink())
         cache.install(self.target);self.assertTrue(self.asset.is_symlink());self.assertEqual(self.asset.read_bytes(),self.original)
         self.assertEqual(cache.validate_installed(self.target)['status'],'PASS_ASSET_BYTES_AND_STORAGE_LINKS')

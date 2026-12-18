@@ -35,7 +35,6 @@ def instrument(source):
         if role=='server':
             signature='void tcp_server_endpoint_impl::connection::receive_cbk(boost::system::error_code const& _error, size_t _bytes) {'
             pointer='&recv_buffer_[its_iteration_gap]'
-            send='    message_buffer_ptr_t its_buffer = _it->second.queue_.front().first;'
             send_point='    _it->second.is_sending_ = true;'
             send_trace=ns+'wire("tcp-send", its_buffer->data(), its_buffer->size());'
         else:

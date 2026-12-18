@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Model and verdict contracts; SDK runtime is tested separately."""
 import csv
-import importlib.util
 import json
 import math
 from pathlib import Path

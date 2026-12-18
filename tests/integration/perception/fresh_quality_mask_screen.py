@@ -13,7 +13,7 @@ from torchvision.models.detection import (
     maskrcnn_resnet50_fpn_v2,
 )
 
-from fresh_quality_2k_review import BASE, ROOT, digest, read, rgb_bytes, write
+from fresh_quality_2k_review import BASE, digest, read, rgb_bytes, write
 from physical_ai.perception.camera_resolution_v1 import unpack
 from run_resolution_v2 import quality
 

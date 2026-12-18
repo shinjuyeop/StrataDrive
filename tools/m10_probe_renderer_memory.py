@@ -7,7 +7,6 @@ no inference, native ECU, timing promotion or new quality evaluation occurs.
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import queue
 import resource

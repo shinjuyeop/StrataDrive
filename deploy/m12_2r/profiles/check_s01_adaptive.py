@@ -42,7 +42,7 @@ def check(runtime, library, digest, fixed, fixed_digest, archive, folders, *, tr
             stack.callback(references[name].close)
         cfg.library, cfg.library_sha256, cfg.cuda_graph = library, digest, True
         worker = ProfileDetector(cfg, stack)
-        pointer = previous_run = None
+        pointer = previous_run = previous_frame = None
         for key in sorted(prior):
             run, frame = key
             if run != previous_run or (mild and frame - previous_frame not in (6, 7)):

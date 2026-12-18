@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Prepare the declared empty owner and renderer before the host lease."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path

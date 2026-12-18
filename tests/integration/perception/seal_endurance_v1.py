@@ -4,9 +4,7 @@ import json
 import os
 import errno
 import gzip
-import shutil
 from pathlib import Path
-import tarfile
 from seal_paired_v1 import archive,sha
 from raw_archive_stream_v1 import inspect as inspect_raw
 

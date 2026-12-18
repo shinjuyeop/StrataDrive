@@ -9,7 +9,6 @@ import argparse
 import binascii
 import copy
 import gzip
-import hashlib
 import json
 import math
 from pathlib import Path

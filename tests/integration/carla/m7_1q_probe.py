@@ -372,6 +372,7 @@ def main():
         receipt = None
         previous_work_record = None
         application=42
+        previous_barrier_ns = None
         for i in range(a.ticks+int(a.solver_work)):
             if endurance and i%100==0:
                 require(shutil.disk_usage(a.output).free >= 2*(1 << 30), 'Host evidence storage reserve')
@@ -429,7 +430,8 @@ def main():
                     if i==1500:controls=['FORCE_INPUT 0']
                     if i==1700:controls=['FORCE_INPUT 1']
                     if i==2500:
-                        transition=native['now_ns'];controls=['REINIT 43'];application=43
+                        require(previous_barrier_ns is not None, 'missing recovery barrier')
+                        transition=previous_barrier_ns;controls=['REINIT 43'];application=43
                     record['control_input']=controls
                     for control in controls:process.stdin.write(control+'\n')
                 line = f'WHEEL 1 {application} 7 {DOMAIN} {frame} {end:.17g} 0.01 {actor.id} {frame} {ns} ' + ' '.join(f'{v:.17g}' for v in omega)
@@ -508,6 +510,7 @@ def main():
                     break
                 require(native['status'] == 'WHEEL_SHADOW_BARRIER' and native['admission']['ok'], 'native admission')
                 require(native['now_ns'] == ns and native['next_frame'] == frame+1 and native['service_mask'] == 255, 'barrier identity')
+                previous_barrier_ns = native['now_ns']
                 if a.solver_work and receipt:
                     settlement=native['settlement']
                     require(native['energy_basis']=='OBSERVED_SOLVER_WORK_SINGLE_EV' and native['carla_work_valid'] and

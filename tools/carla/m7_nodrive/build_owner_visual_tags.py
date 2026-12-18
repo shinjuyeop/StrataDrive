@@ -31,7 +31,6 @@ def patch(source, header):
 def main(a):
     if not a.offline_quality:
         stopped()
-    root = Path(__file__).resolve().parents[3]
     own = Path(__file__).resolve().parent
     out = a.output.resolve(); parent_path = a.parent.resolve()
     parent = json.loads(parent_path.read_text())

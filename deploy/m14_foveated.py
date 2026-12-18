@@ -11,7 +11,7 @@ import numpy as np
 
 from deploy.m14_camera_views import MODEL, RESIZE, detector_config
 from deploy.m14_sampling import (
-    WIDTH, HEIGHT, W, H, HORIZON, SCALES, axis_map, project_box, sampling_maps,
+    WIDTH, HEIGHT, W, H, HORIZON as HORIZON, SCALES, axis_map as axis_map, project_box, sampling_maps,
 )
 
 

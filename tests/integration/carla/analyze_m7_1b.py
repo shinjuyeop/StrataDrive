@@ -2,7 +2,6 @@
 """Offline checks of raw M7-1b frame/packet traces; no CARLA dependency."""
 import argparse
 import json
-import math
 from pathlib import Path
 
 

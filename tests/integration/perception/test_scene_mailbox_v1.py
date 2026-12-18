@@ -5,7 +5,7 @@ import struct
 import unittest
 
 from physical_ai.perception.scene_mailbox_v1 import (
-    ACK, ACTOR, HEADER, MAX_BYTES, ActorPose, SceneBinding, SceneSnapshot,
+    ACK, HEADER, MAX_BYTES, ActorPose, SceneBinding, SceneSnapshot,
     ScenePublisher, SceneConsumer, encode, decode, socket_pair,
 )
 from physical_ai.perception.ipc_2k_v1 import encode as encode_perception

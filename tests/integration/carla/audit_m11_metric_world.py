@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """M11-2 host replay and an independent CARLA geometry evaluator."""
 import argparse
-from collections import Counter, defaultdict
+from collections import Counter
 import gzip
 import hashlib
 import itertools

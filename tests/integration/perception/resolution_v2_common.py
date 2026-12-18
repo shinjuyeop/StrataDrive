@@ -16,9 +16,9 @@ from physical_ai.perception.resolution_v2 import (
 )
 from resolution_v1_common import (
     ROOT,
-    PROBES,
+    PROBES as PROBES,
     GROUPS,
-    development,
+    development as development,
     safe_input,
     require,
     write_new,

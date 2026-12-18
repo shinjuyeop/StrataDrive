@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Pinned Engine/RenderCore timing overlay; reuse the verified outer timing build."""
 import argparse
-import hashlib
 import importlib.util
 import json
 from pathlib import Path

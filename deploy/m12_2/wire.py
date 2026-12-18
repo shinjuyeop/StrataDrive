@@ -4,7 +4,6 @@ import hmac
 import json
 import re
 import select
-import socket
 import struct
 import time
 from dataclasses import dataclass

@@ -5,7 +5,6 @@ Keep raw negatives, failures and all receipts. An advance timeout is never retri
 Dynamic observations are separate from receipt/mapping checks and acceptance.
 """
 import argparse
-import copy
 from datetime import datetime, timezone
 import hashlib
 import json

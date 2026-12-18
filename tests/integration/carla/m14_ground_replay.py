@@ -52,8 +52,9 @@ def evaluate(trial):
         raise ValueError('require accepted S01')
     origin = tracking['motion_origin_ns']
     distances, steady = [], []
+    previous = None
     for pair in json_rows(path):
-        if ((distances and pair['frame'] != previous+10) or pair['depth']['frame'] != pair['frame'] or
+        if ((previous is not None and pair['frame'] != previous+10) or pair['depth']['frame'] != pair['frame'] or
                 pair['depth']['source_ns'] != pair['source_ns']):
             raise ValueError('unmatched exposure')
         previous = pair['frame']

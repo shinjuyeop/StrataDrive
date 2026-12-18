@@ -12,7 +12,6 @@ import struct
 
 from clock_profile import Profile
 from audit_integrated import (
-    HEADER,
     admitted,
     drive_fault,
     frame,

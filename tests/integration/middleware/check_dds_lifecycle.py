@@ -85,7 +85,7 @@ def inside(folder, binary, case):
                 time.sleep(.15)  # drain grace, never renews any original20ms envelope
                 result['close42_ns']=time.monotonic_ns();(folder/'close42').write_text('close after draining')
             zone.wait(timeout=10);result['old_peer_exit']=zone.returncode
-            new=launch('zone',43)
+            launch('zone',43)
             wait_for(lambda:(folder/'zone-43.matched').exists())
             result['explicit_epoch43_ns']=time.monotonic_ns();(folder/'epoch43').write_text('43');(folder/'go43').write_text(str(time.monotonic_ns()))
         for role,epoch,process in processes:

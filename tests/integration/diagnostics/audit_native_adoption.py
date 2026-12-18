@@ -7,7 +7,7 @@ from pathlib import Path
 import struct
 import zlib
 from audit_control_diagnostics import checksum, csv_rows, event, journal, require
-from audit_native_routing import SOURCES, DOMAIN, ROLES, IPS, CLIENTS, wire, lease
+from audit_native_routing import SOURCES, ROLES, IPS, CLIENTS, wire, lease
 from audit_someip_diagnostics import pcap
 
 
