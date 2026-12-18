@@ -2,8 +2,8 @@
 
 | 먼저 볼 장면 | 확인할 내용 |
 | --- | --- |
-| [전방 카메라 · 36.5초](s01-demo.mp4?raw=1) | [보행자, 차량, 카메라 입력 상실](#네-가지-제동-상황)에서 검출과 제동의 관계 |
-| [외부 카메라 · 60초](stop30.mp4?raw=1) | [30km/h에서 감속과 정차, 전원 차단](#30kmh에서-정상-정차) |
+| [전방 영상 다운로드 · 36.5초](s01-demo.mp4?raw=1) | [보행자, 차량, 카메라 입력 상실](#네-가지-제동-상황)에서 검출과 제동의 관계 |
+| [외부 영상 다운로드 · 60초](stop30.mp4?raw=1) | [30km/h에서 감속과 정차, 전원 차단](#30kmh에서-정상-정차) |
 | [두 차량의 속도와 간격](#20kmh-분산-실시간-주행) | 실시간 추종과 제동에 성공한 회차와 [감시 누락이 있었던 회차](#감시-기록이-빠진-비교-영상) |
 | [저속 계획 전환](#실시간-주행-중-계획-전환) | Learned 응답이 늦어졌을 때 Classical이 제어를 이어받는 과정 |
 | [보호 제동](#권한-상실-뒤-보호-제동) | 명령 권한을 잃은 시점부터 차량이 정지할 때까지의 이동량 |
@@ -12,7 +12,7 @@
 
 ## 네 가지 제동 상황
 
-[전방 카메라 영상 다운로드 · 36.5초](s01-demo.mp4?raw=1) · [횡단 보행자 미리보기](s01-preview.webp)
+[전방 영상 다운로드 · MP4 36.5초](s01-demo.mp4?raw=1) · [횡단 보행자 미리보기 · 7.8초](s01-preview.webp)
 
 Town06_Opt의 서로 다른 네 주행에서 10Hz로 기록한 영상을 시뮬레이션 시간에 맞춰 이어 붙였다. 상자와 점수는 당시 검출기의 출력이다. 하단 속도는 같은 프레임에서 측정한 차량의 종방향 속력이다.
 
@@ -22,6 +22,8 @@ Town06_Opt의 서로 다른 네 주행에서 10Hz로 기록한 영상을 시뮬�
 | 10~20초 | [정지 차량](../../../deploy/m14-1-stopped-car.md) | `m141car-c` | 2988~3978 |
 | 20~30초 | [선행차 감속](../../../deploy/m14-1-braking.md) | `brake-a` | 4950~5940 |
 | 30~36.5초 | [카메라 입력 상실](../../../deploy/m14-1-protection.md) | `loss-a` | 2305~2945 |
+
+[README](../../../README.md)의 미리보기는 첫 장면의 1.8~9.6초 구간(3128~3898번 프레임)이다. 보행자가 지나가는 영역을 고정된 배율로 확대해 864×486, 초당 10프레임으로 재생한다. 하단 막대는 20km/h를 기준으로 한 차속이다. [물리 기록](../../../deploy/m14-1-crossing.md#언제-보행자를-봤고-언제-제동했나)에서 제동압이 45kPa에 도달하면 ‘제동 중’, 차체와 바퀴가 모두 멈추면 ‘정차’로 표시한다. 상태는 각 시점 직후의 첫 카메라 프레임에서 바뀐다.
 
 마지막 장면은 녹화한 영상 중 3쌍을 제어 경로에 전달하지 않은 시험이다. 녹화는 계속된다. `INPUT DROPPED`는 전달을 차단한 영상, `PROTECTIVE STOP`은 보호 정차가 적용된 구간을 표시한다.
 
@@ -42,7 +44,7 @@ Town06_Opt의 서로 다른 네 주행에서 10Hz로 기록한 영상을 시뮬�
 
 ### 감시 기록이 빠진 비교 영상
 
-[선행차 추종 기록 재생 · MP4 21.6초](wall20-follow.mp4?raw=1) · [속도와 차간 거리](wall20-follow.svg) · [주행 및 감시 판정](../../../deploy/m14-1-wall-tracking.md)
+[선행차 추종 기록 다운로드 · MP4 21.6초](wall20-follow.mp4?raw=1) · [속도와 차간 거리](wall20-follow.svg) · [주행 및 감시 판정](../../../deploy/m14-1-wall-tracking.md)
 
 `w14lq`에서 앞차를 10초간 추종하고 최소 8.45m를 남기며 정차했다. Zone 감시 기록 5건이 빠져 엄격한 실시간 판정에 실패했다. 영상은 첫 구동 토크 이후 34.62초부터 물리 기록을 1배속으로 재생한다. 카메라는 일부 구간만 남아 있어 가장 최근에 저장한 화면을 유지한다. 화면 아래에 촬영 프레임과 현재 시점까지의 시간 차를 표시했다.
 
@@ -173,12 +175,15 @@ cmp "$out/original/w14nf.csv" docs/media/carla/w14nf.csv
 
 ## 영상 재생성
 
-저장소에 있는 영상은 바로 볼 수 있다. 다시 인코딩하려면 해당 시험의 외부 원본과 Python 3.10 이상, DejaVu Sans, FFmpeg(libass, librsvg, libx264, libwebp)가 필요하다. `PED_F`, `CAR_C`, `BRAKE_A`, `LOSS_A`와 `W14LQ`에는 해당 실행의 `trial` 디렉터리를 지정한다. `RUNS`는 외부 원본 상위 디렉터리다. 출력은 새 디렉토리에 쓴다.
+영상을 다시 만들려면 해당 시험의 외부 원본과 Python 3.10 이상, DejaVu Sans, FFmpeg(libass, librsvg, libx264)가 필요하다. [한글 미리보기](../../../tools/carla/encode_s01_preview.py)에는 Noto Sans CJK KR과 FFmpeg의 `libwebp_anim` 인코더가 추가로 필요하다.
+
+`PED_F`, `CAR_C`, `BRAKE_A`, `LOSS_A`와 `W14LQ`에는 해당 실행의 `trial` 디렉터리를 지정한다. `RUNS`는 외부 원본 상위 디렉터리다. 출력은 새 디렉터리에 쓴다.
 
 ```sh
 out=$(mktemp -d)
 python3 tools/carla/encode_s01.py "$PED_F" "$CAR_C" "$BRAKE_A" "$LOSS_A" "$out/s01-demo.mp4"
-ffmpeg -i "$out/s01-demo.mp4" -t 10 -vf 'fps=8,scale=720:-2:flags=area' -loop 0 -c:v libwebp -quality 58 "$out/s01-preview.webp"
+python3 tools/carla/encode_s01_preview.py "$PED_F" "$out/s01-preview.webp"
+cmp "$out/s01-preview.webp" docs/media/carla/s01-preview.webp
 python3 tools/carla/export_wall_pair.py "$RUNS/night/long/high" "$out"
 python3 tools/carla/encode_follow.py "$W14LQ" "$out/wall20-follow.mp4"
 ```

@@ -94,20 +94,13 @@ def overlay(i, scene, title, step, count, pair, speed):
         yield label(x, y-27, r"\fs22\b1\bord2", f"{name}  {det['score']:.2f}")
 
 
-def encode(trials, output):
-    images = []
+def write_video(images, hud, filters, codec_args, output):
     with tempfile.TemporaryDirectory() as temp:
-        with (Path(temp) / "hud.ass").open("w", encoding="utf-8") as hud:
-            hud.write(HEADER)
-            for scene, (trial, (title, start, count, first_hash)) in enumerate(zip(trials, CLIPS), 1):
-                for step, (folder, pair, speed) in enumerate(frames(trial, start, count, first_hash)):
-                    hud.writelines(overlay(len(images), scene, title, step, count, pair, speed))
-                    images.append((folder, pair["rgb"]))
+        (Path(temp) / "hud.ass").write_text("".join(hud), encoding="utf-8")
         cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-n", "-f", "rawvideo",
                "-pixel_format", "bgra", "-video_size", "2560x1536", "-framerate", "10",
                "-i", "pipe:0", "-filter_threads", "1", "-vf",
-               "scale=1200:720:flags=area,pad=1200:800:0:0:0x101f30,ass=hud.ass,format=yuv420p",
-               "-c:v", "libx264", "-threads", "2", "-crf", "25", "-movflags", "+faststart",
+               filters + ",ass=hud.ass,format=yuv420p", *codec_args,
                str(output.resolve())]
         with subprocess.Popen(cmd, cwd=temp, stdin=subprocess.PIPE) as process:
             for folder, rgb in images:
@@ -120,6 +113,18 @@ def encode(trials, output):
             process.stdin.close()
             if process.wait():
                 raise RuntimeError("Video encoding failed")
+
+
+def encode(trials, output):
+    images = []
+    hud = [HEADER]
+    for scene, (trial, (title, start, count, first_hash)) in enumerate(zip(trials, CLIPS), 1):
+        for step, (folder, pair, speed) in enumerate(frames(trial, start, count, first_hash)):
+            hud.extend(overlay(len(images), scene, title, step, count, pair, speed))
+            images.append((folder, pair["rgb"]))
+    write_video(images, hud, "scale=1200:720:flags=area,pad=1200:800:0:0:0x101f30",
+                ["-c:v", "libx264", "-threads", "2", "-crf", "25", "-movflags", "+faststart"],
+                output)
 
 
 if __name__ == "__main__":

@@ -1,28 +1,26 @@
 # StrataDrive
 
-**카메라에 보행자가 나타난 순간부터 바퀴에 제동력이 걸릴 때까지**, 자율주행 소프트웨어의 판단과 차량의 응답을 CARLA에서 추적합니다.
+CARLA와 Jetson Orin NX를 연결해 **자율주행 소프트웨어의 판단이 차량에 어떻게 반영되는지** 검증합니다.
 
-Host PC는 센서 데이터를 만들고 전기차의 움직임과 에너지 사용량을 계산합니다. Jetson Orin NX는 영상 인지, 위치 추정, 주행 계획, 차량 제어와 가상 ECU를 실행합니다. 양쪽 기록을 같은 물리 프레임에 연결해 명령이 언제 적용됐는지 확인합니다.
+[시작하기](#시작하기) · [시스템 구성](docs/architecture/README.md) · [검증](docs/project-status.md) · [문서](docs/README.md)
 
-[시작하기](#시작하기) · [시스템 구성](docs/architecture/README.md) · [주행 영상과 그래프](docs/media/carla/README.md) · [검증 결과](docs/project-status.md) · [문서 안내](docs/README.md)
+[![CARLA 전방 카메라 확대 화면. 보행자를 감지한 차량이 20km/h에서 감속해 정차한다. 네 가지 제동 상황 해설로 이동](docs/media/carla/s01-preview.webp)](docs/media/carla/README.md#네-가지-제동-상황)
 
-<p align="center">
-  <a href="docs/media/carla/s01-demo.mp4?raw=1"><img src="docs/media/carla/s01-preview.webp" width="720" alt="CARLA 전방 카메라에서 횡단 보행자를 검출하고 차가 정지할 때까지의 속도 변화"></a>
-</p>
+보행자가 차로에 들어오자 20km/h로 달리던 차가 **6.2초 만에 멈췄습니다**. Host PC에서 실행한 기능 시험의 전방 화면을 확대했습니다. 시간은 시뮬레이션 기준입니다.
 
-**[네 가지 제동 상황 보기 · MP4 36.5초](docs/media/carla/s01-demo.mp4?raw=1)**
+[MP4 다운로드 (36.5초)](docs/media/carla/s01-demo.mp4?raw=1) · [네 장면 해설](docs/media/carla/README.md#네-가지-제동-상황)
 
-횡단 보행자, 정지 차량, 선행차 감속, 카메라 입력 상실을 차례로 보여줍니다. 시뮬레이션 시간으로 실행한 네 시험의 원본 영상에 검출 결과와 차속을 표시했습니다.
-
-## 제어 명령이 전달되는 과정
+## 제어 명령 전달 과정
 
 [![Host의 CARLA와 Orin NX의 Central, 두 Zone, 다섯 가상 ECU 사이의 명령과 응답 경로](docs/media/ecu-path.svg)](docs/architecture/README.md#하위-ecu의-역할)
+
+Host PC는 센서 데이터를 만들고 전기차의 움직임과 에너지 사용량을 계산합니다. Jetson Orin NX는 영상 인지, 위치 추정, 주행 계획, 차량 제어와 가상 ECU를 실행합니다. 양쪽 기록을 같은 물리 프레임에 연결해 명령이 언제 적용됐는지 확인합니다.
 
 앞차가 속도를 줄이면 [Central](central/control_allocation/)이 필요한 제동력을 계산합니다. 배터리가 받아들일 수 있는 전력과 모터 한도에 맞춰 회생제동을 배분하고, 나머지는 마찰제동으로 채웁니다. [두 Zone](zone/)을 거쳐 명령을 받은 [하위 ECU](vecu/)는 센서로 확인한 토크와 제동압을 돌려보냅니다.
 
 학습 기반 계획(Learned)이 늦어지면 유효한 규칙 기반 계획(Classical)이 제어를 이어받을 수 있습니다. [곡선 주행 중 약 123ms 만에 Learned로 복귀한 사례](docs/media/carla/README.md#실시간-주행-중-계획-전환)와 [입력의 유효 시간이 지나 보호 제동으로 전환한 사례](docs/media/carla/README.md#계획-복귀와-보호-정차-비교)를 비교할 수 있습니다.
 
-## 실제 시간으로 앞차를 따라가면
+## 실시간 선행차 추종
 
 [![두 차량의 속도와 차간 거리. 10초 추종 후 앞차가 감속하고 자차가 8.347m를 남겨 정차한 실시간 기록](docs/media/carla/w14nf.svg)](docs/media/carla/README.md#20kmh-분산-실시간-주행)
 
