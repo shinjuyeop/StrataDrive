@@ -1,6 +1,6 @@
 import unittest
 
-from audit_active_plan import AuthorityChanges, verified_moving_timeout
+from audit_active_plan import ActiveContinuity, AuthorityChanges, verified_moving_timeout
 
 
 class AuthorityChangesTest(unittest.TestCase):
@@ -17,6 +17,37 @@ class AuthorityChangesTest(unittest.TestCase):
 
     def observe(self, frame, plan, speed=.25):
         self.trace.observe_frame(frame, frame * 10_000_000, speed, [plan] * 3, self.receipt)
+
+    def test_verified_stop_after_fallback_does_not_count_as_recovery(self):
+        self.observe(1, self.learned)
+        self.observe(2, self.fallback)
+        self.observe(3, self.fallback)
+        stop = dict(frame=4, wall_applied_ns=40_000_000, nx_apply_earliest_ns=38_000_000,
+                    nx_apply_latest_ns=39_000_000)
+        self.trace.observe_stop(stop, 36_000_000, 3)
+        entry, = self.trace.transitions
+        self.assertEqual(entry["normal_stop_handover"], dict(
+            frame=4, request_ns=36_000_000, previous_frame=3, interval_ns=10_000_000, classical_frames=2))
+        self.assertIsNone(entry["recovered_frame"])
+        self.assertEqual(self.trace.result()["moving_recoveries"], 0)
+        self.assertFalse(verified_moving_timeout(dict(authority_changes=self.trace.result())))
+        result = ActiveContinuity("learned").result(None, 0, self.trace)
+        self.assertEqual(result["errors"], {"unrecovered_fallback": 1})
+
+    def test_incomplete_or_nonadjacent_stop_is_not_a_handover(self):
+        self.observe(1, self.learned)
+        self.observe(2, self.fallback)
+        stop = dict(frame=3, wall_applied_ns=30_000_000, nx_apply_earliest_ns=28_000_000,
+                    nx_apply_latest_ns=29_000_000)
+        for row, request, roles in ((stop, None, 3), (stop, 27_000_000, 2), (stop, 28_000_001, 3),
+                                    (dict(stop, frame=4), 27_000_000, 3),
+                                    (dict(stop, wall_applied_ns=45_000_001), 27_000_000, 3),
+                                    (dict(stop, nx_apply_latest_ns=25_000_000), 27_000_000, 3)):
+            self.trace.observe_stop(row, request, roles)
+            self.assertNotIn("normal_stop_handover", self.trace.transitions[-1])
+        self.observe(3, self.recovered)
+        self.trace.observe_stop(dict(stop, frame=4, wall_applied_ns=40_000_000), 27_000_000, 3)
+        self.assertNotIn("normal_stop_handover", self.trace.transitions[-1])
 
     def test_injection_requires_physical_fallback_and_recovery(self):
         self.observe(1, self.learned)

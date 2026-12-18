@@ -182,6 +182,20 @@ class AuthorityChanges:
                 self.fallback = None
         self.previous = frame_no, wall, plan
 
+    def observe_stop(self, receipt, stop_request, stop_commands):
+        """Explain an unresolved fallback without crediting a moving recovery."""
+        if not (self.fallback and self.previous and stop_request and stop_commands == 3):
+            return
+        previous, applied, _ = self.previous
+        number = int(receipt["frame"])
+        span = int(receipt["wall_applied_ns"]) - applied
+        earliest = int(receipt["nx_apply_earliest_ns"])
+        if (number == previous + 1 and 0 < span <= 25_000_000 and
+                0 < stop_request <= earliest <= int(receipt["nx_apply_latest_ns"])):
+            self.transitions[-1]["normal_stop_handover"] = dict(
+                frame=number, request_ns=stop_request, previous_frame=previous,
+                interval_ns=span, classical_frames=number - self.transitions[-1]["frame"])
+
     def result(self):
         return dict(moving_fallbacks_by_first_applied_status=dict(self.causes),
                     timeout_offers_by_wait_limit=dict(self.wait_limits),
@@ -524,6 +538,8 @@ def audit(run, plateau_ms=None, mission=False, *, band_details=False, transition
         if len(command_plans) != 3:
             if first:
                 require(stop_commands + len(command_plans) == 3, "unwitnessed command after Active engagement")
+                if switches and transition_details:
+                    switches.observe_stop(receipt, stop_request, stop_commands)
                 counts["stop_transition"] += 1
                 counts["stop_positive_actual"] += applied["torque_nm"] > 0
             moving_since = 0
