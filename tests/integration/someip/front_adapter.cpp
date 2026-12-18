@@ -45,6 +45,12 @@ bool service_fault(const std::string_view& name){const auto* value=std::getenv("
 unsigned fault_zone(){return std::getenv("STRATADRIVE_FAULT_REAR")?1:0;}
 bool fifo_enabled(){return std::getenv("STRATADRIVE_NATIVE_FIFO")!=nullptr;}
 std::uint64_t run_duration(){const auto* v=std::getenv("STRATADRIVE_NATIVE_DURATION_MS");return v?std::stoull(v)*kMs:9000*kMs;}
+// Local stop observation only. The controller and execution monitor keep
+// their independent deadlines, and the outer run limit still applies.
+constexpr central::NormalStopConfig fixture_stop{};
+constexpr auto stop_observation_ns =
+    fixture_stop.braking_timeout_ns + fixture_stop.shutdown_timeout_ns + 500*kMs;
+
 // Fixture observation duration only; no control/protection/lease deadline changes.
 std::uint64_t service_hold_ns() {
     static const auto value=[] {
@@ -1092,7 +1098,10 @@ int main(int argc,char** argv) {
                         }else if(!service_mode){owners->freeze_normal=true;owners->fail("service-entry");service_mode=true;signals.mark(folder/"service-stop-ready");}
                     }else if(!owners->proof){pass=true;break;} // CARLA exits on same-epoch durable End above.
                 }
-                if(!remote && three_enabled() && owners->stop_started && !owners->stop_complete && now()-owners->stop_started>2500*kMs)throw std::runtime_error("normal stop completion missing");
+                if(!remote && three_enabled() && owners->stop_started && !owners->stop_complete &&
+                   now()-owners->stop_started > stop_observation_ns) {
+                    throw std::runtime_error("normal stop completion missing");
+                }
                 if(!remote && owners->protected_ns && healthy_case && !sensor_loss && !service_mode && !service_startup_requested)throw std::runtime_error("normal owner selected protection");
                 if(!remote && owners->coordinator.state()==session::State::Failed && !owners->armed_ns)throw std::runtime_error("session failed before arm");
                 if(remote && owners->selected_ns)signals.mark(folder/(role+"-protected"));

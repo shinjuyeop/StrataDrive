@@ -228,7 +228,6 @@ class RenewalBookkeepingTest(unittest.TestCase):
     def test_actual_leaf_gap_missing_and_expiry_mutation_fail(self):
         spec=importlib.util.spec_from_file_location('renewal_oracle',ROOT/'tests/integration/someip/renewal_oracle.py')
         m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
-        import csv
         def fixture(d,late=False,missing=False,mutate=False):
             with (d/'central-1.transport.csv').open('w') as f:
                 f.write('event,epoch,payload_source,operation,peer,inner_deadline,sent,deadline\n')
@@ -290,6 +289,8 @@ class NativeWatchBookkeepingTest(unittest.TestCase):
     def fixture(self,folder):
         for role,owner,cpu in [('central',7,1),('front',0,2),('plant',8,3)]:
             info={'origin':900000000,'quiesced':1010000000,'fault_ns':0,'fault_deadline':0,'monitor':{'policy':0,'priority':0,'allowed_cpus':[0]},'owner':{'policy':0,'priority':0,'allowed_cpus':[cpu]}}
+            launch = {'argv': ['someip_front_adapter', role], 'env': {}}
+            (folder / f'{role}-1.command.json').write_text(json.dumps(launch))
             (folder/f'{role}-1.native.watch.json').write_text(json.dumps(info))
             (folder/f'{role}-1.native.watch.csv').write_text('owner,slot,release,deadline,start,end,cpu,detected,requested\n'+f'{owner},0,1000000000,1004000000,1000010000,1000020000,1000,0,1000000000\n')
             (folder/f'{role}.runtime.json').write_text(json.dumps({'pid':100,'threads':[{'tid':100,'affinity':[cpu],'policy':0,'priority':0},{'tid':101,'affinity':[0],'policy':0,'priority':0}]}))
@@ -301,6 +302,16 @@ class NativeWatchBookkeepingTest(unittest.TestCase):
             p=d/'front-1.native.watch.csv';p.write_text(p.read_text().replace('1000020000','1005000000'))
             r=m.native_oracle(d,'late',{'protected':True},False)
             self.assertFalse(r['pass']);self.assertFalse(r['normal_timing_ok'])
+
+    def test_missing_launch_cannot_be_assumed_to_be_non_streaming(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self.fixture(folder)
+            (folder / 'central-1.command.json').unlink()
+            result = self.module().native_oracle(folder, 'late', {}, False)
+            self.assertFalse(result['pass'])
+            self.assertTrue(result['normal_timing_ok'])
+            self.assertIn('central-1.command.json', ' '.join(result['errors']))
 
     def test_wrong_requested_slot_cannot_hide_a_delayed_wake(self):
         m=self.module()

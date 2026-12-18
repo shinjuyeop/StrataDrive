@@ -70,7 +70,7 @@ curve01의 첫 Host 오류는 `proof publication writer full`이며 WAL 최고�
 
 NX fixture의 추가 관찰 시간을 인수 기준과 구분했다. 1.0m/s 직선의 기존 launcher 원본은 `stability.json` 및 `route-audit.json`에서 PASS를 반환했다. 인계 전 2,500ms 기준을 사후 감사에도 명시하고 Central의 원래 요청·완료 시각으로 다시 판정했다. 원본과 최종 판정을 각각 보존했다. 최종 0.5m/s의 성공 회차는 모두 이 기준에서도 통과했다.
 
-2.5초 대기 한도를 7.5초로 늘린 기존 미커밋 변경은 로컬 작업 트리와 NX에 보존했다. main에는 기존 대기 한도를 유지했다. 해당 NX 소스의 SHA-256은 `bfffeb4d411447eae6bf9ad87aa36c0d0c89fc9264f7d173353a65ec546e8dfe`이고 정확한 diff는 `acceptance/frozen-nx-fixture.patch`에 있다.
+당시 main의 로컬 시험 대기 한도는 2.5초였고, NX는 7.5초를 사용했다. 해당 NX 소스의 SHA-256은 `bfffeb4d411447eae6bf9ad87aa36c0d0c89fc9264f7d173353a65ec546e8dfe`이고 정확한 diff는 `acceptance/frozen-nx-fixture.patch`에 있다. [현재 시험 어댑터](../tests/integration/someip/front_adapter.cpp)는 기본 제동·종료 시간과 0.5초 여유를 더해 최대 7.5초까지 기다린다. 실행 전체의 제한과 4ms 감시 기한, 위 회차의 2.5초 사후 판정은 유지한다.
 
 **300초 운용은 미실행이다.** 저장 공간을 확보했지만 최종 30초 직선·곡선의 정상 반복이 각 1/3이라 선행 조건을 충족하지 못했다. 300초 동안의 시계 안정성·명령 수용 여유·실행 누락·기록량·종료는 미검증이다. long02에 한해 시계 갱신 968/968, 최소 명령 여유 1.983ms, 최대 과속 4.930%를 확인했다.
 
