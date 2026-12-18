@@ -1,0 +1,34 @@
+--- a/tests/integration/carla/m12_wall_shadow.py
++++ b/tests/integration/carla/m12_wall_shadow.py
+@@ -174,4 +174,7 @@
+         self.lost = ()
+         self.outside = ()
++        self.invalid = ()
++        self.prior_observed = False
++        self.keep_next = False
+         self.following = 0
+
+@@ -186,4 +189,16 @@
+                 self.pairs.append(self.previous)
+             self.following = 3
++        # A failed plane fit can precede the first detection. Keep only the
++        # first observed-to-invalid transition and its next reply, if any.
++        if self.keep_next:
++            self.invalid += (item,)
++            self.keep_next = False
++        elif not self.invalid:
++            corridor = (reply.get("nx_metric") or {}).get("corridor") or {}
++            status = corridor.get("status")
++            if self.prior_observed and status == 4:
++                self.invalid = (self.previous, item)
++                self.keep_next = True
++            self.prior_observed = status in (0, 1, 2)
+         # A missing RGB label may already have been corroborated by Depth.
+         # Save the first actual lost track and its source separately.
+@@ -213,4 +228,6 @@
+         retained.update(frame for frame, _ in self.lost)
+         save_pairs(output / "first-outside", tuple(p for p in self.outside if p[0] not in retained))
++        retained.update(frame for frame, _ in self.outside)
++        save_pairs(output / "first-invalid", tuple(p for p in self.invalid if p[0] not in retained))
+         if self.first is not None and all(frame != self.first[0] for frame, _ in self.pairs):
+             save_pairs(output / "first-detection", (self.first,))
