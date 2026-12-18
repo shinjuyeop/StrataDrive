@@ -45,6 +45,19 @@ Town06_Opt의 서로 다른 네 주행에서 10Hz로 기록한 영상을 시뮬�
 
 각 그래프는 서로 다른 회차의 Host 실제 경과 시간과 물리 영수증의 전방 속도를 사용한다. 두 그래프의 시간축과 속도축이 다르다. 주황색은 위에서 Classical 적용 구간, 아래에서 권한 상실부터 정지 기준 도달까지를 표시한다. 두 PNG는 보존한 RGB 원본 한 장씩을 추출했다.
 
+### 권한 상실 뒤 보호 제동
+
+![직전 속도 14.53km/h와 33.82km/h에서 보호 제동 뒤의 속도와 후륜축 변위](wall-protection.svg)
+
+[20km/h 목표 추종](../../../deploy/m14-1-wall-control.md)의 `w14st`와 [40km/h 목표 직선](../../../deploy/m14-2-horizon.md)의 `w14su`는 모두 정상 정차에 실패했다. 각 회차에서 Host가 NX 권한 상실을 기록한 시각을 0으로 두었다. 속도는 종방향 속도의 절댓값이며 이동량은 마지막 정상 표본에 대한 후륜축의 평면 변위다. 점은 속도가 0.05m/s 이하로 내려가 기록 끝까지 유지된 첫 표본이다. 장애물까지의 여유 거리와 구분한다.
+
+저장소 루트에서 두 회차의 원본을 지정하면 [그래프 생성기](../../../deploy/m12_2r/plot_wall_protection.py)가 세션과 원본 SHA-256을 포함한 SVG를 재현한다.
+
+```bash
+S=/e/stratadrive-m141lead/second-02e46d5d
+python3 deploy/m12_2r/plot_wall_protection.py "$S/S67/w14st" "$S/S33/w14su" | cmp - docs/media/carla/wall-protection.svg
+```
+
 ## 60km/h에서 정상 제동과 카메라 상실 비교
 
 [제동 시작 뒤 속도와 이동 거리](braking60.svg)는 OpenDriveMap에서 시드 11로 측정한 두 실행을 비교한다. 첫 정지 표본에서 차체가 다시 움직일 수 있어 60ms 이상 정지가 유지된 첫 구간을 표시했다. [측정값과 재현 방법](../../../deploy/m14-3-straight60.md)
