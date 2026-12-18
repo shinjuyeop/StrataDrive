@@ -36,5 +36,20 @@
         "BUILD_TESTING": "OFF"
       }
     }
+  ],
+  "buildPresets": [
+    {
+      "name": "host-test",
+      "configurePreset": "host-test",
+      "jobs": 2
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "host-test",
+      "configurePreset": "host-test",
+      "output": { "outputOnFailure": true },
+      "execution": { "jobs": 1, "noTestsAction": "error" }
+    }
   ]
 }

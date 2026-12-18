@@ -8,10 +8,10 @@
 
 | 분야 | 시험과 원본 |
 | --- | --- |
-| M14 분산 실시간 | [20km/h 제어·입력 상실](../../deploy/m14-1-wall20.md) · [정지 차량](../../deploy/m14-1-wall-obstacle.md) · [횡단 보행자](../../deploy/m14-1-wall-crossing.md) · [추종 판정](../../deploy/m14-1-wall-tracking.md) · [40km/h 미통과 원인](../../deploy/m14-2-horizon.md) |
+| M14 분산 실시간 | [20km/h 제어·입력 상실](../../deploy/m14-1-wall20.md) · [정지 차량](../../deploy/m14-1-wall-obstacle.md) · [횡단 보행자](../../deploy/m14-1-wall-crossing.md) · [실시간 추종과 감시](../../deploy/m14-1-wall-control.md) · [차간 거리와 화면](../media/carla/README.md#20kmh-분산-실시간-주행) · [40km/h 미통과 원인](../../deploy/m14-2-horizon.md) |
 | M14 속도 확대 | [40km/h 직선](../../deploy/m14-2-straight40.md) · [급감속과 곡선](../../deploy/m14-2-interactions.md) · [60km/h 직선](../../deploy/m14-3-straight60.md) |
 | M14 속도별 검증 | [운행 조건과 검증 계획](m14-speed-protocol.md) · [노선과 거리 계산](../../deploy/m14-0-route-study.md) · [20km/h 직선 주행](../../deploy/m14-1-straight20.md) · [정지 차량](../../deploy/m14-1-stopped-car.md) · [횡단 보행자](../../deploy/m14-1-crossing.md) · [정속 선행차](../../deploy/m14-1-follow.md) |
-| M13 실시간 제어 | [저속 주행·입력 상실·장시간 시험](../../deploy/m13-24-active-endurance.md) · [수치와 해시](../../deploy/m13-24-active-endurance.json) · [주제별 실측 보고서](../../deploy/README.md#m13-실측-보고서) |
+| M13 실시간 제어 | [5분과 15분 비교](../../deploy/m14-learned-refresh.md#실측-수신-시각과-5분-제어) · [초기 장시간 시험](../../deploy/m13-24-active-endurance.md) · [수치와 해시](../../deploy/m13-24-active-endurance.json) · [주제별 실측 보고서](../../deploy/README.md#m13-실측-보고서) |
 | M13 시뮬레이션 시간 | [분산 기능 시험](../../deploy/m13-functional-sil.md) · [4302의 장애물·추종 결과](../../deploy/m13-22-pose-delivery.md#m13-누적-확인-범위) |
 | M12 분산 실행 | [Orin NX 배포와 실측](../../deploy/README.md#m12-배포와-실측) · [시간 요구와 저속 실행 판정](../../deploy/m12-runtime-qualification.md) |
 | M11 기능 설계·검증 | [단계별 종료 기준과 필수 시나리오](m11-functional-protocol.md) · [M11-1 GNSS/IMU·EKF 검증](evidence/m11_localization_v1/README.md) · [M11-2 RGB/Depth metric 검증](evidence/m11_metric_world_v1/README.md) |

@@ -2,15 +2,17 @@
 
 **카메라에 보행자가 나타난 순간부터 바퀴에 제동력이 걸릴 때까지**, 자율주행 소프트웨어의 판단과 차량의 응답을 CARLA에서 추적합니다.
 
-Jetson Orin NX에서 영상 인지, 주행 계획, 차량 제어와 가상 ECU를 실행합니다. Host PC가 센서를 생성하고 전기차의 움직임과 에너지 사용량을 계산합니다. 두 장치의 기록을 같은 주행과 프레임에 연결해 명령이 제때 적용됐는지 확인합니다.
+Host PC는 센서 데이터를 만들고 전기차의 움직임과 에너지 사용량을 계산합니다. Jetson Orin NX는 영상 인지, 위치 추정, 주행 계획, 차량 제어와 가상 ECU를 실행합니다. 양쪽 기록을 같은 물리 프레임에 연결해 명령이 언제 적용됐는지 확인합니다.
 
-[시작하기](#시작하기) · [시스템 구성](docs/architecture/README.md) · [주행 영상](docs/media/carla/) · [검증 결과](docs/project-status.md) · [문서 안내](docs/README.md)
+[시작하기](#시작하기) · [시스템 구성](docs/architecture/README.md) · [주행 영상과 그래프](docs/media/carla/README.md) · [검증 결과](docs/project-status.md) · [문서 안내](docs/README.md)
 
 <p align="center">
   <a href="docs/media/carla/s01-demo.mp4?raw=1"><img src="docs/media/carla/s01-preview.webp" width="720" alt="CARLA 전방 카메라에서 횡단 보행자를 검출하고 차가 정지할 때까지의 속도 변화"></a>
 </p>
 
-**[네 가지 주행 장면 보기 · MP4 36.5초](docs/media/carla/s01-demo.mp4?raw=1)** · 횡단 보행자, 정지 차량, 선행차 감속, 카메라 입력 상실을 차례로 보여줍니다. 시뮬레이션 시간으로 실행한 네 시험의 원본 영상에 검출 결과와 차속을 표시했습니다.
+**[네 가지 제동 상황 보기 · MP4 36.5초](docs/media/carla/s01-demo.mp4?raw=1)**
+
+횡단 보행자, 정지 차량, 선행차 감속, 카메라 입력 상실을 차례로 보여줍니다. 시뮬레이션 시간으로 실행한 네 시험의 원본 영상에 검출 결과와 차속을 표시했습니다.
 
 ## 제어 명령이 전달되는 과정
 
@@ -18,31 +20,39 @@ Jetson Orin NX에서 영상 인지, 주행 계획, 차량 제어와 가상 ECU�
 
 앞차가 속도를 줄이면 [Central](central/control_allocation/)이 필요한 제동력을 계산합니다. 배터리가 받아들일 수 있는 전력과 모터 한도에 맞춰 회생제동을 배분하고, 나머지는 마찰제동으로 채웁니다. [두 Zone](zone/)을 거쳐 명령을 받은 [하위 ECU](vecu/)는 센서로 확인한 토크와 제동압을 돌려보냅니다.
 
+학습 기반 계획(Learned)이 늦어지면 유효한 규칙 기반 계획(Classical)이 제어를 이어받을 수 있습니다. [곡선 주행 중 약 123ms 만에 Learned로 복귀한 사례](docs/media/carla/README.md#실시간-주행-중-계획-전환)와 [입력의 유효 시간이 지나 보호 제동으로 전환한 사례](docs/media/carla/README.md#계획-복귀와-보호-정차-비교)를 비교할 수 있습니다.
+
+## 실제 시간으로 앞차를 따라가면
+
+[![두 차량의 속도와 차간 거리. 10초 추종 후 앞차가 감속하고 자차가 8.347m를 남겨 정차한 실시간 기록](docs/media/carla/w14nf.svg)](docs/media/carla/README.md#20kmh-분산-실시간-주행)
+
+자차는 20km/h까지 가속한 뒤 앞차의 속도인 12.96km/h에 맞춰 **10초간 추종**했습니다. 앞차가 감속하자 정상 제동으로 멈췄고 두 차량 사이에 **8.347m**가 남았습니다. [이 회차](deploy/m14-1-wall-control.md)는 4ms 실행 기한 검사와 종료 확인을 통과했습니다. 후속 두 회차는 보호 제동으로 끝나 반복 재현은 과제로 남아 있습니다.
+
 ## 검증 범위
 
-| 시험 | 확인한 동작 | 남은 한계 |
+모든 결과는 소프트웨어 기반 시뮬레이션(SIL)에서 얻었습니다. **기능 시험**은 시뮬레이션 시계로 판단과 물리 응답을 확인합니다. **실시간 시험**은 실제 경과 시간 안에 제어와 감시가 끝나는지도 검사합니다.
+
+| 시험 | 확인한 결과 | 한계 |
 | --- | --- | --- |
-| [분산 실시간 주행](deploy/m14-1-wall20.md) | 20km/h 직선에서 10.20초 정속 제어 후 정상 정차 | 한 노선의 Classical 계획으로 검증 |
-| [장애물 대응](docs/media/carla/README.md#20kmh-분산-실시간-주행) | 정지 차량 앞 6.15m에 정차. 횡단 보행자의 차로 점유 중 종방향 간격 11.41m 이상 | [선행차 추종 기록](docs/media/carla/wall20-follow.mp4?raw=1)은 엄격한 실시간 판정 미통과 |
-| [속도 확대](deploy/m14-results.md) | 시뮬레이션 시간으로 20·40·60km/h 직선 주행 | 40km/h 실시간 시험 미통과, 60km/h 실시간 시험 보류 |
+| [저속 곡선 주행](docs/project-status.md#m13-저속-실시간-주행) | 0.5m/s로 5분 제어 후 정상 정차 | 15분 주행은 엄격한 감시 기준 미통과 |
+| [장애물 대응](docs/media/carla/README.md#20kmh-분산-실시간-주행) | 정지 차량 앞 6.15m에 정차. 횡단 보행자의 차로 점유 중 종방향 간격 11.41m 이상 | 20km/h 직선의 개별 실시간 시험 |
+| [속도별 직선 주행](deploy/m14-results.md) | 분산 기능 시험에서 20·40·60km/h 통과 | 실시간 20km/h 통과, 40km/h 미통과, 60km/h 미진입 |
 
-모든 결과는 소프트웨어 기반 시뮬레이션(SIL)에서 얻었습니다. [시험별 조건과 판정](docs/project-status.md)과 [남은 과제](docs/roadmap.md)를 함께 공개합니다.
-
-## 실시간 주행 중 계획이 늦어지면
-
-[0.5m/s 곡선 주행 기록](docs/media/carla/README.md#실시간-주행-중-계획-전환)에서 학습 기반 계획(Learned)이 늦어지자 유효한 규칙 기반 계획(Classical)이 제어를 이어받았습니다. 약 123ms 뒤 Learned로 복귀했습니다. [계획 복귀와 보호 정차 비교](docs/media/carla/README.md#계획-복귀와-보호-정차-비교)에서 두 상황의 속도 변화를 볼 수 있습니다.
+[단계별 판정과 근거](docs/project-status.md#단계별-현재-판정) · [요구사항과 시험 연결](docs/test-plan/requirements-traceability.md) · [남은 과제](docs/roadmap.md)
 
 ## 시작하기
 
 Linux에서 C++17 컴파일러, CMake 3.20 이상, Make, Python 3.10 이상, GoogleTest 1.11.0을 준비합니다. 기본 시험과 전원 예제는 CARLA와 Jetson 없이 실행할 수 있습니다.
 
+처음 실행할 때는 [Host 시험용 최소 체크아웃](docs/development-guide.md#host-시험용-최소-체크아웃)을 권장합니다. 소스를 받은 뒤 저장소 루트에서 실행하세요.
+
 ```sh
 cmake --preset host-test
-cmake --build build/host-test --parallel 2
+cmake --build --preset host-test
 ./build/host-test/actuator_demo ev-power normal
-ctest --test-dir build/host-test --output-on-failure -j 1
+ctest --preset host-test
 ```
 
-전원 예제에서 `phase`로 구동 준비와 전원 차단 순서를, `bus_v`와 `actual_nm`으로 버스 전압과 실제 구동 토크를 확인하세요.
+전원 예제에서 `phase`는 구동 준비와 전원 차단 단계, `bus_v`는 버스 전압, `actual_nm`은 실제 구동 토크를 보여줍니다.
 
-[코드 따라가기](docs/learning/README.md) · [개발 환경](docs/development-guide.md) · [CARLA 실행](docs/carla-guide.md) · [영상 인지](docs/perception-guide.md) · [Orin NX 배포](deploy/README.md) · [시험 원본 복원](docs/test-plan/artifact-storage.md)
+[코드 따라가기](docs/learning/README.md) · [Python 회귀시험](docs/development-guide.md#python-오프라인-회귀시험) · [CARLA 실행](docs/carla-guide.md) · [영상 인지](docs/perception-guide.md) · [Orin NX 배포](deploy/README.md) · [시험 원본 복원](docs/test-plan/artifact-storage.md)

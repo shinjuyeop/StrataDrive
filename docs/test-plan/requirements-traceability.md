@@ -12,8 +12,8 @@
 | M3–M5 | Steering 시간 계측, 비동기 소유자와 고장 격리, SOME/IP 양쪽 Zone 경로 | [M3 시간 예외](../archive/milestone-reviews.md#m3)와 [M4 실행 지연](evidence/m4_faults/README.md)은 Host 통신 성공으로 해소되지 않는다. |
 | M6–M8 | EV·액추에이터 물리 응답, CARLA 단일 적용 경로, 고정 곡선의 속도·횡오차·방향 오차 | [곡선 30km/h](evidence/m8_route/README.md)에서 측정한 heading p95는 해당 노선의 근거다. 전체 ODD와 실시간 판정에는 각각 별도 시험이 필요하다. |
 | M9–M11 | 고장·DTC·복구, 영상과 깊이 관측, 유효한 계획 선택과 대체 제어 | [진단](../project-status.md#m9-기능-범위-마감)과 [계획 기능 시험](m11-functional-protocol.md)은 명시된 입력, 시계와 운행 구간에 한정한다. |
-| M12–M13 | Orin NX의 8개 ECU 역할과 Host 물리 연결, 0.5m/s에서 5분 연속 제어 | Thor 독립 배치는 미확인이다. [5분 주행](../project-status.md#m13-저속-실시간-주행)에는 Classical 전환도 포함된다. 15분은 미통과, 30분은 미실행이다. |
-| M14 | 격리된 기능 SIL의 20·40·60km/h 정차와 실시간 20km/h 직선·입력 상실 | [추종과 감시](../../deploy/m14-1-wall-tracking.md)를 한 회차에서 충족하지 못했다. [40km/h 실시간](../../deploy/m14-2-horizon.md)은 보호로 전환했고 60km/h 실시간은 미수용이다. |
+| M12–M13 | Orin NX의 가상 ECU 8개와 Host 물리 연결. [저속 5분](../../deploy/m14-learned-refresh.md#실측-수신-시각과-5분-제어) Learned 연속 제어와 정상 정차 | [15분 혼합 제어](../project-status.md#m13-저속-실시간-주행)는 기능·bounded-v1 통과, 복귀·엄격 감시 미통과다. 30분과 Thor 독립 배치는 미확인이다. |
+| M14 | 분산 기능 SIL의 20·40·60km/h 직선 주행. [실시간 추종과 감시](../../deploy/m14-1-wall-control.md)에서 `w14nf` 한 회차가 추종·정차·감시·종료를 통과했다. | 후속 두 회차는 보호로 끝났다. [40km/h 실시간](../../deploy/m14-2-horizon.md)은 미통과, 60km/h 실시간은 미진입이다. |
 
 저장소 루트에서 `python3 -m unittest discover -s tests/integration/runtime -p 'test_*.py'`로 ID 중복과 누락, 구현 파일과 심벌 표기, 근거 경로와 M14 실행 ID를 검사한다. 실제 동작과 수치 판정은 각 시험이 담당한다. 여러 값은 세미콜론으로 구분한다. 구현 경로와 `docs/`·`deploy/`로 시작하는 근거는 저장소 루트 기준이며 나머지 근거는 이 문서 옆 `evidence/` 기준이다.
 

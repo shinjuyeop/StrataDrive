@@ -2,6 +2,59 @@
 
 검증 결과와 계획을 기록할 위치는 [문서 관리](#문서-관리)를 따른다.
 
+## Host 시험용 최소 체크아웃
+
+기본 예제와 `host-test`만 실행할 때는 대용량 CARLA 시험 기록을 내려받을 필요가 없다. 아래 명령은 새 디렉터리에 소스와 진단 시험 입력만 가져온다. Git 2.34 이상과 부분 복제를 지원하는 원격 저장소에서 사용한다.
+
+```sh
+git clone --filter=blob:none --sparse https://github.com/shinjuyeop/StrataDrive.git
+cd StrataDrive
+git sparse-checkout init --cone
+git sparse-checkout set central cmake deploy interfaces models physical_ai profiles \
+  simulation tests tools vecu zone \
+  docs/test-plan/evidence/m9_startup_sources/normal/release/store
+```
+
+저장소 루트에서 [기본 빌드와 시험](../README.md#시작하기)의 `cmake --preset host-test`부터 실행한다. 마지막 경로의 `commit`, `journal`, `lock`, `manifest`는 재시작과 기록 복구 시험의 입력이다. 빈 `lock` 파일도 함께 둔다.
+
+- Linux에서 C++17, CMake 3.20 이상, Make, Python 3.10 이상과 GoogleTest **1.11.0**이 필요하다. [시험 설정](../cmake/CoreTests.cmake)에서 GoogleTest 버전을 정확히 대조한다.
+- `host-test`는 종방향 제어기 동등성, M7 계약과 기능 통합을 기본 시험에 더한다. [프리셋](../CMakePresets.json)은 빌드 작업 2개를 병렬 실행하고 시험은 한 번에 하나씩 실행한다. `actuator_demo ev-power normal`의 마지막 출력에서 `phase=OFF`와 `actual_nm=0`을 확인할 수 있다.
+- 전체 문서와 Python 검증 자료가 필요하면 `GIT_LFS_SKIP_SMUDGE=1 git sparse-checkout disable`을 실행한다. [외부 원본과 Git LFS 복원 범위](test-plan/artifact-storage.md)를 확인한 뒤 필요한 기록만 받는다.
+
+## Python 오프라인 회귀시험
+
+최소 체크아웃을 사용했다면 위의 `sparse-checkout disable` 명령으로 범위를 넓힌다. 새 작업 사본을 만들려면 다음 명령을 사용한다. LFS 다운로드를 건너뛰어도 일반 Git에 포함된 과거 시험 자료는 수 GB다.
+
+```sh
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/shinjuyeop/StrataDrive.git
+cd StrataDrive
+```
+
+전체 체크아웃의 저장소 루트에서 실행한다. 이 검사는 단위 시험, 요구사항 추적표, 인지·CARLA 기록과 분산 실행의 판정 도구를 다룬다. 시뮬레이터와 Jetson을 기동하지 않는다. 일부 시험은 Git과 OpenMP를 지원하는 `g++`를 호출한다. 영상 크기 변환에 쓰는 공유 라이브러리는 시험이 임시 디렉터리에 직접 빌드한다.
+
+확인한 Linux 환경은 Python 3.10.12, NumPy 1.23.5, Pillow 11.3.0, OpenCV 4.11.0, SciPy 1.8.0, scikit-learn 1.1.3이다.
+
+노선 형상 시험 5개는 C++ 실행 파일 `m14_route_probe`가 없으면 건너뛴다. 이 대상은 기본 빌드에서 제외되어 있으므로 먼저 빌드한다.
+
+```sh
+cmake --preset host-test
+cmake --build --preset host-test --target m14_route_probe
+(
+    set -e
+    export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+    export PYTHONPATH="$PWD:$PWD/tests/integration/perception:$PWD/tests/integration/carla:$PWD/central/world_model:$PWD/deploy:$PWD/tools"
+    python3 -m unittest discover -s tests/unit -p '*_test.py'
+    for suite in runtime perception carla; do
+        python3 -m unittest discover -s "tests/integration/$suite" -p 'test_*.py'
+    done
+    for suite in m12_2 m12_2r; do
+        PYTHONPATH="$PWD/deploy/$suite:$PYTHONPATH" python3 -m unittest discover -s "deploy/$suite" -p 'test_*.py'
+    done
+)
+```
+
+`host-test`의 CTest와 Python 시험은 등록 범위가 다르다. [DBC 대조](test-plan/m1-m13-review.md#확인-범위와-재실행)에는 별도로 `cantools`가 필요하다.
+
 ## 작업과 학습 순서
 
 작은 단위로 개념 → 요구 → 설계 → 구현 → diff review → 실행 → fault/edge 검사 →

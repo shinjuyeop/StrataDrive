@@ -69,8 +69,10 @@ python3 -m unittest tests/unit/{m4_kernel_trace,timing_report,speed_loop_oracle,
 python3 tools/check_actuator_dbc.py --demo build/review-host/actuator_demo
 ```
 
-## 후속 확인 순서
+## 점검 당시 후속 항목
+
+현행 검증 순서는 [로드맵](../roadmap.md#후속-단계)에 있다.
 
 1. 수정본으로 BMS 입력 정지와 명령 기한 직전·직후의 교체를 vCAN 및 분산 환경에서 확인한다. 수신 시각, 보호 선택, 실제 조향·토크 응답을 같은 기록에서 대조한다.
-2. [20km/h 선행차 시험](../../deploy/m14-1-wall-tracking.md)에서 중복 검출과 실제 복수 차량을 구분하고 추적 상실을 재현한다. 10초 추종·감속·정상 정차·주기·종료 응답을 같은 회차로 확인한다.
+2. [20km/h 후속 검증](../../deploy/m14-1-wall-control.md)에서 `w14nf`가 10초 추종·감속·정상 정차·감시·종료를 한 회차에서 통과했다. 중복 검출과 실제 복수 차량 구분, 반복 재현은 남아 있다.
 3. M5 재연결, M7 명령 적용 순서, M9 세션별 복구 증거, M11 새 정차 요구와 기존 계획의 충돌, M12 예외 종료 시 감시 기록을 개별 시험한다. 원인을 확인하기 전에는 보호나 복구 조건을 완화하지 않는다.
