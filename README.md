@@ -8,7 +8,7 @@ CARLA와 Jetson Orin NX를 연결해 **자율주행 소프트웨어의 판단이
 
 보행자가 차로에 들어오자 20km/h로 달리던 차가 **6.2초 만에 멈췄습니다**. Host PC에서 실행한 기능 시험의 전방 화면을 확대했습니다. 시간은 시뮬레이션 기준입니다.
 
-[MP4 다운로드 (36.5초)](docs/media/carla/s01-demo.mp4?raw=1) · [네 장면 해설](docs/media/carla/README.md#네-가지-제동-상황)
+[MP4 다운로드 (36.5초)](https://raw.githubusercontent.com/shinjuyeop/StrataDrive/refs/heads/main/docs/media/carla/s01-demo.mp4) · [네 장면 해설](docs/media/carla/README.md#네-가지-제동-상황)
 
 ## 제어 명령 전달 과정
 

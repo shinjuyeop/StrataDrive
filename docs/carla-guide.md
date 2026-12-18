@@ -93,7 +93,7 @@ python3 tests/integration/carla/audit_m7_wall_carla.py \
 
 ## 주행 영상 보기
 
-[정상 정차 미리보기 · 15초](media/carla/stop30-preview.webp) · [전체 MP4 다운로드 · 60초](media/carla/stop30.mp4?raw=1)
+[정상 정차 미리보기 · 15초](media/carla/stop30-preview.webp) · [전체 MP4 다운로드 · 60초](https://raw.githubusercontent.com/shinjuyeop/StrataDrive/refs/heads/main/docs/media/carla/stop30.mp4)
 
 실행 중 차량을 보려면 준비된 Linux Host의 데스크톱 터미널에서 다음 명령을 실행한다.
 

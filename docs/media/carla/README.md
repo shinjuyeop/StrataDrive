@@ -2,8 +2,8 @@
 
 | 먼저 볼 장면 | 확인할 내용 |
 | --- | --- |
-| [전방 영상 다운로드 · 36.5초](s01-demo.mp4?raw=1) | [보행자, 차량, 카메라 입력 상실](#네-가지-제동-상황)에서 검출과 제동의 관계 |
-| [외부 영상 다운로드 · 60초](stop30.mp4?raw=1) | [30km/h에서 감속과 정차, 전원 차단](#30kmh에서-정상-정차) |
+| [전방 영상 다운로드 · 36.5초][s01-demo] | [보행자, 차량, 카메라 입력 상실](#네-가지-제동-상황)에서 검출과 제동의 관계 |
+| [외부 영상 다운로드 · 60초][stop30] | [30km/h에서 감속과 정차, 전원 차단](#30kmh에서-정상-정차) |
 | [두 차량의 속도와 간격](#20kmh-분산-실시간-주행) | 실시간 추종과 제동에 성공한 회차와 [감시 누락이 있었던 회차](#감시-기록이-빠진-비교-영상) |
 | [저속 계획 전환](#실시간-주행-중-계획-전환) | Learned 응답이 늦어졌을 때 Classical이 제어를 이어받는 과정 |
 | [보호 제동](#권한-상실-뒤-보호-제동) | 명령 권한을 잃은 시점부터 차량이 정지할 때까지의 이동량 |
@@ -12,7 +12,7 @@
 
 ## 네 가지 제동 상황
 
-[전방 영상 다운로드 · MP4 36.5초](s01-demo.mp4?raw=1) · [횡단 보행자 미리보기 · 7.8초](s01-preview.webp)
+[전방 영상 다운로드 · MP4 36.5초][s01-demo] · [횡단 보행자 미리보기 · 7.8초](s01-preview.webp)
 
 Town06_Opt의 서로 다른 네 주행에서 10Hz로 기록한 영상을 시뮬레이션 시간에 맞춰 이어 붙였다. 상자와 점수는 당시 검출기의 출력이다. 하단 속도는 같은 프레임에서 측정한 차량의 종방향 속력이다.
 
@@ -44,7 +44,7 @@ Town06_Opt의 서로 다른 네 주행에서 10Hz로 기록한 영상을 시뮬�
 
 ### 감시 기록이 빠진 비교 영상
 
-[선행차 추종 기록 다운로드 · MP4 21.6초](wall20-follow.mp4?raw=1) · [속도와 차간 거리](wall20-follow.svg) · [주행 및 감시 판정](../../../deploy/m14-1-wall-tracking.md)
+[선행차 추종 기록 다운로드 · MP4 21.6초][wall20-follow] · [속도와 차간 거리](wall20-follow.svg) · [주행 및 감시 판정](../../../deploy/m14-1-wall-tracking.md)
 
 `w14lq`에서 앞차를 10초간 추종하고 최소 8.45m를 남기며 정차했다. Zone 감시 기록 5건이 빠져 엄격한 실시간 판정에 실패했다. 영상은 첫 구동 토크 이후 34.62초부터 물리 기록을 1배속으로 재생한다. 카메라는 일부 구간만 남아 있어 가장 최근에 저장한 화면을 유지한다. 화면 아래에 촬영 프레임과 현재 시점까지의 시간 차를 표시했다.
 
@@ -99,7 +99,7 @@ python3 deploy/m12_2r/plot_wall_protection.py "$S/S67/w14st" "$S/S33/w14su" | cm
 
 ## 30km/h에서 정상 정차
 
-[15초 미리보기](stop30-preview.webp) · [전체 영상 다운로드 · MP4 60초](stop30.mp4?raw=1) · [직접 실행하기](../../carla-guide.md#주행-영상-보기)
+[15초 미리보기](stop30-preview.webp) · [전체 영상 다운로드 · MP4 60초][stop30] · [직접 실행하기](../../carla-guide.md#주행-영상-보기)
 
 Town06_Opt에서 [STOP30 시나리오](../../../tests/integration/carla/scenarios/m8_stop30_v1.json)를 녹화했다. 약 36초에 감속하고 44.5초에는 정지 상태를 유지한다. 47.5초에는 고전압 전원이 꺼져 있다. 영상 시간은 시뮬레이션 시계 기준이다.
 
@@ -189,3 +189,7 @@ python3 tools/carla/encode_follow.py "$W14LQ" "$out/wall20-follow.mp4"
 ```
 
 [기능 시험 인코더](../../../tools/carla/encode_s01.py)는 RGB 해시와 물리 프레임·촬영 시각을 대조한다. [추종 기록 인코더](../../../tools/carla/encode_follow.py)는 [w14lq의 물리 기록 해시](../../../deploy/m14-1-wall-tracking.json)와 저장된 RGB 해시를 확인한다. 물리 표본은 10ms 간격이며 두 영상 모두 초당 10프레임으로 재생한다.
+
+[s01-demo]: https://raw.githubusercontent.com/shinjuyeop/StrataDrive/refs/heads/main/docs/media/carla/s01-demo.mp4
+[stop30]: https://raw.githubusercontent.com/shinjuyeop/StrataDrive/refs/heads/main/docs/media/carla/stop30.mp4
+[wall20-follow]: https://raw.githubusercontent.com/shinjuyeop/StrataDrive/refs/heads/main/docs/media/carla/wall20-follow.mp4
