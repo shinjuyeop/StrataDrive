@@ -644,13 +644,16 @@ export R=$PWD S=/e/stratadrive-m141lead/second-02e46d5d
 for run in S24/w14sg S33/w14si S33/w14sj S33/w14sk; do
     python3 deploy/m12_2r/wall_release_gaps.py "$S/$run" --journal | cmp - "$S/$run.gaps.json"
 done
-# S36의 진단 결과를 원래 양단 기록과 대조한다.
+# 같은 양단 기록에서 수신 시점의 나이 상한을 다시 계산한다.
+for run in w14si w14sj w14sk; do
+    python3 deploy/m12_2r/audit_s01_command_gap.py "$S/S33/$run" --ingress-age | cmp - "$S/S36/one/$run.json"
+done
 (cd "$S/S36/one" && for run in w14si w14sj w14sk; do python3 ../check "$run"; done)
 (cd "$S/S34" && python3 link_stats.py w14sj | cmp - w14sj.link.json)
 (cd "$S/S35" && python3 ../S34/link_stats.py w14sk | cmp - w14sk.link.json)
 ```
 
-세 연결의 `--ingress-age` 계산은 `S36/one/input.sha`로 식별한 로컬 진단본에서 수행했다. 위 대조 명령은 해당 미커밋 옵션 없이 보관한 결과와 양쪽 증거를 비교한다.
+세 회차에서 [수신 시점 진단](m12_2r/audit_s01_command_gap.py)의 출력은 보관한 JSON과 바이트 단위로 일치했다. 8ms 상한 위반은 거부 조건 하나를 설명하며 단일 원인으로 확정하지 않는다.
 
 #### 전송 경합과 먼 측면 물체의 분리 검증
 
